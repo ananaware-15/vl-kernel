@@ -1,7 +1,8 @@
 package com.tracelink.helloworld;
 
-import com.tracelink.hello.response.HelloRequest;
-import com.tracelink.hello.response.HelloResponse;
+import com.tracelink.helloworld.handlers.TDECreateProject;
+import com.tracelink.schema.CreateProjectRequest;
+import com.tracelink.schema.HelloResponse;
 import com.tracelink.helloworld.mock.MockContext;
 import com.tracelink.sdk.TLObject;
 import io.reactivex.Observable;
@@ -13,8 +14,10 @@ public class TestCreateProject extends TestCase {
     @Test
     public void testSyncMessage() throws InterruptedException {
 
-        HelloRequest req = new HelloRequest();
-        req.setMessage("test");
+        CreateProjectRequest req = new CreateProjectRequest();
+        req.setApplicationId("BBEE");
+        req.setModule("Create");
+        req.setVersion("1.0.0");
 
         MockContext mockContext = new MockContext();
 
@@ -42,7 +45,7 @@ public class TestCreateProject extends TestCase {
 
         // Add a delay
         while (resp[0] == null ){
-            Thread.sleep(2);
+            Thread.sleep(10);
         }
 
         assertEquals("Project created", ((HelloResponse)resp[0]).getMessage() );

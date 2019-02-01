@@ -1,4 +1,4 @@
-package com.tracelink.hello.response;
+package com.tracelink.schema;
 
 import com.tracelink.sdk.TLObject;
 

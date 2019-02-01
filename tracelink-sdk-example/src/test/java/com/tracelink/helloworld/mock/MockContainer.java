@@ -2,7 +2,7 @@ package com.tracelink.helloworld.mock;
 
 import com.tracelink.sdk.TLObject;
 import com.tracelink.sdk.context.Container;
-import com.tracelink.hello.response.HelloResponse;
+import com.tracelink.schema.HelloResponse;
 import io.reactivex.Observable;
 
 public class MockContainer implements Container {
@@ -20,7 +20,7 @@ public class MockContainer implements Container {
             Thread t = new Thread( ()-> {
 
                 try {
-                    Thread.sleep( 5000 );
+                    Thread.sleep( 1000 );
                 } catch (InterruptedException e) {
                     e.printStackTrace();
                 }

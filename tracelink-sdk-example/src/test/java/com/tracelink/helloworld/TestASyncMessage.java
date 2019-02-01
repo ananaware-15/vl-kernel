@@ -1,7 +1,8 @@
 package com.tracelink.helloworld;
 
-import com.tracelink.hello.response.HelloRequest;
-import com.tracelink.hello.response.HelloResponse;
+import com.tracelink.helloworld.handlers.ASyncHelloHandler;
+import com.tracelink.schema.HelloRequest;
+import com.tracelink.schema.HelloResponse;
 import com.tracelink.helloworld.mock.MockContext;
 import com.tracelink.sdk.TLObject;
 import io.reactivex.Observable;
@@ -41,7 +42,7 @@ public class TestASyncMessage extends TestCase {
         System.out.println("2");
 
         while (resp[0] == null ){
-            Thread.sleep(10);
+            Thread.sleep(2);
         }
 
         assertEquals("Hello:test", ((HelloResponse)resp[0]).getMessage() );

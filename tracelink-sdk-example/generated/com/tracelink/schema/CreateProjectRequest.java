@@ -1,8 +1,8 @@
-package com.tracelink.hello.response;
+package com.tracelink.schema;
 
 import com.tracelink.sdk.TLObject;
 
-public class DeployPod implements TLObject {
+public class CreateProjectRequest implements TLObject {
 
     private String applicationId;
     private String module;

@@ -12,14 +12,34 @@ import java.lang.annotation.Target;
 @Target(ElementType.TYPE)
 public @interface TLHandler {
 
-    public String application();
+    /**
+     * The event application short name
+     * @return
+     */
+    public String application() default "";
 
+    /**
+     * The event name
+     * @return
+     */
     public String eventName();
 
+    /**
+     * The event version
+     * @return
+     */
     public String eventVersion();
 
-    public String[] outputs();
+    /**
+     * Option output event schemas
+     * @return
+     */
+    public String[] outputs() default {};
 
-    public String[] publish();
+    /**
+     * Option event schemas for publishing events
+     * @return
+     */
+    public String[] publish() default {};
 }
 

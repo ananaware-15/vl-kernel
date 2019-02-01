@@ -1,7 +1,8 @@
 package com.tracelink.helloworld;
 
-import com.tracelink.hello.response.HelloRequest;
-import com.tracelink.hello.response.HelloResponse;
+import com.tracelink.helloworld.handlers.HelloHandler;
+import com.tracelink.schema.HelloRequest;
+import com.tracelink.schema.HelloResponse;
 import com.tracelink.helloworld.mock.MockContext;
 import junit.framework.TestCase;
 import org.junit.Test;

@@ -1,4 +1,4 @@
-package com.tracelink.helloworld;
+package com.tracelink.helloworld.healthChecks;
 
 import com.tracelink.sdk.SimpleHealthCheck;
 import com.tracelink.sdk.context.TLContext;

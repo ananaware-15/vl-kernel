@@ -1,22 +1,21 @@
-package com.tracelink.helloworld;
+package com.tracelink.helloworld.handlers;
 
+import com.tracelink.schema.CreateProjectRequest;
 import com.tracelink.sdk.ASyncHandler;
 import com.tracelink.sdk.TLObject;
 import com.tracelink.sdk.annotation.TLHandler;
 import com.tracelink.sdk.context.TLContext;
-import com.tracelink.hello.response.HelloRequest;
-import com.tracelink.hello.response.HelloResponse;
 import io.reactivex.Observable;
 import io.reactivex.ObservableEmitter;
 
 @TLHandler(
-    application="SHRT",
-    eventName = "helloEvent",
+    application="BBEE",
+    eventName = "createProject",
     eventVersion = "v1",
-    outputs = {"app:event:version", "app:event:version"},
-    publish = {"app:event:version", "app:event:version"}
+    outputs = {"BBEE:helloResponse:V1", "BBEE:helloError:V1"},
+    publish = {"BBEE:createRepository:V2"}
 )
-public class TDECreateProject implements ASyncHandler<HelloRequest> {
+public class TDECreateProject implements ASyncHandler<CreateProjectRequest> {
 
     public void onStart(TLContext context) {
     }
@@ -27,7 +26,7 @@ public class TDECreateProject implements ASyncHandler<HelloRequest> {
      * @param event
      * @return
      */
-    public void processEvent(TLContext context, HelloRequest event, ObservableEmitter<TLObject> emiiter) {
+    public void processEvent(TLContext context, CreateProjectRequest event, ObservableEmitter<TLObject> emiiter) {
 
         final Observable<TLObject> k8Observable = context.container().sendASyncMessage("K8Factory:deploy:v1", event);
         k8Observable.subscribe( (resp) -> {

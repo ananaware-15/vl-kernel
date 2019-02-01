@@ -1,8 +1,8 @@
-package com.tracelink.helloworld;
+package com.tracelink.helloworld.handlers;
 
 
-import com.tracelink.hello.response.HelloRequest;
-import com.tracelink.hello.response.HelloResponse;
+import com.tracelink.schema.HelloRequest;
+import com.tracelink.schema.HelloResponse;
 import com.tracelink.sdk.ASyncHandler;
 import com.tracelink.sdk.TLObject;
 import com.tracelink.sdk.annotation.TLHandler;
@@ -13,8 +13,7 @@ import io.reactivex.ObservableEmitter;
     application="SHRT",
     eventName = "helloEvent",
     eventVersion = "v1",
-    outputs = {"app:event:version", "app:event:version"},
-    publish = {"app:event:version", "app:event:version"}
+    outputs = {"SHRT:helloResponse:V1"}
 )
 public class ASyncHelloHandler implements ASyncHandler<HelloRequest> {
 

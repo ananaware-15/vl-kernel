@@ -1,19 +1,18 @@
-package com.tracelink.helloworld;
+package com.tracelink.helloworld.handlers;
 
 import com.tracelink.sdk.SimpleHandler;
 import com.tracelink.sdk.TLObject;
 import com.tracelink.sdk.annotation.TLHandler;
 import com.tracelink.sdk.context.TLContext;
-import com.tracelink.hello.response.DeployPod;
-import com.tracelink.hello.response.HelloRequest;
-import com.tracelink.hello.response.HelloResponse;
+import com.tracelink.schema.HelloRequest;
+import com.tracelink.schema.HelloResponse;
 
 @TLHandler(
     application="SHRT",
     eventName = "helloEvent",
     eventVersion = "v1",
-    outputs = {"app:event:version", "app:event:version"},
-    publish = {"app:event:version", "app:event:version"}
+    outputs = {"BBEE:helloResponse:V1", "BBEE:helloError:V1"}
+
 )
 public class HelloHandler implements SimpleHandler<HelloRequest> {
 

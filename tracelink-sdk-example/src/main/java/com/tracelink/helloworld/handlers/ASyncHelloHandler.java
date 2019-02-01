@@ -20,11 +20,17 @@ public class ASyncHelloHandler implements ASyncHandler<HelloRequest> {
     public void onStart(TLContext context) {
     }
 
-    public void processEvent(TLContext context, HelloRequest event, ObservableEmitter<TLObject> emiiter) {
+    /***
+     * This is an async handler but it running as sync.
+     * @param context
+     * @param event
+     * @param emitter
+     */
+    public void processEvent(TLContext context, HelloRequest event, ObservableEmitter<TLObject> emitter) {
         HelloResponse helloResponse = new HelloResponse();
         helloResponse.setMessage( "Hello:" + event.getMessage() );
-        emiiter.onNext( helloResponse );
-        emiiter.onComplete();
+        emitter.onNext( helloResponse );
+        emitter.onComplete();
     }
 
     public void onFinish(TLContext context) {

@@ -26,12 +26,12 @@ public class TDECreateProject implements ASyncHandler<CreateProjectRequest> {
      * @param event
      * @return
      */
-    public void processEvent(TLContext context, CreateProjectRequest event, ObservableEmitter<TLObject> emiiter) {
+    public void processEvent(TLContext context, CreateProjectRequest event, ObservableEmitter<TLObject> emitter) {
 
         final Observable<TLObject> k8Observable = context.container().sendASyncMessage("K8Factory:deploy:v1", event);
         k8Observable.subscribe( (resp) -> {
-            emiiter.onNext( resp);
-            emiiter.onComplete();
+            emitter.onNext( resp);
+            emitter.onComplete();
         });
     }
 

@@ -1,5 +1,5 @@
 package com.tracelink.sdk.annotation;
 
-public @interface Value {
+public @interface TLValue {
     String key();
 }

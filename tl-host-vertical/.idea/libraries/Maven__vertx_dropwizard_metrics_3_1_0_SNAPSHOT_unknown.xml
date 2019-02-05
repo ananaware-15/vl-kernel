@@ -1,0 +1,13 @@
+<component name="libraryTable">
+  <library name="Maven: vertx-dropwizard-metrics:3.1.0-SNAPSHOT:unknown">
+    <CLASSES>
+      <root url="jar://$MAVEN_REPOSITORY$/vertx-dropwizard-metrics/3.1.0-SNAPSHOT/unknown/3.1.0-SNAPSHOT-unknown.jar!/" />
+    </CLASSES>
+    <JAVADOC>
+      <root url="jar://$MAVEN_REPOSITORY$/vertx-dropwizard-metrics/3.1.0-SNAPSHOT/unknown/3.1.0-SNAPSHOT-unknown-javadoc.jar!/" />
+    </JAVADOC>
+    <SOURCES>
+      <root url="jar://$MAVEN_REPOSITORY$/vertx-dropwizard-metrics/3.1.0-SNAPSHOT/unknown/3.1.0-SNAPSHOT-unknown-sources.jar!/" />
+    </SOURCES>
+  </library>
+</component>

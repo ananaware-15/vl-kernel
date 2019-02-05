@@ -1,0 +1,9 @@
+{
+  "event.router.http.port": 8787,
+  "event.router.http.address": "localhost",
+  "circuit-breaker": {
+    "name": "event-router-cb",
+    "timeout": 10000,
+    "max-failures": 5
+  }
+}

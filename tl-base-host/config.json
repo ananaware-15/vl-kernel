@@ -1,0 +1,7 @@
+{
+  "provider": "tracelink",
+  "build-number": "SNAPSHOT",
+  "pkg-name": "tl-base-host",
+  "pkg-version": "0.0.1",
+  "namespace": "default"
+}

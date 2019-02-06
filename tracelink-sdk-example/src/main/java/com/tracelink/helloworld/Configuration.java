@@ -6,7 +6,7 @@ import com.tracelink.sdk.annotation.TLValue;
 @TLConfiguration
 public class Configuration {
 
-    @TLValue( key="a.b.c" )
+    @TLValue( key="myConfiguration" )
     String name = "defaultValue";
 
 }

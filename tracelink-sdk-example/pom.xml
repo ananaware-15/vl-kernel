@@ -49,7 +49,7 @@
                 <configuration>
                     <source>1.8</source>
                     <target>1.8</target>
-                    <generatedSourcesDirectory>./generated</generatedSourcesDirectory>
+                    <generatedSourcesDirectory>${project.build.directory}./generated</generatedSourcesDirectory>
                 </configuration>
             </plugin>
         </plugins>

@@ -1,7 +1,7 @@
 package com.tracelink.helloworld;
 
 import com.tracelink.sdk.HttpRequest;
-import com.tracelink.sdk.HttpServerResponse;
+import com.tracelink.sdk.HttpResponse;
 import com.tracelink.sdk.annotation.Methods;
 import com.tracelink.sdk.annotation.TLHttpHandler;
 import com.tracelink.sdk.annotation.TLPath;
@@ -16,7 +16,7 @@ public class MyHttpHandler {
     @TLPath(
             path = "/hello",
             method= Methods.GET)
-    public void sayHello(TLContext context, HttpRequest request, HttpServerResponse response){
+    public void sayHello(TLContext context, HttpRequest request, HttpResponse response){
         response.end( "HelloWorld: " + request.getQueryParameter("name") );
     }
 
@@ -24,7 +24,7 @@ public class MyHttpHandler {
     @TLPath(
             path = "/save",
             method= Methods.POST)
-    public void sayHello2( TLContext context, HttpRequest request, HttpServerResponse response ){
+    public void sayHello2( TLContext context, HttpRequest request, HttpResponse response ){
         response.end("Saved");
     }
 

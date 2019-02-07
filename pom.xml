@@ -4,16 +4,14 @@
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
 
-    <groupId>com.tracelink.sdk</groupId>
-    <artifactId>sdk</artifactId>
+    <groupId>com.tracelink.tde.sdk</groupId>
+    <artifactId>tde-sdk</artifactId>
     <version>1.0.0-SNAPSHOT</version>
     <packaging>pom</packaging>
 
     <modules>
         <!-- infrastructure components -->
-        <module>tracelink-sdk-api</module>
-        <module>tracelink-sdk-impl</module>
-        <module>tracelink-sdk-example</module>
+        <module>tracelink-tde-sdk-impl</module>
     </modules>
 
 </project>

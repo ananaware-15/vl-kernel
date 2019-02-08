@@ -1,18 +1,14 @@
 package com.tracelink.tde.sdk.examples;
 
 import com.tracelink.tde.sdk.TLBaseVerticle;
-import com.tracelink.tde.sdk.events.TLEventHandlerDispatch;
-import com.tracelink.tde.sdk.examples.handlers.DemoHandler;
 import com.tracelink.tde.sdk.examples.models.HelloRequest;
 import com.tracelink.tde.sdk.models.ContextV1;
 import com.tracelink.tde.sdk.models.RequestHeaderV1;
 import io.vertx.core.MultiMap;
 import io.vertx.core.eventbus.DeliveryOptions;
 import io.vertx.core.json.Json;
-import io.vertx.core.json.JsonObject;
 
 import java.util.Date;
-import java.util.List;
 import java.util.UUID;
 
 public class SenderVerticle extends TLBaseVerticle {

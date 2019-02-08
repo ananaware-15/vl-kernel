@@ -5,8 +5,8 @@
     <modelVersion>4.0.0</modelVersion>
 
     <parent>
-        <groupId>com.tracelink.tde</groupId>
-        <artifactId>lib-tde-javasdk-example</artifactId>
+        <groupId>com.tracelink</groupId>
+        <artifactId>lib-tde-javasdk-examples</artifactId>
         <version>1.0.0-SNAPSHOT</version>
     </parent>
 

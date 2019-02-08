@@ -2,10 +2,13 @@ package com.tracelink.tde.sdk.event.client;
 
 import com.tracelink.tde.api.TLObject;
 import com.tracelink.tde.api.context.Events;
-import io.reactivex.*;
+import io.reactivex.Completable;
+import io.reactivex.Observable;
+import io.reactivex.Single;
 import io.vertx.core.eventbus.DeliveryOptions;
 import io.vertx.core.eventbus.MessageProducer;
 import io.vertx.core.json.Json;
+import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.core.AbstractVerticle;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.Message;
@@ -14,34 +17,35 @@ import io.vertx.reactivex.servicediscovery.types.MessageSource;
 import java.util.concurrent.atomic.AtomicReference;
 
 public class TLEventClient implements Events {
+    /*
+     * Context we will get
+     * Add in method signature
+     * Event Header in the context
+     * Extract it
+     * set the delivery options in the header and send the the options with the payload
+     * Try catch with error handling
+     */
 
     Vertx vertx;
 
-    public TLEventClient(Vertx vertx) {
+    public TLEventClient(Vertx vertx /*, Tracer tracer*/) {
         this.vertx = vertx;
     }
 
     @Override
     public TLObject send(String address, TLObject tlObject) {
 
-        AtomicReference<Object> response = new AtomicReference<>(null);
+        TLObject response;
+
         Single<Message<Object>> sender =  vertx.eventBus().rxSend(address, Json.encode(tlObject));
-        sender.doOnSuccess(
+        response = (TLObject) sender.blockingGet().body();
 
-        )
-        response.set();
-        return Json.decodeValue((String) response.get(), TLObject.class);
-
+        return response;
 
     }
 
     @Override
-    public Observable<TLObject> sendReactive(String s, TLObject tlObject) {
-        Single<Message<Object>> sender = vertx.eventBus().rxSend(s, Json.encode(tlObject));
-        Observable<Message<Object>> observable =  sender.toObservable();
-        observable.subscribe(emitter -> {
-            emitter.
-        });
-        return observable;
+    public Single<TLObject> sendRx(String s, TLObject tlObject) {
+        return null;
     }
 }

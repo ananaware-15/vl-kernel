@@ -27,10 +27,13 @@ public class TLEventClient implements Events {
      * Try catch with error handling
      */
 
-    Vertx vertx;
+    private Vertx vertx;
+    //private JaegerTracer tracer;
 
-    public TLEventClient(Vertx vertx /*, Tracer tracer*/) {
+
+    public TLEventClient(Vertx vertx /*, JaegerTracer tracer*/) {
         this.vertx = vertx;
+        //this.tracer = tracer;
     }
 
     @Override
@@ -46,8 +49,14 @@ public class TLEventClient implements Events {
     }
 
     @Override
-    public Single<TLObject> sendRx(String s, Context context,TLObject tlObject) {
-        return null;
+    public Single<TLObject> sendRx(String address, Context context,TLObject tlObject) {
+        TLObject response;
+
+        Single<Message<Object>> sender =  vertx.eventBus().rxSend(address, Json.encode(tlObject));
+        sender.doOnSuccess()
+        response = (TLObject) sender.blockingGet().body();
+
+        return response;
     }
 
 }

@@ -1,6 +1,7 @@
 package com.tracelink.tde.sdk.event.client;
 
 import com.tracelink.tde.api.TLObject;
+import com.tracelink.tde.api.context.Context;
 import com.tracelink.tde.api.context.Events;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
@@ -33,7 +34,7 @@ public class TLEventClient implements Events {
     }
 
     @Override
-    public TLObject send(String address, TLObject tlObject) {
+    public TLObject send(String address, Context context, TLObject tlObject) {
 
         TLObject response;
 
@@ -45,7 +46,8 @@ public class TLEventClient implements Events {
     }
 
     @Override
-    public Single<TLObject> sendRx(String s, TLObject tlObject) {
+    public Single<TLObject> sendRx(String s, Context context,TLObject tlObject) {
         return null;
     }
+
 }

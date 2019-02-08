@@ -1,6 +1,7 @@
 package com.tracelink.tde.sdk.annotations;
 
-import com.tracelink.tde.api.annotation.TLEventHandler;
+import com.google.common.collect.Lists;
+import com.tracelink.tde.sdk.functional.Try;
 
 import java.io.File;
 import java.io.IOException;
@@ -74,17 +75,16 @@ public class AnnotationProcessor {
      */
     private List<Class> findClasses(File fileDir, String packageName, Predicate<? super Class> predicate) {
 
-        final Optional<Class> aClass = Optional.ofNullable(fileDir)
+        final Optional<ArrayList<Class>> aClass = Optional.ofNullable(fileDir)
                 .filter(File::exists)
                 .filter(File::isFile)
                 .map(file -> file.getName())
                 .filter(name -> name.endsWith(".class"))
-                .map(x -> toClass(packageName));
+                .map(x -> toClass(packageName))
+                .map(x -> Lists.newArrayList(x));
 
         if ( aClass.isPresent() ) {
-            List<Class> classes = new ArrayList<>();
-            classes.add( aClass.get() );
-            return classes;
+            return aClass.get();
         }
 
         List<Class> classes = Stream.of(fileDir.listFiles())
@@ -98,14 +98,9 @@ public class AnnotationProcessor {
 
 
     private Class toClass( String packageName ) {
-        Class c = null;
-        try {
-            //c = Class.forName(packageName + '.' + fileDir.getName().substring(0, fileDir.getName().length() - 6));
-            c = Class.forName(packageName.substring(0, packageName.length()-6) );
-        } catch (ClassNotFoundException e) {
-            e.printStackTrace();
-        }
-        return c;
+        return Try.of( () -> Class.forName(packageName.substring(0, packageName.length()-6) ))
+                .onFailure(e -> e.printStackTrace())
+                .orElse((Class) null);
     }
 
 

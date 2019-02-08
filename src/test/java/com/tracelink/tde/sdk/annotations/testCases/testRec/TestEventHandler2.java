@@ -6,7 +6,7 @@ import com.tracelink.tde.api.context.Context;
 import com.tracelink.tde.sdk.annotations.testCases.schema.HelloResponseSchema;
 import com.tracelink.tde.sdk.annotations.testCases.schema.HelloSchema;
 
-@com.tracelink.tde.api.annotation.TLEventHandler(
+@com.tracelink.tde.api.annotation.TLHandler(
         input = "app1:testSchemaTestEventHandler2:v1",
         output = "app1:testSchema-responseTestEventHandler2:v1"
 )

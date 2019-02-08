@@ -1,6 +1,6 @@
 package com.tracelink.tde.sdk.annotations;
 
-import com.tracelink.tde.api.annotation.TLEventHandler;
+import com.tracelink.tde.api.annotation.TLHandler;
 import com.tracelink.tde.sdk.annotations.testCases.testRec.TestEventHandler2;
 import com.tracelink.tde.sdk.annotations.testCases.testRec.inner.TestEventHandler3;
 import junit.framework.TestCase;
@@ -15,7 +15,7 @@ public class AnnotationProcessorTest extends TestCase {
     public void testHello() throws InterruptedException, IOException, ClassNotFoundException {
         AnnotationProcessor annotationProcessor = new AnnotationProcessor();
 
-        final List<Class> classes = annotationProcessor.findAnnotatedClasses("com.tracelink.tde.sdk.annotations.testCases.test1", TLEventHandler.class);
+        final List<Class> classes = annotationProcessor.findAnnotatedClasses("com.tracelink.tde.sdk.annotations.testCases.test1", TLHandler.class);
 
 
         System.out.println("Classes: " + classes);
@@ -28,7 +28,7 @@ public class AnnotationProcessorTest extends TestCase {
     @Test
     public void testHelloRecursive() throws InterruptedException, IOException, ClassNotFoundException {
         AnnotationProcessor annotationProcessor = new AnnotationProcessor();
-        final List<Class> classes = annotationProcessor.findAnnotatedClasses("com.tracelink.tde.sdk.annotations.testCases.testRec", TLEventHandler.class);
+        final List<Class> classes = annotationProcessor.findAnnotatedClasses("com.tracelink.tde.sdk.annotations.testCases.testRec", TLHandler.class);
 
         System.out.println("Classes: " + classes);
 
@@ -38,7 +38,7 @@ public class AnnotationProcessorTest extends TestCase {
         assertTrue( "b", classes.contains(TestEventHandler3.class) );
 
 
-        TLEventHandler tlEventHandler = annotationProcessor.getAnnotation( TestEventHandler2.class, TLEventHandler.class );
+        TLHandler tlEventHandler = annotationProcessor.getAnnotation( TestEventHandler2.class, TLHandler.class );
         assertEquals( "app1:testSchemaTestEventHandler2:v1", tlEventHandler.input() );
         assertEquals( "app1:testSchema-responseTestEventHandler2:v1", tlEventHandler.output() );
 

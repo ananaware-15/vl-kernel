@@ -6,13 +6,13 @@ import com.tracelink.tde.sdk.functional.Try;
 import java.io.File;
 import java.io.IOException;
 import java.lang.annotation.Annotation;
-import java.net.URL;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import java.util.List;
 
 /***
  * Support processing for annotations.
@@ -28,9 +28,7 @@ public class AnnotationProcessor {
      * @throws ClassNotFoundException
      */
     public List<Class> findAnnotatedClasses(String packageName, Class<? extends Annotation> annotationClass  ) throws IOException, ClassNotFoundException {
-        return getClassesRecursive(packageName, (c) -> {
-            return c.getAnnotation(annotationClass) != null;
-        });
+        return getClassesRecursive(packageName, (c) -> c.getAnnotation(annotationClass) != null);
     }
 
     /**

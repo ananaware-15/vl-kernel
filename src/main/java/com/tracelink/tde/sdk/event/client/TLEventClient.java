@@ -2,9 +2,7 @@ package com.tracelink.tde.sdk.event.client;
 
 import com.tracelink.tde.api.TLObject;
 import com.tracelink.tde.api.context.Events;
-import io.reactivex.Completable;
-import io.reactivex.Observable;
-import io.reactivex.Single;
+import io.reactivex.*;
 import io.vertx.core.eventbus.DeliveryOptions;
 import io.vertx.core.eventbus.MessageProducer;
 import io.vertx.core.json.Json;
@@ -24,26 +22,17 @@ public class TLEventClient implements Events {
     }
 
     @Override
-    public TLObject send(String s, TLObject tlObject) {
+    public TLObject send(String address, TLObject tlObject) {
 
         AtomicReference<Object> response = new AtomicReference<>(null);
-        synchronized (response) {
-            Single<Message<Object>> sender =  vertx.eventBus().rxSend(s, Json.encode(tlObject));
-            sender.subscribe(emitter -> {
-                response.set(emitter.body());
-                synchronized (response) {
-                    response.notify();
-                }
-            });
-            try {
-                response.wait();
-            } catch (InterruptedException e) {
-                e.printStackTrace();
-            }
-        }
+        Single<Message<Object>> sender =  vertx.eventBus().rxSend(address, Json.encode(tlObject));
+        sender.doOnSuccess(
 
-
+        )
+        response.set();
         return Json.decodeValue((String) response.get(), TLObject.class);
+
+
     }
 
     @Override
@@ -51,7 +40,7 @@ public class TLEventClient implements Events {
         Single<Message<Object>> sender = vertx.eventBus().rxSend(s, Json.encode(tlObject));
         Observable<Message<Object>> observable =  sender.toObservable();
         observable.subscribe(emitter -> {
-            emitter.=
+            emitter.
         });
         return observable;
     }

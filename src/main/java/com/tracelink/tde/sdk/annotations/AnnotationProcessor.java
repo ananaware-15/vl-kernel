@@ -6,10 +6,12 @@ import java.io.File;
 import java.io.IOException;
 import java.lang.annotation.Annotation;
 import java.net.URL;
-import java.util.ArrayList;
-import java.util.Enumeration;
-import java.util.List;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.*;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /***
  * Support processing for annotations.
@@ -49,51 +51,62 @@ public class AnnotationProcessor {
      * @throws ClassNotFoundException
      * @throws IOException
      */
-    private List<Class> getClassesRecursive(String packageName, Predicate<? super Class> predicate )
+    private List<Class> getClassesRecursive(String packageName, Predicate<? super Class> predicate)
             throws ClassNotFoundException, IOException {
+
         ClassLoader classLoader = Thread.currentThread().getContextClassLoader();
-        assert classLoader != null;
         String path = packageName.replace('.', '/');
-        Enumeration<URL> resources = classLoader.getResources(path);
-        List<File> dirs = new ArrayList<File>();
-        while (resources.hasMoreElements()) {
-            URL resource = resources.nextElement();
-            dirs.add(new File(resource.getFile()));
-        }
-        ArrayList<Class> classes = new ArrayList<Class>();
-        for (File directory : dirs) {
-            classes.addAll(findClasses(directory, packageName, predicate));
-        }
-        return classes;
+
+        return classLoader.resources(path)
+                .map(resource -> new File(resource.getFile()))
+                .map(directory -> findClasses(directory, packageName, predicate))
+                .flatMap(x -> x.stream())
+                .collect(Collectors.toList());
     }
 
     /**
      * Recursive method used to find all classes in a given directory and subdirs.
      *
-     * @param directory   The base directory
+     * @param fileDir   The base directory
      * @param packageName The package name for classes found inside the base directory
      * @return The classes
-     * @throws ClassNotFoundException
+     * @throws
      */
-    private List<Class> findClasses(File directory, String packageName, Predicate<? super Class> predicate) throws ClassNotFoundException {
-        List<Class> classes = new ArrayList<Class>();
-        if (!directory.exists()) {
+    private List<Class> findClasses(File fileDir, String packageName, Predicate<? super Class> predicate) {
+
+        final Optional<Class> aClass = Optional.ofNullable(fileDir)
+                .filter(File::exists)
+                .filter(File::isFile)
+                .map(file -> file.getName())
+                .filter(name -> name.endsWith(".class"))
+                .map(x -> toClass(packageName));
+
+        if ( aClass.isPresent() ) {
+            List<Class> classes = new ArrayList<>();
+            classes.add( aClass.get() );
             return classes;
         }
-        File[] files = directory.listFiles();
-        for (File file : files) {
-            if (file.isDirectory()) {
-                assert !file.getName().contains(".");
-                classes.addAll(findClasses(file, packageName + "." + file.getName(), predicate));
-            } else if (file.getName().endsWith(".class")) {
 
-                Class c = Class.forName(packageName + '.' + file.getName().substring(0, file.getName().length() - 6));
-                if ( predicate.test(c)) {
-                    classes.add(c);
-                }
-            }
-        }
+        List<Class> classes = Stream.of(fileDir.listFiles())
+                .map(dir -> findClasses(dir, packageName + "." + dir.getName(), predicate))
+                .filter(Objects::nonNull)
+                .flatMap(x -> x.stream())
+                .filter(file -> predicate.test(file))
+                .collect(Collectors.toList());
         return classes;
     }
+
+
+    private Class toClass( String packageName ) {
+        Class c = null;
+        try {
+            //c = Class.forName(packageName + '.' + fileDir.getName().substring(0, fileDir.getName().length() - 6));
+            c = Class.forName(packageName.substring(0, packageName.length()-6) );
+        } catch (ClassNotFoundException e) {
+            e.printStackTrace();
+        }
+        return c;
+    }
+
 
 }

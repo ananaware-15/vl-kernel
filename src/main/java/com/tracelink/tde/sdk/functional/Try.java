@@ -32,8 +32,8 @@ public interface Try<T> extends Value<T> {
      * Creates a Try of a CheckedRunnable.
      *
      * @param runnable A checked runnable
-     * @return {@code Success(null)} if no exception occurs, otherwise {@code Failure(throwable)} if an exception occurs
-     *         calling {@code runnable.run()}.
+     * @return {@code Success(null)} if no exception occurs, otherwise {@code Failure(throwable)}
+     *         if an exception occurs calling {@code runnable.run()}.
      */
     static Try<Void> run(CheckedRunnable runnable) {
         try {
@@ -56,7 +56,8 @@ public interface Try<T> extends Value<T> {
     }
 
     /**
-     * Creates a {@link Failure} that contains the given {@code exception}. Shortcut for {@code new Failure<>(exception)}.
+     * Creates a {@link Failure} that contains the given {@code exception}.
+     * Shortcut for {@code new Failure<>(exception)}.
      *
      * @param exception An exception.
      * @param <T>       Component type of the {@code Try}.
@@ -602,8 +603,8 @@ public interface Try<T> extends Value<T> {
     }
 
     /**
-     * Returns {@code this}, if this is a {@code Success}, otherwise tries to recover the exception of the failure with {@code f},
-     * i.e. calling {@code Try.of(() -> f.apply(throwable))}.
+     * Returns {@code this}, if this is a {@code Success}, otherwise tries to recover the exception of the
+     * failure with {@code f}, i.e. calling {@code Try.of(() -> f.apply(throwable))}.
      *
      * @param func A recovery function taking a Throwable
      * @return a {@code Try}
@@ -619,9 +620,9 @@ public interface Try<T> extends Value<T> {
     }
 
     /**
-     * Returns {@code this}, if this is a Success, otherwise tries to recover the exception of the failure with {@code f},
-     * i.e. calling {@code f.apply(cause.getCause())}. If an error occurs recovering a Failure, then the new Failure is
-     * returned.
+     * Returns {@code this}, if this is a Success, otherwise tries to recover the exception of the failure with
+     * {@code f}, i.e. calling {@code f.apply(cause.getCause())}. If an error occurs recovering a Failure, then the
+     * new Failure is returned.
      *
      * @param func A recovery function taking a Throwable
      * @return a {@code Try}
@@ -955,7 +956,8 @@ public interface Try<T> extends Value<T> {
         @Override
         public boolean equals(Object obj) {
             return (obj == this) || (obj instanceof FatalException
-                    && Arrays.deepEquals(getCause().getStackTrace(), ((FatalException) obj).getCause().getStackTrace()));
+                    && Arrays.deepEquals(getCause().getStackTrace(),
+                    ((FatalException) obj).getCause().getStackTrace()));
         }
 
         @Override
@@ -978,7 +980,8 @@ public interface Try<T> extends Value<T> {
      * <li>{@linkplain InterruptedException}</li>
      * <li>{@linkplain LinkageError}</li>
      * <li>{@linkplain ThreadDeath}</li>
-     * <li>{@linkplain VirtualMachineError} (i.e. {@linkplain OutOfMemoryError} or {@linkplain StackOverflowError})</li>
+     * <li>{@linkplain VirtualMachineError} (i.e. {@linkplain OutOfMemoryError}
+     *      or {@linkplain StackOverflowError})</li>
      * </ul>
      */
     final class NonFatalException extends RuntimeException {
@@ -1029,7 +1032,8 @@ public interface Try<T> extends Value<T> {
         @Override
         public boolean equals(Object obj) {
             return (obj == this) || (obj instanceof NonFatalException
-                    && Arrays.deepEquals(getCause().getStackTrace(), ((NonFatalException) obj).getCause().getStackTrace()));
+                    && Arrays.deepEquals(getCause().getStackTrace(),
+                    ((NonFatalException) obj).getCause().getStackTrace()));
         }
 
         @Override

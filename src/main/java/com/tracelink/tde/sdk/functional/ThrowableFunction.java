@@ -10,6 +10,7 @@ public interface ThrowableFunction<T, R> {
      *
      * @param funcArg - The function argument
      * @return the function result
+     * @throws Exception - Checked exception that lambda can throw
      */
     R apply(T funcArg) throws Exception;
 

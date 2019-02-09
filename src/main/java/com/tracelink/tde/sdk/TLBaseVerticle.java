@@ -4,14 +4,12 @@ import io.vertx.core.json.JsonObject;
 import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
 import io.vertx.reactivex.core.AbstractVerticle;
-import io.vertx.reactivex.core.Future;
 import io.vertx.reactivex.ext.web.RoutingContext;
-import io.vertx.reactivex.servicediscovery.types.HttpEndpoint;
 //import io.vertx.servicediscovery.Record;
 
 public abstract class TLBaseVerticle extends AbstractVerticle {
 
-    protected static final Logger logger = LoggerFactory.getLogger(TLBaseVerticle.class);
+    protected final Logger logger = LoggerFactory.getLogger(TLBaseVerticle.class);
 
 //    protected TLEventClient tlEventClient;
     protected String namespace;
@@ -69,13 +67,13 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
 //        finializeTracing();
     }
 
-    abstract protected void run();
+    protected abstract void run();
 
-    abstract protected void stopDelegates() throws Exception;
+    protected abstract void stopDelegates() throws Exception;
 
-    abstract protected void initializeDelegates();
+    protected abstract void initializeDelegates();
 
-    abstract public void registerConsumers();
+    public abstract void registerConsumers();
 
 //    public Future<Void> publishVerticleRecord(String host, int port) {
 //        Record record = HttpEndpoint.createRecord(getFQNVerticle(), true, host, port, "/", null)

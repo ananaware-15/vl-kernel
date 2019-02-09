@@ -19,6 +19,7 @@ public class HandlerReturn {
      *
      * @param handlerName - Name of event handler
      * @param responseMsg - Json response
+     * @param event - Event that contains reply callback
      */
     public HandlerReturn(Message<String> event, String handlerName, String responseMsg) {
         this.handlerName = handlerName;
@@ -36,8 +37,10 @@ public class HandlerReturn {
      * @param errors      - List of errors
      * @param responseMsg - Json response
      * @param errorCode   - Error code
+     * @param event - Event that contains reply callback
      */
-    public HandlerReturn(Message<String> event, String handlerName, List<Throwable> errors, String responseMsg, String errorCode) {
+    public HandlerReturn(Message<String> event, String handlerName, List<Throwable> errors,
+                         String responseMsg, String errorCode) {
         this.handlerName = handlerName;
         this.errors = errors;
         this.responseMsg = responseMsg;

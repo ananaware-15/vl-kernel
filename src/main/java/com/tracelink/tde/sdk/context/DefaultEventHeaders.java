@@ -1,13 +1,13 @@
 package com.tracelink.tde.sdk.context;
 
 import com.tracelink.tde.api.context.EventHeaders;
-import com.tracelink.tde.sdk.models.RequestHeaderV1;
+import com.tracelink.tde.pojos.headers.internalrequestheaderv1.HeadersInternalRequestHeaderV1;
 
 public class DefaultEventHeaders implements EventHeaders {
 
-    RequestHeaderV1 headerV1;
+    HeadersInternalRequestHeaderV1 headerV1;
 
-    public DefaultEventHeaders(RequestHeaderV1 headerV1) {
+    public DefaultEventHeaders(HeadersInternalRequestHeaderV1 headerV1) {
         this.headerV1 = headerV1;
     }
 

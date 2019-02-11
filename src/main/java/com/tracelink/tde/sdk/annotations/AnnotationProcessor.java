@@ -4,9 +4,9 @@ import com.google.common.collect.Lists;
 import com.tracelink.tde.sdk.functional.Try;
 
 import java.io.File;
-import java.io.IOException;
 import java.lang.annotation.Annotation;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Predicate;
@@ -21,25 +21,24 @@ public class AnnotationProcessor {
 
     /***
      * Scan the classpath from a source package name recursively looking for classes that contain the annotation
-     * @param packageName
-     * @param annotationClass
-     * @return
-     * @throws IOException
-     * @throws ClassNotFoundException
+     * @param packageName - Name of package to scan
+     * @param annotationClass - Annotation to scan for
+     * @return List of classes with matching annotation
      */
-    public List<Class> findAnnotatedClasses(String packageName, Class<? extends Annotation> annotationClass  ) throws IOException, ClassNotFoundException {
-        return getClassesRecursive(packageName, (c) -> c.getAnnotation(annotationClass) != null);
+    public List<Class> findAnnotatedClasses(String packageName, Class<? extends Annotation> annotationClass) {
+        return getClassesRecursive(packageName, c -> c.getAnnotation(annotationClass) != null);
     }
 
     /**
      * Returns the annotation for the class.
-     * @param clazz
-     * @param annotationClass
-     * @param <T>
-     * @return
+     * @param <T> -
+     * @param clazz - Class to search for annotation
+     * @param annotationClass - Annotation to search on class
+     * @return Annotation found on class
      */
-    public <T> T getAnnotation(Class clazz, Class<? extends Annotation> annotationClass) {
-        return (T) clazz.getAnnotation( annotationClass );
+    @SuppressWarnings("unchecked")
+    public <T extends Annotation> T getAnnotation(Class clazz, Class<T> annotationClass) {
+        return (T) clazz.getAnnotation(annotationClass);
     }
 
     /**
@@ -47,11 +46,8 @@ public class AnnotationProcessor {
      *
      * @param packageName The base package
      * @return The classes
-     * @throws ClassNotFoundException
-     * @throws IOException
      */
-    private List<Class> getClassesRecursive(String packageName, Predicate<? super Class> predicate)
-            throws ClassNotFoundException, IOException {
+    private List<Class> getClassesRecursive(String packageName, Predicate<? super Class> predicate) {
 
         ClassLoader classLoader = Thread.currentThread().getContextClassLoader();
         String path = packageName.replace('.', '/');
@@ -69,7 +65,6 @@ public class AnnotationProcessor {
      * @param fileDir   The base directory
      * @param packageName The package name for classes found inside the base directory
      * @return The classes
-     * @throws
      */
     private List<Class> findClasses(File fileDir, String packageName, Predicate<? super Class> predicate) {
 
@@ -81,23 +76,23 @@ public class AnnotationProcessor {
                 .map(x -> toClass(packageName))
                 .map(x -> Lists.newArrayList(x));
 
-        if ( aClass.isPresent() ) {
+        if (aClass.isPresent()) {
             return aClass.get();
         }
 
         List<Class> classes = Stream.of(fileDir.listFiles())
                 .map(dir -> findClasses(dir, packageName + "." + dir.getName(), predicate))
                 .filter(Objects::nonNull)
-                .flatMap(x -> x.stream())
+                .flatMap(Collection::stream)
                 .filter(file -> predicate.test(file))
                 .collect(Collectors.toList());
         return classes;
     }
 
 
-    private Class toClass( String packageName ) {
-        return Try.of( () -> Class.forName(packageName.substring(0, packageName.length()-6) ))
-                .onFailure(e -> e.printStackTrace())
+    private Class toClass(String packageName) {
+        return Try.of(() -> Class.forName(packageName.substring(0, packageName.length() - 6)))
+                .onFailure(Throwable::printStackTrace)
                 .orElse((Class) null);
     }
 

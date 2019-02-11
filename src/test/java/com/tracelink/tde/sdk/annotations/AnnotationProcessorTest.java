@@ -38,7 +38,7 @@ public class AnnotationProcessorTest extends TestCase {
         assertTrue( "b", classes.contains(TestEventHandler3.class) );
 
 
-        TLHandler tlEventHandler = annotationProcessor.getAnnotation( TestEventHandler2.class, TLHandler.class );
+        TLHandler tlEventHandler = annotationProcessor.getAnnotation(TestEventHandler2.class, TLHandler.class);
         assertEquals( "app1:testSchemaTestEventHandler2:v1", tlEventHandler.input() );
         assertEquals( "app1:testSchema-responseTestEventHandler2:v1", tlEventHandler.output() );
 

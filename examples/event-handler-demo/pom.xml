@@ -85,6 +85,22 @@
                     <release>11</release>
                 </configuration>
             </plugin>
+            <plugin>
+                <groupId>com.tracelink</groupId>
+                <artifactId>tdeplugin-maven-plugin</artifactId>
+                <version>1.0.0-SNAPSHOT</version>
+                <configuration>
+                    <sourceDirectory>${basedir}</sourceDirectory>
+                    <systemSpecRepo>/repos/prometheus/data-schemas</systemSpecRepo>
+                </configuration>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>generate</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
         </plugins>
     </build>
 

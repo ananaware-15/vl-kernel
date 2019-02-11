@@ -4,16 +4,20 @@ import com.google.common.collect.Lists;
 import com.tracelink.tde.api.TLEventHandler;
 import com.tracelink.tde.api.TLEventHandlerReactive;
 import com.tracelink.tde.api.TLObject;
+import com.tracelink.tde.api.annotation.TLHandler;
 import com.tracelink.tde.api.context.Context;
 import com.tracelink.tde.api.context.EventHeaders;
 import com.tracelink.tde.api.exceptions.HandlerErrorCode;
 import com.tracelink.tde.api.exceptions.HttpCodedException;
+import com.tracelink.tde.pojos.headers.internalrequestheaderv1.HeadersInternalRequestHeaderV1;
+import com.tracelink.tde.sdk.annotations.AnnotationProcessor;
 import com.tracelink.tde.sdk.context.DefaultContext;
 import com.tracelink.tde.sdk.exceptions.HandlerException;
 import com.tracelink.tde.sdk.functional.Try;
-import com.tracelink.tde.sdk.models.RequestHeaderV1;
+import com.tracelink.tde.sdk.utils.TypeReferenceWrapper;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
+import io.reactivex.disposables.Disposable;
 import io.vertx.core.json.Json;
 import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
@@ -22,6 +26,8 @@ import io.vertx.reactivex.core.eventbus.Message;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.Optional;
+
+import static java.lang.String.format;
 
 public class TLEventProcessor<T extends TLObject, V extends TLObject> {
 
@@ -36,8 +42,8 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
     private TLEventHandler<T, V> handler;
     private TLEventHandlerReactive<T, V> handlerReactive;
     private boolean useReactive = false;
-    private Class<T> requestClass;
-    private Class<V> responseClass;
+    private TypeReferenceWrapper<T> requestClass;
+    private TypeReferenceWrapper<V> responseClass;
     private String topic;
     private String className;
     private Vertx vertx;
@@ -47,46 +53,51 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
      * Constructor for non reactive handler
      * @param vertx - vertx context
      * @param eventHandler - event handler that services processor
-     * @param topic - topic to attach to
-     * @param requestClass - Handler input class
-     * @param responseClass - Handler output class
      */
-    public TLEventProcessor(Vertx vertx, TLEventHandler<T, V> eventHandler, String topic,
-                            Class<T> requestClass, Class<V> responseClass) {
+    public TLEventProcessor(Vertx vertx, TLEventHandler<T, V> eventHandler) {
         this.className = getClass().getSimpleName();
-        this.topic = topic;
         this.handler = eventHandler;
-        this.requestClass = requestClass;
-        this.responseClass = responseClass;
+        this.requestClass = new TypeReferenceWrapper<>(eventHandler.getRequestType());
+        this.responseClass = new TypeReferenceWrapper<>(eventHandler.getReponseType());
         this.useReactive = false;
         this.vertx = vertx;
+        getAnnotationInformation(eventHandler);
     }
 
     /**
      * Constructor for reactive handler
      * @param vertx - vertx context
      * @param eventHandler - event handler that services processor
-     * @param topic - topic to attach to
-     * @param requestClass - Handler input class
-     * @param responseClass - Handler output class
      */
-    public TLEventProcessor(Vertx vertx, TLEventHandlerReactive<T, V> eventHandler, String topic,
-                            Class<T> requestClass, Class<V> responseClass) {
+    public TLEventProcessor(Vertx vertx, TLEventHandlerReactive<T, V> eventHandler) {
         this.className = getClass().getSimpleName();
-        this.topic = topic;
         this.handlerReactive = eventHandler;
-        this.requestClass = requestClass;
-        this.responseClass = responseClass;
+        this.requestClass = new TypeReferenceWrapper<>(eventHandler.getRequestType());
+        this.responseClass = new TypeReferenceWrapper<>(eventHandler.getReponseType());
         this.useReactive = true;
         this.vertx = vertx;
+        getAnnotationInformation(eventHandler);
+    }
+
+    private void getAnnotationInformation(TLEventHandler<T, V> eventHandler) {
+        AnnotationProcessor annotationProcessor = new AnnotationProcessor();
+        TLHandler handlerAnnotation = annotationProcessor.getAnnotation(eventHandler.getClass(), TLHandler.class);
+        this.topic = handlerAnnotation.input();
+    }
+
+    private void getAnnotationInformation(TLEventHandlerReactive<T, V> eventHandler) {
+        AnnotationProcessor annotationProcessor = new AnnotationProcessor();
+        TLHandler handlerAnnotation = annotationProcessor.getAnnotation(eventHandler.getClass(), TLHandler.class);
+        this.topic = handlerAnnotation.input();
     }
 
     /**
      * Register processor with the event bus
      */
     public void register() {
-        vertx.eventBus().<String>consumer(topic)
+        Disposable dis = vertx.eventBus().<String>consumer(topic)
                 .toObservable()
+                .doOnEach(x -> logger.info("Received message"))
                 .map(this::extractHeadersAndBuildContext)
                 .map(this::resolveS3PayloadIfNeeded)
                 .map(this::validateJson)
@@ -94,6 +105,8 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                 .doOnNext(this::replySuccess)
                 .doOnError(this::handleError)
                 .subscribe();
+
+        logger.info(format("Registered event handler [%s]", topic));
     }
 
     private void handleError(Throwable exception) {
@@ -105,11 +118,11 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                                 exception));
     }
 
-    private Try<RequestHeaderV1> getHeaders(Message<String> event) {
+    private Try<HeadersInternalRequestHeaderV1> getHeaders(Message<String> event) {
         String headerJson = Optional.ofNullable(event.headers())
                 .map(multimap -> multimap.get("headerJson"))
                 .orElse("");
-        return Try.of(() -> Json.decodeValue(headerJson, RequestHeaderV1.class));
+        return Try.of(() -> Json.decodeValue(headerJson, HeadersInternalRequestHeaderV1.class));
     }
 
     private HandlerException handleMismatchedTopic(Context handlerContext, Message<String> event) {
@@ -131,7 +144,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
     private IntermediateRequest<String> extractHeadersAndBuildContext(Message<String> event) throws HandlerException {
 
         // Try to get headers
-        RequestHeaderV1 headers = getHeaders(event)
+        HeadersInternalRequestHeaderV1 headers = getHeaders(event)
                 .orElseThrow(e -> {
                     String errMsg = className + " can not handle the '" + topic + "' event. No event header.";
                     logger.warn(errMsg);

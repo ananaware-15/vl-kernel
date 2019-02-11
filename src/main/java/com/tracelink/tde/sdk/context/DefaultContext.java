@@ -15,7 +15,6 @@ public class DefaultContext implements Context {
         this.eventHeaders = new DefaultEventHeaders(requestHeaderV1);
     }
 
-
     @Override
     public EventHeaders eventHeaders() {
         return eventHeaders;
@@ -30,6 +29,4 @@ public class DefaultContext implements Context {
     public Clients client() {
         return null;
     }
-
-
 }

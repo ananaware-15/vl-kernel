@@ -3,16 +3,16 @@ package com.tracelink.tde.sdk.event.client;
 import com.tracelink.tde.api.TLObject;
 import com.tracelink.tde.api.context.Context;
 import com.tracelink.tde.api.context.Events;
+import com.tracelink.tde.sdk.models.ContextV1;
+import com.tracelink.tde.sdk.models.RequestHeaderV1;
 import io.reactivex.Single;
 import io.vertx.core.MultiMap;
 import io.vertx.core.eventbus.DeliveryOptions;
 import io.vertx.core.json.Json;
-import io.vertx.core.json.JsonObject;
-import io.vertx.reactivex.RxHelper;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.Message;
-
-import java.util.concurrent.TimeUnit;
+import java.util.Date;
+import java.util.UUID;
 
 
 public class TLEventClient implements Events {
@@ -23,49 +23,70 @@ public class TLEventClient implements Events {
      * Extract it
      * set the delivery options in the header and send the the options with the payload
      * Try catch with error handling
+     * handle 503
+     * non retriable header
+     *
      */
 
     // TODO Handling Routing Logic
 
+    /*
+
+     */
+
     private Vertx vertx;
     //private JaegerTracer tracer;
+
 
     public TLEventClient(Vertx vertx /*, JaegerTracer tracer*/) {
         this.vertx = vertx;
         //this.tracer = tracer;
     }
 
-    @Override
-    public Single<TLObject> send(String address, Context context, TLObject tlObject) {
-        TLObject response;
-        Single<Message<Object>> sender =  vertx.eventBus().rxSend(address, Json.encode(tlObject));
-        sender.subscribe(
+    private MultiMap setHeaders(Context context) {
+        RequestHeaderV1 header = new RequestHeaderV1();
+        ContextV1 contextV1 = new ContextV1();
 
-        )
+        // TODO Is this the correct way to send AUTHZ Token
+        contextV1.withAuthzToken("Authz")
+                .withEventId(UUID.randomUUID().toString())
+                .withOwnerId(UUID.randomUUID().toString())
+                .withPublisher(UUID.randomUUID().toString())
+                .withTimestamp(new Date().getTime());
+
+        header.withEventName(context.eventHeaders().eventTopic())
+                .withEventVersion("v1")
+                .withContext(contextV1)
+                .withLicensePlate(context.eventHeaders().licensePlate())
+                .withLocalizationCode(context.eventHeaders().localizationCode())
+                .withIsMock(true);
 
 
-
-        //response = (TLObject) sender.blockingGet().body();
-
-//        return response;
-
+        return MultiMap.caseInsensitiveMultiMap().add("headerJson", Json.encode(header));
     }
 
-    @Override
-    public Single<TLObject> sendReactive(String address, Context context,TLObject tlObject) {
 
-        String headerStr = Json.encode(context.eventHeaders());
-        MultiMap headerMap = MultiMap.caseInsensitiveMultiMap();
-        headerMap.add("headerJson", headerStr);
+    @Override
+    public TLObject send(String address, Context context, TLObject tlObject) {
+
 
         DeliveryOptions options = new DeliveryOptions();
-        options.setHeaders(headerMap);
+        options.setHeaders(setHeaders(context));
+        TLObject response;
+        Single<Message<Object>> sender =  vertx.eventBus().rxSend(address, Json.encode(tlObject), options);
+        response = (TLObject) sender.blockingGet().body();
 
-        return vertx.eventBus().rxSend(address, Json.encode(tlObject),options)
-                .subscribeOn(RxHelper.scheduler(vertx.getDelegate()))
-                .timeout(10, TimeUnit.MILLISECONDS)
-                .retry()
-                .map(msg -> (TLObject) msg.body())
-                .doOnError(Throwable::getMessage);
+        return response;
+
     }
+
+    @Override
+    public Single<TLObject> sendRx(String address, Context context,TLObject tlObject) {
+
+        DeliveryOptions options = new DeliveryOptions();
+        options.setHeaders(setHeaders(context));
+
+        return vertx.eventBus().rxSend(address, Json.encode(tlObject), options).map(msg -> (TLObject)msg.body());
+    }
+
 }

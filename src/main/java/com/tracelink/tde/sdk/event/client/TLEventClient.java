@@ -1,58 +1,92 @@
 package com.tracelink.tde.sdk.event.client;
 
 import com.tracelink.tde.api.TLObject;
+import com.tracelink.tde.api.context.Context;
 import com.tracelink.tde.api.context.Events;
-import io.reactivex.Completable;
-import io.reactivex.Observable;
+import com.tracelink.tde.sdk.models.ContextV1;
+import com.tracelink.tde.sdk.models.RequestHeaderV1;
 import io.reactivex.Single;
+import io.vertx.core.MultiMap;
 import io.vertx.core.eventbus.DeliveryOptions;
-import io.vertx.core.eventbus.MessageProducer;
 import io.vertx.core.json.Json;
-import io.vertx.reactivex.core.AbstractVerticle;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.Message;
-import io.vertx.reactivex.servicediscovery.types.MessageSource;
+import java.util.Date;
+import java.util.UUID;
 
-import java.util.concurrent.atomic.AtomicReference;
 
 public class TLEventClient implements Events {
+    /*
+     * Context we will get
+     * Add in method signature
+     * Event Header in the context
+     * Extract it
+     * set the delivery options in the header and send the the options with the payload
+     * Try catch with error handling
+     * handle 503
+     * non retriable header
+     *
+     */
 
-    Vertx vertx;
+    // TODO Handling Routing Logic
 
-    public TLEventClient(Vertx vertx) {
+    /*
+
+     */
+
+    private Vertx vertx;
+    //private JaegerTracer tracer;
+
+
+    public TLEventClient(Vertx vertx /*, JaegerTracer tracer*/) {
         this.vertx = vertx;
+        //this.tracer = tracer;
+    }
+
+    private MultiMap setHeaders(Context context) {
+        RequestHeaderV1 header = new RequestHeaderV1();
+        ContextV1 contextV1 = new ContextV1();
+
+        // TODO Is this the correct way to send AUTHZ Token
+        contextV1.withAuthzToken("Authz")
+                .withEventId(UUID.randomUUID().toString())
+                .withOwnerId(UUID.randomUUID().toString())
+                .withPublisher(UUID.randomUUID().toString())
+                .withTimestamp(new Date().getTime());
+
+        header.withEventName(context.eventHeaders().eventTopic())
+                .withEventVersion("v1")
+                .withContext(contextV1)
+                .withLicensePlate(context.eventHeaders().licensePlate())
+                .withLocalizationCode(context.eventHeaders().localizationCode())
+                .withIsMock(true);
+
+
+        return MultiMap.caseInsensitiveMultiMap().add("headerJson", Json.encode(header));
+    }
+
+
+    @Override
+    public TLObject send(String address, Context context, TLObject tlObject) {
+
+
+        DeliveryOptions options = new DeliveryOptions();
+        options.setHeaders(setHeaders(context));
+        TLObject response;
+        Single<Message<Object>> sender =  vertx.eventBus().rxSend(address, Json.encode(tlObject), options);
+        response = (TLObject) sender.blockingGet().body();
+
+        return response;
+
     }
 
     @Override
-    public TLObject send(String s, TLObject tlObject) {
+    public Single<TLObject> sendRx(String address, Context context,TLObject tlObject) {
 
-        AtomicReference<Object> response = new AtomicReference<>(null);
-        synchronized (response) {
-            Single<Message<Object>> sender =  vertx.eventBus().rxSend(s, Json.encode(tlObject));
-            sender.subscribe(emitter -> {
-                response.set(emitter.body());
-                synchronized (response) {
-                    response.notify();
-                }
-            });
-            try {
-                response.wait();
-            } catch (InterruptedException e) {
-                e.printStackTrace();
-            }
-        }
+        DeliveryOptions options = new DeliveryOptions();
+        options.setHeaders(setHeaders(context));
 
-
-        return Json.decodeValue((String) response.get(), TLObject.class);
+        return vertx.eventBus().rxSend(address, Json.encode(tlObject), options).map(msg -> (TLObject)msg.body());
     }
 
-    @Override
-    public Observable<TLObject> sendReactive(String s, TLObject tlObject) {
-        Single<Message<Object>> sender = vertx.eventBus().rxSend(s, Json.encode(tlObject));
-        Observable<Message<Object>> observable =  sender.toObservable();
-        observable.subscribe(emitter -> {
-            emitter.=
-        });
-        return observable;
-    }
 }

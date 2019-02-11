@@ -9,10 +9,12 @@ import io.reactivex.Single;
 import io.vertx.core.MultiMap;
 import io.vertx.core.eventbus.DeliveryOptions;
 import io.vertx.core.json.Json;
+import io.vertx.reactivex.RxHelper;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.Message;
 import java.util.Date;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 
 
 public class TLEventClient implements Events {
@@ -47,7 +49,8 @@ public class TLEventClient implements Events {
         RequestHeaderV1 header = new RequestHeaderV1();
         ContextV1 contextV1 = new ContextV1();
 
-        // TODO Is this the correct way to send AUTHZ Token
+        // TODO Discussion to be done on handling the AUTHZ Token
+
         contextV1.withAuthzToken("Authz")
                 .withEventId(UUID.randomUUID().toString())
                 .withOwnerId(UUID.randomUUID().toString())
@@ -61,21 +64,18 @@ public class TLEventClient implements Events {
                 .withLocalizationCode(context.eventHeaders().localizationCode())
                 .withIsMock(true);
 
-
         return MultiMap.caseInsensitiveMultiMap().add("headerJson", Json.encode(header));
     }
 
 
     @Override
-    public TLObject send(String address, Context context, TLObject tlObject) {
-
+    public Single<TLObject> send(String address, Context context, TLObject tlObject) {
 
         DeliveryOptions options = new DeliveryOptions();
         options.setHeaders(setHeaders(context));
         TLObject response;
         Single<Message<Object>> sender =  vertx.eventBus().rxSend(address, Json.encode(tlObject), options);
         response = (TLObject) sender.blockingGet().body();
-
         return response;
 
     }
@@ -85,8 +85,12 @@ public class TLEventClient implements Events {
 
         DeliveryOptions options = new DeliveryOptions();
         options.setHeaders(setHeaders(context));
-
-        return vertx.eventBus().rxSend(address, Json.encode(tlObject), options).map(msg -> (TLObject)msg.body());
+        return vertx.eventBus().rxSend(address, Json.encode(tlObject),options)
+                .subscribeOn(RxHelper.scheduler(vertx.getDelegate()))
+                .timeout(10, TimeUnit.MILLISECONDS)
+                .retry()
+                .map(msg -> (TLObject) msg.body())
+                .doOnError(Throwable::getMessage);
     }
 
 }

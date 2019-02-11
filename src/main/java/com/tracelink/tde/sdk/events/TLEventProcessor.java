@@ -100,9 +100,17 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         Optional.ofNullable(exception)
                 .filter(x -> x instanceof HandlerException)
                 .map(HandlerException.class::cast)
-                .ifPresentOrElse(x -> x.getEvent().reply(x.getResponseMsg()),
-                        () -> logger.error("Unknown event handling failure for topic [" + topic + "]",
-                                exception));
+                .ifPresent(x -> x.getEvent().reply(x.getResponseMsg()));
+
+        Optional.ofNullable(exception)
+                .filter(x -> !(x instanceof HandlerException))
+                .ifPresent(
+                        x -> logger.error("Unknown event handling failure for topic [" + topic + "]", x));
+
+
+//                .ifPresentOrElse(x -> x.getEvent().reply(x.getResponseMsg()),
+//                        () -> logger.error("Unknown event handling failure for topic [" + topic + "]",
+//                                exception));
     }
 
     private Try<RequestHeaderV1> getHeaders(Message<String> event) {

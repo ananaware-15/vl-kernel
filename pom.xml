@@ -98,7 +98,7 @@
         <dependency>
             <groupId>com.google.guava</groupId>
             <artifactId>guava</artifactId>
-            <version>19.0</version>
+            <version>27.0.1-jre</version>
         </dependency>
 
         <dependency>
@@ -224,6 +224,28 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-checkstyle-plugin</artifactId>
+            </plugin>
+            <plugin>
+                <groupId>com.tracelink</groupId>
+                <artifactId>tdeplugin-maven-plugin</artifactId>
+                <version>1.0.0-SNAPSHOT</version>
+                <configuration>
+                    <sourceDirectory>${basedir}</sourceDirectory>
+                    <systemSpecRepo>/repos/prometheus/data-schemas</systemSpecRepo>
+                    <schemas>
+                        <param>headers/headers--external-request-header--v1</param>
+                        <param>headers/headers--external-response-header--v1</param>
+                        <param>headers/headers--internal-request-header--v1</param>
+                        <param>headers/headers--internal-response-header--v1</param>
+                    </schemas>
+                </configuration>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>generate</goal>
+                        </goals>
+                    </execution>
+                </executions>
             </plugin>
         </plugins>
 

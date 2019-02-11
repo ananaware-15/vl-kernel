@@ -1,14 +1,9 @@
 package com.tracelink.tde.sdk.examples;
 
 import com.tracelink.tde.sdk.TLApplicationVerticle;
-import com.tracelink.tde.sdk.TLBaseVerticle;
 import com.tracelink.tde.sdk.events.TLEventProcessor;
+import com.tracelink.tde.sdk.events.TLEventProcessorFactory;
 import com.tracelink.tde.sdk.examples.handlers.DemoHandler;
-import com.tracelink.tde.sdk.examples.handlers.DemoHandlerReactive;
-import com.tracelink.tde.sdk.examples.models.HelloRequest;
-import com.tracelink.tde.sdk.examples.models.HelloResponse;
-import com.tracelink.tde.sdk.exceptions.HandlerException;
-import io.vertx.reactivex.core.eventbus.Message;
 
 public class BootVerticle extends TLApplicationVerticle {
 
@@ -37,11 +32,10 @@ public class BootVerticle extends TLApplicationVerticle {
         super.registerConsumers();
         System.out.println("Hello from registerConsumers");
 
-        TLEventProcessor demoProcessor = new TLEventProcessor<HelloRequest, HelloResponse>
-                (vertx, new DemoHandler(), "demo:hello:v1", HelloRequest.class, HelloResponse.class);
-
-        demoProcessor.register();
-
+        TLEventProcessorFactory factory = new TLEventProcessorFactory(vertx);
+        TLEventProcessor processor = new TLEventProcessor<>(vertx, new DemoHandler());
+        processor.register();
+        //factory.createEventProcessor(new DemoHandler()).register();
     }
 
     @Override

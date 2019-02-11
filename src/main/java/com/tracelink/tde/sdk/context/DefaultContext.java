@@ -3,7 +3,7 @@ package com.tracelink.tde.sdk.context;
 import com.tracelink.tde.api.context.Clients;
 import com.tracelink.tde.api.context.Context;
 import com.tracelink.tde.api.context.EventHeaders;
-import com.tracelink.tde.sdk.models.RequestHeaderV1;
+import com.tracelink.tde.pojos.headers.internalrequestheaderv1.HeadersInternalRequestHeaderV1;
 
 import java.util.Map;
 
@@ -11,7 +11,7 @@ public class DefaultContext implements Context {
 
     EventHeaders eventHeaders;
 
-    public DefaultContext(RequestHeaderV1 requestHeaderV1) {
+    public DefaultContext(HeadersInternalRequestHeaderV1 requestHeaderV1) {
         this.eventHeaders = new DefaultEventHeaders(requestHeaderV1);
     }
 

@@ -46,9 +46,9 @@ public class AnnotationProcessor {
 
     /***
      * Scan the classpath from a source package name recursively looking for classes that contain the annotation
-     * @param packageName  This starting package name
-     * @param annotationClass This is the annotation class we are trying to find
-     * @return The list of classes that implement the annotation
+     * @param packageName - Name of package to scan
+     * @param annotationClass - Annotation to scan for
+     * @return List of classes with matching annotation
      * @throws IOException error reading file
      */
     public List<Class> findAnnotatedClasses(String packageName, Class<? extends Annotation> annotationClass)
@@ -58,12 +58,13 @@ public class AnnotationProcessor {
 
     /**
      * Returns the annotation for the class.
-     * @param clazz The class reference
-     * @param annotationClass The annotation class
-     * @param <T> The class to return
-     * @return The annotation
+     * @param <T> -
+     * @param clazz - Class to search for annotation
+     * @param annotationClass - Annotation to search on class
+     * @return Annotation found on class
      */
-    public <T> T getAnnotation(Class clazz, Class<? extends Annotation> annotationClass) {
+    @SuppressWarnings("unchecked")
+    public <T extends Annotation> T getAnnotation(Class clazz, Class<T> annotationClass) {
         return (T) clazz.getAnnotation(annotationClass);
     }
 

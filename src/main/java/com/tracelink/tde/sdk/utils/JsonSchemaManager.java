@@ -33,8 +33,8 @@ import static org.apache.commons.lang3.StringUtils.isEmpty;
 @SuppressWarnings("FieldCanBeLocal")
 public class JsonSchemaManager {
 
-    private static final Logger log = LoggerFactory.getLogger(JsonSchemaManager.class);
-    private static final HashMap<String, JsonNode> jsonSchemaMap = new HashMap<>();
+    private static final Logger LOGGER = LoggerFactory.getLogger(JsonSchemaManager.class);
+    private static final HashMap<String, JsonNode> JSON_SCHEMA_MAP = new HashMap<>();
     private static JsonValidator validator = JsonSchemaFactory.byDefault().getValidator();
     private static String schemaListPath = "/ms_schema_topic_map.txt";
     private static String schemaTopicMapPath = "/ms_schema_class_to_topic_map.txt";
@@ -45,17 +45,18 @@ public class JsonSchemaManager {
         InputStream schemaResourceStream = JsonSchemaManager.class
                 .getResourceAsStream("/" + schemaLocation + ".json");
         if (schemaResourceStream == null) {
-            log.error("*** ERROR: '" + schemaLocation + "' can not be found in the 'resources' directory.");
-            throw new RuntimeException("*** ERROR: '" + schemaLocation + "' can not be found in the 'resources' directory.");
+            LOGGER.error("*** ERROR: '" + schemaLocation + "' can not be found in the 'resources' directory.");
+            throw new RuntimeException("*** ERROR: '" + schemaLocation
+                    + "' can not be found in the 'resources' directory.");
         } else {
             try {
                 // This code will throw an exception if the schema is invalid json
                 Json.parse(new InputStreamReader(schemaResourceStream, "UTF-8"));
 
                 JsonNode jsonSchemaNode = JsonLoader.fromResource("/" + schemaLocation + ".json");
-                jsonSchemaMap.put(topic, jsonSchemaNode);
+                JSON_SCHEMA_MAP.put(topic, jsonSchemaNode);
             } catch (IOException e) {
-                log.error("*** Error: Exception while parsing '" + schemaLocation
+                LOGGER.error("*** Error: Exception while parsing '" + schemaLocation
                         + ".json file: " + e.getMessage());
                 throw new RuntimeException("*** Error: Exception while parsing '" + schemaLocation
                         + ".json file: " + e.getMessage());
@@ -65,30 +66,35 @@ public class JsonSchemaManager {
 
     /**
      * Initialize the JsonSchemaManager.
+     * @throws RuntimeException - Exeception if we cannot load schema data
      */
     public static void init() throws RuntimeException {
-        Optional<InputStream> schemaListResourceStream = Optional.ofNullable(JsonSchemaManager.class.getResourceAsStream(schemaListPath));
+        Optional<InputStream> schemaListResourceStream =
+                Optional.ofNullable(JsonSchemaManager.class.getResourceAsStream(schemaListPath));
         if (!schemaListResourceStream.isPresent()) {
-            log.error("*** ERROR: '" + schemaListPath + "' can not be found in the 'resources' directory.");
-            throw new RuntimeException("*** ERROR: '" + schemaListPath + "' can not be found in the 'resources' directory.");
+            LOGGER.error("*** ERROR: '" + schemaListPath + "' can not be found in the 'resources' directory.");
+            throw new RuntimeException("*** ERROR: '" + schemaListPath
+                    + "' can not be found in the 'resources' directory.");
         }
         try {
             String schemaLocationStr = IOUtils.toString(schemaListResourceStream.get(), "UTF-8");
-            Map<String, String> schemaLocations = Try.of(() -> decodeValue(schemaLocationStr, new TypeReference<HashMap<String, String>>() {}))
-                    .orElse(Maps.newHashMap());
+            Map<String, String> schemaLocations = Try.of(() -> decodeValue(schemaLocationStr,
+                    new TypeReference<HashMap<String, String>>() {})).orElse(Maps.newHashMap());
             schemaLocations.forEach(JsonSchemaManager::addJsonSchemaLocationToMap);
         } catch (RuntimeException re) {
             // Re-throw
             throw re;
         } catch (IOException e) {
-            log.error("*** ERROR: Exception while processing schema list':" + e.getMessage());
+            LOGGER.error("*** ERROR: Exception while processing schema list':" + e.getMessage());
             throw new RuntimeException("*** ERROR: Exception while processing schema list':" + e.getMessage());
         }
 
-        Optional<InputStream> schemaTopicMapStream = Optional.ofNullable(JsonSchemaManager.class.getResourceAsStream(schemaTopicMapPath));
+        Optional<InputStream> schemaTopicMapStream =
+                Optional.ofNullable(JsonSchemaManager.class.getResourceAsStream(schemaTopicMapPath));
         if (!schemaTopicMapStream.isPresent()) {
-            log.error("*** ERROR: '" + schemaTopicMapPath + "' can not be found in the 'resources' directory.");
-            throw new RuntimeException("*** ERROR: '" + schemaTopicMapPath + "' can not be found in the 'resources' directory.");
+            LOGGER.error("*** ERROR: '" + schemaTopicMapPath + "' can not be found in the 'resources' directory.");
+            throw new RuntimeException("*** ERROR: '" + schemaTopicMapPath
+                    + "' can not be found in the 'resources' directory.");
         }
 
         try {
@@ -99,7 +105,7 @@ public class JsonSchemaManager {
             // Re-throw
             throw re;
         } catch (IOException e) {
-            log.error("*** ERROR: Exception while processing schema topic map':" + e.getMessage());
+            LOGGER.error("*** ERROR: Exception while processing schema topic map':" + e.getMessage());
             throw new RuntimeException("*** ERROR: Exception while processing schema topic map':" + e.getMessage());
         }
 
@@ -132,7 +138,8 @@ public class JsonSchemaManager {
      * @throws IOException              - Throws when cannot load json schema
      * @throws IllegalArgumentException - Throws when bad input given
      */
-    public static void validateJson(String jsonInput, String jsonSchemaType) throws ProcessingException, IOException, IllegalArgumentException {
+    public static void validateJson(String jsonInput, String jsonSchemaType)
+            throws ProcessingException, IOException, IllegalArgumentException {
 
         if (jsonInput == null || jsonSchemaType == null || jsonSchemaType.isEmpty()) {
             throw new IllegalArgumentException("*** Error: Validation failed for jsonInput. Invalid input arguments.");
@@ -142,47 +149,50 @@ public class JsonSchemaManager {
             }
 
             JsonNode jsonInstanceNode = JsonLoader.fromString(jsonInput);
-            JsonNode jsonSchemaNode = jsonSchemaMap.get(jsonSchemaType);
+            JsonNode jsonSchemaNode = JSON_SCHEMA_MAP.get(jsonSchemaType);
 
-            // If there is a message transport and it indicates an error condition. Only validate the transport because the payload is unknown.
+            // If there is a message transport and it indicates an error condition.
+            // Only validate the transport because the payload is unknown.
             if (!jsonInstanceNode.path("event-header").isMissingNode()) {
                 JsonNode eventHeader = jsonInstanceNode.path("event-header");
                 JsonNode isError = eventHeader.path("is-err");
                 JsonNode largeMessage = eventHeader.path("lep");
                 if (!isError.isMissingNode() && isError.asBoolean()) {
-                    log.warn("Json Input is of an header error. Only validate header json.");
+                    LOGGER.warn("Json Input is of an header error. Only validate header json.");
                     jsonInstanceNode = eventHeader;
-                    jsonSchemaNode = jsonSchemaMap.get("headers/event_header_v1");
+                    jsonSchemaNode = JSON_SCHEMA_MAP.get("headers/event_header_v1");
                 } else if (!largeMessage.isMissingNode() && !isEmpty(largeMessage.asText())) {
-                    log.warn("Json Input is of a large message. Only validate header json.");
+                    LOGGER.warn("Json Input is of a large message. Only validate header json.");
                     jsonInstanceNode = eventHeader;
-                    jsonSchemaNode = jsonSchemaMap.get("headers/event_header_v1");
+                    jsonSchemaNode = JSON_SCHEMA_MAP.get("headers/event_header_v1");
                 }
             }
 
             if (jsonSchemaNode == null) {
-                String msg = String.format("Failed to validate JSON input for type '%s' with: %s", jsonSchemaType, jsonInput);
-                log.warn("*** Warning: " + msg);
+                String msg = String.format("Failed to validate JSON input for type '%s' with: %s",
+                        jsonSchemaType, jsonInput);
+                LOGGER.warn("*** Warning: " + msg);
                 throw new IllegalArgumentException(msg);
             } else {
                 ProcessingReport processingReport = validator.validate(jsonSchemaNode, jsonInstanceNode);
 
                 if (processingReport == null || !processingReport.isSuccess()) {
 
-                    log.warn("*** Warning: Validation failed for jsonInput: " + jsonInput);
+                    LOGGER.warn("*** Warning: Validation failed for jsonInput: " + jsonInput);
 
                     if (processingReport != null) {
                         String errors = String.join(",",
                                 iteratorAsStream(processingReport.iterator())
-                                        .filter(msg -> msg.getLogLevel() == LogLevel.ERROR || msg.getLogLevel() == LogLevel.FATAL)
+                                        .filter(msg -> msg.getLogLevel() == LogLevel.ERROR
+                                                || msg.getLogLevel() == LogLevel.FATAL)
                                         .map(JsonSchemaManager::formatMessage)
                                         .collect(Collectors.toList()));
 
                         String errorMessage = "{\"validation-failed\": [" + errors + "]}";
-                        log.error(errorMessage);
+                        LOGGER.error(errorMessage);
                         throw new ProcessingException(errorMessage);
                     } else {
-                        log.error("Validator returned a null processing report. Unknown error.");
+                        LOGGER.error("Validator returned a null processing report. Unknown error.");
                         throw new ProcessingException("Validator returned a null processing report. Unknown error.");
                     }
 

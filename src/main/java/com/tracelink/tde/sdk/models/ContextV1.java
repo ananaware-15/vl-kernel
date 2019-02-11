@@ -21,8 +21,7 @@ import java.util.Map;
         "ownerId",
         "eventId",
         "authzToken",
-        "payloadUri"
-})
+        "payloadUri"})
 public class ContextV1 {
 
     /**
@@ -87,6 +86,7 @@ public class ContextV1 {
      * <p>
      * Microservice that published the event
      *
+     * @return Publisher
      */
     @JsonProperty("publisher")
     public String getPublisher() {
@@ -98,12 +98,18 @@ public class ContextV1 {
      * <p>
      * Microservice that published the event
      *
+     * @param publisher - Publisher to set
      */
     @JsonProperty("publisher")
     public void setPublisher(String publisher) {
         this.publisher = publisher;
     }
 
+    /**
+     * Builder method for adding publisher
+     * @param publisher - Publisher ID
+     * @return ContextV1 for building
+     */
     public ContextV1 withPublisher(String publisher) {
         this.publisher = publisher;
         return this;
@@ -114,6 +120,7 @@ public class ContextV1 {
      * <p>
      * The UTC time (seconds since UNIX epoch) that this message was published.
      *
+     * @return Timestamp
      */
     @JsonProperty("timestamp")
     public Long getTimestamp() {
@@ -125,6 +132,7 @@ public class ContextV1 {
      * <p>
      * The UTC time (seconds since UNIX epoch) that this message was published.
      *
+     * @param timestamp - Timestamp to set
      */
     @JsonProperty("timestamp")
     public void setTimestamp(Long timestamp) {
@@ -141,6 +149,7 @@ public class ContextV1 {
      * <p>
      * The unique identifier assigned to the owner that is the owning context
      *
+     * @return The ownerId
      */
     @JsonProperty("ownerId")
     public String getOwnerId() {
@@ -152,6 +161,7 @@ public class ContextV1 {
      * <p>
      * The unique identifier assigned to the owner that is the owning context
      *
+     * @param ownerId - The owner to set
      */
     @JsonProperty("ownerId")
     public void setOwnerId(String ownerId) {
@@ -168,6 +178,7 @@ public class ContextV1 {
      * <p>
      * The unique identifier for this event.
      *
+     * @return Event Id
      */
     @JsonProperty("eventId")
     public String getEventId() {
@@ -179,6 +190,7 @@ public class ContextV1 {
      * <p>
      * The unique identifier for this event.
      *
+     * @param eventId - The event Id to set
      */
     @JsonProperty("eventId")
     public void setEventId(String eventId) {
@@ -195,6 +207,7 @@ public class ContextV1 {
      * <p>
      * Authz token that has user Id, company, location, and roles
      *
+     * @return The authz token
      */
     @JsonProperty("authzToken")
     public String getAuthzToken() {
@@ -206,6 +219,7 @@ public class ContextV1 {
      * <p>
      * Authz token that has user Id, company, location, and roles
      *
+     * @param authzToken - The authorization token to set
      */
     @JsonProperty("authzToken")
     public void setAuthzToken(String authzToken) {
@@ -222,6 +236,7 @@ public class ContextV1 {
      * <p>
      * URI of payload when payload is too large to send on bus
      *
+     * @return Payload URI
      */
     @JsonProperty("payloadUri")
     public String getPayloadUri() {
@@ -233,6 +248,7 @@ public class ContextV1 {
      * <p>
      * URI of payload when payload is too large to send on bus
      *
+     * @param payloadUri - The payload URI to set
      */
     @JsonProperty("payloadUri")
     public void setPayloadUri(String payloadUri) {
@@ -261,12 +277,28 @@ public class ContextV1 {
 
     @Override
     public String toString() {
-        return new ToStringBuilder(this).append("publisher", publisher).append("timestamp", timestamp).append("ownerId", ownerId).append("eventId", eventId).append("authzToken", authzToken).append("payloadUri", payloadUri).append("additionalProperties", additionalProperties).toString();
+        return new ToStringBuilder(this)
+                .append("publisher", publisher)
+                .append("timestamp", timestamp)
+                .append("ownerId", ownerId)
+                .append("eventId", eventId)
+                .append("authzToken", authzToken)
+                .append("payloadUri", payloadUri)
+                .append("additionalProperties", additionalProperties)
+                .toString();
     }
 
     @Override
     public int hashCode() {
-        return new HashCodeBuilder().append(timestamp).append(eventId).append(additionalProperties).append(ownerId).append(authzToken).append(payloadUri).append(publisher).toHashCode();
+        return new HashCodeBuilder()
+                .append(timestamp)
+                .append(eventId)
+                .append(additionalProperties)
+                .append(ownerId)
+                .append(authzToken)
+                .append(payloadUri)
+                .append(publisher)
+                .toHashCode();
     }
 
     @Override
@@ -278,7 +310,15 @@ public class ContextV1 {
             return false;
         }
         ContextV1 rhs = ((ContextV1) other);
-        return new EqualsBuilder().append(timestamp, rhs.timestamp).append(eventId, rhs.eventId).append(additionalProperties, rhs.additionalProperties).append(ownerId, rhs.ownerId).append(authzToken, rhs.authzToken).append(payloadUri, rhs.payloadUri).append(publisher, rhs.publisher).isEquals();
+        return new EqualsBuilder()
+                .append(timestamp, rhs.timestamp)
+                .append(eventId, rhs.eventId)
+                .append(additionalProperties, rhs.additionalProperties)
+                .append(ownerId, rhs.ownerId)
+                .append(authzToken, rhs.authzToken)
+                .append(payloadUri, rhs.payloadUri)
+                .append(publisher, rhs.publisher)
+                .isEquals();
     }
 
 }

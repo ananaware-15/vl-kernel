@@ -22,8 +22,7 @@ import org.apache.commons.lang3.builder.ToStringBuilder;
         "licensePlate",
         "localizationCode",
         "isMock",
-        "context"
-})
+        "context"})
 public class RequestHeaderV1 {
 
     /**
@@ -109,6 +108,7 @@ public class RequestHeaderV1 {
      * Header version
      * (Required)
      *
+     * @return Header version
      */
     @JsonProperty("headerVersion")
     public Integer getHeaderVersion() {
@@ -121,6 +121,7 @@ public class RequestHeaderV1 {
      * Header version
      * (Required)
      *
+     * @param headerVersion - Header version to set
      */
     @JsonProperty("headerVersion")
     public void setHeaderVersion(Integer headerVersion) {
@@ -138,6 +139,7 @@ public class RequestHeaderV1 {
      * The string representing the event name
      * (Required)
      *
+     * @return The event name
      */
     @JsonProperty("eventName")
     public String getEventName() {
@@ -150,6 +152,7 @@ public class RequestHeaderV1 {
      * The string representing the event name
      * (Required)
      *
+     * @param eventName - The event name to set
      */
     @JsonProperty("eventName")
     public void setEventName(String eventName) {
@@ -167,6 +170,7 @@ public class RequestHeaderV1 {
      * The string representing the event version
      * (Required)
      *
+     * @return The event version
      */
     @JsonProperty("eventVersion")
     public String getEventVersion() {
@@ -179,6 +183,7 @@ public class RequestHeaderV1 {
      * The string representing the event version
      * (Required)
      *
+     * @param eventVersion - The event version to set
      */
     @JsonProperty("eventVersion")
     public void setEventVersion(String eventVersion) {
@@ -195,6 +200,7 @@ public class RequestHeaderV1 {
      * <p>
      * The unique identifier used to identify which command the responses belong to
      *
+     * @return The correlation ID
      */
     @JsonProperty("correlationId")
     public String getCorrelationId() {
@@ -206,6 +212,7 @@ public class RequestHeaderV1 {
      * <p>
      * The unique identifier used to identify which command the responses belong to
      *
+     * @param correlationId - The correlationId to set
      */
     @JsonProperty("correlationId")
     public void setCorrelationId(String correlationId) {
@@ -223,6 +230,7 @@ public class RequestHeaderV1 {
      * The log license plate.
      * (Required)
      *
+     * @return The license plate
      */
     @JsonProperty("licensePlate")
     public String getLicensePlate() {
@@ -235,6 +243,7 @@ public class RequestHeaderV1 {
      * The log license plate.
      * (Required)
      *
+     * @param licensePlate - The license plate to set
      */
     @JsonProperty("licensePlate")
     public void setLicensePlate(String licensePlate) {
@@ -251,6 +260,7 @@ public class RequestHeaderV1 {
      * <p>
      * The language code that this message is localized for.
      *
+     * @return The localization code
      */
     @JsonProperty("localizationCode")
     public String getLocalizationCode() {
@@ -262,6 +272,7 @@ public class RequestHeaderV1 {
      * <p>
      * The language code that this message is localized for.
      *
+     * @param localizationCode - The localization code to set
      */
     @JsonProperty("localizationCode")
     public void setLocalizationCode(String localizationCode) {
@@ -278,6 +289,7 @@ public class RequestHeaderV1 {
      * <p>
      * Flag to indicate that message is for test purposes and should return default mock.
      *
+     * @return Is mock
      */
     @JsonProperty("isMock")
     public Boolean getIsMock() {
@@ -289,6 +301,7 @@ public class RequestHeaderV1 {
      * <p>
      * Flag to indicate that message is for test purposes and should return default mock.
      *
+     * @param isMock - Is Mock to set
      */
     @JsonProperty("isMock")
     public void setIsMock(Boolean isMock) {
@@ -303,7 +316,7 @@ public class RequestHeaderV1 {
     /**
      *
      * (Required)
-     *
+     * @return Context
      */
     @JsonProperty("context")
     public ContextV1 getContext() {
@@ -313,7 +326,7 @@ public class RequestHeaderV1 {
     /**
      *
      * (Required)
-     *
+     * @param context Context to set
      */
     @JsonProperty("context")
     public void setContext(ContextV1 context) {
@@ -342,12 +355,32 @@ public class RequestHeaderV1 {
 
     @Override
     public String toString() {
-        return new ToStringBuilder(this).append("headerVersion", headerVersion).append("eventName", eventName).append("eventVersion", eventVersion).append("correlationId", correlationId).append("licensePlate", licensePlate).append("localizationCode", localizationCode).append("isMock", isMock).append("context", context).append("additionalProperties", additionalProperties).toString();
+        return new ToStringBuilder(this)
+                .append("headerVersion", headerVersion)
+                .append("eventName", eventName)
+                .append("eventVersion", eventVersion)
+                .append("correlationId", correlationId)
+                .append("licensePlate", licensePlate)
+                .append("localizationCode", localizationCode)
+                .append("isMock", isMock)
+                .append("context", context)
+                .append("additionalProperties", additionalProperties)
+                .toString();
     }
 
     @Override
     public int hashCode() {
-        return new HashCodeBuilder().append(correlationId).append(isMock).append(additionalProperties).append(localizationCode).append(context).append(eventVersion).append(eventName).append(headerVersion).append(licensePlate).toHashCode();
+        return new HashCodeBuilder()
+                .append(correlationId)
+                .append(isMock)
+                .append(additionalProperties)
+                .append(localizationCode)
+                .append(context)
+                .append(eventVersion)
+                .append(eventName)
+                .append(headerVersion)
+                .append(licensePlate)
+                .toHashCode();
     }
 
     @Override
@@ -359,7 +392,15 @@ public class RequestHeaderV1 {
             return false;
         }
         RequestHeaderV1 rhs = ((RequestHeaderV1) other);
-        return new EqualsBuilder().append(correlationId, rhs.correlationId).append(isMock, rhs.isMock).append(additionalProperties, rhs.additionalProperties).append(localizationCode, rhs.localizationCode).append(context, rhs.context).append(eventVersion, rhs.eventVersion).append(eventName, rhs.eventName).append(headerVersion, rhs.headerVersion).append(licensePlate, rhs.licensePlate).isEquals();
+        return new EqualsBuilder()
+                .append(correlationId, rhs.correlationId)
+                .append(isMock, rhs.isMock)
+                .append(additionalProperties, rhs.additionalProperties)
+                .append(localizationCode, rhs.localizationCode)
+                .append(context, rhs.context).append(eventVersion, rhs.eventVersion)
+                .append(eventName, rhs.eventName).append(headerVersion, rhs.headerVersion)
+                .append(licensePlate, rhs.licensePlate)
+                .isEquals();
     }
 
 }

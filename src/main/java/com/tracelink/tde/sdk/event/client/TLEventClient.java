@@ -22,7 +22,6 @@ import java.util.UUID;
 
 public class TLEventClient implements Events {
     /*
-     * Context we will get
      * Add in method signature
      * Event Header in the context
      * Extract it
@@ -32,8 +31,6 @@ public class TLEventClient implements Events {
      * non retriable header
      *
      */
-
-
 
 
     // TODO Handling Routing Logic
@@ -46,23 +43,21 @@ public class TLEventClient implements Events {
     public TLEventClient(Vertx vertx /*, JaegerTracer tracer*/) {
         this.vertx = vertx;
         //this.tracer = tracer;
-        getCircuitBreaker();
     }
 
     //Circuit Breaker to handle the retries and failures
 
-    private void createCircuitBreaker(String name, Vertx vertx) {
+    public CircuitBreaker getCircuitBreaker() {
+        return circuitBreaker;
+    }
+
+    private CircuitBreaker setupCircuitBreaker(String name, Vertx vertx) {
         CircuitBreakerOptions cbOptions = new CircuitBreakerOptions()
                 .setMaxFailures(2)
                 .setTimeout(5000)
                 .setFallbackOnFailure(true)
                 .setResetTimeout(20000);
-        circuitBreaker = CircuitBreaker.create(name,vertx,cbOptions);
-    }
-
-    private CircuitBreaker getCircuitBreaker() {
-        createCircuitBreaker("vertx-cb",vertx);
-        return circuitBreaker;
+        return circuitBreaker= CircuitBreaker.create(name,vertx);
     }
 
     private MultiMap setHeaders(Context context) {
@@ -90,12 +85,10 @@ public class TLEventClient implements Events {
 
     @Override
     public TLObject send(String address, Context context, TLObject tlObject) {
-
         DeliveryOptions options = new DeliveryOptions();
         options.setHeaders(setHeaders(context));
-        TLObject response;
-        Single<Message<Object>> sender =  vertx.eventBus().rxSend(address, Json.encode(tlObject), options);
-        return response = (TLObject) sender.blockingGet().body();
+        Single<Message<TLObject>> sender =  vertx.eventBus().rxSend(address, Json.encode(tlObject), options);
+        return sender.blockingGet().body();
 
     }
 
@@ -104,7 +97,6 @@ public class TLEventClient implements Events {
 
         DeliveryOptions options = new DeliveryOptions();
         options.setHeaders(setHeaders(context));
-        System.out.println(context.eventHeaders().eventTopic());
         return (Single<TLObject>) circuitBreaker.rxExecuteCommandWithFallback(
                 future->
                         vertx.eventBus().rxSend(address, Json.encode(tlObject),options)
@@ -120,9 +112,6 @@ public class TLEventClient implements Events {
                      return (TLObject) Json.decodeValue(error.getMessage(),TLObject.class);
                 })
                 .subscribe(
-                         data->System.out.println("data"+data),
-                         Throwable::printStackTrace
                 );
-
     }
 }

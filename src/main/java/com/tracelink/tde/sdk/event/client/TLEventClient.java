@@ -5,12 +5,12 @@ import com.tracelink.tde.api.context.Context;
 import com.tracelink.tde.api.context.Events;
 import com.tracelink.tde.sdk.models.ContextV1;
 import com.tracelink.tde.sdk.models.RequestHeaderV1;
+import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.vertx.circuitbreaker.CircuitBreakerOptions;
 import io.vertx.core.MultiMap;
 import io.vertx.core.eventbus.DeliveryOptions;
 import io.vertx.core.json.Json;
-import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.RxHelper;
 import io.vertx.reactivex.circuitbreaker.CircuitBreaker;
 import io.vertx.reactivex.core.Vertx;
@@ -18,7 +18,6 @@ import io.vertx.reactivex.core.eventbus.Message;
 
 import java.util.Date;
 import java.util.UUID;
-import java.util.concurrent.TimeUnit;
 
 
 public class TLEventClient implements Events {
@@ -47,13 +46,14 @@ public class TLEventClient implements Events {
     public TLEventClient(Vertx vertx /*, JaegerTracer tracer*/) {
         this.vertx = vertx;
         //this.tracer = tracer;
+        getCircuitBreaker();
     }
 
     //Circuit Breaker to handle the retries and failures
 
     private void createCircuitBreaker(String name, Vertx vertx) {
         CircuitBreakerOptions cbOptions = new CircuitBreakerOptions()
-                .setMaxFailures(3)
+                .setMaxFailures(2)
                 .setTimeout(5000)
                 .setFallbackOnFailure(true)
                 .setResetTimeout(20000);
@@ -61,7 +61,7 @@ public class TLEventClient implements Events {
     }
 
     private CircuitBreaker getCircuitBreaker() {
-        createCircuitBreaker();
+        createCircuitBreaker("vertx-cb",vertx);
         return circuitBreaker;
     }
 
@@ -89,38 +89,40 @@ public class TLEventClient implements Events {
 
 
     @Override
-    public Single<TLObject> send(String address, Context context, TLObject tlObject) {
+    public TLObject send(String address, Context context, TLObject tlObject) {
 
         DeliveryOptions options = new DeliveryOptions();
         options.setHeaders(setHeaders(context));
         TLObject response;
         Single<Message<Object>> sender =  vertx.eventBus().rxSend(address, Json.encode(tlObject), options);
-        response = (TLObject) sender.blockingGet().body();
+        return response = (TLObject) sender.blockingGet().body();
 
     }
 
     @Override
-    public Single<TLObject> sendRx(String address, Context context,TLObject tlObject) {
+    public Single<TLObject> sendRX(String address, Context context, TLObject tlObject) {
 
         DeliveryOptions options = new DeliveryOptions();
         options.setHeaders(setHeaders(context));
-        circuitBreaker.rxExecuteCommandWithFallback(
+        System.out.println(context.eventHeaders().eventTopic());
+        return (Single<TLObject>) circuitBreaker.rxExecuteCommandWithFallback(
                 future->
                         vertx.eventBus().rxSend(address, Json.encode(tlObject),options)
+                                .map(msg -> (TLObject) msg.body())
                                 .subscribe(
-                                  data->future.complete(data.body().toString()),
-                                  error->future.fail(error.getMessage())
-//                                        future::complete,
-//                                        future::fail
-                                ),
-                Throwable::getMessage);
-//        return vertx.eventBus().rxSend(address, Json.encode(tlObject),options)
-//                .subscribeOn(RxHelper.scheduler(vertx.getDelegate()))
-//                .timeout(10, TimeUnit.MILLISECONDS)
-//                .retry(3)
-//                .map(msg -> (TLObject) msg.body())
-//                .onErrorReturnItem(new JsonObject().put(""))
-//                .doOnError(Throwable::getMessage);
-    }
+//                                  data-> future.complete(Json.<TLObject>decodeValue(data.body().toString(), TLObject.class)),
+//                                  error -> future.fail(error.getMessage())
+                                        future::complete,
+                                        future::fail
+                                  ),
+                error->{
+                     error.printStackTrace();
+                     return (TLObject) Json.decodeValue(error.getMessage(),TLObject.class);
+                })
+                .subscribe(
+                         data->System.out.println("data"+data),
+                         Throwable::printStackTrace
+                );
 
+    }
 }

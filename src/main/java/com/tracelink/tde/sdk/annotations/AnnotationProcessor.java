@@ -26,7 +26,7 @@ import java.util.zip.ZipInputStream;
 /***
  * Support processing for annotations.
  */
-public class AnnotationProcessor {
+public class  AnnotationProcessor {
 
     private ClassLoader classLoader;
 

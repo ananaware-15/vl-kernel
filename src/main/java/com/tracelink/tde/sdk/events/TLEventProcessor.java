@@ -80,13 +80,13 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
     }
 
     private void getAnnotationInformation(TLEventHandler<T, V> eventHandler) {
-        AnnotationProcessor annotationProcessor = new AnnotationProcessor();
+        AnnotationProcessor annotationProcessor = new AnnotationProcessor(this.getClass().getClassLoader());
         TLHandler handlerAnnotation = annotationProcessor.getAnnotation(eventHandler.getClass(), TLHandler.class);
         this.topic = handlerAnnotation.input();
     }
 
     private void getAnnotationInformation(TLEventHandlerReactive<T, V> eventHandler) {
-        AnnotationProcessor annotationProcessor = new AnnotationProcessor();
+        AnnotationProcessor annotationProcessor = new AnnotationProcessor(this.getClass().getClassLoader());
         TLHandler handlerAnnotation = annotationProcessor.getAnnotation(eventHandler.getClass(), TLHandler.class);
         this.topic = handlerAnnotation.input();
     }

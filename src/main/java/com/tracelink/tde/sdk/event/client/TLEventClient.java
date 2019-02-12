@@ -33,9 +33,6 @@ public class TLEventClient implements Events {
      *
      */
 
-
-
-
     // TODO Handling Routing Logic
 
     private Vertx vertx;
@@ -94,13 +91,14 @@ public class TLEventClient implements Events {
         DeliveryOptions options = new DeliveryOptions();
         options.setHeaders(setHeaders(context));
         TLObject response;
+
         Single<Message<Object>> sender =  vertx.eventBus().rxSend(address, Json.encode(tlObject), options);
         return response = (TLObject) sender.blockingGet().body();
 
     }
 
     @Override
-    public Single<TLObject> sendRX(String address, Context context, TLObject tlObject) {
+    public Single<TLObject> sendRx(String address, Context context, TLObject tlObject) {
 
         DeliveryOptions options = new DeliveryOptions();
         options.setHeaders(setHeaders(context));

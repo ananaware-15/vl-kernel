@@ -9,9 +9,9 @@ import com.tracelink.tde.sdk.models.RequestHeaderV1;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.EventBus;
 import junit.framework.TestCase;
-import mockit.Injectable;
-import mockit.Mock;
-import mockit.Mocked;
+//import mockit.Injectable;
+//import mockit.Mock;
+//import mockit.Mocked;
 import org.junit.Test;
 
 import java.util.Date;
@@ -22,6 +22,7 @@ import java.util.UUID;
  * @Date 2/11/19
  */
 public class TLEventClientTest extends TestCase {
+    /*
     private Vertx vertx= Vertx.vertx();
 
     @Injectable ContextV1 context;
@@ -62,4 +63,5 @@ public class TLEventClientTest extends TestCase {
             System.out.println("resp"+resp);
         });
     }
+    */
 }

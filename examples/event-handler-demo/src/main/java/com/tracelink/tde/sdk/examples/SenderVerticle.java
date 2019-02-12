@@ -7,6 +7,8 @@ import com.tracelink.tde.sdk.models.RequestHeaderV1;
 import io.vertx.core.MultiMap;
 import io.vertx.core.eventbus.DeliveryOptions;
 import io.vertx.core.json.Json;
+import io.vertx.reactivex.core.Vertx;
+import io.vertx.reactivex.core.eventbus.Message;
 
 import java.util.Date;
 import java.util.UUID;
@@ -45,8 +47,23 @@ public class SenderVerticle extends TLBaseVerticle {
         DeliveryOptions options = new DeliveryOptions();
         options.setHeaders(headerMap);
 
-        vertx.eventBus().rxSend("demo:hello:v1", Json.encode(request), options)
-                .subscribe(msg -> logger.info(msg.body()));
+        Vertx vertx =Vertx.vertx();
+
+        vertx.eventBus().consumer("demo:hello:v1", msg -> {
+            System.out.println("Received Message  is: "+msg.body());
+            msg.reply("Hello from the other side");
+        });
+
+        vertx.eventBus().rxSend("demo:hello:v1", "lol", options)
+                //.map(msg -> msg.body())
+                .subscribe(
+                        (data,error) -> {
+                            System.out.println(data);
+                            System.out.println(error.getCause());
+                        }
+                );
+
+
 
     }
 

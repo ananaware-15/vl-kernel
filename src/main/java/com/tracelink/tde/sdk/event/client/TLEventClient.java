@@ -18,6 +18,7 @@ import io.vertx.reactivex.core.eventbus.Message;
 
 import java.util.Date;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 
 
 public class TLEventClient implements Events {
@@ -87,13 +88,17 @@ public class TLEventClient implements Events {
     public TLObject send(String address, Context context, TLObject tlObject) {
         DeliveryOptions options = new DeliveryOptions();
         options.setHeaders(setHeaders(context));
+        System.out.println(Json.encode(tlObject));
         Single<Message<TLObject>> sender =  vertx.eventBus().rxSend(address, Json.encode(tlObject), options);
-        return sender.blockingGet().body();
+        //System.out.println(" Hello " + sender.blockingGet().body() + " Headers " + sender.blockingGet().headers());
+        System.out.println(sender.blockingGet().body());
+
+        return (TLObject) sender.blockingGet().body();
 
     }
 
     @Override
-    public Single<TLObject> sendRX(String address, Context context, TLObject tlObject) {
+    public Single<TLObject> sendRx(String address, Context context, TLObject tlObject) {
 
         DeliveryOptions options = new DeliveryOptions();
         options.setHeaders(setHeaders(context));

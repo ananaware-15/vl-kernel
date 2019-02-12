@@ -93,6 +93,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
 
     /**
      * Register processor with the event bus
+     * @return The disposable to cleanup later
      */
     public Disposable register() {
         Disposable dis = vertx.eventBus().<String>consumer(topic)

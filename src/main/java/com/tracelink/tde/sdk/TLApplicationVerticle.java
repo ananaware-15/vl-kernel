@@ -62,7 +62,7 @@ public abstract class TLApplicationVerticle extends TLBaseVerticle {
         handlerData.inputEvent = annotation.input();
 
         TLEventProcessor demoProcessor = null;
-        if (handlerData.syncInstance != null ){
+        if (handlerData.syncInstance != null) {
             demoProcessor = new TLEventProcessor<>(vertx, handlerData.syncInstance);
         } else {
             demoProcessor = new TLEventProcessor<>(vertx, handlerData.reactiveInstance);

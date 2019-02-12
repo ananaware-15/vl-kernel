@@ -4,18 +4,24 @@ import com.tracelink.tde.api.TLEventHandler;
 import com.tracelink.tde.api.TLEventHandlerReactive;
 import com.tracelink.tde.api.annotation.TLHandler;
 import com.tracelink.tde.sdk.annotations.AnnotationProcessor;
+import com.tracelink.tde.sdk.events.TLEventProcessor;
 import com.tracelink.tde.sdk.functional.Try;
+import io.reactivex.disposables.Disposable;
+import io.vertx.core.logging.Logger;
+import io.vertx.core.logging.LoggerFactory;
 
 import java.util.ArrayList;
 import java.util.List;
 
 public abstract class TLApplicationVerticle extends TLBaseVerticle {
+    private Logger logger = LoggerFactory.getLogger(TLApplicationVerticle.class);
 
     class EventHandlerData {
         Class handler;
         TLEventHandler syncInstance;
         TLEventHandlerReactive reactiveInstance;
         String inputEvent;
+        Disposable eventBusHandle;
     }
 
     private AnnotationProcessor annotationProcessor;
@@ -33,7 +39,6 @@ public abstract class TLApplicationVerticle extends TLBaseVerticle {
 
     @Override
     protected void stopDelegates() throws Exception {
-
     }
 
     @Override
@@ -47,7 +52,7 @@ public abstract class TLApplicationVerticle extends TLBaseVerticle {
         Try.run(() -> {
             annotationProcessor.findAnnotatedClasses(getBasePackage(), TLHandler.class).stream()
                 .map(this::convertToHandlerData)
-                .peek(evt -> System.out.println("Event Handler: " + evt))
+                .peek(evt -> logger.info("Event Handler found: " + evt))
                 .forEach(this::registerEvent);
         }).onFailure(Throwable::printStackTrace);
     }
@@ -55,6 +60,15 @@ public abstract class TLApplicationVerticle extends TLBaseVerticle {
     private EventHandlerData registerEvent(EventHandlerData handlerData) {
         final TLHandler annotation = annotationProcessor.getAnnotation(handlerData.handler, TLHandler.class);
         handlerData.inputEvent = annotation.input();
+
+        TLEventProcessor demoProcessor = null;
+        if (handlerData.syncInstance != null ){
+            demoProcessor = new TLEventProcessor<>(vertx, handlerData.syncInstance);
+        } else {
+            demoProcessor = new TLEventProcessor<>(vertx, handlerData.reactiveInstance);
+        }
+        handlerData.eventBusHandle = demoProcessor.register();
+
         return handlerData;
     }
 
@@ -80,7 +94,13 @@ public abstract class TLApplicationVerticle extends TLBaseVerticle {
                             "The class " + handler.getSimpleName() + " is not a valid event handler");
             }
         }
+
+        final TLHandler annotation = annotationProcessor.getAnnotation(handler, TLHandler.class);
+        eventHandlerData.inputEvent = annotation.input();
+        System.out.println("Input:" + eventHandlerData.inputEvent);
+
         eventHandlers.add(eventHandlerData);
+
         return eventHandlerData;
     }
 

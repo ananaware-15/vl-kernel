@@ -28,17 +28,6 @@ public class BootVerticle extends TLApplicationVerticle {
     }
 
     @Override
-    public void registerConsumers() {
-        super.registerConsumers();
-        System.out.println("Hello from registerConsumers");
-
-        TLEventProcessorFactory factory = new TLEventProcessorFactory(vertx);
-        TLEventProcessor processor = new TLEventProcessor<>(vertx, new DemoHandler());
-        processor.register();
-        //factory.createEventProcessor(new DemoHandler()).register();
-    }
-
-    @Override
     protected String getBasePackage() {
         return "com.tracelink.tde.sdk.examples";
     }

@@ -82,7 +82,7 @@
                 <artifactId>maven-compiler-plugin</artifactId>
                 <version>3.7.0</version>
                 <configuration>
-                    <release>1.8</release>
+                    <release>11</release>
                 </configuration>
             </plugin>
         </plugins>

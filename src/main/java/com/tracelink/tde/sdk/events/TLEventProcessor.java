@@ -94,7 +94,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
     /**
      * Register processor with the event bus
      */
-    public void register() {
+    public Disposable register() {
         Disposable dis = vertx.eventBus().<String>consumer(topic)
                 .toObservable()
                 .doOnEach(x -> logger.info("Received message"))
@@ -107,23 +107,16 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                 .subscribe();
 
         logger.info(format("Registered event handler [%s]", topic));
+        return dis;
     }
 
     private void handleError(Throwable exception) {
         Optional.ofNullable(exception)
                 .filter(x -> x instanceof HandlerException)
                 .map(HandlerException.class::cast)
-                .ifPresent(x -> x.getEvent().reply(x.getResponseMsg()));
-
-        Optional.ofNullable(exception)
-                .filter(x -> !(x instanceof HandlerException))
-                .ifPresent(
-                        x -> logger.error("Unknown event handling failure for topic [" + topic + "]", x));
-
-
-//                .ifPresentOrElse(x -> x.getEvent().reply(x.getResponseMsg()),
-//                        () -> logger.error("Unknown event handling failure for topic [" + topic + "]",
-//                                exception));
+                .ifPresentOrElse(x -> x.getEvent().reply(x.getResponseMsg()),
+                        () -> logger.error("Unknown event handling failure for topic [" + topic + "]",
+                                exception));
     }
 
     private Try<HeadersInternalRequestHeaderV1> getHeaders(Message<String> event) {

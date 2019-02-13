@@ -25,26 +25,6 @@ public class SenderVerticle extends TLBaseVerticle {
         return getClass().getSimpleName();
     }
 
-    private static HeadersInternalRequestHeaderV1 getHeaders() {
-        HeadersInternalRequestHeaderV1 headerV1 = new HeadersInternalRequestHeaderV1();
-        headerV1.setEventName("abcc:v1");
-        headerV1.setEventVersion("v1");
-        headerV1.setIsMock(true);
-        headerV1.setLicensePlate("lis");
-        headerV1.setLocalizationCode("loc");
-        headerV1.setCorrelationId("abcc");
-        return headerV1;
-    }
-
-    private static Context setContext() {
-        HeadersInternalRequestHeaderV1 headers = getHeaders();
-
-        Context handlerContext = new DefaultContext(headers);
-
-        return handlerContext;
-
-
-    }
     @Override
     protected void run() {
 
@@ -71,28 +51,6 @@ public class SenderVerticle extends TLBaseVerticle {
 
         DeliveryOptions options = new DeliveryOptions();
         options.setHeaders(headerMap);
-
-        Vertx vertx = Vertx.vertx();
-
-        vertx.eventBus().consumer("demo:hello:v1", msg -> {
-            System.out.println("Received Message  is: "+msg.body());
-            //System.out.println("message  " + msg.headers());
-            //msg.reply("Hello from the other side");
-        });
-
-        TLEventClient eventClient = new TLEventClient(vertx);
-
-        HelloRequest req = new HelloRequest();
-        req.setMessage("Hello from the World ");
-
-        Context cont = setContext();
-
-        HelloResponse resp = new HelloResponse();
-
-        eventClient.send("demo:hello:v1", cont, req);
-
-        System.out.println(resp);
-
 
         vertx.eventBus().rxSend("demo:hello-request:v1", Json.encode(request), options)
                 .subscribe(msg -> logger.info(msg.body()));

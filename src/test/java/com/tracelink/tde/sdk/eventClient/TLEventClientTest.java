@@ -119,32 +119,35 @@ private Vertx vertx= Vertx.vertx();
         MultiMap headerMap = MultiMap.caseInsensitiveMultiMap();
         headerMap.add("headerJson", headerStr);
 
-        HelloRequest request = new HelloRequest();
-        request.setMessage("Hello World");
-
         DeliveryOptions options = new DeliveryOptions();
         options.setHeaders(headerMap);
 
         Vertx vertx = Vertx.vertx();
+        HelloResponse resp = new HelloResponse();
+        resp.setMessage("Hello from receiver");
 
         vertx.eventBus().consumer("demo:hello:v1", msg -> {
             System.out.println("Received Message  is: "+msg.body());
-            System.out.println("message  " + msg.headers());
-            msg.reply("Hello from the other side");
+            msg.reply(resp);
         });
 
         TLEventClient eventClient = new TLEventClient(vertx);
 
         HelloRequest req = new HelloRequest();
-        req.setMessage("Hello from the World ");
+        req.setMessage("I am sent using RX");
 
         Context cont = setContext();
 
-        HelloResponse resp = new HelloResponse();
 
-        eventClient.sendRx("demo:hello:v1", cont, req);
 
-        System.out.println(resp);
+        eventClient.sendRX("demo:hello:v1", cont, req, HelloResponse.class).subscribe(
+                r -> System.out.println("Reply from receiver is:  " + r.getMessage())
+        );
+//    onSubscribe(
+//                t-> System.out.println("asd"+t),
+//        );
+
+//        System.out.println("hello i am response "+resp);
     }
 
 }

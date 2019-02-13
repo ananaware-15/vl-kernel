@@ -5,6 +5,7 @@ import com.tracelink.tde.api.context.Context;
 import com.tracelink.tde.api.context.Events;
 import com.tracelink.tde.pojos.headers.HeaderContextV1;
 import io.reactivex.Single;
+import io.reactivex.SingleObserver;
 import io.vertx.circuitbreaker.CircuitBreakerOptions;
 import io.vertx.core.MultiMap;
 import com.tracelink.tde.pojos.headers.internalrequestheaderv1.HeadersInternalRequestHeaderV1;
@@ -113,21 +114,38 @@ public class TLEventClient implements Events {
     }
 
     @Override
-    public Single<TLObject> sendRX(String address, Context context, TLObject tlObject) {
+    public <T extends TLObject> Single<T> sendRX(String address, Context context, TLObject tlObject, Class<T> clazz) {
         circuitBreaker= getCircuitBreaker();
         DeliveryOptions options = new DeliveryOptions();
         options.setHeaders(setHeaders(context));
-        return (Single<TLObject>) circuitBreaker.rxExecuteCommandWithFallback(future ->
+        return circuitBreaker.rxExecuteCommandWithFallback(future ->
                         vertx.eventBus().rxSend(address, Json.encode(tlObject),options)
-                                .map(msg -> (TLObject) msg.body())
+                                .map(msg ->
+                                {
+                                    System.out.println("returning: yy " + msg.body().toString());
+
+                                    try {
+                                        var v = Json.decodeValue(msg.body().toString(), clazz);
+                                        System.out.println("returning: " + v.getClass().getName());
+                                        return v;
+                                    } catch (Throwable ex) {
+                                        ex.printStackTrace();
+                                        var v = Json.decodeValue(msg.body().toString(), clazz);
+                                        return v;
+                                    }
+
+                                } )
                                 .subscribe(
+
+//                                        data-> future.complete(Json.<TLObject>decodeValue(data., TLObject.class)),
                                         future::complete,
                                         future::fail
                                 ),
                 error -> {
                     error.printStackTrace();
-                    return (TLObject) Json.decodeValue(error.getMessage(),TLObject.class);
-                })
-                .subscribe();
+                    return Json.decodeValue(error.getMessage(), clazz);
+                });
+//                .subscribe();
+        // return (SingleObserver<TLObject>)  sub.subscribe();
     }
 }

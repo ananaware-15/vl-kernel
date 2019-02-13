@@ -12,8 +12,6 @@ import java.util.Optional;
 
 public class TLLauncher extends Launcher {
 
-    private static final Logger LOGGER = LoggerFactory.getLogger(TLLauncher.class);
-
     @Override
     public void beforeStartingVertx(VertxOptions options) {
         super.beforeStartingVertx(options);

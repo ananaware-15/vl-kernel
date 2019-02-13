@@ -4,6 +4,7 @@ import java.io.Serializable;
 import java.util.Arrays;
 import java.util.NoSuchElementException;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -26,6 +27,20 @@ public interface Try<T> extends Value<T> {
         } catch (Throwable t) {
             return new Failure<>(t);
         }
+    }
+
+    /**
+     * Creates a Try of an Optional.
+     *
+     * @param optional - Optional to convert to try.
+     * @param <T>      Component type
+     * @return {@code Success(supplier.get())} if no exception occurs, otherwise {@code Failure(throwable)} if an
+     *         exception occurs calling {@code supplier.get()}.
+     */
+    @SuppressWarnings("OptionalUsedAsFieldOrParameterType")
+    static <T> Try<T> fromOptional(Optional<T> optional) {
+        return optional.<Try<T>>map(Success::new)
+                .orElseGet(() -> new Failure<>(new IllegalArgumentException()));
     }
 
     /**

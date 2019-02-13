@@ -2,6 +2,8 @@ package com.tracelink.tde.sdk.annotations;
 
 import com.google.common.collect.Lists;
 import com.tracelink.tde.sdk.functional.Try;
+import io.vertx.core.logging.Logger;
+import io.vertx.core.logging.LoggerFactory;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -23,12 +25,15 @@ import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
+import static java.lang.String.format;
+
 /***
  * Support processing for annotations.
  */
 public class  AnnotationProcessor {
 
     private ClassLoader classLoader;
+    private Logger logger = LoggerFactory.getLogger(AnnotationProcessor.class);
 
     /**
      * Set to a value if we unzipped a jar
@@ -51,8 +56,7 @@ public class  AnnotationProcessor {
      * @return List of classes with matching annotation
      * @throws IOException error reading file
      */
-    public List<Class> findAnnotatedClasses(String packageName, Class<? extends Annotation> annotationClass)
-            throws IOException {
+    public Try<List<Class>> findAnnotatedClasses(String packageName, Class<? extends Annotation> annotationClass) {
         return getClassesRecursive(packageName, c -> c.getAnnotation(annotationClass) != null);
     }
 
@@ -64,8 +68,14 @@ public class  AnnotationProcessor {
      * @return Annotation found on class
      */
     @SuppressWarnings("unchecked")
-    public <T extends Annotation> T getAnnotation(Class clazz, Class<T> annotationClass) {
-        return (T) clazz.getAnnotation(annotationClass);
+    public <T extends Annotation> Try<T> getAnnotation(Class clazz, Class<T> annotationClass) {
+        return Try.of(() -> (T) clazz.getAnnotation(annotationClass))
+                .filter(Objects::nonNull)
+                .orElse(() -> Try.failure(
+                        new IllegalArgumentException(
+                                format("No annotation [%s] found on class", annotationClass.getSimpleName()))
+                        )
+                );
     }
 
     /**
@@ -73,16 +83,21 @@ public class  AnnotationProcessor {
      *
      * @param startingPackage The base package
      * @param predicate The matching predicate
-     * @return The classes matching the predicate
-     * @throws IOException error reading file
+     * @return A Try that on success has the classes matching the predicate. File read failure is capture by Try
      */
-    private List<Class> getClassesRecursive(String startingPackage, Predicate<? super Class> predicate)
-            throws IOException {
+    private Try<List<Class>> getClassesRecursive(String startingPackage, Predicate<? super Class> predicate) {
 
         String packageName = startingPackage.replace('.', '/');
-        String startPath = determineStartPath(packageName);
+        return determineStartPath(packageName)
+                .map(File::new)
+                .map(File::listFiles)
+                .filter(Objects::nonNull)
+                .map(files -> Lists.newArrayList(files))
+                .map(files -> walkDirectory(files, packageName, predicate));
+    }
 
-        return Arrays.asList(Objects.requireNonNull(new File(startPath).listFiles())).stream()
+    private List<Class> walkDirectory(List<File> files, String packageName, Predicate<? super Class> predicate) {
+        return files.stream()
                 .map(resource -> new File(resource.getParent()))
                 .map(directory -> findClasses(directory, packageName, predicate))
                 .flatMap(Collection::stream)
@@ -96,11 +111,13 @@ public class  AnnotationProcessor {
      * @return The starting path for the classes
      * @throws IOException If there was an error in io processing
      */
-    private String determineStartPath(String packageName) throws IOException {
-
+    private Try<String> determineStartPath(String packageName) {
         final URL resource1 = classLoader.getResource(packageName);
-        String startPath = resource1.getFile();
+        return Try.of(resource1::getFile)
+                .flatMap(startPath -> expandIfPathInJar(startPath, packageName));
+    }
 
+    private Try<String> expandIfPathInJar(String startPath, String packageName) {
         if (startPath.contains("!")) {
             // System.out.println("Expanding jars");
             // This is in a jar file.  Must expand the jar
@@ -108,12 +125,13 @@ public class  AnnotationProcessor {
                 startPath = startPath.substring(5);
             }
             startPath = startPath.split("!")[0];
-            tempDir = new File(expandJar(startPath).toString());
-            startPath = tempDir.getPath() + "/" + packageName;
+            return expandJar(startPath)
+                    .map(path -> new File(path.toString()))
+                    .map(tempDir -> tempDir.getPath() + "/" + packageName);
+        } else {
+            return Try.success(startPath);
         }
-        return startPath;
     }
-
 
     /**
      * Recursive method used to find all classes in a given directory and subdirs.
@@ -166,30 +184,43 @@ public class  AnnotationProcessor {
         return packageName;
     }
 
-    private Path expandJar(String jarPath) throws IOException {
-        Path tempDir = Files.createTempDirectory("temp_tde");
+    private void extractFileFromArchive(ZipInputStream stream, File newFile) {
+        try (FileOutputStream output = new FileOutputStream(newFile)) {
+            // create a buffer to copy through
+            byte[] buffer = new byte[2048];
 
-        byte[] buffer = new byte[1024];
-        ZipInputStream zis = new ZipInputStream(new FileInputStream(jarPath));
-        ZipEntry zipEntry = zis.getNextEntry();
-        while (zipEntry != null) {
-            File newFile = new File(tempDir.toString(), zipEntry.getName());
-            if (zipEntry.isDirectory()) {
-                newFile.mkdirs();
-                zipEntry = zis.getNextEntry();
-                continue;
-            }
-            FileOutputStream fos = new FileOutputStream(newFile);
+            // now copy out of the zip archive until all bytes are copied
             int len;
-            while ((len = zis.read(buffer)) > 0) {
-                fos.write(buffer, 0, len);
+            while ((len = stream.read(buffer)) > 0) {
+                output.write(buffer, 0, len);
             }
-            fos.close();
-            zipEntry = zis.getNextEntry();
+        } catch (IOException e) {
+            logger.error("Exception writing file", e);
         }
-        zis.closeEntry();
-        zis.close();
-        return tempDir;
+    }
+
+    private Try<Path> expandJar(String jarPath) {
+        Try<Path> tempDir = Try.of(() -> Files.createTempDirectory("temp_tde"));
+        return tempDir.peek(t -> filteredExpandZipFile(t, jarPath));
+    }
+
+    private void filteredExpandZipFile(Path tempDir, String jarPath) {
+        try (ZipInputStream stream = new ZipInputStream(new FileInputStream(jarPath))) {
+
+            ZipEntry entry;
+            while ((entry = stream.getNextEntry()) != null) {
+                File newFile = new File(tempDir.toString(), entry.getName());
+                if (entry.isDirectory()) {
+                    newFile.mkdirs();
+                    continue;
+                }
+
+                extractFileFromArchive(stream, newFile);
+
+            }
+        } catch (IOException ex) {
+            logger.error("Exception reading zip", ex);
+        }
     }
 
 

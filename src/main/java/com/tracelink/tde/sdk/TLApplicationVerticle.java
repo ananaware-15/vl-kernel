@@ -1,31 +1,26 @@
 package com.tracelink.tde.sdk;
 
+import com.google.common.collect.Lists;
 import com.tracelink.tde.api.TLEventHandler;
 import com.tracelink.tde.api.TLEventHandlerReactive;
 import com.tracelink.tde.api.annotation.TLHandler;
 import com.tracelink.tde.sdk.annotations.AnnotationProcessor;
-import com.tracelink.tde.sdk.events.TLEventProcessor;
+import com.tracelink.tde.sdk.events.EventHandlerData;
+import com.tracelink.tde.sdk.events.EventHandlerData.EventHandlerDataBuilder;
+import com.tracelink.tde.sdk.events.TLEventProcessorFactory;
 import com.tracelink.tde.sdk.functional.Try;
 import io.reactivex.disposables.Disposable;
 import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
 
-import java.util.ArrayList;
 import java.util.List;
 
 public abstract class TLApplicationVerticle extends TLBaseVerticle {
     private Logger logger = LoggerFactory.getLogger(TLApplicationVerticle.class);
 
-    class EventHandlerData {
-        Class handler;
-        TLEventHandler syncInstance;
-        TLEventHandlerReactive reactiveInstance;
-        String inputEvent;
-        Disposable eventBusHandle;
-    }
-
     private AnnotationProcessor annotationProcessor;
-    private List<EventHandlerData> eventHandlers = new ArrayList<>();
+    private List<EventHandlerData> eventHandlers = Lists.newArrayList();
+    private TLEventProcessorFactory eventProcessorFactory;
 
     @Override
     protected String getVerticleName() {
@@ -48,60 +43,71 @@ public abstract class TLApplicationVerticle extends TLBaseVerticle {
 
     @Override
     public void registerConsumers() {
+        eventProcessorFactory = new TLEventProcessorFactory(vertx);
         annotationProcessor = new AnnotationProcessor(this.getClass().getClassLoader());
-        Try.run(() -> {
-            annotationProcessor.findAnnotatedClasses(getBasePackage(), TLHandler.class).stream()
+        annotationProcessor.findAnnotatedClasses(getBasePackage(), TLHandler.class)
+                .orElse(Lists.newArrayList())
+                .stream()
                 .map(this::convertToHandlerData)
+                .peek(evt -> {
+                    if (evt.isFailure()) {
+                        logger.error("Failed to build event handler data", evt.getCause());
+                    }
+                })
+                .filter(Try::isSuccess)
+                .map(Try::get)
                 .peek(evt -> logger.info("Event Handler found: " + evt))
                 .forEach(this::registerEvent);
-        }).onFailure(Throwable::printStackTrace);
+
     }
 
     private EventHandlerData registerEvent(EventHandlerData handlerData) {
-        final TLHandler annotation = annotationProcessor.getAnnotation(handlerData.handler, TLHandler.class);
-        handlerData.inputEvent = annotation.input();
-
-        TLEventProcessor demoProcessor = null;
-        if (handlerData.syncInstance != null) {
-            demoProcessor = new TLEventProcessor<>(vertx, handlerData.syncInstance);
-        } else {
-            demoProcessor = new TLEventProcessor<>(vertx, handlerData.reactiveInstance);
-        }
-        handlerData.eventBusHandle = demoProcessor.register();
+        Try<Disposable> processor = eventProcessorFactory.createEventProcessor(handlerData).register();
+        processor.peek(handlerData::eventBusHandler);
 
         return handlerData;
     }
 
-    private EventHandlerData convertToHandlerData(Class handler) {
-        final Object instance;
-        try {
-            instance = handler.newInstance();
-        } catch (Exception e) {
-            throw new
-                    IllegalArgumentException("The class " + handler.getSimpleName() + " is not a valid event handler");
+    private Try<EventHandlerDataBuilder> createHandler(Class handler, EventHandlerDataBuilder builder) {
+
+        final Try<Object> instance = Try.of(() -> handler.getDeclaredConstructor().newInstance())
+                .orElse(Try.failure(new IllegalArgumentException("The class "
+                        + handler.getSimpleName()
+                        + " is not a valid event handler"))
+                );
+
+        if (instance.isFailure()) {
+            return Try.failure(instance.getCause());
         }
 
-        EventHandlerData eventHandlerData = new EventHandlerData();
-        eventHandlerData.handler = handler;
-        if (instance instanceof TLEventHandlerReactive) {
-            eventHandlerData.reactiveInstance = (TLEventHandlerReactive)instance;
+        if (instance.get() instanceof TLEventHandlerReactive) {
+            return instance.map(i -> builder.withReactiveInstance((TLEventHandlerReactive) i));
+        } else if (instance.get() instanceof TLEventHandler) {
+            return instance.map(i -> builder.withSyncInstance((TLEventHandler) i));
         } else {
-            if (instance instanceof TLEventHandler) {
-                eventHandlerData.syncInstance = (TLEventHandler) instance;
-            } else {
-                throw
-                    new IllegalArgumentException(
-                            "The class " + handler.getSimpleName() + " is not a valid event handler");
-            }
+            return Try.failure(new IllegalArgumentException("The class "
+                    + handler.getSimpleName()
+                    + " is not a valid event handler"
+            ));
         }
+    }
 
-        final TLHandler annotation = annotationProcessor.getAnnotation(handler, TLHandler.class);
-        eventHandlerData.inputEvent = annotation.input();
-        System.out.println("Input:" + eventHandlerData.inputEvent);
+    private Try<EventHandlerDataBuilder> getInputEventFromAnnotation(Class handler, EventHandlerDataBuilder builder) {
+        final Try<TLHandler> annotation = annotationProcessor.getAnnotation(handler, TLHandler.class);
+        return annotation
+                .peek(a -> System.out.println("Input:" + a.input()))
+                .map(a -> builder.withInputEvent(a.input()));
+    }
 
-        eventHandlers.add(eventHandlerData);
+    private Try<EventHandlerData> convertToHandlerData(Class handler) {
 
-        return eventHandlerData;
+        EventHandlerDataBuilder builder = EventHandlerData.builder();
+
+        return createHandler(handler, builder)
+                .flatMap(b -> getInputEventFromAnnotation(handler, b))
+                .map(b -> b.withHandler(handler))
+                .map(EventHandlerDataBuilder::build)
+                .peek(data -> eventHandlers.add(data));
     }
 
     protected abstract String getBasePackage();

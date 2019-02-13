@@ -70,6 +70,7 @@ public class EventHandlerTest extends TestCase {
                 .withTimestamp(new Date().getTime());
 
         header.withEventName("demo:hello-request:v1")
+                .withLicensePlate("XXYY")
                 .withEventVersion("v1")
                 .withContext(contextV1);
 

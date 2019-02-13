@@ -9,6 +9,7 @@ import io.vertx.core.json.JsonObject;
 public interface Pod {
 
     public Observable<JsonObject> getPodInfo();
+
     public void killPod(String id);
 
 }

@@ -11,7 +11,7 @@ public class InMemoryStorageImpl implements Storage {
 
     @Override
     public Object get(Object key) {
-      return null;
+        return null;
     }
 
     @Override

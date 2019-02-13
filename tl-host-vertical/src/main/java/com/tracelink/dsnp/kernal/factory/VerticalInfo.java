@@ -12,15 +12,19 @@ public class VerticalInfo {
     public Observable<JsonObject> getDeployments() {
         return null;
     }
+
     public Observable<JsonObject> deployVertical(VerticalInfo info) {
         return null;
     }
+
     public Observable<Boolean> undeployVertical(String deploymentID) {
         return null;
     }
+
     public Observable<Boolean> saveVerticalInfo(Storage storeInfo) {
         return null;
     }
+
     public Observable<JsonObject> findVerticalInfo(String key) {
         return null;
     }

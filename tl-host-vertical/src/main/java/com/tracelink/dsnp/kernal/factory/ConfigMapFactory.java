@@ -7,10 +7,9 @@ import com.tracelink.dsnp.kernal.ConfigMapImpl;
  */
 public class ConfigMapFactory {
 
-    public String URI=null;
+    public String uri = null;
 
-      public ConfigMapImpl createConfigMapFactory()
-      {
-          return new ConfigMapImpl(URI);
-      }
+    public ConfigMapImpl createConfigMapFactory() {
+        return new ConfigMapImpl(uri);
+    }
 }

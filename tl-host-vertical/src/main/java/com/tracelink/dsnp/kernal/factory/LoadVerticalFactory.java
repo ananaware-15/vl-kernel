@@ -5,8 +5,7 @@ package com.tracelink.dsnp.kernal.factory;
  */
 public class LoadVerticalFactory {
 
-    private VerticalInfo createVerticalFactory()
-    {
-        return new  VerticalInfo();
+    private VerticalInfo createVerticalFactory() {
+        return new VerticalInfo();
     }
 }

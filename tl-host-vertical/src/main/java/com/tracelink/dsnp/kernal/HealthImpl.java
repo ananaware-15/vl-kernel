@@ -6,7 +6,7 @@ import io.vertx.core.json.JsonObject;
 /**
  * @author schitnis on 2019-02-01
  */
-public class HealthImpl implements   Health{
+public class HealthImpl implements Health {
 
 
     @Override

@@ -240,7 +240,7 @@
                 <version>1.0.0-SNAPSHOT</version>
                 <configuration>
                     <sourceDirectory>${basedir}</sourceDirectory>
-                    <systemSpecRepo>/Users/aradhakrishnan/Desktop/mvp1/data-schemas</systemSpecRepo>
+                    <systemSpecRepo>/repos/prometheus/data-schemas</systemSpecRepo>
                     <schemas>
                         <param>headers/headers--external-request-header--v1</param>
                         <param>headers/headers--external-response-header--v1</param>

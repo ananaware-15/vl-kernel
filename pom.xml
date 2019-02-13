@@ -50,8 +50,8 @@
                     </reportSet>
                 </reportSets>
                 <configuration>
-                    <configLocation>https://tracelink-build-configs-11e8-9d5e-507b9de489e0.s3.amazonaws.com/checkstyle/checkstyle.xml</configLocation>
-                    <suppressionsLocation>https://tracelink-build-configs-11e8-9d5e-507b9de489e0.s3.amazonaws.com/checkstyle/suppressions.xml</suppressionsLocation>
+                    <configLocation>checkstyle.xml</configLocation>
+                    <suppressionsLocation>suppressions.xml</suppressionsLocation>
                 </configuration>
             </plugin>
         </plugins>

@@ -2,6 +2,7 @@ package com.tracelink.tde.sdk.events;
 
 import com.github.fge.jsonschema.core.exceptions.ProcessingException;
 import com.google.common.collect.Lists;
+import com.hazelcast.nio.Disposable;
 import com.tracelink.tde.api.TLEventHandler;
 import com.tracelink.tde.api.TLObject;
 import com.tracelink.tde.api.annotation.TLHandler;
@@ -326,4 +327,157 @@ public class TLEventProcessorTest {
                 result.getCause().getClass().getSimpleName()),
                 result.getCause() instanceof ProcessingException);
     }
+
+    @Test
+    public void testCreateErrorSuccess() {
+        Vertx vertx = Vertx.vertx();
+        TLEventHandlerGood goodHandler = new TLEventHandlerGood();
+        TLEventProcessor processor = new TLEventProcessor<>(vertx, goodHandler);
+
+        assertNotNull("Processor must have been created.", processor);
+
+        Try<Disposable> registerRet = processor.register();
+
+        assertTrue("Register must succeed", registerRet.isSuccess());
+
+        Message<String> event = mock(Message.class);
+
+
+        // Test private method
+        Try<HandlerException> whiteBoxResult =
+                Try.of(() -> Whitebox.invokeMethod(processor, "createError",
+                        HandlerErrorCode._400_BAD_REQUEST.toString(),
+                        new IllegalArgumentException("TestException"),
+                        event));
+
+        assertTrue("Private method invocation should succeed", whiteBoxResult.isSuccess());
+        HandlerException result = whiteBoxResult.get();
+        assertEquals("Returned data type should match",
+                HandlerException.class.getSimpleName(),
+                result.getClass().getSimpleName());
+
+        assertEquals("Error Code Should Match", HandlerErrorCode._400_BAD_REQUEST.toString(),
+                result.getErrorCode());
+
+        assertEquals("Should have 1 error", 1, result.getErrors().size());
+        assertEquals("Error Message Should Match", "TestException",
+                result.getErrors().get(0).getMessage());
+
+    }
+
+    @Test
+    public void testCreateErrorNullArgFailure() {
+        Vertx vertx = Vertx.vertx();
+        TLEventHandlerGood goodHandler = new TLEventHandlerGood();
+        TLEventProcessor processor = new TLEventProcessor<>(vertx, goodHandler);
+
+        assertNotNull("Processor must have been created.", processor);
+
+        Try<Disposable> registerRet = processor.register();
+
+        assertTrue("Register must succeed", registerRet.isSuccess());
+
+        Message<String> event = mock(Message.class);
+
+
+        // Test private method
+        Try<HandlerException> whiteBoxResult =
+                Try.of(() -> Whitebox.invokeMethod(processor, "createError",
+                        (String) null,
+                        new IllegalArgumentException("TestException"),
+                        event));
+
+        assertTrue("Private method invocation should succeed", whiteBoxResult.isSuccess());
+        HandlerException result = whiteBoxResult.get();
+        assertEquals("Returned data type should match",
+                HandlerException.class.getSimpleName(),
+                result.getClass().getSimpleName());
+
+        assertEquals("Error Code Should Match", HandlerErrorCode._500_INTERNAL_SERVER_ERROR.toString(),
+                result.getErrorCode());
+
+        assertEquals("Should have 2 error", 2, result.getErrors().size());
+    }
+
+    @Test
+    public void testCreateErrorNoStackSuccess() {
+        Vertx vertx = Vertx.vertx();
+        TLEventHandlerGood goodHandler = new TLEventHandlerGood();
+        TLEventProcessor processor = new TLEventProcessor<>(vertx, goodHandler);
+
+        assertNotNull("Processor must have been created.", processor);
+
+        Try<Disposable> registerRet = processor.register();
+
+        assertTrue("Register must succeed", registerRet.isSuccess());
+
+        Message<String> event = mock(Message.class);
+
+
+        // Test private method
+        Try<HandlerException> whiteBoxResult =
+                Try.of(() -> Whitebox.invokeMethod(processor, "createErrorNoStackTrace",
+                        HandlerErrorCode._400_BAD_REQUEST.toString(),
+                        "TestException",
+                        event));
+
+        assertTrue("Private method invocation should succeed", whiteBoxResult.isSuccess());
+        HandlerException result = whiteBoxResult.get();
+        assertEquals("Returned data type should match",
+                HandlerException.class.getSimpleName(),
+                result.getClass().getSimpleName());
+
+        assertEquals("Error Code Should Match", HandlerErrorCode._400_BAD_REQUEST.toString(),
+                result.getErrorCode());
+
+        assertEquals("Should have 0 error", 0, result.getErrors().size());
+        assertEquals("Error Message Should Match", "TestException",
+                result.getResponseMsg());
+
+    }
+
+    @Test
+    public void testCreateErrorNoStackNullArgFailure() {
+        Vertx vertx = Vertx.vertx();
+        TLEventHandlerGood goodHandler = new TLEventHandlerGood();
+        TLEventProcessor processor = new TLEventProcessor<>(vertx, goodHandler);
+
+        assertNotNull("Processor must have been created.", processor);
+
+        Try<Disposable> registerRet = processor.register();
+
+        assertTrue("Register must succeed", registerRet.isSuccess());
+
+        Message<String> event = mock(Message.class);
+
+
+        // Test private method
+        Try<HandlerException> whiteBoxResult =
+                Try.of(() -> Whitebox.invokeMethod(processor, "createErrorNoStackTrace",
+                        (String) null,
+                        "TestException",
+                        event));
+
+        assertTrue("Private method invocation should succeed", whiteBoxResult.isSuccess());
+        HandlerException result = whiteBoxResult.get();
+        assertEquals("Returned data type should match",
+                HandlerException.class.getSimpleName(),
+                result.getClass().getSimpleName());
+
+        assertEquals("Error Code Should Match", HandlerErrorCode._500_INTERNAL_SERVER_ERROR.toString(),
+                result.getErrorCode());
+
+        assertEquals("Should have 1 error", 1, result.getErrors().size());
+    }
+
+//    private HandlerException createError(String errorCode, Throwable exception, Message<String> event) {
+//        HandlerReturn handlerReturn = new HandlerReturn(event, topic, Lists.newArrayList(exception),
+//                exception.getMessage(), errorCode);
+//        return new HandlerException(handlerReturn);
+//    }
+//
+//    private HandlerException createErrorNoStackTrace(String errorCode, String message, Message<String> event) {
+//        HandlerReturn handlerReturn = new HandlerReturn(event, topic, Lists.newArrayList(), message, errorCode);
+//        return new HandlerException(handlerReturn);
+//    }
 }

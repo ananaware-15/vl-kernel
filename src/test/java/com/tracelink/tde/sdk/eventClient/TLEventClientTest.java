@@ -2,11 +2,13 @@ package com.tracelink.tde.sdk.eventClient;
 
 import com.tracelink.tde.api.TLObject;
 import com.tracelink.tde.api.context.Context;
+import com.tracelink.tde.pojos.headers.HeaderContextV1;
 import com.tracelink.tde.sdk.context.DefaultContext;
 import com.tracelink.tde.sdk.event.client.TLEventClient;
 //import com.tracelink.tde.sdk.models.ContextV1;
 import com.tracelink.tde.sdk.models.HelloRequest;
 import com.tracelink.tde.sdk.models.HelloResponse;
+import com.tracelink.tde.pojos.headers.internalrequestheaderv1.HeadersInternalRequestHeaderV1;
 //import com.tracelink.tde.sdk.models.RequestHeaderV1;
 import io.vertx.core.MultiMap;
 import io.vertx.core.eventbus.DeliveryOptions;
@@ -27,14 +29,13 @@ import java.util.UUID;
  * @Date 2/11/19
  */
 public class TLEventClientTest extends TestCase {
-/*
+
 private Vertx vertx= Vertx.vertx();
 
-    private static RequestHeaderV1 getHeaders() {
-        RequestHeaderV1 headerV1 = new RequestHeaderV1();
+    private static HeadersInternalRequestHeaderV1 getHeaders() {
+        HeadersInternalRequestHeaderV1 headerV1 = new HeadersInternalRequestHeaderV1();
         headerV1.setEventName("abcc:v1");
         headerV1.setEventVersion("v1");
-        headerV1.setHeaderVersion(1);
         headerV1.setIsMock(true);
         headerV1.setLicensePlate("lis");
         headerV1.setLocalizationCode("loc");
@@ -43,7 +44,7 @@ private Vertx vertx= Vertx.vertx();
     }
 
     private static Context setContext() {
-        RequestHeaderV1 headers = getHeaders();
+        HeadersInternalRequestHeaderV1 headers = getHeaders();
 
         Context handlerContext = new DefaultContext(headers);
 
@@ -54,8 +55,8 @@ private Vertx vertx= Vertx.vertx();
 
     @Test
     public void testEventClientSend() {
-        RequestHeaderV1 header = new RequestHeaderV1();
-        ContextV1 contextV1 = new ContextV1();
+        HeadersInternalRequestHeaderV1 header = new HeadersInternalRequestHeaderV1();
+        HeaderContextV1 contextV1 = new HeaderContextV1();
 
         contextV1.withAuthzToken("Authz")
                 .withEventId(UUID.randomUUID().toString())
@@ -101,8 +102,8 @@ private Vertx vertx= Vertx.vertx();
 
     @Test
     public void testEventClientSendRX() {
-        RequestHeaderV1 header = new RequestHeaderV1();
-        ContextV1 contextV1 = new ContextV1();
+        HeadersInternalRequestHeaderV1 header = new HeadersInternalRequestHeaderV1();
+        HeaderContextV1 contextV1 = new HeaderContextV1();
 
         contextV1.withAuthzToken("Authz")
                 .withEventId(UUID.randomUUID().toString())
@@ -145,5 +146,5 @@ private Vertx vertx= Vertx.vertx();
 
         System.out.println(resp);
     }
- */
+
 }

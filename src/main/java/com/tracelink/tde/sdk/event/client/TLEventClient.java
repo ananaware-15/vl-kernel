@@ -3,22 +3,19 @@ package com.tracelink.tde.sdk.event.client;
 import com.tracelink.tde.api.TLObject;
 import com.tracelink.tde.api.context.Context;
 import com.tracelink.tde.api.context.Events;
-import com.tracelink.tde.sdk.models.ContextV1;
-import com.tracelink.tde.sdk.models.RequestHeaderV1;
-import io.reactivex.Observable;
+import com.tracelink.tde.pojos.headers.HeaderContextV1;
 import io.reactivex.Single;
 import io.vertx.circuitbreaker.CircuitBreakerOptions;
 import io.vertx.core.MultiMap;
+import com.tracelink.tde.pojos.headers.internalrequestheaderv1.HeadersInternalRequestHeaderV1;
 import io.vertx.core.eventbus.DeliveryOptions;
 import io.vertx.core.json.Json;
-import io.vertx.reactivex.RxHelper;
 import io.vertx.reactivex.circuitbreaker.CircuitBreaker;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.Message;
 
 import java.util.Date;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicReference;
 
 
 public class TLEventClient implements Events {
@@ -58,12 +55,13 @@ public class TLEventClient implements Events {
                 .setTimeout(5000)
                 .setFallbackOnFailure(true)
                 .setResetTimeout(20000);
-        return circuitBreaker= CircuitBreaker.create(name,vertx);
+        return circuitBreaker = CircuitBreaker.create(name,vertx);
     }
 
     private MultiMap setHeaders(Context context) {
-        RequestHeaderV1 header = new RequestHeaderV1();
-        ContextV1 contextV1 = new ContextV1();
+        HeadersInternalRequestHeaderV1 header = new HeadersInternalRequestHeaderV1();
+
+        HeaderContextV1 contextV1 = new  HeaderContextV1();
 
         // TODO Discussion to be done on handling the AUTHZ Token
 
@@ -72,6 +70,7 @@ public class TLEventClient implements Events {
                 .withOwnerId(UUID.randomUUID().toString())
                 .withPublisher(UUID.randomUUID().toString())
                 .withTimestamp(new Date().getTime());
+
 
         header.withEventName(context.eventHeaders().eventTopic())
                 .withEventVersion("v1")
@@ -120,8 +119,8 @@ public class TLEventClient implements Events {
 
         CircuitBreaker breaker = CircuitBreaker.create("my-circuit-breaker", vertx,
                 new CircuitBreakerOptions()
-                .setMaxRetries(3)
-                .setMaxFailures(3)// number of failure before opening the circuit
+                        .setMaxRetries(3)
+                        .setMaxFailures(3)// number of failure before opening the circuit
 
 //                .setTimeout(8500) // consider a failure if the operation does not succeed in time
 
@@ -131,38 +130,38 @@ public class TLEventClient implements Events {
 
         );
 
-        System.out.println(breaker.execute( fut -> vertx.eventBus().rxSend(address, Json.encode(tlObject), options).map(msg -> (TLObject) msg.body()).blockingGet()));
+        System.out.println(
+                breaker.execute(fut ->
+                                vertx.eventBus()
+                                        .rxSend(address, Json.encode(tlObject), options)
+                                        .map(msg -> (TLObject) msg.body()).blockingGet()
+                        )
+        );
 
-        circuitBreaker.rxExecuteCommandWithFallback(
-                future->
+        circuitBreaker.rxExecuteCommandWithFallback(future ->
                         vertx.eventBus().rxSend(address, Json.encode(tlObject),options)
                                 .map(msg -> (TLObject) msg.body())
                                 .subscribe(
-//                                  data-> future.complete(Json.<TLObject>decodeValue(data.body().toString(), TLObject.class)),
-//                                  error -> future.fail(error.getMessage())
+
                                         future::complete,
                                         future::fail
                                 ),
-                error->{
+                error -> {
                     error.printStackTrace();
                     return (TLObject) Json.decodeValue(error.getMessage(),TLObject.class);
                 })
-                .subscribe(
-                );
+                .subscribe();
 
-        return (Single<TLObject>) circuitBreaker.rxExecuteCommandWithFallback(
-                future->
+        return (Single<TLObject>) circuitBreaker.rxExecuteCommandWithFallback(future ->
                         vertx.eventBus().rxSend(address, Json.encode(tlObject),options)
                                 .map(msg -> (TLObject) msg.body())
                                 .subscribe(
-//                                  data-> future.complete(Json.<TLObject>decodeValue(data.body().toString(), TLObject.class)),
-//                                  error -> future.fail(error.getMessage())
                                         future::complete,
                                         future::fail
-                                  ),
-                error->{
-                     error.printStackTrace();
-                     return (TLObject) Json.decodeValue(error.getMessage(),TLObject.class);
+                                ),
+                error -> {
+                    error.printStackTrace();
+                    return (TLObject) Json.decodeValue(error.getMessage(),TLObject.class);
                 })
                 .subscribe(
                 );

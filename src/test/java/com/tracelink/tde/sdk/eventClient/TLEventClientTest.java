@@ -4,10 +4,10 @@ import com.tracelink.tde.api.TLObject;
 import com.tracelink.tde.api.context.Context;
 import com.tracelink.tde.sdk.context.DefaultContext;
 import com.tracelink.tde.sdk.event.client.TLEventClient;
-import com.tracelink.tde.sdk.models.ContextV1;
+//import com.tracelink.tde.sdk.models.ContextV1;
 import com.tracelink.tde.sdk.models.HelloRequest;
 import com.tracelink.tde.sdk.models.HelloResponse;
-import com.tracelink.tde.sdk.models.RequestHeaderV1;
+//import com.tracelink.tde.sdk.models.RequestHeaderV1;
 import io.vertx.core.MultiMap;
 import io.vertx.core.eventbus.DeliveryOptions;
 import io.vertx.core.json.Json;
@@ -27,8 +27,8 @@ import java.util.UUID;
  * @Date 2/11/19
  */
 public class TLEventClientTest extends TestCase {
-
-    private Vertx vertx= Vertx.vertx();
+/*
+private Vertx vertx= Vertx.vertx();
 
     private static RequestHeaderV1 getHeaders() {
         RequestHeaderV1 headerV1 = new RequestHeaderV1();
@@ -145,4 +145,5 @@ public class TLEventClientTest extends TestCase {
 
         System.out.println(resp);
     }
+ */
 }

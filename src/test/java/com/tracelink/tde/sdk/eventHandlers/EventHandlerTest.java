@@ -47,6 +47,7 @@ public class EventHandlerTest extends TestCase {
 
         vertx = Vertx.vertx();
         DeploymentOptions options = new DeploymentOptions();
+        options.setIsolationGroup("test");
         vertx.deployVerticle("com.tracelink.tde.sdk.eventHandlers.testClasses.BootVerticle", options, (r) -> {
             synchronized (asyncWait){
                 asyncWait.notify();

@@ -3,6 +3,7 @@ package com.tracelink.tde.sdk.annotations;
 import com.tracelink.tde.api.annotation.TLHandler;
 import com.tracelink.tde.sdk.annotations.testCases.testRec.TestEventHandler2;
 import com.tracelink.tde.sdk.annotations.testCases.testRec.inner.TestEventHandler3;
+import com.tracelink.tde.sdk.functional.Try;
 import junit.framework.TestCase;
 import org.junit.Test;
 
@@ -38,9 +39,10 @@ public class AnnotationProcessorTest extends TestCase {
         assertTrue( "b", classes.contains(TestEventHandler3.class) );
 
 
-        TLHandler tlEventHandler = annotationProcessor.getAnnotation(TestEventHandler2.class, TLHandler.class);
-        assertEquals( "app1:testSchemaTestEventHandler2:v1", tlEventHandler.input() );
-        assertEquals( "app1:testSchema-responseTestEventHandler2:v1", tlEventHandler.output() );
+        Try<TLHandler> tlEventHandler = annotationProcessor.getAnnotation(TestEventHandler2.class, TLHandler.class);
+        assertEquals("Must have TLHandler annotation present", tlEventHandler.isSuccess());
+        assertEquals( "app1:testSchemaTestEventHandler2:v1", tlEventHandler.get().input() );
+        assertEquals( "app1:testSchema-responseTestEventHandler2:v1", tlEventHandler.get().output() );
 
     }
 

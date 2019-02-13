@@ -14,6 +14,8 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import java.util.List;
 
+import static java.lang.String.format;
+
 /***
  * Support processing for annotations.
  */
@@ -37,8 +39,14 @@ public class AnnotationProcessor {
      * @return Annotation found on class
      */
     @SuppressWarnings("unchecked")
-    public <T extends Annotation> T getAnnotation(Class clazz, Class<T> annotationClass) {
-        return (T) clazz.getAnnotation(annotationClass);
+    public <T extends Annotation> Try<T> getAnnotation(Class clazz, Class<T> annotationClass) {
+        return Try.of(() -> (T) clazz.getAnnotation(annotationClass))
+                .filter(Objects::nonNull)
+                .orElse(() -> Try.failure(
+                        new IllegalArgumentException(
+                                format("No annotation [%s] found on class", annotationClass.getSimpleName()))
+                        )
+                );
     }
 
     /**

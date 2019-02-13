@@ -14,6 +14,7 @@ import com.tracelink.tde.sdk.annotations.AnnotationProcessor;
 import com.tracelink.tde.sdk.context.DefaultContext;
 import com.tracelink.tde.sdk.exceptions.HandlerException;
 import com.tracelink.tde.sdk.functional.Try;
+import com.tracelink.tde.sdk.utils.JsonSchemaManager;
 import com.tracelink.tde.sdk.utils.TypeReferenceWrapper;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
@@ -25,6 +26,7 @@ import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.Message;
 import org.apache.commons.lang3.StringUtils;
 
+import java.util.Objects;
 import java.util.Optional;
 
 import static java.lang.String.format;
@@ -47,6 +49,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
     private String topic;
     private String className;
     private Vertx vertx;
+    private JsonSchemaManager schemaManager = JsonSchemaManager.getInstance();
     private Logger logger = LoggerFactory.getLogger(TLEventProcessor.class);
 
     /**
@@ -61,7 +64,6 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         this.responseClass = new TypeReferenceWrapper<>(eventHandler.getReponseType());
         this.useReactive = false;
         this.vertx = vertx;
-        getAnnotationInformation(eventHandler);
     }
 
     /**
@@ -76,53 +78,62 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         this.responseClass = new TypeReferenceWrapper<>(eventHandler.getReponseType());
         this.useReactive = true;
         this.vertx = vertx;
-        getAnnotationInformation(eventHandler);
     }
 
-    private void getAnnotationInformation(TLEventHandler<T, V> eventHandler) {
+    private Try<String> getAnnotationInformation() {
+        Class<?> handlerClass;
+        if (useReactive) {
+            handlerClass = handlerReactive.getClass();
+        } else {
+            handlerClass = handler.getClass();
+        }
         AnnotationProcessor annotationProcessor = new AnnotationProcessor();
-        TLHandler handlerAnnotation = annotationProcessor.getAnnotation(eventHandler.getClass(), TLHandler.class);
-        this.topic = handlerAnnotation.input();
-    }
-
-    private void getAnnotationInformation(TLEventHandlerReactive<T, V> eventHandler) {
-        AnnotationProcessor annotationProcessor = new AnnotationProcessor();
-        TLHandler handlerAnnotation = annotationProcessor.getAnnotation(eventHandler.getClass(), TLHandler.class);
-        this.topic = handlerAnnotation.input();
+        Try<TLHandler> handlerAnnotation = annotationProcessor.getAnnotation(handlerClass, TLHandler.class);
+        return handlerAnnotation.map(TLHandler::input);
     }
 
     /**
      * Register processor with the event bus
+     * @return Registered topic
      */
-    public void register() {
-        Disposable dis = vertx.eventBus().<String>consumer(topic)
-                .toObservable()
-                .doOnEach(x -> logger.info("Received message"))
-                .map(this::extractHeadersAndBuildContext)
-                .map(this::resolveS3PayloadIfNeeded)
-                .map(this::validateJson)
-                .flatMap(this::invokeHandler)
-                .doOnNext(this::replySuccess)
-                .doOnError(this::handleError)
-                .subscribe();
+    public Try<String> register() {
+        Try<String> annotationInfo = this.getAnnotationInformation();
 
-        logger.info(format("Registered event handler [%s]", topic));
+        if (annotationInfo.isFailure()) {
+            return annotationInfo;
+        } else {
+
+            annotationInfo.onSuccess(s -> this.topic = s);
+            vertx.eventBus().<String>consumer(topic)
+                    .toObservable()
+                    .doOnEach(x -> logger.info("Received message"))
+                    .map(this::extractHeadersAndBuildContext)
+                    .map(this::resolveS3PayloadIfNeeded)
+                    .map(this::validateJson)
+                    .flatMap(this::invokeHandler)
+                    .doOnNext(this::replySuccess)
+                    .doOnError(this::handleError)
+                    .subscribe();
+            logger.info(format("Registered event handler [%s]", topic));
+            return Try.success(this.topic);
+        }
     }
 
-    private void handleError(Throwable exception) {
-        Optional.ofNullable(exception)
+    private Try<HandlerException> handleError(Throwable exception) {
+        return Try.fromOptional(Optional.ofNullable(exception))
                 .filter(x -> x instanceof HandlerException)
                 .map(HandlerException.class::cast)
-                .ifPresentOrElse(x -> x.getEvent().reply(x.getResponseMsg()),
-                        () -> logger.error("Unknown event handling failure for topic [" + topic + "]",
+                .peek(x -> x.getEvent().reply(x.getResponseMsg()))
+                .onFailure(() -> logger.error("Unknown event handling failure for topic [" + topic + "]",
                                 exception));
     }
 
     private Try<HeadersInternalRequestHeaderV1> getHeaders(Message<String> event) {
-        String headerJson = Optional.ofNullable(event.headers())
+        return Try.fromOptional(Optional.ofNullable(event.headers()))
                 .map(multimap -> multimap.get("headerJson"))
-                .orElse("");
-        return Try.of(() -> Json.decodeValue(headerJson, HeadersInternalRequestHeaderV1.class));
+                .filterTry(Objects::nonNull)
+                .flatMapTry(json -> schemaManager.validateJson(json, "headers--internal-request-header--v1"))
+                .mapTry(x -> Json.decodeValue(x, HeadersInternalRequestHeaderV1.class));
     }
 
     private HandlerException handleMismatchedTopic(Context handlerContext, Message<String> event) {

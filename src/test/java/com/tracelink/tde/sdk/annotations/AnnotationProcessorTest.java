@@ -16,9 +16,14 @@ public class AnnotationProcessorTest extends TestCase {
     public void testHello() throws InterruptedException, IOException, ClassNotFoundException {
         AnnotationProcessor annotationProcessor = new AnnotationProcessor(this.getClass().getClassLoader());
 
-        final List<Class> classes = annotationProcessor.findAnnotatedClasses("com.tracelink.tde.sdk.annotations.testCases.test1", TLHandler.class);
+        final Try<List<Class>> tryClasses = annotationProcessor
+                .findAnnotatedClasses("com.tracelink.tde.sdk.annotations.testCases.test1",
+                        TLHandler.class);
 
 
+        assertTrue("Expected processor to succeed", tryClasses.isSuccess());
+
+        List<Class> classes = tryClasses.get();
         System.out.println("Classes: " + classes);
 
         assertEquals( 1, classes.size() );
@@ -29,8 +34,13 @@ public class AnnotationProcessorTest extends TestCase {
     @Test
     public void testHelloRecursive() throws InterruptedException, IOException, ClassNotFoundException {
         AnnotationProcessor annotationProcessor = new AnnotationProcessor(this.getClass().getClassLoader());
-        final List<Class> classes = annotationProcessor.findAnnotatedClasses("com.tracelink.tde.sdk.annotations.testCases.testRec", TLHandler.class);
+        final Try<List<Class>> tryClasses = annotationProcessor
+                .findAnnotatedClasses("com.tracelink.tde.sdk.annotations.testCases.testRec",
+                        TLHandler.class);
 
+        assertTrue("Expected processor to succeed", tryClasses.isSuccess());
+
+        List<Class> classes = tryClasses.get();
         System.out.println("Classes: " + classes);
 
         assertEquals( 2, classes.size() );
@@ -40,7 +50,7 @@ public class AnnotationProcessorTest extends TestCase {
 
 
         Try<TLHandler> tlEventHandler = annotationProcessor.getAnnotation(TestEventHandler2.class, TLHandler.class);
-        assertEquals("Must have TLHandler annotation present", tlEventHandler.isSuccess());
+        assertTrue("Must have TLHandler annotation present", tlEventHandler.isSuccess());
         assertEquals( "app1:testSchemaTestEventHandler2:v1", tlEventHandler.get().input() );
         assertEquals( "app1:testSchema-responseTestEventHandler2:v1", tlEventHandler.get().output() );
 

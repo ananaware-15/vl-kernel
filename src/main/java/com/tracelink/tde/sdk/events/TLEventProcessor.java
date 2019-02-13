@@ -87,7 +87,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         } else {
             handlerClass = handler.getClass();
         }
-        AnnotationProcessor annotationProcessor = new AnnotationProcessor();
+        AnnotationProcessor annotationProcessor = new AnnotationProcessor(this.getClass().getClassLoader());
         Try<TLHandler> handlerAnnotation = annotationProcessor.getAnnotation(handlerClass, TLHandler.class);
         return handlerAnnotation.map(TLHandler::input);
     }
@@ -96,15 +96,15 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
      * Register processor with the event bus
      * @return Registered topic
      */
-    public Try<String> register() {
+    public Try<Disposable> register() {
         Try<String> annotationInfo = this.getAnnotationInformation();
 
         if (annotationInfo.isFailure()) {
-            return annotationInfo;
+            return Try.failure(annotationInfo.getCause());
         } else {
 
             annotationInfo.onSuccess(s -> this.topic = s);
-            vertx.eventBus().<String>consumer(topic)
+            Disposable disposable = vertx.eventBus().<String>consumer(topic)
                     .toObservable()
                     .doOnEach(x -> logger.info("Received message"))
                     .map(this::extractHeadersAndBuildContext)
@@ -115,7 +115,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                     .doOnError(this::handleError)
                     .subscribe();
             logger.info(format("Registered event handler [%s]", topic));
-            return Try.success(this.topic);
+            return Try.success(disposable);
         }
     }
 

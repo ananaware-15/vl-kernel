@@ -14,13 +14,13 @@ public class TLEventProcessorFactory {
     }
 
     public <T extends TLObject, V extends TLObject> TLEventProcessor
-        createEventProcessor(TLEventHandler<T, V> eventHandler) {
+            createEventProcessor(TLEventHandler<T, V> eventHandler) {
 
         return new TLEventProcessor<>(vertx, eventHandler);
     }
 
     public <T extends TLObject, V extends TLObject> TLEventProcessor
-        createEventProcessor(TLEventHandlerReactive<T, V> eventHandler) {
+            createEventProcessor(TLEventHandlerReactive<T, V> eventHandler) {
 
         return new TLEventProcessor<>(vertx, eventHandler);
     }

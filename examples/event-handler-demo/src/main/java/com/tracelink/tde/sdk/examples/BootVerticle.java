@@ -1,11 +1,11 @@
 package com.tracelink.tde.sdk.examples;
 
-import com.tracelink.tde.sdk.TLBaseVerticle;
+import com.tracelink.tde.sdk.TLApplicationVerticle;
 import com.tracelink.tde.sdk.events.TLEventProcessor;
 import com.tracelink.tde.sdk.events.TLEventProcessorFactory;
 import com.tracelink.tde.sdk.examples.handlers.DemoHandler;
 
-public class BootVerticle extends TLBaseVerticle {
+public class BootVerticle extends TLApplicationVerticle {
 
     @Override
     protected String getVerticleName() {
@@ -14,7 +14,7 @@ public class BootVerticle extends TLBaseVerticle {
 
     @Override
     protected void run() {
-
+        System.out.println("Hello from BootVerticle");
     }
 
     @Override
@@ -28,10 +28,9 @@ public class BootVerticle extends TLBaseVerticle {
     }
 
     @Override
-    public void registerConsumers() {
-        TLEventProcessorFactory factory = new TLEventProcessorFactory(vertx);
-        TLEventProcessor processor = new TLEventProcessor<>(vertx, new DemoHandler());
-        processor.register();
-        //factory.createEventProcessor(new DemoHandler()).register();
+    protected String getBasePackage() {
+        return "com.tracelink.tde.sdk.examples";
     }
+
+
 }

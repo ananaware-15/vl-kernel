@@ -9,11 +9,11 @@ import java.lang.reflect.Type;
 public class TypeReferenceWrapper<X> extends TypeReference<X> {
     private final TypeToken<X> type;
 
-    public TypeReferenceWrapper(TypeToken<X> type){
+    public TypeReferenceWrapper(TypeToken<X> type) {
         this.type = type;
     }
 
-    public Type getType(){
+    public Type getType() {
         return type.getType();
     }
 }

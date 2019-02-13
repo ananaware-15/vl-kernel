@@ -88,12 +88,27 @@ public class TLEventClient implements Events {
     public TLObject send(String address, Context context, TLObject tlObject) {
         DeliveryOptions options = new DeliveryOptions();
         options.setHeaders(setHeaders(context));
-        System.out.println(Json.encode(tlObject));
-        Single<Message<TLObject>> sender =  vertx.eventBus().rxSend(address, Json.encode(tlObject), options);
-        //System.out.println(" Hello " + sender.blockingGet().body() + " Headers " + sender.blockingGet().headers());
-        System.out.println(sender.blockingGet().body());
 
-        return (TLObject) sender.blockingGet().body();
+        System.out.println("My TLObject: " + Json.encode(tlObject));
+
+        Single<Message<TLObject>> sender =  vertx.eventBus().rxSend(address, Json.encode(tlObject), options);
+
+        try {
+            Thread.sleep(10000);
+        } catch (InterruptedException e) {
+            e.printStackTrace();
+        }
+
+        TLObject resp = sender.blockingGet().body();
+        System.out.println(resp);
+
+        System.out.println("From the reponse world" + resp);
+        //System.out.println(" Hello " + sender.blockingGet().body() + " Headers " + sender.blockingGet().headers());
+        //System.out.println(sender.blockingGet().body());
+
+        return sender.blockingGet().body();
+
+
 
     }
 
@@ -102,6 +117,39 @@ public class TLEventClient implements Events {
 
         DeliveryOptions options = new DeliveryOptions();
         options.setHeaders(setHeaders(context));
+
+        CircuitBreaker breaker = CircuitBreaker.create("my-circuit-breaker", vertx,
+                new CircuitBreakerOptions()
+                .setMaxRetries(3)
+                .setMaxFailures(3)// number of failure before opening the circuit
+
+//                .setTimeout(8500) // consider a failure if the operation does not succeed in time
+
+//                .setFallbackOnFailure(false) // do we call the fallback on failure
+
+//                .setResetTimeout(10000) // time spent in open state before attempting to re-try
+
+        );
+
+        System.out.println(breaker.execute( fut -> vertx.eventBus().rxSend(address, Json.encode(tlObject), options).map(msg -> (TLObject) msg.body()).blockingGet()));
+
+        circuitBreaker.rxExecuteCommandWithFallback(
+                future->
+                        vertx.eventBus().rxSend(address, Json.encode(tlObject),options)
+                                .map(msg -> (TLObject) msg.body())
+                                .subscribe(
+//                                  data-> future.complete(Json.<TLObject>decodeValue(data.body().toString(), TLObject.class)),
+//                                  error -> future.fail(error.getMessage())
+                                        future::complete,
+                                        future::fail
+                                ),
+                error->{
+                    error.printStackTrace();
+                    return (TLObject) Json.decodeValue(error.getMessage(),TLObject.class);
+                })
+                .subscribe(
+                );
+
         return (Single<TLObject>) circuitBreaker.rxExecuteCommandWithFallback(
                 future->
                         vertx.eventBus().rxSend(address, Json.encode(tlObject),options)

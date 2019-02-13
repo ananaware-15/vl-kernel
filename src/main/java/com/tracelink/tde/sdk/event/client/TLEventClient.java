@@ -66,6 +66,11 @@ public class TLEventClient implements Events {
 
         // TODO Discussion to be done on handling the AUTHZ Token
 
+        // TODO Handling 503 response
+
+        // TODO Handling on which Headers to retry
+
+
         contextV1.withAuthzToken("Authz")
                 .withEventId(UUID.randomUUID().toString())
                 .withOwnerId(UUID.randomUUID().toString())
@@ -99,21 +104,17 @@ public class TLEventClient implements Events {
             e.printStackTrace();
         }
 
-        TLObject resp = sender.blockingGet().body();
-        System.out.println(resp);
+        TLObject response = sender.map(msg -> tlObject).blockingGet();
+        System.out.println("From the reponse world" + response);
 
-        System.out.println("From the reponse world" + resp);
-        //System.out.println(" Hello " + sender.blockingGet().body() + " Headers " + sender.blockingGet().headers());
-        //System.out.println(sender.blockingGet().body());
-
-        return sender.blockingGet().body();
+        return response;
 
 
 
     }
 
     @Override
-    public Single<TLObject> sendRX(String address, Context context, TLObject tlObject) {
+    public Single<TLObject> sendRx(String address, Context context, TLObject tlObject) {
         circuitBreaker= getCircuitBreaker();
         DeliveryOptions options = new DeliveryOptions();
         options.setHeaders(setHeaders(context));

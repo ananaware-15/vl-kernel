@@ -72,14 +72,14 @@ private Vertx vertx= Vertx.vertx();
         MultiMap headerMap = MultiMap.caseInsensitiveMultiMap();
         headerMap.add("headerJson", headerStr);
 
-        HelloRequest request = new HelloRequest();
-        request.setMessage("Hello World");
-
         DeliveryOptions options = new DeliveryOptions();
         options.setHeaders(headerMap);
 
         Vertx vertx = Vertx.vertx();
 
+        /**
+         * My vertx Consumer
+         */
         vertx.eventBus().consumer("demo:hello:v1", msg -> {
             System.out.println("Received Message  is: "+msg.body());
             System.out.println("message  " + msg.headers());

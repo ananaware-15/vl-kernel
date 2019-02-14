@@ -94,4 +94,13 @@ public class EventHandlerData {
             return new EventHandlerData(this);
         }
     }
+
+    @Override
+    public String toString() {
+        if (useReactive()) {
+            return "Handler Reactive: " + inputEvent + " " + reactiveInstance.getClass().getName();
+        } else {
+            return "Handler Blocking: " + inputEvent + " " + syncInstance.getClass().getName();
+        }
+    }
 }

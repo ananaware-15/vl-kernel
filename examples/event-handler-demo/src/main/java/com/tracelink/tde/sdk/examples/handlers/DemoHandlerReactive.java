@@ -9,7 +9,7 @@ import com.tracelink.tde.sdk.examples.models.HelloRequest;
 import com.tracelink.tde.sdk.examples.models.HelloResponse;
 
 @TLHandler(
-        input = "demo:hello-request:v1",
+        input = "demo:hello-reactive-request:v1",
         output = "demo:hello-response:v1"
 )
 public class DemoHandlerReactive extends TLEventHandlerReactive<HelloRequest, HelloResponse> {

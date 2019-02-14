@@ -7,12 +7,12 @@ import com.tracelink.tde.sdk.context.DefaultContext;
 import com.tracelink.tde.sdk.event.client.TLEventClient;
 import com.tracelink.tde.sdk.models.HelloRequest;
 import com.tracelink.tde.sdk.models.HelloResponse;
+import io.vertx.core.json.DecodeException;
 import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.Vertx;
 import junit.framework.TestCase;
 import org.junit.Test;
 
-import java.util.ArrayList;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -56,6 +56,31 @@ public class TLEventClientTest extends TestCase {
     }
 
     @Test
+    public void testEventClientSend_MismatchResponse() {
+
+        HelloResponse resp = new HelloResponse();
+        resp.setMessage("Hello from receiver");
+
+        vertx.eventBus().consumer("demo:hello:v1", msg -> {
+            System.out.println("Received Message  is: "+msg.body());
+            msg.reply(Json.encode(resp));
+        });
+
+        TLEventClient eventClient = new TLEventClient(vertx);
+        HelloRequest req = new HelloRequest();
+        req.setMessage("I am normal send");
+        Context cont = setContext();
+        try {
+            String messageRecieved = eventClient.send("demo:hello:v1", cont, req, TestClass.class).getMessage();
+            assertTrue(false);
+        } catch ( DecodeException d) {
+            //expected
+        }
+
+    }
+
+
+    @Test
     public void testEventClientSendRX() {
 
         TLEventClient eventClient = new TLEventClient(vertx);
@@ -80,7 +105,7 @@ public class TLEventClientTest extends TestCase {
     }
 
     @Test
-    public void testEventClientSendRXFails() {
+    public void testEventClientSendRXFails_HandlerAddress() {
 
         TLEventClient eventClient = new TLEventClient(vertx);
         HelloRequest req = new HelloRequest();
@@ -124,6 +149,8 @@ public class TLEventClientTest extends TestCase {
 
     }
     class TestClass implements TLObject {
-
+        public String getMessage() {
+            return "";
+        }
     }
 }

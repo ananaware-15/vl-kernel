@@ -12,7 +12,7 @@
         <checkstyle.puppycrawl.version>6.18</checkstyle.puppycrawl.version>
         <checkstyle.maven.version>2.17</checkstyle.maven.version>
         <tracelink.coverage>0.20</tracelink.coverage>
-        <vertx.version>3.6.2</vertx.version>
+        <vertx.version>3.6.3</vertx.version>
         <powermock.version>2.0.0</powermock.version>
     </properties>
 
@@ -91,6 +91,7 @@
         <dependency>
             <groupId>io.vertx</groupId>
             <artifactId>vertx-core</artifactId>
+            <version>3.6.3-M1</version>
         </dependency>
 
         <dependency>

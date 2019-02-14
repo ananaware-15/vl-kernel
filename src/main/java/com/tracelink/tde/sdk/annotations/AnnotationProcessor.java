@@ -196,6 +196,7 @@ public class  AnnotationProcessor {
             }
         } catch (IOException e) {
             logger.error("Exception writing file", e);
+            throw new IllegalStateException(e.getMessage(), e);
         }
     }
 
@@ -220,6 +221,7 @@ public class  AnnotationProcessor {
             }
         } catch (IOException ex) {
             logger.error("Exception reading zip", ex);
+            throw new IllegalStateException(ex.getMessage(), ex);
         }
     }
 

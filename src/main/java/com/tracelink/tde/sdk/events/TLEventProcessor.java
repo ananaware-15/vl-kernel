@@ -10,7 +10,9 @@ import com.tracelink.tde.api.context.Context;
 import com.tracelink.tde.api.context.EventHeaders;
 import com.tracelink.tde.api.exceptions.HandlerErrorCode;
 import com.tracelink.tde.api.exceptions.HttpCodedException;
+import com.tracelink.tde.pojos.headers.HeaderContextV1;
 import com.tracelink.tde.pojos.headers.internalrequestheaderv1.HeadersInternalRequestHeaderV1;
+import com.tracelink.tde.pojos.headers.internalresponseheaderv1.HeadersInternalResponseHeaderV1;
 import com.tracelink.tde.sdk.annotations.AnnotationProcessor;
 import com.tracelink.tde.sdk.context.DefaultContext;
 import com.tracelink.tde.sdk.exceptions.HandlerException;
@@ -20,6 +22,7 @@ import com.tracelink.tde.sdk.utils.TypeReferenceWrapper;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.disposables.Disposable;
+import io.vertx.core.eventbus.DeliveryOptions;
 import io.vertx.core.json.Json;
 import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
@@ -28,8 +31,10 @@ import io.vertx.reactivex.core.eventbus.Message;
 import org.apache.commons.lang3.StringUtils;
 
 import javax.annotation.Nonnull;
+import java.util.Date;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
 
 import static java.lang.String.format;
 
@@ -49,6 +54,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
     private TypeReferenceWrapper<T> requestClass;
     private TypeReferenceWrapper<V> responseClass;
     private String topic;
+    private String replyTopic;
     private String className;
     private Vertx vertx;
     private JsonSchemaManager schemaManager = JsonSchemaManager.getInstance();
@@ -82,7 +88,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         this.vertx = vertx;
     }
 
-    private Try<String> getAnnotationInformation() {
+    private Try<TLHandler> getAnnotationInformation() {
         Class<?> handlerClass;
         if (useReactive) {
             handlerClass = handlerReactive.getClass();
@@ -90,8 +96,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
             handlerClass = handler.getClass();
         }
         AnnotationProcessor annotationProcessor = new AnnotationProcessor(this.getClass().getClassLoader());
-        Try<TLHandler> handlerAnnotation = annotationProcessor.getAnnotation(handlerClass, TLHandler.class);
-        return handlerAnnotation.map(TLHandler::input);
+        return annotationProcessor.getAnnotation(handlerClass, TLHandler.class);
     }
 
     /**
@@ -99,13 +104,16 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
      * @return Registered topic
      */
     public Try<Disposable> register() {
-        Try<String> annotationInfo = this.getAnnotationInformation();
+        Try<TLHandler> annotationInfo = this.getAnnotationInformation();
 
         if (annotationInfo.isFailure()) {
             return Try.failure(annotationInfo.getCause());
         } else {
 
-            annotationInfo.onSuccess(s -> this.topic = s);
+            annotationInfo.onSuccess(s -> {
+                this.topic = annotationInfo.map(TLHandler::input).orElse("");
+                this.replyTopic = annotationInfo.map(TLHandler::output).orElse("");
+            });
             Disposable disposable = vertx.eventBus().<String>consumer(topic)
                     .toObservable()
                     .doOnEach(x -> logger.info("Received message"))
@@ -122,12 +130,37 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
     }
 
     private Try<HandlerException> handleError(Throwable exception) {
-        return Try.fromOptional(Optional.ofNullable(exception))
+        Try<HandlerException> handlerException = Try.fromOptional(Optional.ofNullable(exception))
                 .filter(x -> x instanceof HandlerException)
                 .map(HandlerException.class::cast)
-                .peek(x -> x.getEvent().reply(x.getResponseMsg()))
                 .onFailure(() -> logger.error("Unknown event handling failure for topic [" + topic + "]",
-                                exception));
+                        exception));
+
+        if (handlerException.isFailure()) {
+            return handlerException;
+        }
+
+        HeadersInternalResponseHeaderV1 responseHeaderV1 = new HeadersInternalResponseHeaderV1();
+        HeaderContextV1 contextV1 = new HeaderContextV1();
+        contextV1.withEventId(UUID.randomUUID().toString())
+                .withOwnerId("")
+                .withPublisher("")
+                .withTimestamp(new Date().getTime());
+
+        responseHeaderV1.withIsErr(true)
+                .withErrCode(handlerException.get().getErrorCode())
+                .withErrMsg(handlerException.get().getResponseMsg())
+                .withEventName(this.replyTopic)
+                .withEventVersion(StringUtils.substringAfterLast(this.replyTopic, ":"))
+                .withContext(contextV1)
+                .withLicensePlate("")
+                .withLocalizationCode("");
+
+        DeliveryOptions options = new DeliveryOptions();
+        options.addHeader("headerJson", Json.encode(responseHeaderV1));
+
+        handlerException.get().getEvent().reply("", options);
+        return handlerException;
     }
 
     private Try<HeadersInternalRequestHeaderV1> getHeaders(Message<String> event) {
@@ -299,7 +332,24 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
 
     private void replySuccess(IntermediateRequest<V> input) {
         // TODO build header
-        input.getEvent().reply(Json.encode(input.getPayload()));
+        HeadersInternalResponseHeaderV1 responseHeaderV1 = new HeadersInternalResponseHeaderV1();
+        HeaderContextV1 contextV1 = new HeaderContextV1();
+        contextV1.withEventId(UUID.randomUUID().toString())
+                .withOwnerId(input.getHandlerContext().eventHeaders().ownerId())
+                .withPublisher(input.getHandlerContext().eventHeaders().publisher())
+                .withTimestamp(new Date().getTime());
+
+        responseHeaderV1.withIsErr(false)
+                .withEventName(this.replyTopic)
+                .withEventVersion(StringUtils.substringAfterLast(this.replyTopic, ":"))
+                .withContext(contextV1)
+                .withLicensePlate(input.handlerContext.eventHeaders().licensePlate())
+                .withLocalizationCode(input.handlerContext.eventHeaders().localizationCode())
+                .withOwnerId(input.getHandlerContext().eventHeaders().ownerId());
+
+        DeliveryOptions options = new DeliveryOptions();
+        options.addHeader("headerJson", Json.encode(responseHeaderV1));
+        input.getEvent().reply(Json.encode(input.getPayload()), options);
     }
 
     private boolean doesTopicMatch(String messageType) {

@@ -49,7 +49,7 @@ public class TLEventClient implements Events {
     private void setupCircuitBreaker(String name, Vertx vertx) {
         // TODO parameters should be configurable, should load from config. Okay for now.
         CircuitBreakerOptions cbOptions = new CircuitBreakerOptions()
-                .setMaxFailures(2)
+                .setMaxFailures(1)
                 .setTimeout(5000)
                 .setFallbackOnFailure(true)
                 .setResetTimeout(20000);
@@ -86,10 +86,10 @@ public class TLEventClient implements Events {
         options.setHeaders(setHeaders(context,address));
         Single<Message<Object>> sender =
                 Try.of(() -> vertx.eventBus().rxSend(address, Json.encode(tlObject), options))
-                .orElseThrow(e -> {
-                    logger.error("Failed to send through event bus", e);
-                    return new InternalException();
-                });
+                        .orElseThrow(e -> {
+                            logger.error("Failed to send through event bus", e);
+                            return new InternalException();
+                        });
 
         // if the decode fails; return the decode exception
         return Try.of(() -> Json.decodeValue(sender.blockingGet().body().toString(), clazz))
@@ -103,30 +103,22 @@ public class TLEventClient implements Events {
     public <T extends TLObject> Single<T> sendRX(String address, Context context, TLObject tlObject, Class<T> clazz) {
         DeliveryOptions options = new DeliveryOptions();
         options.setHeaders(setHeaders(context,address));
-        return circuitBreaker.rxExecuteCommandWithFallback(future ->
-                        Try.of(() -> vertx.eventBus().rxSend(address, Json.encode(tlObject), options))
-                                .orElseThrow(e -> {
-                                    logger.error("Failed to send through event bus", e);
-                                    return new InternalException();
-                                })
-                                .map(msg -> Try.of(() -> Json.decodeValue(msg.body().toString(), clazz))
-                                        .orElseThrow(e -> {
-                                            logger.error("Failed to decode the message");
-                                            return new DecodeException();
-                                        }))
-                                .subscribe(
-                                        future::complete,
-                                        future::fail
-                                ),
-                error -> {
-                    logger.error(error.getMessage());
-                    return  Try.of(() -> Json.decodeValue(error.getMessage(), clazz))
-                            .orElseThrow(e -> {
-                                logger.error("Failed to decode the message");
-                                return new DecodeException();
-                            });
-                });
-
-
+        return circuitBreaker.rxExecuteCommand(future ->
+                vertx.eventBus().rxSend(address, Json.encode(tlObject), options)
+                        .map(msg ->
+                                Try.of(() -> {
+                                    System.out.println("Headers: " + msg.headers());
+                                    return Json.decodeValue(msg.body().toString(), clazz);
+                                }).orElseThrow(e -> {
+                                    logger.error("Failed to decode the message");
+//                                    if ( e instanceof  RuntimeException) {
+//                                        throw (RuntimeException) e;
+//                                    }
+                                    return new DecodeException("Error:" + e.getMessage() , e);
+                                }))
+                        .subscribe(
+                                future::complete,
+                                future::fail
+                        ));
     }
 }

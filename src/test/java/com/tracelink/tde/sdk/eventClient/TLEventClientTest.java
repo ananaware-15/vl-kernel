@@ -1,11 +1,13 @@
 package com.tracelink.tde.sdk.eventClient;
 
+import com.tracelink.tde.api.TLObject;
 import com.tracelink.tde.api.context.Context;
 import com.tracelink.tde.pojos.headers.internalrequestheaderv1.HeadersInternalRequestHeaderV1;
 import com.tracelink.tde.sdk.context.DefaultContext;
 import com.tracelink.tde.sdk.event.client.TLEventClient;
 import com.tracelink.tde.sdk.models.HelloRequest;
 import com.tracelink.tde.sdk.models.HelloResponse;
+import io.vertx.core.json.DecodeException;
 import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.Vertx;
 import junit.framework.TestCase;
@@ -54,6 +56,31 @@ public class TLEventClientTest extends TestCase {
     }
 
     @Test
+    public void testEventClientSend_MismatchResponse() {
+
+        HelloResponse resp = new HelloResponse();
+        resp.setMessage("Hello from receiver");
+
+        vertx.eventBus().consumer("demo:hello:v1", msg -> {
+            System.out.println("Received Message  is: "+msg.body());
+            msg.reply(Json.encode(resp));
+        });
+
+        TLEventClient eventClient = new TLEventClient(vertx);
+        HelloRequest req = new HelloRequest();
+        req.setMessage("I am normal send");
+        Context cont = setContext();
+        try {
+            String messageRecieved = eventClient.send("demo:hello:v1", cont, req, TestClass.class).getMessage();
+            assertTrue(false);
+        } catch ( DecodeException d) {
+            //expected
+        }
+
+    }
+
+
+    @Test
     public void testEventClientSendRX() {
 
         TLEventClient eventClient = new TLEventClient(vertx);
@@ -75,5 +102,55 @@ public class TLEventClientTest extends TestCase {
                 .assertNoErrors()
                 .assertNoTimeout();
 
+    }
+
+    @Test
+    public void testEventClientSendRXFails_HandlerAddress() {
+
+        TLEventClient eventClient = new TLEventClient(vertx);
+        HelloRequest req = new HelloRequest();
+        req.setMessage("I am sent using RX");
+        Context cont = setContext();
+        HelloResponse resp = new HelloResponse();
+        resp.setMessage("Hello from receiver");
+        vertx.eventBus().consumer("demo:hello:v1", msg -> {
+            System.out.println("Received Message  is: "+msg.body());
+            msg.reply(Json.encode(resp));
+        });
+        eventClient.sendRX("demo:hello:v2", cont, req, HelloResponse.class)
+                .doOnError(Throwable::printStackTrace)
+                .test()
+                .awaitDone(5, TimeUnit.SECONDS)
+                .assertNotComplete()
+                .assertError(Throwable.class)
+                .assertNoTimeout();
+
+    }
+    @Test
+    public void testEventClientSendRXFails_ResponseMismatch() {
+
+        TLEventClient eventClient = new TLEventClient(vertx);
+        HelloRequest req = new HelloRequest();
+        req.setMessage("I am sent using RX");
+        Context cont = setContext();
+        HelloResponse resp = new HelloResponse();
+        resp.setMessage("Hello from receiver");
+        vertx.eventBus().consumer("demo:hello:v1", msg -> {
+            System.out.println("Received Message  is: "+msg.body());
+            msg.reply(Json.encode(resp));
+        });
+        eventClient.sendRX("demo:hello:v1", cont, req,TestClass.class)
+                .doOnError(Throwable::printStackTrace)
+                .test()
+                .awaitDone(5, TimeUnit.SECONDS)
+                .assertNotComplete()
+                .assertError(Throwable.class)
+                .assertNoTimeout();
+
+    }
+    class TestClass implements TLObject {
+        public String getMessage() {
+            return "";
+        }
     }
 }

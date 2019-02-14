@@ -13,7 +13,7 @@
     <artifactId>lib-tde-javasdk-example-eh-jar-demo</artifactId>
 
     <properties>
-        <vertx.version>3.6.2</vertx.version>
+        <vertx.version>3.6.3</vertx.version>
     </properties>
 
     <dependencies>
@@ -49,7 +49,7 @@
         <dependency>
             <groupId>io.vertx</groupId>
             <artifactId>vertx-core</artifactId>
-            <version>${vertx.version}</version>
+            <version>3.6.3-M1</version>
         </dependency>
 
         <dependency>

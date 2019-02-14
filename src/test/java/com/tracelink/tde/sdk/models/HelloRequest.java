@@ -7,6 +7,13 @@ public class HelloRequest implements TLObject {
 
     private String message;
 
+    public HelloRequest() {
+    }
+
+    public HelloRequest(String message) {
+        this.message = message;
+    }
+
     public String getMessage() {
         return message;
     }
@@ -15,4 +22,3 @@ public class HelloRequest implements TLObject {
         this.message = message;
     }
 }
-

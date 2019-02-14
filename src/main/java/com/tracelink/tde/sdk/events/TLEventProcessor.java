@@ -1,5 +1,6 @@
 package com.tracelink.tde.sdk.events;
 
+import com.github.fge.jsonschema.core.exceptions.ProcessingException;
 import com.google.common.collect.Lists;
 import com.tracelink.tde.api.TLEventHandler;
 import com.tracelink.tde.api.TLEventHandlerReactive;
@@ -14,6 +15,7 @@ import com.tracelink.tde.sdk.annotations.AnnotationProcessor;
 import com.tracelink.tde.sdk.context.DefaultContext;
 import com.tracelink.tde.sdk.exceptions.HandlerException;
 import com.tracelink.tde.sdk.functional.Try;
+import com.tracelink.tde.sdk.utils.JsonSchemaManager;
 import com.tracelink.tde.sdk.utils.TypeReferenceWrapper;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
@@ -25,6 +27,8 @@ import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.Message;
 import org.apache.commons.lang3.StringUtils;
 
+import javax.annotation.Nonnull;
+import java.util.Objects;
 import java.util.Optional;
 
 import static java.lang.String.format;
@@ -47,6 +51,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
     private String topic;
     private String className;
     private Vertx vertx;
+    private JsonSchemaManager schemaManager = JsonSchemaManager.getInstance();
     private Logger logger = LoggerFactory.getLogger(TLEventProcessor.class);
 
     /**
@@ -61,7 +66,6 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         this.responseClass = new TypeReferenceWrapper<>(eventHandler.getReponseType());
         this.useReactive = false;
         this.vertx = vertx;
-        getAnnotationInformation(eventHandler);
     }
 
     /**
@@ -76,55 +80,62 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         this.responseClass = new TypeReferenceWrapper<>(eventHandler.getReponseType());
         this.useReactive = true;
         this.vertx = vertx;
-        getAnnotationInformation(eventHandler);
     }
 
-    private void getAnnotationInformation(TLEventHandler<T, V> eventHandler) {
+    private Try<String> getAnnotationInformation() {
+        Class<?> handlerClass;
+        if (useReactive) {
+            handlerClass = handlerReactive.getClass();
+        } else {
+            handlerClass = handler.getClass();
+        }
         AnnotationProcessor annotationProcessor = new AnnotationProcessor(this.getClass().getClassLoader());
-        TLHandler handlerAnnotation = annotationProcessor.getAnnotation(eventHandler.getClass(), TLHandler.class);
-        this.topic = handlerAnnotation.input();
-    }
-
-    private void getAnnotationInformation(TLEventHandlerReactive<T, V> eventHandler) {
-        AnnotationProcessor annotationProcessor = new AnnotationProcessor(this.getClass().getClassLoader());
-        TLHandler handlerAnnotation = annotationProcessor.getAnnotation(eventHandler.getClass(), TLHandler.class);
-        this.topic = handlerAnnotation.input();
+        Try<TLHandler> handlerAnnotation = annotationProcessor.getAnnotation(handlerClass, TLHandler.class);
+        return handlerAnnotation.map(TLHandler::input);
     }
 
     /**
      * Register processor with the event bus
-     * @return The disposable to cleanup later
+     * @return Registered topic
      */
-    public Disposable register() {
-        Disposable dis = vertx.eventBus().<String>consumer(topic)
-                .toObservable()
-                .doOnEach(x -> logger.info("Received message"))
-                .map(this::extractHeadersAndBuildContext)
-                .map(this::resolveS3PayloadIfNeeded)
-                .map(this::validateJson)
-                .flatMap(this::invokeHandler)
-                .doOnNext(this::replySuccess)
-                .doOnError(this::handleError)
-                .subscribe();
+    public Try<Disposable> register() {
+        Try<String> annotationInfo = this.getAnnotationInformation();
 
-        logger.info(format("Registered event handler [%s]", topic));
-        return dis;
+        if (annotationInfo.isFailure()) {
+            return Try.failure(annotationInfo.getCause());
+        } else {
+
+            annotationInfo.onSuccess(s -> this.topic = s);
+            Disposable disposable = vertx.eventBus().<String>consumer(topic)
+                    .toObservable()
+                    .doOnEach(x -> logger.info("Received message"))
+                    .map(this::extractHeadersAndBuildContext)
+                    .map(this::resolveS3PayloadIfNeeded)
+                    .map(this::validateJson)
+                    .flatMap(this::invokeHandler)
+                    .doOnNext(this::replySuccess)
+                    .doOnError(this::handleError)
+                    .subscribe();
+            logger.info(format("Registered event handler [%s]", topic));
+            return Try.success(disposable);
+        }
     }
 
-    private void handleError(Throwable exception) {
-        Optional.ofNullable(exception)
+    private Try<HandlerException> handleError(Throwable exception) {
+        return Try.fromOptional(Optional.ofNullable(exception))
                 .filter(x -> x instanceof HandlerException)
                 .map(HandlerException.class::cast)
-                .ifPresentOrElse(x -> x.getEvent().reply(x.getResponseMsg()),
-                        () -> logger.error("Unknown event handling failure for topic [" + topic + "]",
+                .peek(x -> x.getEvent().reply(x.getResponseMsg()))
+                .onFailure(() -> logger.error("Unknown event handling failure for topic [" + topic + "]",
                                 exception));
     }
 
     private Try<HeadersInternalRequestHeaderV1> getHeaders(Message<String> event) {
-        String headerJson = Optional.ofNullable(event.headers())
+        return Try.fromOptional(Optional.ofNullable(event.headers()))
                 .map(multimap -> multimap.get("headerJson"))
-                .orElse("");
-        return Try.of(() -> Json.decodeValue(headerJson, HeadersInternalRequestHeaderV1.class));
+                .filterTry(Objects::nonNull)
+                .flatMapTry(json -> schemaManager.validateJson(json, "headers--internal-request-header--v1"))
+                .mapTry(x -> Json.decodeValue(x, HeadersInternalRequestHeaderV1.class));
     }
 
     private HandlerException handleMismatchedTopic(Context handlerContext, Message<String> event) {
@@ -148,7 +159,15 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         // Try to get headers
         HeadersInternalRequestHeaderV1 headers = getHeaders(event)
                 .orElseThrow(e -> {
-                    String errMsg = className + " can not handle the '" + topic + "' event. No event header.";
+                    String errMsg;
+                    if (Objects.nonNull(e) && e instanceof ProcessingException) {
+                        String validationError = ((ProcessingException) e).getProcessingMessage().getMessage();
+                        errMsg = format("%s can not handle the '%s' event. Header validation failed [%s]",
+                                className, topic, validationError);
+                    } else {
+                        errMsg = className + " can not handle the '" + topic + "' event. No event header.";
+                    }
+
                     logger.warn(errMsg);
                     return createError(TRANSPORT_ERROR_CODE_400, new IllegalArgumentException(errMsg), event);
                 });
@@ -228,15 +247,54 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         }
     }
 
-    private HandlerException createError(String errorCode, Throwable exception, Message<String> event) {
-        HandlerReturn handlerReturn = new HandlerReturn(event, topic, Lists.newArrayList(exception),
-                exception.getMessage(), errorCode);
-        return new HandlerException(handlerReturn);
+    private HandlerException createError(@Nonnull String errorCode, @Nonnull Throwable exception,
+                                  @Nonnull Message<String> event) {
+        HandlerReturn data = createErrorReturn(errorCode, exception, event)
+                .getOrElseGet(e -> new HandlerReturn(event, topic, Lists.newArrayList(e, exception),
+                        e.getMessage(), TRANSPORT_ERROR_CODE_500));
+
+        return new HandlerException(data);
+    }
+
+    private Try<HandlerReturn> createErrorReturn(@Nonnull String errorCode, @Nonnull Throwable exception,
+                                                 @Nonnull Message<String> event) {
+        Try<Message<String>> nullCheck = Try.of(() -> errorCode)
+                .filter(Objects::nonNull)
+                .mapTry(() -> exception)
+                .filter(Objects::nonNull)
+                .mapTry(() -> event)
+                .filter(Objects::nonNull);
+
+        if (nullCheck.isFailure()) {
+            return Try.failure(new IllegalArgumentException("Cannot have null arguments"));
+        }
+
+        return Try.of(() -> new HandlerReturn(event, topic, Lists.newArrayList(exception),
+                exception.getMessage(), errorCode));
+    }
+
+    private Try<HandlerReturn> createErrorReturnNoStack(@Nonnull String errorCode, @Nonnull String message,
+                                                        @Nonnull Message<String> event) {
+        Try<String> nullCheck = Try.of(() -> errorCode)
+                .filter(Objects::nonNull)
+                .mapTry(() -> event)
+                .filter(Objects::nonNull)
+                .mapTry(e -> message)
+                .filter(Objects::nonNull);
+
+        if (nullCheck.isFailure()) {
+            return Try.failure(new IllegalArgumentException("Cannot have null arguments"));
+        }
+
+        return Try.of(() -> new HandlerReturn(event, topic, Lists.newArrayList(), message, errorCode));
     }
 
     private HandlerException createErrorNoStackTrace(String errorCode, String message, Message<String> event) {
-        HandlerReturn handlerReturn = new HandlerReturn(event, topic, Lists.newArrayList(), message, errorCode);
-        return new HandlerException(handlerReturn);
+        HandlerReturn data = createErrorReturnNoStack(errorCode, message, event)
+                .getOrElseGet(e -> new HandlerReturn(event, topic, Lists.newArrayList(e),
+                        e.getMessage(), TRANSPORT_ERROR_CODE_500));
+
+        return new HandlerException(data);
     }
 
     private void replySuccess(IntermediateRequest<V> input) {

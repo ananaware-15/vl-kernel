@@ -1,8 +1,5 @@
 package com.tracelink.tde.sdk.events;
 
-import com.tracelink.tde.api.TLEventHandler;
-import com.tracelink.tde.api.TLEventHandlerReactive;
-import com.tracelink.tde.api.TLObject;
 import io.vertx.reactivex.core.Vertx;
 
 public class TLEventProcessorFactory {
@@ -13,15 +10,17 @@ public class TLEventProcessorFactory {
         this.vertx = vertx;
     }
 
-    public <T extends TLObject, V extends TLObject> TLEventProcessor
-            createEventProcessor(TLEventHandler<T, V> eventHandler) {
-
-        return new TLEventProcessor<>(vertx, eventHandler);
-    }
-
-    public <T extends TLObject, V extends TLObject> TLEventProcessor
-            createEventProcessor(TLEventHandlerReactive<T, V> eventHandler) {
-
-        return new TLEventProcessor<>(vertx, eventHandler);
+    /**
+     * Create event handler processor. This allows the ability to require more information for the event handler
+     * without having to change method.
+     * @param handlerData - Data to build handler with
+     * @return A fully constructed pipeline
+     */
+    public TLEventProcessor createEventProcessor(EventHandlerData handlerData) {
+        if (handlerData.useReactive()) {
+            return new TLEventProcessor<>(vertx, handlerData.reactiveInstance());
+        } else {
+            return new TLEventProcessor<>(vertx, handlerData.syncInstance());
+        }
     }
 }

@@ -1,5 +1,6 @@
 package com.tracelink.tde.sdk.events;
 
+import com.github.fge.jsonschema.core.exceptions.ProcessingException;
 import com.google.common.collect.Lists;
 import com.tracelink.tde.api.TLEventHandler;
 import com.tracelink.tde.api.TLEventHandlerReactive;
@@ -26,6 +27,7 @@ import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.Message;
 import org.apache.commons.lang3.StringUtils;
 
+import javax.annotation.Nonnull;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -157,7 +159,15 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         // Try to get headers
         HeadersInternalRequestHeaderV1 headers = getHeaders(event)
                 .orElseThrow(e -> {
-                    String errMsg = className + " can not handle the '" + topic + "' event. No event header.";
+                    String errMsg;
+                    if (Objects.nonNull(e) && e instanceof ProcessingException) {
+                        String validationError = ((ProcessingException) e).getProcessingMessage().getMessage();
+                        errMsg = format("%s can not handle the '%s' event. Header validation failed [%s]",
+                                className, topic, validationError);
+                    } else {
+                        errMsg = className + " can not handle the '" + topic + "' event. No event header.";
+                    }
+
                     logger.warn(errMsg);
                     return createError(TRANSPORT_ERROR_CODE_400, new IllegalArgumentException(errMsg), event);
                 });
@@ -237,15 +247,54 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         }
     }
 
-    private HandlerException createError(String errorCode, Throwable exception, Message<String> event) {
-        HandlerReturn handlerReturn = new HandlerReturn(event, topic, Lists.newArrayList(exception),
-                exception.getMessage(), errorCode);
-        return new HandlerException(handlerReturn);
+    private HandlerException createError(@Nonnull String errorCode, @Nonnull Throwable exception,
+                                  @Nonnull Message<String> event) {
+        HandlerReturn data = createErrorReturn(errorCode, exception, event)
+                .getOrElseGet(e -> new HandlerReturn(event, topic, Lists.newArrayList(e, exception),
+                        e.getMessage(), TRANSPORT_ERROR_CODE_500));
+
+        return new HandlerException(data);
+    }
+
+    private Try<HandlerReturn> createErrorReturn(@Nonnull String errorCode, @Nonnull Throwable exception,
+                                                 @Nonnull Message<String> event) {
+        Try<Message<String>> nullCheck = Try.of(() -> errorCode)
+                .filter(Objects::nonNull)
+                .mapTry(() -> exception)
+                .filter(Objects::nonNull)
+                .mapTry(() -> event)
+                .filter(Objects::nonNull);
+
+        if (nullCheck.isFailure()) {
+            return Try.failure(new IllegalArgumentException("Cannot have null arguments"));
+        }
+
+        return Try.of(() -> new HandlerReturn(event, topic, Lists.newArrayList(exception),
+                exception.getMessage(), errorCode));
+    }
+
+    private Try<HandlerReturn> createErrorReturnNoStack(@Nonnull String errorCode, @Nonnull String message,
+                                                        @Nonnull Message<String> event) {
+        Try<String> nullCheck = Try.of(() -> errorCode)
+                .filter(Objects::nonNull)
+                .mapTry(() -> event)
+                .filter(Objects::nonNull)
+                .mapTry(e -> message)
+                .filter(Objects::nonNull);
+
+        if (nullCheck.isFailure()) {
+            return Try.failure(new IllegalArgumentException("Cannot have null arguments"));
+        }
+
+        return Try.of(() -> new HandlerReturn(event, topic, Lists.newArrayList(), message, errorCode));
     }
 
     private HandlerException createErrorNoStackTrace(String errorCode, String message, Message<String> event) {
-        HandlerReturn handlerReturn = new HandlerReturn(event, topic, Lists.newArrayList(), message, errorCode);
-        return new HandlerException(handlerReturn);
+        HandlerReturn data = createErrorReturnNoStack(errorCode, message, event)
+                .getOrElseGet(e -> new HandlerReturn(event, topic, Lists.newArrayList(e),
+                        e.getMessage(), TRANSPORT_ERROR_CODE_500));
+
+        return new HandlerException(data);
     }
 
     private void replySuccess(IntermediateRequest<V> input) {

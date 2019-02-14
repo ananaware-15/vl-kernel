@@ -7,7 +7,7 @@ import java.util.UUID;
  * @Date 2019-02-13
  */
 public class Utils {
-    public static String UID() {
+    public static String uid() {
         return UUID.randomUUID().toString();
     }
 }

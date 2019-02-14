@@ -20,7 +20,6 @@ import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.Message;
 
 import java.util.Date;
-import java.util.UUID;
 
 
 public class TLEventClient implements Events {
@@ -63,9 +62,9 @@ public class TLEventClient implements Events {
 
         // TODO Discussion to be done on handling the AUTHZ Token
         contextV1.withAuthzToken("Authz")
-                .withEventId(Utils.UID())
-                .withOwnerId(Utils.UID())
-                .withPublisher(Utils.UID())
+                .withEventId(Utils.uid())
+                .withOwnerId(Utils.uid())
+                .withPublisher(Utils.uid())
                 .withTimestamp(new Date().getTime());
 
         header.withEventName(address)

@@ -4,11 +4,15 @@ import com.sun.jdi.InternalException;
 import com.tracelink.tde.api.TLObject;
 import com.tracelink.tde.api.context.Context;
 import com.tracelink.tde.api.context.Events;
+import com.tracelink.tde.api.exceptions.HttpCodedException;
 import com.tracelink.tde.pojos.headers.HeaderContextV1;
 import com.tracelink.tde.pojos.headers.internalrequestheaderv1.HeadersInternalRequestHeaderV1;
+import com.tracelink.tde.pojos.headers.internalresponseheaderv1.HeadersInternalResponseHeaderV1;
 import com.tracelink.tde.sdk.functional.Try;
 import com.tracelink.tde.sdk.utils.Utils;
 import io.reactivex.Single;
+import io.reactivex.internal.operators.single.SingleError;
+import io.reactivex.internal.operators.single.SingleOnErrorReturn;
 import io.vertx.circuitbreaker.CircuitBreakerOptions;
 import io.vertx.core.MultiMap;
 import io.vertx.core.eventbus.DeliveryOptions;
@@ -100,21 +104,23 @@ public class TLEventClient implements Events {
     }
 
     @Override
-    public <T extends TLObject> Single<T> sendRX(String address, Context context, TLObject tlObject, Class<T> clazz) {
+    public <T extends TLObject> Single<T> sendRx( String address, Context context, TLObject tlObject, Class<T> clazz) throws HttpCodedException {
         DeliveryOptions options = new DeliveryOptions();
         options.setHeaders(setHeaders(context,address));
         return circuitBreaker.rxExecuteCommand(future ->
                 vertx.eventBus().rxSend(address, Json.encode(tlObject), options)
                         .map(msg ->
                                 Try.of(() -> {
-                                    System.out.println("Headers: " + msg.headers());
+                                    HeadersInternalResponseHeaderV1 headers = Json.decodeValue( msg.getDelegate().headers().get("headerJson"), HeadersInternalResponseHeaderV1.class);
+                                    if(headers.getIsErr()) {
+                                       throw new HttpCodedException(headers.getErrCode(), headers.getErrMsg() );
+                                    }
                                     return Json.decodeValue(msg.body().toString(), clazz);
                                 }).orElseThrow(e -> {
-                                    logger.error("Failed to decode the message");
-//                                    if ( e instanceof  RuntimeException) {
-//                                        throw (RuntimeException) e;
-//                                    }
-                                    return new DecodeException("Error:" + e.getMessage() , e);
+                                    if ( e instanceof  Exception) {
+                                        return (Exception) e;
+                                    }
+                                    return new IllegalStateException("Error: " + e.getMessage() );
                                 }))
                         .subscribe(
                                 future::complete,

@@ -2,6 +2,7 @@ package com.tracelink.tde.sdk.eventClient;
 
 import com.tracelink.tde.api.TLObject;
 import com.tracelink.tde.api.context.Context;
+import com.tracelink.tde.api.exceptions.HttpCodedException;
 import com.tracelink.tde.pojos.headers.internalrequestheaderv1.HeadersInternalRequestHeaderV1;
 import com.tracelink.tde.sdk.context.DefaultContext;
 import com.tracelink.tde.sdk.event.client.TLEventClient;
@@ -81,7 +82,7 @@ public class TLEventClientTest extends TestCase {
 
 
     @Test
-    public void testEventClientSendRX() {
+    public void testEventClientSendRX() throws HttpCodedException {
 
         TLEventClient eventClient = new TLEventClient(vertx);
         HelloRequest req = new HelloRequest();
@@ -93,7 +94,7 @@ public class TLEventClientTest extends TestCase {
             System.out.println("Received Message  is: "+msg.body());
             msg.reply(Json.encode(resp));
         });
-        eventClient.sendRX("demo:hello:v1", cont, req, HelloResponse.class)
+        eventClient.sendRx("demo:hello:v1", cont, req, HelloResponse.class)
                 .doOnSuccess(r-> assertEquals(resp.getMessage(), r.getMessage()))
                 .doOnError(Throwable::printStackTrace)
                 .test()
@@ -105,7 +106,7 @@ public class TLEventClientTest extends TestCase {
     }
 
     @Test
-    public void testEventClientSendRXFails_HandlerAddress() {
+    public void testEventClientSendRXFails_HandlerAddress() throws HttpCodedException {
 
         TLEventClient eventClient = new TLEventClient(vertx);
         HelloRequest req = new HelloRequest();
@@ -117,7 +118,7 @@ public class TLEventClientTest extends TestCase {
             System.out.println("Received Message  is: "+msg.body());
             msg.reply(Json.encode(resp));
         });
-        eventClient.sendRX("demo:hello:v2", cont, req, HelloResponse.class)
+        eventClient.sendRx("demo:hello:v2", cont, req, HelloResponse.class)
                 .doOnError(Throwable::printStackTrace)
                 .test()
                 .awaitDone(5, TimeUnit.SECONDS)
@@ -127,7 +128,7 @@ public class TLEventClientTest extends TestCase {
 
     }
     @Test
-    public void testEventClientSendRXFails_ResponseMismatch() {
+    public void testEventClientSendRXFails_ResponseMismatch() throws HttpCodedException {
 
         TLEventClient eventClient = new TLEventClient(vertx);
         HelloRequest req = new HelloRequest();
@@ -139,7 +140,7 @@ public class TLEventClientTest extends TestCase {
             System.out.println("Received Message  is: "+msg.body());
             msg.reply(Json.encode(resp));
         });
-        eventClient.sendRX("demo:hello:v1", cont, req,TestClass.class)
+        eventClient.sendRx("demo:hello:v1", cont, req,TestClass.class)
                 .doOnError(Throwable::printStackTrace)
                 .test()
                 .awaitDone(5, TimeUnit.SECONDS)

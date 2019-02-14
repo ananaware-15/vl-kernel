@@ -2,9 +2,7 @@ package com.tracelink.tde.sdk.eventHandlers;
 
 import com.tracelink.tde.pojos.headers.HeaderContextV1;
 import com.tracelink.tde.pojos.headers.internalrequestheaderv1.HeadersInternalRequestHeaderV1;
-import com.tracelink.tde.sdk.annotations.testCases.schema.HelloResponseSchema;
 import com.tracelink.tde.sdk.annotations.testCases.schema.HelloSchema;
-import io.vertx.core.AsyncResult;
 import io.vertx.core.DeploymentOptions;
 import io.vertx.core.eventbus.DeliveryOptions;
 import io.vertx.core.json.Json;
@@ -14,10 +12,11 @@ import io.vertx.ext.unit.TestContext;
 import io.vertx.ext.unit.junit.VertxUnitRunner;
 import io.vertx.reactivex.core.MultiMap;
 import io.vertx.reactivex.core.Vertx;
-import io.vertx.reactivex.core.eventbus.Message;
 import junit.framework.TestCase;
 import org.junit.After;
+import org.junit.AfterClass;
 import org.junit.Before;
+import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 
@@ -27,10 +26,7 @@ import java.util.Arrays;
 import java.util.Date;
 import java.util.List;
 import java.util.UUID;
-import java.util.concurrent.BlockingQueue;
-import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicReference;
 
 @RunWith(VertxUnitRunner.class)
 public class EventHandlerJarTest extends TestCase {
@@ -39,6 +35,20 @@ public class EventHandlerJarTest extends TestCase {
     private Object asyncWait = new Object();
     protected final Logger logger = LoggerFactory.getLogger(EventHandlerJarTest.class);
 
+    @BeforeClass
+    public static void before() {
+        System.out.println("*************************************************************");
+        System.out.println(String.format("**** Begin Test %s", EventHandlerJarTest.class.getSimpleName()));
+        System.out.println("**** Any warning and errors after this point are expected");
+        System.out.println("*************************************************************");
+    }
+
+    @AfterClass
+    public static void after() {
+        System.out.println("*************************************************************");
+        System.out.println(String.format("**** End Test %s", EventHandlerJarTest.class.getSimpleName()));
+        System.out.println("*************************************************************");
+    }
 
     @Before
     public void setUp(TestContext context) {
@@ -46,9 +56,7 @@ public class EventHandlerJarTest extends TestCase {
         final URL resource = getClass().getClassLoader().getResource(cp1);
         System.out.println("R:" + resource);
 
-
         List<String> extraClasspath = Arrays.asList(resource.getPath());
-
 
         vertx = Vertx.vertx();
         DeploymentOptions options = new DeploymentOptions();

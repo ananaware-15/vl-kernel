@@ -16,18 +16,16 @@ import io.vertx.reactivex.core.MultiMap;
 import io.vertx.reactivex.core.Vertx;
 import junit.framework.TestCase;
 import org.junit.After;
+import org.junit.AfterClass;
 import org.junit.Before;
-import org.junit.Ignore;
+import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 
 import java.io.IOException;
 import java.util.Date;
 import java.util.UUID;
-import java.util.concurrent.BlockingQueue;
-import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicReference;
 
 @RunWith(VertxUnitRunner.class)
 public class EventHandlerTest extends TestCase {
@@ -36,6 +34,20 @@ public class EventHandlerTest extends TestCase {
     private Object asyncWait = new Object();
     protected final Logger logger = LoggerFactory.getLogger(EventHandlerTest.class);
 
+    @BeforeClass
+    public static void before() {
+        System.out.println("*************************************************************");
+        System.out.println(String.format("**** Begin Test %s", EventHandlerTest.class.getSimpleName()));
+        System.out.println("**** Any warning and errors after this point are expected");
+        System.out.println("*************************************************************");
+    }
+
+    @AfterClass
+    public static void after() {
+        System.out.println("*************************************************************");
+        System.out.println(String.format("**** End Test %s", EventHandlerTest.class.getSimpleName()));
+        System.out.println("*************************************************************");
+    }
 
     @Before
     public void setUp(TestContext context) {

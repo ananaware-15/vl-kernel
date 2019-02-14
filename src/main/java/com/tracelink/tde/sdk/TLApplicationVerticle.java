@@ -95,7 +95,6 @@ public abstract class TLApplicationVerticle extends TLBaseVerticle {
     private Try<EventHandlerDataBuilder> getInputEventFromAnnotation(Class handler, EventHandlerDataBuilder builder) {
         final Try<TLHandler> annotation = annotationProcessor.getAnnotation(handler, TLHandler.class);
         return annotation
-                .peek(a -> System.out.println("Input:" + a.input()))
                 .map(a -> builder.withInputEvent(a.input()));
     }
 

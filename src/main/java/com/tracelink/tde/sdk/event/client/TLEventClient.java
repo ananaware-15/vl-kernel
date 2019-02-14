@@ -1,10 +1,13 @@
 package com.tracelink.tde.sdk.event.client;
 
+import com.sun.jdi.InternalException;
 import com.tracelink.tde.api.TLObject;
 import com.tracelink.tde.api.context.Context;
 import com.tracelink.tde.api.context.Events;
 import com.tracelink.tde.pojos.headers.HeaderContextV1;
 import com.tracelink.tde.pojos.headers.internalrequestheaderv1.HeadersInternalRequestHeaderV1;
+import com.tracelink.tde.sdk.functional.Try;
+import com.tracelink.tde.sdk.utils.Utils;
 import io.reactivex.Single;
 import io.vertx.circuitbreaker.CircuitBreakerOptions;
 import io.vertx.core.MultiMap;
@@ -33,8 +36,8 @@ public class TLEventClient implements Events {
 
 
     /**
-     *
-     * @param vertx , takes vertx
+     * Constructor for TLEventClient
+     * @param vertx pass the vertx context
      *
      */
     public TLEventClient(Vertx vertx /*, JaegerTracer tracer*/) {
@@ -44,6 +47,7 @@ public class TLEventClient implements Events {
     }
 
     private void setupCircuitBreaker(String name, Vertx vertx) {
+        // TODO parameters should be configurable, should load from config. Okay for now.
         CircuitBreakerOptions cbOptions = new CircuitBreakerOptions()
                 .setMaxFailures(2)
                 .setTimeout(5000)
@@ -52,16 +56,16 @@ public class TLEventClient implements Events {
         circuitBreaker = CircuitBreaker.create(name,vertx);
     }
 
+    // TODO Setting up of headers might have to be moved to a separate class
     private MultiMap setHeaders(Context context, String address) {
         HeadersInternalRequestHeaderV1 header = new HeadersInternalRequestHeaderV1();
         HeaderContextV1 contextV1 = new  HeaderContextV1();
 
         // TODO Discussion to be done on handling the AUTHZ Token
-
         contextV1.withAuthzToken("Authz")
-                .withEventId(UUID.randomUUID().toString())
-                .withOwnerId(UUID.randomUUID().toString())
-                .withPublisher(UUID.randomUUID().toString())
+                .withEventId(Utils.UID())
+                .withOwnerId(Utils.UID())
+                .withPublisher(Utils.UID())
                 .withTimestamp(new Date().getTime());
 
         header.withEventName(address)
@@ -80,9 +84,16 @@ public class TLEventClient implements Events {
         // TODO May be a Circuit breaker for this
         DeliveryOptions options = new DeliveryOptions();
         options.setHeaders(setHeaders(context,address));
-        Single<Message<Object>> sender =  vertx.eventBus().rxSend(address, Json.encode(tlObject), options);
-        T resp =  Json.decodeValue(sender.blockingGet().body().toString(),clazz);
-        return resp;
+        Single<Message<Object>> sender =
+                Try.of(() -> vertx.eventBus().rxSend(address, Json.encode(tlObject), options))
+                .orElseThrow(e -> {
+                    logger.error("Failed to send through event bus", e);
+                    return new InternalException();
+                });
+
+        // if the decode fails; return an empty string
+        return Try.of(() -> Json.decodeValue(sender.blockingGet().body().toString(),clazz))
+                .orElse(Json.decodeValue("", clazz));
     }
 
     @Override
@@ -97,8 +108,10 @@ public class TLEventClient implements Events {
                                         future::fail
                                 ),
                 error -> {
-                    error.printStackTrace();
-                    return Json.decodeValue(error.getMessage(), clazz);
+                    logger.error(error.getMessage());
+                    return  Json.decodeValue(error.getMessage(), clazz);
                 });
+
+
     }
 }

@@ -119,7 +119,32 @@ public class EventHandlerTest extends TestCase {
             // .assertComplete()
             .assertNoTimeout()
             .assertNoErrors();
+    }
 
+    @Test
+    public void testInvalid_TopicMismatch_Handler() throws InterruptedException, IOException, ClassNotFoundException {
+        synchronized (asyncWait){
+            asyncWait.wait();
+        }
+
+        MultiMap headerMap = createHeader("demo:npe-request:v1.0");
+        HelloSchema request = new HelloSchema();
+        request.setMessage("UnitTest");
+        DeliveryOptions options = new DeliveryOptions();
+        options.setHeaders(headerMap.getDelegate());
+        final String encodedRequest = Json.encode(request);
+        vertx.eventBus().rxSend("demo:npe-request:v1", encodedRequest, options)
+                .doOnSuccess(msg -> {
+                    HeadersInternalResponseHeaderV1 headers = Json.decodeValue( msg.getDelegate().headers().get("headerJson"), HeadersInternalResponseHeaderV1.class);
+                    assertTrue(headers.getIsErr());
+                    assertEquals("400_BAD_REQUEST", headers.getErrCode() );
+                    assertEquals("TLEventProcessor can not handle the 'demo:npe-request:v1.0' event.", headers.getErrMsg() );
+                })
+                .test()
+                .awaitDone( 2, TimeUnit.MINUTES)
+                // .assertComplete()
+                .assertNoTimeout()
+                .assertNoErrors();
     }
 
     private MultiMap createHeader(String s) {

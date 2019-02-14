@@ -1,6 +1,6 @@
-package com.tracelink.dsnp.kernal.factory;
+package com.tracelink.tde.kernel.factory;
 
-import com.tracelink.dsnp.kernal.ConfigMapImpl;
+import com.tracelink.tde.kernel.ConfigMapImpl;
 
 /**
  * @author schitnis on 2019-02-01

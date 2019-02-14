@@ -1,6 +1,5 @@
-package com.tracelink.dsnp;
+package com.tracelink.tde.kernel;
 
-import com.tracelink.dsnp.kernal.factory.VerticalInfo;
 import io.vertx.reactivex.core.AbstractVerticle;
 
 /**

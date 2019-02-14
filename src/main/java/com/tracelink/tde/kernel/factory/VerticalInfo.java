@@ -1,6 +1,6 @@
-package com.tracelink.dsnp.kernal.factory;
+package com.tracelink.tde.kernel.factory;
 
-import com.tracelink.dsnp.kernal.Storage;
+import com.tracelink.tde.kernel.Storage;
 import io.reactivex.Observable;
 import io.vertx.core.json.JsonObject;
 

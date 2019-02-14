@@ -1,4 +1,4 @@
-package com.tracelink.dsnp.kernal.factory;
+package com.tracelink.tde.kernel.factory;
 
 /**
  * @author schitnis on 2019-01-31

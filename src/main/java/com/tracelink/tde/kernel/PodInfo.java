@@ -1,4 +1,4 @@
-package com.tracelink.dsnp.kernal;
+package com.tracelink.tde.kernel;
 
 import io.reactivex.Observable;
 import io.vertx.core.json.JsonObject;

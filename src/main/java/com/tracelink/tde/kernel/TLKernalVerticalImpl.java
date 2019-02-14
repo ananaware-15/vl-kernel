@@ -1,11 +1,11 @@
-package com.tracelink.dsnp.kernal;
+package com.tracelink.tde.kernel;
 
 import com.amazonaws.auth.AWSCredentials;
 import com.amazonaws.auth.BasicAWSCredentials;
 import com.amazonaws.auth.DefaultAWSCredentialsProviderChain;
 import com.google.common.collect.Lists;
 import com.tracelink.ade.sdk.config.TLConfigRetriever;
-import com.tracelink.dsnp.kernal.factory.StorageFactory;
+import com.tracelink.tde.kernel.factory.StorageFactory;
 import io.reactivex.Completable;
 import io.reactivex.SingleOnSubscribe;
 import io.vertx.config.ConfigRetrieverOptions;

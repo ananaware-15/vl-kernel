@@ -5,12 +5,29 @@ import com.tracelink.tde.sdk.annotations.testCases.testRec.TestEventHandler2;
 import com.tracelink.tde.sdk.annotations.testCases.testRec.inner.TestEventHandler3;
 import com.tracelink.tde.sdk.functional.Try;
 import junit.framework.TestCase;
+import org.junit.AfterClass;
+import org.junit.BeforeClass;
 import org.junit.Test;
 
 import java.io.IOException;
 import java.util.List;
 
 public class AnnotationProcessorTest extends TestCase {
+
+    @BeforeClass
+    public static void before() {
+        System.out.println("*************************************************************");
+        System.out.println(String.format("**** Begin Test %s", AnnotationProcessorTest.class.getSimpleName()));
+        System.out.println("**** Any warning and errors after this point are expected");
+        System.out.println("*************************************************************");
+    }
+
+    @AfterClass
+    public static void after() {
+        System.out.println("*************************************************************");
+        System.out.println(String.format("**** End Test %s", AnnotationProcessorTest.class.getSimpleName()));
+        System.out.println("*************************************************************");
+    }
 
     @Test
     public void testHello() throws InterruptedException, IOException, ClassNotFoundException {

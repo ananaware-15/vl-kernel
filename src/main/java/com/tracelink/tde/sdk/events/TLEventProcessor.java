@@ -1,5 +1,6 @@
 package com.tracelink.tde.sdk.events;
 
+import com.github.fge.jsonschema.core.exceptions.ProcessingException;
 import com.google.common.collect.Lists;
 import com.tracelink.tde.api.TLEventHandler;
 import com.tracelink.tde.api.TLEventHandlerReactive;
@@ -158,7 +159,15 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         // Try to get headers
         HeadersInternalRequestHeaderV1 headers = getHeaders(event)
                 .orElseThrow(e -> {
-                    String errMsg = className + " can not handle the '" + topic + "' event. No event header.";
+                    String errMsg;
+                    if (Objects.nonNull(e) && e instanceof ProcessingException) {
+                        String validationError = ((ProcessingException) e).getProcessingMessage().getMessage();
+                        errMsg = format("%s can not handle the '%s' event. Header validation failed [%s]",
+                                className, topic, validationError);
+                    } else {
+                        errMsg = className + " can not handle the '" + topic + "' event. No event header.";
+                    }
+
                     logger.warn(errMsg);
                     return createError(TRANSPORT_ERROR_CODE_400, new IllegalArgumentException(errMsg), event);
                 });

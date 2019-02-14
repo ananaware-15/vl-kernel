@@ -4,6 +4,7 @@ import com.github.fge.jsonschema.core.exceptions.ProcessingException;
 import com.google.common.collect.Lists;
 import com.hazelcast.nio.Disposable;
 import com.tracelink.tde.api.TLEventHandler;
+import com.tracelink.tde.api.TLEventHandlerReactive;
 import com.tracelink.tde.api.TLObject;
 import com.tracelink.tde.api.annotation.TLHandler;
 import com.tracelink.tde.api.context.Context;
@@ -11,8 +12,13 @@ import com.tracelink.tde.api.exceptions.HandlerErrorCode;
 import com.tracelink.tde.api.exceptions.HttpCodedException;
 import com.tracelink.tde.pojos.headers.HeaderContextV1;
 import com.tracelink.tde.pojos.headers.internalrequestheaderv1.HeadersInternalRequestHeaderV1;
+import com.tracelink.tde.sdk.context.DefaultContext;
+import com.tracelink.tde.sdk.events.TLEventProcessor.IntermediateRequest;
 import com.tracelink.tde.sdk.exceptions.HandlerException;
 import com.tracelink.tde.sdk.functional.Try;
+import com.tracelink.tde.sdk.models.HelloRequest;
+import com.tracelink.tde.sdk.models.HelloResponse;
+import io.reactivex.Observable;
 import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.MultiMap;
 import io.vertx.reactivex.core.Vertx;
@@ -65,10 +71,10 @@ public class TLEventProcessorTest {
         System.out.println("*************************************************************");
     }
 
-    public static class TLEventHandlerBad extends TLEventHandler<TLObject, TLObject> {
+    public static class TLEventHandlerBad extends TLEventHandler<HelloRequest, HelloResponse> {
 
         @Override
-        public TLObject processEvent(Context context, TLObject tlObject) throws HttpCodedException {
+        public HelloResponse processEvent(Context context, HelloRequest tlObject) throws HttpCodedException {
             return null;
         }
     }
@@ -77,11 +83,51 @@ public class TLEventProcessorTest {
             input = "foo:bar:v1",
             output = "foo:bar-response:v1"
     )
-    public static class TLEventHandlerGood extends TLEventHandler<TLObject, TLObject> {
+    public static class TLEventHandlerGood extends TLEventHandler<HelloRequest, HelloResponse> {
 
         @Override
-        public TLObject processEvent(Context context, TLObject tlObject) throws HttpCodedException {
-            return null;
+        public HelloResponse processEvent(Context context, HelloRequest event) throws HttpCodedException {
+            HelloResponse helloResponse = new HelloResponse();
+            helloResponse.setMessage( "Hello:" + event.getMessage() );
+            return helloResponse;
+        }
+    }
+
+    @TLHandler(
+            input = "foo:bar:v1",
+            output = "foo:bar-response:v1"
+    )
+    public static class TLEventHandlerGoodRx extends TLEventHandlerReactive<HelloRequest, HelloResponse> {
+
+        @Override
+        public HelloResponse processEvent(Context context, HelloRequest event) throws HttpCodedException {
+            HelloResponse helloResponse = new HelloResponse();
+            helloResponse.setMessage( "Hello:" + event.getMessage() );
+            return helloResponse;
+        }
+    }
+
+    @TLHandler(
+            input = "foo:bar:v1",
+            output = "foo:bar-response:v1"
+    )
+    public static class TLEventHandlerAlwaysThrow extends TLEventHandler<HelloRequest, HelloResponse> {
+
+        @Override
+        public HelloResponse processEvent(Context context, HelloRequest event) throws HttpCodedException {
+            throw new HttpCodedException(HandlerErrorCode._400_BAD_REQUEST, "DEMO");
+        }
+    }
+
+    @TLHandler(
+            input = "foo:bar:v1",
+            output = "foo:bar-response:v1"
+    )
+    public static class TLEventHandlerRxAlwaysThrow extends TLEventHandlerReactive<HelloRequest, HelloResponse> {
+
+        @Override
+        public HelloResponse processEvent(Context context, HelloRequest event) throws HttpCodedException {
+            throw new HttpCodedException(HandlerErrorCode._400_BAD_REQUEST, "DEMO");
         }
     }
 
@@ -470,14 +516,424 @@ public class TLEventProcessorTest {
         assertEquals("Should have 1 error", 1, result.getErrors().size());
     }
 
-//    private HandlerException createError(String errorCode, Throwable exception, Message<String> event) {
-//        HandlerReturn handlerReturn = new HandlerReturn(event, topic, Lists.newArrayList(exception),
-//                exception.getMessage(), errorCode);
-//        return new HandlerException(handlerReturn);
-//    }
-//
-//    private HandlerException createErrorNoStackTrace(String errorCode, String message, Message<String> event) {
-//        HandlerReturn handlerReturn = new HandlerReturn(event, topic, Lists.newArrayList(), message, errorCode);
-//        return new HandlerException(handlerReturn);
-//    }
+    @Test
+    public void testExtractHeadersAndBuildContextSuccess() {
+        Vertx vertx = Vertx.vertx();
+        TLEventHandlerGood goodHandler = new TLEventHandlerGood();
+        TLEventProcessor processor = new TLEventProcessor<>(vertx, goodHandler);
+
+        processor.register();
+
+        // Create dummy header
+        HeadersInternalRequestHeaderV1 header = new HeadersInternalRequestHeaderV1();
+        HeaderContextV1 contextV1 = new HeaderContextV1();
+
+        String eventId = UUID.randomUUID().toString();
+        contextV1.withAuthzToken("Authz")
+                .withEventId(eventId)
+                .withOwnerId(UUID.randomUUID().toString())
+                .withPublisher(UUID.randomUUID().toString())
+                .withTimestamp(new Date().getTime());
+
+        header.withEventName("foo:bar:v1")
+                .withEventVersion("v1")
+                .withLicensePlate("XXYY")
+                .withContext(contextV1);
+
+        String headerStr = Json.encode(header);
+        MultiMap headerMap = MultiMap.caseInsensitiveMultiMap();
+        headerMap.add("headerJson", headerStr);
+
+        assertNotNull("Processor must have been created.", processor);
+
+        Message<String> event = mock(Message.class);
+        when(event.headers()).thenReturn(headerMap);
+        when(event.body()).thenReturn("DEMO PAYLOAD");
+
+        // Test private method
+        Try<IntermediateRequest<String>> whiteBoxResult =
+                Try.of(() -> Whitebox.invokeMethod(processor, "extractHeadersAndBuildContext", event));
+
+        assertTrue("Private method invocation should succeed", whiteBoxResult.isSuccess());
+        IntermediateRequest<String> result = whiteBoxResult.get();
+        assertNotNull("Handler processing should have succeeded", result);
+
+        assertEquals("Payload incorrect", "DEMO PAYLOAD", result.getPayload());
+        assertNotNull("Context must not be null", result.getHandlerContext());
+        assertNotNull("Context EventHeaders must not be null", result.getHandlerContext().eventHeaders());
+        assertEquals("Topic must match", "foo:bar:v1",
+                result.getHandlerContext().eventHeaders().eventTopic());
+    }
+
+    @Test
+    public void testExtractHeadersAndBuildContextNullEventFailure() {
+        Vertx vertx = Vertx.vertx();
+        TLEventHandlerGood goodHandler = new TLEventHandlerGood();
+        TLEventProcessor processor = new TLEventProcessor<>(vertx, goodHandler);
+
+        processor.register();
+
+        // Create dummy header
+        HeadersInternalRequestHeaderV1 header = new HeadersInternalRequestHeaderV1();
+        HeaderContextV1 contextV1 = new HeaderContextV1();
+
+        String eventId = UUID.randomUUID().toString();
+        contextV1.withAuthzToken("Authz")
+                .withEventId(eventId)
+                .withOwnerId(UUID.randomUUID().toString())
+                .withPublisher(UUID.randomUUID().toString())
+                .withTimestamp(new Date().getTime());
+
+        header.withEventName("foo:bar:v1")
+                .withEventVersion("v1")
+                .withLicensePlate("XXYY")
+                .withContext(contextV1);
+
+        String headerStr = Json.encode(header);
+        MultiMap headerMap = MultiMap.caseInsensitiveMultiMap();
+        headerMap.add("headerJson", headerStr);
+
+        assertNotNull("Processor must have been created.", processor);
+
+        Message<String> event = mock(Message.class);
+        when(event.headers()).thenReturn(headerMap);
+        when(event.body()).thenReturn("DEMO PAYLOAD");
+
+        // Test private method
+        Try<IntermediateRequest<String>> whiteBoxResult =
+                Try.of(() -> Whitebox.invokeMethod(processor, "extractHeadersAndBuildContext",
+                        (Message<String>) null));
+
+        assertTrue("Private method invocation should fail", whiteBoxResult.isFailure());
+        Throwable result = whiteBoxResult.getCause();
+        assertEquals("Handler processing should return known error",
+                NullPointerException.class.getSimpleName(),
+                result.getClass().getSimpleName());
+    }
+
+    @Test
+    public void testExtractHeadersAndBuildContextNoHeaderFailure() {
+        Vertx vertx = Vertx.vertx();
+        TLEventHandlerGood goodHandler = new TLEventHandlerGood();
+        TLEventProcessor processor = new TLEventProcessor<>(vertx, goodHandler);
+
+        processor.register();
+
+        // Create dummy header
+        HeadersInternalRequestHeaderV1 header = new HeadersInternalRequestHeaderV1();
+        HeaderContextV1 contextV1 = new HeaderContextV1();
+
+        String eventId = UUID.randomUUID().toString();
+        contextV1.withAuthzToken("Authz")
+                .withEventId(eventId)
+                .withOwnerId(UUID.randomUUID().toString())
+                .withPublisher(UUID.randomUUID().toString())
+                .withTimestamp(new Date().getTime());
+
+        header.withEventName("foo:bar:v1")
+                .withEventVersion("v1")
+                .withLicensePlate("XXYY")
+                .withContext(contextV1);
+
+        String headerStr = Json.encode(header);
+        MultiMap headerMap = MultiMap.caseInsensitiveMultiMap();
+        headerMap.add("incorrectJsonFieldName", headerStr);
+
+        assertNotNull("Processor must have been created.", processor);
+
+        Message<String> event = mock(Message.class);
+        when(event.headers()).thenReturn(headerMap);
+        when(event.body()).thenReturn("DEMO PAYLOAD");
+
+        // Test private method
+        Try<IntermediateRequest<String>> whiteBoxResult =
+                Try.of(() -> Whitebox.invokeMethod(processor, "extractHeadersAndBuildContext",
+                        event));
+
+        assertTrue("Private method invocation should fail", whiteBoxResult.isFailure());
+        Throwable result = whiteBoxResult.getCause();
+        assertEquals("Handler processing should return known error",
+                HandlerException.class.getSimpleName(),
+                result.getClass().getSimpleName());
+
+        HandlerException handlerException = (HandlerException) result;
+        assertEquals("Error code should be known", "400_BAD_REQUEST",
+                handlerException.getErrorCode());
+        assertTrue("Error message should indicate missing header ",
+                handlerException.getResponseMsg().contains("No event header"));
+    }
+
+    @Test
+    public void testExtractHeadersAndBuildContextBadHeaderFailure() {
+        Vertx vertx = Vertx.vertx();
+        TLEventHandlerGood goodHandler = new TLEventHandlerGood();
+        TLEventProcessor processor = new TLEventProcessor<>(vertx, goodHandler);
+
+        processor.register();
+
+        // Create dummy header
+        HeadersInternalRequestHeaderV1 header = new HeadersInternalRequestHeaderV1();
+        HeaderContextV1 contextV1 = new HeaderContextV1();
+
+        String eventId = UUID.randomUUID().toString();
+        contextV1.withAuthzToken("Authz")
+                .withEventId(eventId)
+                .withOwnerId(UUID.randomUUID().toString())
+                .withPublisher(UUID.randomUUID().toString())
+                .withTimestamp(new Date().getTime());
+
+        header.withEventName("foo:bar:v1")
+                .withEventVersion("v1")
+                .withContext(contextV1);
+
+        String headerStr = Json.encode(header);
+        MultiMap headerMap = MultiMap.caseInsensitiveMultiMap();
+        headerMap.add("headerJson", headerStr);
+
+        assertNotNull("Processor must have been created.", processor);
+
+        Message<String> event = mock(Message.class);
+        when(event.headers()).thenReturn(headerMap);
+        when(event.body()).thenReturn("DEMO PAYLOAD");
+
+        // Test private method
+        Try<IntermediateRequest<String>> whiteBoxResult =
+                Try.of(() -> Whitebox.invokeMethod(processor, "extractHeadersAndBuildContext",
+                        event));
+
+        assertTrue("Private method invocation should fail", whiteBoxResult.isFailure());
+        Throwable result = whiteBoxResult.getCause();
+        assertEquals("Handler processing should return known error",
+                HandlerException.class.getSimpleName(),
+                result.getClass().getSimpleName());
+
+        HandlerException handlerException = (HandlerException) result;
+        assertEquals("Error code should be known", "400_BAD_REQUEST",
+                handlerException.getErrorCode());
+        assertTrue("Error message should indicate header validation failure",
+                handlerException.getResponseMsg().contains("validation-failed"));
+    }
+
+    @Test
+    public void testInvokeHandlerSuccess() {
+        Vertx vertx = Vertx.vertx();
+        TLEventHandlerGood goodHandler = new TLEventHandlerGood();
+        TLEventProcessor processor = new TLEventProcessor<>(vertx, goodHandler);
+
+        processor.register();
+
+        // Create dummy header
+        HeadersInternalRequestHeaderV1 header = new HeadersInternalRequestHeaderV1();
+        HeaderContextV1 contextV1 = new HeaderContextV1();
+
+        String eventId = UUID.randomUUID().toString();
+        contextV1.withAuthzToken("Authz")
+                .withEventId(eventId)
+                .withOwnerId(UUID.randomUUID().toString())
+                .withPublisher(UUID.randomUUID().toString())
+                .withTimestamp(new Date().getTime());
+
+        header.withEventName("foo:bar:v1")
+                .withEventVersion("v1")
+                .withLicensePlate("XXYY")
+                .withContext(contextV1);
+
+        String headerStr = Json.encode(header);
+        MultiMap headerMap = MultiMap.caseInsensitiveMultiMap();
+        headerMap.add("headerJson", headerStr);
+
+        assertNotNull("Processor must have been created.", processor);
+
+        Message<String> event = mock(Message.class);
+        when(event.headers()).thenReturn(headerMap);
+
+        Context handlerContext = new DefaultContext(header);
+
+        IntermediateRequest<String> request = new IntermediateRequest<>(event, handlerContext,
+                Json.encode(new HelloRequest("DEMO PAYLOAD")));
+
+        // Test private method
+        Try<Observable<IntermediateRequest>> whiteBoxResult =
+                Try.of(() -> Whitebox.invokeMethod(processor, "invokeHandler", request));
+
+        assertTrue("Private method invocation should succeed", whiteBoxResult.isSuccess());
+        Observable<IntermediateRequest> result = whiteBoxResult.get();
+        assertNotNull("Handler processing should have succeeded", result);
+
+        Try<IntermediateRequest<HelloResponse>> response = Try.of(() -> result.singleOrError().blockingGet());
+
+        assertTrue("Invoke should succeeded [nothrow]", response.isSuccess());
+        assertNotNull("Invoke should have succeeded", response.get());
+        assertNotNull("Invoke should have payload", response.get().getPayload());
+        assertEquals("Message should match", "Hello:DEMO PAYLOAD", response.get().getPayload().getMessage());
+
+    }
+
+    @Test
+    public void testInvokeHandlerRxSuccess() {
+        Vertx vertx = Vertx.vertx();
+        TLEventHandlerGoodRx goodHandler = new TLEventHandlerGoodRx();
+        TLEventProcessor processor = new TLEventProcessor<>(vertx, goodHandler);
+
+        processor.register();
+
+        // Create dummy header
+        HeadersInternalRequestHeaderV1 header = new HeadersInternalRequestHeaderV1();
+        HeaderContextV1 contextV1 = new HeaderContextV1();
+
+        String eventId = UUID.randomUUID().toString();
+        contextV1.withAuthzToken("Authz")
+                .withEventId(eventId)
+                .withOwnerId(UUID.randomUUID().toString())
+                .withPublisher(UUID.randomUUID().toString())
+                .withTimestamp(new Date().getTime());
+
+        header.withEventName("foo:bar:v1")
+                .withEventVersion("v1")
+                .withLicensePlate("XXYY")
+                .withContext(contextV1);
+
+        String headerStr = Json.encode(header);
+        MultiMap headerMap = MultiMap.caseInsensitiveMultiMap();
+        headerMap.add("headerJson", headerStr);
+
+        assertNotNull("Processor must have been created.", processor);
+
+        Message<String> event = mock(Message.class);
+        when(event.headers()).thenReturn(headerMap);
+
+        Context handlerContext = new DefaultContext(header);
+
+        IntermediateRequest<String> request = new IntermediateRequest<>(event, handlerContext,
+                Json.encode(new HelloRequest("DEMO PAYLOAD")));
+
+        // Test private method
+        Try<Observable<IntermediateRequest>> whiteBoxResult =
+                Try.of(() -> Whitebox.invokeMethod(processor, "invokeHandler", request));
+
+        assertTrue("Private method invocation should succeed", whiteBoxResult.isSuccess());
+        Observable<IntermediateRequest> result = whiteBoxResult.get();
+        assertNotNull("Handler processing should have succeeded", result);
+
+        Try<IntermediateRequest<HelloResponse>> response = Try.of(() -> result.singleOrError().blockingGet());
+
+        assertTrue("Invoke should succeeded [nothrow]", response.isSuccess());
+        assertNotNull("Invoke should have succeeded", response.get());
+        assertNotNull("Invoke should have payload", response.get().getPayload());
+        assertEquals("Message should match", "Hello:DEMO PAYLOAD", response.get().getPayload().getMessage());
+
+    }
+
+    @Test
+    public void testInvokeHandlerThrowFailure() {
+        Vertx vertx = Vertx.vertx();
+        TLEventHandlerAlwaysThrow goodHandler = new TLEventHandlerAlwaysThrow();
+        TLEventProcessor processor = new TLEventProcessor<>(vertx, goodHandler);
+
+        processor.register();
+
+        // Create dummy header
+        HeadersInternalRequestHeaderV1 header = new HeadersInternalRequestHeaderV1();
+        HeaderContextV1 contextV1 = new HeaderContextV1();
+
+        String eventId = UUID.randomUUID().toString();
+        contextV1.withAuthzToken("Authz")
+                .withEventId(eventId)
+                .withOwnerId(UUID.randomUUID().toString())
+                .withPublisher(UUID.randomUUID().toString())
+                .withTimestamp(new Date().getTime());
+
+        header.withEventName("foo:bar:v1")
+                .withEventVersion("v1")
+                .withLicensePlate("XXYY")
+                .withContext(contextV1);
+
+        String headerStr = Json.encode(header);
+        MultiMap headerMap = MultiMap.caseInsensitiveMultiMap();
+        headerMap.add("headerJson", headerStr);
+
+        assertNotNull("Processor must have been created.", processor);
+
+        Message<String> event = mock(Message.class);
+        when(event.headers()).thenReturn(headerMap);
+
+        Context handlerContext = new DefaultContext(header);
+
+        IntermediateRequest<String> request = new IntermediateRequest<>(event, handlerContext,
+                Json.encode(new HelloRequest("DEMO PAYLOAD")));
+
+        // Test private method
+        Try<Observable<IntermediateRequest>> whiteBoxResult =
+                Try.of(() -> Whitebox.invokeMethod(processor, "invokeHandler", request));
+
+        assertTrue("Private method invocation should succeed", whiteBoxResult.isSuccess());
+        Observable<IntermediateRequest> result = whiteBoxResult.get();
+        assertNotNull("Handler processing should have succeeded", result);
+
+        Try<IntermediateRequest<HelloResponse>> response = Try.of(() -> result.singleOrError().blockingGet());
+
+        assertTrue("Private method invocation should failed", response.isFailure());
+        assertNotNull("Invoke should have error", response.getCause());
+        assertTrue("Class should match", response.getCause().getCause() instanceof HandlerException);
+        assertEquals("Exception should have known type", HandlerErrorCode._400_BAD_REQUEST.toString(),
+                ((HandlerException) response.getCause().getCause()).getErrorCode());
+
+    }
+
+    @Test
+    public void testInvokeHandlerRxThrowFailure() {
+        Vertx vertx = Vertx.vertx();
+        TLEventHandlerRxAlwaysThrow goodHandler = new TLEventHandlerRxAlwaysThrow();
+        TLEventProcessor processor = new TLEventProcessor<>(vertx, goodHandler);
+
+        processor.register();
+
+        // Create dummy header
+        HeadersInternalRequestHeaderV1 header = new HeadersInternalRequestHeaderV1();
+        HeaderContextV1 contextV1 = new HeaderContextV1();
+
+        String eventId = UUID.randomUUID().toString();
+        contextV1.withAuthzToken("Authz")
+                .withEventId(eventId)
+                .withOwnerId(UUID.randomUUID().toString())
+                .withPublisher(UUID.randomUUID().toString())
+                .withTimestamp(new Date().getTime());
+
+        header.withEventName("foo:bar:v1")
+                .withEventVersion("v1")
+                .withLicensePlate("XXYY")
+                .withContext(contextV1);
+
+        String headerStr = Json.encode(header);
+        MultiMap headerMap = MultiMap.caseInsensitiveMultiMap();
+        headerMap.add("headerJson", headerStr);
+
+        assertNotNull("Processor must have been created.", processor);
+
+        Message<String> event = mock(Message.class);
+        when(event.headers()).thenReturn(headerMap);
+
+        Context handlerContext = new DefaultContext(header);
+
+        IntermediateRequest<String> request = new IntermediateRequest<>(event, handlerContext,
+                Json.encode(new HelloRequest("DEMO PAYLOAD")));
+
+        // Test private method
+        Try<Observable<IntermediateRequest>> whiteBoxResult =
+                Try.of(() -> Whitebox.invokeMethod(processor, "invokeHandler", request));
+
+        assertTrue("Private method invocation should succeed", whiteBoxResult.isSuccess());
+        Observable<IntermediateRequest> result = whiteBoxResult.get();
+        assertNotNull("Handler processing should have succeeded", result);
+
+        Try<IntermediateRequest<HelloResponse>> response = Try.of(() -> result.singleOrError().blockingGet());
+
+        assertTrue("Private method invocation should failed", response.isFailure());
+        assertNotNull("Invoke should have error", response.getCause());
+        assertTrue("Class should match", response.getCause().getCause() instanceof HandlerException);
+        assertEquals("Exception should have known type", HandlerErrorCode._400_BAD_REQUEST.toString(),
+                ((HandlerException) response.getCause().getCause()).getErrorCode());
+
+    }
+
 }

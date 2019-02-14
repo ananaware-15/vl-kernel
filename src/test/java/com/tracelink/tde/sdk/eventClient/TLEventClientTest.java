@@ -11,6 +11,8 @@ import io.vertx.reactivex.core.Vertx;
 import junit.framework.TestCase;
 import org.junit.Test;
 
+import java.util.concurrent.TimeUnit;
+
 /**
  */
 public class TLEventClientTest extends TestCase {
@@ -44,42 +46,34 @@ public class TLEventClientTest extends TestCase {
         });
 
         TLEventClient eventClient = new TLEventClient(vertx);
-
         HelloRequest req = new HelloRequest();
         req.setMessage("I am normal send");
-
         Context cont = setContext();
-
-        HelloResponse helloResponse = eventClient.send("demo:hello:v1", cont, req, HelloResponse.class);
-
-        assertEquals(resp.getMessage(), helloResponse.getMessage() );
+        String messageRecieved = eventClient.send("demo:hello:v1", cont, req, HelloResponse.class).getMessage();
+        assertEquals(resp.getMessage(), messageRecieved);
     }
 
     @Test
     public void testEventClientSendRX() {
 
         TLEventClient eventClient = new TLEventClient(vertx);
-
         HelloRequest req = new HelloRequest();
         req.setMessage("I am sent using RX");
-
         Context cont = setContext();
-
         HelloResponse resp = new HelloResponse();
         resp.setMessage("Hello from receiver");
-
         vertx.eventBus().consumer("demo:hello:v1", msg -> {
             System.out.println("Received Message  is: "+msg.body());
             msg.reply(Json.encode(resp));
         });
-
         eventClient.sendRX("demo:hello:v1", cont, req, HelloResponse.class)
-                .doOnSuccess(r-> System.out.println("onsucess: "+r.getMessage()))
-                .doOnError(Throwable::printStackTrace).subscribe();
-        try {
-            Thread.sleep(1000);
-        } catch (InterruptedException e) {
-            e.printStackTrace();
-        }
+                .doOnSuccess(r-> assertEquals(resp.getMessage(), r.getMessage()))
+                .doOnError(Throwable::printStackTrace)
+                .test()
+                .awaitDone(5, TimeUnit.SECONDS)
+                .assertComplete()
+                .assertNoErrors()
+                .assertNoTimeout();
+
     }
 }

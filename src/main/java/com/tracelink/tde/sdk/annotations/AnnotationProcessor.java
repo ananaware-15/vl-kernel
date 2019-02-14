@@ -119,7 +119,6 @@ public class  AnnotationProcessor {
 
     private Try<String> expandIfPathInJar(String startPath, String packageName) {
         if (startPath.contains("!")) {
-            // System.out.println("Expanding jars");
             // This is in a jar file.  Must expand the jar
             if (startPath.startsWith("file:")) {
                 startPath = startPath.substring(5);

@@ -27,11 +27,17 @@ public class TLLauncher extends Launcher {
                     .setClustered(true)
                     .setClusterHost("127.0.0.1")
                     .setClusterPublicHost("127.0.0.1")
-                    .setMetricsOptions(new DropwizardMetricsOptions().setRegistryName("default").setEnabled(true));
+                    .setMetricsOptions(new DropwizardMetricsOptions()
+                            .setJmxEnabled(true)
+                            .setRegistryName("default")
+                            .setEnabled(true));
         } else {
             options.setClusterManager(new HazelcastClusterManager())
                     .setClustered(true)
-                    .setMetricsOptions(new DropwizardMetricsOptions().setRegistryName("default").setEnabled(true));
+                    .setMetricsOptions(new DropwizardMetricsOptions()
+                            .setJmxEnabled(true)
+                            .setRegistryName("default")
+                            .setEnabled(true));
         }
 
     }

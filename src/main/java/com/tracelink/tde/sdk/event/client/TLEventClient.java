@@ -12,6 +12,7 @@ import io.reactivex.Single;
 import io.vertx.circuitbreaker.CircuitBreakerOptions;
 import io.vertx.core.MultiMap;
 import io.vertx.core.eventbus.DeliveryOptions;
+import io.vertx.core.json.DecodeException;
 import io.vertx.core.json.Json;
 import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
@@ -90,9 +91,12 @@ public class TLEventClient implements Events {
                     return new InternalException();
                 });
 
-        // if the decode fails; return an empty string
-        return Try.of(() -> Json.decodeValue(sender.blockingGet().body().toString(),clazz))
-                .orElse(Json.decodeValue("", clazz));
+        // if the decode fails; return the decode exception
+        return Try.of(() -> Json.decodeValue(sender.blockingGet().body().toString(), clazz))
+                .orElseThrow(e -> {
+                    logger.error("Failed to decode the message");
+                    return new DecodeException();
+                });
     }
 
     @Override
@@ -100,15 +104,27 @@ public class TLEventClient implements Events {
         DeliveryOptions options = new DeliveryOptions();
         options.setHeaders(setHeaders(context,address));
         return circuitBreaker.rxExecuteCommandWithFallback(future ->
-                        vertx.eventBus().rxSend(address, Json.encode(tlObject), options)
-                                .map(msg -> Json.decodeValue(msg.body().toString(),clazz))
+                        Try.of(() -> vertx.eventBus().rxSend(address, Json.encode(tlObject), options))
+                                .orElseThrow(e -> {
+                                    logger.error("Failed to send through event bus", e);
+                                    return new InternalException();
+                                })
+                                .map(msg -> Try.of(() -> Json.decodeValue(msg.body().toString(), clazz))
+                                        .orElseThrow(e -> {
+                                            logger.error("Failed to decode the message");
+                                            return new DecodeException();
+                                        }))
                                 .subscribe(
                                         future::complete,
                                         future::fail
                                 ),
                 error -> {
                     logger.error(error.getMessage());
-                    return  Json.decodeValue(error.getMessage(), clazz);
+                    return  Try.of(() -> Json.decodeValue(error.getMessage(), clazz))
+                            .orElseThrow(e -> {
+                                logger.error("Failed to decode the message");
+                                return new DecodeException();
+                            });
                 });
 
 

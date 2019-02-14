@@ -52,8 +52,7 @@ public class TLEventClientTest extends TestCase {
 
         HelloResponse helloResponse = eventClient.send("demo:hello:v1", cont, req, HelloResponse.class);
 
-        System.out.println("H: " + helloResponse.getMessage());
-        assertEquals("Hello from receiver", helloResponse.getMessage() );
+        assertEquals(resp.getMessage(), helloResponse.getMessage() );
     }
 
     @Test

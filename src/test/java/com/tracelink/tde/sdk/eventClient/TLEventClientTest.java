@@ -39,7 +39,7 @@ public class TLEventClientTest extends TestCase {
     }
 
     @Test
-    public void testEventClientSend() {
+    public void testEventClientSend() throws HttpCodedException {
         HelloResponse resp = new HelloResponse();
         resp.setMessage("Hello from receiver");
 
@@ -57,7 +57,7 @@ public class TLEventClientTest extends TestCase {
     }
 
     @Test
-    public void testEventClientSend_MismatchResponse() {
+    public void testEventClientSend_MismatchResponse() throws HttpCodedException {
 
         HelloResponse resp = new HelloResponse();
         resp.setMessage("Hello from receiver");

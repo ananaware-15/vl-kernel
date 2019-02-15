@@ -16,22 +16,22 @@ import io.vertx.reactivex.core.Vertx;
 import junit.framework.TestCase;
 import org.junit.*;
 import org.junit.runner.RunWith;
-
 import java.io.IOException;
 import java.util.concurrent.TimeUnit;
 
+
 @RunWith(VertxUnitRunner.class)
-public class EventBusClientTest extends TestCase {
+public class TLEventBusClientTest extends TestCase {
 
     private Vertx vertx;
     private Object asyncWait = new Object();
-    protected final Logger logger = LoggerFactory.getLogger(EventBusClientTest.class);
+    protected final Logger logger = LoggerFactory.getLogger(TLEventBusClientTest.class);
     private TLEventClient eventClient;
 
     @BeforeClass
     public static void before() {
         System.out.println("*************************************************************");
-        System.out.println(String.format("**** Begin Test %s", EventBusClientTest.class.getSimpleName()));
+        System.out.println(String.format("**** Begin Test %s", TLEventBusClientTest.class.getSimpleName()));
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
     }
@@ -39,7 +39,7 @@ public class EventBusClientTest extends TestCase {
     @AfterClass
     public static void after() {
         System.out.println("*************************************************************");
-        System.out.println(String.format("**** End Test %s", EventBusClientTest.class.getSimpleName()));
+        System.out.println(String.format("**** End Test %s", TLEventBusClientTest.class.getSimpleName()));
         System.out.println("*************************************************************");
     }
 
@@ -74,8 +74,55 @@ public class EventBusClientTest extends TestCase {
         return handlerContext;
     }
 
+    /**
+     * Testing eventBus send Synchronous
+     * @throws InterruptedException
+     * @throws IOException
+     * @throws ClassNotFoundException
+     * @throws HttpCodedException
+     */
     @Test
-    public void testHello() throws InterruptedException, IOException, ClassNotFoundException, HttpCodedException {
+    public void testSend() throws InterruptedException, HttpCodedException {
+        synchronized (asyncWait){
+            asyncWait.wait();
+        }
+        HelloSchema req = new HelloSchema();
+        req.setMessage("I am sent using RX");
+        Context cont = setContext();
+        assertEquals("Hello: " + req.getMessage(),
+                eventClient.send("demo:hello-request:v1", cont, req, HelloResponseSchema.class).getMessage());
+    }
+
+
+    /**
+     * Testing Exception Handling in send Synchronous
+     * @throws InterruptedException
+     * @throws IOException
+     * @throws ClassNotFoundException
+     * @throws HttpCodedException
+     */
+    @Test(expected= HttpCodedException.class)
+    public void testExceptionInSend() throws InterruptedException, HttpCodedException {
+        synchronized (asyncWait){
+            asyncWait.wait();
+        }
+
+        HelloSchema req = new HelloSchema();
+        req.setMessage("I am sent using RX");
+        Context cont = setContext();
+        eventClient.send("demo:npe-request:v1", cont, req, HelloResponseSchema.class).getMessage();
+
+    }
+
+    /**
+     * Testing eventBus send ASynchronous
+     * @throws InterruptedException
+     * @throws IOException
+     * @throws ClassNotFoundException
+     * @throws HttpCodedException
+     */
+    @Test
+    public void testInSendRx() throws InterruptedException, HttpCodedException {
         synchronized (asyncWait){
             asyncWait.wait();
         }
@@ -91,13 +138,18 @@ public class EventBusClientTest extends TestCase {
                 .assertComplete()
                 .assertNoErrors()
                 .assertNoTimeout();
-
-
     }
 
 
+    /**
+     * Testing Exception Handling in sendRx
+     * @throws InterruptedException
+     * @throws IOException
+     * @throws ClassNotFoundException
+     * @throws HttpCodedException
+     */
     @Test
-    public void testInvalid_NPE_Handler() throws InterruptedException, IOException, ClassNotFoundException, HttpCodedException {
+    public void testInvalid_NPE_Handler() throws InterruptedException, HttpCodedException {
         synchronized (asyncWait){
             asyncWait.wait();
         }

@@ -12,10 +12,11 @@ import com.tracelink.tde.sdk.functional.Try;
 import io.reactivex.disposables.Disposable;
 import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
+import io.vertx.reactivex.core.Context;
 
 import java.util.List;
 
-public abstract class TLApplicationVerticle extends TLBaseVerticle {
+public class TLApplicationVerticle extends TLBaseVerticle {
     private Logger logger = LoggerFactory.getLogger(TLApplicationVerticle.class);
 
     private AnnotationProcessor annotationProcessor;
@@ -43,9 +44,19 @@ public abstract class TLApplicationVerticle extends TLBaseVerticle {
 
     @Override
     public void registerConsumers() {
+
+        Context context = vertx.getOrCreateContext();
+        String jar = context.config().getString("jar");
+        String deployedAt = context.config().getString("deployedAt");
+
+        if (getBasePackage().length() == 0 && (jar == null && deployedAt == null)) {
+            throw new IllegalStateException("Jar must be configured is package is null and deployedAt is null");
+        }
+
         eventProcessorFactory = new TLEventProcessorFactory(vertx);
         annotationProcessor = new AnnotationProcessor(this.getClass().getClassLoader());
-        annotationProcessor.findAnnotatedClasses(getBasePackage(), TLHandler.class)
+        annotationProcessor.setDeployedAt(deployedAt);
+        annotationProcessor.findAnnotatedClasses(jar, getBasePackage(), TLHandler.class)
                 .orElse(Lists.newArrayList())
                 .stream()
                 .map(this::convertToHandlerData)
@@ -109,6 +120,8 @@ public abstract class TLApplicationVerticle extends TLBaseVerticle {
                 .peek(data -> eventHandlers.add(data));
     }
 
-    protected abstract String getBasePackage();
+    protected String getBasePackage() {
+        return "";
+    }
 
 }

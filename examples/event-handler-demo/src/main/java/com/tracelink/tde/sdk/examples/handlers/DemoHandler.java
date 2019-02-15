@@ -1,6 +1,5 @@
 package com.tracelink.tde.sdk.examples.handlers;
 
-import com.google.common.reflect.TypeToken;
 import com.tracelink.tde.api.TLEventHandler;
 import com.tracelink.tde.api.annotation.TLHandler;
 import com.tracelink.tde.api.context.Context;

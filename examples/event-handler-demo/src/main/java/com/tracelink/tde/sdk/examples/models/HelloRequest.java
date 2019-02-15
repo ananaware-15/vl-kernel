@@ -1,6 +1,5 @@
 package com.tracelink.tde.sdk.examples.models;
 
-
 import com.tracelink.tde.api.TLObject;
 
 public class HelloRequest implements TLObject {

@@ -34,7 +34,7 @@ public class AnnotationProcessorTest extends TestCase {
         AnnotationProcessor annotationProcessor = new AnnotationProcessor(this.getClass().getClassLoader());
 
         final Try<List<Class>> tryClasses = annotationProcessor
-                .findAnnotatedClasses("com.tracelink.tde.sdk.annotations.testCases.test1",
+                .findAnnotatedClasses(null,"com.tracelink.tde.sdk.annotations.testCases.test1",
                         TLHandler.class);
 
 
@@ -52,7 +52,7 @@ public class AnnotationProcessorTest extends TestCase {
     public void testHelloRecursive() throws InterruptedException, IOException, ClassNotFoundException {
         AnnotationProcessor annotationProcessor = new AnnotationProcessor(this.getClass().getClassLoader());
         final Try<List<Class>> tryClasses = annotationProcessor
-                .findAnnotatedClasses("com.tracelink.tde.sdk.annotations.testCases.testRec",
+                .findAnnotatedClasses(null,"com.tracelink.tde.sdk.annotations.testCases.testRec",
                         TLHandler.class);
 
         assertTrue("Expected processor to succeed", tryClasses.isSuccess());

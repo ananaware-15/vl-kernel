@@ -104,9 +104,8 @@ public class TLConfigRetriever {
                 .setScanPeriod(2000)
                 .addStore(store);
         k8sRetriever = ConfigRetriever.create(vertx, options);
-
         Optional.ofNullable(this.onChangeHandler)
-                .ifPresent(h -> k8sRetriever.listen(h));
+                .ifPresent(h -> k8sRetriever.getDelegate().listen(h));
         return k8sRetriever;
     }
 

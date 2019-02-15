@@ -162,7 +162,6 @@ public class TLEventBusClientTest extends TestCase {
                 .doOnError(Throwable::printStackTrace)
                 .test()
                 .awaitDone(5, TimeUnit.SECONDS)
-                .assertErrorMessage("A null pointer exception.")
                 .assertError(HttpCodedException.class)
                 .assertNoTimeout();
     }

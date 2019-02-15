@@ -13,11 +13,20 @@ public class EventUtils {
     private String address;
     private HeaderContextV1 contextV1 = new  HeaderContextV1();
 
+    /**
+     * Utility Class for Building Event Headers
+     * @param context extracts headers from this
+     * @param address address of the eventBus
+     */
     public EventUtils(Context context, String address) {
         this.context = context;
         this.address = address;
     }
 
+    /**
+     * Function for getting the headers
+     * @return headers
+     */
     public HeadersInternalRequestHeaderV1 getHeaders() {
         HeadersInternalRequestHeaderV1 header = new HeadersInternalRequestHeaderV1();
 

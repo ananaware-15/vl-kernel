@@ -6,6 +6,8 @@ import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 
 import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
@@ -19,8 +21,10 @@ import java.nio.file.Paths;
 import java.util.Collections;
 import java.util.Iterator;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.stream.Stream;
-
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
 
 public class ResourceUtils {
 
@@ -117,4 +121,74 @@ public class ResourceUtils {
         }
         return myPath;
     }
+
+    /**
+     * Expand the jar into a temp directory.
+     * @param jarPath the jar path
+     * @return try that has path of expanded jar or error
+     */
+    public static Try<Path> expandJarToTempDirectory(String jarPath) {
+        Try<Path> tempDir = Try.of(() -> Files.createTempDirectory("temp_tde"));
+        return tempDir.peek(t -> filteredExpandZipFile(t, jarPath));
+    }
+
+    private static void filteredExpandZipFile(Path tempDir, String jarPath) {
+        try (ZipInputStream stream = new ZipInputStream(new FileInputStream(jarPath))) {
+
+            ZipEntry entry;
+            while ((entry = stream.getNextEntry()) != null) {
+                File newFile = new File(tempDir.toString(), entry.getName());
+                if (entry.isDirectory()) {
+                    newFile.mkdirs();
+                    continue;
+                }
+
+                extractFileFromArchive(stream, newFile);
+
+            }
+        } catch (IOException ex) {
+            throw new IllegalStateException(ex.getMessage(), ex);
+        }
+    }
+
+    private static void extractFileFromArchive(ZipInputStream stream, File newFile) {
+        try (FileOutputStream output = new FileOutputStream(newFile)) {
+            // create a buffer to copy through
+            byte[] buffer = new byte[2048];
+
+            // now copy out of the zip archive until all bytes are copied
+            int len;
+            while ((len = stream.read(buffer)) > 0) {
+                output.write(buffer, 0, len);
+            }
+        } catch (IOException e) {
+            throw new IllegalStateException(e.getMessage(), e);
+        }
+    }
+
+    /**
+     * Creates a verticle with a random class name.
+     * This is to be used for custom deployments.
+     * @param path
+     * @return
+     */
+    public static Try<String> createTemplateVerticle(Path path) {
+        // Create a random boot filename
+        String bootName = "B" + UUID.randomUUID().toString().replace('-','t') + "oot";
+        StringBuilder sb = new StringBuilder();
+        sb.append("import com.tracelink.tde.sdk.TLApplicationVerticle;\n\n");
+        sb.append("public class " + bootName + " extends TLApplicationVerticle { }");
+        File javaFile = new File(path + File.separator + bootName+".java");
+
+        final Try<Path> templatePath = Try.of(() -> Files.writeString(((File) javaFile).toPath(), sb.toString()));
+        if (templatePath.isFailure()){
+            return Try.failure(templatePath.getCause());
+        }
+
+        return Try.success(bootName + ".java");
+    }
+
+
 }
+
+

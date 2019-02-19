@@ -3,9 +3,12 @@ package com.tracelink.tde.sdk.eventHandlers;
 import com.tracelink.tde.pojos.headers.HeaderContextV1;
 import com.tracelink.tde.pojos.headers.internalrequestheaderv1.HeadersInternalRequestHeaderV1;
 import com.tracelink.tde.sdk.annotations.testCases.schema.HelloSchema;
+import com.tracelink.tde.sdk.functional.Try;
+import com.tracelink.tde.sdk.utils.ResourceUtils;
 import io.vertx.core.DeploymentOptions;
 import io.vertx.core.eventbus.DeliveryOptions;
 import io.vertx.core.json.Json;
+import io.vertx.core.json.JsonObject;
 import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
 import io.vertx.ext.unit.TestContext;
@@ -22,6 +25,7 @@ import org.junit.runner.RunWith;
 
 import java.io.IOException;
 import java.net.URL;
+import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Date;
 import java.util.List;
@@ -52,19 +56,34 @@ public class EventHandlerJarTest extends TestCase {
 
     @Before
     public void setUp(TestContext context) {
+
         String cp1 = "jars/test_handler.jar";
         final URL resource = getClass().getClassLoader().getResource(cp1);
-        System.out.println("R:" + resource);
 
-        List<String> extraClasspath = Arrays.asList(resource.getPath());
+        final Try<Path> paths = ResourceUtils.expandJarToTempDirectory(resource.getPath());
+        if (paths.isFailure()) {
+            paths.getCause().printStackTrace();
+            return;
+        }
+
+        final Try<String> templateJavaName = ResourceUtils.createTemplateVerticle(paths.get());
+        if (templateJavaName.isFailure()) {
+            throw new IllegalStateException("Error creating temp boot file: " + templateJavaName.getCause().getMessage(),templateJavaName.getCause());
+        }
+
+        JsonObject deployConfig = new JsonObject().put("jar", cp1).put("deployedAt", paths.get().toString());
+
+        List<String> extraClasspath = Arrays.asList(paths.get().toString());
+
 
         vertx = Vertx.vertx();
         DeploymentOptions options = new DeploymentOptions();
         options.setIsolationGroup("test");
         options.setExtraClasspath(extraClasspath);
+        options.setConfig(deployConfig);
 
         logger.info("Loading verticle from jar: " + extraClasspath);
-        vertx.deployVerticle("java:" + "com.tracelink.tde.sdk.examples.BootVerticle", options, (event) -> {
+        vertx.deployVerticle("java:" + templateJavaName.get(), options, (event) -> {
             System.out.println("Event:" + event);
             if ( event.failed()) {
                 System.out.println("Cause: " + event.cause() );

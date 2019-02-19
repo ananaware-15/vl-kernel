@@ -28,6 +28,4 @@ public class BootVerticle extends TLApplicationVerticle {
     protected String getBasePackage() {
         return "com.tracelink.tde.sdk.eventHandlers.testClasses";
     }
-
-
 }

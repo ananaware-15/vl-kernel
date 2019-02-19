@@ -111,7 +111,7 @@ public class EventHandlerJarTest extends TestCase {
         vertx.eventBus().rxSend("demo:hello-request:v1", encodedRequest, options)
             .doOnSuccess( rslt -> logger.info("Response: " + rslt.body()) )
             .test()
-            .awaitDone( 5, TimeUnit.SECONDS )
+            .awaitDone( 5, TimeUnit.MINUTES )
             .assertComplete()
             .assertNoTimeout()
             .assertNoErrors();

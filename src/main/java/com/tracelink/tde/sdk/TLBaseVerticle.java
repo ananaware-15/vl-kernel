@@ -1,5 +1,6 @@
 package com.tracelink.tde.sdk;
 
+import com.tracelink.tde.sdk.event.client.TLEventClient;
 import io.vertx.core.json.JsonObject;
 import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
@@ -11,7 +12,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
 
     protected final Logger logger = LoggerFactory.getLogger(TLBaseVerticle.class);
 
-//    protected TLEventClient tlEventClient;
+    protected TLEventClient tlEventClient;
     protected String namespace;
     protected JsonObject config;
 //    protected TLConfigRetriever tlConfigRetriever;

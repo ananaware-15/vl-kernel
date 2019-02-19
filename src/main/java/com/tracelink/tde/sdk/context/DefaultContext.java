@@ -10,9 +10,15 @@ import java.util.Map;
 public class DefaultContext implements Context {
 
     EventHeaders eventHeaders;
+    Clients client;
 
     public DefaultContext(HeadersInternalRequestHeaderV1 requestHeaderV1) {
         this.eventHeaders = new DefaultEventHeaders(requestHeaderV1);
+    }
+
+    public DefaultContext(HeadersInternalRequestHeaderV1 requestHeaderV1, Clients clients) {
+        this.eventHeaders = new DefaultEventHeaders(requestHeaderV1);
+        this.client = clients;
     }
 
     @Override
@@ -27,6 +33,6 @@ public class DefaultContext implements Context {
 
     @Override
     public Clients client() {
-        return null;
+        return client;
     }
 }

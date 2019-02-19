@@ -6,6 +6,7 @@ import com.tracelink.tde.api.TLEventHandler;
 import com.tracelink.tde.api.TLEventHandlerReactive;
 import com.tracelink.tde.api.TLObject;
 import com.tracelink.tde.api.annotation.TLHandler;
+import com.tracelink.tde.api.context.Clients;
 import com.tracelink.tde.api.context.Context;
 import com.tracelink.tde.api.context.EventHeaders;
 import com.tracelink.tde.api.exceptions.HandlerErrorCode;
@@ -14,7 +15,9 @@ import com.tracelink.tde.pojos.headers.HeaderContextV1;
 import com.tracelink.tde.pojos.headers.internalrequestheaderv1.HeadersInternalRequestHeaderV1;
 import com.tracelink.tde.pojos.headers.internalresponseheaderv1.HeadersInternalResponseHeaderV1;
 import com.tracelink.tde.sdk.annotations.AnnotationProcessor;
+import com.tracelink.tde.sdk.context.DefaultClients;
 import com.tracelink.tde.sdk.context.DefaultContext;
+import com.tracelink.tde.sdk.event.client.TLEventClient;
 import com.tracelink.tde.sdk.exceptions.HandlerException;
 import com.tracelink.tde.sdk.functional.Try;
 import com.tracelink.tde.sdk.utils.JsonSchemaManager;
@@ -211,7 +214,10 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                 .orElse("");
 
         // TODO Build Context
-        Context handlerContext = new DefaultContext(headers);
+        TLEventClient tlEventClient = new TLEventClient(vertx);
+        Clients clients = new DefaultClients( tlEventClient, null );
+        Context handlerContext = new DefaultContext(headers, clients);
+
 
         // Check topic is correct
         return Optional.ofNullable(handlerContext.eventHeaders())
@@ -253,6 +259,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         } else if (exception instanceof HandlerException) {
             return (HandlerException) exception;
         } else {
+            logger.error("Event handling failed for topic [" + topic + "]", exception);
             return createError(TRANSPORT_ERROR_CODE_500, exception, event);
         }
     }

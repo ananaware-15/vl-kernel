@@ -60,9 +60,8 @@ public class EventHandlerJarTest extends TestCase {
     public void setUp(TestContext context) {
 
         VertxOptions vertxOptions = new VertxOptions().
-                setWorkerPoolSize(5).
+                setWorkerPoolSize(50).
                 setEventLoopPoolSize(10);
-
         vertx = Vertx.vertx(vertxOptions);
 
 
@@ -101,9 +100,11 @@ public class EventHandlerJarTest extends TestCase {
         options.setIsolationGroup(cp1);
         options.setExtraClasspath(extraClasspath);
         options.setConfig(deployConfig);
-        options.setWorker(false);
-        options.setWorkerPoolSize(10);
-        // options.setWorkerPoolName(cp1);
+
+        // Workers doesnt work
+//        options.setWorker(true);
+//        options.setWorkerPoolSize(10);
+//        options.setWorkerPoolName("tlworker");
 
         logger.info("Loading verticle from jar: " + extraClasspath);
         return vertx.rxDeployVerticle("java:" + templateJavaName.get(), options);

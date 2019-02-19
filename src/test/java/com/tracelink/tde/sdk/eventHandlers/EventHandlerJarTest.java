@@ -6,6 +6,7 @@ import com.tracelink.tde.sdk.annotations.testCases.schema.HelloSchema;
 import com.tracelink.tde.sdk.functional.Try;
 import com.tracelink.tde.sdk.utils.ResourceUtils;
 import io.vertx.core.DeploymentOptions;
+import io.vertx.core.VertxOptions;
 import io.vertx.core.eventbus.DeliveryOptions;
 import io.vertx.core.json.Json;
 import io.vertx.core.json.JsonObject;
@@ -76,15 +77,21 @@ public class EventHandlerJarTest extends TestCase {
         List<String> extraClasspath = Arrays.asList(paths.get().toString());
 
 
-        vertx = Vertx.vertx();
+        VertxOptions vertxOptions = new VertxOptions().
+                setWorkerPoolSize(5).
+                setEventLoopPoolSize(10);
+
+        vertx = Vertx.vertx(vertxOptions);
         DeploymentOptions options = new DeploymentOptions();
         options.setIsolationGroup("test");
         options.setExtraClasspath(extraClasspath);
         options.setConfig(deployConfig);
+        options.setWorker(true);
+        options.setWorkerPoolSize(10);
 
         logger.info("Loading verticle from jar: " + extraClasspath);
         vertx.deployVerticle("java:" + templateJavaName.get(), options, (event) -> {
-            System.out.println("Event:" + event);
+            System.out.println("Event response:" + event);
             if ( event.failed()) {
                 System.out.println("Cause: " + event.cause() );
                 event.cause().printStackTrace();

@@ -169,8 +169,8 @@ public class ResourceUtils {
     /**
      * Creates a verticle with a random class name.
      * This is to be used for custom deployments.
-     * @param path
-     * @return
+     * @param path inpath
+     * @return the java filename
      */
     public static Try<String> createTemplateVerticle(Path path) {
         // Create a random boot filename
@@ -178,10 +178,10 @@ public class ResourceUtils {
         StringBuilder sb = new StringBuilder();
         sb.append("import com.tracelink.tde.sdk.TLApplicationVerticle;\n\n");
         sb.append("public class " + bootName + " extends TLApplicationVerticle { }");
-        File javaFile = new File(path + File.separator + bootName+".java");
+        File javaFile = new File(path + File.separator + bootName + ".java");
 
         final Try<Path> templatePath = Try.of(() -> Files.writeString(((File) javaFile).toPath(), sb.toString()));
-        if (templatePath.isFailure()){
+        if (templatePath.isFailure()) {
             return Try.failure(templatePath.getCause());
         }
 

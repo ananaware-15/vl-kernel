@@ -1,0 +1,175 @@
+package com.tracelink.tde.sdk.eventClient;
+
+import com.tracelink.tde.api.context.Context;
+import com.tracelink.tde.api.exceptions.HttpCodedException;
+import com.tracelink.tde.pojos.headers.internalrequestheaderv1.HeadersInternalRequestHeaderV1;
+import com.tracelink.tde.sdk.annotations.testCases.schema.HelloResponseSchema;
+import com.tracelink.tde.sdk.annotations.testCases.schema.HelloSchema;
+import com.tracelink.tde.sdk.context.DefaultContext;
+import com.tracelink.tde.sdk.event.client.TLEventClient;
+import io.vertx.core.DeploymentOptions;
+import io.vertx.core.logging.Logger;
+import io.vertx.core.logging.LoggerFactory;
+import io.vertx.ext.unit.TestContext;
+import io.vertx.ext.unit.junit.VertxUnitRunner;
+import io.vertx.reactivex.core.Vertx;
+import junit.framework.TestCase;
+import org.junit.*;
+import org.junit.runner.RunWith;
+import java.io.IOException;
+import java.util.concurrent.TimeUnit;
+
+
+@RunWith(VertxUnitRunner.class)
+public class TLEventBusClientTest extends TestCase {
+
+    private Vertx vertx;
+    private Object asyncWait = new Object();
+    protected final Logger logger = LoggerFactory.getLogger(TLEventBusClientTest.class);
+    private TLEventClient eventClient;
+
+    @BeforeClass
+    public static void before() {
+        System.out.println("*************************************************************");
+        System.out.println(String.format("**** Begin Test %s", TLEventBusClientTest.class.getSimpleName()));
+        System.out.println("**** Any warning and errors after this point are expected");
+        System.out.println("*************************************************************");
+    }
+
+    @AfterClass
+    public static void after() {
+        System.out.println("*************************************************************");
+        System.out.println(String.format("**** End Test %s", TLEventBusClientTest.class.getSimpleName()));
+        System.out.println("*************************************************************");
+    }
+
+    @Before
+    public void setUp(TestContext context) {
+
+        vertx = Vertx.vertx();
+        eventClient = new TLEventClient(vertx);
+        DeploymentOptions options = new DeploymentOptions();
+        options.setIsolationGroup("test");
+        vertx.deployVerticle("com.tracelink.tde.sdk.eventClient.testClasses.BootVerticle", options, (r) -> {
+            synchronized (asyncWait){
+                asyncWait.notify();
+            }
+        });
+    }
+
+    private static HeadersInternalRequestHeaderV1 getHeaders() {
+        HeadersInternalRequestHeaderV1 headerV1 = new HeadersInternalRequestHeaderV1();
+        headerV1.setEventName("abcc:v1");
+        headerV1.setEventVersion("v1");
+        headerV1.setIsMock(true);
+        headerV1.setLicensePlate("lis");
+        headerV1.setLocalizationCode("loc");
+        headerV1.setCorrelationId("abcc");
+        return headerV1;
+    }
+
+    private static Context setContext() {
+        HeadersInternalRequestHeaderV1 headers = getHeaders();
+        Context handlerContext = new DefaultContext(headers);
+        return handlerContext;
+    }
+
+    /**
+     * Testing eventBus send Synchronous
+     * @throws InterruptedException
+     * @throws IOException
+     * @throws ClassNotFoundException
+     * @throws HttpCodedException
+     */
+    @Test
+    public void testSend() throws InterruptedException, HttpCodedException {
+        synchronized (asyncWait){
+            asyncWait.wait();
+        }
+        HelloSchema req = new HelloSchema();
+        req.setMessage("I am sent using RX");
+        Context cont = setContext();
+        assertEquals("Hello: " + req.getMessage(),
+                eventClient.send("demo:hello-request:v1", cont, req, HelloResponseSchema.class).getMessage());
+    }
+
+
+    /**
+     * Testing Exception Handling in send Synchronous
+     * @throws InterruptedException
+     * @throws IOException
+     * @throws ClassNotFoundException
+     * @throws HttpCodedException
+     */
+    @Test(expected= HttpCodedException.class)
+    public void testExceptionInSend() throws InterruptedException, HttpCodedException {
+        synchronized (asyncWait){
+            asyncWait.wait();
+        }
+
+        HelloSchema req = new HelloSchema();
+        req.setMessage("I am sent using RX");
+        Context cont = setContext();
+        eventClient.send("demo:npe-request:v1", cont, req, HelloResponseSchema.class).getMessage();
+
+    }
+
+    /**
+     * Testing eventBus send ASynchronous
+     * @throws InterruptedException
+     * @throws IOException
+     * @throws ClassNotFoundException
+     * @throws HttpCodedException
+     */
+    @Test
+    public void testInSendRx() throws InterruptedException, HttpCodedException {
+        synchronized (asyncWait){
+            asyncWait.wait();
+        }
+        HelloSchema req = new HelloSchema();
+        req.setMessage("I am sent using RX");
+        Context cont = setContext();
+
+        eventClient.sendRx("demo:hello-request:v1", cont, req, HelloResponseSchema.class)
+                .doOnSuccess(r-> assertEquals("Hello: " + req.getMessage(), r.getMessage()))
+                .doOnError(Throwable::printStackTrace)
+                .test()
+                .awaitDone(5, TimeUnit.SECONDS)
+                .assertComplete()
+                .assertNoErrors()
+                .assertNoTimeout();
+    }
+
+
+    /**
+     * Testing Exception Handling in sendRx
+     * @throws InterruptedException
+     * @throws IOException
+     * @throws ClassNotFoundException
+     * @throws HttpCodedException
+     */
+    @Test
+    public void testInvalid_NPE_Handler() throws InterruptedException, HttpCodedException {
+        synchronized (asyncWait){
+            asyncWait.wait();
+        }
+
+        HelloSchema req = new HelloSchema();
+        req.setMessage("I am sent using RX");
+        Context cont = setContext();
+
+        eventClient.sendRx("demo:npe-request:v1", cont, req, HelloResponseSchema.class)
+                .doOnError(Throwable::printStackTrace)
+                .test()
+                .awaitDone(5, TimeUnit.SECONDS)
+                .assertError(HttpCodedException.class)
+                .assertNoTimeout();
+    }
+
+    @After
+    public void tearDown(TestContext context) {
+        vertx.close();
+    }
+
+}
+

@@ -7,7 +7,6 @@ import com.tracelink.tde.sdk.examples.models.HelloRequest;
 import io.vertx.core.MultiMap;
 import io.vertx.core.eventbus.DeliveryOptions;
 import io.vertx.core.json.Json;
-
 import java.util.Date;
 import java.util.UUID;
 

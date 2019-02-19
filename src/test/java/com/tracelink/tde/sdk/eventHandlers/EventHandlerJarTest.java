@@ -5,6 +5,7 @@ import com.tracelink.tde.pojos.headers.internalrequestheaderv1.HeadersInternalRe
 import com.tracelink.tde.sdk.annotations.testCases.schema.HelloSchema;
 import com.tracelink.tde.sdk.functional.Try;
 import com.tracelink.tde.sdk.utils.ResourceUtils;
+import io.reactivex.Single;
 import io.vertx.core.DeploymentOptions;
 import io.vertx.core.VertxOptions;
 import io.vertx.core.eventbus.DeliveryOptions;
@@ -58,13 +59,33 @@ public class EventHandlerJarTest extends TestCase {
     @Before
     public void setUp(TestContext context) {
 
-        String cp1 = "jars/test_handler.jar";
+        VertxOptions vertxOptions = new VertxOptions().
+                setWorkerPoolSize(5).
+                setEventLoopPoolSize(10);
+
+        vertx = Vertx.vertx(vertxOptions);
+
+
+        deployJar("jars/test_handler.jar")
+                .subscribe( (x) -> {
+                    deployJar("jars/test_handler2.jar").
+                            subscribe( (x1) -> {
+                                synchronized (asyncWait){
+                                    asyncWait.notify();
+                                }
+                            });
+                });
+
+
+    }
+
+    private Single<String> deployJar(String cp1) {
         final URL resource = getClass().getClassLoader().getResource(cp1);
 
         final Try<Path> paths = ResourceUtils.expandJarToTempDirectory(resource.getPath());
         if (paths.isFailure()) {
             paths.getCause().printStackTrace();
-            return;
+            return Single.error(paths.getCause());
         }
 
         final Try<String> templateJavaName = ResourceUtils.createTemplateVerticle(paths.get());
@@ -76,41 +97,42 @@ public class EventHandlerJarTest extends TestCase {
 
         List<String> extraClasspath = Arrays.asList(paths.get().toString());
 
-
-        VertxOptions vertxOptions = new VertxOptions().
-                setWorkerPoolSize(5).
-                setEventLoopPoolSize(10);
-
-        vertx = Vertx.vertx(vertxOptions);
         DeploymentOptions options = new DeploymentOptions();
-        options.setIsolationGroup("test");
+        options.setIsolationGroup(cp1);
         options.setExtraClasspath(extraClasspath);
         options.setConfig(deployConfig);
-        options.setWorker(true);
+        options.setWorker(false);
         options.setWorkerPoolSize(10);
+        // options.setWorkerPoolName(cp1);
 
         logger.info("Loading verticle from jar: " + extraClasspath);
-        vertx.deployVerticle("java:" + templateJavaName.get(), options, (event) -> {
-            System.out.println("Event response:" + event);
-            if ( event.failed()) {
-                System.out.println("Cause: " + event.cause() );
-                event.cause().printStackTrace();
-            }
-            synchronized (asyncWait){
-                asyncWait.notify();
-            }
-        });
+        return vertx.rxDeployVerticle("java:" + templateJavaName.get(), options);
+
+//
+//        vertx.deployVerticle("java:" + templateJavaName.get(), options, (event) -> {
+//            System.out.println("Event response:" + event);
+//            if ( event.failed()) {
+//                System.out.println("Cause: " + event.cause() );
+//                event.cause().printStackTrace();
+//            }
+//            synchronized (asyncWait){
+//                asyncWait.notify();
+//            }
+//        });
     }
 
     @Test
     public void testHello() throws InterruptedException, IOException, ClassNotFoundException {
+        System.out.println("Waiting for registration");
         synchronized (asyncWait){
             asyncWait.wait();
         }
+        System.out.println("Registration complete");
+
 
         MultiMap headerMap = createHeader("demo:hello-request:v1");
         HelloSchema request = new HelloSchema();
-        request.setMessage("UnitTest");
+        request.setMessage("From EventHandlerJarTest.java");
         DeliveryOptions options = new DeliveryOptions();
         options.setHeaders(headerMap.getDelegate());
         final String encodedRequest = Json.encode(request);

@@ -21,19 +21,25 @@ public class DemoHandler extends TLEventHandler<HelloRequest, HelloResponse> {
     @Override
     public HelloResponse processEvent(Context context, HelloRequest event) throws HttpCodedException {
         System.out.println("DemoHandler: An event has been received with message: " + event.getMessage());
-        HelloResponse helloResponse = new HelloResponse();
-        helloResponse.setMessage( "Hello:" + event.getMessage() );
 
-        String nextEvent = "demo:hello-request:v2";
+        HelloRequest requestTo4 = new HelloRequest();
+        requestTo4.setMessage("Hi Im from DemoHandler");
+
+        String nextEvent = "demo:hello4-request:v2";
         System.out.println("DemoHandler: Sending to: " + nextEvent);
-        final HelloResponse resp2 = context.client().events().send(nextEvent, context, event, HelloResponse.class);
-        helloResponse.setMessage( "Hello:" + event.getMessage() + " : " + resp2.getMessage() );
-//        final Single<HelloResponse> resp2 = context.client().events().sendRx(nextEvent, context, event, HelloResponse.class);
-//        resp2.subscribe((rslt)->{
-//            System.out.println("Ok: " + rslt.getMessage() );
-//        }, Throwable::printStackTrace
-//        );
+        final HelloResponse resp2 = context.client().events().send(nextEvent, context, requestTo4, HelloResponse.class);
 
+
+        System.out.println("DemoHandler: Sleep for 2 seconds");
+        try {
+            Thread.sleep(2000);
+        } catch (InterruptedException e) {
+            e.printStackTrace();
+        }
+        System.out.println("DemoHandler: awake");
+
+        HelloResponse helloResponse = new HelloResponse();
+        helloResponse.setMessage( "Hello:" + event.getMessage() + " : " + resp2.getMessage() );
         return helloResponse;
     }
 

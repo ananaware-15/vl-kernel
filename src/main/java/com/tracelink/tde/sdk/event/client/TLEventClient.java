@@ -63,26 +63,14 @@ public class TLEventClient implements Events {
         options.setHeaders(MultiMap.caseInsensitiveMultiMap().add("headerJson", Json.encode(header.getHeaders())));
 
         return Try.of(() -> {
-            Future<T> doneYet = Future.future();
-            vertx.eventBus().send(address, Json.encode(tlObject), options, event -> {
-                logger.info("IN HANDLER");
-                if (event.succeeded()) {
-                    logger.info("ALL GOOD");
-                    doneYet.complete();
-                } else {
-                    logger.error("NOTHING GOOD", event.cause());
-                    doneYet.fail(event.cause());
-                }
-            });
-
-            return doneYet.rxSetHandler().blockingGet();
-//            HeadersInternalResponseHeaderV1 headers = Json.decodeValue(sender.blockingGet()
-//                    .getDelegate().headers().get("headerJson"), HeadersInternalResponseHeaderV1.class);
-//            if (headers.getIsErr()) {
-//                throw new HttpCodedException(headers.getErrCode(), headers.getErrMsg());
-//            }
-//            return Json.decodeValue(sender.blockingGet().body().toString(), clazz);
-//            return (T) null;
+            Single<Message<Object>> sender = vertx.eventBus().rxSend(address, Json.encode(tlObject), options);
+            final Message<Object> objectMessage = sender.blockingGet();
+            HeadersInternalResponseHeaderV1 headers = Json.decodeValue(objectMessage
+                    .getDelegate().headers().get("headerJson"), HeadersInternalResponseHeaderV1.class);
+            if (headers.getIsErr()) {
+                throw new HttpCodedException(headers.getErrCode(), headers.getErrMsg());
+            }
+            return Json.decodeValue(objectMessage.body().toString(), clazz);
         }).orElseThrow(e -> new HttpCodedException(HandlerErrorCode._500_INTERNAL_SERVER_ERROR, e));
 
     }

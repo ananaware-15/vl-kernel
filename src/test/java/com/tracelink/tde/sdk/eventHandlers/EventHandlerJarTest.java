@@ -101,12 +101,13 @@ public class EventHandlerJarTest extends TestCase {
         options.setIsolationGroup(cp1);
         options.setExtraClasspath(extraClasspath);
         options.setConfig(deployConfig);
-        options.setMultiThreaded(true);
+        options.setInstances( 10 );
 
-        // Workers doesnt work
-        options.setWorker(true);
-        options.setWorkerPoolSize(10);
-        options.setWorkerPoolName("tlworker");
+//        // Workers doesnt work
+//        options.setMultiThreaded(true);
+//        options.setWorker(true);
+//        options.setWorkerPoolSize(10);
+//        options.setWorkerPoolName("tlworker");
 
         logger.info("Loading verticle from jar: " + extraClasspath);
         return vertx.rxDeployVerticle("java:" + templateJavaName.get(), options);
@@ -139,7 +140,6 @@ public class EventHandlerJarTest extends TestCase {
 
     }
 
-    @Ignore
     @Test
     public void testHelloInApp() throws InterruptedException, IOException, ClassNotFoundException {
         System.out.println("Waiting for registration");

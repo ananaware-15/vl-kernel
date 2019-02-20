@@ -22,6 +22,7 @@ import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
+import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 
@@ -100,30 +101,20 @@ public class EventHandlerJarTest extends TestCase {
         options.setIsolationGroup(cp1);
         options.setExtraClasspath(extraClasspath);
         options.setConfig(deployConfig);
+        options.setMultiThreaded(true);
 
         // Workers doesnt work
-//        options.setWorker(true);
-//        options.setWorkerPoolSize(10);
-//        options.setWorkerPoolName("tlworker");
+        options.setWorker(true);
+        options.setWorkerPoolSize(10);
+        options.setWorkerPoolName("tlworker");
 
         logger.info("Loading verticle from jar: " + extraClasspath);
         return vertx.rxDeployVerticle("java:" + templateJavaName.get(), options);
 
-//
-//        vertx.deployVerticle("java:" + templateJavaName.get(), options, (event) -> {
-//            System.out.println("Event response:" + event);
-//            if ( event.failed()) {
-//                System.out.println("Cause: " + event.cause() );
-//                event.cause().printStackTrace();
-//            }
-//            synchronized (asyncWait){
-//                asyncWait.notify();
-//            }
-//        });
     }
 
     @Test
-    public void testHello() throws InterruptedException, IOException, ClassNotFoundException {
+    public void testHelloCrossApp() throws InterruptedException, IOException, ClassNotFoundException {
         System.out.println("Waiting for registration");
         synchronized (asyncWait){
             asyncWait.wait();
@@ -145,6 +136,33 @@ public class EventHandlerJarTest extends TestCase {
             .assertComplete()
             .assertNoTimeout()
             .assertNoErrors();
+
+    }
+
+    @Ignore
+    @Test
+    public void testHelloInApp() throws InterruptedException, IOException, ClassNotFoundException {
+        System.out.println("Waiting for registration");
+        synchronized (asyncWait){
+            asyncWait.wait();
+        }
+        System.out.println("Registration complete ");
+
+
+        MultiMap headerMap = createHeader("demo:hello-request:v2");
+        HelloSchema request = new HelloSchema();
+        request.setMessage("From EventHandlerJarTest.java");
+        DeliveryOptions options = new DeliveryOptions();
+        options.setHeaders(headerMap.getDelegate());
+        final String encodedRequest = Json.encode(request);
+
+        vertx.eventBus().rxSend("demo:hello-request:v2", encodedRequest, options)
+                .doOnSuccess( rslt -> logger.info("Response: " + rslt.body()) )
+                .test()
+                .awaitDone( 5, TimeUnit.MINUTES )
+                .assertComplete()
+                .assertNoTimeout()
+                .assertNoErrors();
 
     }
 

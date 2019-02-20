@@ -215,7 +215,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
 
         // TODO Build Context
         TLEventClient tlEventClient = new TLEventClient(vertx);
-        Clients clients = new DefaultClients( tlEventClient, null );
+        Clients clients = new DefaultClients(tlEventClient, null);
         Context handlerContext = new DefaultContext(headers, clients);
 
 

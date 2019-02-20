@@ -10,10 +10,19 @@
 
     <properties>
         <vertx.version>3.6.3</vertx.version>
-        <main.verticle>com.tracelink.tde.kernel.TLKernalVerticalImpl</main.verticle>
+        <main.verticle>com.tracelink.tde.kernel.TLKernalVertical</main.verticle>
         <checkstyle.puppycrawl.version>6.18</checkstyle.puppycrawl.version>
         <checkstyle.maven.version>2.17</checkstyle.maven.version>
         <tracelink.coverage>0.20</tracelink.coverage>
+        <shadedServerJarName>${project.artifactId}-${project.version}</shadedServerJarName>
+        <!-- Docker properties -->
+        <docker.repositoryName>tracelink</docker.repositoryName>
+        <docker.baseImage>gcr.io/distroless/java:11</docker.baseImage>
+        <docker.basedir>/</docker.basedir>
+        <docker.verticle.name>${main.verticle}</docker.verticle.name>
+        <docker.verticle.file>${shadedServerJarName}-fat.jar</docker.verticle.file>
+        <docker.verticle.home>/usr/verticles</docker.verticle.home>
+        <docker.container.port>8080</docker.container.port>
     </properties>
     <distributionManagement>
         <repository>
@@ -89,6 +98,61 @@
         <testSourceDirectory>src/test/java</testSourceDirectory>
         <plugins>
             <plugin>
+                <groupId>io.fabric8</groupId>
+                <artifactId>docker-maven-plugin</artifactId>
+                <version>0.23.0</version>
+                <configuration>
+                    <verbose>true</verbose>
+                    <registry>784305890469.dkr.ecr.us-east-1.amazonaws.com</registry>
+                    <images>
+                        <image>
+                            <name>${project.artifactId}</name>
+                            <build>
+                                <from>${docker.baseImage}</from>
+                                <tags>
+                                    <tag>${project.version}</tag>
+                                    <tag>latest</tag>
+                                </tags>
+                                <assembly>
+                                    <targetDir>${docker.basedir}</targetDir>
+                                    <inline xmlns="http://maven.apache.org/plugins/maven-assembly-plugin/assembly/1.1.2"
+                                            xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                                            xsi:schemaLocation="http://maven.apache.org/plugins/maven-assembly-plugin/assembly/1.1.2 http://maven.apache.org/xsd/assembly-1.1.2.xsd">
+                                        <files>
+                                            <file>
+                                                <source>${project.build.directory}/${shadedServerJarName}-fat.jar</source>
+                                                <outputDirectory>${docker.verticle.home}</outputDirectory>
+                                            </file>
+                                            <!--<file>-->
+                                                <!--<source>cluster/cluster.xml</source>-->
+                                                <!--<outputDirectory>/cluster/</outputDirectory>-->
+                                            <!--</file>-->
+                                        </files>
+                                    </inline>
+                                </assembly>
+                                <ports>
+                                    <port>${docker.container.port}</port>
+                                </ports>
+                                <env>
+                                    <VERTICLE_NAME>${docker.verticle.name}</VERTICLE_NAME>
+                                    <VERTICLE_FILE>${docker.verticle.file}</VERTICLE_FILE>
+                                    <VERTICLE_HOME>${docker.verticle.home}</VERTICLE_HOME>
+                                </env>
+                                <workdir>${docker.verticle.home}</workdir>
+                                <optimise>true</optimise>
+                                <entryPoint>
+                                    <exec>
+                                        <arg>sh</arg>
+                                        <arg>-c</arg>
+                                    </exec>
+                                </entryPoint>
+                                <cmd>java -agentlib:jdwp=transport=dt_socket,server=y,address=8000,suspend=n -jar $VERTICLE_FILE -cluster -cp /cluster/</cmd>
+                            </build>
+                        </image>
+                    </images>
+                </configuration>
+            </plugin>
+            <plugin>
                 <artifactId>maven-compiler-plugin</artifactId>
                 <version>3.7.0</version>
                 <configuration>
@@ -96,6 +160,51 @@
                     <target>11</target>
                     <!--<useIncrementalCompilation>false</useIncrementalCompilation>-->
                 </configuration>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-shade-plugin</artifactId>
+                <version>2.4.3</version>
+                <executions>
+                    <execution>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>shade</goal>
+                        </goals>
+                        <configuration>
+                            <filters>
+                                <filter>
+                                    <artifact>*:*</artifact>
+                                    <!-- We need to exclude the signatures for any signed jars otherwise
+                                            we get an exception. -->
+                                    <excludes>
+                                        <exclude>META-INF/*.SF</exclude>
+                                        <exclude>META-INF/*.DSA</exclude>
+                                        <exclude>META-INF/*.RSA</exclude>
+                                    </excludes>
+                                </filter>
+                            </filters>
+                            <transformers>
+                                <transformer
+                                        implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
+                                    <manifestEntries>
+                                        <Main-Class>io.vertx.core.Launcher</Main-Class>
+                                        <Main-Verticle>${main.verticle}</Main-Verticle>
+                                    </manifestEntries>
+                                </transformer>
+                                <transformer
+                                        implementation="org.apache.maven.plugins.shade.resource.AppendingTransformer">
+                                    <resource>META-INF/services/io.vertx.core.spi.VerticleFactory</resource>
+                                </transformer>
+                            </transformers>
+                            <artifactSet>
+                            </artifactSet>
+                            <outputFile>
+                                ${project.build.directory}/${project.artifactId}-${project.version}-fat.jar
+                            </outputFile>
+                        </configuration>
+                    </execution>
+                </executions>
             </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
@@ -134,65 +243,18 @@
                     <artifactId>maven-surefire-plugin</artifactId>
                     <version>2.16</version>
                 </plugin>
-
-
-                <!--<plugin>-->
-                    <!--<groupId>org.apache.maven.plugins</groupId>-->
-                    <!--<artifactId>maven-shade-plugin</artifactId>-->
-                    <!--<version>2.4.3</version>-->
-                    <!--<executions>-->
-                        <!--<execution>-->
-                            <!--<phase>package</phase>-->
-                            <!--<goals>-->
-                                <!--<goal>shade</goal>-->
-                            <!--</goals>-->
-                            <!--<configuration>-->
-                                <!--<filters>-->
-                                    <!--<filter>-->
-                                        <!--<artifact>*:*</artifact>-->
-                                        <!--&lt;!&ndash; We need to exclude the signatures for any signed jars otherwise-->
-                                                <!--we get an exception. &ndash;&gt;-->
-                                        <!--<excludes>-->
-                                            <!--<exclude>META-INF/*.SF</exclude>-->
-                                            <!--<exclude>META-INF/*.DSA</exclude>-->
-                                            <!--<exclude>META-INF/*.RSA</exclude>-->
-                                        <!--</excludes>-->
-                                    <!--</filter>-->
-                                <!--</filters>-->
-                                <!--<transformers>-->
-                                    <!--<transformer-->
-                                            <!--implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">-->
-                                        <!--<manifestEntries>-->
-                                            <!--<Main-Class>io.vertx.core.Launcher</Main-Class>-->
-                                            <!--<Main-Verticle>${main.verticle}</Main-Verticle>-->
-                                        <!--</manifestEntries>-->
-                                    <!--</transformer>-->
-                                    <!--<transformer-->
-                                            <!--implementation="org.apache.maven.plugins.shade.resource.AppendingTransformer">-->
-                                        <!--<resource>META-INF/services/io.vertx.core.spi.VerticleFactory</resource>-->
-                                    <!--</transformer>-->
-                                <!--</transformers>-->
-                                <!--<artifactSet>-->
-                                <!--</artifactSet>-->
-                                <!--<outputFile>-->
-                                    <!--${project.build.directory}/${project.artifactId}-${project.version}-fat.jar-->
-                                <!--</outputFile>-->
-                            <!--</configuration>-->
-                        <!--</execution>-->
-                    <!--</executions>-->
-                <!--</plugin>-->
-                <!--<plugin>-->
-                    <!--<groupId>org.codehaus.mojo</groupId>-->
-                    <!--<artifactId>exec-maven-plugin</artifactId>-->
-                    <!--<version>1.5.0</version>-->
-                    <!--<configuration>-->
-                        <!--<mainClass>io.vertx.core.Launcher</mainClass>-->
-                        <!--<arguments>-->
-                            <!--<argument>run</argument>-->
-                            <!--<argument>${main.verticle}</argument>-->
-                        <!--</arguments>-->
-                    <!--</configuration>-->
-                <!--</plugin>-->
+                <plugin>
+                    <groupId>org.codehaus.mojo</groupId>
+                    <artifactId>exec-maven-plugin</artifactId>
+                    <version>1.5.0</version>
+                    <configuration>
+                        <mainClass>io.vertx.core.Launcher</mainClass>
+                        <arguments>
+                            <argument>run</argument>
+                            <argument>${main.verticle}</argument>
+                        </arguments>
+                    </configuration>
+                </plugin>
             </plugins>
         </pluginManagement>
     </build>

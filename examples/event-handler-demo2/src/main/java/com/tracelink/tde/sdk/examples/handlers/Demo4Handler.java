@@ -35,5 +35,4 @@ public class Demo4Handler extends TLEventHandler<HelloRequest, HelloResponse> {
 
         return helloResponse;
     }
-
 }

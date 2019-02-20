@@ -10,6 +10,7 @@ import java.io.File;
 import java.io.IOException;
 import java.lang.annotation.Annotation;
 import java.net.URL;
+import java.util.Collections;
 import java.util.List;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -150,9 +151,10 @@ public class  AnnotationProcessor {
                 .filter(File::isFile)
                 .map(File::getName)
                 .filter(name -> name.endsWith(".class"))
-                .filter(name -> isDesiredPackage(packageName))
-                .filter(name -> validClass(packageName))
-                .map(x -> toClass(packageName))
+                .map(name -> packageName)
+                .filter(this::isDesiredPackage)
+                .filter(this::validClass)
+                .map(this::toClass)
                 .map(Lists::newArrayList);
 
         if (aClass.isPresent()) {

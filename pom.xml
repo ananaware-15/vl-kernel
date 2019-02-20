@@ -116,7 +116,7 @@
                     <registry>784305890469.dkr.ecr.us-east-1.amazonaws.com</registry>
                     <images>
                         <image>
-                            <name>${project.artifactId}</name>
+                            <name>${docker.repositoryName}/${project.artifactId}</name>
                             <build>
                                 <from>${docker.baseImage}</from>
                                 <tags>

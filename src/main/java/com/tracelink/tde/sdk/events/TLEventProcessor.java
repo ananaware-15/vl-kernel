@@ -282,7 +282,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                     Try.of(() -> handler.processEvent(input.getHandlerContext(), request))
                             .onSuccess(response -> future.complete(new IntermediateRequest<>(input.getEvent(),
                                     input.getHandlerContext(), response)))
-                            .onFailure(e -> future.fail(handleException(e, input.getEvent()))))
+                            .onFailure(e -> future.fail(handleException(e, input.getEvent()))), false)
                     .toObservable();
         }
     }

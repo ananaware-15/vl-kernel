@@ -101,7 +101,7 @@ public class EventHandlerJarTest extends TestCase {
         options.setIsolationGroup(cp1);
         options.setExtraClasspath(extraClasspath);
         options.setConfig(deployConfig);
-        options.setInstances( 10 );
+        // options.setInstances( 10 );
 
 //        // Workers doesnt work
 //        options.setMultiThreaded(true);

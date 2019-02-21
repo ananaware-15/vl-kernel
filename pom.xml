@@ -10,7 +10,7 @@
 
     <properties>
         <vertx.version>3.6.3</vertx.version>
-        <main.verticle>com.tracelink.tde.kernel.TLKernalVertical</main.verticle>
+        <main.verticle>com.tracelink.tde.kernel.TLKernelVerticle</main.verticle>
         <checkstyle.puppycrawl.version>6.18</checkstyle.puppycrawl.version>
         <checkstyle.maven.version>2.17</checkstyle.maven.version>
         <tracelink.coverage>0.20</tracelink.coverage>
@@ -19,7 +19,7 @@
         <!--
         For debug use: "-Ddocker.baseImage=gcr.io/distroless/java:11-debug"
          -->
-        <docker.baseImage>gcr.io/distroless/java:11</docker.baseImage>
+        <docker.baseImage>openjdk:11</docker.baseImage>
         <!--
         For debug use: "-Ddocker.entrypoint=/busybox/sh -c"
         -->
@@ -27,11 +27,11 @@
         <!--
         For debug use: "-Ddocker.cmd=java -agentlib:jdwp=transport=dt_socket,server=y,address=8000,suspend=n -jar $VERTICLE_FILE -cluster -cp /cluster/"
         -->
-        <docker.cmd>$VERTICLE_FILE -cluster -cp /cluster/</docker.cmd>
+        <docker.cmd>java -jar $VERTICLE_HOME/$VERTICLE_FILE -cluster -cp /cluster/</docker.cmd>
         <docker.basedir>/</docker.basedir>
         <docker.verticle.name>${main.verticle}</docker.verticle.name>
-        <docker.verticle.file>${shadedServerJarName}-fat.jar</docker.verticle.file>
         <docker.verticle.home>/usr/verticles</docker.verticle.home>
+        <docker.verticle.file>${shadedServerJarName}-fat.jar</docker.verticle.file>
         <docker.container.port>8080</docker.container.port>
     </properties>
     <distributionManagement>
@@ -101,6 +101,12 @@
             <artifactId>aws-java-sdk-core</artifactId>
             <version>1.11.497</version>
         </dependency>
+        <dependency>
+            <groupId>io.vertx</groupId>
+            <artifactId>vertx-config-kubernetes-configmap</artifactId>
+            <version>3.6.3</version>
+        </dependency>
+
     </dependencies>
 
     <build>
@@ -113,7 +119,6 @@
                 <version>0.23.0</version>
                 <configuration>
                     <verbose>true</verbose>
-                    <registry>784305890469.dkr.ecr.us-east-1.amazonaws.com</registry>
                     <images>
                         <image>
                             <name>${docker.repositoryName}/${project.artifactId}</name>
@@ -133,6 +138,11 @@
                                                 <source>${project.build.directory}/${shadedServerJarName}-fat.jar</source>
                                                 <outputDirectory>${docker.verticle.home}/</outputDirectory>
                                             </file>
+                                            <file>
+                                                <source>${project.basedir}/.awscreds</source>
+                                                <outputDirectory>/home/root/.aws</outputDirectory>
+                                                <destName>credentials</destName>
+                                            </file>
                                             <!--<file>-->
                                                 <!--<source>cluster/cluster.xml</source>-->
                                                 <!--<outputDirectory>/cluster/</outputDirectory>-->
@@ -147,6 +157,7 @@
                                     <VERTICLE_NAME>${docker.verticle.name}</VERTICLE_NAME>
                                     <VERTICLE_FILE>${docker.verticle.file}</VERTICLE_FILE>
                                     <VERTICLE_HOME>${docker.verticle.home}</VERTICLE_HOME>
+                                    <AWS_CREDENTIAL_PROFILES_FILE>/home/root/.aws/credentials</AWS_CREDENTIAL_PROFILES_FILE>
                                 </env>
                                 <workdir>${docker.verticle.home}</workdir>
                                 <optimise>true</optimise>

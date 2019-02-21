@@ -25,6 +25,8 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import software.amazon.awssdk.auth.credentials.ProfileCredentialsProvider;
 import software.amazon.awssdk.core.async.AsyncResponseTransformer;
+import software.amazon.awssdk.profiles.ProfileFile;
+import software.amazon.awssdk.profiles.ProfileFile.Type;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
@@ -202,8 +204,17 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
         logger.info(format("Downloading jarfile [%s]", jarName));
 
-        final ProfileCredentialsProvider cred
-                = ProfileCredentialsProvider.create();
+        File creds = new File("/home/root/.aws/credentials");
+        ProfileFile profileFile = ProfileFile.builder()
+                .content(creds.toPath())
+                .type(Type.CREDENTIALS)
+                .build();
+
+        logger.info("CREDS? [" + creds.exists() + "]");
+
+        final ProfileCredentialsProvider cred = ProfileCredentialsProvider.builder()
+                .profileFile(profileFile)
+                .build();
 
         final S3AsyncClient s3 = S3AsyncClient.builder()
                 .credentialsProvider(cred).region(Region.US_EAST_1).build();

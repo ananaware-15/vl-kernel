@@ -5,5 +5,5 @@
   "pkg-version": "0.0.1",
   "namespace": "default",
   "jarlist": "build/output/yo-App-1.0-SNAPSHOT-fat.jar",
-  "local": true
+  "local": false
 }

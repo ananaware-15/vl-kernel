@@ -15,6 +15,7 @@
         <checkstyle.maven.version>2.17</checkstyle.maven.version>
         <tracelink.coverage>0.20</tracelink.coverage>
     </properties>
+    <!--
     <distributionManagement>
         <repository>
             <name>Tracelink Dev Repository</name>
@@ -27,6 +28,7 @@
             <url>http://walleye.tracelink.com:8081/nexus/content/repositories/snapshots/</url>
         </snapshotRepository>
     </distributionManagement>
+    -->
     <reporting>
         <plugins>
             <plugin>

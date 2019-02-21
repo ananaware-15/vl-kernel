@@ -68,7 +68,9 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
 
     @Override
     public void stop(io.vertx.core.Future<Void> future) throws Exception {
+        unRegisterConsumers();
         stopDelegates();
+        future.complete();
 //        finializeTracing();
     }
 
@@ -77,6 +79,8 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
     protected abstract void stopDelegates() throws Exception;
 
     protected abstract void initializeDelegates();
+
+    public abstract void unRegisterConsumers();
 
     public abstract void registerConsumers(Future<Object> future);
 

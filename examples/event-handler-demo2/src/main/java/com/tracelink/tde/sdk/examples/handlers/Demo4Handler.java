@@ -25,13 +25,13 @@ public class Demo4Handler extends TLEventHandler<HelloRequest, HelloResponse> {
         HelloResponse helloResponse = new HelloResponse();
         helloResponse.setMessage( "Hey this is DemoHandler4 replying to message:" + event.getMessage() );
 
-        System.out.println("DemoHandler4: Sleep for 5 seconds");
-        try {
-            Thread.sleep(5000);
-        } catch (InterruptedException e) {
-            e.printStackTrace();
-        }
-        System.out.println("DemoHandler4: awake");
+//        System.out.println("DemoHandler4: Sleep for 5 seconds");
+//        try {
+//            Thread.sleep(5000);
+//        } catch (InterruptedException e) {
+//            e.printStackTrace();
+//        }
+//        System.out.println("DemoHandler4: awake");
 
         return helloResponse;
     }

@@ -31,6 +31,7 @@ import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.Message;
+import io.vertx.reactivex.core.eventbus.MessageConsumer;
 import org.apache.commons.lang3.StringUtils;
 
 import javax.annotation.Nonnull;
@@ -106,7 +107,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
      * Register processor with the event bus
      * @return Registered topic
      */
-    public Try<Disposable> register() {
+    public Try<MessageConsumer<String>> register() {
         Try<TLHandler> annotationInfo = this.getAnnotationInformation();
 
         if (annotationInfo.isFailure()) {
@@ -117,7 +118,8 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                 this.topic = annotationInfo.map(TLHandler::input).orElse("");
                 this.replyTopic = annotationInfo.map(TLHandler::output).orElse("");
             });
-            Disposable disposable = vertx.eventBus().<String>consumer(topic)
+            final MessageConsumer<String> consumer = vertx.eventBus().<String>consumer(topic);
+            consumer
                     .toObservable()
                     .doOnEach(x -> logger.info("Received message"))
                     .map(this::extractHeadersAndBuildContext)
@@ -128,7 +130,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                     .doOnError(this::handleError)
                     .subscribe();
             logger.info(format("Registered event handler [%s]", topic));
-            return Try.success(disposable);
+            return Try.success(consumer);
         }
     }
 

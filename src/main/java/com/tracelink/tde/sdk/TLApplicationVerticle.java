@@ -9,11 +9,11 @@ import com.tracelink.tde.sdk.events.EventHandlerData;
 import com.tracelink.tde.sdk.events.EventHandlerData.EventHandlerDataBuilder;
 import com.tracelink.tde.sdk.events.TLEventProcessorFactory;
 import com.tracelink.tde.sdk.functional.Try;
-import io.reactivex.disposables.Disposable;
 import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
 import io.vertx.reactivex.core.Context;
 import io.vertx.reactivex.core.Future;
+import io.vertx.reactivex.core.eventbus.MessageConsumer;
 
 import java.util.List;
 
@@ -40,6 +40,10 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     @Override
     protected void initializeDelegates() {
 
+    }
+
+    public void unRegisterConsumers() {
+        eventHandlers.forEach((handler) -> handler.eventBusHandler().unregister());
     }
 
     @Override
@@ -73,8 +77,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     }
 
     private EventHandlerData registerEvent(EventHandlerData handlerData) {
-        Try<Disposable> processor = eventProcessorFactory.createEventProcessor(handlerData).register();
-        processor.peek(handlerData::eventBusHandler);
+        Try<MessageConsumer<String>> processor = eventProcessorFactory.createEventProcessor(handlerData).register();
+        processor.peek(handlerData::setEventBusHandler);
 
         return handlerData;
     }

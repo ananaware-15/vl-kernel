@@ -3,6 +3,7 @@ package com.tracelink.tde.sdk.events;
 import com.tracelink.tde.api.TLEventHandler;
 import com.tracelink.tde.api.TLEventHandlerReactive;
 import io.reactivex.disposables.Disposable;
+import io.vertx.reactivex.core.eventbus.MessageConsumer;
 
 import java.util.Objects;
 
@@ -13,7 +14,7 @@ public class EventHandlerData {
     private final TLEventHandlerReactive reactiveInstance;
     private final String inputEvent;
     private final boolean useReactive;
-    private Disposable eventBusHandler;
+    private MessageConsumer<String> eventBusHandler;
 
     private EventHandlerData(EventHandlerDataBuilder builder) {
         this.inputEvent = builder.inputEvent;
@@ -53,11 +54,11 @@ public class EventHandlerData {
         return useReactive;
     }
 
-    public Disposable eventBusHandler() {
+    public MessageConsumer<String> eventBusHandler() {
         return eventBusHandler;
     }
 
-    public void eventBusHandler(Disposable eventBusHandler) {
+    public void setEventBusHandler(MessageConsumer<String> eventBusHandler) {
         this.eventBusHandler = eventBusHandler;
     }
 

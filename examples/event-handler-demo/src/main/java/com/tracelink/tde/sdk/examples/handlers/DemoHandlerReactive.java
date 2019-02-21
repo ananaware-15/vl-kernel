@@ -16,7 +16,7 @@ public class DemoHandlerReactive extends TLEventHandlerReactive<HelloRequest, He
     @Override
     public HelloResponse processEvent(Context context, HelloRequest event) throws HttpCodedException {
         HelloResponse helloResponse = new HelloResponse();
-        helloResponse.setMessage( "Hello:" + event.getMessage() );
+        helloResponse.setMessage( "DemoHandlerReactive Hello:" + event.getMessage() );
         return helloResponse;
     }
 

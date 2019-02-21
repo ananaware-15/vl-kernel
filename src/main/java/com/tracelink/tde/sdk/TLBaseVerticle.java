@@ -1,9 +1,11 @@
 package com.tracelink.tde.sdk;
 
+import com.tracelink.tde.sdk.event.client.TLEventClient;
 import io.vertx.core.json.JsonObject;
 import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
 import io.vertx.reactivex.core.AbstractVerticle;
+import io.vertx.reactivex.core.Future;
 import io.vertx.reactivex.ext.web.RoutingContext;
 //import io.vertx.servicediscovery.Record;
 
@@ -11,7 +13,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
 
     protected final Logger logger = LoggerFactory.getLogger(TLBaseVerticle.class);
 
-//    protected TLEventClient tlEventClient;
+    protected TLEventClient tlEventClient;
     protected String namespace;
     protected JsonObject config;
 //    protected TLConfigRetriever tlConfigRetriever;
@@ -54,11 +56,14 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         // TODO Check Route Map
 
         // TODO Register Consumers
-        registerConsumers();
+        vertx.executeBlocking((future) -> registerConsumers(future), false, (rslt) -> {
+            if (rslt.succeeded()) {
+                run();
+            }
+            startFuture.complete();
+        });
 
-        run();
 
-        startFuture.complete();
     }
 
     @Override
@@ -73,7 +78,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
 
     protected abstract void initializeDelegates();
 
-    public abstract void registerConsumers();
+    public abstract void registerConsumers(Future<Object> future);
 
 //    public Future<Void> publishVerticleRecord(String host, int port) {
 //        Record record = HttpEndpoint.createRecord(getFQNVerticle(), true, host, port, "/", null)

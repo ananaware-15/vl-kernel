@@ -3,6 +3,7 @@ package com.tracelink.tde.sdk.examples.handlers;
 import com.tracelink.tde.api.TLEventHandler;
 import com.tracelink.tde.api.annotation.TLHandler;
 import com.tracelink.tde.api.context.Context;
+import com.tracelink.tde.api.exceptions.HttpCodedException;
 import com.tracelink.tde.sdk.examples.models.HelloRequest;
 import com.tracelink.tde.sdk.examples.models.HelloResponse;
 
@@ -13,15 +14,31 @@ import com.tracelink.tde.sdk.examples.models.HelloResponse;
 public class Demo2Handler extends TLEventHandler<HelloRequest, HelloResponse> {
 
     public Demo2Handler() {
-        System.out.println("DemoHandler has been created!");
+        System.out.println("DemoHandler2 has been created!");
     }
 
     @Override
-    public HelloResponse processEvent(Context context, HelloRequest event) {
-        System.out.println("An event has been received with message: " + event.getMessage());
-        HelloResponse helloResponse = new HelloResponse();
-        helloResponse.setMessage( "Hello2:" + event.getMessage() );
+    public HelloResponse processEvent(Context context, HelloRequest event) throws HttpCodedException {
+        System.out.println("DemoHandler2: An event has been received with message: " + event.getMessage());
 
+        HelloRequest requestTo4 = new HelloRequest();
+        requestTo4.setMessage("Hi Im from DemoHandler");
+
+        String nextEvent = "demo:hello-request:v3";
+        System.out.println("DemoHandler2: Sending to: " + nextEvent);
+        final HelloResponse resp2 = context.client().events().send(nextEvent, context, requestTo4, HelloResponse.class);
+
+
+        System.out.println("DemoHandler2: Sleep for 2 seconds");
+        try {
+            Thread.sleep(2000);
+        } catch (InterruptedException e) {
+            e.printStackTrace();
+        }
+        System.out.println("DemoHandler2: awake");
+
+        HelloResponse helloResponse = new HelloResponse();
+        helloResponse.setMessage( "Hello:" + event.getMessage() + " : " + resp2.getMessage() );
         return helloResponse;
     }
 

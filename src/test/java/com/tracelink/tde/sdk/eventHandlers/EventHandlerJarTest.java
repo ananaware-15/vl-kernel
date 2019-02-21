@@ -5,7 +5,9 @@ import com.tracelink.tde.pojos.headers.internalrequestheaderv1.HeadersInternalRe
 import com.tracelink.tde.sdk.annotations.testCases.schema.HelloSchema;
 import com.tracelink.tde.sdk.functional.Try;
 import com.tracelink.tde.sdk.utils.ResourceUtils;
+import io.reactivex.Single;
 import io.vertx.core.DeploymentOptions;
+import io.vertx.core.VertxOptions;
 import io.vertx.core.eventbus.DeliveryOptions;
 import io.vertx.core.json.Json;
 import io.vertx.core.json.JsonObject;
@@ -20,6 +22,7 @@ import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
+import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 
@@ -57,13 +60,32 @@ public class EventHandlerJarTest extends TestCase {
     @Before
     public void setUp(TestContext context) {
 
-        String cp1 = "jars/test_handler.jar";
+        VertxOptions vertxOptions = new VertxOptions().
+                setWorkerPoolSize(50).
+                setEventLoopPoolSize(10);
+        vertx = Vertx.vertx(vertxOptions);
+
+
+        deployJar("jars/test_handler.jar")
+                .subscribe( (x) -> {
+                    deployJar("jars/test_handler2.jar").
+                            subscribe( (x1) -> {
+                                synchronized (asyncWait){
+                                    asyncWait.notify();
+                                }
+                            });
+                });
+
+
+    }
+
+    private Single<String> deployJar(String cp1) {
         final URL resource = getClass().getClassLoader().getResource(cp1);
 
         final Try<Path> paths = ResourceUtils.expandJarToTempDirectory(resource.getPath());
         if (paths.isFailure()) {
             paths.getCause().printStackTrace();
-            return;
+            return Single.error(paths.getCause());
         }
 
         final Try<String> templateJavaName = ResourceUtils.createTemplateVerticle(paths.get());
@@ -75,35 +97,35 @@ public class EventHandlerJarTest extends TestCase {
 
         List<String> extraClasspath = Arrays.asList(paths.get().toString());
 
-
-        vertx = Vertx.vertx();
         DeploymentOptions options = new DeploymentOptions();
-        options.setIsolationGroup("test");
+        options.setIsolationGroup(cp1);
         options.setExtraClasspath(extraClasspath);
         options.setConfig(deployConfig);
+        // options.setInstances( 10 );
+
+//        // Workers doesnt work
+//        options.setMultiThreaded(true);
+//        options.setWorker(true);
+//        options.setWorkerPoolSize(10);
+//        options.setWorkerPoolName("tlworker");
 
         logger.info("Loading verticle from jar: " + extraClasspath);
-        vertx.deployVerticle("java:" + templateJavaName.get(), options, (event) -> {
-            System.out.println("Event:" + event);
-            if ( event.failed()) {
-                System.out.println("Cause: " + event.cause() );
-                event.cause().printStackTrace();
-            }
-            synchronized (asyncWait){
-                asyncWait.notify();
-            }
-        });
+        return vertx.rxDeployVerticle("java:" + templateJavaName.get(), options);
+
     }
 
     @Test
-    public void testHello() throws InterruptedException, IOException, ClassNotFoundException {
+    public void testHelloCrossApp() throws InterruptedException, IOException, ClassNotFoundException {
+        System.out.println("Waiting for registration");
         synchronized (asyncWait){
             asyncWait.wait();
         }
+        System.out.println("Registration complete");
+
 
         MultiMap headerMap = createHeader("demo:hello-request:v1");
         HelloSchema request = new HelloSchema();
-        request.setMessage("UnitTest");
+        request.setMessage("From EventHandlerJarTest.java");
         DeliveryOptions options = new DeliveryOptions();
         options.setHeaders(headerMap.getDelegate());
         final String encodedRequest = Json.encode(request);
@@ -111,10 +133,36 @@ public class EventHandlerJarTest extends TestCase {
         vertx.eventBus().rxSend("demo:hello-request:v1", encodedRequest, options)
             .doOnSuccess( rslt -> logger.info("Response: " + rslt.body()) )
             .test()
-            .awaitDone( 5, TimeUnit.SECONDS )
+            .awaitDone( 5, TimeUnit.MINUTES )
             .assertComplete()
             .assertNoTimeout()
             .assertNoErrors();
+
+    }
+
+    @Test
+    public void testHelloInApp() throws InterruptedException, IOException, ClassNotFoundException {
+        System.out.println("Waiting for registration");
+        synchronized (asyncWait){
+            asyncWait.wait();
+        }
+        System.out.println("Registration complete ");
+
+
+        MultiMap headerMap = createHeader("demo:hello-request:v2");
+        HelloSchema request = new HelloSchema();
+        request.setMessage("From EventHandlerJarTest.java");
+        DeliveryOptions options = new DeliveryOptions();
+        options.setHeaders(headerMap.getDelegate());
+        final String encodedRequest = Json.encode(request);
+
+        vertx.eventBus().rxSend("demo:hello-request:v2", encodedRequest, options)
+                .doOnSuccess( rslt -> logger.info("Response: " + rslt.body()) )
+                .test()
+                .awaitDone( 5, TimeUnit.MINUTES )
+                .assertComplete()
+                .assertNoTimeout()
+                .assertNoErrors();
 
     }
 

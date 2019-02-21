@@ -7,13 +7,10 @@ import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
 
 import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.lang.annotation.Annotation;
 import java.net.URL;
-import java.nio.file.Files;
-import java.nio.file.Path;
+import java.util.Collections;
 import java.util.List;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -22,8 +19,6 @@ import java.util.Optional;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipInputStream;
 
 import static java.lang.String.format;
 
@@ -34,6 +29,7 @@ public class  AnnotationProcessor {
 
     private String jarName;
     private String deployedAt;
+    private String basePackageName = "";
     private ClassLoader classLoader;
     private Logger logger = LoggerFactory.getLogger(AnnotationProcessor.class);
 
@@ -155,7 +151,10 @@ public class  AnnotationProcessor {
                 .filter(File::isFile)
                 .map(File::getName)
                 .filter(name -> name.endsWith(".class"))
-                .map(x -> toClass(packageName))
+                .map(name -> packageName)
+                .filter(this::isDesiredPackage)
+                .filter(this::validClass)
+                .map(this::toClass)
                 .map(Lists::newArrayList);
 
         if (aClass.isPresent()) {
@@ -168,6 +167,35 @@ public class  AnnotationProcessor {
                 .flatMap(Collection::stream)
                 .filter(predicate::test)
                 .collect(Collectors.toList());
+    }
+
+    private boolean isDesiredPackage(String packageName) {
+        if (basePackageName.length() == 0) {
+            return true;
+        }
+
+        if (packageName.startsWith(".")) {
+            return packageName.startsWith("." + basePackageName);
+        } else {
+            return packageName.startsWith(basePackageName);
+        }
+    }
+
+    /**
+     * There can be reasons why we cannot load the class. Ex:
+     * org.apache.commons.logging.impl.ServletContextCleaner
+     * cannot be loaded due to javax/servlet/ServletContextListener
+     * not found.
+     * @param packageName The package name
+     * @return true if it is valid
+     */
+    private boolean validClass(String packageName) {
+        try {
+            classLoader.loadClass(cleanupPackageName(packageName));
+            return true;
+        } catch (ClassNotFoundException e) {
+            return false;
+        }
     }
 
     private File[] getFilesIn(File fileDir) {
@@ -196,4 +224,13 @@ public class  AnnotationProcessor {
         this.deployedAt = deployedAt;
     }
 
+    /**
+     * Set this to a starting package name to be loaded.
+     * Ex:  com.tracelink
+     * Classes will be filtered based on this.
+     * @param basePackageName the base package name
+     */
+    public void setBasePackageName(String basePackageName) {
+        this.basePackageName = basePackageName;
+    }
 }

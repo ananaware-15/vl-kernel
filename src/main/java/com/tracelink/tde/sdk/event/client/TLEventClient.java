@@ -15,8 +15,11 @@ import io.vertx.core.eventbus.DeliveryOptions;
 import io.vertx.core.json.Json;
 import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
+import io.vertx.reactivex.RxHelper;
 import io.vertx.reactivex.circuitbreaker.CircuitBreaker;
+import io.vertx.reactivex.core.Future;
 import io.vertx.reactivex.core.Vertx;
+import io.vertx.reactivex.core.eventbus.EventBus;
 import io.vertx.reactivex.core.eventbus.Message;
 
 public class TLEventClient implements Events {
@@ -61,12 +64,13 @@ public class TLEventClient implements Events {
 
         return Try.of(() -> {
             Single<Message<Object>> sender = vertx.eventBus().rxSend(address, Json.encode(tlObject), options);
-            HeadersInternalResponseHeaderV1 headers = Json.decodeValue(sender.blockingGet()
+            final Message<Object> objectMessage = sender.blockingGet();
+            HeadersInternalResponseHeaderV1 headers = Json.decodeValue(objectMessage
                     .getDelegate().headers().get("headerJson"), HeadersInternalResponseHeaderV1.class);
             if (headers.getIsErr()) {
                 throw new HttpCodedException(headers.getErrCode(), headers.getErrMsg());
             }
-            return Json.decodeValue(sender.blockingGet().body().toString(), clazz);
+            return Json.decodeValue(objectMessage.body().toString(), clazz);
         }).orElseThrow(e -> new HttpCodedException(HandlerErrorCode._500_INTERNAL_SERVER_ERROR, e));
 
     }

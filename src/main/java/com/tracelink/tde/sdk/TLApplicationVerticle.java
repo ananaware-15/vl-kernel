@@ -13,6 +13,7 @@ import io.reactivex.disposables.Disposable;
 import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
 import io.vertx.reactivex.core.Context;
+import io.vertx.reactivex.core.Future;
 
 import java.util.List;
 
@@ -30,7 +31,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
     @Override
     protected void run() {
-
     }
 
     @Override
@@ -43,14 +43,14 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     }
 
     @Override
-    public void registerConsumers() {
+    public void registerConsumers(Future<Object> future) {
 
         Context context = vertx.getOrCreateContext();
         String jar = context.config().getString("jar");
         String deployedAt = context.config().getString("deployedAt");
 
         if (getBasePackage().length() == 0 && (jar == null && deployedAt == null)) {
-            throw new IllegalStateException("Jar must be configured is package is null and deployedAt is null");
+            future.fail(new IllegalStateException("Jar must be configured is package is null and deployedAt is null"));
         }
 
         eventProcessorFactory = new TLEventProcessorFactory(vertx);
@@ -69,7 +69,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 .map(Try::get)
                 .peek(evt -> logger.info("Event Handler found: " + evt))
                 .forEach(this::registerEvent);
-
+        future.complete();
     }
 
     private EventHandlerData registerEvent(EventHandlerData handlerData) {

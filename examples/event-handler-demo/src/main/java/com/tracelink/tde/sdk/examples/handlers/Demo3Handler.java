@@ -13,16 +13,14 @@ import com.tracelink.tde.sdk.examples.models.HelloResponse;
 public class Demo3Handler extends TLEventHandler<HelloRequest, HelloResponse> {
 
     public Demo3Handler() {
-        System.out.println("DemoHandler has been created!");
+        System.out.println("DemoHandler3 has been created!");
     }
 
     @Override
     public HelloResponse processEvent(Context context, HelloRequest event) {
-        System.out.println("An event has been received with message: " + event.getMessage());
+        System.out.println("DemoHandler3: An event has been received with message: " + event.getMessage());
         HelloResponse helloResponse = new HelloResponse();
         helloResponse.setMessage( "Hello3:" + event.getMessage() );
-
         return helloResponse;
     }
-
 }

@@ -129,6 +129,7 @@ public class ResourceUtils {
      */
     public static Try<Path> expandJarToTempDirectory(String jarPath) {
         Try<Path> tempDir = Try.of(() -> Files.createTempDirectory("temp_tde"));
+        System.out.println("TempDir:" + tempDir.get());
         return tempDir.peek(t -> filteredExpandZipFile(t, jarPath));
     }
 
@@ -141,10 +142,12 @@ public class ResourceUtils {
                 if (entry.isDirectory()) {
                     newFile.mkdirs();
                     continue;
+                } else {
+                    if (newFile.getParentFile() != null) {
+                        newFile.getParentFile().mkdirs();
+                    }
                 }
-
                 extractFileFromArchive(stream, newFile);
-
             }
         } catch (IOException ex) {
             throw new IllegalStateException(ex.getMessage(), ex);
@@ -153,6 +156,8 @@ public class ResourceUtils {
 
     private static void extractFileFromArchive(ZipInputStream stream, File newFile) {
         try (FileOutputStream output = new FileOutputStream(newFile)) {
+
+
             // create a buffer to copy through
             byte[] buffer = new byte[2048];
 

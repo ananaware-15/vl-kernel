@@ -6,6 +6,7 @@ import com.tracelink.tde.sdk.functional.Try;
 import com.tracelink.tde.sdk.utils.ResourceUtils;
 import io.vertx.core.DeploymentOptions;
 import io.vertx.core.json.JsonObject;
+import io.vertx.reactivex.core.Future;
 
 import java.nio.file.Path;
 import java.util.Arrays;
@@ -73,7 +74,7 @@ public class JarBootVerticle extends TLBaseVerticle {
     }
 
     @Override
-    public void registerConsumers() {
+    public void registerConsumers(Future<Object> future) {
     }
 
 

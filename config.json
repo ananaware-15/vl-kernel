@@ -4,6 +4,6 @@
   "pkg-name": "tl-base-host",
   "pkg-version": "0.0.1",
   "namespace": "default",
-  "jarlist": "build/output/yo-App-1.0-SNAPSHOT-fat.jar",
-  "local": false
+  "jarlist": "build/output/demo.jar",
+  "local": true
 }

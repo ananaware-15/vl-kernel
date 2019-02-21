@@ -2,16 +2,19 @@ package com.tracelink.tde.kernel;
 
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
+import com.tracelink.tde.api.context.Context;
 import com.tracelink.tde.sdk.TLBaseVerticle;
 import com.tracelink.tde.sdk.config.TLConfigRetriever;
+import com.tracelink.tde.sdk.context.DefaultClients;
+import com.tracelink.tde.sdk.context.DefaultContext;
+import com.tracelink.tde.sdk.event.client.TLEventClient;
 import com.tracelink.tde.sdk.functional.Try;
-import io.reactivex.Flowable;
+import com.tracelink.tde.sdk.utils.ResourceUtils;
 import io.reactivex.Maybe;
-import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.vertx.config.ConfigChange;
-import io.vertx.core.AsyncResult;
 import io.vertx.core.DeploymentOptions;
+import io.vertx.core.json.Json;
 import io.vertx.core.json.JsonObject;
 import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
@@ -21,7 +24,6 @@ import io.vertx.reactivex.ext.healthchecks.HealthCheckHandler;
 import io.vertx.reactivex.ext.healthchecks.HealthChecks;
 import io.vertx.reactivex.ext.web.Router;
 import io.vertx.reactivex.ext.web.RoutingContext;
-import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import software.amazon.awssdk.auth.credentials.ProfileCredentialsProvider;
 import software.amazon.awssdk.core.async.AsyncResponseTransformer;
@@ -30,24 +32,21 @@ import software.amazon.awssdk.profiles.ProfileFile.Type;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
-import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 
 import java.io.File;
+import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
-import java.util.jar.JarFile;
-import java.util.jar.Manifest;
 import java.util.stream.Collectors;
 
 import static java.lang.String.format;
+import static java.lang.String.join;
 import static org.apache.commons.lang3.StringUtils.split;
 
 public class TLKernelVerticle extends TLBaseVerticle {
@@ -56,6 +55,11 @@ public class TLKernelVerticle extends TLBaseVerticle {
     private final String currentDir = System.getProperty("user.dir");
     private final Map<String, Pair<String, String>> deploymentIds = Maps.newHashMap();
     private static Logger logger = LoggerFactory.getLogger(TLKernelVerticle.class);
+    final ConfigChange configChangeItem = new ConfigChange();
+
+    private static DeploymentData setExpandPath(DeploymentData dd) {
+        return dd.setExpandedPath(ResourceUtils.expandJarToTempDirectory(dd.jarPath()));
+    }
 
     protected String getVerticleName() {
         return getClass().getSimpleName();
@@ -84,9 +88,68 @@ public class TLKernelVerticle extends TLBaseVerticle {
         // TODO Also needs revisting to consolidate metrics
         router.get("/metrics").handler(this::getMetrics);
 
+        router.get("/applications").handler(this::getApplications);
+
+        router.get("/events").handler(this::sendEvent);
+
+        router.get("/reload").handler(this::sendReload);
+
         vertx.createHttpServer()
                 .requestHandler(router)
                 .listen(Integer.valueOf(System.getProperty("port", "9000")));
+    }
+
+    private void getApplications(RoutingContext routingContext) {
+        routingContext.response().end(deploymentIds.keySet().stream().collect(Collectors.joining(", ")));
+    }
+
+    private void sendReload(RoutingContext routingContext) {
+        //  /reload?name=?
+        final String name = routingContext.request().getParam("name");
+        if (name == null) {
+            routingContext.response().end("a name is required");
+        } else {
+            JsonObject jo = new JsonObject();
+            jo.put("jarlist",name);
+            configChangeItem.setPreviousConfiguration(configChangeItem.getNewConfiguration());
+            configChangeItem.setNewConfiguration(jo);
+            onConfigChange(configChangeItem);
+            routingContext.response().end("reload processed for " + name);
+        }
+    }
+
+    private void sendEvent(RoutingContext routingContext) {
+        final String eventName = routingContext.request().getParam("eventName");
+        final Optional<String> message = Optional.ofNullable(routingContext.request().getParam("message"));
+        if (eventName == null) {
+            routingContext.response().end("an eventName is required");
+        } else {
+
+            TLEventClient tlEventClient = new TLEventClient(vertx);
+            TLObjectMessage tlmessage = new TLObjectMessage();
+            tlmessage.setMessage(message.orElse("Tracelink"));
+
+            try {
+                EventSupport eventSupport = new EventSupport();
+                Context context = new DefaultContext(eventSupport.createHeaders(eventName));
+                tlEventClient.sendRx(eventName, context, tlmessage, TLObjectMessage.class)
+                        .subscribe(
+                                (rslt) -> {
+                                    routingContext.response()
+                                            .end("Message from application: " + rslt.getMessage());
+                                },
+                                (fail) -> {
+                                    fail.printStackTrace();
+                                    routingContext.response()
+                                            .setStatusCode(404)
+                                            .end("Error sending message: " + fail.getMessage());
+                                });
+            } catch (Exception ex) {
+                ex.printStackTrace();
+                routingContext.response().setStatusCode(404).end("Error sending message: " + ex.getMessage());
+            }
+
+        }
     }
 
     @Override
@@ -100,11 +163,19 @@ public class TLKernelVerticle extends TLBaseVerticle {
     }
 
     @Override
-    public void registerConsumers() {
+    public void unRegisterConsumers() {
 
     }
 
+    @Override
+    public void registerConsumers(Future<Object> future) {
+        future.complete();
+    }
+
     private void onConfigChange(ConfigChange configChange) {
+        configChangeItem.setPreviousConfiguration(configChange.getPreviousConfiguration());
+        configChangeItem.setNewConfiguration(configChange.getNewConfiguration());
+
         List<String> jarList = Optional.ofNullable(configChange)
                 .map(ConfigChange::getNewConfiguration)
                 .map(o -> o.getString("jarlist"))
@@ -123,35 +194,27 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .map(deploymentIds::get)
                 .filter(Objects::nonNull)
                 .forEach(id -> vertx.undeploy(id.getLeft()));
+        undeployList.stream()
+                .forEach(deploymentIds::remove);
 
         Single.merge(deployList.stream()
-                .map(this::deployVerticle)
+                .map(jar -> deployVerticle(jar, configChange.getNewConfiguration()))
                 .collect(Collectors.toList()))
                 .subscribe();
     }
 
     private void processConfig(JsonObject obj) {
+        configChangeItem.setNewConfiguration(obj);
         var deploys = Optional.ofNullable(obj)
                 .map(o -> o.getString("jarlist"))
                 .map(str -> Lists.newArrayList(split(str, ",")))
                 .stream()
                 .flatMap(Collection::stream)
-                .map(this::deployVerticle)
+                .map(jar -> deployVerticle(jar, obj))
                 .collect(Collectors.toList());
 
         Single.merge(deploys)
                 .subscribe();
-    }
-
-    private Try<String> getMainVerticleFromManifest(String jarName) {
-        return Try.of(() -> new JarFile(currentDir + "/" + jarName))
-                .mapTry(JarFile::getManifest)
-                .map(Manifest::getMainAttributes)
-                .map(attr -> attr.getValue("Main-Verticle"))
-                .filter(StringUtils::isNotEmpty)
-                .map(name -> "java:" + name)
-                .onSuccess(name -> logger.info(String.format("Got Main-Verticle Name [%s]", name)))
-                .onFailure(name -> logger.error("Failed to get Main-Verticle Name", name));
     }
 
     private void storeDeploymentId(String jarName, Pair<String, String> deploymentIdAndIsoGroup) {
@@ -168,18 +231,31 @@ public class TLKernelVerticle extends TLBaseVerticle {
     private Single<Pair<String, String>> invokeDeploy(String jarName) {
         final String isoGroup = UUID.randomUUID().toString();
         logger.info(format("Starting deployment [%s]", jarName));
-        DeploymentOptions options = new DeploymentOptions()
-                .setIsolationGroup(isoGroup)
-                .setExtraClasspath(Lists.newArrayList(currentDir + "/" + jarName));
-        return getMainVerticleFromManifest(jarName)
-                .map(name -> vertx.rxDeployVerticle(name, options))
+
+        return Try.of(DeploymentData::new)
+                .map((dd) -> dd.setJarLocation(currentDir + "/" + jarName))
+                .map((dd) -> dd.setJarFile(new File(dd.jarLocation())))
+                .map(TLKernelVerticle::setExpandPath)
+                .map((dd) -> dd.setTemplateVerticle(
+                        ResourceUtils.createTemplateVerticle(dd.expandJarToTempDirectory().get())))
+                .map((dd) -> dd.setDeploymentOptions(
+                        createDeploymentOptions(isoGroup, dd.jarLocation(), dd.expandJarToTempDirectory())))
+                .map(this::vertxDeployVerticle)
                 .getOrElseGet(Single::error)
                 .map(res -> Pair.of(res, isoGroup))
                 .doOnSuccess(res -> logger.info("Done"))
                 .doOnError(e -> logger.error("Error in deploying verticle", e));
     }
 
-    private Single<Pair<String, String>> deployVerticle(String jarName) {
+    private DeploymentOptions createDeploymentOptions(String isoGroup, String jarLocation, Try<Path> paths) {
+        return new DeploymentOptions()
+                .setIsolationGroup(isoGroup)
+                .setExtraClasspath(Collections.singletonList(paths.get().toString()))
+                .setConfig(new JsonObject().put("jar", jarLocation).put("deployedAt", paths.get().toString()));
+    }
+
+    private Single<Pair<String, String>> deployVerticle(String jarName, JsonObject obj) {
+
         return downloadJarFromBucket(jarName)
                 .flatMap(this::invokeDeploy)
                 .doOnSuccess(res -> processDeploymentResult(jarName, res))
@@ -257,4 +333,66 @@ public class TLKernelVerticle extends TLBaseVerticle {
         context.response().end(service.encodePrettily());
     }
 
+    private Single<String> vertxDeployVerticle(DeploymentData dd) {
+        return vertx.rxDeployVerticle(dd.javaDeploymentName(), dd.deploymentOptions());
+    }
+
+
+    class DeploymentData {
+
+        private DeploymentOptions deploymentOptions;
+        private File jarFile;
+        private Try<Path> expandJarToTempDirectory;
+        private Try<String> templateVerticle;
+        private String jarLocation;
+
+        public DeploymentData setDeploymentOptions(DeploymentOptions deploymentOptions) {
+            this.deploymentOptions = deploymentOptions;
+            return this;
+        }
+
+        public DeploymentOptions deploymentOptions() {
+            return deploymentOptions;
+        }
+
+        public DeploymentData setJarFile(File jarFile) {
+            this.jarFile = jarFile;
+            return this;
+        }
+
+        public String jarPath() {
+            return jarFile.getPath();
+        }
+
+        public DeploymentData setExpandedPath(Try<Path> expandJarToTempDirectory) {
+            this.expandJarToTempDirectory = expandJarToTempDirectory;
+            return this;
+        }
+
+        public Try<Path> expandJarToTempDirectory() {
+            return expandJarToTempDirectory;
+        }
+
+        public DeploymentData setTemplateVerticle(Try<String> templateVerticle) {
+            this.templateVerticle = templateVerticle;
+            return this;
+        }
+
+        public Try<String> templateVerticle() {
+            return templateVerticle;
+        }
+
+        public DeploymentData setJarLocation(String jarLocation) {
+            this.jarLocation = jarLocation;
+            return this;
+        }
+
+        public String jarLocation() {
+            return jarLocation;
+        }
+
+        public String javaDeploymentName() {
+            return "java:" + templateVerticle().get();
+        }
+    }
 }

@@ -2,14 +2,19 @@ package com.tracelink.tde.kernel;
 
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
+import com.tracelink.tde.api.context.Context;
 import com.tracelink.tde.sdk.TLBaseVerticle;
 import com.tracelink.tde.sdk.config.TLConfigRetriever;
+import com.tracelink.tde.sdk.context.DefaultClients;
+import com.tracelink.tde.sdk.context.DefaultContext;
+import com.tracelink.tde.sdk.event.client.TLEventClient;
 import com.tracelink.tde.sdk.functional.Try;
 import com.tracelink.tde.sdk.utils.ResourceUtils;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.config.ConfigChange;
 import io.vertx.core.DeploymentOptions;
+import io.vertx.core.json.Json;
 import io.vertx.core.json.JsonObject;
 import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
@@ -28,6 +33,7 @@ import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 
 import java.io.File;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
@@ -38,6 +44,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 import static java.lang.String.format;
+import static java.lang.String.join;
 import static org.apache.commons.lang3.StringUtils.split;
 
 public class TLKernelVerticle extends TLBaseVerticle {
@@ -46,6 +53,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
     private final String currentDir = System.getProperty("user.dir");
     private final Map<String, Pair<String, String>> deploymentIds = Maps.newHashMap();
     private static Logger logger = LoggerFactory.getLogger(TLKernelVerticle.class);
+    final ConfigChange configChangeItem = new ConfigChange();
 
     private static DeploymentData setExpandPath(DeploymentData dd) {
         return dd.setExpandedPath(ResourceUtils.expandJarToTempDirectory(dd.jarPath()));
@@ -78,9 +86,68 @@ public class TLKernelVerticle extends TLBaseVerticle {
         // TODO Also needs revisting to consolidate metrics
         router.get("/metrics").handler(this::getMetrics);
 
+        router.get("/applications").handler(this::getApplications);
+
+        router.get("/events").handler(this::sendEvent);
+
+        router.get("/reload").handler(this::sendReload);
+
         vertx.createHttpServer()
                 .requestHandler(router)
                 .listen(Integer.valueOf(System.getProperty("port", "9000")));
+    }
+
+    private void getApplications(RoutingContext routingContext) {
+        routingContext.response().end(deploymentIds.keySet().stream().collect(Collectors.joining(", ")));
+    }
+
+    private void sendReload(RoutingContext routingContext) {
+        //  /reload?name=?
+        final String name = routingContext.request().getParam("name");
+        if (name == null) {
+            routingContext.response().end("a name is required");
+        } else {
+            JsonObject jo = new JsonObject();
+            jo.put("jarlist",name);
+            configChangeItem.setPreviousConfiguration(configChangeItem.getNewConfiguration());
+            configChangeItem.setNewConfiguration(jo);
+            onConfigChange(configChangeItem);
+            routingContext.response().end("reload processed for " + name);
+        }
+    }
+
+    private void sendEvent(RoutingContext routingContext) {
+        final String eventName = routingContext.request().getParam("eventName");
+        final Optional<String> message = Optional.ofNullable(routingContext.request().getParam("message"));
+        if (eventName == null) {
+            routingContext.response().end("an eventName is required");
+        } else {
+
+            TLEventClient tlEventClient = new TLEventClient(vertx);
+            TLObjectMessage tlmessage = new TLObjectMessage();
+            tlmessage.setMessage(message.orElse("Tracelink"));
+
+            try {
+                EventSupport eventSupport = new EventSupport();
+                Context context = new DefaultContext(eventSupport.createHeaders(eventName));
+                tlEventClient.sendRx(eventName, context, tlmessage, TLObjectMessage.class)
+                        .subscribe(
+                                (rslt) -> {
+                                    routingContext.response()
+                                            .end("Message from application: " + rslt.getMessage());
+                                },
+                                (fail) -> {
+                                    fail.printStackTrace();
+                                    routingContext.response()
+                                            .setStatusCode(404)
+                                            .end("Error sending message: " + fail.getMessage());
+                                });
+            } catch (Exception ex) {
+                ex.printStackTrace();
+                routingContext.response().setStatusCode(404).end("Error sending message: " + ex.getMessage());
+            }
+
+        }
     }
 
     @Override
@@ -94,11 +161,19 @@ public class TLKernelVerticle extends TLBaseVerticle {
     }
 
     @Override
+    public void unRegisterConsumers() {
+
+    }
+
+    @Override
     public void registerConsumers(Future<Object> future) {
         future.complete();
     }
 
     private void onConfigChange(ConfigChange configChange) {
+        configChangeItem.setPreviousConfiguration(configChange.getPreviousConfiguration());
+        configChangeItem.setNewConfiguration(configChange.getNewConfiguration());
+
         List<String> jarList = Optional.ofNullable(configChange)
                 .map(ConfigChange::getNewConfiguration)
                 .map(o -> o.getString("jarlist"))
@@ -117,6 +192,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .map(deploymentIds::get)
                 .filter(Objects::nonNull)
                 .forEach(id -> vertx.undeploy(id.getLeft()));
+        undeployList.stream()
+                .forEach(deploymentIds::remove);
 
         Single.merge(deployList.stream()
                 .map(jar -> deployVerticle(jar, configChange.getNewConfiguration()))
@@ -125,6 +202,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
     }
 
     private void processConfig(JsonObject obj) {
+        configChangeItem.setNewConfiguration(obj);
         var deploys = Optional.ofNullable(obj)
                 .map(o -> o.getString("jarlist"))
                 .map(str -> Lists.newArrayList(split(str, ",")))

@@ -71,7 +71,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
         tlConfigRetriever.initialize(this::onConfigChange);
 
         tlConfigRetriever.rxGetConfig()
-                .doOnSuccess(x -> logger.info("Config retrieved: ", x.encodePrettily()))
+                .doOnSuccess(x -> logger.info(format("Config retrieved: %s", x.encodePrettily())))
                 .doOnSuccess(this::processConfig)
                 .doOnError(e -> logger.error("Failed to retrieve config", e))
                 .subscribe();

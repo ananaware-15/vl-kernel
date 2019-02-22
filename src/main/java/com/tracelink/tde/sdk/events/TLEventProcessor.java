@@ -9,6 +9,7 @@ import com.tracelink.tde.api.annotation.TLHandler;
 import com.tracelink.tde.api.context.Clients;
 import com.tracelink.tde.api.context.Context;
 import com.tracelink.tde.api.context.EventHeaders;
+import com.tracelink.tde.api.context.S3Client;
 import com.tracelink.tde.api.exceptions.HandlerErrorCode;
 import com.tracelink.tde.api.exceptions.HttpCodedException;
 import com.tracelink.tde.pojos.headers.HeaderContextV1;
@@ -20,6 +21,7 @@ import com.tracelink.tde.sdk.context.DefaultContext;
 import com.tracelink.tde.sdk.event.client.TLEventClient;
 import com.tracelink.tde.sdk.exceptions.HandlerException;
 import com.tracelink.tde.sdk.functional.Try;
+import com.tracelink.tde.sdk.tls3client.TLS3Client;
 import com.tracelink.tde.sdk.utils.JsonSchemaManager;
 import com.tracelink.tde.sdk.utils.TypeReferenceWrapper;
 import io.reactivex.Maybe;
@@ -217,7 +219,8 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
 
         // TODO Build Context
         TLEventClient tlEventClient = new TLEventClient(vertx);
-        Clients clients = new DefaultClients(tlEventClient, null);
+        S3Client s3Client = new TLS3Client();
+        Clients clients = new DefaultClients(tlEventClient, s3Client, null);
         Context handlerContext = new DefaultContext(headers, clients);
 
 

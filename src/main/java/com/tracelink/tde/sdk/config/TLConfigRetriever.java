@@ -14,6 +14,7 @@ import io.vertx.core.logging.LoggerFactory;
 import io.vertx.reactivex.config.ConfigRetriever;
 import io.vertx.reactivex.core.Vertx;
 
+import java.io.File;
 import java.util.Optional;
 
 public class TLConfigRetriever {
@@ -36,12 +37,21 @@ public class TLConfigRetriever {
      */
     public void initialize(Handler<ConfigChange> handler)  {
         this.onChangeHandler = handler;
-        ConfigStoreOptions fileStore = new ConfigStoreOptions()
-                .setType("file")
-                .setOptional(true)
-                .setConfig(new JsonObject()
-                        .put("path", System.getProperty("config.file", "config.json"))
-                );
+        String configFilename = System.getProperty("config.file", "config.json");
+        File configFile = new File(configFilename);
+
+        ConfigRetrieverOptions options = new ConfigRetrieverOptions();
+
+        if (configFile.exists()) {
+            ConfigStoreOptions fileStore = new ConfigStoreOptions()
+                    .setType("file")
+                    .setOptional(true)
+                    .setConfig(new JsonObject()
+                            .put("path", configFilename)
+                    );
+
+            options = options.addStore(fileStore);
+        }
 
         ConfigStoreOptions envStore = new ConfigStoreOptions()
                 .setType("env")
@@ -53,8 +63,7 @@ public class TLConfigRetriever {
                         .add("PACKAGE_VERSION")
                         .add("NAMESPACE")));
 
-        ConfigRetrieverOptions options = new ConfigRetrieverOptions()
-                .addStore(fileStore).addStore(envStore);
+        options = options.addStore(envStore);
 
         ConfigRetriever retriever = ConfigRetriever.create(vertx, options);
 

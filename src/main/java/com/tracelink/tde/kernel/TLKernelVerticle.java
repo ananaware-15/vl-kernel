@@ -65,7 +65,13 @@ public class TLKernelVerticle extends TLBaseVerticle {
         return getClass().getSimpleName();
     }
 
-    protected void run() {
+    @Override
+    public Maybe<Object> rxUnRegisterConsumers() {
+        return null;
+    }
+
+    @Override
+    protected void onStartup() {
 
         TLConfigRetriever tlConfigRetriever = new TLConfigRetriever(vertx);
         tlConfigRetriever.initialize(this::onConfigChange);
@@ -97,6 +103,11 @@ public class TLKernelVerticle extends TLBaseVerticle {
         vertx.createHttpServer()
                 .requestHandler(router)
                 .listen(Integer.valueOf(System.getProperty("port", "9000")));
+    }
+
+    @Override
+    protected Maybe<Object> onStop() throws Exception {
+        return null;
     }
 
     private void getApplications(RoutingContext routingContext) {
@@ -150,21 +161,6 @@ public class TLKernelVerticle extends TLBaseVerticle {
             }
 
         }
-    }
-
-    @Override
-    protected void stopDelegates() throws Exception {
-
-    }
-
-    @Override
-    protected void initializeDelegates() {
-
-    }
-
-    @Override
-    public void unRegisterConsumers() {
-
     }
 
     @Override
@@ -280,7 +276,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
         logger.info(format("Downloading jarfile [%s]", jarName));
 
-        File creds = new File("/home/root/.aws/credentials");
+        File creds = new File("/Users/cdriscoll/.aws/credentials");
         ProfileFile profileFile = ProfileFile.builder()
                 .content(creds.toPath())
                 .type(Type.CREDENTIALS)

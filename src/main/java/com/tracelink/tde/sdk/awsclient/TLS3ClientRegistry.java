@@ -1,4 +1,4 @@
-package com.tracelink.tde.sdk.tls3client;
+package com.tracelink.tde.sdk.awsclient;
 
 import com.tracelink.tde.api.context.S3Client;
 

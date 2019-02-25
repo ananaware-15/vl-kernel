@@ -6,6 +6,7 @@ import com.tracelink.tde.api.TLEventHandler;
 import com.tracelink.tde.api.TLEventHandlerReactive;
 import com.tracelink.tde.api.TLObject;
 import com.tracelink.tde.api.annotation.TLHandler;
+import com.tracelink.tde.api.context.AWSClient;
 import com.tracelink.tde.api.context.Clients;
 import com.tracelink.tde.api.context.Context;
 import com.tracelink.tde.api.context.EventHeaders;
@@ -16,18 +17,17 @@ import com.tracelink.tde.pojos.headers.HeaderContextV1;
 import com.tracelink.tde.pojos.headers.internalrequestheaderv1.HeadersInternalRequestHeaderV1;
 import com.tracelink.tde.pojos.headers.internalresponseheaderv1.HeadersInternalResponseHeaderV1;
 import com.tracelink.tde.sdk.annotations.AnnotationProcessor;
+import com.tracelink.tde.sdk.awsclient.TLAwsClient;
 import com.tracelink.tde.sdk.context.DefaultClients;
 import com.tracelink.tde.sdk.context.DefaultContext;
 import com.tracelink.tde.sdk.event.client.TLEventClient;
 import com.tracelink.tde.sdk.exceptions.HandlerException;
 import com.tracelink.tde.sdk.functional.Try;
-import com.tracelink.tde.sdk.tls3client.TLS3Client;
-import com.tracelink.tde.sdk.tls3client.TLS3ClientRegistry;
+import com.tracelink.tde.sdk.awsclient.TLS3ClientRegistry;
 import com.tracelink.tde.sdk.utils.JsonSchemaManager;
 import com.tracelink.tde.sdk.utils.TypeReferenceWrapper;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
-import io.reactivex.disposables.Disposable;
 import io.vertx.core.eventbus.DeliveryOptions;
 import io.vertx.core.json.Json;
 import io.vertx.core.logging.Logger;
@@ -220,8 +220,8 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
 
         // TODO Build Context
         TLEventClient tlEventClient = new TLEventClient(vertx);
-        S3Client s3Client = TLS3ClientRegistry.getClient();
-        Clients clients = new DefaultClients(tlEventClient, s3Client, null);
+        AWSClient awsClient = new TLAwsClient();
+        Clients clients = new DefaultClients(tlEventClient, awsClient, null);
         Context handlerContext = new DefaultContext(headers, clients);
 
 

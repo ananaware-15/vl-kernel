@@ -1,5 +1,6 @@
 package com.tracelink.tde.sdk.context;
 
+import com.tracelink.tde.api.context.AWSClient;
 import com.tracelink.tde.api.context.Clients;
 import com.tracelink.tde.api.context.Context;
 import com.tracelink.tde.api.context.Database;
@@ -14,11 +15,12 @@ public class DefaultClients implements Clients {
 
     private Events events;
     private Database database;
-    private S3Client s3client;
+    private AWSClient awsClient;
 
-    public DefaultClients(Events events, S3Client s3client, Database database) {
+    public DefaultClients(Events events, AWSClient awsClient, Database database) {
         this.events = events;
         this.database = database;
+        this.awsClient = awsClient;
     }
 
     @Override
@@ -27,8 +29,8 @@ public class DefaultClients implements Clients {
     }
 
     @Override
-    public S3Client s3Client() {
-        return s3client;
+    public AWSClient awsClient() {
+        return awsClient;
     }
 
     @Override

@@ -1,5 +1,7 @@
 package com.tracelink.tde.sdk;
 
+import com.tracelink.tde.sdk.tls3client.TLS3Client;
+import com.tracelink.tde.sdk.tls3client.TLS3ClientRegistry;
 import io.vertx.core.Launcher;
 import io.vertx.core.VertxOptions;
 import io.vertx.core.logging.Logger;
@@ -39,6 +41,7 @@ public class TLLauncher extends Launcher {
                             .setRegistryName("default")
                             .setEnabled(true));
         }
+        TLS3ClientRegistry.setS3Client(new TLS3Client());
 
     }
 

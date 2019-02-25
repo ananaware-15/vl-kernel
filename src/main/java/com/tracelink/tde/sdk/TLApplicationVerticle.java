@@ -9,6 +9,7 @@ import com.tracelink.tde.sdk.events.EventHandlerData;
 import com.tracelink.tde.sdk.events.EventHandlerData.EventHandlerDataBuilder;
 import com.tracelink.tde.sdk.events.TLEventProcessorFactory;
 import com.tracelink.tde.sdk.functional.Try;
+import com.tracelink.tde.sdk.utils.TLLogger;
 import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
 import io.vertx.reactivex.core.Context;

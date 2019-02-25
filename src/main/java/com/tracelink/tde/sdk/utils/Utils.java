@@ -1,5 +1,6 @@
 package com.tracelink.tde.sdk.utils;
 
+import java.io.File;
 import java.util.UUID;
 
 /**
@@ -9,5 +10,18 @@ import java.util.UUID;
 public class Utils {
     public static String uid() {
         return UUID.randomUUID().toString();
+    }
+
+    /**
+     * Detects the credentials in the file system.
+     * @return File the file for the credentials
+     */
+    public static File findAwsCredentials() {
+        File creds = new File("/home/root/.aws/credentials");
+        if (!creds.exists()) {
+            String userHome = System.getProperty("user.home");
+            creds = new File(userHome + "/.aws/credentials");
+        }
+        return creds;
     }
 }

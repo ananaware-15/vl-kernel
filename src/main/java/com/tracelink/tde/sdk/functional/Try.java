@@ -30,6 +30,21 @@ public interface Try<T> extends Value<T> {
     }
 
     /**
+     * Returns an {@code Try} describing the given value, if
+     * non-{@code null}, otherwise returns a failed {@code Try}.
+     *
+     * @param value the possibly-{@code null} value to describe
+     * @param <T> the type of the value
+     * @return an {@code Try} with a present value if the specified value
+     *         is non-{@code null}, otherwise a failed {@code Try}
+     */
+    static <T> Try<T> ofNullable(T value) {
+        return Optional.ofNullable(value)
+                .map(Try::success)
+                .orElse(Try.failure(new NullPointerException()));
+    }
+
+    /**
      * Creates a Try of an Optional.
      *
      * @param optional - Optional to convert to try.

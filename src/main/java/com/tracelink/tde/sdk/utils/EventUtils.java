@@ -6,6 +6,7 @@ import com.tracelink.tde.pojos.headers.externalrequestheaderv1.HeadersExternalRe
 import com.tracelink.tde.pojos.headers.externalresponseheaderv1.HeadersExternalResponseHeaderV1;
 import com.tracelink.tde.pojos.headers.internalrequestheaderv1.HeadersInternalRequestHeaderV1;
 import com.tracelink.tde.pojos.headers.internalresponseheaderv1.HeadersInternalResponseHeaderV1;
+import io.vertx.core.json.JsonObject;
 
 import java.util.Date;
 import java.util.Locale;
@@ -23,7 +24,7 @@ public class EventUtils {
      * @param existingHeader - existing header to build new header from
      * @return Internal header
      */
-    public HeadersInternalRequestHeaderV1 createHeader(EventHeaders existingHeader) {
+    public HeadersInternalRequestHeaderV1 createHeaderV1(EventHeaders existingHeader) {
         HeadersInternalRequestHeaderV1 header = new HeadersInternalRequestHeaderV1();
 
         HeaderContextV1 contextV1 = new HeaderContextV1();
@@ -50,7 +51,7 @@ public class EventUtils {
      * @return headers - internal headers
      */
     public HeadersInternalRequestHeaderV1
-            convertHeaderExternalToInternal(HeadersExternalRequestHeaderV1 externalHeader) {
+            convertHeaderExternalToInternalV1(HeadersExternalRequestHeaderV1 externalHeader) {
         HeadersInternalRequestHeaderV1 header = new HeadersInternalRequestHeaderV1();
 
         HeaderContextV1 contextV1 = new HeaderContextV1();
@@ -78,7 +79,7 @@ public class EventUtils {
      * @return headers - external headers
      */
     public HeadersExternalResponseHeaderV1
-            convertHeadersInternalToExternal(HeadersInternalResponseHeaderV1 internalHeader) {
+            convertHeadersInternalToExternalV1(HeadersInternalResponseHeaderV1 internalHeader) {
         HeadersExternalResponseHeaderV1 header = new HeadersExternalResponseHeaderV1();
 
         header.withEventName(internalHeader.getEventName())
@@ -98,7 +99,7 @@ public class EventUtils {
      * @param errorMsg - Error message
      * @return headers - external headers
      */
-    public HeadersExternalResponseHeaderV1 createErrorHeader(int code, String errorMsg) {
+    public HeadersExternalResponseHeaderV1 createErrorHeaderV1(int code, String errorMsg) {
         HeadersExternalResponseHeaderV1 header = new HeadersExternalResponseHeaderV1();
 
         header.withEventName("unknown")
@@ -109,5 +110,17 @@ public class EventUtils {
                 .withErrMsg(errorMsg);
 
         return header;
+    }
+
+    /**
+     * Create Error response header
+     *
+     * @param code - Error code
+     * @param errorMsg - Error message
+     * @return headers - external headers
+     */
+    public JsonObject createErrorHeaderV1Json(int code, String errorMsg) {
+        var hdr = createErrorHeaderV1(code, errorMsg);
+        return JsonObject.mapFrom(hdr);
     }
 }

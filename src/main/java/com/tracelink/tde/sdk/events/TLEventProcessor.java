@@ -156,7 +156,6 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                 .withErrCode(handlerException.get().getErrorCode())
                 .withErrMsg(handlerException.get().getResponseMsg())
                 .withEventName(this.replyTopic)
-                .withEventVersion(StringUtils.substringAfterLast(this.replyTopic, ":"))
                 .withContext(contextV1)
                 .withLicensePlate("")
                 .withLocalizationCode("");
@@ -172,7 +171,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         return Try.fromOptional(Optional.ofNullable(event.headers()))
                 .map(multimap -> multimap.get("headerJson"))
                 .filterTry(Objects::nonNull)
-                .flatMapTry(json -> schemaManager.validateJson(json, "headers--internal-request-header--v1"))
+                .flatMapTry(json -> schemaManager.validateJson(json, "headers:internal-request-header:v1"))
                 .mapTry(x -> Json.decodeValue(x, HeadersInternalRequestHeaderV1.class));
     }
 
@@ -350,7 +349,6 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
 
         responseHeaderV1.withIsErr(false)
                 .withEventName(this.replyTopic)
-                .withEventVersion(StringUtils.substringAfterLast(this.replyTopic, ":"))
                 .withContext(contextV1)
                 .withLicensePlate(input.handlerContext.eventHeaders().licensePlate())
                 .withLocalizationCode(input.handlerContext.eventHeaders().localizationCode())

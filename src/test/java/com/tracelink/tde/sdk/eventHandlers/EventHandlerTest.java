@@ -171,7 +171,6 @@ public class EventHandlerTest extends TestCase {
 
         header.withEventName(s)
                 .withLicensePlate("XXYY")
-                .withEventVersion("v1")
                 .withContext(contextV1);
 
         String headerStr = Json.encode(header);

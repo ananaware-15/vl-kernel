@@ -275,7 +275,6 @@ public class TLEventProcessorTest {
                 .withTimestamp(new Date().getTime());
 
         header.withEventName("demo:hello-request:v1")
-                .withEventVersion("v1")
                 .withLicensePlate("XXYY")
                 .withContext(contextV1);
 
@@ -321,7 +320,6 @@ public class TLEventProcessorTest {
                 .withTimestamp(new Date().getTime());
 
         header.withEventName("demo:hello-request:v1")
-                .withEventVersion("v1")
                 .withContext(contextV1);
 
         String headerStr = Json.encode(header);
@@ -544,7 +542,6 @@ public class TLEventProcessorTest {
                 .withTimestamp(new Date().getTime());
 
         header.withEventName("foo:bar:v1")
-                .withEventVersion("v1")
                 .withLicensePlate("XXYY")
                 .withContext(contextV1);
 
@@ -593,7 +590,6 @@ public class TLEventProcessorTest {
                 .withTimestamp(new Date().getTime());
 
         header.withEventName("foo:bar:v1")
-                .withEventVersion("v1")
                 .withLicensePlate("XXYY")
                 .withContext(contextV1);
 
@@ -639,7 +635,6 @@ public class TLEventProcessorTest {
                 .withTimestamp(new Date().getTime());
 
         header.withEventName("foo:bar:v1")
-                .withEventVersion("v1")
                 .withLicensePlate("XXYY")
                 .withContext(contextV1);
 
@@ -691,7 +686,6 @@ public class TLEventProcessorTest {
                 .withTimestamp(new Date().getTime());
 
         header.withEventName("foo:bar:v1")
-                .withEventVersion("v1")
                 .withContext(contextV1);
 
         String headerStr = Json.encode(header);
@@ -742,7 +736,6 @@ public class TLEventProcessorTest {
                 .withTimestamp(new Date().getTime());
 
         header.withEventName("foo:bar:v1")
-                .withEventVersion("v1")
                 .withLicensePlate("XXYY")
                 .withContext(contextV1);
 
@@ -797,7 +790,6 @@ public class TLEventProcessorTest {
                 .withTimestamp(new Date().getTime());
 
         header.withEventName("foo:bar:v1")
-                .withEventVersion("v1")
                 .withLicensePlate("XXYY")
                 .withContext(contextV1);
 
@@ -852,7 +844,6 @@ public class TLEventProcessorTest {
                 .withTimestamp(new Date().getTime());
 
         header.withEventName("foo:bar:v1")
-                .withEventVersion("v1")
                 .withLicensePlate("XXYY")
                 .withContext(contextV1);
 
@@ -908,7 +899,6 @@ public class TLEventProcessorTest {
                 .withTimestamp(new Date().getTime());
 
         header.withEventName("foo:bar:v1")
-                .withEventVersion("v1")
                 .withLicensePlate("XXYY")
                 .withContext(contextV1);
 
@@ -964,7 +954,6 @@ public class TLEventProcessorTest {
                 .withTimestamp(new Date().getTime());
 
         header.withEventName("foo:bar:v1")
-                .withEventVersion("v1")
                 .withLicensePlate("XXYY")
                 .withContext(contextV1);
 
@@ -1036,7 +1025,6 @@ public class TLEventProcessorTest {
                 .withTimestamp(new Date().getTime());
 
         header.withEventName("foo:bar:v1")
-                .withEventVersion("v1")
                 .withLicensePlate("XXYY")
                 .withContext(contextV1);
 

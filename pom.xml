@@ -334,10 +334,10 @@
                     <sourceDirectory>${basedir}</sourceDirectory>
                     <systemSpecRepo>/repos/prometheus/data-schemas</systemSpecRepo>
                     <schemas>
-                        <param>headers/headers--external-request-header--v1</param>
-                        <param>headers/headers--external-response-header--v1</param>
-                        <param>headers/headers--internal-request-header--v1</param>
-                        <param>headers/headers--internal-response-header--v1</param>
+                        <param>headers/headers:external-request-header:v1</param>
+                        <param>headers/headers:external-response-header:v1</param>
+                        <param>headers/headers:internal-request-header:v1</param>
+                        <param>headers/headers:internal-response-header:v1</param>
                     </schemas>
                 </configuration>
                 <executions>

@@ -10,18 +10,8 @@ public class BootVerticle extends TLApplicationVerticle {
     }
 
     @Override
-    protected void run() {
+    protected void onStartup() {
         System.out.println("Hello from com.tracelink.tde.sdk.eventHandlers.testClasses.BootVerticle");
-    }
-
-    @Override
-    protected void stopDelegates() throws Exception {
-
-    }
-
-    @Override
-    protected void initializeDelegates() {
-
     }
 
     @Override

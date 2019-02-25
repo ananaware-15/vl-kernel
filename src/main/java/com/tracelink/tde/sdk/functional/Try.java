@@ -625,7 +625,7 @@ public interface Try<T> extends Value<T> {
      * @return a {@code Try}
      * @throws NullPointerException if {@code f} is null
      */
-    default Try<T> recover(Function<? super Throwable, ? extends T> func) {
+    default Try<T> recover(CheckedFunction<? super Throwable, ? extends T> func) {
         Objects.requireNonNull(func, "f is null");
         if (isFailure()) {
             return Try.of(() -> func.apply(getCause()));

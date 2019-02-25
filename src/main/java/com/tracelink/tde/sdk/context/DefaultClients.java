@@ -17,6 +17,12 @@ public class DefaultClients implements Clients {
     private Database database;
     private AWSClient awsClient;
 
+    /**
+     * Create the default clients
+     * @param events - The events
+     * @param awsClient - The aws client
+     * @param database - The database
+     */
     public DefaultClients(Events events, AWSClient awsClient, Database database) {
         this.events = events;
         this.database = database;

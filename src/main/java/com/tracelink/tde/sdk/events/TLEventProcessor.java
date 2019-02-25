@@ -25,6 +25,7 @@ import com.tracelink.tde.sdk.exceptions.HandlerException;
 import com.tracelink.tde.sdk.functional.Try;
 import com.tracelink.tde.sdk.awsclient.TLS3ClientRegistry;
 import com.tracelink.tde.sdk.utils.JsonSchemaManager;
+import com.tracelink.tde.sdk.utils.TLLogger;
 import com.tracelink.tde.sdk.utils.TypeReferenceWrapper;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
@@ -78,6 +79,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         this.requestClass = new TypeReferenceWrapper<>(eventHandler.getRequestType());
         this.responseClass = new TypeReferenceWrapper<>(eventHandler.getReponseType());
         this.useReactive = false;
+        TLLogger logger = new TLLogger(eventHandler.getClass());
         this.vertx = vertx;
     }
 
@@ -92,6 +94,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         this.requestClass = new TypeReferenceWrapper<>(eventHandler.getRequestType());
         this.responseClass = new TypeReferenceWrapper<>(eventHandler.getReponseType());
         this.useReactive = true;
+        TLLogger logger = new TLLogger(eventHandler.getClass());
         this.vertx = vertx;
     }
 

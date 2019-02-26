@@ -36,6 +36,43 @@
     </properties>
     <distributionManagement>
         <repository>
+            <id>Component1-s3-release-repo</id>
+            <name>Release Repository for Component1</name>
+            <url>s3://tracelink-dev-repository/release</url>
+        </repository>
+        <snapshotRepository>
+            <id>Component1-s3-snapshot-repo</id>
+            <name>Snapshot Repository for Component1</name>
+            <url>s3://tracelink-dev-repository/snapshot</url>
+        </snapshotRepository>
+    </distributionManagement>
+    <repositories>
+        <repository>
+            <id>Component1-s3-release-repo</id>
+            <name>S3 Release Repository for component1</name>
+            <url>s3://tracelink-dev-repository/release</url>
+            <releases>
+                <enabled>true</enabled>
+            </releases>
+            <snapshots>
+                <enabled>false</enabled>
+            </snapshots>
+        </repository>
+        <repository>
+            <id>Component1-s3-snapshot-repo</id>
+            <name>Component1-s3-snapshot-repo</name>
+            <url>s3://tracelink-dev-repository/snapshot</url>
+            <releases>
+                <enabled>false</enabled>
+            </releases>
+            <snapshots>
+                <enabled>true</enabled>
+            </snapshots>
+        </repository>
+    </repositories>
+    <!--
+    <distributionManagement>
+        <repository>
             <name>Tracelink Dev Repository</name>
             <id>tracelink-releases</id>
             <url>http://walleye.tracelink.com:8081/nexus/content/repositories/releases/</url>
@@ -46,6 +83,8 @@
             <url>http://walleye.tracelink.com:8081/nexus/content/repositories/snapshots/</url>
         </snapshotRepository>
     </distributionManagement>
+    -->
+
     <reporting>
         <plugins>
             <plugin>
@@ -115,6 +154,13 @@
     </dependencies>
 
     <build>
+        <extensions>
+            <extension>
+                <groupId>com.gkatzioura.maven.cloud</groupId>
+                <artifactId>s3-storage-wagon</artifactId>
+                <version>1.8</version>
+            </extension>
+        </extensions>
         <sourceDirectory>src/main/java</sourceDirectory>
         <testSourceDirectory>src/test/java</testSourceDirectory>
         <plugins>

@@ -15,7 +15,6 @@ public class EventSupport {
     public HeadersInternalRequestHeaderV1 createHeaders(String eventName) {
         HeadersInternalRequestHeaderV1 headerV1 = new HeadersInternalRequestHeaderV1();
         headerV1.setEventName(eventName);
-        headerV1.setEventVersion("v1");
         headerV1.setIsMock(true);
         headerV1.setLicensePlate("lis");
         headerV1.setLocalizationCode("loc");

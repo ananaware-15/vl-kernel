@@ -14,8 +14,9 @@
         <tracelink.coverage>0.20</tracelink.coverage>
         <vertx.version>3.6.3</vertx.version>
         <powermock.version>2.0.0</powermock.version>
+        <schema.location>foo</schema.location>
     </properties>
-
+    <!--
     <distributionManagement>
         <repository>
             <name>Tracelink Dev Repository</name>
@@ -28,8 +29,43 @@
             <url>http://walleye.tracelink.com:8081/nexus/content/repositories/snapshots/</url>
         </snapshotRepository>
     </distributionManagement>
+    -->
+    <distributionManagement>
+        <repository>
+            <id>Component1-s3-release-repo</id>
+            <name>Release Repository for Component1</name>
+            <url>s3://tracelink-dev-repository/release</url>
+        </repository>
+        <snapshotRepository>
+            <id>Component1-s3-snapshot-repo</id>
+            <name>Snapshot Repository for Component1</name>
+            <url>s3://tracelink-dev-repository/snapshot</url>
+        </snapshotRepository>
+    </distributionManagement>
 
     <repositories>
+        <repository>
+            <id>Component1-s3-release-repo</id>
+            <name>S3 Release Repository for component1</name>
+            <url>s3://tracelink-dev-repository/release</url>
+            <releases>
+                <enabled>true</enabled>
+            </releases>
+            <snapshots>
+                <enabled>false</enabled>
+            </snapshots>
+        </repository>
+        <repository>
+            <id>Component1-s3-snapshot-repo</id>
+            <name>Component1-s3-snapshot-repo</name>
+            <url>s3://tracelink-dev-repository/snapshot</url>
+            <releases>
+                <enabled>false</enabled>
+            </releases>
+            <snapshots>
+                <enabled>true</enabled>
+            </snapshots>
+        </repository>
         <repository>
             <id>jitpack.io</id>
             <url>https://jitpack.io</url>
@@ -237,6 +273,13 @@
     </dependencies>
 
     <build>
+        <extensions>
+            <extension>
+                <groupId>com.gkatzioura.maven.cloud</groupId>
+                <artifactId>s3-storage-wagon</artifactId>
+                <version>1.8</version>
+            </extension>
+        </extensions>
         <sourceDirectory>src/main/java</sourceDirectory>
         <testSourceDirectory>src/test/java</testSourceDirectory>
         <resources>
@@ -339,7 +382,7 @@
                 <version>1.0.0-SNAPSHOT</version>
                 <configuration>
                     <sourceDirectory>${basedir}</sourceDirectory>
-                    <systemSpecRepo>/repos/prometheus/data-schemas</systemSpecRepo>
+                    <systemSpecRepo>${schema.location}</systemSpecRepo>
                     <schemas>
                         <param>headers/headers:external-request-header:v1</param>
                         <param>headers/headers:external-response-header:v1</param>

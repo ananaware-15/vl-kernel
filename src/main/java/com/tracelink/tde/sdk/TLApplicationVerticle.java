@@ -9,7 +9,7 @@ import com.tracelink.tde.sdk.events.EventHandlerData;
 import com.tracelink.tde.sdk.events.EventHandlerData.EventHandlerDataBuilder;
 import com.tracelink.tde.sdk.events.TLEventProcessorFactory;
 import com.tracelink.tde.sdk.functional.Try;
-import com.tracelink.tde.sdk.utils.TLLogger;
+import io.reactivex.Maybe;
 import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
 import io.vertx.reactivex.core.Context;
@@ -31,20 +31,19 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     }
 
     @Override
-    protected void run() {
+    protected void onStartup() {
+
     }
 
     @Override
-    protected void stopDelegates() throws Exception {
+    protected Maybe<Object> onStop() throws Exception {
+        return null;
     }
 
     @Override
-    protected void initializeDelegates() {
-
-    }
-
-    public void unRegisterConsumers() {
+    public Maybe<Object> rxUnRegisterConsumers() {
         eventHandlers.forEach((handler) -> handler.eventBusHandler().unregister());
+        return Maybe.just("");
     }
 
     @Override

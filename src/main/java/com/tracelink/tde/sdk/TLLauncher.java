@@ -23,8 +23,7 @@ public class TLLauncher extends Launcher {
 
 
         if (isLocal) {
-            options.setClusterManager(new HazelcastClusterManager())
-                    .setClustered(true)
+            options.setClustered(true)
                     .setClusterHost("127.0.0.1")
                     .setClusterPublicHost("127.0.0.1")
                     .setMetricsOptions(new DropwizardMetricsOptions()
@@ -32,8 +31,7 @@ public class TLLauncher extends Launcher {
                             .setRegistryName("default")
                             .setEnabled(true));
         } else {
-            options.setClusterManager(new HazelcastClusterManager())
-                    .setClustered(true)
+            options.setClustered(true)
                     .setMetricsOptions(new DropwizardMetricsOptions()
                             .setJmxEnabled(true)
                             .setRegistryName("default")

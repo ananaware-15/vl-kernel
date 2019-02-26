@@ -32,6 +32,7 @@ public class TLEventClient implements Events {
     private Vertx vertx;
     //private JaegerTracer tracer;
     private CircuitBreaker circuitBreaker;
+    private EventUtils utils = new EventUtils();
 
     /**
      * Constructor for TLEventClient
@@ -59,8 +60,11 @@ public class TLEventClient implements Events {
                                        TLObject tlObject, Class<T> clazz) throws HttpCodedException {
         // TODO May be a Circuit breaker for this
         DeliveryOptions options = new DeliveryOptions();
-        EventUtils header = new EventUtils(context, address);
-        options.setHeaders(MultiMap.caseInsensitiveMultiMap().add("headerJson", Json.encode(header.getHeaders())));
+        options.setHeaders(
+                MultiMap.caseInsensitiveMultiMap().add("headerJson",
+                        Json.encode(utils.createHeaderV1(context.eventHeaders()))
+                )
+        );
 
         return Try.of(() -> {
             Single<Message<Object>> sender = vertx.eventBus().rxSend(address, Json.encode(tlObject), options);
@@ -79,8 +83,11 @@ public class TLEventClient implements Events {
     public <T extends TLObject> Single<T> sendRx(String address,Context context,
                                                  TLObject tlObject, Class<T> clazz) throws HttpCodedException {
         DeliveryOptions options = new DeliveryOptions();
-        EventUtils header = new EventUtils(context, address);
-        options.setHeaders(MultiMap.caseInsensitiveMultiMap().add("headerJson", Json.encode(header.getHeaders())));
+        options.setHeaders(
+                MultiMap.caseInsensitiveMultiMap().add("headerJson",
+                        Json.encode(utils.createHeaderV1(context.eventHeaders()))
+                )
+        );
         return circuitBreaker.rxExecuteCommand(future ->
                 vertx.eventBus().rxSend(address, Json.encode(tlObject), options)
                         .map(msg -> Try.of(() -> {

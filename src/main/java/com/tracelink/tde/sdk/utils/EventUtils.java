@@ -1,49 +1,126 @@
 package com.tracelink.tde.sdk.utils;
 
+import com.tracelink.tde.api.context.EventHeaders;
 import com.tracelink.tde.pojos.headers.HeaderContextV1;
+import com.tracelink.tde.pojos.headers.externalrequestheaderv1.HeadersExternalRequestHeaderV1;
+import com.tracelink.tde.pojos.headers.externalresponseheaderv1.HeadersExternalResponseHeaderV1;
 import com.tracelink.tde.pojos.headers.internalrequestheaderv1.HeadersInternalRequestHeaderV1;
-import com.tracelink.tde.api.context.Context;
-
+import com.tracelink.tde.pojos.headers.internalresponseheaderv1.HeadersInternalResponseHeaderV1;
+import io.vertx.core.json.JsonObject;
 
 import java.util.Date;
+import java.util.Locale;
+
+import static com.tracelink.tde.sdk.utils.Utils.uuid;
 
 public class EventUtils {
 
-    private Context context;
-    private String address;
-    private HeaderContextV1 contextV1 = new  HeaderContextV1();
-
-    /**
-     * Utility Class for Building Event Headers
-     * @param context extracts headers from this
-     * @param address address of the eventBus
-     */
-    public EventUtils(Context context, String address) {
-        this.context = context;
-        this.address = address;
+    public EventUtils() {
     }
 
     /**
-     * Function for getting the headers
-     * @return headers
+     * Function for creating the headers
+     *
+     * @param existingHeader - existing header to build new header from
+     * @return Internal header
      */
-    public HeadersInternalRequestHeaderV1 getHeaders() {
+    public HeadersInternalRequestHeaderV1 createHeaderV1(EventHeaders existingHeader) {
         HeadersInternalRequestHeaderV1 header = new HeadersInternalRequestHeaderV1();
 
+        HeaderContextV1 contextV1 = new HeaderContextV1();
         // TODO Discussion to be done on handling the AUTHZ Token
         contextV1.withAuthzToken("Authz")
-                .withEventId(Utils.uid())
-                .withOwnerId(Utils.uid())
-                .withPublisher(Utils.uid())
+                .withEventId(uuid())
+                .withOwnerId(uuid())
+                .withPublisher(uuid())
                 .withTimestamp(new Date().getTime());
 
-        header.withEventName(address)
-                .withEventVersion("v1")
+        header.withEventName(existingHeader.eventTopic())
                 .withContext(contextV1)
-                .withLicensePlate(this.context.eventHeaders().licensePlate())
-                .withLocalizationCode(this.context.eventHeaders().localizationCode())
+                .withLicensePlate(existingHeader.licensePlate())
+                .withLocalizationCode(existingHeader.localizationCode())
                 .withIsMock(true);
 
         return header;
+    }
+
+    /**
+     * Convert external header to internal header
+     *
+     * @param externalHeader - External header to convert
+     * @return headers - internal headers
+     */
+    public HeadersInternalRequestHeaderV1
+            convertHeaderExternalToInternalV1(HeadersExternalRequestHeaderV1 externalHeader) {
+        HeadersInternalRequestHeaderV1 header = new HeadersInternalRequestHeaderV1();
+
+        HeaderContextV1 contextV1 = new HeaderContextV1();
+        // TODO Discussion to be done on handling the AUTHZ Token
+        contextV1.withAuthzToken("Authz")
+                .withEventId(uuid())
+                .withOwnerId(uuid())
+                .withPublisher(uuid())
+                .withTimestamp(new Date().getTime());
+
+        header.withEventName(externalHeader.getEventName())
+                .withContext(contextV1)
+                .withLicensePlate(uuid())
+                .withLocalizationCode(Locale.US.getISO3Country())
+                .withIsMock(false);
+
+        return header;
+    }
+
+
+    /**
+     * Convert internal header to external header
+     *
+     * @param internalHeader - Internal header to convert
+     * @return headers - external headers
+     */
+    public HeadersExternalResponseHeaderV1
+            convertHeadersInternalToExternalV1(HeadersInternalResponseHeaderV1 internalHeader) {
+        HeadersExternalResponseHeaderV1 header = new HeadersExternalResponseHeaderV1();
+
+        header.withEventName(internalHeader.getEventName())
+                .withCorrelationId(internalHeader.getCorrelationId())
+                .withErrCode(internalHeader.getErrCode())
+                .withIsErr(internalHeader.getIsErr())
+                .withOwnerId(internalHeader.getOwnerId())
+                .withErrMsg(internalHeader.getErrMsg());
+
+        return header;
+    }
+
+    /**
+     * Create Error response header
+     *
+     * @param code - Error code
+     * @param errorMsg - Error message
+     * @return headers - external headers
+     */
+    public HeadersExternalResponseHeaderV1 createErrorHeaderV1(int code, String errorMsg) {
+        HeadersExternalResponseHeaderV1 header = new HeadersExternalResponseHeaderV1();
+
+        header.withEventName("unknown")
+                .withCorrelationId("")
+                .withErrCode(Integer.toString(code))
+                .withIsErr(true)
+                .withOwnerId("")
+                .withErrMsg(errorMsg);
+
+        return header;
+    }
+
+    /**
+     * Create Error response header
+     *
+     * @param code - Error code
+     * @param errorMsg - Error message
+     * @return headers - external headers
+     */
+    public JsonObject createErrorHeaderV1Json(int code, String errorMsg) {
+        var hdr = createErrorHeaderV1(code, errorMsg);
+        return JsonObject.mapFrom(hdr);
     }
 }

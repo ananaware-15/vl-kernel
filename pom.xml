@@ -153,6 +153,13 @@
         </dependency>
 
         <dependency>
+            <groupId>software.amazon.awssdk</groupId>
+            <artifactId>s3</artifactId>
+            <version>2.4.4</version>
+            <scope>compile</scope>
+        </dependency>
+
+        <dependency>
             <groupId>com.google.guava</groupId>
             <artifactId>guava</artifactId>
             <version>27.0.1-jre</version>
@@ -359,10 +366,10 @@
                     <sourceDirectory>${basedir}</sourceDirectory>
                     <systemSpecRepo>/Users/aradhakrishnan/Desktop/mvp1/data-schemas</systemSpecRepo>
                     <schemas>
-                        <param>headers/headers--external-request-header--v1</param>
-                        <param>headers/headers--external-response-header--v1</param>
-                        <param>headers/headers--internal-request-header--v1</param>
-                        <param>headers/headers--internal-response-header--v1</param>
+                        <param>headers/headers:external-request-header:v1</param>
+                        <param>headers/headers:external-response-header:v1</param>
+                        <param>headers/headers:internal-request-header:v1</param>
+                        <param>headers/headers:internal-response-header:v1</param>
                     </schemas>
                 </configuration>
                 <executions>

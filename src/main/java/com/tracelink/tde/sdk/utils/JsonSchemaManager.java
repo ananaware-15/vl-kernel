@@ -42,11 +42,11 @@ public class JsonSchemaManager {
         if (topic.contains(":")) {
             String[] topicParts = splitByWholeSeparatorPreserveAllTokens(topic, ":");
             return Try.of(() -> format("/%s/%s.json",
-                    topicParts[0], join(topicParts, "--")));
-        } else if (topic.contains("--")) {
-            String[] topicParts = splitByWholeSeparatorPreserveAllTokens(topic, "--");
+                    topicParts[0], join(topicParts, ":")));
+        } else if (topic.contains(":")) {
+            String[] topicParts = splitByWholeSeparatorPreserveAllTokens(topic, ":");
             return Try.of(() -> format("/%s/%s.json",
-                    topicParts[0], join(topicParts, "--")));
+                    topicParts[0], join(topicParts, ":")));
         } else {
             return Try.failure(new IllegalArgumentException("Unknown topic specification"));
         }

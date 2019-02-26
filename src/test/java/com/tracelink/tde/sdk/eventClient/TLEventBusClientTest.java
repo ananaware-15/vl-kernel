@@ -57,10 +57,9 @@ public class TLEventBusClientTest extends TestCase {
         });
     }
 
-    private static HeadersInternalRequestHeaderV1 getHeaders() {
+    private static HeadersInternalRequestHeaderV1 getHeaders(String eventName) {
         HeadersInternalRequestHeaderV1 headerV1 = new HeadersInternalRequestHeaderV1();
-        headerV1.setEventName("abcc:v1");
-        headerV1.setEventVersion("v1");
+        headerV1.setEventName(eventName);
         headerV1.setIsMock(true);
         headerV1.setLicensePlate("lis");
         headerV1.setLocalizationCode("loc");
@@ -68,8 +67,8 @@ public class TLEventBusClientTest extends TestCase {
         return headerV1;
     }
 
-    private static Context setContext() {
-        HeadersInternalRequestHeaderV1 headers = getHeaders();
+    private static Context setContext(String eventName) {
+        HeadersInternalRequestHeaderV1 headers = getHeaders(eventName);
         Context handlerContext = new DefaultContext(headers);
         return handlerContext;
     }
@@ -88,7 +87,7 @@ public class TLEventBusClientTest extends TestCase {
         }
         HelloSchema req = new HelloSchema();
         req.setMessage("I am sent using RX");
-        Context cont = setContext();
+        Context cont = setContext("demo:hello-request:v1");
         assertEquals("Hello: " + req.getMessage(),
                 eventClient.send("demo:hello-request:v1", cont, req, HelloResponseSchema.class).getMessage());
     }
@@ -109,7 +108,7 @@ public class TLEventBusClientTest extends TestCase {
 
         HelloSchema req = new HelloSchema();
         req.setMessage("I am sent using RX");
-        Context cont = setContext();
+        Context cont = setContext("demo:npe-request:v1");
         eventClient.send("demo:npe-request:v1", cont, req, HelloResponseSchema.class).getMessage();
 
     }
@@ -128,7 +127,7 @@ public class TLEventBusClientTest extends TestCase {
         }
         HelloSchema req = new HelloSchema();
         req.setMessage("I am sent using RX");
-        Context cont = setContext();
+        Context cont = setContext("demo:hello-request:v1");
 
         eventClient.sendRx("demo:hello-request:v1", cont, req, HelloResponseSchema.class)
                 .doOnSuccess(r-> assertEquals("Hello: " + req.getMessage(), r.getMessage()))
@@ -156,7 +155,7 @@ public class TLEventBusClientTest extends TestCase {
 
         HelloSchema req = new HelloSchema();
         req.setMessage("I am sent using RX");
-        Context cont = setContext();
+        Context cont = setContext("demo:npe-request:v1");
 
         eventClient.sendRx("demo:npe-request:v1", cont, req, HelloResponseSchema.class)
                 .doOnError(Throwable::printStackTrace)

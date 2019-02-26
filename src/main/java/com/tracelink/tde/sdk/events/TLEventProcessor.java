@@ -6,25 +6,29 @@ import com.tracelink.tde.api.TLEventHandler;
 import com.tracelink.tde.api.TLEventHandlerReactive;
 import com.tracelink.tde.api.TLObject;
 import com.tracelink.tde.api.annotation.TLHandler;
+import com.tracelink.tde.api.context.AWSClient;
 import com.tracelink.tde.api.context.Clients;
 import com.tracelink.tde.api.context.Context;
 import com.tracelink.tde.api.context.EventHeaders;
+import com.tracelink.tde.api.context.S3Client;
 import com.tracelink.tde.api.exceptions.HandlerErrorCode;
 import com.tracelink.tde.api.exceptions.HttpCodedException;
 import com.tracelink.tde.pojos.headers.HeaderContextV1;
 import com.tracelink.tde.pojos.headers.internalrequestheaderv1.HeadersInternalRequestHeaderV1;
 import com.tracelink.tde.pojos.headers.internalresponseheaderv1.HeadersInternalResponseHeaderV1;
 import com.tracelink.tde.sdk.annotations.AnnotationProcessor;
+import com.tracelink.tde.sdk.awsclient.TLAwsClient;
 import com.tracelink.tde.sdk.context.DefaultClients;
 import com.tracelink.tde.sdk.context.DefaultContext;
 import com.tracelink.tde.sdk.event.client.TLEventClient;
 import com.tracelink.tde.sdk.exceptions.HandlerException;
 import com.tracelink.tde.sdk.functional.Try;
+import com.tracelink.tde.sdk.awsclient.TLS3ClientRegistry;
 import com.tracelink.tde.sdk.utils.JsonSchemaManager;
+import com.tracelink.tde.sdk.utils.TLLogger;
 import com.tracelink.tde.sdk.utils.TypeReferenceWrapper;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
-import io.reactivex.disposables.Disposable;
 import io.vertx.core.eventbus.DeliveryOptions;
 import io.vertx.core.json.Json;
 import io.vertx.core.logging.Logger;
@@ -75,6 +79,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         this.requestClass = new TypeReferenceWrapper<>(eventHandler.getRequestType());
         this.responseClass = new TypeReferenceWrapper<>(eventHandler.getReponseType());
         this.useReactive = false;
+        TLLogger logger = new TLLogger(eventHandler.getClass());
         this.vertx = vertx;
     }
 
@@ -89,6 +94,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         this.requestClass = new TypeReferenceWrapper<>(eventHandler.getRequestType());
         this.responseClass = new TypeReferenceWrapper<>(eventHandler.getReponseType());
         this.useReactive = true;
+        TLLogger logger = new TLLogger(eventHandler.getClass());
         this.vertx = vertx;
     }
 
@@ -156,7 +162,6 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                 .withErrCode(handlerException.get().getErrorCode())
                 .withErrMsg(handlerException.get().getResponseMsg())
                 .withEventName(this.replyTopic)
-                .withEventVersion(StringUtils.substringAfterLast(this.replyTopic, ":"))
                 .withContext(contextV1)
                 .withLicensePlate("")
                 .withLocalizationCode("");
@@ -172,7 +177,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         return Try.fromOptional(Optional.ofNullable(event.headers()))
                 .map(multimap -> multimap.get("headerJson"))
                 .filterTry(Objects::nonNull)
-                .flatMapTry(json -> schemaManager.validateJson(json, "headers--internal-request-header--v1"))
+                .flatMapTry(json -> schemaManager.validateJson(json, "headers:internal-request-header:v1"))
                 .mapTry(x -> Json.decodeValue(x, HeadersInternalRequestHeaderV1.class));
     }
 
@@ -217,7 +222,8 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
 
         // TODO Build Context
         TLEventClient tlEventClient = new TLEventClient(vertx);
-        Clients clients = new DefaultClients(tlEventClient, null);
+        AWSClient awsClient = new TLAwsClient();
+        Clients clients = new DefaultClients(tlEventClient, awsClient, null);
         Context handlerContext = new DefaultContext(headers, clients);
 
 
@@ -350,7 +356,6 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
 
         responseHeaderV1.withIsErr(false)
                 .withEventName(this.replyTopic)
-                .withEventVersion(StringUtils.substringAfterLast(this.replyTopic, ":"))
                 .withContext(contextV1)
                 .withLicensePlate(input.handlerContext.eventHeaders().licensePlate())
                 .withLocalizationCode(input.handlerContext.eventHeaders().localizationCode())

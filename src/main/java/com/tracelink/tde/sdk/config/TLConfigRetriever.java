@@ -24,7 +24,7 @@ public class TLConfigRetriever {
     private Vertx vertx;
     private Single<ConfigRetriever> k8sRetrieverRx;
     private ConfigRetriever k8sRetriever;
-    private String mapName = "--";
+    private String mapName = ":";
     private Handler<ConfigChange> onChangeHandler = null;
 
     public TLConfigRetriever(Vertx vertx) {

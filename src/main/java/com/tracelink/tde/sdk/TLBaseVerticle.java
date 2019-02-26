@@ -1,6 +1,7 @@
 package com.tracelink.tde.sdk;
 
 import com.tracelink.tde.sdk.event.client.TLEventClient;
+import io.reactivex.Maybe;
 import io.vertx.core.json.JsonObject;
 import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
@@ -39,8 +40,6 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
 //                .doOnSuccess(x -> logger.info(x.encodePrettily()))
 //                .subscribe();
 
-        initializeDelegates();
-
         // TODO Setup Healthservice
 
         // TODO load configs
@@ -56,9 +55,9 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         // TODO Check Route Map
 
         // TODO Register Consumers
-        vertx.executeBlocking((future) -> registerConsumers(future), false, (rslt) -> {
+        vertx.executeBlocking(this::registerConsumers, false, (rslt) -> {
             if (rslt.succeeded()) {
-                run();
+                onStartup();
             }
             startFuture.complete();
         });
@@ -68,19 +67,16 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
 
     @Override
     public void stop(io.vertx.core.Future<Void> future) throws Exception {
-        unRegisterConsumers();
-        stopDelegates();
-        future.complete();
+        Maybe.merge(onStop(), rxUnRegisterConsumers())
+                .doOnEach(x -> future.complete());
 //        finializeTracing();
     }
 
-    protected abstract void run();
+    protected abstract void onStartup();
 
-    protected abstract void stopDelegates() throws Exception;
+    protected abstract Maybe<Object> onStop() throws Exception;
 
-    protected abstract void initializeDelegates();
-
-    public abstract void unRegisterConsumers();
+    public abstract Maybe<Object> rxUnRegisterConsumers();
 
     public abstract void registerConsumers(Future<Object> future);
 

@@ -16,6 +16,21 @@
         <powermock.version>2.0.0</powermock.version>
     </properties>
 
+    <!--
+    <distributionManagement>
+        <repository>
+            <name>Tracelink Dev Repository</name>
+            <id>tracelink-releases</id>
+            <url>http://walleye.tracelink.com:8081/nexus/content/repositories/releases/</url>
+        </repository>
+        <snapshotRepository>
+            <name>Tracelink Dev Snapshot Repository</name>
+            <id>tracelink-snapshots</id>
+            <url>http://walleye.tracelink.com:8081/nexus/content/repositories/snapshots/</url>
+        </snapshotRepository>
+    </distributionManagement>
+    -->
+
     <distributionManagement>
         <repository>
             <id>Component1-s3-release-repo</id>

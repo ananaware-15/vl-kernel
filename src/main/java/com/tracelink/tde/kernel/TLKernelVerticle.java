@@ -276,7 +276,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
         logger.info(format("Downloading jarfile [%s]", jarName));
 
-        File creds = new File("/Users/cdriscoll/.aws/credentials");
+        File creds = new File("/home/root/.aws/credentials");
         ProfileFile profileFile = ProfileFile.builder()
                 .content(creds.toPath())
                 .type(Type.CREDENTIALS)

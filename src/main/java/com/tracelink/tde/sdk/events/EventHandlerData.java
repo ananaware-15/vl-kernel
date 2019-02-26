@@ -2,6 +2,7 @@ package com.tracelink.tde.sdk.events;
 
 import com.tracelink.tde.api.TLEventHandler;
 import com.tracelink.tde.api.TLEventHandlerReactive;
+import com.tracelink.tde.sdk.utils.TLLogger;
 import io.reactivex.disposables.Disposable;
 import io.vertx.reactivex.core.eventbus.MessageConsumer;
 
@@ -76,13 +77,25 @@ public class EventHandlerData {
             return this;
         }
 
+        /**
+         * set the sync event handler on the builder
+         * @param syncInstance the sync instance
+         * @return the builder
+         */
         public EventHandlerDataBuilder withSyncInstance(TLEventHandler syncInstance) {
             this.syncInstance = syncInstance;
+            this.syncInstance.setLogger(new TLLogger(syncInstance.getClass()));
             return this;
         }
 
+        /**
+         * set the reactive event handler on the builder
+         * @param reactiveInstance the reactive instance
+         * @return the builder
+         */
         public EventHandlerDataBuilder withReactiveInstance(TLEventHandlerReactive reactiveInstance) {
             this.reactiveInstance = reactiveInstance;
+            this.reactiveInstance.setLogger(new TLLogger(reactiveInstance.getClass()));
             return this;
         }
 

@@ -279,7 +279,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                 .orElseThrow(e -> createError(TRANSPORT_ERROR_CODE_400, e, input.getEvent()));
 
         if (useReactive) {
-            return Maybe.fromCallable(() -> handlerReactive.processEvent(input.getHandlerContext(), request))
+            return handlerReactive.processEvent(input.getHandlerContext(), request).toMaybe()
                     .map(response -> new IntermediateRequest<>(input.getEvent(), input.getHandlerContext(), response))
                     .onErrorResumeNext(e -> {
                         return Maybe.error(handleException(e, input.getEvent()));

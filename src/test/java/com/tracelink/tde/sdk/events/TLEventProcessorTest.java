@@ -19,6 +19,7 @@ import com.tracelink.tde.sdk.functional.Try;
 import com.tracelink.tde.sdk.models.HelloRequest;
 import com.tracelink.tde.sdk.models.HelloResponse;
 import io.reactivex.Observable;
+import io.reactivex.Single;
 import io.reactivex.observers.TestObserver;
 import io.vertx.core.eventbus.DeliveryOptions;
 import io.vertx.core.json.Json;
@@ -102,10 +103,10 @@ public class TLEventProcessorTest {
     public static class TLEventHandlerGoodRx extends TLEventHandlerReactive<HelloRequest, HelloResponse> {
 
         @Override
-        public HelloResponse processEvent(Context context, HelloRequest event) throws HttpCodedException {
+        public Single<HelloResponse> processEvent(Context context, HelloRequest event) {
             HelloResponse helloResponse = new HelloResponse();
             helloResponse.setMessage( "Hello:" + event.getMessage() );
-            return helloResponse;
+            return Single.just(helloResponse);
         }
     }
 
@@ -128,8 +129,8 @@ public class TLEventProcessorTest {
     public static class TLEventHandlerRxAlwaysThrow extends TLEventHandlerReactive<HelloRequest, HelloResponse> {
 
         @Override
-        public HelloResponse processEvent(Context context, HelloRequest event) throws HttpCodedException {
-            throw new HttpCodedException(HandlerErrorCode._400_BAD_REQUEST, "DEMO");
+        public Single<HelloResponse> processEvent(Context context, HelloRequest event) {
+            return Single.error(new HttpCodedException(HandlerErrorCode._400_BAD_REQUEST, "DEMO"));
         }
     }
 

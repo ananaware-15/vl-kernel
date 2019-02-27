@@ -27,7 +27,7 @@
         <!--
         For debug use: "-Ddocker.cmd=java -agentlib:jdwp=transport=dt_socket,server=y,address=8000,suspend=n -jar $VERTICLE_FILE -cluster -cp /cluster/"
         -->
-        <docker.cmd>java -jar $VERTICLE_HOME/$VERTICLE_FILE -cluster -cp /cluster/</docker.cmd>
+        <docker.cmd>java -jar $VERTICLE_HOME/$VERTICLE_FILE -cp /usr/src/app/config/</docker.cmd>
         <docker.basedir>/</docker.basedir>
         <docker.verticle.name>${main.verticle}</docker.verticle.name>
         <docker.verticle.home>/usr/verticles</docker.verticle.home>
@@ -46,7 +46,6 @@
             <url>s3://tracelink-dev-repository/snapshot</url>
         </snapshotRepository>
     </distributionManagement>
-
     <repositories>
         <repository>
             <id>Component1-s3-release-repo</id>
@@ -85,6 +84,7 @@
         </snapshotRepository>
     </distributionManagement>
     -->
+
     <reporting>
         <plugins>
             <plugin>
@@ -144,6 +144,11 @@
             <groupId>io.vertx</groupId>
             <artifactId>vertx-config-kubernetes-configmap</artifactId>
             <version>3.6.3</version>
+        </dependency>
+        <dependency>
+            <groupId>com.hazelcast</groupId>
+            <artifactId>hazelcast-kubernetes</artifactId>
+            <version>1.2.2</version>
         </dependency>
 
     </dependencies>

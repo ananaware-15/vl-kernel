@@ -14,8 +14,8 @@
         <tracelink.coverage>0.20</tracelink.coverage>
         <vertx.version>3.6.3</vertx.version>
         <powermock.version>2.0.0</powermock.version>
+        <schema.location>foo</schema.location>
     </properties>
-
     <!--
     <distributionManagement>
         <repository>
@@ -30,7 +30,6 @@
         </snapshotRepository>
     </distributionManagement>
     -->
-
     <distributionManagement>
         <repository>
             <id>Component1-s3-release-repo</id>
@@ -66,6 +65,10 @@
             <snapshots>
                 <enabled>true</enabled>
             </snapshots>
+        </repository>
+        <repository>
+            <id>jitpack.io</id>
+            <url>https://jitpack.io</url>
         </repository>
     </repositories>
 
@@ -379,7 +382,7 @@
                 <version>1.0.0-SNAPSHOT</version>
                 <configuration>
                     <sourceDirectory>${basedir}</sourceDirectory>
-                    <systemSpecRepo>/Users/aradhakrishnan/Desktop/mvp1/data-schemas</systemSpecRepo>
+                    <systemSpecRepo>${schema.location}</systemSpecRepo>
                     <schemas>
                         <param>headers/headers:external-request-header:v1</param>
                         <param>headers/headers:external-response-header:v1</param>

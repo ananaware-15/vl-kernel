@@ -27,6 +27,7 @@ import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.Message;
 import org.junit.AfterClass;
 import org.junit.BeforeClass;
+import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
@@ -276,6 +277,7 @@ public class TLEventProcessorTest {
 
         header.withEventName("demo:hello-request:v1")
                 .withLicensePlate("XXYY")
+                .withEventVersion("1")
                 .withContext(contextV1);
 
         String headerStr = Json.encode(header);
@@ -543,6 +545,7 @@ public class TLEventProcessorTest {
 
         header.withEventName("foo:bar:v1")
                 .withLicensePlate("XXYY")
+                .withEventVersion("1")
                 .withContext(contextV1);
 
         String headerStr = Json.encode(header);
@@ -955,6 +958,7 @@ public class TLEventProcessorTest {
 
         header.withEventName("foo:bar:v1")
                 .withLicensePlate("XXYY")
+                .withEventVersion("1")
                 .withContext(contextV1);
 
         String headerStr = Json.encode(header);
@@ -1026,6 +1030,7 @@ public class TLEventProcessorTest {
 
         header.withEventName("foo:bar:v1")
                 .withLicensePlate("XXYY")
+                .withEventVersion("1")
                 .withContext(contextV1);
 
         String headerStr = Json.encode(header);

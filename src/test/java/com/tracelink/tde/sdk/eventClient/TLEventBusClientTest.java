@@ -61,6 +61,7 @@ public class TLEventBusClientTest extends TestCase {
         HeadersInternalRequestHeaderV1 headerV1 = new HeadersInternalRequestHeaderV1();
         headerV1.setEventName(eventName);
         headerV1.setIsMock(true);
+        headerV1.setEventVersion("1");
         headerV1.setLicensePlate("lis");
         headerV1.setLocalizationCode("loc");
         headerV1.setCorrelationId("abcc");

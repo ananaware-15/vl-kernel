@@ -27,7 +27,7 @@ public class TLSqsClient implements SQSClient {
     private static SqsAsyncClient sqsAsyncClient;
     private String queryURL = "https://sqs.us-east-1.amazonaws.com/784305890469/TigerPlatformQueue";
 
-     /**
+    /**
      * Create a new SQSClient
      */
     public TLSqsClient() {
@@ -44,7 +44,7 @@ public class TLSqsClient implements SQSClient {
                 .build();
 
         sqsAsyncClient = SqsAsyncClient.builder()
-                                .credentialsProvider(cred).region(Region.US_EAST_1).build();
+                .credentialsProvider(cred).region(Region.US_EAST_1).build();
     }
 
     @Override
@@ -70,10 +70,10 @@ public class TLSqsClient implements SQSClient {
     private ReceiveMessageRequest receiveMessageRequest() {
 
         return ReceiveMessageRequest.builder()
-                                        .queueUrl(queryURL)
-                                        .maxNumberOfMessages(100)
-                                        .waitTimeSeconds(20)
-                                        .build();
+                .queueUrl(queryURL)
+                .maxNumberOfMessages(100)
+                .waitTimeSeconds(20)
+                .build();
 
         //return ReceiveMessageRequest.builder().attributeNames().queueUrl(queryURL);
 

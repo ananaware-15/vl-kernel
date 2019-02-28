@@ -10,13 +10,15 @@ import software.amazon.awssdk.auth.credentials.ProfileCredentialsProvider;
 import software.amazon.awssdk.profiles.ProfileFile;
 import software.amazon.awssdk.profiles.ProfileFile.Type;
 import software.amazon.awssdk.regions.Region;
-import software.amazon.awssdk.services.sqs.SqsAsyncClient;
-import software.amazon.awssdk.services.sqs.model.Message;
-import software.amazon.awssdk.services.sqs.model.ReceiveMessageRequest;
-import software.amazon.awssdk.services.sqs.model.ReceiveMessageResponse;
+//import software.amazon.awssdk.services.sqs.SqsAsyncClient;
+import  software.amazon.awssdk.services.sqs.SqsClient;
+import software.amazon.awssdk.services.sqs.model.*;
 
 import java.io.File;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ExecutionException;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
 /**
@@ -24,8 +26,7 @@ import java.util.stream.Collectors;
  */
 public class TLSqsClient implements SQSClient {
 
-    private static SqsAsyncClient sqsAsyncClient;
-    private String queryURL = "https://sqs.us-east-1.amazonaws.com/784305890469/TigerPlatformQueue";
+    private static SqsClient sqsClient;
 
     /**
      * Create a new SQSClient
@@ -42,41 +43,34 @@ public class TLSqsClient implements SQSClient {
         final ProfileCredentialsProvider cred = ProfileCredentialsProvider.builder()
                 .profileFile(profileFile)
                 .build();
-
-        sqsAsyncClient = SqsAsyncClient.builder()
-                .credentialsProvider(cred).region(Region.US_EAST_1).build();
+        sqsClient = SqsClient.builder().credentialsProvider(cred).region(Region.US_EAST_1).build();
     }
 
     @Override
     public List<String> getMessage(String queryURL) throws HttpCodedException {
 
-        List<Message> messages = Try.of(() -> Maybe.fromFuture(sqsAsyncClient.receiveMessage(
-                builder -> receiveMessageRequest())
-                .toCompletableFuture())
-                .blockingGet()
-                .messages())
-                .orElseThrow(this::mapException);
-        return messages.stream().map(this::messgaeBody).collect(Collectors.toList());
-    }
+        String queueUrl =
+                sqsClient.getQueueUrl(GetQueueUrlRequest.builder()
+                        .queueName("tiger-team-codepipeline-queue").build()).queueUrl();
 
-    private String messgaeBody(Message message) {
-        return message.body();
+        ReceiveMessageRequest receiveMessageRequest = ReceiveMessageRequest.builder()
+                .queueUrl(queueUrl)
+                .maxNumberOfMessages(5)
+                .waitTimeSeconds(10)
+                .build();
+
+
+        List<Message> messages= sqsClient.receiveMessage(receiveMessageRequest).messages();
+
+        return messages.stream().map(this::messgaeBody).collect(Collectors.toList());
     }
 
     private HttpCodedException mapException(Throwable error) {
         return new HttpCodedException(HandlerErrorCode._500_INTERNAL_SERVER_ERROR, error);
     }
 
-    private ReceiveMessageRequest receiveMessageRequest() {
-
-        return ReceiveMessageRequest.builder()
-                .queueUrl(queryURL)
-                .maxNumberOfMessages(100)
-                .waitTimeSeconds(20)
-                .build();
-
-        //return ReceiveMessageRequest.builder().attributeNames().queueUrl(queryURL);
-
+    private String messgaeBody(Message message) {
+        return message.body();
     }
 
 }

@@ -37,7 +37,6 @@ public class EventUtils {
 
         header.withEventName(existingHeader.eventTopic())
                 .withContext(contextV1)
-                .withEventVersion(existingHeader.eventVersion())
                 .withLicensePlate(existingHeader.licensePlate())
                 .withLocalizationCode(existingHeader.localizationCode())
                 .withIsMock(true);

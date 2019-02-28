@@ -17,11 +17,6 @@ public class DefaultEventHeaders implements EventHeaders {
     }
 
     @Override
-    public String eventVersion() {
-        return headerV1.getEventVersion();
-    }
-
-    @Override
     public String licensePlate() {
         return headerV1.getLicensePlate();
     }

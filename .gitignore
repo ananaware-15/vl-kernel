@@ -8,3 +8,5 @@ build/
 .awscreds
 kernel.json
 telepresence.log
+.classpath
+.vscode/

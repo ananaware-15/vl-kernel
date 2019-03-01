@@ -81,10 +81,17 @@ public class TestEventHandler extends TLEventHandler<HelloSchema, HelloResponseS
     public HelloResponseSchema processEvent(Context context, HelloSchema inputMessage) throws HttpCodedException{
         System.out.println("Have a message");
         final HelloResponseSchema helloResponseSchema = new HelloResponseSchema();
-        List<String> message = context.client().awsClient().sqsClient().getMessage("https://sqs.us-east-1.amazonaws.com/784305890469/TigerPlatformQueue");
-        for (var str: message) {
-            System.out.println(str);
+        List<String> message = context.client().awsClient().sqsClient().getMessage("tiger-team-codepipeline-queue");
+        for (var msg: message) {
+            String[] split = msg.split(",");
+            for (var str : split) {
+                System.out.println(" hey String " + str);
+            }
         }
+        /*for (var str: message) {
+            System.out.println(str.split(","));
+            System.out.println("length of message " + message.size());
+        }*/
         //byte[] object = context.client().awsClient().s3Client().getObject("silver-dsnp", "microservices/metadatamodel/schemas/events/");
         /*for(var ab : object){
             System.out.println(ab);
@@ -94,7 +101,7 @@ public class TestEventHandler extends TLEventHandler<HelloSchema, HelloResponseS
         return helloResponseSchema;
     }
 
-    public void preDestroy(Context context) {
+        public void preDestroy(Context context) {
         System.out.println("In Predestroy");
     }
 }

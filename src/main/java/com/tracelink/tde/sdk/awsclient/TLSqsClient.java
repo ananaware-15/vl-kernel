@@ -1,24 +1,17 @@
 package com.tracelink.tde.sdk.awsclient;
 
 import com.tracelink.tde.api.context.SQSClient;
-import com.tracelink.tde.api.exceptions.HandlerErrorCode;
 import com.tracelink.tde.api.exceptions.HttpCodedException;
-import com.tracelink.tde.sdk.functional.Try;
 import com.tracelink.tde.sdk.utils.Utils;
-import io.reactivex.Maybe;
 import software.amazon.awssdk.auth.credentials.ProfileCredentialsProvider;
 import software.amazon.awssdk.profiles.ProfileFile;
 import software.amazon.awssdk.profiles.ProfileFile.Type;
 import software.amazon.awssdk.regions.Region;
-//import software.amazon.awssdk.services.sqs.SqsAsyncClient;
 import  software.amazon.awssdk.services.sqs.SqsClient;
 import software.amazon.awssdk.services.sqs.model.*;
-
 import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.ExecutionException;
-import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
 /**
@@ -47,26 +40,26 @@ public class TLSqsClient implements SQSClient {
     }
 
     @Override
-    public List<String> getMessage(String queryURL) throws HttpCodedException {
+    public List<String> getMessage(String queueName) throws HttpCodedException {
 
         String queueUrl =
                 sqsClient.getQueueUrl(GetQueueUrlRequest.builder()
-                        .queueName("tiger-team-codepipeline-queue").build()).queueUrl();
+                        .queueName(queueName).build()).queueUrl();
 
         ReceiveMessageRequest receiveMessageRequest = ReceiveMessageRequest.builder()
                 .queueUrl(queueUrl)
-                .maxNumberOfMessages(5)
-                .waitTimeSeconds(10)
+                .maxNumberOfMessages(10)
+                .waitTimeSeconds(1)
                 .build();
-
 
         List<Message> messages= sqsClient.receiveMessage(receiveMessageRequest).messages();
 
-        return messages.stream().map(this::messgaeBody).collect(Collectors.toList());
-    }
+        for (var msg : messages) {
+            System.out.println("YOU mamam ai'nt that fat"+msg.body()
+            );
+        }
 
-    private HttpCodedException mapException(Throwable error) {
-        return new HttpCodedException(HandlerErrorCode._500_INTERNAL_SERVER_ERROR, error);
+        return messages.stream().map(this::messgaeBody).collect(Collectors.toList());
     }
 
     private String messgaeBody(Message message) {

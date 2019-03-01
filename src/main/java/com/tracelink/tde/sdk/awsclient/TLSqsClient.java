@@ -8,7 +8,10 @@ import software.amazon.awssdk.profiles.ProfileFile;
 import software.amazon.awssdk.profiles.ProfileFile.Type;
 import software.amazon.awssdk.regions.Region;
 import  software.amazon.awssdk.services.sqs.SqsClient;
-import software.amazon.awssdk.services.sqs.model.*;
+import software.amazon.awssdk.services.sqs.model.GetQueueUrlRequest;
+import software.amazon.awssdk.services.sqs.model.Message;
+import software.amazon.awssdk.services.sqs.model.ReceiveMessageRequest;
+
 import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
@@ -25,7 +28,6 @@ public class TLSqsClient implements SQSClient {
      * Create a new SQSClient
      */
     public TLSqsClient() {
-
         // Try to determine the credentials file
         File creds = Utils.findAwsCredentials();
         ProfileFile profileFile = ProfileFile.builder()
@@ -52,12 +54,7 @@ public class TLSqsClient implements SQSClient {
                 .waitTimeSeconds(1)
                 .build();
 
-        List<Message> messages= sqsClient.receiveMessage(receiveMessageRequest).messages();
-
-        for (var msg : messages) {
-            System.out.println("YOU mamam ai'nt that fat"+msg.body()
-            );
-        }
+        List<Message> messages = sqsClient.receiveMessage(receiveMessageRequest).messages();
 
         return messages.stream().map(this::messgaeBody).collect(Collectors.toList());
     }

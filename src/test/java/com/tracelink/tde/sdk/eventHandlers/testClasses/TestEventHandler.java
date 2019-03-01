@@ -3,12 +3,9 @@ package com.tracelink.tde.sdk.eventHandlers.testClasses;
 
 import com.tracelink.tde.api.TLEventHandler;
 import com.tracelink.tde.api.context.Context;
-import com.tracelink.tde.api.context.S3Client;
 import com.tracelink.tde.api.exceptions.HttpCodedException;
 import com.tracelink.tde.sdk.annotations.testCases.schema.HelloResponseSchema;
 import com.tracelink.tde.sdk.annotations.testCases.schema.HelloSchema;
-import com.tracelink.tde.sdk.awsclient.TLS3Client;
-import com.tracelink.tde.sdk.awsclient.TLS3ClientRegistry;
 import com.tracelink.tde.sdk.awsclient.TLSqsClient;
 import com.tracelink.tde.sdk.awsclient.TLSqsClientRegistry;
 
@@ -20,9 +17,6 @@ import java.util.List;
 )
 public class TestEventHandler extends TLEventHandler<HelloSchema, HelloResponseSchema> {
     public void preRegister(Context context)  {
-        //context.client().awsClient()
-        //System.out.println(sqsClient.getMessage("https://sqs.us-east-1.amazonaws.com/784305890469/TigerPlatformQueue"));
-        //TLS3ClientRegistry.setS3Client(new TLS3Client());
         TLSqsClientRegistry.setSqsClient(new TLSqsClient());
         System.out.println("In Preregister");
     }
@@ -37,15 +31,6 @@ public class TestEventHandler extends TLEventHandler<HelloSchema, HelloResponseS
                 System.out.println(" hey String " + str);
             }
         }
-        /*for (var str: message) {
-            System.out.println(str.split(","));
-            System.out.println("length of message " + message.size());
-        }*/
-        //byte[] object = context.client().awsClient().s3Client().getObject("silver-dsnp", "microservices/metadatamodel/schemas/events/");
-        /*for(var ab : object){
-            System.out.println(ab);
-        }*/
-        //System.out.println(object);
         helloResponseSchema.setMessage("Hello: " + inputMessage.getMessage() );
         return helloResponseSchema;
     }

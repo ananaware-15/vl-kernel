@@ -10,6 +10,11 @@ import java.io.File;
 import java.io.IOException;
 import java.lang.annotation.Annotation;
 import java.net.URL;
+import java.nio.file.FileVisitResult;
+import java.nio.file.FileVisitor;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.Collections;
 import java.util.List;
 import java.util.ArrayList;
@@ -87,18 +92,66 @@ public class  AnnotationProcessor {
      * @return A Try that on success has the classes matching the predicate. File read failure is capture by Try
      */
     private Try<List<Class>> getClassesRecursive(String startingPackage, Predicate<? super Class> predicate) {
+
+        logger.info("Start");
         String packageName = startingPackage.replace('.', '/');
+
+//        final Try<String> strings = determineStartPath(packageName);
+//
+//        if (startingPackage.length() == 0) {
+//            List<Class> results = new ArrayList<>();
+//            try {
+//                Files.walkFileTree(new File(strings.get()).toPath(), new FileVisitor<Path>() {
+//                    @Override
+//                    public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs) throws IOException {
+//                        return FileVisitResult.CONTINUE;
+//                    }
+//
+//                    @Override
+//                    public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) throws IOException {
+//
+//                        String fileName = file.toString().substring(deployedAt.length() + 1);
+//                        if (fileName.endsWith(".class")) {
+//                            if (isDesiredPackage(fileName)) {
+//                                if (validClass(fileName)) {
+//                                    Class clazz = toClass(fileName);
+//                                    if (predicate.test(clazz)) {
+//                                        results.add(toClass(fileName));
+//                                    }
+//                                }
+//                            } else {
+//                                return FileVisitResult.SKIP_SUBTREE;
+//                            }
+//                        }
+//                        return FileVisitResult.CONTINUE;
+//                    }
+//
+//                    @Override
+//                    public FileVisitResult visitFileFailed(Path file, IOException exc) throws IOException {
+//                        return FileVisitResult.CONTINUE;
+//                    }
+//
+//                    @Override
+//                    public FileVisitResult postVisitDirectory(Path dir, IOException exc) throws IOException {
+//                        return FileVisitResult.CONTINUE;
+//                    }
+//                });
+//            } catch (IOException e) {
+//                System.out.println("Walk error: " + e.getMessage());
+//            }
+//            return Try.success(results);
+//        }
+
         return determineStartPath(packageName)
                 .map(File::new)
-                .map(File::listFiles)
                 .filter(Objects::nonNull)
                 .map(files -> Lists.newArrayList(files))
                 .map(files -> walkDirectory(files, packageName, predicate));
     }
 
     private List<Class> walkDirectory(List<File> files, String packageName, Predicate<? super Class> predicate) {
+
         return files.stream()
-                .map(resource -> new File(resource.getParent()))
                 .map(directory -> findClasses(directory, packageName, predicate))
                 .flatMap(Collection::stream)
                 .distinct()
@@ -166,6 +219,7 @@ public class  AnnotationProcessor {
                 .filter(Objects::nonNull)
                 .flatMap(Collection::stream)
                 .filter(predicate::test)
+                .parallel()
                 .collect(Collectors.toList());
     }
 
@@ -193,7 +247,8 @@ public class  AnnotationProcessor {
         try {
             classLoader.loadClass(cleanupPackageName(packageName));
             return true;
-        } catch (ClassNotFoundException e) {
+        } catch (Throwable e) {
+            // System.out.println("Error:" + e.getMessage());
             return false;
         }
     }

@@ -31,8 +31,8 @@ public class EventUtils {
         // TODO Discussion to be done on handling the AUTHZ Token
         contextV1.withAuthzToken("Authz")
                 .withEventId(uuid())
-                .withOwnerId(uuid())
-                .withPublisher(uuid())
+                .withOwnerId(existingHeader.ownerId())
+                .withPublisher(existingHeader.publisher())
                 .withTimestamp(new Date().getTime());
 
         header.withEventName(existingHeader.eventTopic())
@@ -58,7 +58,7 @@ public class EventUtils {
         // TODO Discussion to be done on handling the AUTHZ Token
         contextV1.withAuthzToken("Authz")
                 .withEventId(uuid())
-                .withOwnerId(uuid())
+                .withOwnerId(externalHeader.getOwnerId())
                 .withPublisher(uuid())
                 .withTimestamp(new Date().getTime());
 

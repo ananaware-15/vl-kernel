@@ -10,16 +10,20 @@ import com.tracelink.tde.api.context.AWSClient;
 import com.tracelink.tde.api.context.Clients;
 import com.tracelink.tde.sdk.annotations.AnnotationProcessor;
 import com.tracelink.tde.sdk.awsclient.TLAwsClient;
+import com.tracelink.tde.sdk.awsclient.TLAwsRegistry;
+import com.tracelink.tde.sdk.awsclient.models.AwsConfig;
 import com.tracelink.tde.sdk.context.DefaultClients;
 import com.tracelink.tde.sdk.context.DefaultContext;
 import com.tracelink.tde.sdk.event.client.TLEventClient;
 import com.tracelink.tde.sdk.events.EventHandlerData;
 import com.tracelink.tde.sdk.events.EventHandlerData.EventHandlerDataBuilder;
 import com.tracelink.tde.sdk.events.TLEventProcessorFactory;
+import com.tracelink.tde.sdk.exceptions.InternalException;
 import com.tracelink.tde.sdk.functional.Try;
 import com.tracelink.tde.sdk.models.ApplicationModuleData;
 import com.tracelink.tde.sdk.models.ApplicationModuleData.ApplicationModuleDataBuilder;
 import io.reactivex.Maybe;
+import io.vertx.core.json.Json;
 import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
 import io.vertx.reactivex.core.Context;
@@ -43,13 +47,24 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
     private com.tracelink.tde.api.context.Context createContext() {
         TLEventClient tlEventClient = new TLEventClient(vertx);
-        AWSClient awsClient = new TLAwsClient();
+        AWSClient awsClient = TLAwsRegistry.getClient();
         Clients clients = new DefaultClients(tlEventClient, awsClient, null);
         return new DefaultContext(clients);
     }
 
     @Override
     protected void onStartup() {
+
+        try {
+            var awsConfig = Json.decodeValue(config.getString("aws"), AwsConfig.class);
+            TLAwsClient awsClient = TLAwsClient.builder()
+                    .withAwsConfig(awsConfig)
+                    .build();
+            TLAwsRegistry.setAwsClient(awsClient);
+            logger.info("Created TLAwsClient");
+        } catch (InternalException e) {
+            logger.error("Failed to create aws client", e);
+        }
 
         if (applicationModules.size() > 0) {
             var startupContext = createContext();

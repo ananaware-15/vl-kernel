@@ -8,14 +8,11 @@ import software.amazon.awssdk.profiles.ProfileFile;
 import software.amazon.awssdk.profiles.ProfileFile.Type;
 import software.amazon.awssdk.regions.Region;
 import  software.amazon.awssdk.services.sqs.SqsClient;
-import software.amazon.awssdk.services.sqs.model.GetQueueUrlRequest;
+import software.amazon.awssdk.services.sqs.model.DeleteMessageRequest;
 import software.amazon.awssdk.services.sqs.model.Message;
 import software.amazon.awssdk.services.sqs.model.ReceiveMessageRequest;
-
 import java.io.File;
-import java.util.ArrayList;
 import java.util.List;
-import java.util.stream.Collectors;
 
 /**
  * Access client for SQS calls
@@ -28,7 +25,7 @@ public class TLSqsClient implements SQSClient {
      * Create a new SQSClient
      */
     public TLSqsClient() {
-        // Try to determine the credentials file
+
         File creds = Utils.findAwsCredentials();
         ProfileFile profileFile = ProfileFile.builder()
                 .content(creds.toPath())
@@ -42,18 +39,12 @@ public class TLSqsClient implements SQSClient {
     }
 
     @Override
-    public List<Message> getMessage(String queueName) throws HttpCodedException {
-
-        String queueUrl =
-                sqsClient.getQueueUrl(GetQueueUrlRequest.builder()
-                        .queueName(queueName).build()).queueUrl();
-
-        ReceiveMessageRequest receiveMessageRequest = ReceiveMessageRequest.builder()
-                .queueUrl(queueUrl)
-                .maxNumberOfMessages(10)
-                .waitTimeSeconds(1)
-                .build();
-
+    public List<Message> getMessage(ReceiveMessageRequest receiveMessageRequest) throws HttpCodedException {
         return sqsClient.receiveMessage(receiveMessageRequest).messages();
+    }
+
+    @Override
+    public void deleteMessage(DeleteMessageRequest deleteMessageRequest) {
+        sqsClient.deleteMessage(deleteMessageRequest);
     }
 }

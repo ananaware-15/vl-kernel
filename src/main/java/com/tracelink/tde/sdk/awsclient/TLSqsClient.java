@@ -42,7 +42,7 @@ public class TLSqsClient implements SQSClient {
     }
 
     @Override
-    public List<String> getMessage(String queueName) throws HttpCodedException {
+    public List<Message> getMessage(String queueName) throws HttpCodedException {
 
         String queueUrl =
                 sqsClient.getQueueUrl(GetQueueUrlRequest.builder()
@@ -54,13 +54,6 @@ public class TLSqsClient implements SQSClient {
                 .waitTimeSeconds(1)
                 .build();
 
-        List<Message> messages = sqsClient.receiveMessage(receiveMessageRequest).messages();
-
-        return messages.stream().map(this::messgaeBody).collect(Collectors.toList());
+        return sqsClient.receiveMessage(receiveMessageRequest).messages();
     }
-
-    private String messgaeBody(Message message) {
-        return message.body();
-    }
-
 }

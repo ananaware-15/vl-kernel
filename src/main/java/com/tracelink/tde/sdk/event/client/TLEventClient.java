@@ -62,7 +62,7 @@ public class TLEventClient implements Events {
         DeliveryOptions options = new DeliveryOptions();
         options.setHeaders(
                 MultiMap.caseInsensitiveMultiMap().add("headerJson",
-                        Json.encode(utils.createHeaderV1(context.eventHeaders()))
+                        Json.encode(utils.createHeaderV1(context.eventHeaders(), address))
                 )
         );
 
@@ -85,7 +85,7 @@ public class TLEventClient implements Events {
         DeliveryOptions options = new DeliveryOptions();
         options.setHeaders(
                 MultiMap.caseInsensitiveMultiMap().add("headerJson",
-                        Json.encode(utils.createHeaderV1(context.eventHeaders()))
+                        Json.encode(utils.createHeaderV1(context.eventHeaders(), address))
                 )
         );
         return circuitBreaker.rxExecuteCommand(future ->

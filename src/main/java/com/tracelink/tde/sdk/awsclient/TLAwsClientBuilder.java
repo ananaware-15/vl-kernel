@@ -100,8 +100,6 @@ public class TLAwsClientBuilder {
         );
 
         params.setClientConfiguration(buildClientOverrideConfiguration);
-
-
         params.setS3Configuration(this.s3Configuration);
         params.setDefaultRegion(Optional.ofNullable(this.awsRegionProvider)
                 .map(AwsRegionProvider::getRegion)

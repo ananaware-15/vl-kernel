@@ -28,7 +28,7 @@ public class TLAwsClient implements AWSClient {
     private S3Configuration s3Configuration;
     private Logger logger = LoggerFactory.getLogger(TLAwsClient.class);
 
-    private TLAwsClient() {
+    TLAwsClient() {
         sqsClientsByRegion = Maps.newHashMap();
         s3ClientsByRegion = Maps.newHashMap();
         isInitialized = false;

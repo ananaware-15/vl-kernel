@@ -139,7 +139,8 @@ public class TLS3ClientImpl implements com.tracelink.tde.api.context.S3Client {
 
         this.s3AsyncClient = S3AsyncClient.builder()
                 .credentialsProvider(credentialsProvider)
-                .region(Region.US_EAST_1)
+                .overrideConfiguration(clientConfiguration)
+                .region(region)
                 .build();
 
         Try.run(this::initialize)
@@ -916,5 +917,15 @@ public class TLS3ClientImpl implements com.tracelink.tde.api.context.S3Client {
 
     private HttpCodedException mapException(Throwable error) {
         return new HttpCodedException(HandlerErrorCode._500_INTERNAL_SERVER_ERROR, error);
+    }
+
+    @Override
+    public S3Client getS3Client() {
+        return this.s3Client;
+    }
+
+    @Override
+    public S3AsyncClient getAsyncS3Client() {
+        return this.s3AsyncClient;
     }
 }

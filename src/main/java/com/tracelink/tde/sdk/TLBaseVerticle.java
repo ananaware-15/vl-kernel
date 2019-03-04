@@ -1,14 +1,24 @@
 package com.tracelink.tde.sdk;
 
+import com.tracelink.tde.sdk.awsclient.TLAwsClient;
+import com.tracelink.tde.sdk.awsclient.TLAwsRegistry;
+import com.tracelink.tde.sdk.awsclient.models.AwsConfig;
 import com.tracelink.tde.sdk.event.client.TLEventClient;
+import com.tracelink.tde.sdk.exceptions.InternalException;
+import com.tracelink.tde.sdk.functional.Try;
 import io.reactivex.Maybe;
 import io.vertx.core.Handler;
+import io.vertx.core.json.Json;
 import io.vertx.core.json.JsonObject;
 import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
 import io.vertx.reactivex.core.AbstractVerticle;
 import io.vertx.reactivex.core.Future;
 import io.vertx.reactivex.ext.web.RoutingContext;
+import org.apache.commons.io.IOUtils;
+
+import java.nio.charset.Charset;
+import java.util.Optional;
 //import io.vertx.servicediscovery.Record;
 
 public abstract class TLBaseVerticle extends AbstractVerticle {
@@ -40,6 +50,8 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
 //        tlConfigRetriever.rxGetConfig()
 //                .doOnSuccess(x -> logger.info(x.encodePrettily()))
 //                .subscribe();
+
+        registerAwsClient();
 
         // TODO Setup Healthservice
 
@@ -77,7 +89,30 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
 //        finializeTracing();
     }
 
+    private String getDefaultAwsConfig() {
+        var is = TLApplicationVerticle.class.getResourceAsStream("/default-s3-config.json");
+        return Try.of(() -> IOUtils.toString(is, Charset.defaultCharset()))
+                .orElse("");
+    }
+
     protected abstract void onStartup();
+
+    protected void registerAwsClient() {
+        try {
+            var json = Optional.ofNullable(config)
+                    .map(x -> x.getString("aws"))
+                    .orElse(getDefaultAwsConfig());
+
+            var awsConfig = Json.decodeValue(json, AwsConfig.class);
+            TLAwsClient awsClient = TLAwsClient.builder()
+                    .withAwsConfig(awsConfig)
+                    .build();
+            TLAwsRegistry.setAwsClient(awsClient);
+            logger.info("Created TLAwsClient");
+        } catch (InternalException e) {
+            logger.error("Failed to create aws client", e);
+        }
+    }
 
     protected abstract Maybe<Object> onStop() throws Exception;
 

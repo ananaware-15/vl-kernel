@@ -29,8 +29,11 @@ import io.vertx.core.logging.LoggerFactory;
 import io.vertx.reactivex.core.Context;
 import io.vertx.reactivex.core.Future;
 import io.vertx.reactivex.core.eventbus.MessageConsumer;
+import org.apache.commons.io.IOUtils;
 
+import java.nio.charset.Charset;
 import java.util.List;
+import java.util.Optional;
 
 public class TLApplicationVerticle extends TLBaseVerticle {
     private Logger logger = LoggerFactory.getLogger(TLApplicationVerticle.class);
@@ -54,17 +57,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
     @Override
     protected void onStartup() {
-
-        try {
-            var awsConfig = Json.decodeValue(config.getString("aws"), AwsConfig.class);
-            TLAwsClient awsClient = TLAwsClient.builder()
-                    .withAwsConfig(awsConfig)
-                    .build();
-            TLAwsRegistry.setAwsClient(awsClient);
-            logger.info("Created TLAwsClient");
-        } catch (InternalException e) {
-            logger.error("Failed to create aws client", e);
-        }
 
         if (applicationModules.size() > 0) {
             var startupContext = createContext();

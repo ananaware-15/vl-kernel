@@ -2,6 +2,7 @@ package com.tracelink.tde.sdk.eventClient;
 
 import com.tracelink.tde.api.context.Context;
 import com.tracelink.tde.api.exceptions.HttpCodedException;
+import com.tracelink.tde.pojos.headers.HeaderContextV1;
 import com.tracelink.tde.pojos.headers.internalrequestheaderv1.HeadersInternalRequestHeaderV1;
 import com.tracelink.tde.sdk.annotations.testCases.schema.HelloResponseSchema;
 import com.tracelink.tde.sdk.annotations.testCases.schema.HelloSchema;
@@ -17,7 +18,10 @@ import junit.framework.TestCase;
 import org.junit.*;
 import org.junit.runner.RunWith;
 import java.io.IOException;
+import java.util.Date;
 import java.util.concurrent.TimeUnit;
+
+import static com.tracelink.tde.sdk.utils.Utils.uuid;
 
 
 @RunWith(VertxUnitRunner.class)
@@ -64,6 +68,13 @@ public class TLEventBusClientTest extends TestCase {
         headerV1.setLicensePlate("lis");
         headerV1.setLocalizationCode("loc");
         headerV1.setCorrelationId("abcc");
+
+        HeaderContextV1 contextV1 = new HeaderContextV1();
+        contextV1.setAuthzToken("Autz");
+        contextV1.setOwnerId(uuid());
+        contextV1.setPublisher(uuid());
+        contextV1.setTimestamp(new Date().getTime());
+        headerV1.setContext(contextV1);
         return headerV1;
     }
 

@@ -2,6 +2,8 @@ package com.tracelink.tde.sdk;
 
 import com.tracelink.tde.sdk.awsclient.TLS3Client;
 import com.tracelink.tde.sdk.awsclient.TLS3ClientRegistry;
+import com.tracelink.tde.sdk.awsclient.TLSqsClient;
+import com.tracelink.tde.sdk.awsclient.TLSqsClientRegistry;
 import io.vertx.core.Launcher;
 import io.vertx.core.VertxOptions;
 import io.vertx.ext.dropwizard.DropwizardMetricsOptions;
@@ -38,6 +40,7 @@ public class TLLauncher extends Launcher {
                             .setEnabled(true));
         }
         TLS3ClientRegistry.setS3Client(new TLS3Client());
+        TLSqsClientRegistry.setSqsClient(new TLSqsClient());
 
     }
 

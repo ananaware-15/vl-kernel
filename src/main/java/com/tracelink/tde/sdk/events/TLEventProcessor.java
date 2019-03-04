@@ -125,7 +125,9 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
             final MessageConsumer<String> consumer = vertx.eventBus().consumer(topic);
             consumer
                     .toObservable()
-                    .doOnEach(x -> logger.info("Received message"))
+                    .doOnEach(x -> logger.info("Received message [{}][{}]",
+                            x.getValue().headers().get("headerJson"),
+                            x.getValue().body()))
                     .map(this::extractHeadersAndBuildContext)
                     .map(this::resolveS3PayloadIfNeeded)
                     .map(this::validateJson)

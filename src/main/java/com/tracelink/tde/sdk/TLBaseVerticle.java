@@ -2,6 +2,7 @@ package com.tracelink.tde.sdk;
 
 import com.tracelink.tde.sdk.event.client.TLEventClient;
 import io.reactivex.Maybe;
+import io.vertx.core.Handler;
 import io.vertx.core.json.JsonObject;
 import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
@@ -62,6 +63,10 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
             startFuture.complete();
         });
 
+        vertx.exceptionHandler(event -> {
+            // do what you meant to do on uncaught exception, e.g.:
+            logger.error("Hugely Bad! {} throws exception: {}", event, event.getStackTrace());
+        });
 
     }
 

@@ -31,6 +31,16 @@ public class DefaultContext implements Context {
         this.configuration = Maps.newHashMap();
     }
 
+    /**
+     * Constructor with and client
+     * @param clients the clients
+     */
+    public DefaultContext(Clients clients) {
+        this.eventHeaders = null;
+        this.client = clients;
+        this.configuration = Maps.newHashMap();
+    }
+
     @Override
     public EventHeaders eventHeaders() {
         return eventHeaders;

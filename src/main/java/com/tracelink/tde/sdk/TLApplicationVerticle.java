@@ -1,14 +1,25 @@
 package com.tracelink.tde.sdk;
 
 import com.google.common.collect.Lists;
+import com.tracelink.tde.api.ApplicationModule;
 import com.tracelink.tde.api.TLEventHandler;
 import com.tracelink.tde.api.TLEventHandlerReactive;
+import com.tracelink.tde.api.annotation.TLApplicationModule;
 import com.tracelink.tde.api.annotation.TLHandler;
+import com.tracelink.tde.api.context.AWSClient;
+import com.tracelink.tde.api.context.Clients;
+import com.tracelink.tde.api.exceptions.HttpCodedException;
 import com.tracelink.tde.sdk.annotations.AnnotationProcessor;
+import com.tracelink.tde.sdk.awsclient.TLAwsClient;
+import com.tracelink.tde.sdk.context.DefaultClients;
+import com.tracelink.tde.sdk.context.DefaultContext;
+import com.tracelink.tde.sdk.event.client.TLEventClient;
 import com.tracelink.tde.sdk.events.EventHandlerData;
 import com.tracelink.tde.sdk.events.EventHandlerData.EventHandlerDataBuilder;
 import com.tracelink.tde.sdk.events.TLEventProcessorFactory;
 import com.tracelink.tde.sdk.functional.Try;
+import com.tracelink.tde.sdk.models.ApplicationModuleData;
+import com.tracelink.tde.sdk.models.ApplicationModuleData.ApplicationModuleDataBuilder;
 import io.reactivex.Maybe;
 import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
@@ -23,6 +34,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
     private AnnotationProcessor annotationProcessor;
     private List<EventHandlerData> eventHandlers = Lists.newArrayList();
+    private List<ApplicationModuleData> applicationModules = Lists.newArrayList();
     private TLEventProcessorFactory eventProcessorFactory;
 
     @Override
@@ -30,14 +42,47 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         return null;
     }
 
+    private com.tracelink.tde.api.context.Context createContext() {
+        TLEventClient tlEventClient = new TLEventClient(vertx);
+        AWSClient awsClient = new TLAwsClient();
+        Clients clients = new DefaultClients(tlEventClient, awsClient, null);
+        return new DefaultContext(clients);
+    }
+
     @Override
     protected void onStartup() {
 
+        if (applicationModules.size() > 0) {
+            var startupContext = createContext();
+
+            applicationModules.stream()
+                    .peek(m -> logger.info("Start {}", m.toString()))
+                    .map(ApplicationModuleData::applicationModule)
+                    .forEach(m -> vertx.rxExecuteBlocking(future ->
+                            Try.run(() -> m.onStart(startupContext))
+                                    .onSuccess((Runnable) future::complete)
+                                    .onFailure(future::fail)
+                    ).subscribe());
+        }
     }
 
     @Override
     protected Maybe<Object> onStop() throws Exception {
-        return null;
+
+        if (applicationModules.size() > 0) {
+            var stopContext = createContext();
+
+            applicationModules.stream()
+                    .peek(m -> logger.info("Stopping {}", m.toString()))
+                    .map(ApplicationModuleData::applicationModule)
+                    .forEach(m -> vertx.rxExecuteBlocking(future ->
+                            Try.run(() -> m.onFinish(stopContext))
+                                    .onSuccess((Runnable) future::complete)
+                                    .onFailure(future::fail)
+                    ).subscribe());
+        }
+
+        return Maybe.empty();
     }
 
     @Override
@@ -73,6 +118,19 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 .map(Try::get)
                 .peek(evt -> logger.info("Event Handler found: " + evt))
                 .forEach(this::registerEvent);
+
+        annotationProcessor.findAnnotatedClasses(jar, getBasePackage(), TLApplicationModule.class)
+                .orElse(Lists.newArrayList())
+                .stream()
+                .map(this::convertToAppModule)
+                .peek(evt -> {
+                    if (evt.isFailure()) {
+                        logger.error("Failed to build application module data", evt.getCause());
+                    }
+                })
+                .filter(Try::isSuccess)
+                .map(Try::get)
+                .forEach(evt -> logger.info("Application Module found: " + evt));
         future.complete();
     }
 
@@ -98,11 +156,39 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         if (instance.get() instanceof TLEventHandlerReactive) {
             return instance.map(i -> builder.withReactiveInstance((TLEventHandlerReactive) i));
         } else if (instance.get() instanceof TLEventHandler) {
-            return instance.map(i -> builder.withSyncInstance((TLEventHandler) i));
+            return instance.map(i -> {
+                try {
+                    return builder.withSyncInstance((TLEventHandler) i);
+                } catch (HttpCodedException e) {
+                    throw new IllegalArgumentException("Error creating handler: " + e.getErrorMessage(), e);
+                }
+            });
         } else {
             return Try.failure(new IllegalArgumentException("The class "
                     + handler.getSimpleName()
                     + " is not a valid event handler"
+            ));
+        }
+    }
+
+    private Try<ApplicationModuleDataBuilder> createApplicationModule(Class clazz,
+                                                                      ApplicationModuleDataBuilder builder) {
+        final Try<Object> instance = Try.of(() -> clazz.getDeclaredConstructor().newInstance())
+                .orElse(Try.failure(new IllegalArgumentException("The class "
+                        + clazz.getSimpleName()
+                        + " is not a valid application module"))
+                );
+
+        if (instance.isFailure()) {
+            return Try.failure(instance.getCause());
+        }
+
+        if (instance.get() instanceof ApplicationModule) {
+            return instance.map(i -> builder.withApplicationModule((ApplicationModule) i));
+        } else {
+            return Try.failure(new IllegalArgumentException("The class "
+                    + clazz.getSimpleName()
+                    + " is not a valid app module"
             ));
         }
     }
@@ -122,6 +208,16 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 .map(b -> b.withHandler(handler))
                 .map(EventHandlerDataBuilder::build)
                 .peek(data -> eventHandlers.add(data));
+    }
+
+    private Try<ApplicationModuleData> convertToAppModule(Class clazz) {
+
+        var builder = ApplicationModuleData.builder();
+
+        return createApplicationModule(clazz, builder)
+                .map(b -> b.withClazz(clazz))
+                .map(ApplicationModuleDataBuilder::build)
+                .peek(data -> applicationModules.add(data));
     }
 
     protected String getBasePackage() {

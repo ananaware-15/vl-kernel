@@ -2,6 +2,14 @@ package com.tracelink.tde.sdk.events;
 
 import com.tracelink.tde.api.TLEventHandler;
 import com.tracelink.tde.api.TLEventHandlerReactive;
+import com.tracelink.tde.api.context.AWSClient;
+import com.tracelink.tde.api.context.Clients;
+import com.tracelink.tde.api.context.Context;
+import com.tracelink.tde.api.exceptions.HttpCodedException;
+import com.tracelink.tde.sdk.awsclient.TLAwsClient;
+import com.tracelink.tde.sdk.context.DefaultClients;
+import com.tracelink.tde.sdk.context.DefaultContext;
+import com.tracelink.tde.sdk.event.client.TLEventClient;
 import com.tracelink.tde.sdk.utils.TLLogger;
 import io.reactivex.disposables.Disposable;
 import io.vertx.reactivex.core.eventbus.MessageConsumer;
@@ -81,10 +89,17 @@ public class EventHandlerData {
          * set the sync event handler on the builder
          * @param syncInstance the sync instance
          * @return the builder
+         * @throws HttpCodedException if an error occurs
          */
-        public EventHandlerDataBuilder withSyncInstance(TLEventHandler syncInstance) {
+        public EventHandlerDataBuilder withSyncInstance(TLEventHandler syncInstance) throws HttpCodedException {
             this.syncInstance = syncInstance;
             this.syncInstance.setLogger(new TLLogger(syncInstance.getClass()));
+
+            AWSClient awsClient = new TLAwsClient();
+            Clients clients = new DefaultClients(null, awsClient, null);
+            Context handlerContext = new DefaultContext(null, clients);
+            this.syncInstance.preRegister(handlerContext);
+
             return this;
         }
 

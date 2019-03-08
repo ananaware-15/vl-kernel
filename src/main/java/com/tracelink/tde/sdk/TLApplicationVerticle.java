@@ -8,6 +8,7 @@ import com.tracelink.tde.api.annotation.TLApplicationModule;
 import com.tracelink.tde.api.annotation.TLHandler;
 import com.tracelink.tde.api.context.AWSClient;
 import com.tracelink.tde.api.context.Clients;
+import com.tracelink.tde.api.exceptions.HttpCodedException;
 import com.tracelink.tde.sdk.annotations.AnnotationProcessor;
 import com.tracelink.tde.sdk.awsclient.TLAwsClient;
 import com.tracelink.tde.sdk.awsclient.TLAwsRegistry;
@@ -162,7 +163,13 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         if (instance.get() instanceof TLEventHandlerReactive) {
             return instance.map(i -> builder.withReactiveInstance((TLEventHandlerReactive) i));
         } else if (instance.get() instanceof TLEventHandler) {
-            return instance.map(i -> builder.withSyncInstance((TLEventHandler) i));
+            return instance.map(i -> {
+                try {
+                    return builder.withSyncInstance((TLEventHandler) i);
+                } catch (HttpCodedException e) {
+                    throw new IllegalArgumentException("Error creating handler: " + e.getErrorMessage(), e);
+                }
+            });
         } else {
             return Try.failure(new IllegalArgumentException("The class "
                     + handler.getSimpleName()

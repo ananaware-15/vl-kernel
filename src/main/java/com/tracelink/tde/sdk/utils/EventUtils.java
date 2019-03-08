@@ -20,11 +20,11 @@ public class EventUtils {
 
     /**
      * Function for creating the headers
-     *
+     * @param topic - existing topic
      * @param existingHeader - existing header to build new header from
      * @return Internal header
      */
-    public HeadersInternalRequestHeaderV1 createHeaderV1(EventHeaders existingHeader) {
+    public HeadersInternalRequestHeaderV1 createHeaderV1(EventHeaders existingHeader, String topic) {
         HeadersInternalRequestHeaderV1 header = new HeadersInternalRequestHeaderV1();
 
         HeaderContextV1 contextV1 = new HeaderContextV1();
@@ -35,7 +35,7 @@ public class EventUtils {
                 .withPublisher(existingHeader.publisher())
                 .withTimestamp(new Date().getTime());
 
-        header.withEventName(existingHeader.eventTopic())
+        header.withEventName(topic)
                 .withContext(contextV1)
                 .withLicensePlate(existingHeader.licensePlate())
                 .withLocalizationCode(existingHeader.localizationCode())

@@ -15,7 +15,7 @@ import com.tracelink.tde.pojos.headers.internalresponseheaderv1.HeadersInternalR
 import com.tracelink.tde.sdk.context.DefaultContext;
 import com.tracelink.tde.sdk.events.TLEventProcessor.IntermediateRequest;
 import com.tracelink.tde.sdk.exceptions.HandlerException;
-import com.tracelink.tde.sdk.functional.Try;
+import com.tracelink.tde.api.functional.Try;
 import com.tracelink.tde.sdk.models.HelloRequest;
 import com.tracelink.tde.sdk.models.HelloResponse;
 import io.reactivex.Observable;

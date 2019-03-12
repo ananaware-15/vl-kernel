@@ -1,7 +1,7 @@
 package com.tracelink.tde.sdk.annotations;
 
 import com.google.common.collect.Lists;
-import com.tracelink.tde.sdk.functional.Try;
+import com.tracelink.tde.api.functional.Try;
 import com.tracelink.tde.sdk.utils.ResourceUtils;
 import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;

@@ -2,7 +2,7 @@ package com.tracelink.tde.sdk.examples.jarexample;
 
 
 import com.tracelink.tde.sdk.TLBaseVerticle;
-import com.tracelink.tde.sdk.functional.Try;
+import com.tracelink.tde.api.functional.Try;
 import com.tracelink.tde.sdk.utils.ResourceUtils;
 import io.vertx.core.DeploymentOptions;
 import io.vertx.core.json.JsonObject;

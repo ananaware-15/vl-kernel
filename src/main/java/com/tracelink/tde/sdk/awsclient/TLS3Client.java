@@ -3,7 +3,7 @@ package com.tracelink.tde.sdk.awsclient;
 import com.tracelink.tde.api.context.S3Client;
 import com.tracelink.tde.api.exceptions.HandlerErrorCode;
 import com.tracelink.tde.api.exceptions.HttpCodedException;
-import com.tracelink.tde.sdk.functional.Try;
+import com.tracelink.tde.api.functional.Try;
 import com.tracelink.tde.sdk.utils.Utils;
 import io.reactivex.Maybe;
 import software.amazon.awssdk.auth.credentials.ProfileCredentialsProvider;

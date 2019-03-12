@@ -3,3 +3,5 @@
 .idea/
 *.iml
 target/
+/checkstyle.xml
+/lib-tde-javasdk.iml

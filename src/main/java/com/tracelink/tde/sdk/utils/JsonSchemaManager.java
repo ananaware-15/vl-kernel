@@ -9,7 +9,7 @@ import com.github.fge.jsonschema.core.report.ProcessingReport;
 import com.github.fge.jsonschema.main.JsonSchemaFactory;
 import com.github.fge.jsonschema.main.JsonValidator;
 import com.google.common.collect.Maps;
-import com.tracelink.tde.sdk.functional.Try;
+import com.tracelink.tde.api.functional.Try;
 import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
 

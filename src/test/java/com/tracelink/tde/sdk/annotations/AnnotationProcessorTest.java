@@ -3,7 +3,7 @@ package com.tracelink.tde.sdk.annotations;
 import com.tracelink.tde.api.annotation.TLHandler;
 import com.tracelink.tde.sdk.annotations.testCases.testRec.TestEventHandler2;
 import com.tracelink.tde.sdk.annotations.testCases.testRec.inner.TestEventHandler3;
-import com.tracelink.tde.sdk.functional.Try;
+import com.tracelink.tde.api.functional.Try;
 import junit.framework.TestCase;
 import org.junit.AfterClass;
 import org.junit.BeforeClass;

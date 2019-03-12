@@ -17,11 +17,12 @@ import com.tracelink.tde.pojos.headers.internalrequestheaderv1.HeadersInternalRe
 import com.tracelink.tde.pojos.headers.internalresponseheaderv1.HeadersInternalResponseHeaderV1;
 import com.tracelink.tde.sdk.annotations.AnnotationProcessor;
 import com.tracelink.tde.sdk.awsclient.TLAwsClient;
+import com.tracelink.tde.sdk.awsclient.TLAwsRegistry;
 import com.tracelink.tde.sdk.context.DefaultClients;
 import com.tracelink.tde.sdk.context.DefaultContext;
 import com.tracelink.tde.sdk.event.client.TLEventClient;
 import com.tracelink.tde.sdk.exceptions.HandlerException;
-import com.tracelink.tde.sdk.functional.Try;
+import com.tracelink.tde.api.functional.Try;
 import com.tracelink.tde.sdk.utils.JsonSchemaManager;
 import com.tracelink.tde.sdk.utils.TLLogger;
 import com.tracelink.tde.sdk.utils.TypeReferenceWrapper;
@@ -68,7 +69,8 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
 
     /**
      * Constructor for non reactive handler
-     * @param vertx - vertx context
+     *
+     * @param vertx        - vertx context
      * @param eventHandler - event handler that services processor
      */
     public TLEventProcessor(Vertx vertx, TLEventHandler<T, V> eventHandler) {
@@ -83,7 +85,8 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
 
     /**
      * Constructor for reactive handler
-     * @param vertx - vertx context
+     *
+     * @param vertx        - vertx context
      * @param eventHandler - event handler that services processor
      */
     public TLEventProcessor(Vertx vertx, TLEventHandlerReactive<T, V> eventHandler) {
@@ -109,6 +112,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
 
     /**
      * Register processor with the event bus
+     *
      * @return Registered topic
      */
     public Try<MessageConsumer<String>> register() {
@@ -146,8 +150,9 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         Try<HandlerException> handlerException = Try.fromOptional(Optional.ofNullable(exception))
                 .filter(x -> x instanceof HandlerException)
                 .map(HandlerException.class::cast)
-                .onFailure(() -> logger.error("Unknown event handling failure for topic [" + topic + "]",
-                        exception));
+                .onFailure(() -> {
+                    logger.error("Unknown event handling failure for topic [" + topic + "]", exception);
+                });
 
         HeadersInternalResponseHeaderV1 responseHeaderV1 = new HeadersInternalResponseHeaderV1();
         HeaderContextV1 contextV1 = new HeaderContextV1();
@@ -158,10 +163,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
 
         responseHeaderV1.withIsErr(true)
                 .withErrCode(handlerException.map(HandlerException::getErrorCode).orElse(TRANSPORT_ERROR_CODE_500))
-                .withErrMsg(handlerException.map(HandlerException::getResponseMsg)
-                        .recover(Throwable::getMessage)
-                        .orElse("")
-                )
+                .withErrMsg(getErrorMessageFromException(handlerException, exception))
                 .withEventName(this.replyTopic)
                 .withContext(contextV1)
                 .withLicensePlate("")
@@ -172,6 +174,16 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
 
         logger.info("Replying with error header {}", Json.encodePrettily(responseHeaderV1));
         return Pair.of(options, "");
+    }
+
+    private String getErrorMessageFromException(Try<HandlerException> handlerException, Throwable exception) {
+        if (handlerException.isFailure() && exception != null) {
+            return exception.getMessage();
+        } else {
+            return handlerException.map(HandlerException::getResponseMsg)
+                    .recover(Throwable::getMessage)
+                    .orElse("");
+        }
     }
 
     private Try<HeadersInternalRequestHeaderV1> getHeaders(Message<String> event) {
@@ -208,7 +220,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
 
         // TODO Build Context
         TLEventClient tlEventClient = new TLEventClient(vertx);
-        AWSClient awsClient = new TLAwsClient();
+        AWSClient awsClient = TLAwsRegistry.getClient();
         Clients clients = new DefaultClients(tlEventClient, awsClient, null);
         Context handlerContext = new DefaultContext(headers, clients);
 
@@ -247,7 +259,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                 )
                 .recover(e -> {
                     logger.error("Failed to retrieve large message body", e);
-                    throw  createError(TRANSPORT_ERROR_CODE_500, e, input.get().getEvent());
+                    throw createError(TRANSPORT_ERROR_CODE_500, e, input.get().getEvent());
                 });
     }
 
@@ -275,12 +287,6 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         }
     }
 
-    private Try<IntermediateRequest<V>> handleRxEvent(IntermediateRequest<String> input, T request) {
-        return Try.of(() ->  handlerReactive.processEvent(input.getHandlerContext(), request))
-                .map(response -> new IntermediateRequest<>(input.getEvent(), input.getHandlerContext(), response))
-                .recover(e -> handleException(e, input.getEvent()));
-    }
-
     private Try<IntermediateRequest<V>> handleNonRxEvent(IntermediateRequest<String> input, T request) {
         return Try.of(() -> handler.processEvent(input.getHandlerContext(), request))
                 .map(response -> new IntermediateRequest<>(input.getEvent(), input.getHandlerContext(), response))
@@ -295,9 +301,23 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         }, false).toObservable();
     }
 
+    private Observable<Try<IntermediateRequest<V>>> tryRxEvent(IntermediateRequest<String> input, T request) {
+        var result = Try.of(() -> handlerReactive.processEvent(input.getHandlerContext(), request));
+
+        if (result.isSuccess()) {
+            return result.get()
+                    .map(response -> new IntermediateRequest<>(input.getEvent(), input.getHandlerContext(), response))
+                    .toObservable()
+                    .map(Try::success);
+
+        } else {
+            return Observable.just(Try.failure(result.getCause()));
+        }
+    }
+
     private Observable<Try<IntermediateRequest<V>>> handleEvent(IntermediateRequest<String> input, T request) {
         if (useReactive) {
-            return Observable.fromCallable(() -> handleRxEvent(input, request));
+            return tryRxEvent(input, request);
         } else {
             return handleBlocking(input, request);
         }
@@ -305,14 +325,17 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
 
     private Observable<Try<IntermediateRequest<V>>> invokeHandler(Try<IntermediateRequest<String>> input) {
         return input.map(i -> Pair.of(i, Json.decodeValue(i.getPayload(), requestClass)))
-                .map(p -> handleBlocking(p.getLeft(), p.getRight()))
+                .map(p -> handleEvent(p.getLeft(), p.getRight()))
                 .getOrElseGet(e -> Observable.just(
                         Try.failure(createError(TRANSPORT_ERROR_CODE_400, e, input.get().getEvent()))
-                ));
+                ))
+                .onErrorReturn(e ->
+                        Try.failure(createError(TRANSPORT_ERROR_CODE_400, e, input.get().getEvent()))
+                );
     }
 
     private HandlerException createError(@Nonnull String errorCode, @Nonnull Throwable exception,
-                                  @Nonnull Message<String> event) {
+                                         @Nonnull Message<String> event) {
         HandlerReturn data = createErrorReturn(errorCode, exception, event)
                 .getOrElseGet(e -> new HandlerReturn(event, topic, Lists.newArrayList(e, exception),
                         e.getMessage(), TRANSPORT_ERROR_CODE_500));

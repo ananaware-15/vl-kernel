@@ -15,16 +15,18 @@ import com.tracelink.tde.pojos.headers.internalresponseheaderv1.HeadersInternalR
 import com.tracelink.tde.sdk.context.DefaultContext;
 import com.tracelink.tde.sdk.events.TLEventProcessor.IntermediateRequest;
 import com.tracelink.tde.sdk.exceptions.HandlerException;
-import com.tracelink.tde.sdk.functional.Try;
+import com.tracelink.tde.api.functional.Try;
 import com.tracelink.tde.sdk.models.HelloRequest;
 import com.tracelink.tde.sdk.models.HelloResponse;
 import io.reactivex.Observable;
+import io.reactivex.Single;
 import io.reactivex.observers.TestObserver;
 import io.vertx.core.eventbus.DeliveryOptions;
 import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.MultiMap;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.Message;
+import org.apache.commons.lang3.tuple.Pair;
 import org.junit.AfterClass;
 import org.junit.BeforeClass;
 import org.junit.Test;
@@ -45,10 +47,7 @@ import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
 import static java.lang.String.format;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertTrue;
-import static org.mockito.Mockito.verify;
+import static org.junit.Assert.*;
 import static org.powermock.api.mockito.PowerMockito.mock;
 import static org.powermock.api.mockito.PowerMockito.when;
 
@@ -102,10 +101,10 @@ public class TLEventProcessorTest {
     public static class TLEventHandlerGoodRx extends TLEventHandlerReactive<HelloRequest, HelloResponse> {
 
         @Override
-        public HelloResponse processEvent(Context context, HelloRequest event) throws HttpCodedException {
+        public Single<HelloResponse> processEvent(Context context, HelloRequest event) {
             HelloResponse helloResponse = new HelloResponse();
             helloResponse.setMessage( "Hello:" + event.getMessage() );
-            return helloResponse;
+            return Single.just(helloResponse);
         }
     }
 
@@ -128,8 +127,9 @@ public class TLEventProcessorTest {
     public static class TLEventHandlerRxAlwaysThrow extends TLEventHandlerReactive<HelloRequest, HelloResponse> {
 
         @Override
-        public HelloResponse processEvent(Context context, HelloRequest event) throws HttpCodedException {
-            throw new HttpCodedException(HandlerErrorCode._400_BAD_REQUEST, "DEMO");
+        public Single<HelloResponse> processEvent(Context context, HelloRequest event) {
+            return Single.error(new HttpCodedException(HandlerErrorCode._400_BAD_REQUEST, "DEMO"));
+//            throw new HttpCodedException(HandlerErrorCode._400_BAD_REQUEST, "DEMO");
         }
     }
 
@@ -195,18 +195,13 @@ public class TLEventProcessorTest {
         HandlerException handlerException = new HandlerException(handlerReturn);
 
         // Test private method
-        Try<Try<HandlerException>> whiteBoxResult =
-                Try.of(() -> Whitebox.invokeMethod(processor, "handleError", handlerException));
+        Try<Pair<DeliveryOptions, String>> whiteBoxResult =
+                Try.of(() -> Whitebox.invokeMethod(processor, "createErrorMessage", handlerException));
 
         assertTrue("Private method invocation should succeed", whiteBoxResult.isSuccess());
-        Try<HandlerException> result = whiteBoxResult.get();
-        assertTrue("Handler processing should have succeeded", result.isSuccess());
-        assertTrue("Returned exception should be handler exception", result.get() instanceof HandlerException);
+        Pair<DeliveryOptions, String> result = whiteBoxResult.get();
 
-        verify(event).reply(argumentCaptor.capture(), deliveryOptionsCapture.capture());
-        assertEquals("Reply message should match expected", "", argumentCaptor.getValue());
-
-        var optHeaders = Optional.ofNullable(deliveryOptionsCapture.getValue().getHeaders().get("headerJson"));
+        var optHeaders = Optional.ofNullable(result.getLeft().getHeaders().get("headerJson"));
 
         assertTrue("Must have valid headers", optHeaders.isPresent());
 
@@ -228,14 +223,22 @@ public class TLEventProcessorTest {
         assertNotNull("Processor must have been created.", processor);
 
         // Test private method
-        Try<Try<HandlerException>> whiteBoxResult =
-                Try.of(() -> Whitebox.invokeMethod(processor, "handleError", new IllegalArgumentException("TestErr1")));
+        Try<Pair<DeliveryOptions, String>> whiteBoxResult =
+                Try.of(() -> Whitebox.invokeMethod(processor, "createErrorMessage", new IllegalArgumentException("TestErr1")));
 
         assertTrue("Private method invocation should succeed", whiteBoxResult.isSuccess());
-        Try<HandlerException> result = whiteBoxResult.get();
+        Pair<DeliveryOptions, String> result = whiteBoxResult.get();
 
-        assertTrue("Handler processing should have failed", result.isFailure());
-        assertTrue("Returned exception should be no such element exception", result.getCause() instanceof NoSuchElementException);
+        var optHeaders = Optional.ofNullable(result.getLeft().getHeaders().get("headerJson"));
+
+        assertTrue("Must have valid headers", optHeaders.isPresent());
+
+        var tryResponseHdrs = Try.of(() -> Json.decodeValue(optHeaders.get(), HeadersInternalResponseHeaderV1.class));
+
+        assertTrue("Decode headers must succeed", tryResponseHdrs.isSuccess());
+
+//        assertTrue("Returned exception should be no such element exception", tryResponseHdrs.getCause() instanceof NoSuchElementException);
+        assertTrue("Headers should include error", tryResponseHdrs.get().getErrMsg().equals("TestErr1"));
     }
 
     @Test
@@ -247,14 +250,22 @@ public class TLEventProcessorTest {
         assertNotNull("Processor must have been created.", processor);
 
         // Test private method
-        Try<Try<HandlerException>> whiteBoxResult =
-                Try.of(() -> Whitebox.invokeMethod(processor, "handleError", null));
+        Try<Pair<DeliveryOptions, String>> whiteBoxResult =
+                Try.of(() -> Whitebox.invokeMethod(processor, "createErrorMessage", null));
 
         assertTrue("Private method invocation should succeed", whiteBoxResult.isSuccess());
-        Try<HandlerException> result = whiteBoxResult.get();
+        Pair<DeliveryOptions, String> result = whiteBoxResult.get();
 
-        assertTrue("Handler processing should have failed", result.isFailure());
-        assertTrue("Returned exception should be illegal arg exception", result.getCause() instanceof IllegalArgumentException);
+        var optHeaders = Optional.ofNullable(result.getLeft().getHeaders().get("headerJson"));
+
+        assertTrue("Must have valid headers", optHeaders.isPresent());
+
+        var tryResponseHdrs = Try.of(() -> Json.decodeValue(optHeaders.get(), HeadersInternalResponseHeaderV1.class));
+
+        assertTrue("Decode headers must succeed", tryResponseHdrs.isSuccess());
+        assertNull("Headers should include a null error", tryResponseHdrs.get().getErrMsg());
+//        assertTrue("Handler processing should have failed", result.isFailure());
+//        assertTrue("Returned exception should be illegal arg exception", result.getCause() instanceof IllegalArgumentException);
     }
 
     @Test
@@ -275,6 +286,7 @@ public class TLEventProcessorTest {
                 .withTimestamp(new Date().getTime());
 
         header.withEventName("demo:hello-request:v1")
+                .withEventVersion("1.0")
                 .withLicensePlate("XXYY")
                 .withContext(contextV1);
 
@@ -542,6 +554,7 @@ public class TLEventProcessorTest {
                 .withTimestamp(new Date().getTime());
 
         header.withEventName("foo:bar:v1")
+                .withEventVersion("1.0")
                 .withLicensePlate("XXYY")
                 .withContext(contextV1);
 
@@ -556,18 +569,20 @@ public class TLEventProcessorTest {
         when(event.body()).thenReturn("DEMO PAYLOAD");
 
         // Test private method
-        Try<IntermediateRequest<String>> whiteBoxResult =
+        Try<Try<IntermediateRequest<String>>> whiteBoxResult =
                 Try.of(() -> Whitebox.invokeMethod(processor, "extractHeadersAndBuildContext", event));
 
         assertTrue("Private method invocation should succeed", whiteBoxResult.isSuccess());
-        IntermediateRequest<String> result = whiteBoxResult.get();
-        assertNotNull("Handler processing should have succeeded", result);
+        Try<IntermediateRequest<String>> result = whiteBoxResult.get();
+        assertNotNull("Handler processing should have succeeded", result.isSuccess());
 
-        assertEquals("Payload incorrect", "DEMO PAYLOAD", result.getPayload());
-        assertNotNull("Context must not be null", result.getHandlerContext());
-        assertNotNull("Context EventHeaders must not be null", result.getHandlerContext().eventHeaders());
+        IntermediateRequest<String> iRequest = result.get();
+
+        assertEquals("Payload incorrect", "DEMO PAYLOAD", iRequest.getPayload());
+        assertNotNull("Context must not be null", iRequest.getHandlerContext());
+        assertNotNull("Context EventHeaders must not be null", iRequest.getHandlerContext().eventHeaders());
         assertEquals("Topic must match", "foo:bar:v1",
-                result.getHandlerContext().eventHeaders().eventTopic());
+                iRequest.getHandlerContext().eventHeaders().eventTopic());
     }
 
     @Test
@@ -590,6 +605,7 @@ public class TLEventProcessorTest {
                 .withTimestamp(new Date().getTime());
 
         header.withEventName("foo:bar:v1")
+                .withEventVersion("1.0")
                 .withLicensePlate("XXYY")
                 .withContext(contextV1);
 
@@ -604,7 +620,7 @@ public class TLEventProcessorTest {
         when(event.body()).thenReturn("DEMO PAYLOAD");
 
         // Test private method
-        Try<IntermediateRequest<String>> whiteBoxResult =
+        Try<Try<IntermediateRequest<String>>> whiteBoxResult =
                 Try.of(() -> Whitebox.invokeMethod(processor, "extractHeadersAndBuildContext",
                         (Message<String>) null));
 
@@ -635,6 +651,7 @@ public class TLEventProcessorTest {
                 .withTimestamp(new Date().getTime());
 
         header.withEventName("foo:bar:v1")
+                .withEventVersion("1.0")
                 .withLicensePlate("XXYY")
                 .withContext(contextV1);
 
@@ -649,12 +666,14 @@ public class TLEventProcessorTest {
         when(event.body()).thenReturn("DEMO PAYLOAD");
 
         // Test private method
-        Try<IntermediateRequest<String>> whiteBoxResult =
+        Try<Try<IntermediateRequest<String>>> whiteBoxResult =
                 Try.of(() -> Whitebox.invokeMethod(processor, "extractHeadersAndBuildContext",
                         event));
 
-        assertTrue("Private method invocation should fail", whiteBoxResult.isFailure());
-        Throwable result = whiteBoxResult.getCause();
+        Try<IntermediateRequest<String>> iRequest = whiteBoxResult.get();
+
+        assertTrue("Private method invocation should fail", iRequest.isFailure());
+        Throwable result = iRequest.getCause();
         assertEquals("Handler processing should return known error",
                 HandlerException.class.getSimpleName(),
                 result.getClass().getSimpleName());
@@ -686,6 +705,7 @@ public class TLEventProcessorTest {
                 .withTimestamp(new Date().getTime());
 
         header.withEventName("foo:bar:v1")
+                .withEventVersion("1.0")
                 .withContext(contextV1);
 
         String headerStr = Json.encode(header);
@@ -699,12 +719,14 @@ public class TLEventProcessorTest {
         when(event.body()).thenReturn("DEMO PAYLOAD");
 
         // Test private method
-        Try<IntermediateRequest<String>> whiteBoxResult =
+        Try<Try<IntermediateRequest<String>>> whiteBoxResult =
                 Try.of(() -> Whitebox.invokeMethod(processor, "extractHeadersAndBuildContext",
                         event));
 
-        assertTrue("Private method invocation should fail", whiteBoxResult.isFailure());
-        Throwable result = whiteBoxResult.getCause();
+        Try<IntermediateRequest<String>> iRequest = whiteBoxResult.get();
+
+        assertTrue("Private method invocation should fail", iRequest.isFailure());
+        Throwable result = iRequest.getCause();
         assertEquals("Handler processing should return known error",
                 HandlerException.class.getSimpleName(),
                 result.getClass().getSimpleName());
@@ -750,18 +772,18 @@ public class TLEventProcessorTest {
 
         Context handlerContext = new DefaultContext(header);
 
-        IntermediateRequest<String> request = new IntermediateRequest<>(event, handlerContext,
-                Json.encode(new HelloRequest("DEMO PAYLOAD")));
+        Try<IntermediateRequest<String>> request = Try.of(() -> new IntermediateRequest<>(event, handlerContext,
+                Json.encode(new HelloRequest("DEMO PAYLOAD"))));
 
         // Test private method
-        Try<Observable<IntermediateRequest>> whiteBoxResult =
+        Try<Observable<Try<IntermediateRequest<HelloResponse>>>> whiteBoxResult =
                 Try.of(() -> Whitebox.invokeMethod(processor, "invokeHandler", request));
 
         assertTrue("Private method invocation should succeed", whiteBoxResult.isSuccess());
-        Observable<IntermediateRequest> result = whiteBoxResult.get();
+        Observable<Try<IntermediateRequest<HelloResponse>>> result = whiteBoxResult.get();
         assertNotNull("Handler processing should have succeeded", result);
 
-        Try<IntermediateRequest<HelloResponse>> response = Try.of(() -> result.singleOrError().blockingGet());
+        Try<IntermediateRequest<HelloResponse>> response = result.singleOrError().blockingGet();
 
         assertTrue("Invoke should succeeded [nothrow]", response.isSuccess());
         assertNotNull("Invoke should have succeeded", response.get());
@@ -804,18 +826,18 @@ public class TLEventProcessorTest {
 
         Context handlerContext = new DefaultContext(header);
 
-        IntermediateRequest<String> request = new IntermediateRequest<>(event, handlerContext,
-                Json.encode(new HelloRequest("DEMO PAYLOAD")));
+        Try<IntermediateRequest<String>> request = Try.of(() -> new IntermediateRequest<>(event, handlerContext,
+                Json.encode(new HelloRequest("DEMO PAYLOAD"))));
 
         // Test private method
-        Try<Observable<IntermediateRequest>> whiteBoxResult =
+        Try<Observable<Try<IntermediateRequest<HelloResponse>>>> whiteBoxResult =
                 Try.of(() -> Whitebox.invokeMethod(processor, "invokeHandler", request));
 
         assertTrue("Private method invocation should succeed", whiteBoxResult.isSuccess());
-        Observable<IntermediateRequest> result = whiteBoxResult.get();
+        Observable<Try<IntermediateRequest<HelloResponse>>> result = whiteBoxResult.get();
         assertNotNull("Handler processing should have succeeded", result);
 
-        Try<IntermediateRequest<HelloResponse>> response = Try.of(() -> result.singleOrError().blockingGet());
+        Try<IntermediateRequest<HelloResponse>> response = result.singleOrError().blockingGet();
 
         assertTrue("Invoke should succeeded [nothrow]", response.isSuccess());
         assertNotNull("Invoke should have succeeded", response.get());
@@ -858,24 +880,24 @@ public class TLEventProcessorTest {
 
         Context handlerContext = new DefaultContext(header);
 
-        IntermediateRequest<String> request = new IntermediateRequest<>(event, handlerContext,
-                Json.encode(new HelloRequest("DEMO PAYLOAD")));
+        Try<IntermediateRequest<String>> request = Try.of(() -> new IntermediateRequest<>(event, handlerContext,
+                Json.encode(new HelloRequest("DEMO PAYLOAD"))));
 
         // Test private method
-        Try<Observable<IntermediateRequest>> whiteBoxResult =
+        Try<Observable<Try<IntermediateRequest<HelloResponse>>>> whiteBoxResult =
                 Try.of(() -> Whitebox.invokeMethod(processor, "invokeHandler", request));
 
         assertTrue("Private method invocation should succeed", whiteBoxResult.isSuccess());
-        Observable<IntermediateRequest> result = whiteBoxResult.get();
+        Observable<Try<IntermediateRequest<HelloResponse>>> result = whiteBoxResult.get();
         assertNotNull("Handler processing should have succeeded", result);
 
-        Try<IntermediateRequest<HelloResponse>> response = Try.of(() -> result.singleOrError().blockingGet());
+        Try<IntermediateRequest<HelloResponse>> response = result.singleOrError().blockingGet();
 
         assertTrue("Private method invocation should failed", response.isFailure());
         assertNotNull("Invoke should have error", response.getCause());
-        assertTrue("Class should match", response.getCause().getCause() instanceof HandlerException);
+        assertTrue("Class should match", response.getCause() instanceof HandlerException);
         assertEquals("Exception should have known type", HandlerErrorCode._400_BAD_REQUEST.toString(),
-                ((HandlerException) response.getCause().getCause()).getErrorCode());
+                ((HandlerException) response.getCause()).getErrorCode());
 
     }
 
@@ -913,24 +935,24 @@ public class TLEventProcessorTest {
 
         Context handlerContext = new DefaultContext(header);
 
-        IntermediateRequest<String> request = new IntermediateRequest<>(event, handlerContext,
-                Json.encode(new HelloRequest("DEMO PAYLOAD")));
+        Try<IntermediateRequest<String>> request = Try.of(() -> new IntermediateRequest<>(event, handlerContext,
+                Json.encode(new HelloRequest("DEMO PAYLOAD"))));
 
         // Test private method
-        Try<Observable<IntermediateRequest>> whiteBoxResult =
+        Try<Observable<Try<IntermediateRequest<HelloResponse>>>> whiteBoxResult =
                 Try.of(() -> Whitebox.invokeMethod(processor, "invokeHandler", request));
 
         assertTrue("Private method invocation should succeed", whiteBoxResult.isSuccess());
-        Observable<IntermediateRequest> result = whiteBoxResult.get();
+        Observable<Try<IntermediateRequest<HelloResponse>>> result = whiteBoxResult.get();
         assertNotNull("Handler processing should have succeeded", result);
 
-        Try<IntermediateRequest<HelloResponse>> response = Try.of(() -> result.singleOrError().blockingGet());
+        Try<IntermediateRequest<HelloResponse>> response = result.singleOrError().blockingGet();
 
         assertTrue("Private method invocation should failed", response.isFailure());
         assertNotNull("Invoke should have error", response.getCause());
-        assertTrue("Class should match", response.getCause().getCause() instanceof HandlerException);
+        assertTrue("Class should match", response.getCause() instanceof HandlerException);
         assertEquals("Exception should have known type", HandlerErrorCode._400_BAD_REQUEST.toString(),
-                ((HandlerException) response.getCause().getCause()).getErrorCode());
+                ((HandlerException) response.getCause()).getErrorCode());
 
     }
 
@@ -954,6 +976,7 @@ public class TLEventProcessorTest {
                 .withTimestamp(new Date().getTime());
 
         header.withEventName("foo:bar:v1")
+                .withEventVersion("1.0")
                 .withLicensePlate("XXYY")
                 .withContext(contextV1);
 
@@ -1025,6 +1048,7 @@ public class TLEventProcessorTest {
                 .withTimestamp(new Date().getTime());
 
         header.withEventName("foo:bar:v1")
+                .withEventVersion("1.0")
                 .withLicensePlate("XXYY")
                 .withContext(contextV1);
 

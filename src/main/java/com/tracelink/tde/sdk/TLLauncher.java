@@ -1,13 +1,8 @@
 package com.tracelink.tde.sdk;
 
-import com.tracelink.tde.sdk.awsclient.TLS3Client;
-import com.tracelink.tde.sdk.awsclient.TLS3ClientRegistry;
-import com.tracelink.tde.sdk.awsclient.TLSqsClient;
-import com.tracelink.tde.sdk.awsclient.TLSqsClientRegistry;
 import io.vertx.core.Launcher;
 import io.vertx.core.VertxOptions;
 import io.vertx.ext.dropwizard.DropwizardMetricsOptions;
-import io.vertx.spi.cluster.hazelcast.HazelcastClusterManager;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.Optional;
@@ -39,9 +34,6 @@ public class TLLauncher extends Launcher {
                             .setRegistryName("default")
                             .setEnabled(true));
         }
-        TLS3ClientRegistry.setS3Client(new TLS3Client());
-        TLSqsClientRegistry.setSqsClient(new TLSqsClient());
-
     }
 
     /**

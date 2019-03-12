@@ -6,7 +6,7 @@ import com.tracelink.tde.api.context.Events;
 import com.tracelink.tde.api.exceptions.HandlerErrorCode;
 import com.tracelink.tde.api.exceptions.HttpCodedException;
 import com.tracelink.tde.pojos.headers.internalresponseheaderv1.HeadersInternalResponseHeaderV1;
-import com.tracelink.tde.sdk.functional.Try;
+import com.tracelink.tde.api.functional.Try;
 import com.tracelink.tde.sdk.utils.EventUtils;
 import io.reactivex.Single;
 import io.vertx.circuitbreaker.CircuitBreakerOptions;
@@ -62,7 +62,7 @@ public class TLEventClient implements Events {
         DeliveryOptions options = new DeliveryOptions();
         options.setHeaders(
                 MultiMap.caseInsensitiveMultiMap().add("headerJson",
-                        Json.encode(utils.createHeaderV1(context.eventHeaders()))
+                        Json.encode(utils.createHeaderV1(context.eventHeaders(), address))
                 )
         );
 
@@ -85,7 +85,7 @@ public class TLEventClient implements Events {
         DeliveryOptions options = new DeliveryOptions();
         options.setHeaders(
                 MultiMap.caseInsensitiveMultiMap().add("headerJson",
-                        Json.encode(utils.createHeaderV1(context.eventHeaders()))
+                        Json.encode(utils.createHeaderV1(context.eventHeaders(), address))
                 )
         );
         return circuitBreaker.rxExecuteCommand(future ->

@@ -4,8 +4,9 @@ import com.tracelink.tde.api.context.S3Client;
 import com.tracelink.tde.pojos.headers.HeaderContextV1;
 import com.tracelink.tde.pojos.headers.internalrequestheaderv1.HeadersInternalRequestHeaderV1;
 import com.tracelink.tde.sdk.annotations.testCases.schema.HelloSchema;
+import com.tracelink.tde.sdk.awsclient.TLAwsClient;
+import com.tracelink.tde.sdk.awsclient.TLAwsRegistry;
 import com.tracelink.tde.sdk.functional.Try;
-import com.tracelink.tde.sdk.awsclient.TLS3ClientRegistry;
 import com.tracelink.tde.sdk.utils.ResourceUtils;
 import io.reactivex.Single;
 import io.vertx.core.DeploymentOptions;
@@ -61,8 +62,7 @@ public class EventHandlerJarTest extends TestCase {
 
     @Before
     public void setUp(TestContext context) {
-
-        TLS3ClientRegistry.setS3Client(Mockito.mock(S3Client.class));
+        TLAwsRegistry.setAwsClient(Mockito.mock(TLAwsClient.class));
 
         VertxOptions vertxOptions = new VertxOptions().
                 setWorkerPoolSize(50).

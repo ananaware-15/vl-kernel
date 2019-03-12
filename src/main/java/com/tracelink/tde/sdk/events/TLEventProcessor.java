@@ -17,6 +17,7 @@ import com.tracelink.tde.pojos.headers.internalrequestheaderv1.HeadersInternalRe
 import com.tracelink.tde.pojos.headers.internalresponseheaderv1.HeadersInternalResponseHeaderV1;
 import com.tracelink.tde.sdk.annotations.AnnotationProcessor;
 import com.tracelink.tde.sdk.awsclient.TLAwsClient;
+import com.tracelink.tde.sdk.awsclient.TLAwsRegistry;
 import com.tracelink.tde.sdk.context.DefaultClients;
 import com.tracelink.tde.sdk.context.DefaultContext;
 import com.tracelink.tde.sdk.event.client.TLEventClient;
@@ -206,7 +207,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
 
         // TODO Build Context
         TLEventClient tlEventClient = new TLEventClient(vertx);
-        AWSClient awsClient = new TLAwsClient();
+        AWSClient awsClient = TLAwsRegistry.getClient();
         Clients clients = new DefaultClients(tlEventClient, awsClient, null);
         Context handlerContext = new DefaultContext(headers, clients);
 

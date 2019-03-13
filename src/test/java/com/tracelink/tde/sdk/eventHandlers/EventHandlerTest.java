@@ -1,10 +1,12 @@
 package com.tracelink.tde.sdk.eventHandlers;
 
+import com.tracelink.tde.api.exceptions.HttpCodedException;
 import com.tracelink.tde.pojos.headers.HeaderContextV1;
 import com.tracelink.tde.pojos.headers.internalrequestheaderv1.HeadersInternalRequestHeaderV1;
 import com.tracelink.tde.pojos.headers.internalresponseheaderv1.HeadersInternalResponseHeaderV1;
 import com.tracelink.tde.sdk.annotations.testCases.schema.HelloResponseSchema;
 import com.tracelink.tde.sdk.annotations.testCases.schema.HelloSchema;
+import io.reactivex.observers.TestObserver;
 import io.vertx.core.DeploymentOptions;
 import io.vertx.core.eventbus.DeliveryOptions;
 import io.vertx.core.json.Json;
@@ -14,6 +16,7 @@ import io.vertx.ext.unit.TestContext;
 import io.vertx.ext.unit.junit.VertxUnitRunner;
 import io.vertx.reactivex.core.MultiMap;
 import io.vertx.reactivex.core.Vertx;
+import io.vertx.reactivex.core.eventbus.Message;
 import junit.framework.TestCase;
 import org.junit.After;
 import org.junit.AfterClass;
@@ -139,24 +142,26 @@ public class EventHandlerTest extends TestCase {
             asyncWait.wait();
         }
 
-        MultiMap headerMap = createHeader("demo:npe-request:v1.0");
+        MultiMap headerMap = createHeader("demo:npe-request:v2");
         HelloSchema request = new HelloSchema();
         request.setMessage("UnitTest");
         DeliveryOptions options = new DeliveryOptions();
         options.setHeaders(headerMap.getDelegate());
         final String encodedRequest = Json.encode(request);
-        vertx.eventBus().rxSend("demo:npe-request:v1", encodedRequest, options)
+        TestObserver<Message<Object>> headerJson = vertx.eventBus().rxSend("demo:npe-request:v1", encodedRequest, options)
                 .doOnSuccess(msg -> {
-                    HeadersInternalResponseHeaderV1 headers = Json.decodeValue( msg.getDelegate().headers().get("headerJson"), HeadersInternalResponseHeaderV1.class);
+                    HeadersInternalResponseHeaderV1 headers = Json.decodeValue(msg.getDelegate().headers().get("headerJson"), HeadersInternalResponseHeaderV1.class);
                     assertTrue(headers.getIsErr());
-                    assertEquals("400_BAD_REQUEST", headers.getErrCode() );
-                    assertEquals("TLEventProcessor can not handle the 'demo:npe-request:v1.0' event.", headers.getErrMsg() );
+                    assertEquals("400_BAD_REQUEST1", headers.getErrCode());
+                    assertEquals("TLEventProcessor can not handle the 'demo:npe-request:v1.0' event.", headers.getErrMsg());
                 })
                 .test()
-                .awaitDone( 2, TimeUnit.MINUTES)
-                // .assertComplete()
-                .assertNoTimeout()
+                .awaitDone(2, TimeUnit.SECONDS)
+                //.assertComplete()
+//                .assertNoTimeout()
                 .assertNoErrors();
+
+
     }
 
     private MultiMap createHeader(String s) {

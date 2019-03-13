@@ -4,6 +4,7 @@ import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.tracelink.tde.api.exceptions.HandlerErrorCode;
 import com.tracelink.tde.api.exceptions.HttpCodedException;
+import com.tracelink.tde.api.functional.Try;
 import com.tracelink.tde.sdk.awsclient.models.DynamicS3;
 import com.tracelink.tde.sdk.awsclient.models.EphemeralS3;
 import com.tracelink.tde.sdk.awsclient.models.IS3Category;
@@ -11,7 +12,6 @@ import com.tracelink.tde.sdk.awsclient.models.S3BucketConfiguration;
 import com.tracelink.tde.sdk.awsclient.models.S3Configuration;
 import com.tracelink.tde.api.context.S3Path;
 import com.tracelink.tde.sdk.awsclient.models.StaticS3;
-import com.tracelink.tde.sdk.functional.Try;
 import io.reactivex.Maybe;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -250,6 +250,17 @@ public class TLS3ClientImpl implements com.tracelink.tde.api.context.S3Client {
     }
 
     @Override
+    public void putObject(String bucketName, String key, byte[] bytes) throws HttpCodedException {
+        Try.of(
+                () -> Maybe.fromFuture(s3AsyncClient.putObject(
+                        builder -> porBuilder(bucketName, key, builder),
+                        AsyncRequestBody.fromBytes(bytes))
+                        .toCompletableFuture())
+                        .blockingGet())
+                .orElseThrow(this::mapException);
+    }
+
+    @Override
     public Optional<PutObjectResponse> putObject(String key, String bucket, InputStream input,
                                                  Long contentLength, ServerSideEncryption sse,
                                                  String contentEncoding) {
@@ -352,6 +363,18 @@ public class TLS3ClientImpl implements com.tracelink.tde.api.context.S3Client {
     @Override
     public Optional<ResponseBytes> getObject(String key) {
         return getObjectOpt(key, null);
+    }
+
+    @Override
+    public byte[] getObject(String bucketName, String key) throws HttpCodedException {
+        return Try.of(
+                () -> Maybe.fromFuture(s3AsyncClient.getObject(
+                        builder -> gorBuilder(bucketName, key, builder),
+                        AsyncResponseTransformer.toBytes())
+                        .toCompletableFuture())
+                        .blockingGet())
+                .orElseThrow(this::mapException)
+                .asByteArray();
     }
 
     @Override
@@ -506,7 +529,8 @@ public class TLS3ClientImpl implements com.tracelink.tde.api.context.S3Client {
     }
 
     @Override
-    public Optional<PutObjectResponse> updateObject(String key, String bucket, InputStream input, Boolean requestServerSideEncryption) {
+    public Optional<PutObjectResponse> updateObject(String key, String bucket,
+                                                    InputStream input, Boolean requestServerSideEncryption) {
         Try<Long> available = Try.of(input::available)
                 .map(Integer::toUnsignedLong);
 
@@ -639,7 +663,7 @@ public class TLS3ClientImpl implements com.tracelink.tde.api.context.S3Client {
         return retVal;
     }
 
-    private static final String movedDirectoryName = "moved-multis3"; // choose a name not likely to occur in nature
+    private static final String MOVED_DIRECTORY_NAME = "moved-multis3"; // choose a name not likely to occur in nature
 
     private String calcProcessedId(String id, String processedIndicate) {
         File file = new File(id);
@@ -654,7 +678,8 @@ public class TLS3ClientImpl implements com.tracelink.tde.api.context.S3Client {
 
     private void initialize() throws Exception {
 
-        Try.run(() -> parseBuckets(s3Configuration)).orElseThrow(e -> new Exception("Could not parse buckets for S3 client.", e));
+        Try.run(() -> parseBuckets(s3Configuration))
+                .orElseThrow(e -> new Exception("Could not parse buckets for S3 client.", e));
 
         bucketMap.forEach((key, value) -> logger.info("Bucket: " + key + " => " + value));
 
@@ -679,7 +704,9 @@ public class TLS3ClientImpl implements com.tracelink.tde.api.context.S3Client {
             }
         }
 
-        for (String bucketName : s3CategoryToBucketMap.values().stream().flatMap(List::stream).collect(Collectors.toList())) {
+        for (String bucketName : s3CategoryToBucketMap.values().stream()
+                .flatMap(List::stream)
+                .collect(Collectors.toList())) {
             if (!bucketMap.containsKey(bucketName)) {
                 throw new Exception("Unknown bucket: " + bucketName);
             }
@@ -696,7 +723,9 @@ public class TLS3ClientImpl implements com.tracelink.tde.api.context.S3Client {
                 .map(S3BucketConfiguration::getBucket)
                 .orElse(null);
 
-        List<String> bucketNameStrings = bucketMap.values().stream().map(x -> x.getBucketName() + ":" + x.getBucket()).collect(Collectors.toList());
+        List<String> bucketNameStrings = bucketMap.values().stream()
+                .map(x -> x.getBucketName() + ":" + x.getBucket())
+                .collect(Collectors.toList());
 
         logger.info("Buckets:[" + join(bucketNameStrings, ", ") + "]");
         logger.info("Archive Bucket: " + Optional.ofNullable(archiveBucketName).orElse("--"));
@@ -718,7 +747,8 @@ public class TLS3ClientImpl implements com.tracelink.tde.api.context.S3Client {
                 .collect(Collectors.toList());
 
         if (!bucketCreationFailures.isEmpty()) {
-            throw new Exception(String.format("Failure creating buckets: [%s]", join(bucketCreationFailures, ", ")));
+            throw new Exception(String.format("Failure creating buckets: [%s]",
+                    join(bucketCreationFailures, ", ")));
         }
     }
 
@@ -755,7 +785,8 @@ public class TLS3ClientImpl implements com.tracelink.tde.api.context.S3Client {
             throw new Exception("Only one archive s3 bucket must be configured");
         }
 
-        if (s3Configuration.getConfiguredBuckets().stream().map(S3BucketConfiguration::getBucket).anyMatch(StringUtils::isEmpty)) {
+        if (s3Configuration.getConfiguredBuckets().stream()
+                .map(S3BucketConfiguration::getBucket).anyMatch(StringUtils::isEmpty)) {
             throw new Exception("Bucket cannot be null");
         }
 
@@ -782,12 +813,14 @@ public class TLS3ClientImpl implements com.tracelink.tde.api.context.S3Client {
             return s3Configuration.getS3Category2BucketMap();
         } else {
             //    val mapping = s3Category2BucketMappings.map(m => {
-            //      val clazz: Class[_ <: IS3Category] = S3.s3CategoryClasses.find(_.getSimpleName == m.s3Category).getOrElse(
+            //      val clazz: Class[_ <: IS3Category] =
+            //      S3.s3CategoryClasses.find(_.getSimpleName == m.s3Category).getOrElse(
             //        throw new InternalException(s"s3Category class not found ${m.s3Category}"))
             //      (clazz, m.bucketList.toList)
             //    }).toMap
 
-            // TODO: Would like to convert to remove the mutable hashmap, but need to figure out how to get hte above to compile
+            // TODO: Would like to convert to remove the mutable hashmap, but need to figure out
+            //  how to get hte above to compile
             Map<Class<? extends IS3Category>, List<String>> mapping = Maps.newHashMap();
 
             s3Configuration.getS3Category2BucketMappings().forEach(m -> {
@@ -796,7 +829,8 @@ public class TLS3ClientImpl implements com.tracelink.tde.api.context.S3Client {
                         .filter(is3Category -> (Objects.equals(Optional.ofNullable(is3Category)
                                 .map(Class::getSimpleName)
                                 .orElse(""), m.getS3Category())))
-                        .findFirst().orElseThrow(() -> new Exception("s3Category class not found " + m.getS3Category())));
+                        .findFirst().orElseThrow(() -> new Exception("s3Category class not found "
+                                + m.getS3Category())));
 
                 clazzTry.onSuccess(clazz -> {
                     mapping.put(clazz, m.getBucketList());
@@ -882,30 +916,6 @@ public class TLS3ClientImpl implements com.tracelink.tde.api.context.S3Client {
         String id = workingPath;
         return new S3Path(bucket, path, id);
     }
-
-    @Override
-    public byte[] getObject(String bucketName, String key) throws HttpCodedException {
-        return Try.of(
-                () -> Maybe.fromFuture(s3AsyncClient.getObject(
-                        builder -> gorBuilder(bucketName, key, builder),
-                        AsyncResponseTransformer.toBytes())
-                        .toCompletableFuture())
-                        .blockingGet())
-                .orElseThrow(this::mapException)
-                .asByteArray();
-    }
-
-    @Override
-    public void putObject(String bucketName, String key, byte[] bytes) throws HttpCodedException {
-        Try.of(
-                () -> Maybe.fromFuture(s3AsyncClient.putObject(
-                        builder -> porBuilder(bucketName, key, builder),
-                        AsyncRequestBody.fromBytes(bytes))
-                        .toCompletableFuture())
-                        .blockingGet())
-                .orElseThrow(this::mapException);
-    }
-
 
     private GetObjectRequest.Builder gorBuilder(String bucketName, String key, GetObjectRequest.Builder gor) {
         return gor.key(key).bucket(bucketName);

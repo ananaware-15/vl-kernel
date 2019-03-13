@@ -14,7 +14,7 @@ import static org.apache.commons.lang3.StringUtils.isEmpty;
  */
 public class AwsConfig {
 
-    private static final Logger logger = LoggerFactory.getLogger(AwsConfig.class);
+    private static final Logger LOGGER = LoggerFactory.getLogger(AwsConfig.class);
 
     @JsonProperty
     private String accessKey = null;
@@ -125,25 +125,27 @@ public class AwsConfig {
      */
     public static void validateAwsConfig(AwsConfig config) throws RuntimeException {
 
-        if (!isEmpty(config.getAccessKey()) && config.getAccessKey().toLowerCase(Locale.ENGLISH).contains("change_me")) {
-            logger.error("*** ERROR: 'awsAccessKey' has not been set properly in the config file.");
+        if (!isEmpty(config.getAccessKey()) && config.getAccessKey()
+                .toLowerCase(Locale.ENGLISH).contains("change_me")) {
+            LOGGER.error("*** ERROR: 'awsAccessKey' has not been set properly in the config file.");
             throw new RuntimeException("Failed to validate configuration settings for 'awsAccessKey'");
         }
 
-        if (!isEmpty(config.getSecretAccessKey()) && config.getSecretAccessKey().toLowerCase(Locale.ENGLISH).contains("change_me")) {
-            logger.error("*** ERROR: 'awsSecretAccessKey' has not been set properly in the config file.");
+        if (!isEmpty(config.getSecretAccessKey()) && config.getSecretAccessKey()
+                .toLowerCase(Locale.ENGLISH).contains("change_me")) {
+            LOGGER.error("*** ERROR: 'awsSecretAccessKey' has not been set properly in the config file.");
             throw new RuntimeException("Failed to validate configuration settings for 'awsSecretAccessKey'");
         }
 
         if (config.getS3Configuration() == null) {
-            logger.error("*** ERROR: 's3Configuration' has not been set properly in the config file.");
+            LOGGER.error("*** ERROR: 's3Configuration' has not been set properly in the config file.");
             throw new RuntimeException("Failed to validate configuration settings for 's3Configuration'");
         }
 
         try {
             Region.of(config.getRegion());
         } catch (IllegalArgumentException ex) {
-            logger.error("*** ERROR: 'awsRegion' has not been set properly in the config file.");
+            LOGGER.error("*** ERROR: 'awsRegion' has not been set properly in the config file.");
             throw new RuntimeException("Failed to validate configuration settings for 'awsRegion'");
         }
     }

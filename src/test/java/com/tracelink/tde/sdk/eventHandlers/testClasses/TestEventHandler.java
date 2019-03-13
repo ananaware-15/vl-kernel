@@ -6,16 +6,24 @@ import com.google.common.collect.Collections2;
 import com.tracelink.tde.api.TLEventHandler;
 import com.tracelink.tde.api.context.Context;
 import com.tracelink.tde.api.exceptions.HttpCodedException;
+import com.tracelink.tde.api.functional.Try;
+import com.tracelink.tde.sdk.TLApplicationVerticle;
 import com.tracelink.tde.sdk.annotations.testCases.schema.HelloResponseSchema;
 import com.tracelink.tde.sdk.annotations.testCases.schema.HelloSchema;
-import com.tracelink.tde.sdk.awsclient.TLSqsClient;
+import com.tracelink.tde.sdk.awsclient.TLAwsClient;
+import com.tracelink.tde.sdk.awsclient.TLAwsClientBuilder;
+import com.tracelink.tde.sdk.awsclient.TLAwsRegistry;
 import com.tracelink.tde.sdk.awsclient.TLSqsClientRegistry;
+import com.tracelink.tde.sdk.awsclient.models.AwsConfig;
+import com.tracelink.tde.sdk.exceptions.InternalException;
 import io.vertx.core.json.DecodeException;
 import io.vertx.core.json.Json;
 import org.apache.commons.collections.map.MultiValueMap;
+import org.apache.commons.io.IOUtils;
 import software.amazon.awssdk.services.sqs.model.Message;
 import software.amazon.awssdk.services.sqs.model.ReceiveMessageRequest;
 
+import java.nio.charset.Charset;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
@@ -27,8 +35,18 @@ import java.util.stream.Collectors;
         output = "app1:testSchema-response:v1"
 )
 public class TestEventHandler extends TLEventHandler<HelloSchema, HelloResponseSchema> {
+
+    protected void registerAwsClient() {
+        var is = TestEventHandler.class.getResourceAsStream("/default-s3-config.json");
+        Try.of(() -> IOUtils.toString(is, Charset.defaultCharset()))
+                .mapTry(json -> Json.decodeValue(json, AwsConfig.class))
+                .map(awsConfig -> TLAwsClient.builder().withAwsConfig(awsConfig).build())
+                .onSuccess(TLAwsRegistry::setAwsClient)
+                .onFailure(e -> logger.error("Failed to create aws client", e));
+    }
+
     public void preRegister(Context context)  {
-        TLSqsClientRegistry.setSqsClient(new TLSqsClient());
+        registerAwsClient();
         System.out.println("In Preregister");
     }
 

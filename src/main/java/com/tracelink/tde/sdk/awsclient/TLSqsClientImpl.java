@@ -3,7 +3,7 @@ package com.tracelink.tde.sdk.awsclient;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.Lists;
 import com.tracelink.tde.api.context.SQSClient;
-import com.tracelink.tde.sdk.functional.Try;
+import com.tracelink.tde.api.functional.Try;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import software.amazon.awssdk.auth.credentials.ProfileCredentialsProvider;
@@ -36,13 +36,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-public class TLSQSClientImpl implements SQSClient {
+public class TLSqsClientImpl implements SQSClient {
 
     private ProfileCredentialsProvider credentialsProvider;
     private ClientOverrideConfiguration clientConfiguration;
     private Region regions;
     private SqsClient sqsClient;
-    private static Logger logger = LoggerFactory.getLogger(TLSQSClientImpl.class);
+    private static Logger logger = LoggerFactory.getLogger(TLSqsClientImpl.class);
 
     /**
      * SQS Client.
@@ -51,7 +51,7 @@ public class TLSQSClientImpl implements SQSClient {
      * @param clientConfiguration - Client configuration
      * @param region - Region which SQS operates
      */
-    public TLSQSClientImpl(ProfileCredentialsProvider credentialsProvider,
+    public TLSqsClientImpl(ProfileCredentialsProvider credentialsProvider,
                ClientOverrideConfiguration clientConfiguration, Region region) {
 
         this.credentialsProvider = credentialsProvider;
@@ -185,8 +185,9 @@ public class TLSQSClientImpl implements SQSClient {
     /**
      * Sets the value of one or more queue attributes. When you change a queue's attributes, the change can take up to
      * 60 seconds for most of the attributes to propagate throughout the Amazon SQS system. Changes made to the
-     * <code>MessageRetentionPeriod</code> attribute can take up to 15 minutes. In the future, new attributes might be added.
-     * If you write code that calls this action, we recommend that you structure your code so that it can handle new attributes gracefully.
+     * <code>MessageRetentionPeriod</code> attribute can take up to 15 minutes. In the future, new attributes might
+     * be added. If you write code that calls this action, we recommend that you structure your code so that it can
+     * handle new attributes gracefully.
      *
      * @param setQueueAttributesRequest - data type with queue attributes
      * @return Result of the SetQueueAttributes operation returned by the service.

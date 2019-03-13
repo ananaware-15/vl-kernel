@@ -51,7 +51,8 @@ public class S3BucketConfiguration {
     public String toString() {
         return "bucketName: " + bucketName + ", bucket: " + bucket + ", clientSideEncryption: "
                 + Optional.of(clientSideEncryption).orElse(false) + ", serverSideEncryption: "
-                + Optional.of(serverSideEncryption).orElse(false) + ", defaultBucket: " + Optional.of(defaultBucket).orElse(false);
+                + Optional.of(serverSideEncryption).orElse(false) + ", defaultBucket: "
+                + Optional.of(defaultBucket).orElse(false);
     }
 
     public String getBucket() {

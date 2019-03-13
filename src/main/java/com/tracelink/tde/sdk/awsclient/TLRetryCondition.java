@@ -48,7 +48,8 @@ public class TLRetryCondition implements RetryCondition {
              * a server with a flood of retries.
              */
             if (RetryUtils.isServiceException(ase)) {
-                logger.debug("Retryable Service Exception executing AWS call. Retries attempted [" + retriesAttempted + "]");
+                logger.debug("Retryable Service Exception executing AWS call. Retries attempted ["
+                        + retriesAttempted + "]");
                 return true;
             }
 

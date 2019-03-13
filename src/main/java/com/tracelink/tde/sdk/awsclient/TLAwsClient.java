@@ -4,10 +4,10 @@ import com.google.common.collect.Maps;
 import com.tracelink.tde.api.context.AWSClient;
 import com.tracelink.tde.api.context.S3Client;
 import com.tracelink.tde.api.context.SQSClient;
+import com.tracelink.tde.api.functional.Try;
 import com.tracelink.tde.sdk.awsclient.models.S3Configuration;
 import com.tracelink.tde.sdk.awsclient.models.TLAwsClientParams;
 import com.tracelink.tde.sdk.exceptions.InternalException;
-import com.tracelink.tde.sdk.functional.Try;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import software.amazon.awssdk.auth.credentials.ProfileCredentialsProvider;
@@ -28,7 +28,10 @@ public class TLAwsClient implements AWSClient {
     private S3Configuration s3Configuration;
     private Logger logger = LoggerFactory.getLogger(TLAwsClient.class);
 
-    TLAwsClient() {
+    /**
+     * Constructor initialize values
+     */
+    public TLAwsClient() {
         sqsClientsByRegion = Maps.newHashMap();
         s3ClientsByRegion = Maps.newHashMap();
         isInitialized = false;
@@ -72,7 +75,8 @@ public class TLAwsClient implements AWSClient {
      */
     public S3Client s3Client(Region region) throws InternalException {
         if (s3Configuration == null) {
-            throw new InternalException("Cannot get S3 as no bucket configuration has been set! call setS3Configuration()");
+            throw new InternalException("Cannot get S3 as no bucket configuration has "
+                    + "been set! call setS3Configuration()");
         }
 
         if (s3ClientsByRegion.containsKey(region)) {
@@ -105,7 +109,7 @@ public class TLAwsClient implements AWSClient {
             return sqsClientsByRegion.get(region);
         }
 
-        SQSClient sqs = new TLSQSClientImpl(awsCredentialsProvider, clientConfiguration, region);
+        SQSClient sqs = new TLSqsClientImpl(awsCredentialsProvider, clientConfiguration, region);
         sqsClientsByRegion.put(region, sqs);
         return sqs;
     }

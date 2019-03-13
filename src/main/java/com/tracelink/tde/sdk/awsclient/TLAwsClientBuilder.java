@@ -77,6 +77,7 @@ public class TLAwsClientBuilder {
     /**
      * Creates and initializes the AWS manager class.
      * @return New AWS Manager
+     * @throws InternalException - Fails if s3configuration is null
      */
     public final TLAwsClient build() throws InternalException {
         if (s3Configuration == null) {
@@ -197,7 +198,8 @@ public class TLAwsClientBuilder {
         this.customClientOverrideConfiguration = customClientOverrideConfiguration;
     }
 
-    public TLAwsClientBuilder withCustomClientOverrideConfiguration(ClientOverrideConfiguration customClientOverrideConfiguration) {
+    public TLAwsClientBuilder
+            withCustomClientOverrideConfiguration(ClientOverrideConfiguration customClientOverrideConfiguration) {
         setCustomClientOverrideConfiguration(customClientOverrideConfiguration);
         return this;
     }

@@ -96,7 +96,7 @@ public class  AnnotationProcessor {
         logger.info("Start");
         String packageName = startingPackage.replace('.', '/');
 
-//        final Try<String> strings = determineStartPath(packageName);
+        final Try<String> strings = determineStartPath(packageName);
 //
 //        if (startingPackage.length() == 0) {
 //            List<Class> results = new ArrayList<>();
@@ -248,7 +248,8 @@ public class  AnnotationProcessor {
             classLoader.loadClass(cleanupPackageName(packageName));
             return true;
         } catch (Throwable e) {
-            // System.out.println("Error:" + e.getMessage());
+            logger.warn("Error loading:"+ packageName + ", " + e.getMessage());
+            // logger.error("Error:" + e.getMessage(), e);
             return false;
         }
     }

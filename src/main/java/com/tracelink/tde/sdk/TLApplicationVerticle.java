@@ -150,11 +150,23 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
     private Try<EventHandlerDataBuilder> createHandler(Class handler, EventHandlerDataBuilder builder) {
 
-        final Try<Object> instance = Try.of(() -> handler.getDeclaredConstructor().newInstance())
-                .orElse(Try.failure(new IllegalArgumentException("The class "
+//          TODO: This does not propagate the exception
+//        final Try<Object> instance = Try.of(() -> handler.getDeclaredConstructor().newInstance())
+//                .orElse( () -> { throw new IllegalArgumentException("The class "
+//                        + handler.getSimpleName()
+//                        + " is not a valid event handler");
+//                });
+//
+        final Try<Object> instance = Try.of(() -> {
+                    try {
+                        return handler.getDeclaredConstructor().newInstance();
+                    } catch (Throwable ex) {
+                        throw new RuntimeException(ex);
+                    }
+                })
+                .orElse( () -> Try.failure(new IllegalArgumentException("The class "
                         + handler.getSimpleName()
-                        + " is not a valid event handler"))
-                );
+                        + " is not a valid event handler")));
 
         if (instance.isFailure()) {
             return Try.failure(instance.getCause());

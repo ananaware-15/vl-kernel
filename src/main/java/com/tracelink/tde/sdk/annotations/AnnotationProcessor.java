@@ -248,8 +248,7 @@ public class  AnnotationProcessor {
             classLoader.loadClass(cleanupPackageName(packageName));
             return true;
         } catch (Throwable e) {
-            logger.warn("Error loading:"+ packageName + ", " + e.getMessage());
-            // logger.error("Error:" + e.getMessage(), e);
+            logger.warn("Error loading:" + packageName + ", " + e.getMessage());
             return false;
         }
     }

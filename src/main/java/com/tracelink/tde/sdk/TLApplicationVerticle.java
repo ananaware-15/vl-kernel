@@ -158,15 +158,15 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 //                });
 //
         final Try<Object> instance = Try.of(() -> {
-                    try {
-                        return handler.getDeclaredConstructor().newInstance();
-                    } catch (Throwable ex) {
-                        throw new RuntimeException(ex);
-                    }
-                })
-                .orElse( () -> Try.failure(new IllegalArgumentException("The class "
-                        + handler.getSimpleName()
-                        + " is not a valid event handler")));
+            try {
+                return handler.getDeclaredConstructor().newInstance();
+            } catch (Throwable ex) {
+                throw new RuntimeException(ex);
+            }
+        })
+                .orElse(() -> Try.failure(new IllegalArgumentException("The class "
+                + handler.getSimpleName()
+                + " is not a valid event handler")));
 
         if (instance.isFailure()) {
             return Try.failure(instance.getCause());

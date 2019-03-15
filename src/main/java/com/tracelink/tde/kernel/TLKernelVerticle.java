@@ -3,18 +3,16 @@ package com.tracelink.tde.kernel;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.tracelink.tde.api.context.Context;
+import com.tracelink.tde.api.functional.Try;
 import com.tracelink.tde.sdk.TLBaseVerticle;
 import com.tracelink.tde.sdk.config.TLConfigRetriever;
-import com.tracelink.tde.sdk.context.DefaultClients;
 import com.tracelink.tde.sdk.context.DefaultContext;
 import com.tracelink.tde.sdk.event.client.TLEventClient;
-import com.tracelink.tde.sdk.functional.Try;
 import com.tracelink.tde.sdk.utils.ResourceUtils;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.config.ConfigChange;
 import io.vertx.core.DeploymentOptions;
-import io.vertx.core.json.Json;
 import io.vertx.core.json.JsonObject;
 import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
@@ -35,7 +33,6 @@ import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 
 import java.io.File;
 import java.nio.file.Path;
-import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
@@ -46,7 +43,6 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 import static java.lang.String.format;
-import static java.lang.String.join;
 import static org.apache.commons.lang3.StringUtils.split;
 
 public class TLKernelVerticle extends TLBaseVerticle {

@@ -9,6 +9,7 @@ import com.tracelink.tde.api.annotation.TLHandler;
 import com.tracelink.tde.api.context.AWSClient;
 import com.tracelink.tde.api.context.Clients;
 import com.tracelink.tde.api.context.Context;
+import com.tracelink.tde.api.context.Database;
 import com.tracelink.tde.api.context.EventHeaders;
 import com.tracelink.tde.api.exceptions.HandlerErrorCode;
 import com.tracelink.tde.api.exceptions.HttpCodedException;
@@ -20,6 +21,7 @@ import com.tracelink.tde.sdk.awsclient.TLAwsClient;
 import com.tracelink.tde.sdk.awsclient.TLAwsRegistry;
 import com.tracelink.tde.sdk.context.DefaultClients;
 import com.tracelink.tde.sdk.context.DefaultContext;
+import com.tracelink.tde.sdk.database.Worldview;
 import com.tracelink.tde.sdk.event.client.TLEventClient;
 import com.tracelink.tde.sdk.exceptions.HandlerException;
 import com.tracelink.tde.api.functional.Try;
@@ -221,7 +223,8 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         // TODO Build Context
         TLEventClient tlEventClient = new TLEventClient(vertx);
         AWSClient awsClient = TLAwsRegistry.getClient();
-        Clients clients = new DefaultClients(tlEventClient, awsClient, null);
+        Database worldview = new Worldview(vertx);
+        Clients clients = new DefaultClients(tlEventClient, awsClient, worldview);
         Context handlerContext = new DefaultContext(headers, clients);
 
 

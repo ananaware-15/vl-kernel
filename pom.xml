@@ -27,7 +27,18 @@
         <!--
         For debug use: "-Ddocker.cmd=java -agentlib:jdwp=transport=dt_socket,server=y,address=8000,suspend=n -jar $VERTICLE_FILE -cluster -cp /cluster/"
         -->
-        <docker.cmd>java -jar $VERTICLE_HOME/$VERTICLE_FILE -cp /usr/src/app/config/</docker.cmd>
+        <docker.cmd>java -agentlib:jdwp=transport=dt_socket,server=y,address=8000,suspend=n \
+            -Dcom.sun.management.jmxremote=true \
+            -Dcom.sun.management.jmxremote.local.only=false \
+            -Dcom.sun.management.jmxremote.authenticate=false \
+            -Dcom.sun.management.jmxremote.ssl=false \
+            -Djava.rmi.server.hostname=localhost \
+            -Dcom.sun.management.jmxremote.port=9010 \
+            -Dcom.sun.management.jmxremote.rmi.port=9010 \
+            -Dio.netty.leakDetectionLevel=advanced \
+            -jar $VERTICLE_HOME/$VERTICLE_FILE \
+            -cp /usr/src/app/config/
+        </docker.cmd>
         <docker.basedir>/</docker.basedir>
         <docker.verticle.name>${main.verticle}</docker.verticle.name>
         <docker.verticle.home>/usr/verticles</docker.verticle.home>

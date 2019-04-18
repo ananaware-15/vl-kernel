@@ -13,10 +13,12 @@ import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.config.ConfigChange;
 import io.vertx.core.DeploymentOptions;
+import io.vertx.core.Handler;
 import io.vertx.core.json.JsonObject;
 import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
 import io.vertx.reactivex.core.Future;
+import io.vertx.reactivex.core.http.HttpServer;
 import io.vertx.reactivex.ext.dropwizard.MetricsService;
 import io.vertx.reactivex.ext.healthchecks.HealthCheckHandler;
 import io.vertx.reactivex.ext.healthchecks.HealthChecks;
@@ -35,6 +37,7 @@ import java.io.File;
 import java.nio.file.Path;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -52,6 +55,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
     private final Map<String, Pair<String, String>> deploymentIds = Maps.newHashMap();
     private static Logger logger = LoggerFactory.getLogger(TLKernelVerticle.class);
     final ConfigChange configChangeItem = new ConfigChange();
+    private Router router;
 
     private static DeploymentData setExpandPath(DeploymentData dd) {
         return dd.setExpandedPath(ResourceUtils.expandJarToTempDirectory(dd.jarPath()));
@@ -81,7 +85,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
         // TODO On change listener
         // tlConfigRetriever.registerListener();
 
-        Router router = Router.router(vertx);
+        router = Router.router(vertx);
 
         // TODO Needs to be revisted, this is a simple health check to start
         HealthCheckHandler healthCheckHandler = HealthCheckHandler.createWithHealthChecks(HealthChecks.create(vertx));
@@ -96,9 +100,27 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
         router.get("/reload").handler(this::sendReload);
 
-        vertx.createHttpServer()
-                .requestHandler(router)
-                .listen(Integer.valueOf(System.getProperty("port", "9000")));
+//        vertx.createHttpServer()
+//                .requestHandler(router)
+//                .listen(Integer.valueOf(System.getProperty("port", "9000")));
+        HttpServer server = vertx.createHttpServer();
+        server.requestHandler(router)
+                .rxListen(Integer.valueOf(System.getProperty("port", "9000")))
+                .subscribe(x -> {
+                    logger.info("Hello! " + x.toString());
+                });
+        int mb = 1024 * 1024;
+        vertx.setPeriodic(30 * 1000, new Handler<Long>() {
+
+            public void handle(Long timerID) {
+                System.gc();
+                Runtime runtime = Runtime.getRuntime();
+                System.out.println(new Date() + " -> "
+                        + runtime.totalMemory() / mb + " - " + runtime.freeMemory() / mb
+                        + " = " + (runtime.totalMemory() - runtime.freeMemory()) / mb);
+            }
+
+        });
     }
 
     @Override
@@ -117,7 +139,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
             routingContext.response().end("a name is required");
         } else {
             JsonObject jo = new JsonObject();
-            jo.put("jarlist",name);
+            jo.put("jarlist", name);
             configChangeItem.setPreviousConfiguration(configChangeItem.getNewConfiguration());
             configChangeItem.setNewConfiguration(jo);
             onConfigChange(configChangeItem);

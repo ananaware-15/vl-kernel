@@ -8,7 +8,7 @@ package com.tracelink.tde.sdk.database;
 
 import com.tracelink.tde.api.context.Database;
 import com.tracelink.wv.client.api.WorldviewClient;
-import com.tracelink.wv.client.impl.WorldviewInternalClient;
+import com.tracelink.wv.client.impl.WorldviewClientHazelcast;
 import io.vertx.reactivex.core.Vertx;
 
 public class Worldview implements Database {
@@ -26,6 +26,6 @@ public class Worldview implements Database {
 
     @Override
     public WorldviewClient wv() {
-        return new WorldviewInternalClient(vertx);
+        return new WorldviewClientHazelcast(vertx);
     }
 }

@@ -243,7 +243,22 @@ public class TLKernelVerticle extends TLBaseVerticle {
         return new DeploymentOptions()
                 .setIsolationGroup(isoGroup)
                 .setExtraClasspath(Collections.singletonList(paths.get().toString()))
-                .setConfig(new JsonObject().put("jar", jarLocation).put("deployedAt", paths.get().toString()));
+                .setConfig(createDeploymentOptionsConfig(jarLocation, paths));
+    }
+
+    private JsonObject createDeploymentOptionsConfig(String jarLocation, Try<Path> paths) {
+
+        JsonObject jsonObject = configChangeItem.getNewConfiguration();
+        logger.info("**** config = " + jsonObject.toString());
+
+        return new JsonObject()
+                .put("jar", jarLocation)
+                .put("deployedAt", paths.get().toString())
+                .put("deploymentName", jsonObject.getValue("deploymentName"))
+                .put("moduleList", jsonObject.getValue("moduleList"))
+                .put("provider", jsonObject.getValue("provider"))
+                .put("buildNumber", jsonObject.getValue("buildNumber"))
+                .put("appName", jsonObject.getValue("appName"));
     }
 
     private Single<Pair<String, String>> deployVerticle(String jarName, JsonObject obj) {

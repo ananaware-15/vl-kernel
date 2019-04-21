@@ -64,6 +64,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
     private String replyTopic;
     private String className;
     private Vertx vertx;
+    private String prefix;
     private JsonSchemaManager schemaManager = JsonSchemaManager.getInstance();
     private Logger logger = LoggerFactory.getLogger(TLEventProcessor.class);
 
@@ -73,6 +74,17 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
      * @param vertx        - vertx context
      * @param eventHandler - event handler that services processor
      */
+    public TLEventProcessor(Vertx vertx, TLEventHandler<T, V> eventHandler, String prefix) {
+        this.className = getClass().getSimpleName();
+        this.handler = eventHandler;
+        this.requestClass = new TypeReferenceWrapper<>(eventHandler.getRequestType());
+        this.responseClass = new TypeReferenceWrapper<>(eventHandler.getReponseType());
+        this.useReactive = false;
+        TLLogger logger = new TLLogger(eventHandler.getClass());
+        this.vertx = vertx;
+        this.prefix = prefix;
+    }
+
     public TLEventProcessor(Vertx vertx, TLEventHandler<T, V> eventHandler) {
         this.className = getClass().getSimpleName();
         this.handler = eventHandler;
@@ -89,6 +101,17 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
      * @param vertx        - vertx context
      * @param eventHandler - event handler that services processor
      */
+    public TLEventProcessor(Vertx vertx, TLEventHandlerReactive<T, V> eventHandler, String prefix) {
+        this.className = getClass().getSimpleName();
+        this.handlerReactive = eventHandler;
+        this.requestClass = new TypeReferenceWrapper<>(eventHandler.getRequestType());
+        this.responseClass = new TypeReferenceWrapper<>(eventHandler.getReponseType());
+        this.useReactive = true;
+        TLLogger logger = new TLLogger(eventHandler.getClass());
+        this.vertx = vertx;
+        this.prefix = prefix;
+    }
+
     public TLEventProcessor(Vertx vertx, TLEventHandlerReactive<T, V> eventHandler) {
         this.className = getClass().getSimpleName();
         this.handlerReactive = eventHandler;
@@ -126,6 +149,8 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                 this.topic = annotationInfo.map(TLHandler::input).orElse("");
                 this.replyTopic = annotationInfo.map(TLHandler::output).orElse("");
             });
+            topic = prefix + topic;
+            logger.info("the FQN topic = " + topic);
             final MessageConsumer<String> consumer = vertx.eventBus().consumer(topic);
             consumer
                     .toObservable()

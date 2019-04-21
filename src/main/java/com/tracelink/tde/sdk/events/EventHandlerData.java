@@ -24,9 +24,11 @@ public class EventHandlerData {
     private final String inputEvent;
     private final boolean useReactive;
     private MessageConsumer<String> eventBusHandler;
+    private String prefix;
 
     private EventHandlerData(EventHandlerDataBuilder builder) {
         this.inputEvent = builder.inputEvent;
+        this.prefix = builder.prefix;
         if (Objects.nonNull(builder.syncInstance)) {
             this.syncInstance = builder.syncInstance;
             this.reactiveInstance = null;
@@ -45,6 +47,10 @@ public class EventHandlerData {
 
     public Class handler() {
         return handler;
+    }
+
+    public String getPrefix() {
+        return prefix;
     }
 
     public TLEventHandler syncInstance() {
@@ -76,12 +82,18 @@ public class EventHandlerData {
         private TLEventHandler syncInstance = null;
         private TLEventHandlerReactive reactiveInstance = null;
         private String inputEvent;
+        private String prefix;
 
         private EventHandlerDataBuilder() {
         }
 
         public EventHandlerDataBuilder withHandler(Class handler) {
             this.handler = handler;
+            return this;
+        }
+
+        public EventHandlerDataBuilder withPrefix(String prefix) {
+            this.prefix = prefix;
             return this;
         }
 

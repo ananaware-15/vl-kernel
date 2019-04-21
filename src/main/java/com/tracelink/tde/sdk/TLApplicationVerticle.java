@@ -104,6 +104,13 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         Context context = vertx.getOrCreateContext();
         String jar = context.config().getString("jar");
         String deployedAt = context.config().getString("deployedAt");
+        String prefix = String.format("%s:%s:%s:%s:",
+                context.config().getString("deploymentName"),
+                context.config().getString("provider"),
+                context.config().getString("buildNumber"),
+                context.config().getString("appName"));
+
+        logger.info("prefix of the event handler is: " + prefix);
 
         if (getBasePackage().length() == 0 && (jar == null && deployedAt == null)) {
             future.fail(new IllegalStateException("Jar must be configured is package is null and deployedAt is null"));
@@ -115,7 +122,9 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         annotationProcessor.findAnnotatedClasses(jar, getBasePackage(), TLHandler.class)
                 .orElse(Lists.newArrayList())
                 .stream()
-                .map(this::convertToHandlerData)
+                .map( handler -> {
+                    return convertToHandlerData(handler, prefix);
+                })
                 .peek(evt -> {
                     if (evt.isFailure()) {
                         logger.error("Failed to build event handler data", evt.getCause());
@@ -218,12 +227,13 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 .map(a -> builder.withInputEvent(a.input()));
     }
 
-    private Try<EventHandlerData> convertToHandlerData(Class handler) {
+    private Try<EventHandlerData> convertToHandlerData(Class handler, String prefix) {
 
         EventHandlerDataBuilder builder = EventHandlerData.builder();
 
         return createHandler(handler, builder)
                 .flatMap(b -> getInputEventFromAnnotation(handler, b))
+                .map(b -> b.withPrefix(prefix))
                 .map(b -> b.withHandler(handler))
                 .map(EventHandlerDataBuilder::build)
                 .peek(data -> eventHandlers.add(data));

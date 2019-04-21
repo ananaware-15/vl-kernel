@@ -18,9 +18,15 @@ public class TLEventProcessorFactory {
      */
     public TLEventProcessor createEventProcessor(EventHandlerData handlerData) {
         if (handlerData.useReactive()) {
-            return new TLEventProcessor<>(vertx, handlerData.reactiveInstance());
+            if (handlerData.getPrefix() == null) {
+                return new TLEventProcessor<>(vertx, handlerData.reactiveInstance());
+            }
+            return new TLEventProcessor<>(vertx, handlerData.reactiveInstance(), handlerData.getPrefix());
         } else {
-            return new TLEventProcessor<>(vertx, handlerData.syncInstance());
+            if (handlerData.getPrefix() == null) {
+                return new TLEventProcessor<>(vertx, handlerData.syncInstance());
+            }
+            return new TLEventProcessor<>(vertx, handlerData.syncInstance(), handlerData.getPrefix());
         }
     }
 }

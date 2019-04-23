@@ -31,18 +31,21 @@ public class TLEventClient implements Events {
 
     private Vertx vertx;
     //private JaegerTracer tracer;
+    // TODO This is causing memory issues where the memory is not being released
+    // TODO Need to set up the circuit breaker at kernel level rather than handler level
     private CircuitBreaker circuitBreaker;
+
     private EventUtils utils = new EventUtils();
 
     /**
      * Constructor for TLEventClient
-     * @param vertx pass the vertx context
      *
+     * @param vertx pass the vertx context
      */
     public TLEventClient(Vertx vertx /*, JaegerTracer tracer*/) {
         this.vertx = vertx;
         //this.tracer = tracer;
-        setupCircuitBreaker("default-app-circuit-breaker",vertx);
+        setupCircuitBreaker("default-app-circuit-breaker", vertx);
     }
 
     private void setupCircuitBreaker(String name, Vertx vertx) {
@@ -50,9 +53,17 @@ public class TLEventClient implements Events {
         CircuitBreakerOptions cbOptions = new CircuitBreakerOptions()
                 .setMaxFailures(1)
                 .setTimeout(5000)
-                .setFallbackOnFailure(true)
+                .setFallbackOnFailure(false)
+                .setNotificationPeriod(0)
                 .setResetTimeout(20000);
-        circuitBreaker = CircuitBreaker.create(name,vertx);
+
+        circuitBreaker = CircuitBreaker.create(name, vertx, cbOptions)
+                .openHandler(v -> {
+                    System.out.println("Circuit opened");
+                }).closeHandler(v -> {
+                    System.out.println("Circuit closed");
+                });
+        ;
     }
 
     @Override
@@ -80,7 +91,7 @@ public class TLEventClient implements Events {
     }
 
     @Override
-    public <T extends TLObject> Single<T> sendRx(String address,Context context,
+    public <T extends TLObject> Single<T> sendRx(String address, Context context,
                                                  TLObject tlObject, Class<T> clazz) throws HttpCodedException {
         DeliveryOptions options = new DeliveryOptions();
         options.setHeaders(
@@ -88,19 +99,23 @@ public class TLEventClient implements Events {
                         Json.encode(utils.createHeaderV1(context.eventHeaders(), address))
                 )
         );
-        return circuitBreaker.rxExecuteCommand(future ->
-                vertx.eventBus().rxSend(address, Json.encode(tlObject), options)
-                        .map(msg -> Try.of(() -> {
-                            HeadersInternalResponseHeaderV1 headers = Json.decodeValue(msg
-                                    .getDelegate().headers().get("headerJson"), HeadersInternalResponseHeaderV1.class);
-                            if (headers.getIsErr()) {
-                                throw new HttpCodedException(headers.getErrCode(), headers.getErrMsg());
-                            }
-                            return Json.decodeValue(msg.body().toString(), clazz);
-                        }).orElseThrow(e -> new HttpCodedException(HandlerErrorCode._500_INTERNAL_SERVER_ERROR, e)))
-                        .subscribe(
-                                future::complete,
-                                future::fail
-                        ));
+
+        Future<T> result = circuitBreaker.execute(future -> {
+            vertx.eventBus().rxSend(address, Json.encode(tlObject), options)
+                    .map(msg -> Try.of(() -> {
+                        HeadersInternalResponseHeaderV1 headers = Json.decodeValue(msg
+                                .getDelegate().headers().get("headerJson"), HeadersInternalResponseHeaderV1.class);
+                        if (headers.getIsErr()) {
+                            throw new HttpCodedException(headers.getErrCode(), headers.getErrMsg());
+                        }
+                        return Json.decodeValue(msg.body().toString(), clazz);
+                    }).orElseThrow(e -> new HttpCodedException(HandlerErrorCode._500_INTERNAL_SERVER_ERROR, e)))
+                    .subscribe(
+                            future::complete,
+                            future::fail
+            );
+        });
+        return result.rxSetHandler();
+
     }
 }

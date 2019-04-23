@@ -31,8 +31,6 @@ public class TLEventClient implements Events {
 
     private Vertx vertx;
     //private JaegerTracer tracer;
-    // TODO This is causing memory issues where the memory is not being released
-    // TODO Need to set up the circuit breaker at kernel level rather than handler level
     private CircuitBreaker circuitBreaker;
 
     private EventUtils utils = new EventUtils();

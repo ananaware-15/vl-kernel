@@ -3,6 +3,7 @@ package com.tracelink.tde.kernel;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.tracelink.tde.api.context.Context;
+import com.tracelink.tde.api.exceptions.HttpCodedException;
 import com.tracelink.tde.api.functional.Try;
 import com.tracelink.tde.sdk.TLBaseVerticle;
 import com.tracelink.tde.sdk.config.TLConfigRetriever;
@@ -11,12 +12,16 @@ import com.tracelink.tde.sdk.event.client.TLEventClient;
 import com.tracelink.tde.sdk.utils.ResourceUtils;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
+import io.vertx.circuitbreaker.CircuitBreakerOptions;
 import io.vertx.config.ConfigChange;
 import io.vertx.core.DeploymentOptions;
 import io.vertx.core.json.JsonObject;
 import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
+import io.vertx.reactivex.circuitbreaker.CircuitBreaker;
 import io.vertx.reactivex.core.Future;
+import io.vertx.reactivex.core.Vertx;
+import io.vertx.reactivex.core.http.HttpServer;
 import io.vertx.reactivex.ext.dropwizard.MetricsService;
 import io.vertx.reactivex.ext.healthchecks.HealthCheckHandler;
 import io.vertx.reactivex.ext.healthchecks.HealthChecks;
@@ -52,6 +57,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
     private final Map<String, Pair<String, String>> deploymentIds = Maps.newHashMap();
     private static Logger logger = LoggerFactory.getLogger(TLKernelVerticle.class);
     final ConfigChange configChangeItem = new ConfigChange();
+    private Router router;
 
     private static DeploymentData setExpandPath(DeploymentData dd) {
         return dd.setExpandedPath(ResourceUtils.expandJarToTempDirectory(dd.jarPath()));
@@ -81,7 +87,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
         // TODO On change listener
         // tlConfigRetriever.registerListener();
 
-        Router router = Router.router(vertx);
+        router = Router.router(vertx);
 
         // TODO Needs to be revisted, this is a simple health check to start
         HealthCheckHandler healthCheckHandler = HealthCheckHandler.createWithHealthChecks(HealthChecks.create(vertx));
@@ -96,9 +102,12 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
         router.get("/reload").handler(this::sendReload);
 
-        vertx.createHttpServer()
-                .requestHandler(router)
-                .listen(Integer.valueOf(System.getProperty("port", "9000")));
+        HttpServer server = vertx.createHttpServer();
+        server.requestHandler(router)
+                .rxListen(Integer.valueOf(System.getProperty("port", "9000")))
+                .subscribe(x -> {
+                    logger.info("Hello! " + x.toString());
+                });
     }
 
     @Override
@@ -117,7 +126,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
             routingContext.response().end("a name is required");
         } else {
             JsonObject jo = new JsonObject();
-            jo.put("jarlist",name);
+            jo.put("jarlist", name);
             configChangeItem.setPreviousConfiguration(configChangeItem.getNewConfiguration());
             configChangeItem.setNewConfiguration(jo);
             onConfigChange(configChangeItem);
@@ -131,31 +140,31 @@ public class TLKernelVerticle extends TLBaseVerticle {
         if (eventName == null) {
             routingContext.response().end("an eventName is required");
         } else {
-
             TLEventClient tlEventClient = new TLEventClient(vertx);
             TLObjectMessage tlmessage = new TLObjectMessage();
             tlmessage.setMessage(message.orElse("Tracelink"));
+            var result = Try.of(() -> {
+                        EventSupport eventSupport = new EventSupport();
+                        Context context = new DefaultContext(eventSupport.createHeaders(eventName));
+                        return Try.of(() -> tlEventClient.sendRx(eventName, context, tlmessage, TLObjectMessage.class)
+                                .subscribe(
+                                        (rslt) -> {
+                                            routingContext.response()
+                                                    .end("Message from application: " + rslt.getMessage());
+                                        },
+                                        (fail) -> {
+                                            fail.printStackTrace();
+                                            routingContext.response()
+                                                    .setStatusCode(404)
+                                                    .end("Error sending message: " + fail.getMessage());
+                                        }));
+                    }
+            );
 
-            try {
-                EventSupport eventSupport = new EventSupport();
-                Context context = new DefaultContext(eventSupport.createHeaders(eventName));
-                tlEventClient.sendRx(eventName, context, tlmessage, TLObjectMessage.class)
-                        .subscribe(
-                                (rslt) -> {
-                                    routingContext.response()
-                                            .end("Message from application: " + rslt.getMessage());
-                                },
-                                (fail) -> {
-                                    fail.printStackTrace();
-                                    routingContext.response()
-                                            .setStatusCode(404)
-                                            .end("Error sending message: " + fail.getMessage());
-                                });
-            } catch (Exception ex) {
-                ex.printStackTrace();
-                routingContext.response().setStatusCode(404).end("Error sending message: " + ex.getMessage());
+            if (result.isFailure()) {
+                routingContext.response().setStatusCode(404).end("Error sending message: "
+                        + result.getCause().getMessage());
             }
-
         }
     }
 

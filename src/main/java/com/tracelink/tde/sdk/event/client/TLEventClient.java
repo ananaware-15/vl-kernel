@@ -100,7 +100,7 @@ public class TLEventClient implements Events {
                 )
         );
 
-        Future<T> result = circuitBreaker.execute(future -> {
+        return circuitBreaker.rxExecuteCommand(future -> {
             vertx.eventBus().rxSend(address, Json.encode(tlObject), options)
                     .map(msg -> Try.of(() -> {
                         HeadersInternalResponseHeaderV1 headers = Json.decodeValue(msg
@@ -115,7 +115,6 @@ public class TLEventClient implements Events {
                             future::fail
             );
         });
-        return result.rxSetHandler();
 
     }
 }

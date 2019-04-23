@@ -53,7 +53,7 @@ public class TLEventClient implements Events {
         CircuitBreakerOptions cbOptions = new CircuitBreakerOptions()
                 .setMaxFailures(1)
                 .setTimeout(5000)
-                .setFallbackOnFailure(false)
+                .setFallbackOnFailure(true)
                 .setNotificationPeriod(0)
                 .setResetTimeout(20000);
 
@@ -100,21 +100,20 @@ public class TLEventClient implements Events {
                 )
         );
 
-        return circuitBreaker.rxExecuteCommand(future -> {
-            vertx.eventBus().rxSend(address, Json.encode(tlObject), options)
-                    .map(msg -> Try.of(() -> {
-                        HeadersInternalResponseHeaderV1 headers = Json.decodeValue(msg
-                                .getDelegate().headers().get("headerJson"), HeadersInternalResponseHeaderV1.class);
-                        if (headers.getIsErr()) {
-                            throw new HttpCodedException(headers.getErrCode(), headers.getErrMsg());
-                        }
-                        return Json.decodeValue(msg.body().toString(), clazz);
-                    }).orElseThrow(e -> new HttpCodedException(HandlerErrorCode._500_INTERNAL_SERVER_ERROR, e)))
-                    .subscribe(
-                            future::complete,
-                            future::fail
-            );
-        });
+        return circuitBreaker.rxExecuteCommand(future ->
+                vertx.eventBus().rxSend(address, Json.encode(tlObject), options)
+                        .map(msg -> Try.of(() -> {
+                            HeadersInternalResponseHeaderV1 headers = Json.decodeValue(msg
+                                    .getDelegate().headers().get("headerJson"), HeadersInternalResponseHeaderV1.class);
+                            if (headers.getIsErr()) {
+                                throw new HttpCodedException(headers.getErrCode(), headers.getErrMsg());
+                            }
+                            return Json.decodeValue(msg.body().toString(), clazz);
+                        }).orElseThrow(e -> new HttpCodedException(HandlerErrorCode._500_INTERNAL_SERVER_ERROR, e)))
+                        .subscribe(
+                                future::complete,
+                                future::fail
+                        ));
 
     }
 }

@@ -32,7 +32,6 @@ public class TLEventClient implements Events {
     private Vertx vertx;
     //private JaegerTracer tracer;
     private CircuitBreaker circuitBreaker;
-
     private EventUtils utils = new EventUtils();
 
     /**
@@ -57,11 +56,10 @@ public class TLEventClient implements Events {
 
         circuitBreaker = CircuitBreaker.create(name, vertx, cbOptions)
                 .openHandler(v -> {
-                    System.out.println("Circuit opened");
+                    logger.info("Circuit opened");
                 }).closeHandler(v -> {
-                    System.out.println("Circuit closed");
+                    logger.info("Circuit closed");
                 });
-        ;
     }
 
     @Override
@@ -97,7 +95,6 @@ public class TLEventClient implements Events {
                         Json.encode(utils.createHeaderV1(context.eventHeaders(), address))
                 )
         );
-
         return circuitBreaker.rxExecuteCommand(future ->
                 vertx.eventBus().rxSend(address, Json.encode(tlObject), options)
                         .map(msg -> Try.of(() -> {
@@ -112,6 +109,5 @@ public class TLEventClient implements Events {
                                 future::complete,
                                 future::fail
                         ));
-
     }
 }

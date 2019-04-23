@@ -7,13 +7,21 @@
 package com.tracelink.tde.sdk.database;
 
 import com.tracelink.tde.api.context.Database;
+import com.tracelink.tde.api.functional.Try;
 import com.tracelink.wv.client.api.WorldviewClient;
+import com.tracelink.wv.client.api.WorldviewDatabase;
 import com.tracelink.wv.client.impl.WorldviewClientHazelcast;
 import io.vertx.reactivex.core.Vertx;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 public class Worldview implements Database {
 
+    private Logger logger = LoggerFactory.getLogger(Worldview.class);
+
     private Vertx vertx;
+
+    private WorldviewDatabase worldviewDatabase;
 
     /**
      * Constructor for Worldview
@@ -25,7 +33,18 @@ public class Worldview implements Database {
     }
 
     @Override
-    public WorldviewClient wv() {
-        return new WorldviewClientHazelcast(vertx);
+    public Worldview withDB(String dbName) {
+        if (worldviewDatabase == null) {
+            logger.info("Worldview initialization. DB name is {}.", dbName);
+            WorldviewClient worldviewClient = new WorldviewClientHazelcast(vertx);
+            Try<WorldviewDatabase> dbTry = worldviewClient.getDb(dbName);
+            worldviewDatabase = dbTry.isFailure() ? worldviewClient.createDb(dbName).get() : dbTry.get();
+        }
+        return this;
+    }
+
+    @Override
+    public WorldviewDatabase wv() {
+        return worldviewDatabase;
     }
 }

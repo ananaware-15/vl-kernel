@@ -223,7 +223,8 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         // TODO Build Context
         TLEventClient tlEventClient = new TLEventClient(vertx);
         AWSClient awsClient = TLAwsRegistry.getClient();
-        String dbName = headers.getCorrelationId() == null ? "MainDB" : headers.getCorrelationId();
+        String appName = StringUtils.substringBefore(headers.getEventName(), ":");
+        String dbName = appName == null ? "MainDB" : appName + "-db";
         Database worldview = new Worldview(vertx).withDB(dbName);
         Clients clients = new DefaultClients(tlEventClient, awsClient, worldview);
         Context handlerContext = new DefaultContext(headers, clients);

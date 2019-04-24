@@ -37,8 +37,11 @@ public class Worldview implements Database {
         if (worldviewDatabase == null) {
             logger.info("Worldview initialization. DB name is {}.", dbName);
             WorldviewClient worldviewClient = new WorldviewClientHazelcast(vertx);
-            Try<WorldviewDatabase> dbTry = worldviewClient.getDb(dbName);
-            worldviewDatabase = dbTry.isFailure() ? worldviewClient.createDb(dbName).get() : dbTry.get();
+            worldviewDatabase = worldviewClient
+                    .getDb(dbName)
+                    .orElse(worldviewClient
+                            .createDb(dbName)
+                            .orElseThrow(InternalError::new));
         }
         return this;
     }

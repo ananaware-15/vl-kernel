@@ -41,7 +41,7 @@ public class Worldview implements Database {
                     .getDb(dbName)
                     .orElse(worldviewClient
                             .createDb(dbName)
-                            .orElseThrow(InternalError::new));
+                            .getOrElseGet(throwable -> null));
         }
         return this;
     }

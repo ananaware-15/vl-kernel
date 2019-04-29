@@ -125,9 +125,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         annotationProcessor.findAnnotatedClasses(moduleContext.getJar(), getBasePackage(), TLHandler.class)
                 .orElse(Lists.newArrayList())
                 .stream()
-                .map(handler -> {
-                    return convertToHandlerData(handler, moduleContext);
-                })
+                .map(handler -> convertToHandlerData(handler, moduleContext))
                 .peek(evt -> {
                     if (evt.isFailure()) {
                         logger.error("Failed to build event handler data", evt.getCause());

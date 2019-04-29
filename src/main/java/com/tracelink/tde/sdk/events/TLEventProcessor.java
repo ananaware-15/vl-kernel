@@ -226,7 +226,6 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
     }
 
     private Try<HeadersInternalRequestHeaderV1> getHeaders(Message<String> event) {
-        System.out.println("****" + event);
         return Try.fromOptional(Optional.ofNullable(event.headers()))
                 .map(multimap -> multimap.get("headerJson"))
                 .filterTry(Objects::nonNull)

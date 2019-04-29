@@ -17,10 +17,12 @@ import io.vertx.core.json.Json;
 import io.vertx.core.json.JsonObject;
 import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
+import io.vertx.core.spi.cluster.ClusterManager;
 import io.vertx.ext.unit.TestContext;
 import io.vertx.ext.unit.junit.VertxUnitRunner;
 import io.vertx.reactivex.core.MultiMap;
 import io.vertx.reactivex.core.Vertx;
+import io.vertx.spi.cluster.hazelcast.HazelcastClusterManager;
 import junit.framework.TestCase;
 import org.junit.After;
 import org.junit.AfterClass;
@@ -66,10 +68,12 @@ public class EventHandlerJarTest extends TestCase {
     public void setUp(TestContext context) {
         TLAwsRegistry.setAwsClient(Mockito.mock(TLAwsClient.class));
 
+        ClusterManager mgr = new HazelcastClusterManager();
         VertxOptions vertxOptions = new VertxOptions().
                 setWorkerPoolSize(50).
-                setEventLoopPoolSize(10);
-        vertx = Vertx.vertx(vertxOptions);
+                setEventLoopPoolSize(10).
+                setClusterManager(mgr);
+        vertx = Vertx.rxClusteredVertx(vertxOptions).blockingGet();
 
         ModuleContext.ModuleContextBuilder moduleContextBuilder
                 = new ModuleContext.ModuleContextBuilder(
@@ -82,15 +86,6 @@ public class EventHandlerJarTest extends TestCase {
                 null);
 
         moduleContext = moduleContextBuilder.build();
-
-        JsonObject deployConfig = new JsonObject()
-                .put("deploymentName", moduleContext.getDeploymentName())
-                .put("provider", moduleContext.getProvider())
-                .put("moduleName", moduleContext.getModuleName())
-                .put("buildName", moduleContext.getBuildName())
-                .put("appName", moduleContext.getAppName())
-                .put("jar", moduleContext.getJar())
-                .put("deployedAt", moduleContext.getDeployedAt());
 
         deployJar("jars/test_handler.jar")
                 .subscribe( (x) -> {

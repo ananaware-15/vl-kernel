@@ -36,13 +36,13 @@ public class TLEventClient implements Events {
 
     /**
      * Constructor for TLEventClient
-     * @param vertx pass the vertx context
      *
+     * @param vertx pass the vertx context
      */
     public TLEventClient(Vertx vertx /*, JaegerTracer tracer*/) {
         this.vertx = vertx;
         //this.tracer = tracer;
-        setupCircuitBreaker("default-app-circuit-breaker",vertx);
+        setupCircuitBreaker("default-app-circuit-breaker", vertx);
     }
 
     private void setupCircuitBreaker(String name, Vertx vertx) {
@@ -51,8 +51,15 @@ public class TLEventClient implements Events {
                 .setMaxFailures(1)
                 .setTimeout(5000)
                 .setFallbackOnFailure(true)
+                .setNotificationPeriod(0)
                 .setResetTimeout(20000);
-        circuitBreaker = CircuitBreaker.create(name,vertx);
+
+        circuitBreaker = CircuitBreaker.create(name, vertx, cbOptions)
+                .openHandler(v -> {
+                    logger.info("Circuit opened");
+                }).closeHandler(v -> {
+                    logger.info("Circuit closed");
+                });
     }
 
     @Override

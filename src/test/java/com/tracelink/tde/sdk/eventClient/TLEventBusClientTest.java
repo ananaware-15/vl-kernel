@@ -11,11 +11,14 @@ import com.tracelink.tde.sdk.context.ModuleContext;
 import com.tracelink.tde.sdk.event.client.TLEventClient;
 import io.vertx.core.DeploymentOptions;
 import io.vertx.core.json.JsonObject;
+import io.vertx.core.VertxOptions;
 import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
+import io.vertx.core.spi.cluster.ClusterManager;
 import io.vertx.ext.unit.TestContext;
 import io.vertx.ext.unit.junit.VertxUnitRunner;
 import io.vertx.reactivex.core.Vertx;
+import io.vertx.spi.cluster.hazelcast.HazelcastClusterManager;
 import junit.framework.TestCase;
 import org.junit.*;
 import org.junit.runner.RunWith;
@@ -53,7 +56,6 @@ public class TLEventBusClientTest extends TestCase {
     @Before
     public void setUp(TestContext context) {
 
-        vertx = Vertx.vertx();
         ModuleContext.ModuleContextBuilder moduleContextBuilder
                 = new ModuleContext.ModuleContextBuilder(
                 "dep1",
@@ -72,6 +74,9 @@ public class TLEventBusClientTest extends TestCase {
                 .put("appName", moduleContext.getAppName())
                 .put("jar", moduleContext.getJar())
                 .put("deployedAt", moduleContext.getDeployedAt());
+        ClusterManager mgr = new HazelcastClusterManager();
+        VertxOptions vertxOptions = new VertxOptions().setClusterManager(mgr);
+        vertx = Vertx.rxClusteredVertx(vertxOptions).blockingGet();
         eventClient = new TLEventClient(vertx);
         DeploymentOptions options = new DeploymentOptions();
         options.setConfig(deployConfig);

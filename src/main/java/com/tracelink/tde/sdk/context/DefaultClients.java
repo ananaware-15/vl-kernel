@@ -41,6 +41,6 @@ public class DefaultClients implements Clients {
 
     @Override
     public Database database() {
-        return null;
+        return database;
     }
 }

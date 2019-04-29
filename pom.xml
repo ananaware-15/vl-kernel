@@ -203,11 +203,6 @@
                                                 <source>${project.build.directory}/${shadedServerJarName}-fat.jar</source>
                                                 <outputDirectory>${docker.verticle.home}/</outputDirectory>
                                             </file>
-                                            <file>
-                                                <source>${project.basedir}/.awscreds</source>
-                                                <outputDirectory>/home/root/.aws</outputDirectory>
-                                                <destName>credentials</destName>
-                                            </file>
                                             <!--<file>-->
                                                 <!--<source>cluster/cluster.xml</source>-->
                                                 <!--<outputDirectory>/cluster/</outputDirectory>-->

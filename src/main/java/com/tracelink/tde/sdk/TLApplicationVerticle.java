@@ -10,29 +10,26 @@ import com.tracelink.tde.api.context.AWSClient;
 import com.tracelink.tde.api.context.Clients;
 import com.tracelink.tde.api.exceptions.HttpCodedException;
 import com.tracelink.tde.sdk.annotations.AnnotationProcessor;
-import com.tracelink.tde.sdk.awsclient.TLAwsClient;
 import com.tracelink.tde.sdk.awsclient.TLAwsRegistry;
-import com.tracelink.tde.sdk.awsclient.models.AwsConfig;
 import com.tracelink.tde.sdk.context.DefaultClients;
 import com.tracelink.tde.sdk.context.DefaultContext;
+import com.tracelink.tde.sdk.context.ModuleContext;
 import com.tracelink.tde.sdk.event.client.TLEventClient;
 import com.tracelink.tde.sdk.events.EventHandlerData;
 import com.tracelink.tde.sdk.events.EventHandlerData.EventHandlerDataBuilder;
 import com.tracelink.tde.sdk.events.TLEventProcessorFactory;
-import com.tracelink.tde.sdk.exceptions.InternalException;
 import com.tracelink.tde.api.functional.Try;
 import com.tracelink.tde.sdk.models.ApplicationModuleData;
 import com.tracelink.tde.sdk.models.ApplicationModuleData.ApplicationModuleDataBuilder;
 import io.reactivex.Maybe;
-import io.vertx.core.json.Json;
+import io.vertx.core.json.JsonObject;
 import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
 import io.vertx.reactivex.core.Context;
 import io.vertx.reactivex.core.Future;
 import io.vertx.reactivex.core.eventbus.MessageConsumer;
-import org.apache.commons.io.IOUtils;
+import org.apache.commons.lang3.StringUtils;
 
-import java.nio.charset.Charset;
 import java.util.List;
 import java.util.Optional;
 
@@ -43,6 +40,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     private List<EventHandlerData> eventHandlers = Lists.newArrayList();
     private List<ApplicationModuleData> applicationModules = Lists.newArrayList();
     private TLEventProcessorFactory eventProcessorFactory;
+    private ModuleContext moduleContext;
 
     @Override
     protected String getVerticleName() {
@@ -102,28 +100,30 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     public void registerConsumers(Future<Object> future) {
 
         Context context = vertx.getOrCreateContext();
-        String jar = context.config().getString("jar");
-        String deployedAt = context.config().getString("deployedAt");
-        String prefix = String.format("%s:%s:%s:%s:",
-                context.config().getString("deploymentName"),
-                context.config().getString("provider"),
-                context.config().getString("buildNumber"),
-                context.config().getString("appName"));
 
-        logger.info("prefix of the event handler is: " + prefix);
+        getModuleContext(context)
+                .onSuccess((moduleContext) -> {
+                    this.moduleContext = moduleContext;
+                })
+                .onFailure(() -> {
+                    future.fail(new IllegalStateException("Fail to build Module Context"));
+                });
 
-        if (getBasePackage().length() == 0 && (jar == null && deployedAt == null)) {
+        if (getBasePackage().length() == 0
+                && (moduleContext.getJar() == null && moduleContext.getDeployedAt() == null)) {
             future.fail(new IllegalStateException("Jar must be configured is package is null and deployedAt is null"));
         }
 
+        logger.info("prefix is: " + moduleContext.getPrefix());
+
         eventProcessorFactory = new TLEventProcessorFactory(vertx);
         annotationProcessor = new AnnotationProcessor(this.getClass().getClassLoader());
-        annotationProcessor.setDeployedAt(deployedAt);
-        annotationProcessor.findAnnotatedClasses(jar, getBasePackage(), TLHandler.class)
+        annotationProcessor.setDeployedAt(moduleContext.getDeployedAt());
+        annotationProcessor.findAnnotatedClasses(moduleContext.getJar(), getBasePackage(), TLHandler.class)
                 .orElse(Lists.newArrayList())
                 .stream()
-                .map( handler -> {
-                    return convertToHandlerData(handler, prefix);
+                .map(handler -> {
+                    return convertToHandlerData(handler, moduleContext);
                 })
                 .peek(evt -> {
                     if (evt.isFailure()) {
@@ -135,7 +135,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 .peek(evt -> logger.info("Event Handler found: " + evt))
                 .forEach(this::registerEvent);
 
-        annotationProcessor.findAnnotatedClasses(jar, getBasePackage(), TLApplicationModule.class)
+        annotationProcessor.findAnnotatedClasses(moduleContext.getJar(), getBasePackage(), TLApplicationModule.class)
                 .orElse(Lists.newArrayList())
                 .stream()
                 .map(this::convertToAppModule)
@@ -149,6 +149,48 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 .forEach(evt -> logger.info("Application Module found: " + evt));
         future.complete();
     }
+
+    private Try<ModuleContext> getModuleContext(Context context) {
+
+//        if (!isValidConfigs(configs)) {
+//            return Try.failure(new IllegalStateException("Invalid configs, configs = " + configs.toString()));
+//        }
+        return Try.of(() -> {
+            JsonObject configs = context.config();
+            ModuleContext.ModuleContextBuilder moduleContextBuilder
+                    = new ModuleContext.ModuleContextBuilder(
+                    configs.getString("deploymentName"),
+                    configs.getString("provider"),
+                    configs.getString("moduleName"),
+                    configs.getString("buildName"),
+                    configs.getString("appName"),
+                    configs.getString("jar"),
+                    configs.getString("deployedAt"));
+
+            return moduleContextBuilder.build();
+        });
+    }
+
+//    private boolean isValidConfigs(JsonObject configs) {
+//        Boolean isLocal = Optional.ofNullable(System.getProperty("local", "false"))
+//                .filter(StringUtils::isNotEmpty)
+//                .map(Boolean::valueOf)
+//                .orElse(false);
+//
+//        if (isLocal) {
+//            return true;
+//        }
+//
+//        if (configs.getString("deploymentName") == null
+//                || configs.getString("provider") == null
+//                || configs.getString("moduleName") == null
+//                || configs.getString("buildName") == null
+//                || configs.getString("appName") == null) {
+//            return false;
+//        } else {
+//            return true;
+//        }
+//    }
 
     private EventHandlerData registerEvent(EventHandlerData handlerData) {
         Try<MessageConsumer<String>> processor = eventProcessorFactory.createEventProcessor(handlerData).register();
@@ -227,13 +269,13 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 .map(a -> builder.withInputEvent(a.input()));
     }
 
-    private Try<EventHandlerData> convertToHandlerData(Class handler, String prefix) {
+    private Try<EventHandlerData> convertToHandlerData(Class handler, ModuleContext moduleContext) {
 
         EventHandlerDataBuilder builder = EventHandlerData.builder();
 
         return createHandler(handler, builder)
                 .flatMap(b -> getInputEventFromAnnotation(handler, b))
-                .map(b -> b.withPrefix(prefix))
+                .map(b -> b.withModuleContext(moduleContext))
                 .map(b -> b.withHandler(handler))
                 .map(EventHandlerDataBuilder::build)
                 .peek(data -> eventHandlers.add(data));

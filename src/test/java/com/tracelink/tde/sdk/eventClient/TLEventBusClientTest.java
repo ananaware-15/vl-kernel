@@ -7,8 +7,10 @@ import com.tracelink.tde.pojos.headers.internalrequestheaderv1.HeadersInternalRe
 import com.tracelink.tde.sdk.annotations.testCases.schema.HelloResponseSchema;
 import com.tracelink.tde.sdk.annotations.testCases.schema.HelloSchema;
 import com.tracelink.tde.sdk.context.DefaultContext;
+import com.tracelink.tde.sdk.context.ModuleContext;
 import com.tracelink.tde.sdk.event.client.TLEventClient;
 import io.vertx.core.DeploymentOptions;
+import io.vertx.core.json.JsonObject;
 import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
 import io.vertx.ext.unit.TestContext;
@@ -29,6 +31,7 @@ public class TLEventBusClientTest extends TestCase {
 
     private Vertx vertx;
     private Object asyncWait = new Object();
+    private ModuleContext moduleContext;
     protected final Logger logger = LoggerFactory.getLogger(TLEventBusClientTest.class);
     private TLEventClient eventClient;
 
@@ -51,8 +54,27 @@ public class TLEventBusClientTest extends TestCase {
     public void setUp(TestContext context) {
 
         vertx = Vertx.vertx();
+        ModuleContext.ModuleContextBuilder moduleContextBuilder
+                = new ModuleContext.ModuleContextBuilder(
+                "dep1",
+                "tracelink",
+                "module-unit-test",
+                "build1",
+                "app1",
+                null,
+                null);
+        moduleContext = moduleContextBuilder.build();
+        JsonObject deployConfig = new JsonObject()
+                .put("deploymentName", moduleContext.getDeploymentName())
+                .put("provider", moduleContext.getProvider())
+                .put("moduleName", moduleContext.getModuleName())
+                .put("buildName", moduleContext.getBuildName())
+                .put("appName", moduleContext.getAppName())
+                .put("jar", moduleContext.getJar())
+                .put("deployedAt", moduleContext.getDeployedAt());
         eventClient = new TLEventClient(vertx);
         DeploymentOptions options = new DeploymentOptions();
+        options.setConfig(deployConfig);
         options.setIsolationGroup("test");
         vertx.deployVerticle("com.tracelink.tde.sdk.eventClient.testClasses.BootVerticle", options, (r) -> {
             synchronized (asyncWait){
@@ -100,7 +122,7 @@ public class TLEventBusClientTest extends TestCase {
         req.setMessage("I am sent using RX");
         Context cont = setContext("demo:hello-request:v1");
         assertEquals("Hello: " + req.getMessage(),
-                eventClient.send("demo:hello-request:v1", cont, req, HelloResponseSchema.class).getMessage());
+                eventClient.send("demo:hello-request:v1", moduleContext.getPrefix(), cont, req, HelloResponseSchema.class).getMessage());
     }
 
 
@@ -140,7 +162,7 @@ public class TLEventBusClientTest extends TestCase {
         req.setMessage("I am sent using RX");
         Context cont = setContext("demo:hello-request:v1");
 
-        eventClient.sendRx("demo:hello-request:v1", cont, req, HelloResponseSchema.class)
+        eventClient.sendRx("demo:hello-request:v1", moduleContext.getPrefix(), cont, req, HelloResponseSchema.class)
                 .doOnSuccess(r-> assertEquals("Hello: " + req.getMessage(), r.getMessage()))
                 .doOnError(Throwable::printStackTrace)
                 .test()
@@ -168,7 +190,7 @@ public class TLEventBusClientTest extends TestCase {
         req.setMessage("I am sent using RX");
         Context cont = setContext("demo:npe-request:v1");
 
-        eventClient.sendRx("demo:npe-request:v1", cont, req, HelloResponseSchema.class)
+        eventClient.sendRx("demo:npe-request:v1", moduleContext.getPrefix(), cont, req, HelloResponseSchema.class)
                 .doOnError(Throwable::printStackTrace)
                 .test()
                 .awaitDone(5, TimeUnit.SECONDS)

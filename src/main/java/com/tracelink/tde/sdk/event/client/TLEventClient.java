@@ -56,6 +56,32 @@ public class TLEventClient implements Events {
     }
 
     @Override
+    public <T extends TLObject> T send(String topic, String prefix, Context context,
+                                       TLObject tlObject, Class<T> clazz) throws HttpCodedException {
+        // TODO May be a Circuit breaker for this
+        DeliveryOptions options = new DeliveryOptions();
+        options.setHeaders(
+                MultiMap.caseInsensitiveMultiMap().add("headerJson",
+                        Json.encode(utils.createHeaderV1(context.eventHeaders(), topic))
+                )
+        );
+
+        return Try.of(() -> {
+            Single<Message<Object>> sender = vertx.eventBus().rxSend(prefix + topic, Json.encode(tlObject), options);
+            final Message<Object> objectMessage = sender.blockingGet();
+            HeadersInternalResponseHeaderV1 headers = Json.decodeValue(objectMessage
+                    .getDelegate().headers().get("headerJson"), HeadersInternalResponseHeaderV1.class);
+            if (headers.getIsErr()) {
+                throw new HttpCodedException(headers.getErrCode(), headers.getErrMsg());
+            }
+            return Json.decodeValue(objectMessage.body().toString(), clazz);
+        }).orElseThrow(e -> new HttpCodedException(HandlerErrorCode._500_INTERNAL_SERVER_ERROR, e));
+
+    }
+
+
+
+    @Override
     public <T extends TLObject> T send(String address, Context context,
                                        TLObject tlObject, Class<T> clazz) throws HttpCodedException {
         // TODO May be a Circuit breaker for this
@@ -77,6 +103,31 @@ public class TLEventClient implements Events {
             return Json.decodeValue(objectMessage.body().toString(), clazz);
         }).orElseThrow(e -> new HttpCodedException(HandlerErrorCode._500_INTERNAL_SERVER_ERROR, e));
 
+    }
+
+    @Override
+    public <T extends TLObject> Single<T> sendRx(String topic, String prefix, Context context,
+                                                 TLObject tlObject, Class<T> clazz) throws HttpCodedException {
+        DeliveryOptions options = new DeliveryOptions();
+        options.setHeaders(
+                MultiMap.caseInsensitiveMultiMap().add("headerJson",
+                        Json.encode(utils.createHeaderV1(context.eventHeaders(), topic))
+                )
+        );
+        return circuitBreaker.rxExecuteCommand(future ->
+                vertx.eventBus().rxSend(prefix + topic, Json.encode(tlObject), options)
+                        .map(msg -> Try.of(() -> {
+                            HeadersInternalResponseHeaderV1 headers = Json.decodeValue(msg
+                                    .getDelegate().headers().get("headerJson"), HeadersInternalResponseHeaderV1.class);
+                            if (headers.getIsErr()) {
+                                throw new HttpCodedException(headers.getErrCode(), headers.getErrMsg());
+                            }
+                            return Json.decodeValue(msg.body().toString(), clazz);
+                        }).orElseThrow(e -> new HttpCodedException(HandlerErrorCode._500_INTERNAL_SERVER_ERROR, e)))
+                        .subscribe(
+                                future::complete,
+                                future::fail
+                        ));
     }
 
     @Override

@@ -7,6 +7,7 @@ import com.tracelink.tde.sdk.annotations.testCases.schema.HelloSchema;
 import com.tracelink.tde.sdk.awsclient.TLAwsClient;
 import com.tracelink.tde.sdk.awsclient.TLAwsRegistry;
 import com.tracelink.tde.api.functional.Try;
+import com.tracelink.tde.sdk.context.ModuleContext;
 import com.tracelink.tde.sdk.utils.ResourceUtils;
 import io.reactivex.Single;
 import io.vertx.core.DeploymentOptions;
@@ -43,6 +44,7 @@ public class EventHandlerJarTest extends TestCase {
 
     private Vertx vertx;
     private Object asyncWait = new Object();
+    private ModuleContext moduleContext;
     protected final Logger logger = LoggerFactory.getLogger(EventHandlerJarTest.class);
 
     @BeforeClass
@@ -69,6 +71,26 @@ public class EventHandlerJarTest extends TestCase {
                 setEventLoopPoolSize(10);
         vertx = Vertx.vertx(vertxOptions);
 
+        ModuleContext.ModuleContextBuilder moduleContextBuilder
+                = new ModuleContext.ModuleContextBuilder(
+                "dep1",
+                "tracelink",
+                "module-unit-test",
+                "build1",
+                "app1",
+                null,
+                null);
+
+        moduleContext = moduleContextBuilder.build();
+
+        JsonObject deployConfig = new JsonObject()
+                .put("deploymentName", moduleContext.getDeploymentName())
+                .put("provider", moduleContext.getProvider())
+                .put("moduleName", moduleContext.getModuleName())
+                .put("buildName", moduleContext.getBuildName())
+                .put("appName", moduleContext.getAppName())
+                .put("jar", moduleContext.getJar())
+                .put("deployedAt", moduleContext.getDeployedAt());
 
         deployJar("jars/test_handler.jar")
                 .subscribe( (x) -> {
@@ -97,7 +119,14 @@ public class EventHandlerJarTest extends TestCase {
             throw new IllegalStateException("Error creating temp boot file: " + templateJavaName.getCause().getMessage(),templateJavaName.getCause());
         }
 
-        JsonObject deployConfig = new JsonObject().put("jar", cp1).put("deployedAt", paths.get().toString());
+        JsonObject deployConfig = new JsonObject()
+                .put("jar", cp1)
+                .put("deployedAt", paths.get().toString())
+                .put("deploymentName", moduleContext.getDeploymentName())
+                .put("provider", moduleContext.getProvider())
+                .put("moduleName", moduleContext.getModuleName())
+                .put("buildName", moduleContext.getBuildName())
+                .put("appName", moduleContext.getAppName());
 
         List<String> extraClasspath = Arrays.asList(paths.get().toString());
 
@@ -133,7 +162,7 @@ public class EventHandlerJarTest extends TestCase {
         options.setHeaders(headerMap.getDelegate());
         final String encodedRequest = Json.encode(request);
 
-        vertx.eventBus().rxSend("demo:hello-request:v1", encodedRequest, options)
+        vertx.eventBus().rxSend(moduleContext.getPrefix() + "demo:hello-request:v1", encodedRequest, options)
             .doOnSuccess( rslt -> logger.info("Response: " + rslt.body()) )
             .test()
             .awaitDone( 5, TimeUnit.MINUTES )
@@ -159,7 +188,7 @@ public class EventHandlerJarTest extends TestCase {
         options.setHeaders(headerMap.getDelegate());
         final String encodedRequest = Json.encode(request);
 
-        vertx.eventBus().rxSend("demo:hello-request:v2", encodedRequest, options)
+        vertx.eventBus().rxSend(moduleContext.getPrefix() + "demo:hello-request:v2", encodedRequest, options)
                 .doOnSuccess( rslt -> logger.info("Response: " + rslt.body()) )
                 .test()
                 .awaitDone( 5, TimeUnit.MINUTES )

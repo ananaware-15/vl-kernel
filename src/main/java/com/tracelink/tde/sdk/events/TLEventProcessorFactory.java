@@ -17,16 +17,17 @@ public class TLEventProcessorFactory {
      * @return A fully constructed pipeline
      */
     public TLEventProcessor createEventProcessor(EventHandlerData handlerData) {
-        if (handlerData.useReactive()) {
-            if (handlerData.getPrefix() == null) {
-                return new TLEventProcessor<>(vertx, handlerData.reactiveInstance());
-            }
-            return new TLEventProcessor<>(vertx, handlerData.reactiveInstance(), handlerData.getPrefix());
-        } else {
-            if (handlerData.getPrefix() == null) {
-                return new TLEventProcessor<>(vertx, handlerData.syncInstance());
-            }
-            return new TLEventProcessor<>(vertx, handlerData.syncInstance(), handlerData.getPrefix());
-        }
+        return new TLEventProcessor<>(vertx, handlerData);
+//        if (handlerData.useReactive()) {
+//            if (handlerData.getPrefix() == null) {
+//                return new TLEventProcessor<>(vertx, handlerData.reactiveInstance());
+//            }
+//            return new TLEventProcessor<>(vertx, handlerData.reactiveInstance(), handlerData.getPrefix());
+//        } else {
+//            if (handlerData.getPrefix() == null) {
+//                return new TLEventProcessor<>(vertx, handlerData.syncInstance());
+//            }
+//            return new TLEventProcessor<>(vertx, handlerData.syncInstance(), handlerData.getPrefix());
+//        }
     }
 }

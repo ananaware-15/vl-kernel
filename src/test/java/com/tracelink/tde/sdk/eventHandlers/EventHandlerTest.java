@@ -6,10 +6,12 @@ import com.tracelink.tde.pojos.headers.internalrequestheaderv1.HeadersInternalRe
 import com.tracelink.tde.pojos.headers.internalresponseheaderv1.HeadersInternalResponseHeaderV1;
 import com.tracelink.tde.sdk.annotations.testCases.schema.HelloResponseSchema;
 import com.tracelink.tde.sdk.annotations.testCases.schema.HelloSchema;
+import com.tracelink.tde.sdk.context.ModuleContext;
 import io.reactivex.observers.TestObserver;
 import io.vertx.core.DeploymentOptions;
 import io.vertx.core.eventbus.DeliveryOptions;
 import io.vertx.core.json.Json;
+import io.vertx.core.json.JsonObject;
 import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
 import io.vertx.ext.unit.TestContext;
@@ -35,6 +37,7 @@ public class EventHandlerTest extends TestCase {
 
     private Vertx vertx;
     private Object asyncWait = new Object();
+    private ModuleContext moduleContext;
     protected final Logger logger = LoggerFactory.getLogger(EventHandlerTest.class);
 
     @BeforeClass
@@ -56,7 +59,31 @@ public class EventHandlerTest extends TestCase {
     public void setUp(TestContext context) {
 
         vertx = Vertx.vertx();
+
+        ModuleContext.ModuleContextBuilder moduleContextBuilder
+                = new ModuleContext.ModuleContextBuilder(
+                "dep1",
+                "tracelink",
+                "module-unit-test",
+                "build1",
+                "app1",
+                null,
+                null);
+
+        moduleContext = moduleContextBuilder.build();
+
+        JsonObject deployConfig = new JsonObject()
+                .put("deploymentName", moduleContext.getDeploymentName())
+                .put("provider", moduleContext.getProvider())
+                .put("moduleName", moduleContext.getModuleName())
+                .put("buildName", moduleContext.getBuildName())
+                .put("appName", moduleContext.getAppName())
+                .put("jar", moduleContext.getJar())
+                .put("deployedAt", moduleContext.getDeployedAt());
+
         DeploymentOptions options = new DeploymentOptions();
+        options.setConfig(deployConfig);
+
         options.setIsolationGroup("test");
         vertx.deployVerticle("com.tracelink.tde.sdk.eventHandlers.testClasses.BootVerticle", options, (r) -> {
             synchronized (asyncWait){
@@ -71,14 +98,14 @@ public class EventHandlerTest extends TestCase {
             asyncWait.wait();
         }
 
+        String addressFQN = moduleContext.getPrefix() + "demo:hello-request:v1";
         MultiMap headerMap = createHeader("demo:hello-request:v1");
         HelloSchema request = new HelloSchema();
         request.setMessage("UnitTest");
         DeliveryOptions options = new DeliveryOptions();
         options.setHeaders(headerMap.getDelegate());
         final String encodedRequest = Json.encode(request);
-
-        vertx.eventBus().rxSend("demo:hello-request:v1", encodedRequest, options )
+        vertx.eventBus().rxSend(addressFQN, encodedRequest, options )
                 .doOnSuccess(rslt-> {
                     final HelloResponseSchema helloResponseSchema = Json.decodeValue((String) rslt.body(), HelloResponseSchema.class);
                     assertEquals("Hello: UnitTest", helloResponseSchema.getMessage());
@@ -97,13 +124,14 @@ public class EventHandlerTest extends TestCase {
             asyncWait.wait();
         }
 
+        String addressFQN = moduleContext.getPrefix() + "demo:hello-request:v2";
         MultiMap headerMap = createHeader("demo:hello-request:v2");
         HelloSchema request = new HelloSchema();
         request.setMessage("UnitTest");
         DeliveryOptions options = new DeliveryOptions();
         options.setHeaders(headerMap.getDelegate());
         final String encodedRequest = Json.encode(request);
-        vertx.eventBus().rxSend("demo:hello-request:v2", encodedRequest, options)
+        vertx.eventBus().rxSend(addressFQN, encodedRequest, options)
             .doOnError(msg -> assertEquals("No handlers for address demo:hello-request:v2",msg))
             .test()
             .awaitDone( 5, TimeUnit.SECONDS );
@@ -116,13 +144,14 @@ public class EventHandlerTest extends TestCase {
             asyncWait.wait();
         }
 
+        String addressFQN = moduleContext.getPrefix() + "demo:npe-request:v1";
         MultiMap headerMap = createHeader("demo:npe-request:v1");
         HelloSchema request = new HelloSchema();
         request.setMessage("UnitTest");
         DeliveryOptions options = new DeliveryOptions();
         options.setHeaders(headerMap.getDelegate());
         final String encodedRequest = Json.encode(request);
-        vertx.eventBus().rxSend("demo:npe-request:v1", encodedRequest, options)
+        vertx.eventBus().rxSend(addressFQN, encodedRequest, options)
             .doOnSuccess(msg -> {
                 HeadersInternalResponseHeaderV1 headers = Json.decodeValue( msg.getDelegate().headers().get("headerJson"), HeadersInternalResponseHeaderV1.class);
                 assertTrue(headers.getIsErr());
@@ -142,13 +171,14 @@ public class EventHandlerTest extends TestCase {
             asyncWait.wait();
         }
 
+        String addressFQN = moduleContext.getPrefix() + "demo:npe-request:v1";
         MultiMap headerMap = createHeader("demo:npe-request:v2");
         HelloSchema request = new HelloSchema();
         request.setMessage("UnitTest");
         DeliveryOptions options = new DeliveryOptions();
         options.setHeaders(headerMap.getDelegate());
         final String encodedRequest = Json.encode(request);
-        TestObserver<Message<Object>> headerJson = vertx.eventBus().rxSend("demo:npe-request:v1", encodedRequest, options)
+        TestObserver<Message<Object>> headerJson = vertx.eventBus().rxSend(addressFQN, encodedRequest, options)
                 .doOnSuccess(msg -> {
                     HeadersInternalResponseHeaderV1 headers = Json.decodeValue(msg.getDelegate().headers().get("headerJson"), HeadersInternalResponseHeaderV1.class);
                     assertTrue(headers.getIsErr());

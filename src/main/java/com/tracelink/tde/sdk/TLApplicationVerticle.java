@@ -153,9 +153,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
     private Try<ModuleContext> getModuleContext(Context context) {
 
-//        if (!isValidConfigs(configs)) {
-//            return Try.failure(new IllegalStateException("Invalid configs, configs = " + configs.toString()));
-//        }
         return Try.of(() -> {
             JsonObject configs = context.config();
             ModuleContext.ModuleContextBuilder moduleContextBuilder
@@ -171,27 +168,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
             return moduleContextBuilder.build();
         });
     }
-
-//    private boolean isValidConfigs(JsonObject configs) {
-//        Boolean isLocal = Optional.ofNullable(System.getProperty("local", "false"))
-//                .filter(StringUtils::isNotEmpty)
-//                .map(Boolean::valueOf)
-//                .orElse(false);
-//
-//        if (isLocal) {
-//            return true;
-//        }
-//
-//        if (configs.getString("deploymentName") == null
-//                || configs.getString("provider") == null
-//                || configs.getString("moduleName") == null
-//                || configs.getString("buildName") == null
-//                || configs.getString("appName") == null) {
-//            return false;
-//        } else {
-//            return true;
-//        }
-//    }
 
     private EventHandlerData registerEvent(EventHandlerData handlerData) {
         Try<MessageConsumer<String>> processor = eventProcessorFactory.createEventProcessor(handlerData).register();

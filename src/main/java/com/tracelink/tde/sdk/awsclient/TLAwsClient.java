@@ -84,7 +84,7 @@ public class TLAwsClient implements AWSClient {
             return s3ClientsByRegion.get(region);
         }
 
-        S3Client s3 = new   TLS3ClientImpl(awsCredentialsProvider, clientConfiguration, region, s3Configuration);
+        S3Client s3 = new TLS3ClientImpl(awsCredentialsProvider, clientConfiguration, region, s3Configuration);
         s3ClientsByRegion.put(region, s3);
         return s3;
     }

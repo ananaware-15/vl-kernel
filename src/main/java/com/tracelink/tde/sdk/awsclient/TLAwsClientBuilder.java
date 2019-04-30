@@ -191,8 +191,8 @@ public class TLAwsClientBuilder {
         this.customClientOverrideConfiguration = customClientOverrideConfiguration;
     }
 
-    public TLAwsClientBuilder
-    withCustomClientOverrideConfiguration(ClientOverrideConfiguration customClientOverrideConfiguration) {
+    public TLAwsClientBuilder withCustomClientOverrideConfiguration(ClientOverrideConfiguration
+                                                                            customClientOverrideConfiguration) {
         setCustomClientOverrideConfiguration(customClientOverrideConfiguration);
         return this;
     }

@@ -44,27 +44,13 @@ public class TLAwsClientBuilder {
     private Integer maxBackoff = null;
 
     private static DefaultCredentialsProvider defaultCreds() {
-//        // Try to determine the credentials file
-//        //File creds = Utils.findAwsCredentials();
-//        File creds = new File("/home/root/.aws/credentials");
-//        if (!creds.exists()) {
-//           return ProfileCredentialsProvider.builder().build();
-//        }
-//        ProfileFile profileFile = ProfileFile.builder()
-//                .content(creds.toPath())
-//                .type(Type.CREDENTIALS)
-//                .build();
-//
-//        return ProfileCredentialsProvider.builder()
-//                .profileFile(profileFile)
-//                .build();
         return DefaultCredentialsProvider.builder().build();
     }
 
     private TLAwsClientBuilder() {
     }
 
-    private static  <T> T orElse(T item, T defaultItem) {
+    private static <T> T orElse(T item, T defaultItem) {
         return Optional.ofNullable(item).orElse(defaultItem);
     }
 
@@ -82,6 +68,7 @@ public class TLAwsClientBuilder {
 
     /**
      * Creates and initializes the AWS manager class.
+     *
      * @return New AWS Manager
      * @throws InternalException - Fails if s3configuration is null
      */
@@ -104,7 +91,7 @@ public class TLAwsClientBuilder {
                 orElse(customClientOverrideConfiguration, ClientOverrideConfiguration.builder()
                         .retryPolicy(retryPolicy)
                         .build()
-        );
+                );
 
         params.setClientConfiguration(buildClientOverrideConfiguration);
         params.setS3Configuration(this.s3Configuration);
@@ -205,7 +192,7 @@ public class TLAwsClientBuilder {
     }
 
     public TLAwsClientBuilder
-            withCustomClientOverrideConfiguration(ClientOverrideConfiguration customClientOverrideConfiguration) {
+    withCustomClientOverrideConfiguration(ClientOverrideConfiguration customClientOverrideConfiguration) {
         setCustomClientOverrideConfiguration(customClientOverrideConfiguration);
         return this;
     }
@@ -277,6 +264,7 @@ public class TLAwsClientBuilder {
 
     /**
      * Take in a complete settings object and fill in builder parameters.
+     *
      * @param awsConfig - Configuration settings
      */
     public void setAwsConfig(AwsConfig awsConfig) {

@@ -5,6 +5,7 @@ import com.tracelink.tde.sdk.awsclient.models.S3Configuration;
 import com.tracelink.tde.sdk.awsclient.models.TLAwsClientParams;
 import com.tracelink.tde.sdk.exceptions.InternalException;
 import com.tracelink.tde.sdk.utils.Utils;
+import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
 import software.amazon.awssdk.auth.credentials.ProfileCredentialsProvider;
 import software.amazon.awssdk.core.client.config.ClientOverrideConfiguration;
 import software.amazon.awssdk.core.retry.RetryPolicy;
@@ -26,7 +27,7 @@ public class TLAwsClientBuilder {
 
     private static final int DEFAULT_MAX_ERROR_RETRY = 10;
     private static final int DEFAULT_CONNECTION_TIMEOUT = 10000;
-    private static final ProfileCredentialsProvider DEFAULT_AWS_CREDENTIALS_PROVIDER = defaultCreds();
+    private static final DefaultCredentialsProvider DEFAULT_AWS_CREDENTIALS_PROVIDER = defaultCreds();
     private static final Region DEFAULT_REGION = Region.US_EAST_1;
 
     private ProfileCredentialsProvider awsCredentialsProvider = null;
@@ -42,17 +43,22 @@ public class TLAwsClientBuilder {
     private Integer throttledBaseDelay = null;
     private Integer maxBackoff = null;
 
-    private static ProfileCredentialsProvider defaultCreds() {
-        // Try to determine the credentials file
-        File creds = Utils.findAwsCredentials();
-        ProfileFile profileFile = ProfileFile.builder()
-                .content(creds.toPath())
-                .type(Type.CREDENTIALS)
-                .build();
-
-        return ProfileCredentialsProvider.builder()
-                .profileFile(profileFile)
-                .build();
+    private static DefaultCredentialsProvider defaultCreds() {
+//        // Try to determine the credentials file
+//        //File creds = Utils.findAwsCredentials();
+//        File creds = new File("/home/root/.aws/credentials");
+//        if (!creds.exists()) {
+//           return ProfileCredentialsProvider.builder().build();
+//        }
+//        ProfileFile profileFile = ProfileFile.builder()
+//                .content(creds.toPath())
+//                .type(Type.CREDENTIALS)
+//                .build();
+//
+//        return ProfileCredentialsProvider.builder()
+//                .profileFile(profileFile)
+//                .build();
+        return DefaultCredentialsProvider.builder().build();
     }
 
     private TLAwsClientBuilder() {
@@ -85,7 +91,7 @@ public class TLAwsClientBuilder {
         }
 
         TLAwsClientParams params = new TLAwsClientParams();
-        params.setAwsCredentialsProvider(orElse(this.awsCredentialsProvider, DEFAULT_AWS_CREDENTIALS_PROVIDER));
+        params.setAwsCredentialsProvider(DEFAULT_AWS_CREDENTIALS_PROVIDER);
         final RetryPolicy retryPolicy = TLRetryPolicy.builder()
                 .withCustomRetryCondition(customRetryCondition)
                 .withCustomBackoffStrategy(customBackoffStrategy)

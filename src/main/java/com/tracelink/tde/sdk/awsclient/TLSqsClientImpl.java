@@ -6,6 +6,7 @@ import com.tracelink.tde.api.context.SQSClient;
 import com.tracelink.tde.api.functional.Try;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
 import software.amazon.awssdk.auth.credentials.ProfileCredentialsProvider;
 import software.amazon.awssdk.awscore.exception.AwsServiceException;
 import software.amazon.awssdk.core.client.config.ClientOverrideConfiguration;
@@ -38,7 +39,7 @@ import java.util.Optional;
 
 public class TLSqsClientImpl implements SQSClient {
 
-    private ProfileCredentialsProvider credentialsProvider;
+    private DefaultCredentialsProvider credentialsProvider;
     private ClientOverrideConfiguration clientConfiguration;
     private Region regions;
     private SqsClient sqsClient;
@@ -51,8 +52,8 @@ public class TLSqsClientImpl implements SQSClient {
      * @param clientConfiguration - Client configuration
      * @param region - Region which SQS operates
      */
-    public TLSqsClientImpl(ProfileCredentialsProvider credentialsProvider,
-               ClientOverrideConfiguration clientConfiguration, Region region) {
+    public TLSqsClientImpl(DefaultCredentialsProvider credentialsProvider,
+                           ClientOverrideConfiguration clientConfiguration, Region region) {
 
         this.credentialsProvider = credentialsProvider;
         this.clientConfiguration = clientConfiguration;

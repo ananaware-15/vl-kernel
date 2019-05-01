@@ -28,6 +28,7 @@ import io.vertx.reactivex.ext.healthchecks.HealthChecks;
 import io.vertx.reactivex.ext.web.Router;
 import io.vertx.reactivex.ext.web.RoutingContext;
 import org.apache.commons.lang3.tuple.Pair;
+import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
 import software.amazon.awssdk.auth.credentials.ProfileCredentialsProvider;
 import software.amazon.awssdk.core.async.AsyncResponseTransformer;
 import software.amazon.awssdk.profiles.ProfileFile;
@@ -281,16 +282,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
         logger.info(format("Downloading jarfile [%s]", jarName));
 
-        File creds = new File("/home/root/.aws/credentials");
-        ProfileFile profileFile = ProfileFile.builder()
-                .content(creds.toPath())
-                .type(Type.CREDENTIALS)
-                .build();
-
-        logger.info("CREDS? [" + creds.exists() + "]");
-
-        final ProfileCredentialsProvider cred = ProfileCredentialsProvider.builder()
-                .profileFile(profileFile)
+        var cred = DefaultCredentialsProvider.builder()
                 .build();
 
         final S3AsyncClient s3 = S3AsyncClient.builder()

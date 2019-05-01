@@ -30,7 +30,6 @@
         -->
 
         <docker.cmd>java -XX:+UseG1GC -Xmx2g -Xms32m -XX:CompressedClassSpaceSize=100m -XX:-UseAdaptiveSizePolicy \
-            <!-- -agentpath:/usr/local/libyjpagent.so=port=10001,listen=all \-->
             <!--java -agentlib:jdwp=transport=dt_socket,server=y,address=8000,suspend=n \-->
             <!-- -Dcom.sun.management.jmxremote=true \-->
             <!-- -Dcom.sun.management.jmxremote.local.only=false \-->
@@ -124,12 +123,12 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>api-tde-java</artifactId>
-            <version>1.0.0-SNAPSHOT</version>
+            <version>1.1.0-SNAPSHOT</version>
         </dependency>
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-tde-javasdk</artifactId>
-            <version>1.0.0-SNAPSHOT</version>
+            <version>1.1.0-SNAPSHOT</version>
         </dependency>
         <dependency>
             <groupId>com.puppycrawl.tools</groupId>

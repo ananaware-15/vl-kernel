@@ -1,41 +1,40 @@
 package com.tracelink.tde.sdk.database;
 
-import com.tracelink.tde.api.context.Database;
-import com.tracelink.tde.api.functional.Try;
-import com.tracelink.wv.client.api.WorldviewClient;
-import com.tracelink.wv.client.api.WorldviewDatabase;
 import com.tracelink.wv.client.impl.WorldviewClientHazelcast;
+import com.tracelink.wv.client.impl.WorldviewDatabaseHazelcast;
 import io.vertx.reactivex.core.Vertx;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-public class Worldview implements Database {
-
-    private Logger logger = LoggerFactory.getLogger(Worldview.class);
+public class Database implements com.tracelink.tde.api.context.Database {
+    private Logger logger = LoggerFactory.getLogger(WorldviewDatabase.class);
 
     private Vertx vertx;
 
     private WorldviewDatabase worldviewDatabase;
 
     /**
-     * Constructor for Worldview
+     * Constructor for Database
+     *
      * @param vertx pass the vertx context
      */
-
-    public Worldview(Vertx vertx) {
+    public Database(Vertx vertx) {
         this.vertx = vertx;
     }
 
     @Override
-    public Worldview withDB(String dbName) {
+    public Database withDB(String dbName) {
         if (worldviewDatabase == null) {
             logger.info("Worldview initialization. DB name is {}.", dbName);
-            WorldviewClient worldviewClient = new WorldviewClientHazelcast(vertx);
-            worldviewDatabase = worldviewClient
+            WorldviewClientHazelcast worldviewClientHazelcast = new WorldviewClientHazelcast(vertx);
+            WorldviewDatabaseHazelcast worldviewDatabaseHazelcast = worldviewClientHazelcast
                     .getDb(dbName)
-                    .orElse(worldviewClient
+                    .orElse(worldviewClientHazelcast
                             .createDb(dbName)
                             .getOrElseGet(throwable -> null));
+
+            worldviewDatabase = new WorldviewDatabase();
+            worldviewDatabase.setInternalDatabase(worldviewDatabaseHazelcast);
         }
         return this;
     }

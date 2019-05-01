@@ -1,0 +1,83 @@
+package com.tracelink.tde.sdk.database;
+
+import com.tracelink.tde.api.database.Database;
+import com.tracelink.tde.api.database.query.Query;
+import com.tracelink.tde.api.database.result.DeleteResult;
+import com.tracelink.tde.api.database.result.ReadResult;
+import com.tracelink.tde.api.database.result.WriteResult;
+import com.tracelink.tde.api.functional.Try;
+import com.tracelink.tde.sdk.database.result.ReadResultImp;
+import com.tracelink.tde.sdk.database.result.WriteResultImp;
+import com.tracelink.wv.client.context.ReadContext;
+import com.tracelink.wv.client.context.WriteContext;
+import com.tracelink.wv.client.impl.WorldviewDatabaseHazelcast;
+import io.reactivex.Single;
+
+import java.util.List;
+
+public class WorldviewDatabase implements Database {
+
+    private WorldviewDatabaseHazelcast internalDatabase;
+
+    private WriteContext writeContext = new WriteContext();
+
+    private ReadContext readContext = new ReadContext();
+
+    public void setInternalDatabase(WorldviewDatabaseHazelcast worldviewDatabaseHazelcast) {
+        internalDatabase = worldviewDatabaseHazelcast;
+    }
+
+    @Override
+    public Try<Single<WriteResult>> insertOne(String json) {
+        return internalDatabase.insertOne(json, writeContext)
+                .map(x ->
+                        x.map(
+                                y -> new WriteResultImp(y)
+                        ));
+    }
+
+    @Override
+    public Try<Single<WriteResult>> saveOne(String json) {
+        return null;
+    }
+
+    @Override
+    public Try<Single<DeleteResult>> deleteOne(String json) {
+        return null;
+    }
+
+    @Override
+    public Try<Single<ReadResult>> getOne(String json) {
+        return internalDatabase.getOne(json, readContext)
+                .map(x ->
+                        x.map(
+                                y -> new ReadResultImp(y)
+                        ));
+    }
+
+    @Override
+    public Try<Single<WriteResult>> insertMany(List<String> list) {
+        return null;
+    }
+
+    @Override
+    public Try<Single<WriteResult>> saveMany(List<String> list) {
+        return null;
+    }
+
+    @Override
+    public Try<Single<DeleteResult>> deleteMany(List<String> list) {
+        return null;
+    }
+
+    @Override
+    public Try<Single<ReadResult>> getMany(List<String> list) {
+        return null;
+    }
+
+    @Override
+    public Try<Single<ReadResult>> query(Query query) {
+        return null;
+    }
+
+}

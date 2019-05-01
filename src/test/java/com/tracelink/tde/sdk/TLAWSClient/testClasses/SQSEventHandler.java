@@ -50,10 +50,11 @@ public class SQSEventHandler extends TLEventHandler<HelloSchema, HelloResponseSc
             String finalBody = body;
             deleteEvent = Try.of(() -> Json.decodeValue(finalBody, SQSEvent.class))
                     .map(this::processMessage);
+            helloResponseSchema.setMessage(String.valueOf(deleteEvent.get()));
+            return helloResponseSchema;
         }
-        helloResponseSchema.setMessage(String.valueOf(deleteEvent.get()));
-
         return helloResponseSchema;
+
     }
 
     private boolean processMessage(SQSEvent event) {

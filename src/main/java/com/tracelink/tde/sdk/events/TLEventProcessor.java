@@ -21,7 +21,6 @@ import com.tracelink.tde.sdk.awsclient.TLAwsClient;
 import com.tracelink.tde.sdk.awsclient.TLAwsRegistry;
 import com.tracelink.tde.sdk.context.DefaultClients;
 import com.tracelink.tde.sdk.context.DefaultContext;
-//import com.tracelink.tde.sdk.database.Worldview;
 import com.tracelink.tde.sdk.event.client.TLEventClient;
 import com.tracelink.tde.sdk.exceptions.HandlerException;
 import com.tracelink.tde.api.functional.Try;

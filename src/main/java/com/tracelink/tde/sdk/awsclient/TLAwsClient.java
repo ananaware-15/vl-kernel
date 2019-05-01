@@ -10,6 +10,7 @@ import com.tracelink.tde.sdk.awsclient.models.TLAwsClientParams;
 import com.tracelink.tde.sdk.exceptions.InternalException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
 import software.amazon.awssdk.auth.credentials.ProfileCredentialsProvider;
 import software.amazon.awssdk.core.client.config.ClientOverrideConfiguration;
 import software.amazon.awssdk.regions.Region;
@@ -22,7 +23,7 @@ public class TLAwsClient implements AWSClient {
     private final Map<Region, S3Client> s3ClientsByRegion;
 
     private Boolean isInitialized;
-    private ProfileCredentialsProvider awsCredentialsProvider;
+    private DefaultCredentialsProvider awsCredentialsProvider;
     private ClientOverrideConfiguration clientConfiguration;
     private Region defaultRegion;
     private S3Configuration s3Configuration;

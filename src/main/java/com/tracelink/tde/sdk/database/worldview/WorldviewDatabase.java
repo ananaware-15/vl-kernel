@@ -17,13 +17,16 @@ import java.util.List;
 
 public class WorldviewDatabase implements Database {
 
-    private WorldviewDatabaseHazelcast internalDatabase;
+    // for test only
+    public WorldviewDatabaseHazelcast internalDatabase;
+//    private WorldviewDatabaseHazelcast internalDatabase;
 
     private WriteContext writeContext = new WriteContext();
 
     private ReadContext readContext = new ReadContext();
 
     public void setInternalDatabase(WorldviewDatabaseHazelcast worldviewDatabaseHazelcast) {
+        System.out.println("=======zwang: setInternalDatabase start");
         internalDatabase = worldviewDatabaseHazelcast;
     }
 

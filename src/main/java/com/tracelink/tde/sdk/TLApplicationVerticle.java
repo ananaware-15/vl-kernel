@@ -14,6 +14,7 @@ import com.tracelink.tde.sdk.annotations.AnnotationProcessor;
 import com.tracelink.tde.sdk.awsclient.TLAwsRegistry;
 import com.tracelink.tde.sdk.context.DefaultClients;
 import com.tracelink.tde.sdk.context.DefaultContext;
+import com.tracelink.tde.sdk.database.worldview.WorldviewContextDatabase;
 import com.tracelink.tde.sdk.event.client.TLEventClient;
 import com.tracelink.tde.sdk.events.EventHandlerData;
 import com.tracelink.tde.sdk.events.EventHandlerData.EventHandlerDataBuilder;
@@ -46,7 +47,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     private com.tracelink.tde.api.context.Context createContext() {
         TLEventClient tlEventClient = new TLEventClient(vertx);
         AWSClient awsClient = TLAwsRegistry.getClient();
-        Database worldview = new com.tracelink.tde.sdk.database.Database(vertx);
+        Database worldview = new WorldviewContextDatabase(vertx);
         Clients clients = new DefaultClients(tlEventClient, awsClient, worldview);
         return new DefaultContext(clients);
     }

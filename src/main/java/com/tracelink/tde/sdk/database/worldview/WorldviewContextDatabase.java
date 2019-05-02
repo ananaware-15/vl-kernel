@@ -1,4 +1,4 @@
-package com.tracelink.tde.sdk.database;
+package com.tracelink.tde.sdk.database.worldview;
 
 import com.tracelink.wv.client.impl.WorldviewClientHazelcast;
 import com.tracelink.wv.client.impl.WorldviewDatabaseHazelcast;
@@ -6,7 +6,7 @@ import io.vertx.reactivex.core.Vertx;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-public class Database implements com.tracelink.tde.api.context.Database {
+public class WorldviewContextDatabase implements com.tracelink.tde.api.context.Database {
     private Logger logger = LoggerFactory.getLogger(WorldviewDatabase.class);
 
     private Vertx vertx;
@@ -14,16 +14,16 @@ public class Database implements com.tracelink.tde.api.context.Database {
     private WorldviewDatabase worldviewDatabase;
 
     /**
-     * Constructor for Database
+     * Constructor for DefaultDatabase
      *
      * @param vertx pass the vertx context
      */
-    public Database(Vertx vertx) {
+    public WorldviewContextDatabase(Vertx vertx) {
         this.vertx = vertx;
     }
 
     @Override
-    public Database withDB(String dbName) {
+    public WorldviewContextDatabase withDB(String dbName) {
         if (worldviewDatabase == null) {
             logger.info("Worldview initialization. DB name is {}.", dbName);
             WorldviewClientHazelcast worldviewClientHazelcast = new WorldviewClientHazelcast(vertx);

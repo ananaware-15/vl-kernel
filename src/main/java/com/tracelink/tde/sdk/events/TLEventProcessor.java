@@ -17,10 +17,10 @@ import com.tracelink.tde.pojos.headers.HeaderContextV1;
 import com.tracelink.tde.pojos.headers.internalrequestheaderv1.HeadersInternalRequestHeaderV1;
 import com.tracelink.tde.pojos.headers.internalresponseheaderv1.HeadersInternalResponseHeaderV1;
 import com.tracelink.tde.sdk.annotations.AnnotationProcessor;
-import com.tracelink.tde.sdk.awsclient.TLAwsClient;
 import com.tracelink.tde.sdk.awsclient.TLAwsRegistry;
 import com.tracelink.tde.sdk.context.DefaultClients;
 import com.tracelink.tde.sdk.context.DefaultContext;
+import com.tracelink.tde.sdk.database.worldview.WorldviewContextDatabase;
 import com.tracelink.tde.sdk.event.client.TLEventClient;
 import com.tracelink.tde.sdk.exceptions.HandlerException;
 import com.tracelink.tde.api.functional.Try;
@@ -224,7 +224,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         AWSClient awsClient = TLAwsRegistry.getClient();
         String appName = StringUtils.substringBefore(headers.getEventName(), ":");
         String dbName = appName == null ? "MainDB" : appName + "-db";
-        Database worldview = new com.tracelink.tde.sdk.database.Database(vertx).withDB(dbName);
+        Database worldview = new WorldviewContextDatabase(vertx).withDB(dbName);
         Clients clients = new DefaultClients(tlEventClient, awsClient, worldview);
         Context handlerContext = new DefaultContext(headers, clients);
 

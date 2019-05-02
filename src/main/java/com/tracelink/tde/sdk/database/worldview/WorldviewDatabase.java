@@ -1,4 +1,4 @@
-package com.tracelink.tde.sdk.database;
+package com.tracelink.tde.sdk.database.worldview;
 
 import com.tracelink.tde.api.database.Database;
 import com.tracelink.tde.api.database.query.Query;
@@ -6,8 +6,8 @@ import com.tracelink.tde.api.database.result.DeleteResult;
 import com.tracelink.tde.api.database.result.ReadResult;
 import com.tracelink.tde.api.database.result.WriteResult;
 import com.tracelink.tde.api.functional.Try;
-import com.tracelink.tde.sdk.database.result.ReadResultImp;
-import com.tracelink.tde.sdk.database.result.WriteResultImp;
+import com.tracelink.tde.sdk.database.worldview.result.WorldviewReadResultImpl;
+import com.tracelink.tde.sdk.database.worldview.result.WorldviewWriteResultImpl;
 import com.tracelink.wv.client.context.ReadContext;
 import com.tracelink.wv.client.context.WriteContext;
 import com.tracelink.wv.client.impl.WorldviewDatabaseHazelcast;
@@ -32,7 +32,7 @@ public class WorldviewDatabase implements Database {
         return internalDatabase.insertOne(json, writeContext)
                 .map(x ->
                         x.map(
-                                y -> new WriteResultImp(y)
+                                y -> new WorldviewWriteResultImpl(y)
                         ));
     }
 
@@ -51,7 +51,7 @@ public class WorldviewDatabase implements Database {
         return internalDatabase.getOne(json, readContext)
                 .map(x ->
                         x.map(
-                                y -> new ReadResultImp(y)
+                                y -> new WorldviewReadResultImpl(y)
                         ));
     }
 

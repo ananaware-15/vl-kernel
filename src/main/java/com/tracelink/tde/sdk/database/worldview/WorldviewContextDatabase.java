@@ -34,7 +34,7 @@ public class WorldviewContextDatabase implements com.tracelink.tde.api.context.D
                             .getOrElseGet(throwable -> null));
 
             worldviewDatabase = new WorldviewDatabase();
-            System.out.println("======zwang: worldviewClientHazelcast is null ? " + worldviewClientHazelcast.toString());
+            System.out.println("======zwang: worldviewClientHazelcast is null ?" + worldviewClientHazelcast.toString());
             System.out.println("======zwang: " + worldviewDatabaseHazelcast.toString());
             worldviewDatabase.setInternalDatabase(worldviewDatabaseHazelcast);
         }

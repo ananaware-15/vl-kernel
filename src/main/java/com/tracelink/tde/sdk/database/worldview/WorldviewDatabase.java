@@ -10,29 +10,25 @@ import com.tracelink.tde.sdk.database.worldview.result.WorldviewReadResultImpl;
 import com.tracelink.tde.sdk.database.worldview.result.WorldviewWriteResultImpl;
 import com.tracelink.wv.client.context.ReadContext;
 import com.tracelink.wv.client.context.WriteContext;
-import com.tracelink.wv.client.impl.WorldviewDatabaseHazelcast;
 import io.reactivex.Single;
 
 import java.util.List;
 
 public class WorldviewDatabase implements Database {
 
-    // for test only
-    public WorldviewDatabaseHazelcast internalDatabase;
-//    private WorldviewDatabaseHazelcast internalDatabase;
+    // for test only, make public
+    public com.tracelink.wv.client.api.WorldviewDatabase worldviewDatabase;
+//    private InternalDatabase internalDatabase;
 
-    private WriteContext writeContext = new WriteContext();
-
-    private ReadContext readContext = new ReadContext();
-
-    public void setInternalDatabase(WorldviewDatabaseHazelcast worldviewDatabaseHazelcast) {
+    public void setInternalDatabase(com.tracelink.wv.client.api.WorldviewDatabase worldviewDatabase) {
         System.out.println("=======zwang: setInternalDatabase start");
-        internalDatabase = worldviewDatabaseHazelcast;
+        this.worldviewDatabase = worldviewDatabase;
     }
 
     @Override
     public Try<Single<WriteResult>> insertOne(String json) {
-        return internalDatabase.insertOne(json, writeContext)
+        WriteContext writeContext = new WriteContext();
+        return worldviewDatabase.insertOne(json, writeContext)
                 .map(x ->
                         x.map(
                                 y -> new WorldviewWriteResultImpl(y)
@@ -51,7 +47,8 @@ public class WorldviewDatabase implements Database {
 
     @Override
     public Try<Single<ReadResult>> getOne(String json) {
-        return internalDatabase.getOne(json, readContext)
+        ReadContext readContext = new ReadContext();
+        return worldviewDatabase.getOne(json, readContext)
                 .map(x ->
                         x.map(
                                 y -> new WorldviewReadResultImpl(y)

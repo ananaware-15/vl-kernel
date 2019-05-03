@@ -15,12 +15,13 @@ import org.junit.Test;
 import java.util.UUID;
 
 import static org.junit.Assert.assertEquals;
-public class WorldviewDatabaseTest {
+public class WorldviewDatabaseHazelcastTest {
 
-    private static final Logger logger = LoggerFactory.getLogger(WorldviewDatabaseTest.class);
+    private static final Logger logger = LoggerFactory.getLogger(WorldviewDatabaseHazelcastTest.class);
     private static final JsonProcessor jsonProcessor = new JsonProcessor();
 
-    Vertx vertx;
+    private Vertx vertx;
+//    private W
     WorldviewContextDatabase worldviewContextDatabase;
     WorldviewDatabase worldviewDatabase;
     final String DB_NAME = "testDB";
@@ -30,12 +31,12 @@ public class WorldviewDatabaseTest {
         vertx = Vertx.vertx();
         worldviewContextDatabase = new WorldviewContextDatabase(vertx);
         worldviewDatabase = worldviewContextDatabase.withDB(DB_NAME).wv();
-        System.out.println("=======zwang: " + worldviewDatabase.internalDatabase == null);
+        System.out.println("=======zwang: " + worldviewDatabase.worldviewDatabase == null);
     }
 
     @After
     public void finish() {
-        // shutdown database
+        // TODO: shutdown database
 //        worldviewDatabase.
     }
 

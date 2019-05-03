@@ -1,10 +1,10 @@
 package com.tracelink.tde.sdk.database.worldview.util;
 
 import com.tracelink.tde.api.functional.Try;
+import com.tracelink.wv.client.api.WorldviewDatabase;
 import com.tracelink.wv.client.context.WvRuntimeContext;
 import com.tracelink.wv.client.exception.WvDbException;
 import com.tracelink.wv.client.impl.HazelcastUtils;
-import com.tracelink.wv.client.impl.WorldviewDatabaseHazelcast;
 import io.vertx.reactivex.core.Vertx;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -15,25 +15,25 @@ import static com.tracelink.wv.client.exception.WvDbException.Code.DB_NOT_EXIST;
 
 public class HazelcastTestCLient {
 
-    protected final Logger logger = LoggerFactory.getLogger(com.tracelink.wv.client.impl.WorldviewClientHazelcast.class);
+    protected final Logger logger = LoggerFactory.getLogger(HazelcastTestCLient.class);
 
     private HazelcastUtils hazelcastUtils;
 
     private WvRuntimeContext wvRuntimeContext;
 
-    public Try<WorldviewDatabaseHazelcast> createDb(String dbName) {
+    public Try<WorldviewDatabase> createDb(String dbName) {
         logger.debug("Creating Database {}.", dbName);
 
         return hazelcastUtils.getOrCreateIfNonExistLogicalDB(dbName)
-                .map(iMap -> new WorldviewDatabaseHazelcast(dbName, hazelcastUtils));
+                .map(iMap -> new HazelcastTestDatabase(dbName, hazelcastUtils));
     }
 
-    public Try<WorldviewDatabaseHazelcast> getDb(String dbName) {
+    public Try<WorldviewDatabase> getDb(String dbName) {
         logger.debug("Retrieving Database {}.", dbName);
 
         return hazelcastUtils.dbAlreadyExist(dbName)
                 .flatMap(x -> checkDatabaseExists(x, dbName))
-                .flatMap( result -> Try.success(new WorldviewDatabaseHazelcast(dbName, hazelcastUtils)));
+                .flatMap( result -> Try.success(new HazelcastTestDatabase(dbName, hazelcastUtils)));
     }
 
     public Try<Void> deleteDb(String dbName) {

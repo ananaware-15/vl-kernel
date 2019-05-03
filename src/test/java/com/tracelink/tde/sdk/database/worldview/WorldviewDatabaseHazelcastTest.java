@@ -1,6 +1,9 @@
 package com.tracelink.tde.sdk.database.worldview;
 
 import com.tracelink.tde.api.database.result.WriteResult;
+import com.tracelink.tde.api.functional.Try;
+import com.tracelink.tde.sdk.database.worldview.util.HazelcastTestCLient;
+import com.tracelink.tde.sdk.database.worldview.util.HazelcastUtilsLocalImpl;
 import com.tracelink.tde.sdk.database.worldview.util.JsonProcessor;
 import com.tracelink.tde.sdk.database.worldview.util.SingleResult;
 import com.tracelink.tde.sdk.database.worldview.util.SyncHelper;
@@ -21,17 +24,21 @@ public class WorldviewDatabaseHazelcastTest {
     private static final JsonProcessor jsonProcessor = new JsonProcessor();
 
     private Vertx vertx;
-//    private W
-    WorldviewContextDatabase worldviewContextDatabase;
+    private HazelcastTestCLient hazelcastTestCLient;
+    private HazelcastUtilsLocalImpl hazelcastUtilsLocal;
     WorldviewDatabase worldviewDatabase;
     final String DB_NAME = "testDB";
 
     @Before
     public void setup() {
         vertx = Vertx.vertx();
-        worldviewContextDatabase = new WorldviewContextDatabase(vertx);
-        worldviewDatabase = worldviewContextDatabase.withDB(DB_NAME).wv();
-        System.out.println("=======zwang: " + worldviewDatabase.worldviewDatabase == null);
+        hazelcastTestCLient = new HazelcastTestCLient(vertx);
+        hazelcastUtilsLocal = new HazelcastUtilsLocalImpl(vertx);
+        hazelcastTestCLient.setHazelcastUtils(hazelcastUtilsLocal);
+        hazelcastTestCLient.createDb(DB_NAME);
+
+        worldviewDatabase = new WorldviewDatabase();
+        worldviewDatabase.setInternalDatabase(hazelcastTestCLient.getDb(DB_NAME).get());
     }
 
     @After

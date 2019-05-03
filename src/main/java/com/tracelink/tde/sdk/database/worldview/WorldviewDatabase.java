@@ -16,12 +16,9 @@ import java.util.List;
 
 public class WorldviewDatabase implements Database {
 
-    // for test only, make public
-    public com.tracelink.wv.client.api.WorldviewDatabase worldviewDatabase;
-//    private InternalDatabase internalDatabase;
+    private com.tracelink.wv.client.api.WorldviewDatabase worldviewDatabase;
 
     public void setInternalDatabase(com.tracelink.wv.client.api.WorldviewDatabase worldviewDatabase) {
-        System.out.println("=======zwang: setInternalDatabase start");
         this.worldviewDatabase = worldviewDatabase;
     }
 

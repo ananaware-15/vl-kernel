@@ -9,6 +9,7 @@ import com.tracelink.tde.api.annotation.TLHandler;
 import com.tracelink.tde.api.context.AWSClient;
 import com.tracelink.tde.api.context.Clients;
 import com.tracelink.tde.api.context.Database;
+import com.tracelink.tde.api.context.PrefixLookupManager;
 import com.tracelink.tde.api.exceptions.HttpCodedException;
 import com.tracelink.tde.sdk.annotations.AnnotationProcessor;
 import com.tracelink.tde.sdk.awsclient.TLAwsRegistry;
@@ -23,12 +24,14 @@ import com.tracelink.tde.sdk.events.TLEventProcessorFactory;
 import com.tracelink.tde.api.functional.Try;
 import com.tracelink.tde.sdk.models.ApplicationModuleData;
 import com.tracelink.tde.sdk.models.ApplicationModuleData.ApplicationModuleDataBuilder;
+import com.tracelink.tde.sdk.utils.PrefixLookupManagerVertex;
 import io.reactivex.Maybe;
 import io.vertx.core.json.JsonObject;
 import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
 import io.vertx.reactivex.core.Context;
 import io.vertx.reactivex.core.Future;
+import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.MessageConsumer;
 import org.apache.commons.lang3.StringUtils;
 
@@ -50,7 +53,13 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     }
 
     private com.tracelink.tde.api.context.Context createContext() {
-        TLEventClient tlEventClient = new TLEventClient(vertx);
+        PrefixLookupManager prefixLookupManager =
+                new PrefixLookupManagerVertex.PrefixLookupManagerVertexBuilder(
+                        config.getString("redisAddr", "localhost"),
+                        config.getInteger("redisPort", 6379),
+                        Vertx.vertx())
+                        .build();
+        TLEventClient tlEventClient = new TLEventClient(vertx, prefixLookupManager);
         AWSClient awsClient = TLAwsRegistry.getClient();
         Database worldview = new Worldview(vertx);
         Clients clients = new DefaultClients(tlEventClient, awsClient, worldview);

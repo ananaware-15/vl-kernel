@@ -36,10 +36,10 @@ public class prefixLookupTest {
                 .rxInit()
                 .blockingGet();
 
-        redisClient.rxSetKey("app1:tl:demo:hello-request:v1", "prefix").blockingGet();
+        redisClient.rxSetKey("app1:tl:event1", "prefix").blockingGet();
 
         CountDownLatch latch = new CountDownLatch(1);
-        prefixLookupManager.getPrefix("app1", "tl", "demo:hello-request:v1")
+        prefixLookupManager.getPrefix("app1", "tl", "event1")
                 .subscribe(
                 prefix -> {
                     Assert.assertTrue(prefix.equals("prefix"));

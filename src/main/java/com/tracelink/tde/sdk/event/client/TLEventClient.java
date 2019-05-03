@@ -17,11 +17,8 @@ import io.vertx.core.eventbus.DeliveryOptions;
 import io.vertx.core.json.Json;
 import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
-import io.vertx.reactivex.RxHelper;
 import io.vertx.reactivex.circuitbreaker.CircuitBreaker;
-import io.vertx.reactivex.core.Future;
 import io.vertx.reactivex.core.Vertx;
-import io.vertx.reactivex.core.eventbus.EventBus;
 import io.vertx.reactivex.core.eventbus.Message;
 
 public class TLEventClient implements Events {
@@ -33,6 +30,7 @@ public class TLEventClient implements Events {
 
     private Vertx vertx;
     //private JaegerTracer tracer;
+    private PrefixLookupManager prefixLookupManager;
     private CircuitBreaker circuitBreaker;
     private EventUtils utils = new EventUtils();
 
@@ -41,9 +39,10 @@ public class TLEventClient implements Events {
      *
      * @param vertx pass the vertx context
      */
-    public TLEventClient(Vertx vertx /*, JaegerTracer tracer*/) {
+    public TLEventClient(Vertx vertx /*, JaegerTracer tracer*/, PrefixLookupManager prefixLookupManager) {
         this.vertx = vertx;
         //this.tracer = tracer;
+        this.prefixLookupManager = prefixLookupManager;
         setupCircuitBreaker("default-app-circuit-breaker", vertx);
     }
 
@@ -64,29 +63,29 @@ public class TLEventClient implements Events {
                 });
     }
 
-    @Override
-    public <T extends TLObject> T send(String topic, String prefix, Context context,
-                                       TLObject tlObject, Class<T> clazz) throws HttpCodedException {
-        // TODO May be a Circuit breaker for this
-        DeliveryOptions options = new DeliveryOptions();
-        options.setHeaders(
-                MultiMap.caseInsensitiveMultiMap().add("headerJson",
-                        Json.encode(utils.createHeaderV1(context.eventHeaders(), topic))
-                )
-        );
-
-        return Try.of(() -> {
-            Single<Message<Object>> sender = vertx.eventBus().rxSend(prefix + topic, Json.encode(tlObject), options);
-            final Message<Object> objectMessage = sender.blockingGet();
-            HeadersInternalResponseHeaderV1 headers = Json.decodeValue(objectMessage
-                    .getDelegate().headers().get("headerJson"), HeadersInternalResponseHeaderV1.class);
-            if (headers.getIsErr()) {
-                throw new HttpCodedException(headers.getErrCode(), headers.getErrMsg());
-            }
-            return Json.decodeValue(objectMessage.body().toString(), clazz);
-        }).orElseThrow(e -> new HttpCodedException(HandlerErrorCode._500_INTERNAL_SERVER_ERROR, e));
-
-    }
+//    @Override
+//    public <T extends TLObject> T send(String topic, String prefix, Context context,
+//                                       TLObject tlObject, Class<T> clazz) throws HttpCodedException {
+//        // TODO May be a Circuit breaker for this
+//        DeliveryOptions options = new DeliveryOptions();
+//        options.setHeaders(
+//                MultiMap.caseInsensitiveMultiMap().add("headerJson",
+//                        Json.encode(utils.createHeaderV1(context.eventHeaders(), topic))
+//                )
+//        );
+//
+//        return Try.of(() -> {
+//            Single<Message<Object>> sender = vertx.eventBus().rxSend(prefix + topic, Json.encode(tlObject), options);
+//            final Message<Object> objectMessage = sender.blockingGet();
+//            HeadersInternalResponseHeaderV1 headers = Json.decodeValue(objectMessage
+//                    .getDelegate().headers().get("headerJson"), HeadersInternalResponseHeaderV1.class);
+//            if (headers.getIsErr()) {
+//                throw new HttpCodedException(headers.getErrCode(), headers.getErrMsg());
+//            }
+//            return Json.decodeValue(objectMessage.body().toString(), clazz);
+//        }).orElseThrow(e -> new HttpCodedException(HandlerErrorCode._500_INTERNAL_SERVER_ERROR, e));
+//
+//    }
 
 
 
@@ -102,6 +101,7 @@ public class TLEventClient implements Events {
         );
 
         return Try.of(() -> {
+
             Single<Message<Object>> sender = vertx.eventBus().rxSend(address, Json.encode(tlObject), options);
             final Message<Object> objectMessage = sender.blockingGet();
             HeadersInternalResponseHeaderV1 headers = Json.decodeValue(objectMessage
@@ -114,30 +114,30 @@ public class TLEventClient implements Events {
 
     }
 
-    @Override
-    public <T extends TLObject> Single<T> sendRx(String topic, String prefix, Context context,
-                                                 TLObject tlObject, Class<T> clazz) throws HttpCodedException {
-        DeliveryOptions options = new DeliveryOptions();
-        options.setHeaders(
-                MultiMap.caseInsensitiveMultiMap().add("headerJson",
-                        Json.encode(utils.createHeaderV1(context.eventHeaders(), topic))
-                )
-        );
-        return circuitBreaker.rxExecuteCommand(future ->
-                vertx.eventBus().rxSend(prefix + topic, Json.encode(tlObject), options)
-                        .map(msg -> Try.of(() -> {
-                            HeadersInternalResponseHeaderV1 headers = Json.decodeValue(msg
-                                    .getDelegate().headers().get("headerJson"), HeadersInternalResponseHeaderV1.class);
-                            if (headers.getIsErr()) {
-                                throw new HttpCodedException(headers.getErrCode(), headers.getErrMsg());
-                            }
-                            return Json.decodeValue(msg.body().toString(), clazz);
-                        }).orElseThrow(e -> new HttpCodedException(HandlerErrorCode._500_INTERNAL_SERVER_ERROR, e)))
-                        .subscribe(
-                                future::complete,
-                                future::fail
-                        ));
-    }
+//    @Override
+//    public <T extends TLObject> Single<T> sendRx(String topic, String prefix, Context context,
+//                                                 TLObject tlObject, Class<T> clazz) throws HttpCodedException {
+//        DeliveryOptions options = new DeliveryOptions();
+//        options.setHeaders(
+//                MultiMap.caseInsensitiveMultiMap().add("headerJson",
+//                        Json.encode(utils.createHeaderV1(context.eventHeaders(), topic))
+//                )
+//        );
+//        return circuitBreaker.rxExecuteCommand(future ->
+//                vertx.eventBus().rxSend(prefix + topic, Json.encode(tlObject), options)
+//                        .map(msg -> Try.of(() -> {
+//                            HeadersInternalResponseHeaderV1 headers = Json.decodeValue(msg
+//                                    .getDelegate().headers().get("headerJson"), HeadersInternalResponseHeaderV1.class);
+//                            if (headers.getIsErr()) {
+//                                throw new HttpCodedException(headers.getErrCode(), headers.getErrMsg());
+//                            }
+//                            return Json.decodeValue(msg.body().toString(), clazz);
+//                        }).orElseThrow(e -> new HttpCodedException(HandlerErrorCode._500_INTERNAL_SERVER_ERROR, e)))
+//                        .subscribe(
+//                                future::complete,
+//                                future::fail
+//                        ));
+//    }
 
     @Override
     public <T extends TLObject> Single<T> sendRx(String address,Context context,

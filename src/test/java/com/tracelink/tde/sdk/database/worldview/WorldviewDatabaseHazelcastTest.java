@@ -1,5 +1,6 @@
 package com.tracelink.tde.sdk.database.worldview;
 
+import com.tracelink.tde.api.database.result.ReadResult;
 import com.tracelink.tde.api.database.result.WriteResult;
 import com.tracelink.tde.api.functional.Try;
 import com.tracelink.tde.sdk.database.worldview.util.HazelcastTestCLient;
@@ -7,6 +8,7 @@ import com.tracelink.tde.sdk.database.worldview.util.HazelcastUtilsLocalImpl;
 import com.tracelink.tde.sdk.database.worldview.util.JsonProcessor;
 import com.tracelink.tde.sdk.database.worldview.util.SingleResult;
 import com.tracelink.tde.sdk.database.worldview.util.SyncHelper;
+import com.tracelink.wv.client.exception.WvReadException;
 import com.tracelink.wv.client.exception.WvWriteException;
 import io.reactivex.Single;
 import io.vertx.core.logging.Logger;
@@ -23,6 +25,7 @@ import org.junit.runners.MethodSorters;
 
 import java.util.UUID;
 
+import static com.tracelink.wv.client.exception.WvReadException.Code.RECORD_NOT_FOUND;
 import static com.tracelink.wv.client.exception.WvWriteException.Code.FIELD_NON_EXIST;
 import static com.tracelink.wv.client.exception.WvWriteException.Code.OPTIMISTIC_LOCK;
 import static org.junit.Assert.assertEquals;
@@ -273,12 +276,111 @@ public class WorldviewDatabaseHazelcastTest {
 
     @Test
     public void getOneTest() {
-        // TODO: complete the test
+
+        String randomId = UUID.randomUUID().toString();
+        String jsonBody = "{\n" +
+                "               \"id\": \"" + randomId + "\", \n" +
+                "               \"schemaId\": \"schema0\", \n" +
+                "               \"schemaVersion\": 1, \n" +
+                "               \"country\": \"US\" \n" +
+                "           }";
+        String expectedPk = "schema0#" + randomId;
+
+        /**
+         * Wait until the record is written into DB.
+         */
+
+        worldviewDatabase
+                .insertOne(jsonBody)
+                .get()
+                .blockingGet()
+                .entries()
+                .forEach(entry ->
+                {
+                    logger.info("PK: " + entry.primaryKey() + "\n" +
+                            "Payload: " + entry.payload());
+                    assertEquals(expectedPk, entry.primaryKey());
+                    assertEquals(jsonProcessor.toJson(jsonBody), entry.payload().trim());
+                });
+
+
+        /**
+         * Get the read result
+         */
+        ReadResult readResult = worldviewDatabase
+                .getOne(expectedPk)
+                .get()
+                .blockingGet();
+
+        // TODO Zwang: decide whether we need this
+//        readResult
+//                .keys()
+//                .forEach( key -> {
+//                    logger.info("PK: " + key);
+//                    assertEquals(key, expectedPk);
+//                });
+
+        readResult
+                .documents()
+                .forEach( document -> {
+                    logger.info("Document: " + document);
+                    assertEquals(jsonProcessor.toJson(jsonBody), document.trim());
+                });
+
+        // TODO Zwang: test paging info
+//        String expectedPagingInfo = "";
+//        assertEquals(readResult.pagingInfo(), expectedPagingInfo);
+
     }
 
     @Test
     public void getOneNotExistingRecordTest() {
-        // TODO: complete the test
+        String randomId = UUID.randomUUID().toString();
+        String jsonBody = "{\n" +
+                "               \"id\": \"" + randomId + "\", \n" +
+                "               \"schemaId\": \"schema0\", \n" +
+                "               \"schemaVersion\": 1, \n" +
+                "               \"country\": \"US\" \n" +
+                "           }";
+        String expectedPk = "schema0#" + randomId;
+
+        /**
+         * Wait until the record is written into DB.
+         */
+
+        worldviewDatabase
+                .insertOne(jsonBody)
+                .get()
+                .blockingGet()
+                .entries()
+                .forEach(entry ->
+                {
+                    logger.info("PK: " + entry.primaryKey() + "\n" +
+                            "Payload: " + entry.payload());
+                    assertEquals(expectedPk, entry.primaryKey());
+                    assertEquals(jsonProcessor.toJson(jsonBody), entry.payload().trim());
+                });
+
+        /**
+         * Get one record that does not exist in DB.
+         */
+        String notExistingId = "schema1#" + randomId;
+
+        worldviewDatabase
+                .getOne(notExistingId)
+                .onSuccess( success -> {
+                    logger.error("A record with not existing primary key is found. Test failed");
+                })
+                .onFailure( error -> {
+                    logger.info("Fail on getOne() with not existing primary key. Test passed");
+                    logger.info("Error message: {}", error.getMessage());
+                    assertNotNull(error);
+                    assertTrue(error instanceof WvReadException);
+                    assertEquals(((WvReadException) error).getCode(), RECORD_NOT_FOUND);
+                });
+
     }
+
+    // TODO: Add unit tests for newly implemented methids.
 
 }

@@ -87,9 +87,9 @@ public class WorldviewDatabase implements Database {
     }
 
     @Override
-    public Try<Single<ReadResult>> getOne(String json) {
+    public Try<Single<ReadResult>> getOne(String id) {
         ReadContext readContext = new ReadContext();
-        return internalDatabase.getOne(json, readContext)
+        return internalDatabase.getOne(id, readContext)
                 .map(x ->
                         x.map(
                                 y -> new WorldviewReadResultImpl(y)

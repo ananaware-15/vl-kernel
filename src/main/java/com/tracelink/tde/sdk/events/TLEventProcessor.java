@@ -9,8 +9,8 @@ import com.tracelink.tde.api.annotation.TLHandler;
 import com.tracelink.tde.api.context.AWSClient;
 import com.tracelink.tde.api.context.Clients;
 import com.tracelink.tde.api.context.Context;
-import com.tracelink.tde.api.context.Database;
 import com.tracelink.tde.api.context.EventHeaders;
+import com.tracelink.tde.api.database.Database;
 import com.tracelink.tde.api.exceptions.HandlerErrorCode;
 import com.tracelink.tde.api.exceptions.HttpCodedException;
 import com.tracelink.tde.pojos.headers.HeaderContextV1;
@@ -20,7 +20,7 @@ import com.tracelink.tde.sdk.annotations.AnnotationProcessor;
 import com.tracelink.tde.sdk.awsclient.TLAwsRegistry;
 import com.tracelink.tde.sdk.context.DefaultClients;
 import com.tracelink.tde.sdk.context.DefaultContext;
-import com.tracelink.tde.sdk.database.worldview.WorldviewContextDatabase;
+import com.tracelink.tde.sdk.database.worldview.WorldviewDatabase;
 import com.tracelink.tde.sdk.event.client.TLEventClient;
 import com.tracelink.tde.sdk.exceptions.HandlerException;
 import com.tracelink.tde.api.functional.Try;
@@ -224,7 +224,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         AWSClient awsClient = TLAwsRegistry.getClient();
         String appName = StringUtils.substringBefore(headers.getEventName(), ":");
         String dbName = appName == null ? "MainDB" : appName + "-db";
-        Database worldview = new WorldviewContextDatabase(vertx).withDB(dbName);
+        Database worldview = new WorldviewDatabase(vertx).withDB(dbName);
         Clients clients = new DefaultClients(tlEventClient, awsClient, worldview);
         Context handlerContext = new DefaultContext(headers, clients);
 

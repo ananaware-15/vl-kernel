@@ -2,8 +2,8 @@ package com.tracelink.tde.sdk.context;
 
 import com.tracelink.tde.api.context.AWSClient;
 import com.tracelink.tde.api.context.Clients;
-import com.tracelink.tde.api.context.Database;
 import com.tracelink.tde.api.context.Events;
+import com.tracelink.tde.api.database.Database;
 
 public class DefaultClients implements Clients {
 

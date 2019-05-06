@@ -52,7 +52,7 @@ public class WorldviewDatabaseHazelcastTest {
         hazelcastTestCLient.setHazelcastUtils(hazelcastUtilsLocal);
         hazelcastTestCLient.createDb(DB_NAME);
 
-        worldviewDatabase = new WorldviewDatabase();
+        worldviewDatabase = new WorldviewDatabase(vertx);
         worldviewDatabase.setInternalDatabase(hazelcastTestCLient.getDb(DB_NAME).get());
     }
 

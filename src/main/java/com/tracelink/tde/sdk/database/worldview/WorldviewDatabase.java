@@ -10,22 +10,65 @@ import com.tracelink.tde.sdk.database.worldview.result.WorldviewReadResultImpl;
 import com.tracelink.tde.sdk.database.worldview.result.WorldviewWriteResultImpl;
 import com.tracelink.wv.client.context.ReadContext;
 import com.tracelink.wv.client.context.WriteContext;
+import com.tracelink.wv.client.impl.WorldviewClientHazelcast;
+import com.tracelink.wv.client.impl.WorldviewDatabaseHazelcast;
 import io.reactivex.Single;
+import io.vertx.reactivex.core.Vertx;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.List;
 
 public class WorldviewDatabase implements Database {
 
-    private com.tracelink.wv.client.api.WorldviewDatabase worldviewDatabase;
+    private com.tracelink.wv.client.api.WorldviewDatabase internalDatabase;
+
+    private Logger logger = LoggerFactory.getLogger(WorldviewDatabase.class);
+
+    private Vertx vertx;
+
+    /**
+     * Constructor for DefaultDatabase
+     *
+     * @param vertx pass the vertx context
+     */
+    public WorldviewDatabase(Vertx vertx) {
+        this.vertx = vertx;
+    }
+
+    /**
+     * Initialize the database.
+     *
+     * @param dbName of the database
+     * @return a Worldview database
+     */
+    public WorldviewDatabase withDB(String dbName) {
+        if (internalDatabase == null) {
+            logger.info("Worldview initialization. DB name is {}.", dbName);
+            WorldviewClientHazelcast worldviewClientHazelcast = new WorldviewClientHazelcast(vertx);
+            WorldviewDatabaseHazelcast worldviewDatabaseHazelcast = worldviewClientHazelcast
+                    .getDb(dbName)
+                    .orElse(worldviewClientHazelcast
+                            .createDb(dbName)
+                            .getOrElseGet(throwable -> null));
+
+            setInternalDatabase(worldviewDatabaseHazelcast);
+        }
+        return this;
+    }
+
+    public com.tracelink.wv.client.api.WorldviewDatabase wv() {
+        return internalDatabase;
+    }
 
     public void setInternalDatabase(com.tracelink.wv.client.api.WorldviewDatabase worldviewDatabase) {
-        this.worldviewDatabase = worldviewDatabase;
+        this.internalDatabase = worldviewDatabase;
     }
 
     @Override
     public Try<Single<WriteResult>> insertOne(String json) {
         WriteContext writeContext = new WriteContext();
-        return worldviewDatabase.insertOne(json, writeContext)
+        return internalDatabase.insertOne(json, writeContext)
                 .map(x ->
                         x.map(
                                 y -> new WorldviewWriteResultImpl(y)
@@ -45,7 +88,7 @@ public class WorldviewDatabase implements Database {
     @Override
     public Try<Single<ReadResult>> getOne(String json) {
         ReadContext readContext = new ReadContext();
-        return worldviewDatabase.getOne(json, readContext)
+        return internalDatabase.getOne(json, readContext)
                 .map(x ->
                         x.map(
                                 y -> new WorldviewReadResultImpl(y)

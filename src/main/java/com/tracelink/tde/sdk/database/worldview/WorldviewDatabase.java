@@ -57,10 +57,11 @@ public class WorldviewDatabase implements Database {
         return this;
     }
 
-    public com.tracelink.wv.client.api.WorldviewDatabase wv() {
-        return internalDatabase;
-    }
-
+    /**
+     * Set internalDatabase.
+     *
+     * @param worldviewDatabase to be set as internalDatabase
+     */
     public void setInternalDatabase(com.tracelink.wv.client.api.WorldviewDatabase worldviewDatabase) {
         this.internalDatabase = worldviewDatabase;
     }

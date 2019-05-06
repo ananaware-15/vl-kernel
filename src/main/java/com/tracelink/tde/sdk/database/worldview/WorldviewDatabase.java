@@ -11,7 +11,6 @@ import com.tracelink.tde.sdk.database.worldview.result.WorldviewWriteResultImpl;
 import com.tracelink.wv.client.context.ReadContext;
 import com.tracelink.wv.client.context.WriteContext;
 import com.tracelink.wv.client.impl.WorldviewClientHazelcast;
-import com.tracelink.wv.client.impl.WorldviewDatabaseHazelcast;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.slf4j.Logger;
@@ -46,7 +45,7 @@ public class WorldviewDatabase implements Database {
         if (internalDatabase == null) {
             logger.info("Worldview initialization. DB name is {}.", dbName);
             WorldviewClientHazelcast worldviewClientHazelcast = new WorldviewClientHazelcast(vertx);
-            WorldviewDatabaseHazelcast worldviewDatabaseHazelcast = worldviewClientHazelcast
+            com.tracelink.wv.client.api.WorldviewDatabase worldviewDatabaseHazelcast = worldviewClientHazelcast
                     .getDb(dbName)
                     .orElse(worldviewClientHazelcast
                             .createDb(dbName)

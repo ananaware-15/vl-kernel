@@ -1,21 +1,22 @@
 package com.tracelink.tde.sdk.awsclient.models;
 
+import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
 import software.amazon.awssdk.auth.credentials.ProfileCredentialsProvider;
 import software.amazon.awssdk.core.client.config.ClientOverrideConfiguration;
 import software.amazon.awssdk.regions.Region;
 
 public class TLAwsClientParams {
 
-    private ProfileCredentialsProvider awsCredentialsProvider;
+    private DefaultCredentialsProvider awsCredentialsProvider;
     private ClientOverrideConfiguration clientConfiguration;
     private Region defaultRegion;
     private S3Configuration s3Configuration;
 
-    public ProfileCredentialsProvider getAwsCredentialsProvider() {
+    public DefaultCredentialsProvider getAwsCredentialsProvider() {
         return awsCredentialsProvider;
     }
 
-    public void setAwsCredentialsProvider(ProfileCredentialsProvider awsCredentialsProvider) {
+    public void setAwsCredentialsProvider(DefaultCredentialsProvider awsCredentialsProvider) {
         this.awsCredentialsProvider = awsCredentialsProvider;
     }
 

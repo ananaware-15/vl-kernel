@@ -17,6 +17,7 @@ import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
 import software.amazon.awssdk.auth.credentials.ProfileCredentialsProvider;
 import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.core.async.AsyncRequestBody;
@@ -71,7 +72,7 @@ public class TLS3ClientImpl implements com.tracelink.tde.api.context.S3Client {
     private String archiveBucketName;
     private String defaultBucketName;
     private S3Configuration s3Configuration;
-    private ProfileCredentialsProvider credentialsProvider;
+    private DefaultCredentialsProvider credentialsProvider;
     private ClientOverrideConfiguration clientConfiguration;
     private Region region;
     private S3Client s3Client;
@@ -124,7 +125,7 @@ public class TLS3ClientImpl implements com.tracelink.tde.api.context.S3Client {
      * @param region - Region which S3 operates
      * @param s3Configuration - S3 bucket configurations
      */
-    public TLS3ClientImpl(ProfileCredentialsProvider credentialsProvider,
+    public TLS3ClientImpl(DefaultCredentialsProvider credentialsProvider,
                           ClientOverrideConfiguration clientConfiguration,
                           Region region, S3Configuration s3Configuration) {
         this.credentialsProvider = credentialsProvider;

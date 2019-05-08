@@ -16,6 +16,7 @@ public class prefixLookupTest {
     private static PrefixLookupManager prefixLookupManager;
     private static final String SERVERADDR = "localhost";
     private static final int PORT = 8899;
+    private static final String REDIS_ROUTERING_HASH = "GLOBAL_ROUTERING_TABLE";
 
     @BeforeClass
     public static void before() throws Exception{
@@ -24,7 +25,8 @@ public class prefixLookupTest {
         redisServer.start();
         prefixLookupManager = new PrefixLookupManagerVertex
                 .PrefixLookupManagerVertexBuilder(SERVERADDR, PORT, Vertx.vertx())
-                .build();
+                .build().init().blockingGet();
+
     }
     @Test
     public void lookupPostiveTest() throws Exception{
@@ -36,10 +38,11 @@ public class prefixLookupTest {
                 .rxInit()
                 .blockingGet();
 
-        redisClient.rxSetKey("app1:tl:event1", "prefix").blockingGet();
+        redisClient.rxSetHashWithKeyValue(REDIS_ROUTERING_HASH, "app1:tl:event1", "prefix").blockingGet();
 
         CountDownLatch latch = new CountDownLatch(1);
-        prefixLookupManager.getPrefix("app1", "tl", "event1")
+        prefixLookupManager
+                .getPrefix("app1", "tl", "event1")
                 .subscribe(
                 prefix -> {
                     Assert.assertTrue(prefix.equals("prefix"));

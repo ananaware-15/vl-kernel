@@ -35,4 +35,9 @@ public class DefaultEventHeaders implements EventHeaders {
     public String ownerId() {
         return headerV1.getContext().getOwnerId();
     }
+
+    @Override
+    public String appName() {
+        return headerV1.getContext().getAppName();
+    }
 }

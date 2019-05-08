@@ -1,5 +1,10 @@
 package com.tracelink.tde.sdk.eventHandlers;
 
+import com.github.fppt.jedismock.RedisServer;
+import com.tracelink.redisclient.TLRedisClient;
+import com.tracelink.redisclient.api.RedisClient;
+import com.tracelink.tde.api.context.Context;
+import com.tracelink.tde.api.context.PrefixLookupManager;
 import com.tracelink.tde.api.context.S3Client;
 import com.tracelink.tde.pojos.headers.HeaderContextV1;
 import com.tracelink.tde.pojos.headers.internalrequestheaderv1.HeadersInternalRequestHeaderV1;
@@ -7,7 +12,10 @@ import com.tracelink.tde.sdk.annotations.testCases.schema.HelloSchema;
 import com.tracelink.tde.sdk.awsclient.TLAwsClient;
 import com.tracelink.tde.sdk.awsclient.TLAwsRegistry;
 import com.tracelink.tde.api.functional.Try;
+import com.tracelink.tde.sdk.context.DefaultContext;
 import com.tracelink.tde.sdk.context.ModuleContext;
+import com.tracelink.tde.sdk.event.client.TLEventClient;
+import com.tracelink.tde.sdk.utils.PrefixLookupManagerVertex;
 import com.tracelink.tde.sdk.utils.ResourceUtils;
 import io.reactivex.Single;
 import io.vertx.core.DeploymentOptions;
@@ -31,6 +39,10 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.Mockito;
+import org.powermock.api.mockito.PowerMockito;
+import org.powermock.core.classloader.annotations.PrepareForTest;
+import org.powermock.modules.junit4.PowerMockRunner;
+import prefixlookup.PrefixLookupRegistry;
 
 import java.io.IOException;
 import java.net.URL;
@@ -41,13 +53,21 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
+import static com.tracelink.tde.sdk.utils.Utils.uuid;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+
 @RunWith(VertxUnitRunner.class)
 public class EventHandlerJarTest extends TestCase {
 
     private Vertx vertx;
     private Object asyncWait = new Object();
     private ModuleContext moduleContext;
+    private static final String SERVERADDR = "localhost";
+    private static final int PORT = 8899;
+    private static final String REDIS_ROUTERING_HASH = "GLOBAL_ROUTERING_TABLE";
     protected final Logger logger = LoggerFactory.getLogger(EventHandlerJarTest.class);
+    private TLEventClient eventClient;
 
     @BeforeClass
     public static void before() {
@@ -65,7 +85,7 @@ public class EventHandlerJarTest extends TestCase {
     }
 
     @Before
-    public void setUp(TestContext context) {
+    public void setUp(TestContext context) throws Exception{
         TLAwsRegistry.setAwsClient(Mockito.mock(TLAwsClient.class));
 
         ClusterManager mgr = new HazelcastClusterManager();
@@ -87,6 +107,62 @@ public class EventHandlerJarTest extends TestCase {
 
         moduleContext = moduleContextBuilder.build();
 
+//        // Build Redis server and client
+//        RedisServer redisServer = RedisServer.newRedisServer(PORT);
+//        redisServer.start();
+//
+//        RedisClient redisClient = TLRedisClient.builder(Vertx.vertx())
+//                .withHost(SERVERADDR)
+//                .withPort(PORT)
+//                .withDatabase(1)
+//                .build()
+//                .rxInit()
+//                .blockingGet();
+
+//        PrefixLookupManager prefixLookupManager = new PrefixLookupManagerVertex.PrefixLookupManagerVertexBuilder(
+//                SERVERADDR,
+//                PORT,
+//                vertx).build()
+//                .init().blockingGet();
+
+//        eventClient = new TLEventClient(vertx, prefixLookupManager);
+
+        PrefixLookupManager prefixLookupManager = Mockito.mock(PrefixLookupManagerVertex.class);
+
+        Mockito.when(prefixLookupManager.getPrefix(any(), any(), eq("demo:hello-request:v1")))
+                .thenReturn(Single.just(moduleContext.getPrefix()));
+
+        Mockito.when(prefixLookupManager.getPrefix(any(), any(), eq("demo:hello-reactive-request:v1")))
+                .thenReturn(Single.just(moduleContext.getPrefix()));
+
+        Mockito.when(prefixLookupManager.getPrefix(any(), any(), eq("demo:hello-request:v2")))
+                .thenReturn(Single.just(moduleContext.getPrefix()));
+
+        Mockito.when(prefixLookupManager.getPrefix(any(), any(), eq("demo:hello-request:v3")))
+                .thenReturn(Single.just(moduleContext.getPrefix()));
+
+        Mockito.when(prefixLookupManager.getPrefix(any(), any(), eq("demo:hello-request:v4")))
+                .thenReturn(Single.just(moduleContext.getPrefix()));
+
+        Mockito.when(prefixLookupManager.getPrefix(any(), any(), eq("demo:hello4-request:v2")))
+                .thenReturn(Single.just(moduleContext.getPrefix()));
+
+//        PowerMockito.mockStatic(PrefixLookupRegistry.class);
+//
+//        PowerMockito
+//                .when(PrefixLookupRegistry.getPrefixLookupManager())
+//                .thenReturn(prefixLookupManager);
+
+        PrefixLookupRegistry.setPrefixLookupManager(prefixLookupManager);
+
+//        // Prepare entries for routering table
+//        String prepend = moduleContext.getAppName() + ":" + moduleContext.getProvider() + ":";
+//        redisClient.rxSetHashWithKeyValue(REDIS_ROUTERING_HASH, prepend + "demo:hello-request:v1", moduleContext.getPrefix()).blockingGet();
+//        redisClient.rxSetHashWithKeyValue(REDIS_ROUTERING_HASH, prepend + "demo:hello-reactive-request:v1", moduleContext.getPrefix()).blockingGet();
+//        redisClient.rxSetHashWithKeyValue(REDIS_ROUTERING_HASH, prepend + "demo:hello-request:v2", moduleContext.getPrefix()).blockingGet();
+//        redisClient.rxSetHashWithKeyValue(REDIS_ROUTERING_HASH, prepend + "demo:hello-request:v3", moduleContext.getPrefix()).blockingGet();
+//        redisClient.rxSetHashWithKeyValue(REDIS_ROUTERING_HASH, prepend + "demo:hello-request:v4", moduleContext.getPrefix()).blockingGet();
+
         deployJar("jars/test_handler.jar")
                 .subscribe( (x) -> {
                     deployJar("jars/test_handler2.jar").
@@ -96,11 +172,9 @@ public class EventHandlerJarTest extends TestCase {
                                 }
                             });
                 });
-
-
     }
 
-    private Single<String> deployJar(String cp1) {
+    private Single<String> deployJar(String cp1) throws Exception{
         final URL resource = getClass().getClassLoader().getResource(cp1);
 
         final Try<Path> paths = ResourceUtils.expandJarToTempDirectory(resource.getPath());
@@ -121,7 +195,9 @@ public class EventHandlerJarTest extends TestCase {
                 .put("provider", moduleContext.getProvider())
                 .put("moduleName", moduleContext.getModuleName())
                 .put("buildName", moduleContext.getBuildName())
-                .put("appName", moduleContext.getAppName());
+                .put("appName", moduleContext.getAppName())
+                .put("redisAddr", SERVERADDR)
+                .put("redisPort", PORT);
 
         List<String> extraClasspath = Arrays.asList(paths.get().toString());
 
@@ -212,6 +288,29 @@ public class EventHandlerJarTest extends TestCase {
         MultiMap headerMap = MultiMap.caseInsensitiveMultiMap();
         headerMap.add("headerJson", headerStr);
         return headerMap;
+    }
+
+    private static Context setContext(String eventName) {
+        HeadersInternalRequestHeaderV1 headers = getHeaders(eventName);
+        Context handlerContext = new DefaultContext(headers);
+        return handlerContext;
+    }
+
+    private static HeadersInternalRequestHeaderV1 getHeaders(String eventName) {
+        HeadersInternalRequestHeaderV1 headerV1 = new HeadersInternalRequestHeaderV1();
+        headerV1.setEventName(eventName);
+        headerV1.setIsMock(true);
+        headerV1.setLicensePlate("lis");
+        headerV1.setLocalizationCode("loc");
+        headerV1.setCorrelationId("abcc");
+
+        HeaderContextV1 contextV1 = new HeaderContextV1();
+        contextV1.setAuthzToken("Autz");
+        contextV1.setOwnerId(uuid());
+        contextV1.setPublisher(uuid());
+        contextV1.setTimestamp(new Date().getTime());
+        headerV1.setContext(contextV1);
+        return headerV1;
     }
 
     @After

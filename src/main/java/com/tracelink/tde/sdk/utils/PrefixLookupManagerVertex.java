@@ -2,6 +2,7 @@ package com.tracelink.tde.sdk.utils;
 
 import com.tracelink.redisclient.TLRedisClient;
 import com.tracelink.redisclient.api.RedisClient;
+import com.tracelink.redisclient.exception.TLRedisClientException;
 import com.tracelink.tde.api.context.PrefixLookupManager;
 import io.reactivex.Single;
 import io.vertx.core.logging.Logger;
@@ -15,6 +16,8 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager {
     private String redisServerAddr;
     private int redisServerPort;
     private Vertx vertx;
+    private volatile boolean initialized = false;
+    private static final String REDIS_ROUTERING_HASH = "GLOBAL_ROUTERING_TABLE";
 
     protected final Logger logger = LoggerFactory.getLogger(PrefixLookupManagerVertex.class);
 
@@ -26,14 +29,25 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager {
         this.redisServerAddr = builder.redisServerAddr;
         this.redisServerPort = builder.redisServerPort;
         this.vertx = builder.vertx;
+    }
+
+    /**
+     *  asynchronously create redis client to initialize
+     * @return     - PrefixLookupManager
+     */
+    public Single<PrefixLookupManager> init() {
         logger.info("Creating redis client for " + redisServerAddr + ":" + redisServerPort);
-        redisClient = TLRedisClient
+        return TLRedisClient
                 .builder(vertx)
                 .withHost(redisServerAddr)
                 .withPort(redisServerPort)
                 .build()
                 .rxInit()
-                .blockingGet();
+                 .doOnSuccess(client -> {
+                     initialized = true;
+                     redisClient = client;
+                 })
+                 .map(x -> this);
     }
 
 
@@ -50,7 +64,13 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager {
         private int redisServerPort;
         private Vertx vertx;
 
-        public PrefixLookupManagerVertexBuilder (String redisServerAddr, int redisServerPort, Vertx vertx) {
+        /**
+         * Builder for PrefixLookupManagerVertex
+         * @param redisServerAddr   - redis server address
+         * @param redisServerPort   - redis server port
+         * @param vertx             - vertx
+         */
+        public PrefixLookupManagerVertexBuilder(String redisServerAddr, int redisServerPort, Vertx vertx) {
             this.redisServerAddr = redisServerAddr;
             this.redisServerPort = redisServerPort;
             this.vertx = vertx;
@@ -61,9 +81,19 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager {
         }
     }
 
+    /**
+     * lookup prefix from Redis based on appName, owner and eventName
+     * @param appName       - the application name
+     * @param owner         - the application owner
+     * @param eventName     - the event name
+     * @return  the prefix value based on application name, owner and event name
+     */
     public Single<String> getPrefix(String appName, String owner, String eventName) {
+        if (!initialized) {
+            return Single.error(new TLRedisClientException("Prefix Lookup Manager not initialized."));
+        }
         String key = appName + DELIMITER +  owner + DELIMITER + eventName;
         logger.debug("looking up prefix for key: " + key);
-        return redisClient.rxGetKey(key);
+        return redisClient.rxGetHashFieldValue(REDIS_ROUTERING_HASH, key);
     }
 }

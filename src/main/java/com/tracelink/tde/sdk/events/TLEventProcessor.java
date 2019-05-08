@@ -17,7 +17,6 @@ import com.tracelink.tde.pojos.headers.HeaderContextV1;
 import com.tracelink.tde.pojos.headers.internalrequestheaderv1.HeadersInternalRequestHeaderV1;
 import com.tracelink.tde.pojos.headers.internalresponseheaderv1.HeadersInternalResponseHeaderV1;
 import com.tracelink.tde.sdk.annotations.AnnotationProcessor;
-import com.tracelink.tde.sdk.awsclient.TLAwsClient;
 import com.tracelink.tde.sdk.awsclient.TLAwsRegistry;
 import com.tracelink.tde.sdk.context.DefaultClients;
 import com.tracelink.tde.sdk.context.DefaultContext;
@@ -38,6 +37,7 @@ import io.vertx.reactivex.core.eventbus.Message;
 import io.vertx.reactivex.core.eventbus.MessageConsumer;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
+import prefixlookup.PrefixLookupRegistry;
 
 import javax.annotation.Nonnull;
 import java.util.Date;
@@ -164,7 +164,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                 this.replyTopic = annotationInfo.map(TLHandler::output).orElse("");
             });
             String addressFQN = prefix + topic;
-            logger.info("the FQN address = " + addressFQN);
+            logger.debug("prefix is {}, topic is {}, the FQN is {}", prefix, topic, addressFQN);
             final MessageConsumer<String> consumer = vertx.eventBus().consumer(addressFQN);
             consumer
                     .toObservable()
@@ -258,7 +258,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                 .orElse("");
 
         // TODO Build Context
-        TLEventClient tlEventClient = new TLEventClient(vertx);
+        TLEventClient tlEventClient = new TLEventClient(vertx, PrefixLookupRegistry.getPrefixLookupManager());
         AWSClient awsClient = TLAwsRegistry.getClient();
         String appName = headers.getContext().getAppName();
         String dbName = appName == null ? "MainDB" : appName + "-db";

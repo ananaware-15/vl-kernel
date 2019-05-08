@@ -68,8 +68,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
                             String errMsg = "Fail to create Prefix Lookup Manager.";
                             error.printStackTrace();
                             startFuture.fail(errMsg);
-                        }
-                );
+                        });
 
         vertx.exceptionHandler(event -> {
             // do what you meant to do on uncaught exception, e.g.:
@@ -137,22 +136,22 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
 
     protected Single<PrefixLookupManager> registerPrefixLookupManager() {
 
-         if (PrefixLookupRegistry.getPrefixLookupManager() != null) {
-             return Single.just(PrefixLookupRegistry.getPrefixLookupManager());
-         }
+        if (PrefixLookupRegistry.getPrefixLookupManager() != null) {
+            return Single.just(PrefixLookupRegistry.getPrefixLookupManager());
+        }
 
-         Single<PrefixLookupManager> lookupManager =
-                    new PrefixLookupManagerVertex.PrefixLookupManagerVertexBuilder(
-                            config.getString("redisAddr", "localhost"),
-                            config.getInteger("redisPort", 6379),
-                            vertx).build()
-                            .init()
-                            .map(prefixLookupManager -> {
-                                PrefixLookupRegistry.setPrefixLookupManager(prefixLookupManager);
-                                return prefixLookupManager;
-                            });
+        Single<PrefixLookupManager> lookupManager =
+                new PrefixLookupManagerVertex.PrefixLookupManagerVertexBuilder(
+                        config.getString("redisAddr", "localhost"),
+                        config.getInteger("redisPort", 6379),
+                        vertx).build()
+                        .init()
+                        .map(prefixLookupManager -> {
+                            PrefixLookupRegistry.setPrefixLookupManager(prefixLookupManager);
+                            return prefixLookupManager;
+                        });
 
-         return lookupManager;
+        return lookupManager;
     }
 
     protected abstract Maybe<Object> onStop() throws Exception;

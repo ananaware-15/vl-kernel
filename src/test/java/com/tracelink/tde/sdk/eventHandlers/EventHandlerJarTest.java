@@ -107,26 +107,6 @@ public class EventHandlerJarTest extends TestCase {
 
         moduleContext = moduleContextBuilder.build();
 
-//        // Build Redis server and client
-//        RedisServer redisServer = RedisServer.newRedisServer(PORT);
-//        redisServer.start();
-//
-//        RedisClient redisClient = TLRedisClient.builder(Vertx.vertx())
-//                .withHost(SERVERADDR)
-//                .withPort(PORT)
-//                .withDatabase(1)
-//                .build()
-//                .rxInit()
-//                .blockingGet();
-
-//        PrefixLookupManager prefixLookupManager = new PrefixLookupManagerVertex.PrefixLookupManagerVertexBuilder(
-//                SERVERADDR,
-//                PORT,
-//                vertx).build()
-//                .init().blockingGet();
-
-//        eventClient = new TLEventClient(vertx, prefixLookupManager);
-
         PrefixLookupManager prefixLookupManager = Mockito.mock(PrefixLookupManagerVertex.class);
 
         Mockito.when(prefixLookupManager.getPrefix(any(), any(), eq("demo:hello-request:v1")))
@@ -147,21 +127,8 @@ public class EventHandlerJarTest extends TestCase {
         Mockito.when(prefixLookupManager.getPrefix(any(), any(), eq("demo:hello4-request:v2")))
                 .thenReturn(Single.just(moduleContext.getPrefix()));
 
-//        PowerMockito.mockStatic(PrefixLookupRegistry.class);
-//
-//        PowerMockito
-//                .when(PrefixLookupRegistry.getPrefixLookupManager())
-//                .thenReturn(prefixLookupManager);
-
         PrefixLookupRegistry.setPrefixLookupManager(prefixLookupManager);
 
-//        // Prepare entries for routering table
-//        String prepend = moduleContext.getAppName() + ":" + moduleContext.getProvider() + ":";
-//        redisClient.rxSetHashWithKeyValue(REDIS_ROUTERING_HASH, prepend + "demo:hello-request:v1", moduleContext.getPrefix()).blockingGet();
-//        redisClient.rxSetHashWithKeyValue(REDIS_ROUTERING_HASH, prepend + "demo:hello-reactive-request:v1", moduleContext.getPrefix()).blockingGet();
-//        redisClient.rxSetHashWithKeyValue(REDIS_ROUTERING_HASH, prepend + "demo:hello-request:v2", moduleContext.getPrefix()).blockingGet();
-//        redisClient.rxSetHashWithKeyValue(REDIS_ROUTERING_HASH, prepend + "demo:hello-request:v3", moduleContext.getPrefix()).blockingGet();
-//        redisClient.rxSetHashWithKeyValue(REDIS_ROUTERING_HASH, prepend + "demo:hello-request:v4", moduleContext.getPrefix()).blockingGet();
 
         deployJar("jars/test_handler.jar")
                 .subscribe( (x) -> {
@@ -288,29 +255,6 @@ public class EventHandlerJarTest extends TestCase {
         MultiMap headerMap = MultiMap.caseInsensitiveMultiMap();
         headerMap.add("headerJson", headerStr);
         return headerMap;
-    }
-
-    private static Context setContext(String eventName) {
-        HeadersInternalRequestHeaderV1 headers = getHeaders(eventName);
-        Context handlerContext = new DefaultContext(headers);
-        return handlerContext;
-    }
-
-    private static HeadersInternalRequestHeaderV1 getHeaders(String eventName) {
-        HeadersInternalRequestHeaderV1 headerV1 = new HeadersInternalRequestHeaderV1();
-        headerV1.setEventName(eventName);
-        headerV1.setIsMock(true);
-        headerV1.setLicensePlate("lis");
-        headerV1.setLocalizationCode("loc");
-        headerV1.setCorrelationId("abcc");
-
-        HeaderContextV1 contextV1 = new HeaderContextV1();
-        contextV1.setAuthzToken("Autz");
-        contextV1.setOwnerId(uuid());
-        contextV1.setPublisher(uuid());
-        contextV1.setTimestamp(new Date().getTime());
-        headerV1.setContext(contextV1);
-        return headerV1;
     }
 
     @After

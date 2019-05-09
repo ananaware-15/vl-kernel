@@ -37,7 +37,7 @@ import io.vertx.reactivex.core.eventbus.Message;
 import io.vertx.reactivex.core.eventbus.MessageConsumer;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
-import prefixlookup.PrefixLookupRegistry;
+import com.tracelink.tde.sdk.prefixlookup.PrefixLookupRegistry;
 
 import javax.annotation.Nonnull;
 import java.util.Date;

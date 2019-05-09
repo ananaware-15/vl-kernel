@@ -7,8 +7,7 @@ import com.tracelink.tde.sdk.awsclient.models.AwsConfig;
 import com.tracelink.tde.sdk.event.client.TLEventClient;
 import com.tracelink.tde.sdk.exceptions.InternalException;
 import com.tracelink.tde.api.functional.Try;
-import com.tracelink.tde.sdk.utils.PrefixLookupManagerVertex;
-import io.reactivex.Completable;
+import com.tracelink.tde.sdk.prefixlookup.PrefixLookupManagerVertex;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
@@ -20,7 +19,7 @@ import io.vertx.reactivex.core.Context;
 import io.vertx.reactivex.core.Future;
 import io.vertx.reactivex.ext.web.RoutingContext;
 import org.apache.commons.io.IOUtils;
-import prefixlookup.PrefixLookupRegistry;
+import com.tracelink.tde.sdk.prefixlookup.PrefixLookupRegistry;
 
 import java.nio.charset.Charset;
 import java.util.Optional;

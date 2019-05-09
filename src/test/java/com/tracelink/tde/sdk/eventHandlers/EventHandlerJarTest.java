@@ -1,21 +1,15 @@
 package com.tracelink.tde.sdk.eventHandlers;
 
-import com.github.fppt.jedismock.RedisServer;
-import com.tracelink.redisclient.TLRedisClient;
-import com.tracelink.redisclient.api.RedisClient;
-import com.tracelink.tde.api.context.Context;
 import com.tracelink.tde.api.context.PrefixLookupManager;
-import com.tracelink.tde.api.context.S3Client;
 import com.tracelink.tde.pojos.headers.HeaderContextV1;
 import com.tracelink.tde.pojos.headers.internalrequestheaderv1.HeadersInternalRequestHeaderV1;
 import com.tracelink.tde.sdk.annotations.testCases.schema.HelloSchema;
 import com.tracelink.tde.sdk.awsclient.TLAwsClient;
 import com.tracelink.tde.sdk.awsclient.TLAwsRegistry;
 import com.tracelink.tde.api.functional.Try;
-import com.tracelink.tde.sdk.context.DefaultContext;
 import com.tracelink.tde.sdk.context.ModuleContext;
 import com.tracelink.tde.sdk.event.client.TLEventClient;
-import com.tracelink.tde.sdk.utils.PrefixLookupManagerVertex;
+import com.tracelink.tde.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.tde.sdk.utils.ResourceUtils;
 import io.reactivex.Single;
 import io.vertx.core.DeploymentOptions;
@@ -39,10 +33,7 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.Mockito;
-import org.powermock.api.mockito.PowerMockito;
-import org.powermock.core.classloader.annotations.PrepareForTest;
-import org.powermock.modules.junit4.PowerMockRunner;
-import prefixlookup.PrefixLookupRegistry;
+import com.tracelink.tde.sdk.prefixlookup.PrefixLookupRegistry;
 
 import java.io.IOException;
 import java.net.URL;
@@ -53,7 +44,6 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
-import static com.tracelink.tde.sdk.utils.Utils.uuid;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 

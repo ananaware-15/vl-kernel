@@ -10,7 +10,7 @@ import com.tracelink.tde.sdk.annotations.testCases.schema.HelloSchema;
 import com.tracelink.tde.sdk.context.DefaultContext;
 import com.tracelink.tde.sdk.context.ModuleContext;
 import com.tracelink.tde.sdk.event.client.TLEventClient;
-import com.tracelink.tde.sdk.utils.PrefixLookupManagerVertex;
+import com.tracelink.tde.sdk.prefixlookup.PrefixLookupManagerVertex;
 import io.reactivex.Single;
 import io.vertx.core.DeploymentOptions;
 import io.vertx.core.VertxOptions;
@@ -26,11 +26,9 @@ import junit.framework.TestCase;
 import org.junit.*;
 import org.junit.runner.RunWith;
 import org.mockito.Mockito;
-import prefixlookup.PrefixLookupRegistry;
 
 import java.io.IOException;
 import java.util.Date;
-import java.util.concurrent.TimeUnit;
 
 import static com.tracelink.tde.sdk.utils.Utils.uuid;
 import static org.mockito.ArgumentMatchers.any;

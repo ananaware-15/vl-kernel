@@ -1,4 +1,4 @@
-package prefixlookup;
+package com.tracelink.tde.sdk.prefixlookup;
 
 import com.tracelink.tde.api.context.PrefixLookupManager;
 

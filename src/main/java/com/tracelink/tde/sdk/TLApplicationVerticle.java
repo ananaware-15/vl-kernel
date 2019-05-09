@@ -30,7 +30,7 @@ import io.vertx.core.logging.LoggerFactory;
 import io.vertx.reactivex.core.Context;
 import io.vertx.reactivex.core.Future;
 import io.vertx.reactivex.core.eventbus.MessageConsumer;
-import prefixlookup.PrefixLookupRegistry;
+import com.tracelink.tde.sdk.prefixlookup.PrefixLookupRegistry;
 
 
 import java.util.List;

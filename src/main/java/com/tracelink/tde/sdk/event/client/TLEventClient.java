@@ -9,7 +9,6 @@ import com.tracelink.tde.api.exceptions.HttpCodedException;
 import com.tracelink.tde.pojos.headers.internalresponseheaderv1.HeadersInternalResponseHeaderV1;
 import com.tracelink.tde.api.functional.Try;
 import com.tracelink.tde.sdk.utils.EventUtils;
-import com.tracelink.tde.sdk.utils.PrefixLookupManagerVertex;
 import io.reactivex.Single;
 import io.vertx.circuitbreaker.CircuitBreakerOptions;
 import io.vertx.core.MultiMap;
@@ -29,10 +28,6 @@ public class TLEventClient implements Events {
     // TODO Distributed Tracing
 
     private Vertx vertx;
-
-    public PrefixLookupManager getPrefixLookupManager() {
-        return prefixLookupManager;
-    }
 
     //private JaegerTracer tracer;
     private PrefixLookupManager prefixLookupManager;

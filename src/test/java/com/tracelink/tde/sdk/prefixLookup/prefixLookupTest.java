@@ -4,7 +4,7 @@ import com.github.fppt.jedismock.RedisServer;
 import com.tracelink.redisclient.TLRedisClient;
 import com.tracelink.redisclient.api.RedisClient;
 import com.tracelink.tde.api.context.PrefixLookupManager;
-import com.tracelink.tde.sdk.utils.PrefixLookupManagerVertex;
+import com.tracelink.tde.sdk.prefixlookup.PrefixLookupManagerVertex;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.Assert;
 import org.junit.BeforeClass;

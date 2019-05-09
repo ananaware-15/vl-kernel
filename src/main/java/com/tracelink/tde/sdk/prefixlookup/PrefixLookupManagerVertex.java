@@ -1,4 +1,4 @@
-package com.tracelink.tde.sdk.utils;
+package com.tracelink.tde.sdk.prefixlookup;
 
 import com.tracelink.redisclient.TLRedisClient;
 import com.tracelink.redisclient.api.RedisClient;

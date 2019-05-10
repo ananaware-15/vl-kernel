@@ -4,7 +4,12 @@ import com.fasterxml.jackson.core.JsonGenerator;
 import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.*;
+import com.fasterxml.jackson.databind.DeserializationContext;
+import com.fasterxml.jackson.databind.JsonDeserializer;
+import com.fasterxml.jackson.databind.JsonSerializer;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
+import com.fasterxml.jackson.databind.SerializerProvider;
 import com.fasterxml.jackson.databind.exc.InvalidFormatException;
 import com.fasterxml.jackson.databind.module.SimpleModule;
 import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
@@ -239,12 +244,14 @@ public class Yaml {
 
     private static class InstantDeserializer extends JsonDeserializer<Instant> {
         @Override
-        public Instant deserialize(JsonParser p, DeserializationContext ctxt) throws IOException, JsonProcessingException {
-            String text = p.getText();
+        public Instant deserialize(JsonParser jsonParser, DeserializationContext ctxt)
+                throws IOException, JsonProcessingException {
+            String text = jsonParser.getText();
             try {
                 return Instant.from(ISO_INSTANT.parse(text));
             } catch (DateTimeException e) {
-                throw new InvalidFormatException(p, "Expected an ISO 8601 formatted date time", text, Instant.class);
+                throw new InvalidFormatException(jsonParser,
+                        "Expected an ISO 8601 formatted date time", text, Instant.class);
             }
         }
     }
@@ -260,12 +267,14 @@ public class Yaml {
     private static class ByteArrayDeserializer extends JsonDeserializer<byte[]> {
 
         @Override
-        public byte[] deserialize(JsonParser p, DeserializationContext ctxt) throws IOException, JsonProcessingException {
-            String text = p.getText();
+        public byte[] deserialize(JsonParser jsonParser, DeserializationContext ctxt)
+                throws IOException, JsonProcessingException {
+            String text = jsonParser.getText();
             try {
                 return Base64.getDecoder().decode(text);
             } catch (IllegalArgumentException e) {
-                throw new InvalidFormatException(p, "Expected a base64 encoded byte array", text, Instant.class);
+                throw new InvalidFormatException(jsonParser,
+                        "Expected a base64 encoded byte array", text, Instant.class);
             }
         }
     }

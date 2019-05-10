@@ -76,6 +76,45 @@ public class ModuleContext {
         private String jar;
         private String deployedAt;
 
+        public ModuleContextBuilder() {
+
+        }
+
+        public ModuleContextBuilder withDeploymentName(String deploymentName) {
+            this.deploymentName = deploymentName;
+            return this;
+        }
+
+        public ModuleContextBuilder withProvider(String provider) {
+            this.provider = provider;
+            return this;
+        }
+
+        public ModuleContextBuilder withModuleName(String moduleName) {
+            this.moduleName = moduleName;
+            return this;
+        }
+
+        public ModuleContextBuilder withBuildName(String buildName) {
+            this.buildName = buildName;
+            return this;
+        }
+
+        public ModuleContextBuilder withAppName(String appName) {
+            this.appName = appName;
+            return this;
+        }
+
+        public ModuleContextBuilder withJar(String jar) {
+            this.jar = jar;
+            return this;
+        }
+
+        public ModuleContextBuilder withDeployedAt(String deployedAt) {
+            this.deployedAt = deployedAt;
+            return this;
+        }
+
         /**
          * Constructor for the ModuleContextBuilder
          *
@@ -105,6 +144,34 @@ public class ModuleContext {
 
         public ModuleContext build() {
             return new ModuleContext(this);
+        }
+
+        public String getDeploymentName() {
+            return deploymentName;
+        }
+
+        public String getProvider() {
+            return provider;
+        }
+
+        public String getModuleName() {
+            return moduleName;
+        }
+
+        public String getBuildName() {
+            return buildName;
+        }
+
+        public String getAppName() {
+            return appName;
+        }
+
+        public String getJar() {
+            return jar;
+        }
+
+        public String getDeployedAt() {
+            return deployedAt;
         }
     }
 }

@@ -1,15 +1,24 @@
 package com.tracelink.tde.kernel;
 
+import com.google.common.base.Strings;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.tracelink.tde.api.context.Context;
 import com.tracelink.tde.api.exceptions.HttpCodedException;
 import com.tracelink.tde.api.functional.Try;
+import com.tracelink.tde.kernel.cofigs.ApplicationConfig;
+import com.tracelink.tde.kernel.cofigs.AppsConfig;
+import com.tracelink.tde.kernel.cofigs.DeployConfigUtil;
+import com.tracelink.tde.kernel.cofigs.DeploymentConfig;
+import com.tracelink.tde.kernel.cofigs.ModuleConfig;
 import com.tracelink.tde.sdk.TLBaseVerticle;
 import com.tracelink.tde.sdk.config.TLConfigRetriever;
 import com.tracelink.tde.sdk.context.DefaultContext;
+import com.tracelink.tde.sdk.context.ModuleContext;
 import com.tracelink.tde.sdk.event.client.TLEventClient;
+import com.tracelink.tde.sdk.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.tde.sdk.utils.ResourceUtils;
+import com.tracelink.tde.sdk.utils.Yaml;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.circuitbreaker.CircuitBreakerOptions;
@@ -45,8 +54,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import static java.lang.String.format;
 import static org.apache.commons.lang3.StringUtils.split;
@@ -56,6 +67,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
     private static String bucket_name = "silver-dsnp";
     private final String currentDir = System.getProperty("user.dir");
     private final Map<String, Pair<String, String>> deploymentIds = Maps.newHashMap();
+    private static DeploymentConfig deploymentConfig;
     private static Logger logger = LoggerFactory.getLogger(TLKernelVerticle.class);
     final ConfigChange configChangeItem = new ConfigChange();
     private Router router;
@@ -141,7 +153,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
         if (eventName == null) {
             routingContext.response().end("an eventName is required");
         } else {
-            TLEventClient tlEventClient = new TLEventClient(vertx);
+            TLEventClient tlEventClient = new TLEventClient(vertx, PrefixLookupRegistry.getPrefixLookupManager());
             TLObjectMessage tlmessage = new TLObjectMessage();
             tlmessage.setMessage(message.orElse("Tracelink"));
             var result = Try.of(() -> {
@@ -178,18 +190,27 @@ public class TLKernelVerticle extends TLBaseVerticle {
         configChangeItem.setPreviousConfiguration(configChange.getPreviousConfiguration());
         configChangeItem.setNewConfiguration(configChange.getNewConfiguration());
 
-        List<String> jarList = Optional.ofNullable(configChange)
+        List<ModuleContext> moduleContextList = Optional.ofNullable(configChange)
                 .map(ConfigChange::getNewConfiguration)
-                .map(o -> o.getString("jarlist"))
-                .map(str -> Lists.newArrayList(split(str, ",")))
+                .map(this::getModuleContextList)
                 .orElse(Lists.newArrayList());
+
+        List<String> jarList = moduleContextList
+                .stream()
+                .map(moduleContext -> moduleContext.getJar())
+                .collect(Collectors.toList());
 
         List<String> undeployList = deploymentIds.keySet().stream()
                 .filter(depKey -> !jarList.contains(depKey))
                 .collect(Collectors.toList());
 
-        List<String> deployList = jarList.stream()
+        Set<String> deployJarList = jarList.stream()
                 .filter(name -> !deploymentIds.containsKey(name))
+                .collect(Collectors.toSet());
+
+        List<ModuleContext> deployList = moduleContextList
+                .stream()
+                .filter(moduleContext -> deployJarList.contains(moduleContext.getJar()))
                 .collect(Collectors.toList());
 
         undeployList.stream()
@@ -200,24 +221,46 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .forEach(deploymentIds::remove);
 
         Single.merge(deployList.stream()
-                .map(jar -> deployVerticle(jar, configChange.getNewConfiguration()))
+                .map(moduleContext -> deployVerticle(moduleContext))
                 .collect(Collectors.toList()))
                 .subscribe();
     }
 
     private void processConfig(JsonObject obj) {
         configChangeItem.setNewConfiguration(obj);
-        var deploys = Optional.ofNullable(obj)
-                .map(o -> o.getString("jarlist"))
-                .map(str -> Lists.newArrayList(split(str, ",")))
+        var deploys = getModuleContextList(obj)
                 .stream()
-                .flatMap(Collection::stream)
-                .map(jar -> deployVerticle(jar, obj))
+                .map(moduleContext -> deployVerticle(moduleContext))
                 .collect(Collectors.toList());
 
         Single.merge(deploys)
                 .subscribe();
+
     }
+
+    private List<ModuleContext> getModuleContextList(JsonObject config) {
+
+        List<ModuleContext> moduleContextList =
+                Optional.ofNullable(config)
+                        .map(DeployConfigUtil::parseConfig)
+                        .filter(DeployConfigUtil::deploymentConfigCheckNull)
+                        .map(deployConfig -> {
+                            deploymentConfig = deployConfig;
+                            return deploymentConfig.getAppsConfig().getApps();
+                        })
+                        .stream()
+                        .flatMap(Collection::stream)
+                        .filter(DeployConfigUtil::appConfigCheckNull)
+                        .map(DeployConfigUtil::createModuleContexts)
+                        .flatMap(Collection::stream)
+                        .collect(Collectors.toList());
+
+        if (moduleContextList.isEmpty()) {
+            logger.warn("empty list for module to deploy, something wrong?");
+        }
+        return moduleContextList;
+    }
+
 
     private void storeDeploymentId(String jarName, Pair<String, String> deploymentIdAndIsoGroup) {
         logger.info(String.format("Deployment ID [%s], Iso Group [%s]",
@@ -230,18 +273,20 @@ public class TLKernelVerticle extends TLBaseVerticle {
         storeDeploymentId(jarName, result);
     }
 
-    private Single<Pair<String, String>> invokeDeploy(String jarName) {
+    private Single<Pair<String, String>> invokeDeploy(ModuleContext moduleContext) {
         final String isoGroup = UUID.randomUUID().toString();
+        String jarName = moduleContext.getJar();
         logger.info(format("Starting deployment [%s]", jarName));
 
         return Try.of(DeploymentData::new)
+                .map((dd) -> dd.setModuleContext(moduleContext))
                 .map((dd) -> dd.setJarLocation(currentDir + "/" + jarName))
                 .map((dd) -> dd.setJarFile(new File(dd.jarLocation())))
                 .map(TLKernelVerticle::setExpandPath)
                 .map((dd) -> dd.setTemplateVerticle(
                         ResourceUtils.createTemplateVerticle(dd.expandJarToTempDirectory().get())))
                 .map((dd) -> dd.setDeploymentOptions(
-                        createDeploymentOptions(isoGroup, dd.jarLocation(), dd.expandJarToTempDirectory())))
+                        createDeploymentOptions(isoGroup, dd)))
                 .map(this::vertxDeployVerticle)
                 .getOrElseGet(Single::error)
                 .map(res -> Pair.of(res, isoGroup))
@@ -249,32 +294,41 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .doOnError(e -> logger.error("Error in deploying verticle", e));
     }
 
-    private DeploymentOptions createDeploymentOptions(String isoGroup, String jarLocation, Try<Path> paths) {
+    private DeploymentOptions createDeploymentOptions(String isoGroup, DeploymentData deploymentData) {
+        Try<Path> paths = deploymentData.expandJarToTempDirectory();
+
         return new DeploymentOptions()
                 .setIsolationGroup(isoGroup)
                 .setExtraClasspath(Collections.singletonList(paths.get().toString()))
-                .setConfig(createDeploymentOptionsConfig(jarLocation, paths));
+                .setConfig(createDeploymentOptionsConfig(deploymentData));
     }
 
-    private JsonObject createDeploymentOptionsConfig(String jarLocation, Try<Path> paths) {
+    private JsonObject createDeploymentOptionsConfig(DeploymentData deploymentData) {
 
-        JsonObject jsonObject = configChangeItem.getNewConfiguration();
-        logger.info("**** config = " + jsonObject.toString());
+        String jarLocation = deploymentData.jarLocation();
+        Try<Path> paths = deploymentData.expandJarToTempDirectory();
+        ModuleContext moduleContext = deploymentData.moduleContext();
 
-        return new JsonObject()
+        JsonObject config = new JsonObject()
                 .put("jar", jarLocation)
                 .put("deployedAt", paths.get().toString())
-                .put("deploymentName", jsonObject.getValue("deploymentName"))
-                .put("moduleList", jsonObject.getValue("moduleList"))
-                .put("provider", jsonObject.getValue("provider"))
-                .put("buildNumber", jsonObject.getValue("buildNumber"))
-                .put("appName", jsonObject.getValue("appName"));
+                .put("deploymentName", deploymentConfig.getDeploymentName())
+                .put("deploymentTag", deploymentConfig.getDeploymentTag())
+                .put("moduleName", moduleContext.getModuleName())
+                .put("provider", moduleContext.getProvider())
+                .put("buildNumber", moduleContext.getBuildName())
+                .put("appName", moduleContext.getAppName());
+
+        logger.info("Config to deploy module is: " + config.toString());
+
+        return config;
     }
 
-    private Single<Pair<String, String>> deployVerticle(String jarName, JsonObject obj) {
+    private Single<Pair<String, String>> deployVerticle(ModuleContext moduleContext) {
 
+        String jarName = moduleContext.getJar();
         return downloadJarFromBucket(jarName)
-                .flatMap(this::invokeDeploy)
+                .flatMap(jarSingle -> invokeDeploy(moduleContext))
                 .doOnSuccess(res -> processDeploymentResult(jarName, res))
                 .doOnError(e -> logger.error("Error in deploying verticle", e));
     }
@@ -353,6 +407,17 @@ public class TLKernelVerticle extends TLBaseVerticle {
         private Try<Path> expandJarToTempDirectory;
         private Try<String> templateVerticle;
         private String jarLocation;
+        private ModuleContext moduleContext;
+
+        public ModuleContext moduleContext() {
+            return moduleContext;
+        }
+
+        public DeploymentData setModuleContext(ModuleContext moduleContext) {
+            this.moduleContext = moduleContext;
+            return this;
+        }
+
 
         public DeploymentData setDeploymentOptions(DeploymentOptions deploymentOptions) {
             this.deploymentOptions = deploymentOptions;

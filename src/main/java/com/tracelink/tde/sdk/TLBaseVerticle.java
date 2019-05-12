@@ -139,10 +139,18 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
             return Single.just(PrefixLookupRegistry.getPrefixLookupManager());
         }
 
+        String redisAddr = System.getenv("REDIS_ADDR") != null
+                ? System.getenv("REDIS_ADDR") : "localhost";
+
+        String redisPort = System.getenv("REDIS_PORT") != null
+                ? System.getenv("REDIS_PORT") : "6379";
+
+        logger.info(String.format("Redis Server address: %s, port: %s", redisAddr, redisPort));
+
         Single<PrefixLookupManager> lookupManager =
                 new PrefixLookupManagerVertex.PrefixLookupManagerVertexBuilder(
-                        config.getString("redisAddr", "localhost"),
-                        config.getInteger("redisPort", 6379),
+                        redisAddr,
+                        Integer.valueOf(redisPort),
                         vertx).build()
                         .init()
                         .map(prefixLookupManager -> {

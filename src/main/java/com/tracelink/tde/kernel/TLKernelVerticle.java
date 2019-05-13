@@ -316,7 +316,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .put("deploymentTag", deploymentConfig.getDeploymentTag())
                 .put("moduleName", moduleContext.getModuleName())
                 .put("provider", moduleContext.getProvider())
-                .put("buildNumber", moduleContext.getBuildName())
+                .put("buildName", moduleContext.getBuildName())
                 .put("appName", moduleContext.getAppName());
 
         logger.info("Config to deploy module is: " + config.toString());

@@ -1,6 +1,6 @@
 package com.tracelink.tde.sdk.eventClient;
 
-import com.tracelink.redisclient.api.RedisClient;
+import com.tracelink.redisclient.api.TLRedisClient;
 import com.tracelink.tde.api.context.Context;
 import com.tracelink.tde.api.context.PrefixLookupManager;
 import com.tracelink.tde.api.exceptions.HttpCodedException;
@@ -44,7 +44,7 @@ public class TLEventBusClientTest extends TestCase {
     protected final Logger logger = LoggerFactory.getLogger(TLEventBusClientTest.class);
     private TLEventClient eventClient;
     private static final String SERVERADDR = "localhost";
-    private RedisClient redisClient;
+    private TLRedisClient redisClient;
     private static final int PORT = 8899;
 
     @BeforeClass

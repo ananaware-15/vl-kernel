@@ -1,8 +1,9 @@
 package com.tracelink.tde.sdk.prefixlookup;
 
-import com.tracelink.redisclient.TLRedisClient;
-import com.tracelink.redisclient.api.RedisClient;
+
+import com.tracelink.redisclient.api.TLRedisClient;
 import com.tracelink.redisclient.exception.TLRedisClientException;
+import com.tracelink.redisclient.impl.TLRedisClientVertxImpl;
 import com.tracelink.tde.api.context.PrefixLookupManager;
 import io.reactivex.Single;
 import io.vertx.core.logging.Logger;
@@ -12,7 +13,7 @@ import io.vertx.reactivex.core.Vertx;
 public class PrefixLookupManagerVertex implements PrefixLookupManager {
 
     private static final String DELIMITER = ":";
-    private RedisClient redisClient;
+    private TLRedisClient redisClient;
     private String redisServerAddr;
     private int redisServerPort;
     private Vertx vertx;
@@ -37,7 +38,7 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager {
      */
     public Single<PrefixLookupManager> init() {
         logger.info("Creating redis client for " + redisServerAddr + ":" + redisServerPort);
-        return TLRedisClient
+        return TLRedisClientVertxImpl
                 .builder(vertx)
                 .withHost(redisServerAddr)
                 .withPort(redisServerPort)

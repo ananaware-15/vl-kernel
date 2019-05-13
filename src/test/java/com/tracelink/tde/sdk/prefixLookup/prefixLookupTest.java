@@ -1,8 +1,8 @@
 package com.tracelink.tde.sdk.prefixLookup;
 
 import com.github.fppt.jedismock.RedisServer;
-import com.tracelink.redisclient.TLRedisClient;
-import com.tracelink.redisclient.api.RedisClient;
+import com.tracelink.redisclient.api.TLRedisClient;
+import com.tracelink.redisclient.impl.TLRedisClientVertxImpl;
 import com.tracelink.tde.api.context.PrefixLookupManager;
 import com.tracelink.tde.sdk.prefixlookup.PrefixLookupManagerVertex;
 import io.vertx.reactivex.core.Vertx;
@@ -30,7 +30,7 @@ public class prefixLookupTest {
     }
     @Test
     public void lookupPostiveTest() throws Exception{
-        RedisClient redisClient = TLRedisClient.builder(Vertx.vertx())
+        TLRedisClient redisClient = TLRedisClientVertxImpl.builder(Vertx.vertx())
                 .withHost(SERVERADDR)
                 .withPort(PORT)
                 .withDatabase(1)

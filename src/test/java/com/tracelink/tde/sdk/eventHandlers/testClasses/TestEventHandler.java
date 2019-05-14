@@ -5,7 +5,7 @@ import com.tracelink.tde.api.TLEventHandler;
 import com.tracelink.tde.api.annotation.TLHandler;
 import com.tracelink.tde.api.context.Context;
 import com.tracelink.tde.api.exceptions.HttpCodedException;
-import com.tracelink.tde.api.functional.Try;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.tde.sdk.annotations.testCases.schema.HelloResponseSchema;
 import com.tracelink.tde.sdk.annotations.testCases.schema.HelloSchema;
 import com.tracelink.tde.sdk.awsclient.TLAwsClient;

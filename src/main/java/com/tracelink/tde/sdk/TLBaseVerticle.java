@@ -20,6 +20,7 @@ import io.vertx.reactivex.core.Future;
 import io.vertx.reactivex.ext.web.RoutingContext;
 import org.apache.commons.io.IOUtils;
 import com.tracelink.tde.sdk.prefixlookup.PrefixLookupRegistry;
+import org.apache.commons.lang3.StringUtils;
 
 import java.nio.charset.Charset;
 import java.util.Optional;
@@ -32,6 +33,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
     protected TLEventClient tlEventClient;
     protected String namespace;
     protected JsonObject config;
+    protected boolean isLocal;
 //    protected TLConfigRetriever tlConfigRetriever;
 //    protected JaegerTracer tracer;
 
@@ -45,6 +47,11 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
 
     @Override
     public void start(io.vertx.core.Future<Void> startFuture) throws Exception {
+
+        isLocal = Optional.ofNullable(System.getProperty("local", "false"))
+                .filter(StringUtils::isNotEmpty)
+                .map(Boolean::valueOf)
+                .orElse(false);
 
 //        initializeTracing();
 //

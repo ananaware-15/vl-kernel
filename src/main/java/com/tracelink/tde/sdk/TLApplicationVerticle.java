@@ -31,9 +31,11 @@ import io.vertx.reactivex.core.Context;
 import io.vertx.reactivex.core.Future;
 import io.vertx.reactivex.core.eventbus.MessageConsumer;
 import com.tracelink.tde.sdk.prefixlookup.PrefixLookupRegistry;
+import org.apache.commons.lang3.StringUtils;
 
 
 import java.util.List;
+import java.util.Optional;
 
 public class TLApplicationVerticle extends TLBaseVerticle {
     private Logger logger = LoggerFactory.getLogger(TLApplicationVerticle.class);
@@ -115,7 +117,13 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
         if (getBasePackage().length() == 0
                 && (moduleContext.getJar() == null && moduleContext.getDeployedAt() == null)) {
-            future.fail(new IllegalStateException("Jar must be configured is package is null and deployedAt is null"));
+
+            // Local mode doesn't have jar file, so it shouldn't fail
+            if (!isLocal) {
+                future.fail(
+                        new IllegalStateException("Jar must be configured is package is null and deployedAt is null"));
+                return;
+            }
         }
 
         logger.info("prefix is: " + moduleContext.getPrefix());

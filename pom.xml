@@ -15,7 +15,8 @@
         <vertx.version>3.6.3</vertx.version>
         <powermock.version>2.0.0</powermock.version>
         <!--<schema.location>/repos/prometheus/data-schemas</schema.location>-->
-        <schema.location>/Users/qnie/newplatformRepo/data-schemas</schema.location>
+        <!-- Only for debug, won't take effect unless force Plugin to load schema from local-->
+        <schema.location>Your-Local-Path</schema.location>
     </properties>
     <!--
     <distributionManagement>

@@ -164,7 +164,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                 this.replyTopic = annotationInfo.map(TLHandler::output).orElse("");
             });
             String addressFQN = prefix + topic;
-            logger.debug("prefix is {}, topic is {}, the FQN is {}", prefix, topic, addressFQN);
+            logger.info(String.format("prefix is %s, topic is %s, the FQN is %s", prefix, topic, addressFQN));
             final MessageConsumer<String> consumer = vertx.eventBus().consumer(addressFQN);
             consumer
                     .toObservable()

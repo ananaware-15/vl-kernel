@@ -1,9 +1,8 @@
 package com.tracelink.tde.sdk.prefixlookup;
 
-
-import com.tracelink.redisclient.TLRedisClientVertxImpl;
 import com.tracelink.redisclient.api.TLRedisClient;
 import com.tracelink.redisclient.exception.TLRedisClientException;
+import com.tracelink.redisclient.impl.TLRedisClientVertxImpl;
 import com.tracelink.tde.api.context.PrefixLookupManager;
 import io.reactivex.Single;
 import io.vertx.core.logging.Logger;

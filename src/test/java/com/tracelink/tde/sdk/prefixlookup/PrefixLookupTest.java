@@ -1,8 +1,8 @@
-package com.tracelink.tde.sdk.prefixlookup;
+package com.tracelink.tde.sdk.prefixLookup;
 
 import com.github.fppt.jedismock.RedisServer;
-import com.tracelink.redisclient.TLRedisClientVertxImpl;
 import com.tracelink.redisclient.api.TLRedisClient;
+import com.tracelink.redisclient.impl.TLRedisClientVertxImpl;
 import com.tracelink.tde.api.context.PrefixLookupManager;
 import com.tracelink.tde.sdk.prefixlookup.PrefixLookupManagerVertex;
 import io.vertx.reactivex.core.Vertx;

@@ -1,12 +1,12 @@
 package com.tracelink.tde.sdk;
 
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.tde.api.context.PrefixLookupManager;
 import com.tracelink.tde.sdk.awsclient.TLAwsClient;
 import com.tracelink.tde.sdk.awsclient.TLAwsRegistry;
 import com.tracelink.tde.sdk.awsclient.models.AwsConfig;
 import com.tracelink.tde.sdk.event.client.TLEventClient;
 import com.tracelink.tde.sdk.exceptions.InternalException;
-import com.tracelink.tde.api.functional.Try;
 import com.tracelink.tde.sdk.prefixlookup.PrefixLookupManagerVertex;
 import io.reactivex.Maybe;
 import io.reactivex.Single;

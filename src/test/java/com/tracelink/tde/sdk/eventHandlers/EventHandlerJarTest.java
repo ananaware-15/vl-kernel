@@ -1,16 +1,16 @@
 package com.tracelink.tde.sdk.eventHandlers;
 
+import com.tracelink.dnp.utils.ResourceUtils;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.tde.api.context.PrefixLookupManager;
 import com.tracelink.tde.pojos.headers.HeaderContextV1;
 import com.tracelink.tde.pojos.headers.internalrequestheaderv1.HeadersInternalRequestHeaderV1;
 import com.tracelink.tde.sdk.annotations.testCases.schema.HelloSchema;
 import com.tracelink.tde.sdk.awsclient.TLAwsClient;
 import com.tracelink.tde.sdk.awsclient.TLAwsRegistry;
-import com.tracelink.tde.api.functional.Try;
 import com.tracelink.tde.sdk.context.ModuleContext;
 import com.tracelink.tde.sdk.event.client.TLEventClient;
 import com.tracelink.tde.sdk.prefixlookup.PrefixLookupManagerVertex;
-import com.tracelink.tde.sdk.utils.ResourceUtils;
 import io.reactivex.Single;
 import io.vertx.core.DeploymentOptions;
 import io.vertx.core.VertxOptions;

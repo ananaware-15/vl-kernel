@@ -4,7 +4,7 @@ import com.google.common.collect.Maps;
 import com.tracelink.tde.api.context.AWSClient;
 import com.tracelink.tde.api.context.S3Client;
 import com.tracelink.tde.api.context.SQSClient;
-import com.tracelink.tde.api.functional.Try;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.tde.sdk.awsclient.models.S3Configuration;
 import com.tracelink.tde.sdk.awsclient.models.TLAwsClientParams;
 import com.tracelink.tde.sdk.exceptions.InternalException;

@@ -1,6 +1,6 @@
 package com.tracelink.tde.sdk.database.worldview.util;
 
-import com.tracelink.tde.api.functional.Try;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.client.api.WorldviewDatabase;
 import com.tracelink.wv.client.context.ReadContext;
 import com.tracelink.wv.client.context.WriteContext;

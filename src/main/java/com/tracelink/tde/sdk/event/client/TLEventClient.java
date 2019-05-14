@@ -3,6 +3,7 @@ package com.tracelink.tde.sdk.event.client;
 import com.tracelink.tde.api.TLObject;
 import com.tracelink.tde.api.context.Context;
 import com.tracelink.tde.api.context.Events;
+import com.tracelink.tde.api.context.PrefixLookupManager;
 import com.tracelink.tde.api.exceptions.HandlerErrorCode;
 import com.tracelink.tde.api.exceptions.HttpCodedException;
 import com.tracelink.tde.pojos.headers.internalresponseheaderv1.HeadersInternalResponseHeaderV1;
@@ -15,11 +16,8 @@ import io.vertx.core.eventbus.DeliveryOptions;
 import io.vertx.core.json.Json;
 import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
-import io.vertx.reactivex.RxHelper;
 import io.vertx.reactivex.circuitbreaker.CircuitBreaker;
-import io.vertx.reactivex.core.Future;
 import io.vertx.reactivex.core.Vertx;
-import io.vertx.reactivex.core.eventbus.EventBus;
 import io.vertx.reactivex.core.eventbus.Message;
 
 public class TLEventClient implements Events {
@@ -30,18 +28,21 @@ public class TLEventClient implements Events {
     // TODO Distributed Tracing
 
     private Vertx vertx;
+
     //private JaegerTracer tracer;
+    private PrefixLookupManager prefixLookupManager;
     private CircuitBreaker circuitBreaker;
     private EventUtils utils = new EventUtils();
 
     /**
      * Constructor for TLEventClient
-     *
-     * @param vertx pass the vertx context
+     * @param vertx                 - pass the vertx context
+     * @param prefixLookupManager   - pass the prefix lookup manager
      */
-    public TLEventClient(Vertx vertx /*, JaegerTracer tracer*/) {
+    public TLEventClient(Vertx vertx /*, JaegerTracer tracer*/, PrefixLookupManager prefixLookupManager) {
         this.vertx = vertx;
         //this.tracer = tracer;
+        this.prefixLookupManager = prefixLookupManager;
         setupCircuitBreaker("default-app-circuit-breaker", vertx);
     }
 
@@ -63,18 +64,23 @@ public class TLEventClient implements Events {
     }
 
     @Override
-    public <T extends TLObject> T send(String address, Context context,
+    public <T extends TLObject> T send(String topic, Context context,
                                        TLObject tlObject, Class<T> clazz) throws HttpCodedException {
         // TODO May be a Circuit breaker for this
         DeliveryOptions options = new DeliveryOptions();
         options.setHeaders(
                 MultiMap.caseInsensitiveMultiMap().add("headerJson",
-                        Json.encode(utils.createHeaderV1(context.eventHeaders(), address))
+                        Json.encode(utils.createHeaderV1(context.eventHeaders(), topic))
                 )
         );
 
         return Try.of(() -> {
-            Single<Message<Object>> sender = vertx.eventBus().rxSend(address, Json.encode(tlObject), options);
+            String appName = context.eventHeaders().appName();
+            String owner = context.eventHeaders().ownerId();
+            Single<Message<Object>> sender = prefixLookupManager
+                    .getPrefix(appName, owner, topic)
+                    .flatMap(prefix -> vertx.eventBus().rxSend(prefix + topic, Json.encode(tlObject), options));
+
             final Message<Object> objectMessage = sender.blockingGet();
             HeadersInternalResponseHeaderV1 headers = Json.decodeValue(objectMessage
                     .getDelegate().headers().get("headerJson"), HeadersInternalResponseHeaderV1.class);
@@ -87,27 +93,32 @@ public class TLEventClient implements Events {
     }
 
     @Override
-    public <T extends TLObject> Single<T> sendRx(String address, Context context,
+    public <T extends TLObject> Single<T> sendRx(String topic,Context context,
                                                  TLObject tlObject, Class<T> clazz) throws HttpCodedException {
         DeliveryOptions options = new DeliveryOptions();
         options.setHeaders(
                 MultiMap.caseInsensitiveMultiMap().add("headerJson",
-                        Json.encode(utils.createHeaderV1(context.eventHeaders(), address))
+                        Json.encode(utils.createHeaderV1(context.eventHeaders(), topic))
                 )
         );
-        return circuitBreaker.rxExecuteCommand(future ->
-                vertx.eventBus().rxSend(address, Json.encode(tlObject), options)
-                        .map(msg -> Try.of(() -> {
-                            HeadersInternalResponseHeaderV1 headers = Json.decodeValue(msg
-                                    .getDelegate().headers().get("headerJson"), HeadersInternalResponseHeaderV1.class);
-                            if (headers.getIsErr()) {
-                                throw new HttpCodedException(headers.getErrCode(), headers.getErrMsg());
-                            }
-                            return Json.decodeValue(msg.body().toString(), clazz);
-                        }).orElseThrow(e -> new HttpCodedException(HandlerErrorCode._500_INTERNAL_SERVER_ERROR, e)))
-                        .subscribe(
-                                future::complete,
-                                future::fail
-                        ));
+        return circuitBreaker.rxExecuteCommand(future -> {
+            String appName = context.eventHeaders().appName();
+            String owner = context.eventHeaders().ownerId();
+            prefixLookupManager
+                    .getPrefix(appName, owner, topic)
+                    .flatMap(prefix -> vertx.eventBus().rxSend(prefix + topic, Json.encode(tlObject), options))
+                    .map(msg -> Try.of(() -> {
+                        HeadersInternalResponseHeaderV1 headers = Json.decodeValue(msg
+                                .getDelegate().headers().get("headerJson"), HeadersInternalResponseHeaderV1.class);
+                        if (headers.getIsErr()) {
+                            throw new HttpCodedException(headers.getErrCode(), headers.getErrMsg());
+                        }
+                        return Json.decodeValue(msg.body().toString(), clazz);
+                    }).orElseThrow(e -> new HttpCodedException(HandlerErrorCode._500_INTERNAL_SERVER_ERROR, e)))
+                    .subscribe(
+                            future::complete,
+                            future::fail
+                );
+        });
     }
 }

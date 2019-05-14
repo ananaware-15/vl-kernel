@@ -57,11 +57,9 @@ public class TLConfigRetriever {
                 .setType("env")
                 .setOptional(true)
                 .setConfig(new JsonObject().put("keys", new JsonArray()
-                        .add("PROVIDER")
-                        .add("BUILD_NUMBER")
-                        .add("PACKAGE_NAME")
-                        .add("PACKAGE_VERSION")
-                        .add("NAMESPACE")));
+                        .add("NAMESPACE")
+                        .add("DEPLOYMENT_NAME")
+                        .add("DEPLOYMENT_TAG")));
 
         options = options.addStore(envStore);
 
@@ -85,8 +83,8 @@ public class TLConfigRetriever {
 
     private ConfigRetriever createConfigRetriever(LocatorInfo locatorInfo) {
 
-        mapName = String.format("%s-%s-%s-configmap", locatorInfo.provider,
-                locatorInfo.packageName, locatorInfo.packageVersion);
+        mapName = String.format("%s-%s-configmap", locatorInfo.deploymentName,
+                locatorInfo.deploymentTag);
         // Setup Kubernetes Store
         logger.info("Retrieving config for [" + mapName + "]");
         ConfigStoreOptions store ;
@@ -121,10 +119,8 @@ public class TLConfigRetriever {
     private LocatorInfo updateLocatorFromEnv(JsonObject jsonObject) {
         Json.mapper.configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
         LocatorInfo info = jsonObject.mapTo(LocatorInfo.class);
-        info.provider = jsonObject.getString("PROVIDER", info.provider);
-        info.buildNumber = jsonObject.getString("BUILD_NUMBER", info.buildNumber);
-        info.packageName = jsonObject.getString("PACKAGE_NAME", info.packageName);
-        info.packageVersion = jsonObject.getString("PACKAGE_VERSION", info.packageVersion);
+        info.deploymentName = jsonObject.getString("DEPLOYMENT_NAME", info.deploymentName);
+        info.deploymentTag = jsonObject.getString("DEPLOYMENT_TAG", info.deploymentTag);
         info.namespace = jsonObject.getString("NAMESPACE", info.namespace);
         logger.info(Json.encodePrettily(info));
         return info;

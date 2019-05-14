@@ -1,14 +1,20 @@
 package com.tracelink.tde.sdk.eventClient;
 
+import com.tracelink.redisclient.api.TLRedisClient;
 import com.tracelink.tde.api.context.Context;
+import com.tracelink.tde.api.context.PrefixLookupManager;
 import com.tracelink.tde.api.exceptions.HttpCodedException;
 import com.tracelink.tde.pojos.headers.HeaderContextV1;
 import com.tracelink.tde.pojos.headers.internalrequestheaderv1.HeadersInternalRequestHeaderV1;
 import com.tracelink.tde.sdk.annotations.testCases.schema.HelloResponseSchema;
 import com.tracelink.tde.sdk.annotations.testCases.schema.HelloSchema;
 import com.tracelink.tde.sdk.context.DefaultContext;
+import com.tracelink.tde.sdk.context.ModuleContext;
 import com.tracelink.tde.sdk.event.client.TLEventClient;
+import com.tracelink.tde.sdk.prefixlookup.PrefixLookupManagerVertex;
+import io.reactivex.Single;
 import io.vertx.core.DeploymentOptions;
+import io.vertx.core.json.JsonObject;
 import io.vertx.core.VertxOptions;
 import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
@@ -20,20 +26,26 @@ import io.vertx.spi.cluster.hazelcast.HazelcastClusterManager;
 import junit.framework.TestCase;
 import org.junit.*;
 import org.junit.runner.RunWith;
+import org.mockito.Mockito;
+
 import java.io.IOException;
 import java.util.Date;
 import java.util.concurrent.TimeUnit;
 
 import static com.tracelink.tde.sdk.utils.Utils.uuid;
-
+import static org.mockito.ArgumentMatchers.any;
 
 @RunWith(VertxUnitRunner.class)
 public class TLEventBusClientTest extends TestCase {
 
     private Vertx vertx;
     private Object asyncWait = new Object();
+    private ModuleContext moduleContext;
     protected final Logger logger = LoggerFactory.getLogger(TLEventBusClientTest.class);
     private TLEventClient eventClient;
+    private static final String SERVERADDR = "localhost";
+    private TLRedisClient redisClient;
+    private static final int PORT = 8899;
 
     @BeforeClass
     public static void before() {
@@ -51,13 +63,37 @@ public class TLEventBusClientTest extends TestCase {
     }
 
     @Before
-    public void setUp(TestContext context) {
-
+    public void setUp(TestContext context) throws Exception{
+        ModuleContext.ModuleContextBuilder moduleContextBuilder
+                = new ModuleContext.ModuleContextBuilder(
+                "dep1",
+                "tracelink",
+                "module-unit-test",
+                "build1",
+                "app1",
+                null,
+                null);
+        moduleContext = moduleContextBuilder.build();
+        JsonObject deployConfig = new JsonObject()
+                .put("deploymentName", moduleContext.getDeploymentName())
+                .put("provider", moduleContext.getProvider())
+                .put("moduleName", moduleContext.getModuleName())
+                .put("buildName", moduleContext.getBuildName())
+                .put("appName", moduleContext.getAppName())
+                .put("jar", moduleContext.getJar())
+                .put("deployedAt", moduleContext.getDeployedAt());
         ClusterManager mgr = new HazelcastClusterManager();
         VertxOptions vertxOptions = new VertxOptions().setClusterManager(mgr);
         vertx = Vertx.rxClusteredVertx(vertxOptions).blockingGet();
-        eventClient = new TLEventClient(vertx);
+
+        PrefixLookupManager prefixLookupManager = Mockito.mock(PrefixLookupManagerVertex.class);
+
+        Mockito.when(prefixLookupManager.getPrefix(any(), any(), any())).thenReturn(Single.just(moduleContext.getPrefix()));
+
+        eventClient = new TLEventClient(vertx, prefixLookupManager);
+
         DeploymentOptions options = new DeploymentOptions();
+        options.setConfig(deployConfig);
         options.setIsolationGroup("test");
         vertx.deployVerticle("com.tracelink.tde.sdk.eventClient.testClasses.BootVerticle", options, (r) -> {
             synchronized (asyncWait){
@@ -101,13 +137,13 @@ public class TLEventBusClientTest extends TestCase {
         synchronized (asyncWait){
             asyncWait.wait();
         }
+
         HelloSchema req = new HelloSchema();
         req.setMessage("I am sent using RX");
         Context cont = setContext("demo:hello-request:v1");
         assertEquals("Hello: " + req.getMessage(),
                 eventClient.send("demo:hello-request:v1", cont, req, HelloResponseSchema.class).getMessage());
     }
-
 
     /**
      * Testing Exception Handling in send Synchronous

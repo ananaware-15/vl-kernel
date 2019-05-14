@@ -59,6 +59,7 @@ public class EventUtils {
         contextV1.withAuthzToken("Authz")
                 .withEventId(uuid())
                 .withOwnerId(externalHeader.getOwnerId())
+                .withAppName(externalHeader.getAppName())
                 .withPublisher(uuid())
                 .withTimestamp(new Date().getTime());
 

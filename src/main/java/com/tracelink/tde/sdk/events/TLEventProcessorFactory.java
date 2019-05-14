@@ -17,10 +17,6 @@ public class TLEventProcessorFactory {
      * @return A fully constructed pipeline
      */
     public TLEventProcessor createEventProcessor(EventHandlerData handlerData) {
-        if (handlerData.useReactive()) {
-            return new TLEventProcessor<>(vertx, handlerData.reactiveInstance());
-        } else {
-            return new TLEventProcessor<>(vertx, handlerData.syncInstance());
-        }
+        return new TLEventProcessor<>(vertx, handlerData);
     }
 }

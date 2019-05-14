@@ -991,7 +991,7 @@ public class TLEventProcessorTest {
         assertNotNull("Processor must have been created.", processor);
 
         TestObserver<Message<Object>> observer = vertx.eventBus()
-                .rxSend(header.getEventName(), Json.encode(request), options)
+                .rxSend(processor.getPrefix() + header.getEventName(), Json.encode(request), options)
                 .test();
 
         List<List<Object>> events = observer.awaitDone(5, TimeUnit.SECONDS)
@@ -1063,7 +1063,7 @@ public class TLEventProcessorTest {
         assertNotNull("Processor must have been created.", processor);
 
         TestObserver<Message<Object>> observer = vertx.eventBus()
-                .rxSend(header.getEventName(), Json.encode(request), options)
+                .rxSend(processor.getPrefix() + header.getEventName(), Json.encode(request), options)
                 .test();
 
         List<List<Object>> events = observer.awaitDone(5, TimeUnit.SECONDS)

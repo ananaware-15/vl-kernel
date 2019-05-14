@@ -32,7 +32,7 @@ import java.io.IOException;
 import java.util.Date;
 import java.util.concurrent.TimeUnit;
 
-import static com.tracelink.tde.sdk.utils.Utils.uuid;
+import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.mockito.ArgumentMatchers.any;
 
 @RunWith(VertxUnitRunner.class)

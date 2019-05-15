@@ -22,6 +22,8 @@ import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.EventBus;
 import io.vertx.reactivex.core.eventbus.Message;
 
+import java.util.Optional;
+
 public class TLEventClient implements Events {
     private Logger logger = LoggerFactory.getLogger(TLEventClient.class);
 
@@ -82,6 +84,31 @@ public class TLEventClient implements Events {
                 throw new HttpCodedException(headers.getErrCode(), headers.getErrMsg());
             }
             return Json.decodeValue(objectMessage.body().toString(), clazz);
+        }).orElseThrow(e -> new HttpCodedException(HandlerErrorCode._500_INTERNAL_SERVER_ERROR, e));
+
+    }
+
+
+    @Override
+    public Optional<String> send(String address, Context context,
+                                 TLObject tlObject) throws HttpCodedException {
+        // TODO May be a Circuit breaker for this
+        DeliveryOptions options = new DeliveryOptions();
+        options.setHeaders(
+                MultiMap.caseInsensitiveMultiMap().add("headerJson",
+                        Json.encode(utils.createHeaderV1(context.eventHeaders(), address))
+                )
+        );
+
+        return Try.of(() -> {
+            Single<Message<Object>> sender = vertx.eventBus().rxSend(address, Json.encode(tlObject), options);
+            final Message<Object> objectMessage = sender.blockingGet();
+            HeadersInternalResponseHeaderV1 headers = Json.decodeValue(objectMessage
+                    .getDelegate().headers().get("headerJson"), HeadersInternalResponseHeaderV1.class);
+            if (headers.getIsErr()) {
+                throw new HttpCodedException(headers.getErrCode(), headers.getErrMsg());
+            }
+            return Optional.ofNullable(objectMessage.body().toString());
         }).orElseThrow(e -> new HttpCodedException(HandlerErrorCode._500_INTERNAL_SERVER_ERROR, e));
 
     }

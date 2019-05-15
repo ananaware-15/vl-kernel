@@ -48,10 +48,11 @@ public class EventUtils {
      * Convert external header to internal header
      *
      * @param externalHeader - External header to convert
+     * @param localizationCode - localizationCode to set in header
      * @return headers - internal headers
      */
     public HeadersInternalRequestHeaderV1
-            convertHeaderExternalToInternalV1(HeadersExternalRequestHeaderV1 externalHeader) {
+            convertHeaderExternalToInternalV1(HeadersExternalRequestHeaderV1 externalHeader, String localizationCode) {
         HeadersInternalRequestHeaderV1 header = new HeadersInternalRequestHeaderV1();
 
         HeaderContextV1 contextV1 = new HeaderContextV1();
@@ -66,7 +67,7 @@ public class EventUtils {
         header.withEventName(externalHeader.getEventName())
                 .withContext(contextV1)
                 .withLicensePlate(uuid())
-                .withLocalizationCode(Locale.US.getISO3Country())
+                .withLocalizationCode(localizationCode)
                 .withIsMock(false);
 
         return header;

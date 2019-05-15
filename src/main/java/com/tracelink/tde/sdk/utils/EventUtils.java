@@ -11,7 +11,7 @@ import io.vertx.core.json.JsonObject;
 import java.util.Date;
 import java.util.Locale;
 
-import static com.tracelink.tde.sdk.utils.Utils.uuid;
+import static com.tracelink.dnp.utils.DnpUtils.uuid;
 
 public class EventUtils {
 
@@ -59,6 +59,7 @@ public class EventUtils {
         contextV1.withAuthzToken("Authz")
                 .withEventId(uuid())
                 .withOwnerId(externalHeader.getOwnerId())
+                .withAppName(externalHeader.getAppName())
                 .withPublisher(uuid())
                 .withTimestamp(new Date().getTime());
 

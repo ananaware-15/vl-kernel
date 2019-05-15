@@ -1,21 +1,26 @@
 package com.tracelink.tde.sdk;
 
+import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.tde.api.context.PrefixLookupManager;
 import com.tracelink.tde.sdk.awsclient.TLAwsClient;
 import com.tracelink.tde.sdk.awsclient.TLAwsRegistry;
 import com.tracelink.tde.sdk.awsclient.models.AwsConfig;
 import com.tracelink.tde.sdk.event.client.TLEventClient;
 import com.tracelink.tde.sdk.exceptions.InternalException;
-import com.tracelink.tde.api.functional.Try;
+import com.tracelink.tde.sdk.prefixlookup.PrefixLookupManagerVertex;
 import io.reactivex.Maybe;
-import io.vertx.core.Handler;
+import io.reactivex.Single;
 import io.vertx.core.json.Json;
 import io.vertx.core.json.JsonObject;
 import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
 import io.vertx.reactivex.core.AbstractVerticle;
+import io.vertx.reactivex.core.Context;
 import io.vertx.reactivex.core.Future;
 import io.vertx.reactivex.ext.web.RoutingContext;
 import org.apache.commons.io.IOUtils;
+import com.tracelink.tde.sdk.prefixlookup.PrefixLookupRegistry;
+import org.apache.commons.lang3.StringUtils;
 
 import java.nio.charset.Charset;
 import java.util.Optional;
@@ -28,6 +33,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
     protected TLEventClient tlEventClient;
     protected String namespace;
     protected JsonObject config;
+    protected boolean isLocal;
 //    protected TLConfigRetriever tlConfigRetriever;
 //    protected JaegerTracer tracer;
 
@@ -42,6 +48,11 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
     @Override
     public void start(io.vertx.core.Future<Void> startFuture) throws Exception {
 
+        isLocal = Optional.ofNullable(System.getProperty("local", "false"))
+                .filter(StringUtils::isNotEmpty)
+                .map(Boolean::valueOf)
+                .orElse(false);
+
 //        initializeTracing();
 //
 //        tlEventClient = new TLEventClient(vertx, tracer);
@@ -50,7 +61,28 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
 //        tlConfigRetriever.rxGetConfig()
 //                .doOnSuccess(x -> logger.info(x.encodePrettily()))
 //                .subscribe();
+        Context context = vertx.getOrCreateContext();
+        config = context.config();
+        // Create PrefixLookupManager and AWS client
+        registerPrefixLookupManager()
+                .subscribe(
+                        (lookupManager) -> {
+                            logger.info("Created Prefix Lookup Manager.");
+                            postBuildLookupMgrStage(startFuture);
+                        },
+                        error -> {
+                            String errMsg = "Fail to create Prefix Lookup Manager.";
+                            error.printStackTrace();
+                            startFuture.fail(errMsg);
+                        });
 
+        vertx.exceptionHandler(event -> {
+            // do what you meant to do on uncaught exception, e.g.:
+            logger.error("Hugely Bad! {} throws exception: {}", event, event.getStackTrace());
+        });
+    }
+
+    private void postBuildLookupMgrStage(io.vertx.core.Future<Void> startFuture) {
         registerAwsClient();
 
         // TODO Setup Healthservice
@@ -74,12 +106,6 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
             }
             startFuture.complete();
         });
-
-        vertx.exceptionHandler(event -> {
-            // do what you meant to do on uncaught exception, e.g.:
-            logger.error("Hugely Bad! {} throws exception: {}", event, event.getStackTrace());
-        });
-
     }
 
     @Override
@@ -112,6 +138,34 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         } catch (InternalException e) {
             logger.error("Failed to create aws client", e);
         }
+    }
+
+    protected Single<PrefixLookupManager> registerPrefixLookupManager() {
+
+        if (PrefixLookupRegistry.getPrefixLookupManager() != null) {
+            return Single.just(PrefixLookupRegistry.getPrefixLookupManager());
+        }
+
+        String redisAddr = System.getenv("REDIS_ADDR") != null
+                ? System.getenv("REDIS_ADDR") : "localhost";
+
+        String redisPort = System.getenv("REDIS_PORT") != null
+                ? System.getenv("REDIS_PORT") : "6379";
+
+        logger.info(String.format("Redis Server address: %s, port: %s", redisAddr, redisPort));
+
+        Single<PrefixLookupManager> lookupManager =
+                new PrefixLookupManagerVertex.PrefixLookupManagerVertexBuilder(
+                        redisAddr,
+                        Integer.valueOf(redisPort),
+                        vertx).build()
+                        .init()
+                        .map(prefixLookupManager -> {
+                            PrefixLookupRegistry.setPrefixLookupManager(prefixLookupManager);
+                            return prefixLookupManager;
+                        });
+
+        return lookupManager;
     }
 
     protected abstract Maybe<Object> onStop() throws Exception;

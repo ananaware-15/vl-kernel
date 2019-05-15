@@ -1,13 +1,16 @@
 package com.tracelink.tde.sdk.eventHandlers;
 
-import com.tracelink.tde.api.context.S3Client;
+import com.tracelink.dnp.utils.ResourceUtils;
+import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.tde.api.context.PrefixLookupManager;
 import com.tracelink.tde.pojos.headers.HeaderContextV1;
 import com.tracelink.tde.pojos.headers.internalrequestheaderv1.HeadersInternalRequestHeaderV1;
 import com.tracelink.tde.sdk.annotations.testCases.schema.HelloSchema;
 import com.tracelink.tde.sdk.awsclient.TLAwsClient;
 import com.tracelink.tde.sdk.awsclient.TLAwsRegistry;
-import com.tracelink.tde.api.functional.Try;
-import com.tracelink.tde.sdk.utils.ResourceUtils;
+import com.tracelink.tde.sdk.context.ModuleContext;
+import com.tracelink.tde.sdk.event.client.TLEventClient;
+import com.tracelink.tde.sdk.prefixlookup.PrefixLookupManagerVertex;
 import io.reactivex.Single;
 import io.vertx.core.DeploymentOptions;
 import io.vertx.core.VertxOptions;
@@ -30,6 +33,7 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.Mockito;
+import com.tracelink.tde.sdk.prefixlookup.PrefixLookupRegistry;
 
 import java.io.IOException;
 import java.net.URL;
@@ -40,12 +44,20 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+
 @RunWith(VertxUnitRunner.class)
 public class EventHandlerJarTest extends TestCase {
 
     private Vertx vertx;
     private Object asyncWait = new Object();
+    private ModuleContext moduleContext;
+    private static final String SERVERADDR = "localhost";
+    private static final int PORT = 8899;
+    private static final String REDIS_ROUTERING_HASH = "GLOBAL_ROUTERING_TABLE";
     protected final Logger logger = LoggerFactory.getLogger(EventHandlerJarTest.class);
+    private TLEventClient eventClient;
 
     @BeforeClass
     public static void before() {
@@ -63,7 +75,7 @@ public class EventHandlerJarTest extends TestCase {
     }
 
     @Before
-    public void setUp(TestContext context) {
+    public void setUp(TestContext context) throws Exception{
         TLAwsRegistry.setAwsClient(Mockito.mock(TLAwsClient.class));
 
         ClusterManager mgr = new HazelcastClusterManager();
@@ -72,6 +84,40 @@ public class EventHandlerJarTest extends TestCase {
                 setEventLoopPoolSize(10).
                 setClusterManager(mgr);
         vertx = Vertx.rxClusteredVertx(vertxOptions).blockingGet();
+
+        ModuleContext.ModuleContextBuilder moduleContextBuilder
+                = new ModuleContext.ModuleContextBuilder(
+                "dep1",
+                "tracelink",
+                "module-unit-test",
+                "build1",
+                "app1",
+                null,
+                null);
+
+        moduleContext = moduleContextBuilder.build();
+
+        PrefixLookupManager prefixLookupManager = Mockito.mock(PrefixLookupManagerVertex.class);
+
+        Mockito.when(prefixLookupManager.getPrefix(any(), any(), eq("demo:hello-request:v1")))
+                .thenReturn(Single.just(moduleContext.getPrefix()));
+
+        Mockito.when(prefixLookupManager.getPrefix(any(), any(), eq("demo:hello-reactive-request:v1")))
+                .thenReturn(Single.just(moduleContext.getPrefix()));
+
+        Mockito.when(prefixLookupManager.getPrefix(any(), any(), eq("demo:hello-request:v2")))
+                .thenReturn(Single.just(moduleContext.getPrefix()));
+
+        Mockito.when(prefixLookupManager.getPrefix(any(), any(), eq("demo:hello-request:v3")))
+                .thenReturn(Single.just(moduleContext.getPrefix()));
+
+        Mockito.when(prefixLookupManager.getPrefix(any(), any(), eq("demo:hello-request:v4")))
+                .thenReturn(Single.just(moduleContext.getPrefix()));
+
+        Mockito.when(prefixLookupManager.getPrefix(any(), any(), eq("demo:hello4-request:v2")))
+                .thenReturn(Single.just(moduleContext.getPrefix()));
+
+        PrefixLookupRegistry.setPrefixLookupManager(prefixLookupManager);
 
 
         deployJar("jars/test_handler.jar")
@@ -83,11 +129,9 @@ public class EventHandlerJarTest extends TestCase {
                                 }
                             });
                 });
-
-
     }
 
-    private Single<String> deployJar(String cp1) {
+    private Single<String> deployJar(String cp1) throws Exception{
         final URL resource = getClass().getClassLoader().getResource(cp1);
 
         final Try<Path> paths = ResourceUtils.expandJarToTempDirectory(resource.getPath());
@@ -101,7 +145,16 @@ public class EventHandlerJarTest extends TestCase {
             throw new IllegalStateException("Error creating temp boot file: " + templateJavaName.getCause().getMessage(),templateJavaName.getCause());
         }
 
-        JsonObject deployConfig = new JsonObject().put("jar", cp1).put("deployedAt", paths.get().toString());
+        JsonObject deployConfig = new JsonObject()
+                .put("jar", cp1)
+                .put("deployedAt", paths.get().toString())
+                .put("deploymentName", moduleContext.getDeploymentName())
+                .put("provider", moduleContext.getProvider())
+                .put("moduleName", moduleContext.getModuleName())
+                .put("buildName", moduleContext.getBuildName())
+                .put("appName", moduleContext.getAppName())
+                .put("redisAddr", SERVERADDR)
+                .put("redisPort", PORT);
 
         List<String> extraClasspath = Arrays.asList(paths.get().toString());
 
@@ -137,7 +190,7 @@ public class EventHandlerJarTest extends TestCase {
         options.setHeaders(headerMap.getDelegate());
         final String encodedRequest = Json.encode(request);
 
-        vertx.eventBus().rxSend("demo:hello-request:v1", encodedRequest, options)
+        vertx.eventBus().rxSend(moduleContext.getPrefix() + "demo:hello-request:v1", encodedRequest, options)
             .doOnSuccess( rslt -> logger.info("Response: " + rslt.body()) )
             .test()
             .awaitDone( 5, TimeUnit.MINUTES )
@@ -163,7 +216,7 @@ public class EventHandlerJarTest extends TestCase {
         options.setHeaders(headerMap.getDelegate());
         final String encodedRequest = Json.encode(request);
 
-        vertx.eventBus().rxSend("demo:hello-request:v2", encodedRequest, options)
+        vertx.eventBus().rxSend(moduleContext.getPrefix() + "demo:hello-request:v2", encodedRequest, options)
                 .doOnSuccess( rslt -> logger.info("Response: " + rslt.body()) )
                 .test()
                 .awaitDone( 5, TimeUnit.MINUTES )

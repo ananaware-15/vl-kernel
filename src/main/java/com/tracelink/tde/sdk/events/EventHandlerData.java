@@ -9,6 +9,7 @@ import com.tracelink.tde.api.exceptions.HttpCodedException;
 import com.tracelink.tde.sdk.awsclient.TLAwsClient;
 import com.tracelink.tde.sdk.context.DefaultClients;
 import com.tracelink.tde.sdk.context.DefaultContext;
+import com.tracelink.tde.sdk.context.ModuleContext;
 import com.tracelink.tde.sdk.event.client.TLEventClient;
 import com.tracelink.tde.sdk.utils.TLLogger;
 import io.reactivex.disposables.Disposable;
@@ -24,9 +25,11 @@ public class EventHandlerData {
     private final String inputEvent;
     private final boolean useReactive;
     private MessageConsumer<String> eventBusHandler;
+    private ModuleContext moduleContext;
 
     private EventHandlerData(EventHandlerDataBuilder builder) {
         this.inputEvent = builder.inputEvent;
+        this.moduleContext = builder.moduleContext;
         if (Objects.nonNull(builder.syncInstance)) {
             this.syncInstance = builder.syncInstance;
             this.reactiveInstance = null;
@@ -45,6 +48,10 @@ public class EventHandlerData {
 
     public Class handler() {
         return handler;
+    }
+
+    public ModuleContext getModuleContext() {
+        return moduleContext;
     }
 
     public TLEventHandler syncInstance() {
@@ -76,12 +83,18 @@ public class EventHandlerData {
         private TLEventHandler syncInstance = null;
         private TLEventHandlerReactive reactiveInstance = null;
         private String inputEvent;
+        private ModuleContext moduleContext;
 
         private EventHandlerDataBuilder() {
         }
 
         public EventHandlerDataBuilder withHandler(Class handler) {
             this.handler = handler;
+            return this;
+        }
+
+        public EventHandlerDataBuilder withModuleContext(ModuleContext moduleContext) {
+            this.moduleContext = moduleContext;
             return this;
         }
 

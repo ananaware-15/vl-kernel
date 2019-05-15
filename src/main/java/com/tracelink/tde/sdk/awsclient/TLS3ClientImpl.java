@@ -4,7 +4,7 @@ import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.tracelink.tde.api.exceptions.HandlerErrorCode;
 import com.tracelink.tde.api.exceptions.HttpCodedException;
-import com.tracelink.tde.api.functional.Try;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.tde.sdk.awsclient.models.DynamicS3;
 import com.tracelink.tde.sdk.awsclient.models.EphemeralS3;
 import com.tracelink.tde.sdk.awsclient.models.IS3Category;

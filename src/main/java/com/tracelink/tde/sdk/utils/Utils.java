@@ -10,9 +10,6 @@ import java.util.UUID;
  * @Date 2019-02-13
  */
 public class Utils {
-    public static String uuid() {
-        return UUID.randomUUID().toString();
-    }
 
     /**
      * Detects the credentials in the file system.

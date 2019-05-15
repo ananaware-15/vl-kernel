@@ -3,7 +3,7 @@ package com.tracelink.tde.sdk.awsclient;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.Lists;
 import com.tracelink.tde.api.context.SQSClient;
-import com.tracelink.tde.api.functional.Try;
+import com.tracelink.dnp.utils.functional.Try;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;

@@ -15,7 +15,7 @@ import com.tracelink.tde.pojos.headers.internalresponseheaderv1.HeadersInternalR
 import com.tracelink.tde.sdk.context.DefaultContext;
 import com.tracelink.tde.sdk.events.TLEventProcessor.IntermediateRequest;
 import com.tracelink.tde.sdk.exceptions.HandlerException;
-import com.tracelink.tde.api.functional.Try;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.tde.sdk.models.HelloRequest;
 import com.tracelink.tde.sdk.models.HelloResponse;
 import io.reactivex.Observable;
@@ -991,7 +991,7 @@ public class TLEventProcessorTest {
         assertNotNull("Processor must have been created.", processor);
 
         TestObserver<Message<Object>> observer = vertx.eventBus()
-                .rxSend(header.getEventName(), Json.encode(request), options)
+                .rxSend(processor.getPrefix() + header.getEventName(), Json.encode(request), options)
                 .test();
 
         List<List<Object>> events = observer.awaitDone(5, TimeUnit.SECONDS)
@@ -1063,7 +1063,7 @@ public class TLEventProcessorTest {
         assertNotNull("Processor must have been created.", processor);
 
         TestObserver<Message<Object>> observer = vertx.eventBus()
-                .rxSend(header.getEventName(), Json.encode(request), options)
+                .rxSend(processor.getPrefix() + header.getEventName(), Json.encode(request), options)
                 .test();
 
         List<List<Object>> events = observer.awaitDone(5, TimeUnit.SECONDS)

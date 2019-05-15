@@ -2,7 +2,7 @@ package com.tracelink.tde.sdk.database.worldview;
 
 import com.tracelink.tde.api.database.result.ReadResult;
 import com.tracelink.tde.api.database.result.WriteResult;
-import com.tracelink.tde.api.functional.Try;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.tde.sdk.database.worldview.util.HazelcastTestCLient;
 import com.tracelink.tde.sdk.database.worldview.util.HazelcastUtilsLocalImpl;
 import com.tracelink.tde.sdk.database.worldview.util.JsonProcessor;

@@ -23,7 +23,7 @@ import com.tracelink.tde.sdk.context.DefaultContext;
 import com.tracelink.tde.sdk.database.worldview.WorldviewDatabase;
 import com.tracelink.tde.sdk.event.client.TLEventClient;
 import com.tracelink.tde.sdk.exceptions.HandlerException;
-import com.tracelink.tde.api.functional.Try;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.tde.sdk.utils.JsonSchemaManager;
 import com.tracelink.tde.sdk.utils.TLLogger;
 import com.tracelink.tde.sdk.utils.TypeReferenceWrapper;
@@ -37,6 +37,7 @@ import io.vertx.reactivex.core.eventbus.Message;
 import io.vertx.reactivex.core.eventbus.MessageConsumer;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
+import com.tracelink.tde.sdk.prefixlookup.PrefixLookupRegistry;
 
 import javax.annotation.Nonnull;
 import java.util.Date;
@@ -65,8 +66,41 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
     private String replyTopic;
     private String className;
     private Vertx vertx;
+
+    public String getPrefix() {
+        return prefix;
+    }
+
+    private String prefix;
     private JsonSchemaManager schemaManager = JsonSchemaManager.getInstance();
     private Logger logger = LoggerFactory.getLogger(TLEventProcessor.class);
+
+
+    /**
+     * Constructor for TLEventProcessor,
+     * for both non reactive handler and reactive handler
+     *
+     * @param vertx             - vertx context
+     * @param eventHandlerData  - event handler meta data
+     */
+    public TLEventProcessor(Vertx vertx, EventHandlerData eventHandlerData) {
+        this.className = getClass().getSimpleName();
+        this.prefix = eventHandlerData.getModuleContext().getPrefix();
+        this.vertx = vertx;
+        if (eventHandlerData.useReactive()) {
+            this.handlerReactive = eventHandlerData.reactiveInstance();
+            this.useReactive = true;
+            this.requestClass = new TypeReferenceWrapper<>(handlerReactive.getRequestType());
+            this.responseClass = new TypeReferenceWrapper<>(handlerReactive.getReponseType());
+            TLLogger logger = new TLLogger(handlerReactive.getClass());
+        } else {
+            this.handler = eventHandlerData.syncInstance();
+            this.useReactive = false;
+            this.requestClass = new TypeReferenceWrapper<>(handler.getRequestType());
+            this.responseClass = new TypeReferenceWrapper<>(handler.getReponseType());
+            TLLogger logger = new TLLogger(handler.getClass());
+        }
+    }
 
     /**
      * Constructor for non reactive handler
@@ -74,6 +108,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
      * @param vertx        - vertx context
      * @param eventHandler - event handler that services processor
      */
+
     public TLEventProcessor(Vertx vertx, TLEventHandler<T, V> eventHandler) {
         this.className = getClass().getSimpleName();
         this.handler = eventHandler;
@@ -90,6 +125,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
      * @param vertx        - vertx context
      * @param eventHandler - event handler that services processor
      */
+
     public TLEventProcessor(Vertx vertx, TLEventHandlerReactive<T, V> eventHandler) {
         this.className = getClass().getSimpleName();
         this.handlerReactive = eventHandler;
@@ -127,10 +163,12 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                 this.topic = annotationInfo.map(TLHandler::input).orElse("");
                 this.replyTopic = annotationInfo.map(TLHandler::output).orElse("");
             });
-            final MessageConsumer<String> consumer = vertx.eventBus().consumer(topic);
+            String addressFQN = prefix + topic;
+            logger.info(String.format("prefix is %s, topic is %s, the FQN is %s", prefix, topic, addressFQN));
+            final MessageConsumer<String> consumer = vertx.eventBus().consumer(addressFQN);
             consumer
                     .toObservable()
-                    .doOnEach(x -> logger.info("Received message [{}][{}]",
+                    .doOnEach(x -> logger.debug("Received message [{}][{}]",
                             x.getValue().headers().get("headerJson"),
                             x.getValue().body()))
                     .map(this::extractHeadersAndBuildContext)
@@ -220,9 +258,9 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                 .orElse("");
 
         // TODO Build Context
-        TLEventClient tlEventClient = new TLEventClient(vertx);
+        TLEventClient tlEventClient = new TLEventClient(vertx, PrefixLookupRegistry.getPrefixLookupManager());
         AWSClient awsClient = TLAwsRegistry.getClient();
-        String appName = StringUtils.substringBefore(headers.getEventName(), ":");
+        String appName = headers.getContext().getAppName();
         String dbName = appName == null ? "MainDB" : appName + "-db";
         Database worldview = new WorldviewDatabase(vertx).withDB(dbName);
         Clients clients = new DefaultClients(tlEventClient, awsClient, worldview);

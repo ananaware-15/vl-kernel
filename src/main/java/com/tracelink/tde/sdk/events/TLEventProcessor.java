@@ -1,6 +1,7 @@
 package com.tracelink.tde.sdk.events;
 
 import com.github.fge.jsonschema.core.exceptions.ProcessingException;
+import com.google.common.base.Strings;
 import com.google.common.collect.Lists;
 import com.tracelink.tde.api.TLEventHandler;
 import com.tracelink.tde.api.TLEventHandlerReactive;
@@ -261,7 +262,10 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         TLEventClient tlEventClient = new TLEventClient(vertx, PrefixLookupRegistry.getPrefixLookupManager());
         AWSClient awsClient = TLAwsRegistry.getClient();
         String appName = headers.getContext().getAppName();
-        String dbName = appName == null ? "MainDB" : appName + "-db";
+        if (Strings.isNullOrEmpty(appName)) {
+            appName = StringUtils.substringBefore(headers.getEventName(), ":");
+        }
+        String dbName = Strings.isNullOrEmpty(appName) ? "MainDB" : appName + "-db";
         Database worldview = new WorldviewDatabase(vertx).withDB(dbName);
         Clients clients = new DefaultClients(tlEventClient, awsClient, worldview);
         Context handlerContext = new DefaultContext(headers, clients);

@@ -87,6 +87,7 @@ public class TLEventClient implements Events {
 
         return Try.of(() -> {
             String owner = context.eventHeaders().ownerId();
+            logger.debug(String.format("appName is %s, owner is %s, topic is %s", appName, owner, topic));
             Single<Message<Object>> sender = prefixLookupManager
                     .getPrefix(appName, owner, topic)
                     .flatMap(prefix -> vertx.eventBus().rxSend(prefix + topic, Json.encode(data), options));
@@ -123,8 +124,8 @@ public class TLEventClient implements Events {
         );
 
         return Try.of(() -> {
-
             String owner = context.eventHeaders().ownerId();
+            logger.debug(String.format("appName is %s, owner is %s, topic is %s", appName, owner, topic));
             Single<Message<Object>> sender = prefixLookupManager
                     .getPrefix(appName, owner, topic)
                     .flatMap(prefix -> vertx.eventBus().rxSend(prefix + topic, Json.encode(data), options));
@@ -160,6 +161,7 @@ public class TLEventClient implements Events {
         return circuitBreaker.rxExecuteCommand(future -> {
 
             String owner = context.eventHeaders().ownerId();
+            logger.debug(String.format("appName is %s, owner is %s, topic is %s", appName, owner, topic));
             prefixLookupManager
                     .getPrefix(appName, owner, topic)
                     .flatMap(prefix -> vertx.eventBus().rxSend(prefix + topic, Json.encode(data), options))

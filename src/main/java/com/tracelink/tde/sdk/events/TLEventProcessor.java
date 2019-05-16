@@ -268,6 +268,9 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         String dbName = Strings.isNullOrEmpty(appName) ? "MainDB" : appName + "-db";
         Database worldview = new WorldviewDatabase(vertx).withDB(dbName);
         Clients clients = new DefaultClients(tlEventClient, awsClient, worldview);
+        // Set appName as empty to enable dynamic routing among different apps
+        // without explicitly specify the appName
+        headers.getContext().setAppName("");
         Context handlerContext = new DefaultContext(headers, clients);
 
 

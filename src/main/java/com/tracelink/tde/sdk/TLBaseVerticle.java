@@ -65,17 +65,22 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         Context context = vertx.getOrCreateContext();
         config = context.config();
         // Create PrefixLookupManager and AWS client
-        registerPrefixLookupManager()
-                .subscribe(
-                        (lookupManager) -> {
-                            logger.info("Created Prefix Lookup Manager.");
-                            postBuildLookupMgrStage(startFuture);
-                        },
-                        error -> {
-                            String errMsg = "Fail to create Prefix Lookup Manager.";
-                            error.printStackTrace();
-                            startFuture.fail(errMsg);
-                        });
+        // To disable routing if people set both isLocal and disableRouting as true
+        if (isLocal && disableRouting) {
+            postBuildLookupMgrStage(startFuture);
+        } else {
+            registerPrefixLookupManager()
+                    .subscribe(
+                            (lookupManager) -> {
+                                logger.info("Created Prefix Lookup Manager.");
+                                postBuildLookupMgrStage(startFuture);
+                            },
+                            error -> {
+                                String errMsg = "Fail to create Prefix Lookup Manager.";
+                                error.printStackTrace();
+                                startFuture.fail(errMsg);
+                            });
+        }
 
         vertx.exceptionHandler(event -> {
             // do what you meant to do on uncaught exception, e.g.:
@@ -145,11 +150,6 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
 
         if (PrefixLookupRegistry.getPrefixLookupManager() != null) {
             return Single.just(PrefixLookupRegistry.getPrefixLookupManager());
-        }
-
-        // To disable routing if people set both isLocal and disableRouting as true
-        if (isLocal && disableRouting) {
-            return Single.just(null);
         }
 
         String redisAddr = System.getenv("REDIS_ADDR") != null

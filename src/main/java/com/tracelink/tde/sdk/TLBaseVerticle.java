@@ -8,6 +8,7 @@ import com.tracelink.tde.sdk.awsclient.models.AwsConfig;
 import com.tracelink.tde.sdk.event.client.TLEventClient;
 import com.tracelink.tde.sdk.exceptions.InternalException;
 import com.tracelink.tde.sdk.prefixlookup.PrefixLookupManagerVertex;
+import com.tracelink.tde.sdk.utils.PropertiesUtils;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
@@ -24,6 +25,7 @@ import org.apache.commons.lang3.StringUtils;
 
 import java.nio.charset.Charset;
 import java.util.Optional;
+import java.util.Properties;
 //import io.vertx.servicediscovery.Record;
 
 public abstract class TLBaseVerticle extends AbstractVerticle {
@@ -34,6 +36,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
     protected String namespace;
     protected JsonObject config;
     protected boolean isLocal;
+    protected boolean disableRouting;
 //    protected TLConfigRetriever tlConfigRetriever;
 //    protected JaegerTracer tracer;
 
@@ -48,11 +51,9 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
     @Override
     public void start(io.vertx.core.Future<Void> startFuture) throws Exception {
 
-        isLocal = Optional.ofNullable(System.getProperty("local", "false"))
-                .filter(StringUtils::isNotEmpty)
-                .map(Boolean::valueOf)
-                .orElse(false);
+        isLocal = PropertiesUtils.isLocal();
 
+        disableRouting = PropertiesUtils.disableRouting();
 //        initializeTracing();
 //
 //        tlEventClient = new TLEventClient(vertx, tracer);
@@ -144,6 +145,11 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
 
         if (PrefixLookupRegistry.getPrefixLookupManager() != null) {
             return Single.just(PrefixLookupRegistry.getPrefixLookupManager());
+        }
+
+        // To disable routing if people set both isLocal and disableRouting as true
+        if (isLocal && disableRouting) {
+            return Single.just(null);
         }
 
         String redisAddr = System.getenv("REDIS_ADDR") != null

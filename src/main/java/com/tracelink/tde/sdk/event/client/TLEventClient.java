@@ -10,6 +10,7 @@ import com.tracelink.tde.api.exceptions.HttpCodedException;
 import com.tracelink.tde.pojos.headers.internalresponseheaderv1.HeadersInternalResponseHeaderV1;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.tde.sdk.utils.EventUtils;
+import com.tracelink.tde.sdk.utils.PropertiesUtils;
 import io.reactivex.Single;
 import io.vertx.circuitbreaker.CircuitBreakerOptions;
 import io.vertx.core.MultiMap;
@@ -88,9 +89,7 @@ public class TLEventClient implements Events {
         return Try.of(() -> {
             String owner = context.eventHeaders().ownerId();
             logger.debug(String.format("appName is %s, owner is %s, topic is %s", appName, owner, topic));
-            Single<Message<Object>> sender = prefixLookupManager
-                    .getPrefix(appName, owner, topic)
-                    .flatMap(prefix -> vertx.eventBus().rxSend(prefix + topic, Json.encode(data), options));
+            Single<Message<Object>> sender = sendMsg(topic, appName, data, options, owner);
 
             final Message<Object> objectMessage = sender.blockingGet();
             HeadersInternalResponseHeaderV1 headers = Json.decodeValue(objectMessage
@@ -126,9 +125,7 @@ public class TLEventClient implements Events {
         return Try.of(() -> {
             String owner = context.eventHeaders().ownerId();
             logger.debug(String.format("appName is %s, owner is %s, topic is %s", appName, owner, topic));
-            Single<Message<Object>> sender = prefixLookupManager
-                    .getPrefix(appName, owner, topic)
-                    .flatMap(prefix -> vertx.eventBus().rxSend(prefix + topic, Json.encode(data), options));
+            Single<Message<Object>> sender = sendMsg(topic, appName, data, options, owner);
 
             final Message<Object> objectMessage = sender.blockingGet();
             HeadersInternalResponseHeaderV1 headers = Json.decodeValue(objectMessage
@@ -162,9 +159,7 @@ public class TLEventClient implements Events {
 
             String owner = context.eventHeaders().ownerId();
             logger.debug(String.format("appName is %s, owner is %s, topic is %s", appName, owner, topic));
-            prefixLookupManager
-                    .getPrefix(appName, owner, topic)
-                    .flatMap(prefix -> vertx.eventBus().rxSend(prefix + topic, Json.encode(data), options))
+            sendMsg(topic, appName, data, options, owner)
                     .map(msg -> Try.of(() -> {
                         HeadersInternalResponseHeaderV1 headers = Json.decodeValue(msg
                                 .getDelegate().headers().get("headerJson"), HeadersInternalResponseHeaderV1.class);
@@ -178,6 +173,17 @@ public class TLEventClient implements Events {
                         future::fail
                 );
         });
+    }
+
+    private Single<Message<Object>> sendMsg(String topic, String appName, TLObject data, DeliveryOptions options, String owner) {
+        // If disable routing, will only send message based on topic
+        if (PropertiesUtils.disableRouting()) {
+            return vertx.eventBus().rxSend(topic, Json.encode(data), options);
+        } else {
+            return prefixLookupManager
+                    .getPrefix(appName, owner, topic)
+                    .flatMap(prefix -> vertx.eventBus().rxSend(prefix + topic, Json.encode(data), options));
+        }
     }
 
 

@@ -175,7 +175,8 @@ public class TLEventClient implements Events {
         });
     }
 
-    private Single<Message<Object>> sendMsg(String topic, String appName, TLObject data, DeliveryOptions options, String owner) {
+    private Single<Message<Object>> sendMsg(String topic, String appName,
+                                            TLObject data, DeliveryOptions options, String owner) {
         // If disable routing, will only send message based on topic
         if (PropertiesUtils.disableRouting()) {
             return vertx.eventBus().rxSend(topic, Json.encode(data), options);

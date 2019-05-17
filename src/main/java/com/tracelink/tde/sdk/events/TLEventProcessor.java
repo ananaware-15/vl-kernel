@@ -26,6 +26,7 @@ import com.tracelink.tde.sdk.event.client.TLEventClient;
 import com.tracelink.tde.sdk.exceptions.HandlerException;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.tde.sdk.utils.JsonSchemaManager;
+import com.tracelink.tde.sdk.utils.PropertiesUtils;
 import com.tracelink.tde.sdk.utils.TLLogger;
 import com.tracelink.tde.sdk.utils.TypeReferenceWrapper;
 import io.reactivex.Observable;
@@ -166,7 +167,14 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
             });
             String addressFQN = prefix + topic;
             logger.info(String.format("prefix is %s, topic is %s, the FQN is %s", prefix, topic, addressFQN));
-            final MessageConsumer<String> consumer = vertx.eventBus().consumer(addressFQN);
+            final MessageConsumer<String> consumer;
+            if (PropertiesUtils.disableRouting()) {
+                logger.debug("routing disabled, use event name to register address");
+                consumer = vertx.eventBus().consumer(topic);
+            } else {
+                consumer = vertx.eventBus().consumer(addressFQN);
+            }
+
             consumer
                     .toObservable()
                     .doOnEach(x -> logger.debug("Received message [{}][{}]",

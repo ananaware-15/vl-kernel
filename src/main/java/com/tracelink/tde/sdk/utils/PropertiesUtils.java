@@ -10,7 +10,7 @@ public class PropertiesUtils {
      * Check if its running in local mode
      * @return isLocal
      */
-    public static boolean isLocal() {
+    public boolean isLocal() {
         return Optional.ofNullable(System.getProperty("local", "false"))
                  .filter(StringUtils::isNotEmpty)
                  .map(Boolean::valueOf)
@@ -21,7 +21,7 @@ public class PropertiesUtils {
      * Check if disabled dynamic routing
      * @return disableRouting
      */
-    public static boolean disableRouting() {
+    public boolean disableRouting() {
         // disableRouting can be set as true if both islocal and disableRouting are set as true
         return Optional.ofNullable(System.getProperty("disableRouting", "false"))
                  .filter(StringUtils::isNotEmpty)

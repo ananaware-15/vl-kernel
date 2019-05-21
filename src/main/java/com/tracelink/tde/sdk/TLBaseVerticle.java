@@ -37,6 +37,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
     protected JsonObject config;
     protected boolean isLocal;
     protected boolean disableRouting;
+    protected PropertiesUtils propertiesUtils = new PropertiesUtils();
 //    protected TLConfigRetriever tlConfigRetriever;
 //    protected JaegerTracer tracer;
 
@@ -51,9 +52,9 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
     @Override
     public void start(io.vertx.core.Future<Void> startFuture) throws Exception {
 
-        isLocal = PropertiesUtils.isLocal();
+        isLocal = propertiesUtils.isLocal();
 
-        disableRouting = PropertiesUtils.disableRouting();
+        disableRouting = propertiesUtils.disableRouting();
 //        initializeTracing();
 //
 //        tlEventClient = new TLEventClient(vertx, tracer);

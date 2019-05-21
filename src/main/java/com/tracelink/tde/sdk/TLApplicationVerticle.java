@@ -126,7 +126,9 @@ public class TLApplicationVerticle extends TLBaseVerticle {
             }
         }
 
-        logger.info("prefix is: " + moduleContext.getPrefix());
+        if (!disableRouting) {
+            logger.info("prefix is: " + moduleContext.getPrefix());
+        }
 
         eventProcessorFactory = new TLEventProcessorFactory(vertx);
         annotationProcessor = new AnnotationProcessor(this.getClass().getClassLoader());

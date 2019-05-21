@@ -37,6 +37,7 @@ public class TLEventClient implements Events {
     private PrefixLookupManager prefixLookupManager;
     private CircuitBreaker circuitBreaker;
     private EventUtils utils = new EventUtils();
+    private PropertiesUtils propertiesUtils = new PropertiesUtils();
 
     /**
      * Constructor for TLEventClient
@@ -178,7 +179,7 @@ public class TLEventClient implements Events {
     private Single<Message<Object>> sendMsg(String topic, String appName,
                                             TLObject data, DeliveryOptions options, String owner) {
         // If disable routing, will only send message based on topic
-        if (PropertiesUtils.disableRouting()) {
+        if (propertiesUtils.disableRouting()) {
             return vertx.eventBus().rxSend(topic, Json.encode(data), options);
         } else {
             return prefixLookupManager

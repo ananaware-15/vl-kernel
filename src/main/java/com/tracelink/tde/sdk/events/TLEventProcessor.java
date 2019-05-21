@@ -75,6 +75,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
 
     private String prefix;
     private JsonSchemaManager schemaManager = JsonSchemaManager.getInstance();
+    private PropertiesUtils propertiesUtils = new PropertiesUtils();
     private Logger logger = LoggerFactory.getLogger(TLEventProcessor.class);
 
 
@@ -166,9 +167,14 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                 this.replyTopic = annotationInfo.map(TLHandler::output).orElse("");
             });
             String addressFQN = prefix + topic;
-            logger.info(String.format("prefix is %s, topic is %s, the FQN is %s", prefix, topic, addressFQN));
+            if (!propertiesUtils.disableRouting()) {
+                logger.info(String.format("prefix is %s, topic is %s, the FQN is %s", prefix, topic, addressFQN));
+            } else {
+                logger.info(String.format("Disabled routing, the FQN is %s", topic));
+            }
+
             final MessageConsumer<String> consumer;
-            if (PropertiesUtils.disableRouting()) {
+            if (propertiesUtils.disableRouting()) {
                 logger.debug("routing disabled, use event name to register address");
                 consumer = vertx.eventBus().consumer(topic);
             } else {

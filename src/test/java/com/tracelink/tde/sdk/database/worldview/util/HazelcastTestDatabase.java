@@ -2,15 +2,15 @@ package com.tracelink.tde.sdk.database.worldview.util;
 
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.client.api.WorldviewDatabase;
-import com.tracelink.wv.client.context.ReadContext;
-import com.tracelink.wv.client.context.WriteContext;
 import com.tracelink.wv.client.exception.WvReadException;
 import com.tracelink.wv.client.exception.WvWriteException;
-import com.tracelink.wv.client.impl.HazelcastUtils;
+import com.tracelink.wv.client.impl.hazelcast.HazelcastUtils;
 import com.tracelink.wv.client.misc.WriteBatch;
 import com.tracelink.wv.client.result.ReadResult;
 import com.tracelink.wv.client.result.WriteResult;
 import com.tracelink.wv.client.result.WriteResultEntry;
+import com.tracelink.wv.common.model.context.ReadContext;
+import com.tracelink.wv.common.model.context.WriteContext;
 import com.tracelink.wv.common.query.Query;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;

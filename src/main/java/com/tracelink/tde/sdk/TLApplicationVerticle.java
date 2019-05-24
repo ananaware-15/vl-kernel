@@ -1,6 +1,7 @@
 package com.tracelink.tde.sdk;
 
 import com.google.common.collect.Lists;
+import com.google.common.collect.Maps;
 import com.tracelink.tde.api.ApplicationModule;
 import com.tracelink.tde.api.TLEventHandler;
 import com.tracelink.tde.api.TLEventHandlerReactive;
@@ -24,6 +25,7 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.tde.sdk.models.ApplicationModuleData;
 import com.tracelink.tde.sdk.models.ApplicationModuleData.ApplicationModuleDataBuilder;
 import io.reactivex.Maybe;
+import io.vertx.core.json.Json;
 import io.vertx.core.json.JsonObject;
 import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
@@ -34,7 +36,9 @@ import com.tracelink.tde.sdk.prefixlookup.PrefixLookupRegistry;
 import org.apache.commons.lang3.StringUtils;
 
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 public class TLApplicationVerticle extends TLBaseVerticle {
@@ -57,7 +61,12 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         AWSClient awsClient = TLAwsRegistry.getClient();
         Database worldview = new WorldviewDatabase(vertx);
         Clients clients = new DefaultClients(tlEventClient, awsClient, worldview);
-        return new DefaultContext(clients);
+
+        Map<String, Object> moduleConfigMap =
+                Optional.ofNullable(config.getJsonObject("moduleConfigMap"))
+                        .map(jsonObject -> jsonObject.mapTo(Map.class))
+                        .orElseGet(() -> Maps.newHashMap());
+        return new DefaultContext(clients, moduleConfigMap);
     }
 
     @Override

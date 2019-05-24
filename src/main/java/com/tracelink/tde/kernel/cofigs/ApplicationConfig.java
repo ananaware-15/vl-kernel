@@ -1,6 +1,7 @@
 package com.tracelink.tde.kernel.cofigs;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import io.vertx.core.json.Json;
 
 import java.util.List;
 
@@ -28,9 +29,6 @@ public class ApplicationConfig {
 
     @Override
     public String toString() {
-        return "ApplicationConfig{"
-                + "name='" + name + '\''
-                + ", modules=" + modules
-                + '}';
+        return Json.encode(this);
     }
 }

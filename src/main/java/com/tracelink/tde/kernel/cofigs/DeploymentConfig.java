@@ -1,5 +1,7 @@
 package com.tracelink.tde.kernel.cofigs;
 
+import io.vertx.core.json.Json;
+
 public class DeploymentConfig {
 
     private String deploymentName;
@@ -34,13 +36,6 @@ public class DeploymentConfig {
 
     @Override
     public String toString() {
-        return "DeploymentConfig{"
-                + "deploymentName='"
-                + deploymentName + '\''
-                + ", deploymentTag='"
-                + deploymentTag
-                + '\''
-                + ", appsConfig="
-                + appsConfig + '}';
+        return Json.encode(this);
     }
 }

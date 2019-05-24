@@ -129,6 +129,7 @@ public class DeployConfigUtil {
                             .withBuildName(moduleConfig.getBuildName())
                             .withJar(moduleConfig.getJarfile())
                             .withProvider(moduleConfig.getProvider())
+                            .withConfigs(moduleConfig.getConfigs())
                             .build();
                 })
                 .collect(Collectors.toList());

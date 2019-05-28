@@ -25,18 +25,15 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.tde.sdk.models.ApplicationModuleData;
 import com.tracelink.tde.sdk.models.ApplicationModuleData.ApplicationModuleDataBuilder;
 import io.reactivex.Maybe;
-import io.vertx.core.json.Json;
-import io.vertx.core.json.JsonObject;
+import com.tracelink.dnp.utils.parser.JsonObject;
 import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
 import io.vertx.reactivex.core.Context;
 import io.vertx.reactivex.core.Future;
 import io.vertx.reactivex.core.eventbus.MessageConsumer;
 import com.tracelink.tde.sdk.prefixlookup.PrefixLookupRegistry;
-import org.apache.commons.lang3.StringUtils;
 
 
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;

@@ -78,7 +78,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
                             },
                             error -> {
                                 String errMsg = "Fail to create Prefix Lookup Manager.";
-                                error.printStackTrace();
+                                logger.error(errMsg, error);
                                 startFuture.fail(errMsg);
                             });
         }

@@ -12,7 +12,7 @@ import com.hazelcast.config.GroupConfig;
 import com.hazelcast.core.Hazelcast;
 import com.hazelcast.core.HazelcastInstance;
 import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.wv.client.impl.HazelcastUtils;
+import com.tracelink.wv.client.impl.hazelcast.HazelcastUtils;
 import io.vertx.reactivex.core.Vertx;
 
 public class HazelcastUtilsLocalImpl extends HazelcastUtils {

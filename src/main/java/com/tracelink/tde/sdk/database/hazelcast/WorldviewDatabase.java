@@ -6,6 +6,8 @@ import com.tracelink.tde.api.database.query.Query;
 import com.tracelink.tde.api.database.result.DeleteResult;
 import com.tracelink.tde.api.database.result.ReadResult;
 import com.tracelink.tde.api.database.result.WriteResult;
+import com.tracelink.tde.sdk.database.result.WorldviewReadResultImpl;
+import com.tracelink.tde.sdk.database.result.WorldviewWriteResultImpl;
 import com.tracelink.wv.client.impl.hazelcast.WorldviewClientHazelcast;
 import com.tracelink.wv.common.model.context.ReadContext;
 import com.tracelink.wv.common.model.context.WriteContext;

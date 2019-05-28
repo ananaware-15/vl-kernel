@@ -1,14 +1,16 @@
 //package com.tracelink.tde.sdk.database.worldview;
 //
+//import com.tracelink.dnp.utils.functional.Try;
 //import com.tracelink.tde.api.database.Database;
 //import com.tracelink.tde.api.database.query.Query;
 //import com.tracelink.tde.api.database.result.DeleteResult;
 //import com.tracelink.tde.api.database.result.ReadResult;
 //import com.tracelink.tde.api.database.result.WriteResult;
-//import com.tracelink.tde.api.functional.Try;
 //import com.tracelink.tde.sdk.database.result.WorldviewReadResultImpl;
 //import com.tracelink.tde.sdk.database.result.WorldviewWriteResultImpl;
-//import com.tracelink.wv.client.impl.logical.WorldviewClientLogical;
+//import com.tracelink.wv.client.api.WorldviewClientRx;
+//import com.tracelink.wv.client.impl.logical.WorldviewClientLogicalRxImpl;
+//import com.tracelink.wv.client.internal.CommunicationChannelFactory;
 //import com.tracelink.wv.common.model.context.ReadContext;
 //import com.tracelink.wv.common.model.context.WriteContext;
 //import io.reactivex.Single;
@@ -47,8 +49,10 @@
 //        this.dbName = dbName;
 //        if (internalDatabase == null) {
 //            logger.info("Worldview initialization. DB name is {}.", dbName);
-//            WorldviewClientLogical worldviewClientLogical = new WorldviewClientLogical();
-//            com.tracelink.wv.client.api.WorldviewDatabase logicalDb = worldviewClientLogical.createDb(dbName).get();
+//            WorldviewClientRx worldviewClientRx =
+//            new WorldviewClientLogicalRxImpl(new CommunicationChannelFactory(vertx));
+//            // Implement the getDb() first
+//            com.tracelink.wv.client.api.WorldviewDatabase logicalDb = worldviewClientRx.createDb(dbName).get();
 //
 //            setInternalDatabase(logicalDb);
 //        }
@@ -143,6 +147,8 @@ import com.tracelink.tde.api.database.result.DeleteResult;
 import com.tracelink.tde.api.database.result.ReadResult;
 import com.tracelink.tde.api.database.result.WriteResult;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.tde.sdk.database.result.WorldviewReadResultImpl;
+import com.tracelink.tde.sdk.database.result.WorldviewWriteResultImpl;
 import com.tracelink.wv.client.impl.hazelcast.WorldviewClientHazelcast;
 import com.tracelink.wv.common.model.context.ReadContext;
 import com.tracelink.wv.common.model.context.WriteContext;

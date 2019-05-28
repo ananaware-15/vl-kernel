@@ -20,6 +20,7 @@ import org.apache.commons.lang3.tuple.Pair;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import javax.annotation.Nullable;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -89,6 +90,11 @@ public class HazelcastTestDatabase extends AbstractVerticle implements Worldview
     @Override
     public Try<Single<ReadResult>> query(Query query, ReadContext context) {
         return Try.failure(new UnsupportedOperationException("API not support yet."));
+    }
+
+    @Override
+    public Try<Single<ReadResult>> scan(@Nullable String s, int i) {
+        return null;
     }
 
     @Override

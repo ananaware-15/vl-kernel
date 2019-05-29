@@ -1,5 +1,6 @@
 package com.tracelink.tde.kernel.configs;
 
+import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.tde.kernel.cofigs.ApplicationConfig;
 import com.tracelink.tde.kernel.cofigs.AppsConfig;
 import com.tracelink.tde.kernel.cofigs.DeployConfigUtil;
@@ -257,5 +258,39 @@ public class ConfigParseTest {
         Assert.assertEquals(moduleContext.getProvider(), "tl");
         Assert.assertEquals(moduleContext.getJar(), "jar1");
 
+    }
+
+    @Test
+    public void createModuleContextsTest2() {
+        String depolymentConfigStr = "{\n" +
+                "\t\"appsYaml\": \"apps:\\n  - name: app1\\n    modules:\\n      - name: module1\\n        buildName: build1\\n        provider: tracelink\\n        jarfile: jar1\\n        configs:\\n          - name: c1\\n            value: v1\\n          - name: c2\\n            value: v2\\n          - name: c3\\n            value: v3\",\n" +
+                "\t\"deploymentName\": \"andydep\",\n" +
+                "\t\"deploymentTag\": \"andytag\"\n" +
+                "}";
+        JsonObject config = new JsonObject(depolymentConfigStr);
+        DeploymentConfig deploymentConfig = DeployConfigUtil.parseConfig(config);
+        ApplicationConfig applicationConfig = deploymentConfig.getAppsConfig().getApps().get(0);
+
+        List<ModuleContext> moduleContexts = DeployConfigUtil.createModuleContexts(applicationConfig);
+        ModuleContext moduleContext = moduleContexts.get(0);
+
+        Assert.assertEquals(moduleContext.getAppName(), "app1");
+        Assert.assertEquals(moduleContext.getBuildName(), "build1");
+        Assert.assertEquals(moduleContext.getModuleName(), "module1");
+        Assert.assertEquals(moduleContext.getProvider(), "tracelink");
+        Assert.assertEquals(moduleContext.getJar(), "jar1");
+        Assert.assertEquals(moduleContext.getConfigs().size(), 3);
+
+        moduleContext.getConfigs().stream().forEach(c -> {
+            if (c.getName().equals("c1")) {
+                Assert.assertEquals(c.getValue(), "v1");
+            } else if (c.getName().equals("c2")) {
+                Assert.assertEquals(c.getValue(), "v2");
+            } else if (c.getName().equals("c3")) {
+                Assert.assertEquals(c.getValue(), "v3");
+            } else {
+                Assert.fail();
+            }
+        });
     }
 }

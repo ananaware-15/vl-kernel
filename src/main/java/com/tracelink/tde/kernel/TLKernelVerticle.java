@@ -48,8 +48,10 @@ import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 
 import java.io.File;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -309,6 +311,18 @@ public class TLKernelVerticle extends TLBaseVerticle {
         Try<Path> paths = deploymentData.expandJarToTempDirectory();
         ModuleContext moduleContext = deploymentData.moduleContext();
 
+        Map<String, Object> moduleConfigMap = new HashMap<>();
+
+        Optional.ofNullable(moduleContext.getConfigs())
+                .orElseGet(Collections::emptyList)
+                .stream()
+                .filter(moduleVerticleConfig ->
+                        !Strings.isNullOrEmpty(moduleVerticleConfig.getName())
+                                && !Strings.isNullOrEmpty(moduleVerticleConfig.getValue())
+                )
+                .forEach(moduleVerticleConfig ->
+                        moduleConfigMap.put(moduleVerticleConfig.getName(), moduleVerticleConfig.getValue()));
+
         JsonObject config = new JsonObject()
                 .put("jar", jarLocation)
                 .put("deployedAt", paths.get().toString())
@@ -317,7 +331,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .put("moduleName", moduleContext.getModuleName())
                 .put("provider", moduleContext.getProvider())
                 .put("buildName", moduleContext.getBuildName())
-                .put("appName", moduleContext.getAppName());
+                .put("appName", moduleContext.getAppName())
+                .put("moduleConfigMap", moduleConfigMap);
 
         logger.info("Config to deploy module is: " + config.toString());
 

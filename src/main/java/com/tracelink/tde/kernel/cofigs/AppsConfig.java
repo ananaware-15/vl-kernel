@@ -1,5 +1,7 @@
 package com.tracelink.tde.kernel.cofigs;
 
+import io.vertx.core.json.Json;
+
 import java.util.List;
 
 public class AppsConfig {
@@ -16,9 +18,6 @@ public class AppsConfig {
 
     @Override
     public String toString() {
-        return "AppsConfig{"
-                + "apps="
-                + apps
-                + '}';
+        return Json.encode(this);
     }
 }

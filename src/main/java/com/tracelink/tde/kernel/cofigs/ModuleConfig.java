@@ -1,5 +1,10 @@
 package com.tracelink.tde.kernel.cofigs;
 
+import com.tracelink.tde.sdk.context.ModuleContext;
+import io.vertx.core.json.Json;
+
+import java.util.List;
+
 public class ModuleConfig {
 
     private String name;
@@ -9,6 +14,8 @@ public class ModuleConfig {
     private String provider;
 
     private String jarfile;
+
+    private List<ModuleContext.ModuleVerticleConfig> configs;
 
     public String getName() {
         return name;
@@ -42,14 +49,18 @@ public class ModuleConfig {
         this.jarfile = jarfile;
     }
 
+
+    public List<ModuleContext.ModuleVerticleConfig> getConfigs() {
+        return configs;
+    }
+
+    public void setConfigs(List<ModuleContext.ModuleVerticleConfig> configs) {
+        this.configs = configs;
+    }
+
     @Override
     public String toString() {
-        return "ModuleConfig{"
-                + "name='" + name + '\''
-                + ", buildName='" + buildName
-                + '\''
-                + ", provider='" + provider + '\''
-                + ", jarfile='" + jarfile + '\''
-                + '}';
+        return Json.encode(this);
     }
+
 }

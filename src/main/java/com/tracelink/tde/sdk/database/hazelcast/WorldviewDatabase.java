@@ -45,13 +45,14 @@ public class WorldviewDatabase implements Database {
         if (internalDatabase == null) {
             logger.info("Worldview initialization. DB name is {}.", dbName);
             WorldviewClientHazelcast worldviewClientHazelcast = new WorldviewClientHazelcast(vertx);
-            com.tracelink.wv.client.api.WorldviewDatabase worldviewDatabaseHazelcast = worldviewClientHazelcast
-                    .getDb(dbName)
-                    .orElse(worldviewClientHazelcast
-                            .createDb(dbName)
-                            .getOrElseGet(throwable -> null));
 
-            setInternalDatabase(worldviewDatabaseHazelcast);
+            worldviewClientHazelcast
+                    .getDb(dbName)
+                    .orElse(worldviewClientHazelcast.createDb(dbName))
+                    .onFailure(throwable -> {
+                        logger.error("Error in getting DB, error message: {}", throwable.getMessage());
+                    })
+                    .onSuccess(db -> setInternalDatabase(db));
         }
         return this;
     }

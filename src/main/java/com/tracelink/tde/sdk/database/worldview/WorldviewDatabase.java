@@ -1,11 +1,11 @@
 package com.tracelink.tde.sdk.database.worldview;
 
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.tde.api.database.Database;
 import com.tracelink.tde.api.database.query.Query;
 import com.tracelink.tde.api.database.result.DeleteResult;
 import com.tracelink.tde.api.database.result.ReadResult;
 import com.tracelink.tde.api.database.result.WriteResult;
-import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.tde.sdk.database.result.WorldviewReadResultImpl;
 import com.tracelink.tde.sdk.database.result.WorldviewWriteResultImpl;
 import com.tracelink.wv.client.impl.hazelcast.WorldviewClientHazelcast;
@@ -19,7 +19,7 @@ import org.slf4j.LoggerFactory;
 import java.util.List;
 
 /**
- * TODO : update code to use logicalDB.
+ * TODO : Use logicalDB later.
  */
 public class WorldviewDatabase implements Database {
 
@@ -48,13 +48,14 @@ public class WorldviewDatabase implements Database {
         if (internalDatabase == null) {
             logger.info("Worldview initialization. DB name is {}.", dbName);
             WorldviewClientHazelcast worldviewClientHazelcast = new WorldviewClientHazelcast(vertx);
-            com.tracelink.wv.client.api.WorldviewDatabase worldviewDatabaseHazelcast = worldviewClientHazelcast
-                    .getDb(dbName)
-                    .orElse(worldviewClientHazelcast
-                            .createDb(dbName)
-                            .getOrElseGet(throwable -> null));
 
-            setInternalDatabase(worldviewDatabaseHazelcast);
+            worldviewClientHazelcast
+                    .getDb(dbName)
+                    .orElse(worldviewClientHazelcast.createDb(dbName))
+                    .onFailure(throwable -> {
+                        logger.error("Error in getting DB, error message: {}", throwable.getMessage());
+                    })
+                    .onSuccess(db -> setInternalDatabase(db));
         }
         return this;
     }
@@ -72,55 +73,54 @@ public class WorldviewDatabase implements Database {
     public Try<Single<WriteResult>> insertOne(String json) {
         WriteContext writeContext = new WriteContext();
         return internalDatabase.insertOne(json, writeContext)
-                .map(x ->
-                        x.map(
-                                y -> new WorldviewWriteResultImpl(y)
-                        ));
+                .map(resultSingle -> resultSingle.map(WorldviewWriteResultImpl::new));
     }
 
     @Override
     public Try<Single<WriteResult>> saveOne(String json) {
-        return null;
+        return Try.failure(new NullPointerException());
     }
 
     @Override
     public Try<Single<DeleteResult>> deleteOne(String json) {
-        return null;
+        return Try.failure(new NullPointerException());
     }
 
     @Override
     public Try<Single<ReadResult>> getOne(String id) {
         ReadContext readContext = new ReadContext();
         return internalDatabase.getOne(id, readContext)
-                .map(x ->
-                        x.map(
-                                y -> new WorldviewReadResultImpl(y)
-                        ));
+                .map(resultSingle -> resultSingle.map(WorldviewReadResultImpl::new));
     }
 
     @Override
     public Try<Single<WriteResult>> insertMany(List<String> list) {
-        return null;
+        return Try.failure(new NullPointerException());
     }
 
     @Override
     public Try<Single<WriteResult>> saveMany(List<String> list) {
-        return null;
+        return Try.failure(new NullPointerException());
     }
 
     @Override
     public Try<Single<DeleteResult>> deleteMany(List<String> list) {
-        return null;
+        return Try.failure(new NullPointerException());
     }
 
     @Override
     public Try<Single<ReadResult>> getMany(List<String> list) {
-        return null;
+        return Try.failure(new NullPointerException());
+    }
+
+    @Override
+    public Try<Single<ReadResult>> scan(String s, int i) {
+        return Try.failure(new NullPointerException());
     }
 
     @Override
     public Try<Single<ReadResult>> query(Query query) {
-        return null;
+        return Try.failure(new NullPointerException());
     }
 
 }

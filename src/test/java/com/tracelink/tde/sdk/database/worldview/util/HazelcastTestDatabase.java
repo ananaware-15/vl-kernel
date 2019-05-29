@@ -94,7 +94,7 @@ public class HazelcastTestDatabase extends AbstractVerticle implements Worldview
 
     @Override
     public Try<Single<ReadResult>> scan(@Nullable String s, int i) {
-        return null;
+        return Try.failure(new UnsupportedOperationException("API not support yet."));
     }
 
     @Override

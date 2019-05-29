@@ -70,55 +70,54 @@ public class WorldviewDatabase implements Database {
     public Try<Single<WriteResult>> insertOne(String json) {
         WriteContext writeContext = new WriteContext();
         return internalDatabase.insertOne(json, writeContext)
-                .map(x ->
-                        x.map(
-                                y -> new WorldviewWriteResultImpl(y)
-                        ));
+                .map(resultSingle -> resultSingle.map(WorldviewWriteResultImpl::new));
     }
 
     @Override
     public Try<Single<WriteResult>> saveOne(String json) {
-        return null;
+        return Try.failure(new NullPointerException());
     }
 
     @Override
     public Try<Single<DeleteResult>> deleteOne(String json) {
-        return null;
+        return Try.failure(new NullPointerException());
     }
 
     @Override
     public Try<Single<ReadResult>> getOne(String id) {
         ReadContext readContext = new ReadContext();
         return internalDatabase.getOne(id, readContext)
-                .map(x ->
-                        x.map(
-                                y -> new WorldviewReadResultImpl(y)
-                        ));
+                .map(resultSingle -> resultSingle.map(WorldviewReadResultImpl::new));
     }
 
     @Override
     public Try<Single<WriteResult>> insertMany(List<String> list) {
-        return null;
+        return Try.failure(new NullPointerException());
     }
 
     @Override
     public Try<Single<WriteResult>> saveMany(List<String> list) {
-        return null;
+        return Try.failure(new NullPointerException());
     }
 
     @Override
     public Try<Single<DeleteResult>> deleteMany(List<String> list) {
-        return null;
+        return Try.failure(new NullPointerException());
     }
 
     @Override
     public Try<Single<ReadResult>> getMany(List<String> list) {
-        return null;
+        return Try.failure(new NullPointerException());
+    }
+
+    @Override
+    public Try<Single<ReadResult>> scan(String s, int i) {
+        return Try.failure(new NullPointerException());
     }
 
     @Override
     public Try<Single<ReadResult>> query(Query query) {
-        return null;
+        return Try.failure(new NullPointerException());
     }
 
 }

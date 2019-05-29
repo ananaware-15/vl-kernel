@@ -36,6 +36,7 @@ import com.tracelink.tde.sdk.prefixlookup.PrefixLookupRegistry;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 
 public class TLApplicationVerticle extends TLBaseVerticle {
@@ -59,10 +60,12 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         Database worldview = new WorldviewDatabase(vertx);
         Clients clients = new DefaultClients(tlEventClient, awsClient, worldview);
 
-        Map<String, Object> moduleConfigMap =
-                Optional.ofNullable(config.getJsonObject("moduleConfigMap"))
-                        .map(jsonObject -> jsonObject.mapTo(Map.class))
-                        .orElseGet(() -> Maps.newHashMap());
+        Map<String, Object> moduleConfigMap = Try.ofNullable(config)
+                .map(c -> c.getJsonObject("moduleConfigMap"))
+                .filter(Objects::nonNull)
+                .map(jsonObject -> jsonObject.mapTo(Map.class))
+                .orElse(Maps.newHashMap());
+
         return new DefaultContext(clients, moduleConfigMap);
     }
 
@@ -171,16 +174,15 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     private Try<ModuleContext> getModuleContext(Context context) {
 
         return Try.of(() -> {
-            JsonObject configs = context.config();
             ModuleContext.ModuleContextBuilder moduleContextBuilder
                     = new ModuleContext.ModuleContextBuilder(
-                    configs.getString("deploymentName"),
-                    configs.getString("provider"),
-                    configs.getString("moduleName"),
-                    configs.getString("buildName"),
-                    configs.getString("appName"),
-                    configs.getString("jar"),
-                    configs.getString("deployedAt"));
+                    config.getString("deploymentName"),
+                    config.getString("provider"),
+                    config.getString("moduleName"),
+                    config.getString("buildName"),
+                    config.getString("appName"),
+                    config.getString("jar"),
+                    config.getString("deployedAt"));
 
             return moduleContextBuilder.build();
         });

@@ -111,7 +111,7 @@ public class WorldviewDatabase implements Database {
     }
 
     @Override
-    public Try<Single<ReadResult>> scan(String s, int i) {
+    public Try<Single<ReadResult>> scan(String lastScanKey, int pageSize) {
         return Try.failure(new NullPointerException());
     }
 

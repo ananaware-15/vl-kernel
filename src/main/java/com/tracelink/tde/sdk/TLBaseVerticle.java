@@ -8,6 +8,7 @@ import com.tracelink.tde.sdk.awsclient.models.AwsConfig;
 import com.tracelink.tde.sdk.event.client.TLEventClient;
 import com.tracelink.tde.sdk.exceptions.InternalException;
 import com.tracelink.tde.sdk.prefixlookup.PrefixLookupManagerVertex;
+import com.tracelink.tde.sdk.utils.PropertiesUtils;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
@@ -20,11 +21,10 @@ import io.vertx.reactivex.core.Future;
 import io.vertx.reactivex.ext.web.RoutingContext;
 import org.apache.commons.io.IOUtils;
 import com.tracelink.tde.sdk.prefixlookup.PrefixLookupRegistry;
-import org.apache.commons.lang3.StringUtils;
 
 import java.nio.charset.Charset;
 import java.util.Optional;
-//import io.vertx.servicediscovery.Record;
+
 
 public abstract class TLBaseVerticle extends AbstractVerticle {
 
@@ -34,8 +34,8 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
     protected String namespace;
     protected JsonObject config;
     protected boolean isLocal;
-//    protected TLConfigRetriever tlConfigRetriever;
-//    protected JaegerTracer tracer;
+    protected boolean disableRouting;
+    protected PropertiesUtils propertiesUtils = new PropertiesUtils();
 
     protected abstract String getVerticleName();
 
@@ -48,11 +48,9 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
     @Override
     public void start(io.vertx.core.Future<Void> startFuture) throws Exception {
 
-        isLocal = Optional.ofNullable(System.getProperty("local", "false"))
-                .filter(StringUtils::isNotEmpty)
-                .map(Boolean::valueOf)
-                .orElse(false);
+        isLocal = propertiesUtils.isLocal();
 
+        disableRouting = propertiesUtils.disableRouting();
 //        initializeTracing();
 //
 //        tlEventClient = new TLEventClient(vertx, tracer);
@@ -64,17 +62,22 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         Context context = vertx.getOrCreateContext();
         config = context.config();
         // Create PrefixLookupManager and AWS client
-        registerPrefixLookupManager()
-                .subscribe(
-                        (lookupManager) -> {
-                            logger.info("Created Prefix Lookup Manager.");
-                            postBuildLookupMgrStage(startFuture);
-                        },
-                        error -> {
-                            String errMsg = "Fail to create Prefix Lookup Manager.";
-                            error.printStackTrace();
-                            startFuture.fail(errMsg);
-                        });
+        // To disable routing if people set both isLocal and disableRouting as true
+        if (isLocal && disableRouting) {
+            postBuildLookupMgrStage(startFuture);
+        } else {
+            registerPrefixLookupManager()
+                    .subscribe(
+                            (lookupManager) -> {
+                                logger.info("Created Prefix Lookup Manager.");
+                                postBuildLookupMgrStage(startFuture);
+                            },
+                            error -> {
+                                String errMsg = "Fail to create Prefix Lookup Manager.";
+                                logger.error(errMsg, error);
+                                startFuture.fail(errMsg);
+                            });
+        }
 
         vertx.exceptionHandler(event -> {
             // do what you meant to do on uncaught exception, e.g.:

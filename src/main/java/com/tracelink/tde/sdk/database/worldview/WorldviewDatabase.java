@@ -8,7 +8,9 @@ import com.tracelink.tde.api.database.result.ReadResult;
 import com.tracelink.tde.api.database.result.WriteResult;
 import com.tracelink.tde.sdk.database.result.WorldviewReadResultImpl;
 import com.tracelink.tde.sdk.database.result.WorldviewWriteResultImpl;
-import com.tracelink.wv.client.impl.hazelcast.WorldviewClientHazelcast;
+import com.tracelink.wv.client.api.WorldviewClientRx;
+import com.tracelink.wv.client.impl.logical.WorldviewClientLogicalRxImpl;
+import com.tracelink.wv.client.internal.CommunicationChannelFactory;
 import com.tracelink.wv.common.model.context.ReadContext;
 import com.tracelink.wv.common.model.context.WriteContext;
 import io.reactivex.Single;
@@ -24,6 +26,8 @@ import java.util.List;
 public class WorldviewDatabase implements Database {
 
     private com.tracelink.wv.client.api.WorldviewDatabase internalDatabase;
+
+    private String dbName;
 
     private Logger logger = LoggerFactory.getLogger(WorldviewDatabase.class);
 
@@ -45,35 +49,35 @@ public class WorldviewDatabase implements Database {
      * @return a Worldview database
      */
     public WorldviewDatabase withDB(String dbName) {
-        if (internalDatabase == null) {
-            logger.info("Worldview initialization. DB name is {}.", dbName);
-            WorldviewClientHazelcast worldviewClientHazelcast = new WorldviewClientHazelcast(vertx);
-
-            worldviewClientHazelcast
-                    .getDb(dbName)
-                    .orElse(worldviewClientHazelcast.createDb(dbName))
-                    .onFailure(throwable -> {
-                        logger.error("Error in getting DB, error message: {}", throwable.getMessage());
-                    })
-                    .onSuccess(db -> setInternalDatabase(db));
-        }
+        this.dbName = dbName;
         return this;
     }
 
-    /**
-     * Set internalDatabase.
-     *
-     * @param worldviewDatabase to be set as internalDatabase
-     */
-    public void setInternalDatabase(com.tracelink.wv.client.api.WorldviewDatabase worldviewDatabase) {
-        this.internalDatabase = worldviewDatabase;
+    private Try<Single<com.tracelink.wv.client.api.WorldviewDatabase>> getDbInstance() {
+        if (internalDatabase == null) {
+            logger.info("Worldview initialization. DB name is {}.", dbName);
+            WorldviewClientRx worldviewClientRx =
+                    new WorldviewClientLogicalRxImpl(new CommunicationChannelFactory(vertx));
+            // Blocking get???
+            return Try.of(() -> worldviewClientRx.getDb(dbName)
+                    .doOnSuccess(database -> this.internalDatabase = database));
+        } else {
+            return Try.of(() -> Single.just(internalDatabase));
+        }
     }
 
+
     @Override
-    public Try<Single<WriteResult>> insertOne(String json) {
+    public Single<Try<WriteResult>> insertOne(String json) {
         WriteContext writeContext = new WriteContext();
-        return internalDatabase.insertOne(json, writeContext)
-                .map(resultSingle -> resultSingle.map(WorldviewWriteResultImpl::new));
+        return getDbInstance()
+                .map(single -> {
+                    return single.flatMap(worldviewDatabase ->
+                            worldviewDatabase.insertOne(json, writeContext)
+                                    .getOrElseGet(Single::error)
+                                    .map(WorldviewWriteResultImpl::new));
+                });
+
     }
 
     @Override

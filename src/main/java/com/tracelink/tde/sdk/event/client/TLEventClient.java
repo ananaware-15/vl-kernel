@@ -181,7 +181,7 @@ public class TLEventClient implements Events {
         } else {
             return prefixLookupManager
                     .getPrefix(appName, owner, topic)
-                    .flatMap(prefix -> vertx.eventBus().rxSend(prefix + topic, Json.encode(data), options));
+                    .flatMap(prefix -> vertx.eventBus().rxSend(prefix + topic, Json.encode(data).orElse(""), options));
         }
     }
 

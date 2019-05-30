@@ -64,9 +64,9 @@ public class TLEventClient implements Events {
 
         circuitBreaker = CircuitBreaker.create(name, vertx, cbOptions)
                 .openHandler(v -> {
-                    logger.info("Circuit opened");
+                    logger.debug("Circuit opened");
                 }).closeHandler(v -> {
-                    logger.info("Circuit closed");
+                    logger.debug("Circuit closed");
                 });
     }
 
@@ -85,7 +85,7 @@ public class TLEventClient implements Events {
 
         return Try.of(() -> {
             String owner = context.eventHeaders().ownerId();
-            logger.info(String.format("appName is %s, owner is %s, topic is %s", appName, owner, topic));
+            logger.debug(String.format("appName is %s, owner is %s, topic is %s", appName, owner, topic));
             return sendRx(topic, appName, context, data, clazz).blockingGet();
         }).orElseThrow(e -> new HttpCodedException(HandlerErrorCode._500_INTERNAL_SERVER_ERROR, e));
     }
@@ -174,7 +174,7 @@ public class TLEventClient implements Events {
                 )
         );
         String owner = context.eventHeaders().ownerId();
-        logger.info(String.format("appName is %s, owner is %s, topic is %s", appName, owner, topic));
+        logger.debug(String.format("appName is %s, owner is %s, topic is %s", appName, owner, topic));
         // If disable routing, will only send message based on topic
         if (propertiesUtils.disableRouting()) {
             return vertx.eventBus().rxSend(topic, Json.encode(data).orElse(""), options);

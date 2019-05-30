@@ -1,6 +1,7 @@
 package com.tracelink.tde.sdk;
 
 import com.google.common.collect.Lists;
+import com.google.common.collect.Maps;
 import com.tracelink.tde.api.ApplicationModule;
 import com.tracelink.tde.api.TLEventHandler;
 import com.tracelink.tde.api.TLEventHandlerReactive;
@@ -24,17 +25,18 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.tde.sdk.models.ApplicationModuleData;
 import com.tracelink.tde.sdk.models.ApplicationModuleData.ApplicationModuleDataBuilder;
 import io.reactivex.Maybe;
-import io.vertx.core.json.JsonObject;
+import com.tracelink.dnp.utils.parser.JsonObject;
 import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
 import io.vertx.reactivex.core.Context;
 import io.vertx.reactivex.core.Future;
 import io.vertx.reactivex.core.eventbus.MessageConsumer;
 import com.tracelink.tde.sdk.prefixlookup.PrefixLookupRegistry;
-import org.apache.commons.lang3.StringUtils;
 
 
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 
 public class TLApplicationVerticle extends TLBaseVerticle {
@@ -57,7 +59,14 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         AWSClient awsClient = TLAwsRegistry.getClient();
         Database worldview = new WorldviewDatabase(vertx);
         Clients clients = new DefaultClients(tlEventClient, awsClient, worldview);
-        return new DefaultContext(clients);
+
+        Map<String, Object> moduleConfigMap = Try.ofNullable(config)
+                .map(c -> c.getJsonObject("moduleConfigMap"))
+                .filter(Objects::nonNull)
+                .map(jsonObject -> jsonObject.mapTo(Map.class))
+                .orElse(Maps.newHashMap());
+
+        return new DefaultContext(clients, moduleConfigMap);
     }
 
     @Override
@@ -165,16 +174,15 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     private Try<ModuleContext> getModuleContext(Context context) {
 
         return Try.of(() -> {
-            JsonObject configs = context.config();
             ModuleContext.ModuleContextBuilder moduleContextBuilder
                     = new ModuleContext.ModuleContextBuilder(
-                    configs.getString("deploymentName"),
-                    configs.getString("provider"),
-                    configs.getString("moduleName"),
-                    configs.getString("buildName"),
-                    configs.getString("appName"),
-                    configs.getString("jar"),
-                    configs.getString("deployedAt"));
+                    config.getString("deploymentName"),
+                    config.getString("provider"),
+                    config.getString("moduleName"),
+                    config.getString("buildName"),
+                    config.getString("appName"),
+                    config.getString("jar"),
+                    config.getString("deployedAt"));
 
             return moduleContextBuilder.build();
         });

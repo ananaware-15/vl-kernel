@@ -2,15 +2,15 @@ package com.tracelink.tde.sdk.database.worldview.util;
 
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.client.api.WorldviewDatabase;
-import com.tracelink.wv.client.context.ReadContext;
-import com.tracelink.wv.client.context.WriteContext;
 import com.tracelink.wv.client.exception.WvReadException;
 import com.tracelink.wv.client.exception.WvWriteException;
-import com.tracelink.wv.client.impl.HazelcastUtils;
+import com.tracelink.wv.client.impl.hazelcast.HazelcastUtils;
 import com.tracelink.wv.client.misc.WriteBatch;
 import com.tracelink.wv.client.result.ReadResult;
 import com.tracelink.wv.client.result.WriteResult;
 import com.tracelink.wv.client.result.WriteResultEntry;
+import com.tracelink.wv.common.model.context.ReadContext;
+import com.tracelink.wv.common.model.context.WriteContext;
 import com.tracelink.wv.common.query.Query;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
@@ -20,6 +20,7 @@ import org.apache.commons.lang3.tuple.Pair;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import javax.annotation.Nullable;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -88,6 +89,11 @@ public class HazelcastTestDatabase extends AbstractVerticle implements Worldview
 
     @Override
     public Try<Single<ReadResult>> query(Query query, ReadContext context) {
+        return Try.failure(new UnsupportedOperationException("API not support yet."));
+    }
+
+    @Override
+    public Try<Single<ReadResult>> scan(@Nullable String s, int i) {
         return Try.failure(new UnsupportedOperationException("API not support yet."));
     }
 

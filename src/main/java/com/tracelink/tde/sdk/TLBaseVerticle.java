@@ -21,12 +21,10 @@ import io.vertx.reactivex.core.Future;
 import io.vertx.reactivex.ext.web.RoutingContext;
 import org.apache.commons.io.IOUtils;
 import com.tracelink.tde.sdk.prefixlookup.PrefixLookupRegistry;
-import org.apache.commons.lang3.StringUtils;
 
 import java.nio.charset.Charset;
 import java.util.Optional;
-import java.util.Properties;
-//import io.vertx.servicediscovery.Record;
+
 
 public abstract class TLBaseVerticle extends AbstractVerticle {
 
@@ -38,8 +36,6 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
     protected boolean isLocal;
     protected boolean disableRouting;
     protected PropertiesUtils propertiesUtils = new PropertiesUtils();
-//    protected TLConfigRetriever tlConfigRetriever;
-//    protected JaegerTracer tracer;
 
     protected abstract String getVerticleName();
 
@@ -78,7 +74,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
                             },
                             error -> {
                                 String errMsg = "Fail to create Prefix Lookup Manager.";
-                                error.printStackTrace();
+                                logger.error(errMsg, error);
                                 startFuture.fail(errMsg);
                             });
         }

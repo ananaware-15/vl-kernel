@@ -90,6 +90,30 @@ public class TLEventClient implements Events {
         }).orElseThrow(e -> new HttpCodedException(HandlerErrorCode._500_INTERNAL_SERVER_ERROR, e));
     }
 
+    @Override
+    public Optional<String> send(String topic, Context context,
+                                 String serializedRequest) throws HttpCodedException {
+        return getAppName(topic, context)
+                .mapTry(appName -> send(topic, appName, context, serializedRequest))
+                .get();
+    }
+
+    @Override
+    public Optional<String> send(String topic, String appName, Context context, String serializedRequest)
+            throws HttpCodedException {
+
+        return Try.ofNullable(serializedRequest)
+                .map(request -> {
+                    var res = Json.decodeValue(request, TLObject.class);
+                    return res;
+                })
+                .map(tlRequest -> {
+                    return sendRx(topic, appName, context, tlRequest.get())
+                            .map(Optional::ofNullable)
+                            .blockingGet();
+                })
+                .orElseThrow(e -> new HttpCodedException(HandlerErrorCode._500_INTERNAL_SERVER_ERROR, e));
+    }
 
     @Override
     public Optional<String> send(String topic, Context context,

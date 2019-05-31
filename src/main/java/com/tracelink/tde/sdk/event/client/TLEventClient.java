@@ -103,12 +103,8 @@ public class TLEventClient implements Events {
             throws HttpCodedException {
 
         return Try.ofNullable(serializedRequest)
-                .map(request -> {
-                    var res = Json.decodeValue(request, TLObject.class);
-                    return res;
-                })
                 .map(tlRequest -> {
-                    return sendRx(topic, appName, context, tlRequest.get())
+                    return sendRx(topic, appName, context, serializedRequest)
                             .map(Optional::ofNullable)
                             .blockingGet();
                 })
@@ -157,6 +153,15 @@ public class TLEventClient implements Events {
     }
 
     @Override
+    public Single<String> sendRx(String topic, String appName, Context context, String data) {
+        return circuitBreaker.rxExecuteCommand(future ->
+                sendMsg(topic, appName, data, context)
+                        .flatMap(this::getBodyFromMessage)
+                        .subscribe(future::complete, future::fail)
+        );
+    }
+
+    @Override
     public <T extends TLObject> Single<T> sendRx(String topic, String appName, Context context, TLObject data,
                                                  Class<T> clazz) {
         return circuitBreaker.rxExecuteCommand(future -> {
@@ -164,6 +169,25 @@ public class TLEventClient implements Events {
                     .flatMap(msg -> getBodyFromMessage(msg, clazz))
                     .subscribe(future::complete, future::fail);
         });
+    }
+
+    private Single<Message<Object>> sendMsg(String topic, String appName, String data, Context context) {
+        DeliveryOptions options = new DeliveryOptions();
+        options.setHeaders(
+                MultiMap.caseInsensitiveMultiMap().add("headerJson",
+                        Json.encode(utils.createHeaderV1(context.eventHeaders(), topic))
+                )
+        );
+        String owner = context.eventHeaders().ownerId();
+        logger.debug(String.format("appName is %s, owner is %s, topic is %s", appName, owner, topic));
+        // If disable routing, will only send message based on topic
+        if (propertiesUtils.disableRouting()) {
+            return vertx.eventBus().rxSend(topic, data, options);
+        } else {
+            return prefixLookupManager
+                    .getPrefix(appName, owner, topic)
+                    .flatMap(prefix -> vertx.eventBus().rxSend(prefix + topic, data, options));
+        }
     }
 
     private Single<Message<Object>> sendMsg(String topic, String appName, TLObject data, Context context) {

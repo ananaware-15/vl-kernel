@@ -3,6 +3,7 @@ package com.tracelink.tde.sdk.events;
 import com.github.fge.jsonschema.core.exceptions.ProcessingException;
 import com.google.common.base.Strings;
 import com.google.common.collect.Lists;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.tde.api.TLEventHandler;
 import com.tracelink.tde.api.TLEventHandlerReactive;
 import com.tracelink.tde.api.TLObject;
@@ -21,10 +22,10 @@ import com.tracelink.tde.sdk.annotations.AnnotationProcessor;
 import com.tracelink.tde.sdk.awsclient.TLAwsRegistry;
 import com.tracelink.tde.sdk.context.DefaultClients;
 import com.tracelink.tde.sdk.context.DefaultContext;
-import com.tracelink.tde.sdk.database.worldview.WorldviewDatabase;
+import com.tracelink.tde.sdk.database.hazelcast.HazelcastWorldviewDatabaseImpl;
 import com.tracelink.tde.sdk.event.client.TLEventClient;
 import com.tracelink.tde.sdk.exceptions.HandlerException;
-import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.tde.sdk.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.tde.sdk.utils.JsonSchemaManager;
 import com.tracelink.tde.sdk.utils.PropertiesUtils;
 import com.tracelink.tde.sdk.utils.TLLogger;
@@ -39,7 +40,6 @@ import io.vertx.reactivex.core.eventbus.Message;
 import io.vertx.reactivex.core.eventbus.MessageConsumer;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
-import com.tracelink.tde.sdk.prefixlookup.PrefixLookupRegistry;
 
 import javax.annotation.Nonnull;
 import java.util.Date;
@@ -280,7 +280,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
             appName = StringUtils.substringBefore(headers.getEventName(), ":");
         }
         String dbName = Strings.isNullOrEmpty(appName) ? "MainDB" : appName + "-db";
-        Database worldview = new WorldviewDatabase(vertx)
+        Database worldview = new HazelcastWorldviewDatabaseImpl(vertx)
                 .withDB(dbName);
         Clients clients = new DefaultClients(tlEventClient, awsClient, worldview);
         // Set appName as empty to enable dynamic routing among different apps

@@ -16,11 +16,13 @@ import com.tracelink.wv.common.model.context.ReadContext;
 import com.tracelink.wv.common.model.context.WriteContext;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.lang3.NotImplementedException;
 import org.apache.commons.lang3.tuple.Pair;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.List;
+import java.util.Optional;
 
 /**
  * TODO : Use logicalDB later.
@@ -55,17 +57,20 @@ public class WorldviewDatabaseImpl implements Database {
         return this;
     }
 
+    private Single<Try<WorldviewDatabase>> createInternalDb() {
+        logger.info("Worldview initialization. DB name is {}.", dbName);
+        WorldviewClientRx worldviewClientRx =
+                new WorldviewClientLogicalRxImpl(new CommunicationChannelFactory(vertx));
+        return worldviewClientRx.getDb(dbName)
+                .doOnSuccess(database -> this.internalDatabase = database)
+                .map(Try::ofNullable);
+    }
+
     private Single<Try<WorldviewDatabase>> getDbInstance() {
-        if (internalDatabase == null) {
-            logger.info("Worldview initialization. DB name is {}.", dbName);
-            WorldviewClientRx worldviewClientRx =
-                    new WorldviewClientLogicalRxImpl(new CommunicationChannelFactory(vertx));
-            // Blocking get???
-            return worldviewClientRx.getDb(dbName)
-                    .doOnSuccess(database -> database.onSuccess(d -> this.internalDatabase = d));
-        } else {
-            return Single.just(Try.success(internalDatabase));
-        }
+        return Optional.ofNullable(internalDatabase)
+                .map(Try::success)
+                .map(Single::just)
+                .orElseGet(this::createInternalDb);
     }
 
     private Single<Try<WriteResult>> insertOneWithDb(WorldviewDatabase db, Pair<String, WriteContext> params) {
@@ -73,11 +78,10 @@ public class WorldviewDatabaseImpl implements Database {
                 .map(res -> res.map(WorldviewWriteResultImpl::new));
     }
 
-//    private Single<Try<WriteResult>> insertOneWithGetDbResult(Try<WorldviewDatabase> tryDb, String json, WriteContext writeContext) {
-//        return tryDb
-//                .map(db -> insertOneWithDb(db, json, writeContext))
-//                .getOrElseGet(e -> Single.just(Try.failure(e)));
-//    }
+    private Single<Try<ReadResult>> getOneWithDb(WorldviewDatabase db, Pair<String, ReadContext> params) {
+        return internalDatabase.getOne(params.getLeft(), params.getRight())
+                .map(resultSingle -> resultSingle.map(WorldviewReadResultImpl::new));
+    }
 
     @FunctionalInterface
     public interface CheckedAsyncFunction<T, U, V> {
@@ -99,50 +103,51 @@ public class WorldviewDatabaseImpl implements Database {
     }
 
     @Override
-    public Try<Single<WriteResult>> saveOne(String json) {
-        return Try.failure(new NullPointerException());
-    }
-
-    @Override
-    public Try<Single<DeleteResult>> deleteOne(String json) {
-        return Try.failure(new NullPointerException());
-    }
-
-    @Override
-    public Try<Single<ReadResult>> getOne(String id) {
+    public Single<Try<ReadResult>> getOne(String id) {
         ReadContext readContext = new ReadContext();
-        return internalDatabase.getOne(id, readContext)
-                .map(resultSingle -> resultSingle.map(WorldviewReadResultImpl::new));
+        Pair<String, ReadContext> params = Pair.of(id, readContext);
+        return getDbInstance()
+                .flatMap(worldviewDatabase -> chainAsync(worldviewDatabase, params, this::getOneWithDb));
     }
 
     @Override
-    public Try<Single<WriteResult>> insertMany(List<String> list) {
-        return Try.failure(new NullPointerException());
+    public Single<Try<WriteResult>> saveOne(String json) {
+        return Single.error(new NotImplementedException("Method is currently not supported"));
     }
 
     @Override
-    public Try<Single<WriteResult>> saveMany(List<String> list) {
-        return Try.failure(new NullPointerException());
+    public Single<Try<DeleteResult>> deleteOne(String json) {
+        return Single.error(new NotImplementedException("Method is currently not supported"));
     }
 
     @Override
-    public Try<Single<DeleteResult>> deleteMany(List<String> list) {
-        return Try.failure(new NullPointerException());
+    public Single<Try<WriteResult>> insertMany(List<String> list) {
+        return Single.error(new NotImplementedException("Method is currently not supported"));
     }
 
     @Override
-    public Try<Single<ReadResult>> getMany(List<String> list) {
-        return Try.failure(new NullPointerException());
+    public Single<Try<WriteResult>> saveMany(List<String> list) {
+        return Single.error(new NotImplementedException("Method is currently not supported"));
     }
 
     @Override
-    public Try<Single<ReadResult>> scan(String lastScanKey, int pageSize) {
-        return Try.failure(new NullPointerException());
+    public Single<Try<DeleteResult>> deleteMany(List<String> list) {
+        return Single.error(new NotImplementedException("Method is currently not supported"));
     }
 
     @Override
-    public Try<Single<ReadResult>> query(Query query) {
-        return Try.failure(new NullPointerException());
+    public Single<Try<ReadResult>> getMany(List<String> list) {
+        return Single.error(new NotImplementedException("Method is currently not supported"));
+    }
+
+    @Override
+    public Single<Try<ReadResult>> scan(String lastScanKey, int pageSize) {
+        return Single.error(new NotImplementedException("Method is currently not supported"));
+    }
+
+    @Override
+    public Single<Try<ReadResult>> query(Query query) {
+        return Single.error(new NotImplementedException("Method is currently not supported"));
     }
 
 }

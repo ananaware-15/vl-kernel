@@ -1,13 +1,13 @@
 package com.tracelink.tde.sdk.database.worldview;
 
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.tde.api.database.result.ReadResult;
 import com.tracelink.tde.api.database.result.WriteResult;
-import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.tde.sdk.database.hazelcast.HazelcastWorldviewDatabaseImpl;
 import com.tracelink.tde.sdk.database.worldview.util.HazelcastTestCLient;
 import com.tracelink.tde.sdk.database.worldview.util.HazelcastUtilsLocalImpl;
 import com.tracelink.tde.sdk.database.worldview.util.JsonProcessor;
-import com.tracelink.tde.sdk.database.worldview.util.SingleResult;
-import com.tracelink.tde.sdk.database.worldview.util.SyncHelper;
+import com.tracelink.wv.client.api.WorldviewDatabase;
 import com.tracelink.wv.client.exception.WvReadException;
 import com.tracelink.wv.client.exception.WvWriteException;
 import io.reactivex.Single;
@@ -23,7 +23,9 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.MethodSorters;
 
+import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 
 import static com.tracelink.wv.client.exception.WvReadException.Code.RECORD_NOT_FOUND;
 import static com.tracelink.wv.client.exception.WvWriteException.Code.FIELD_NON_EXIST;
@@ -44,7 +46,7 @@ public class WorldviewDatabaseHazelcastTest {
     private Vertx vertx;
     private HazelcastTestCLient hazelcastTestCLient;
     private HazelcastUtilsLocalImpl hazelcastUtilsLocal;
-    WorldviewDatabase worldviewDatabase;
+    HazelcastWorldviewDatabaseImpl worldviewDatabase;
     final String DB_NAME = "testDB";
 
     @Before
@@ -55,7 +57,7 @@ public class WorldviewDatabaseHazelcastTest {
         hazelcastTestCLient.setHazelcastUtils(hazelcastUtilsLocal);
         hazelcastTestCLient.createDb(DB_NAME);
 
-        worldviewDatabase = new WorldviewDatabase(vertx);
+        worldviewDatabase = new HazelcastWorldviewDatabaseImpl(vertx);
         worldviewDatabase.setInternalDatabase(hazelcastTestCLient.getDb(DB_NAME).get());
     }
 
@@ -63,6 +65,41 @@ public class WorldviewDatabaseHazelcastTest {
     public void finish(TestContext testContext) {
         vertx.close(testContext.asyncAssertSuccess());
         hazelcastUtilsLocal.shutdownHazelcastInstance();
+    }
+
+    public interface CheckedAsyncFunction<T, V> {
+        Single<Try<V>> accept(T params);
+    }
+
+    private <T, V> Try<V> trySingleOpTest(T parameter, CheckedAsyncFunction<T, V> fx) {
+        var events = fx.accept(parameter)
+                .test()
+                .awaitDone(30, TimeUnit.SECONDS)
+                .assertNoErrors()
+                .assertNoTimeout()
+                .assertValueCount(1)
+                .getEvents();
+
+
+        var result = events.stream()
+                .filter(x -> x.size() > 0)
+                .filter(x -> x.get(0) instanceof Try)
+                .peek(list -> assertEquals("Should be one result", 1, list.size()))
+                .map(list -> list.get(0))
+                .map(Try.class::cast)
+                .findAny();
+
+
+        assertTrue("Must have result", result.isPresent());
+
+        return result.get();
+    }
+
+    private <T, V> V singleOpTest(T parameter, Class<V> returnType, CheckedAsyncFunction<T, V> fx) {
+        return trySingleOpTest(parameter, fx)
+                .filter(returnType::isInstance)
+                .map(returnType::cast)
+                .get();
     }
 
     @Test
@@ -77,25 +114,38 @@ public class WorldviewDatabaseHazelcastTest {
                 "           }";
         String expectedPk = "schema0#" + randomId;
 
-        Single<WriteResult> writeResultSingle = worldviewDatabase
-                .insertOne(jsonBody)
-                .get();
+//        Single<Try<WriteResult>> writeResultSingle = worldviewDatabase
+//                .insertOne(jsonBody);
+//
+//        var events = writeResultSingle
+//                .filter(Try::isSuccess)
+//                .map(Try::get)
+//                .test()
+//                .awaitDone(30, TimeUnit.SECONDS)
+//                .assertNoErrors()
+//                .assertNoTimeout()
+//                .assertValueCount(1)
+//                .getEvents();
+//
+//        Optional<WriteResult> result = events.stream()
+//                .filter(x -> x.size() > 0)
+//                .filter(x -> x.get(0) instanceof WriteResult)
+//                .peek(list -> assertEquals("Should be one result", 1, list.size()))
+//                .map(list -> list.get(0))
+//                .map(item -> (WriteResult) item)
+//                .findAny();
+//
+//
+//        assertTrue("Must have result", result.isPresent());
 
-        SingleResult singleResult = SyncHelper
-                .getSynHelperInstance()
-                .blockForResult(writeResultSingle, 30 * 1000);
+        WriteResult writeResult = singleOpTest(jsonBody, WriteResult.class, worldviewDatabase::insertOne);
 
-        WriteResult writeResult = (WriteResult) singleResult.getWorldviewResult();
-
-        writeResult
-                .entries()
-                .forEach(entry ->
-                    {
-                        logger.info("PK: " + entry.primaryKey() + "\n" +
-                                    "Payload: " + entry.payload());
-                        assertEquals(expectedPk, entry.primaryKey());
-                        assertEquals(jsonProcessor.toJson(jsonBody), entry.payload().trim());
-                    });
+        writeResult.entries().forEach( entry -> {
+            logger.info("PK: " + entry.primaryKey() + "\n" +
+                    "Payload: " + entry.payload());
+            assertEquals(expectedPk, entry.primaryKey());
+            assertEquals(jsonProcessor.toJson(jsonBody), entry.payload().trim());
+        });
     }
 
     @Test
@@ -114,25 +164,14 @@ public class WorldviewDatabaseHazelcastTest {
 
         String expectedPk = "schema0#" + randomId;
 
-        Single<WriteResult> writeResultSingle = worldviewDatabase
-                .insertOne(jsonBody)
-                .get();
+        WriteResult writeResult = singleOpTest(jsonBody, WriteResult.class, worldviewDatabase::insertOne);
 
-        SingleResult singleResult = SyncHelper
-                .getSynHelperInstance()
-                .blockForResult(writeResultSingle, 30 * 1000);
-
-        WriteResult writeResult = (WriteResult) singleResult.getWorldviewResult();
-
-        writeResult
-                .entries()
-                .forEach(entry ->
-                {
-                    logger.info("PK: " + entry.primaryKey() + "\n" +
-                            "Payload: " + entry.payload());
-                    assertEquals(expectedPk, entry.primaryKey());
-                    assertEquals(jsonProcessor.toJson(jsonBody), entry.payload().trim());
-                });
+        writeResult.entries().forEach( entry -> {
+            logger.info("PK: " + entry.primaryKey() + "\n" +
+                    "Payload: " + entry.payload());
+            assertEquals(expectedPk, entry.primaryKey());
+            assertEquals(jsonProcessor.toJson(jsonBody), entry.payload().trim());
+        });
 
         /**
          * Insert a record with the same id. Thus a duplicate record.
@@ -144,8 +183,7 @@ public class WorldviewDatabaseHazelcastTest {
                 "                   \"country\": \"CN\"\n" +
                 "               }";
 
-        worldviewDatabase
-                .insertOne(jsonBodyDup)
+        trySingleOpTest(jsonBodyDup, worldviewDatabase::insertOne)
                 .onSuccess( res -> {
                     logger.error("Duplicate record is inserted. Test failed.");
                     assertNull(res);
@@ -171,8 +209,7 @@ public class WorldviewDatabaseHazelcastTest {
                 "               \"country\": \"US\"\n" +
                 "           }";
 
-        worldviewDatabase
-                .insertOne(jsonBody)
+        trySingleOpTest(jsonBody, worldviewDatabase::insertOne)
                 .onSuccess( success -> {
                     logger.error("Record without schemaId or SchemaVersion is inserted. Test failed.");
                     assertNull(success);
@@ -196,8 +233,7 @@ public class WorldviewDatabaseHazelcastTest {
                 "        \"country\": \"US\"\n" +
                 "    }";
 
-        worldviewDatabase
-                .insertOne(jsonBody)
+        trySingleOpTest(jsonBody, worldviewDatabase::insertOne)
                 .onSuccess( success -> {
                     logger.error("Record without SchemaVersion is inserted. Test failed.");
                     assertNull(success);
@@ -221,8 +257,7 @@ public class WorldviewDatabaseHazelcastTest {
                 "        \"country\": \"US\"\n" +
                 "    }";
 
-        worldviewDatabase
-                .insertOne(jsonBody)
+        trySingleOpTest(jsonBody, worldviewDatabase::insertOne)
                 .onSuccess( success -> {
                     logger.error("Record without SchemaId is inserted. Test failed.");
                     assertNull(success);
@@ -250,15 +285,7 @@ public class WorldviewDatabaseHazelcastTest {
 
         String expectedPkPrefix = "schemaNoId#";
 
-        Single<WriteResult> writeResultSingle = worldviewDatabase
-                .insertOne(jsonBody)
-                .get();
-
-        SingleResult singleResult = SyncHelper
-                .getSynHelperInstance()
-                .blockForResult(writeResultSingle, 30 * 1000);
-
-        WriteResult writeResult = (WriteResult) singleResult.getWorldviewResult();
+        WriteResult writeResult = singleOpTest(jsonBody, WriteResult.class, worldviewDatabase::insertOne);
 
         writeResult
                 .entries()
@@ -271,7 +298,6 @@ public class WorldviewDatabaseHazelcastTest {
                             expectedPkPrefix.length() + UUID.randomUUID().toString().length());
                     assertNotEquals(jsonProcessor.toJson(jsonBody), entry.payload().trim());
                 });
-
     }
 
     @Test
@@ -289,28 +315,19 @@ public class WorldviewDatabaseHazelcastTest {
         /**
          * Wait until the record is written into DB.
          */
-
-        worldviewDatabase
-                .insertOne(jsonBody)
-                .get()
-                .blockingGet()
-                .entries()
-                .forEach(entry ->
-                {
+        WriteResult writeResult = singleOpTest(jsonBody, WriteResult.class, worldviewDatabase::insertOne);
+        writeResult.entries()
+                .forEach(entry -> {
                     logger.info("PK: " + entry.primaryKey() + "\n" +
                             "Payload: " + entry.payload());
                     assertEquals(expectedPk, entry.primaryKey());
                     assertEquals(jsonProcessor.toJson(jsonBody), entry.payload().trim());
                 });
 
-
         /**
          * Get the read result
          */
-        ReadResult readResult = worldviewDatabase
-                .getOne(expectedPk)
-                .get()
-                .blockingGet();
+        ReadResult readResult = singleOpTest(expectedPk, ReadResult.class, worldviewDatabase::getOne);
 
         // TODO Zwang: decide whether we need this
 //        readResult
@@ -348,10 +365,8 @@ public class WorldviewDatabaseHazelcastTest {
          * Wait until the record is written into DB.
          */
 
-        worldviewDatabase
-                .insertOne(jsonBody)
-                .get()
-                .blockingGet()
+        WriteResult writeResult = singleOpTest(jsonBody, WriteResult.class, worldviewDatabase::insertOne);
+        writeResult
                 .entries()
                 .forEach(entry ->
                 {
@@ -365,9 +380,7 @@ public class WorldviewDatabaseHazelcastTest {
          * Get one record that does not exist in DB.
          */
         String notExistingId = "schema1#" + randomId;
-
-        worldviewDatabase
-                .getOne(notExistingId)
+        trySingleOpTest(notExistingId, worldviewDatabase::getOne)
                 .onSuccess( success -> {
                     logger.error("A record with not existing primary key is found. Test failed");
                 })

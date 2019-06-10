@@ -1,5 +1,6 @@
 package com.tracelink.tde.sdk.eventHandlers;
 
+import com.tracelink.tde.api.context.PrefixLookupManager;
 import com.tracelink.tde.api.exceptions.HttpCodedException;
 import com.tracelink.tde.pojos.headers.HeaderContextV1;
 import com.tracelink.tde.pojos.headers.internalrequestheaderv1.HeadersInternalRequestHeaderV1;
@@ -7,6 +8,8 @@ import com.tracelink.tde.pojos.headers.internalresponseheaderv1.HeadersInternalR
 import com.tracelink.tde.sdk.annotations.testCases.schema.HelloResponseSchema;
 import com.tracelink.tde.sdk.annotations.testCases.schema.HelloSchema;
 import com.tracelink.tde.sdk.context.ModuleContext;
+import com.tracelink.tde.sdk.prefixlookup.PrefixLookupManagerVertex;
+import com.tracelink.tde.sdk.prefixlookup.PrefixLookupRegistry;
 import io.reactivex.observers.TestObserver;
 import io.vertx.core.DeploymentOptions;
 import io.vertx.core.eventbus.DeliveryOptions;
@@ -26,6 +29,7 @@ import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
+import org.mockito.Mockito;
 
 import java.io.IOException;
 import java.util.Date;
@@ -83,7 +87,8 @@ public class EventHandlerTest extends TestCase {
 
         DeploymentOptions options = new DeploymentOptions();
         options.setConfig(deployConfig);
-
+        PrefixLookupManager prefixLookupManager = Mockito.mock(PrefixLookupManagerVertex.class);
+        PrefixLookupRegistry.setPrefixLookupManager(prefixLookupManager);
         options.setIsolationGroup("test");
         vertx.deployVerticle("com.tracelink.tde.sdk.eventHandlers.testClasses.BootVerticle", options, (r) -> {
             synchronized (asyncWait){

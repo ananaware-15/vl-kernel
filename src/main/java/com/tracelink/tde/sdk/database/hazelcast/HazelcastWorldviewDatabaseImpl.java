@@ -18,11 +18,11 @@ import org.slf4j.LoggerFactory;
 
 import java.util.List;
 
-public class WorldviewDatabase implements Database {
+public class HazelcastWorldviewDatabaseImpl implements Database {
 
     private com.tracelink.wv.client.api.WorldviewDatabase internalDatabase;
 
-    private Logger logger = LoggerFactory.getLogger(WorldviewDatabase.class);
+    private Logger logger = LoggerFactory.getLogger(HazelcastWorldviewDatabaseImpl.class);
 
     private Vertx vertx;
 
@@ -31,7 +31,7 @@ public class WorldviewDatabase implements Database {
      *
      * @param vertx pass the vertx context
      */
-    public WorldviewDatabase(Vertx vertx) {
+    public HazelcastWorldviewDatabaseImpl(Vertx vertx) {
         this.vertx = vertx;
     }
 
@@ -41,18 +41,20 @@ public class WorldviewDatabase implements Database {
      * @param dbName of the database
      * @return a Worldview database
      */
-    public WorldviewDatabase withDB(String dbName) {
+    public HazelcastWorldviewDatabaseImpl withDB(String dbName) {
         if (internalDatabase == null) {
             logger.info("Worldview initialization. DB name is {}.", dbName);
             WorldviewClientHazelcast worldviewClientHazelcast = new WorldviewClientHazelcast(vertx);
 
-            worldviewClientHazelcast
-                    .getDb(dbName)
-                    .orElse(worldviewClientHazelcast.createDb(dbName))
-                    .onFailure(throwable -> {
+            worldviewClientHazelcast.getDb(dbName)
+                    .filter(Try::isSuccess)
+                    .onErrorResumeNext(worldviewClientHazelcast.createDb(dbName).toMaybe())
+                    .filter(Try::isSuccess)
+                    .doOnError(throwable -> {
                         logger.error("Error in getting DB, error message: {}", throwable.getMessage());
                     })
-                    .onSuccess(db -> setInternalDatabase(db));
+                    .map(Try::get)
+                    .doOnSuccess(this::setInternalDatabase);
         }
         return this;
     }
@@ -67,57 +69,57 @@ public class WorldviewDatabase implements Database {
     }
 
     @Override
-    public Try<Single<WriteResult>> insertOne(String json) {
+    public Single<Try<WriteResult>> insertOne(String json) {
         WriteContext writeContext = new WriteContext();
         return internalDatabase.insertOne(json, writeContext)
                 .map(resultSingle -> resultSingle.map(WorldviewWriteResultImpl::new));
     }
 
     @Override
-    public Try<Single<WriteResult>> saveOne(String json) {
-        return Try.failure(new NullPointerException());
-    }
-
-    @Override
-    public Try<Single<DeleteResult>> deleteOne(String json) {
-        return Try.failure(new NullPointerException());
-    }
-
-    @Override
-    public Try<Single<ReadResult>> getOne(String id) {
+    public Single<Try<ReadResult>> getOne(String id) {
         ReadContext readContext = new ReadContext();
         return internalDatabase.getOne(id, readContext)
                 .map(resultSingle -> resultSingle.map(WorldviewReadResultImpl::new));
     }
 
     @Override
-    public Try<Single<WriteResult>> insertMany(List<String> list) {
-        return Try.failure(new NullPointerException());
+    public Single<Try<WriteResult>> saveOne(String json) {
+        return Single.error(new NullPointerException());
     }
 
     @Override
-    public Try<Single<WriteResult>> saveMany(List<String> list) {
-        return Try.failure(new NullPointerException());
+    public Single<Try<DeleteResult>> deleteOne(String json) {
+        return Single.error(new NullPointerException());
     }
 
     @Override
-    public Try<Single<DeleteResult>> deleteMany(List<String> list) {
-        return Try.failure(new NullPointerException());
+    public Single<Try<WriteResult>> insertMany(List<String> list) {
+        return Single.error(new NullPointerException());
     }
 
     @Override
-    public Try<Single<ReadResult>> getMany(List<String> list) {
-        return Try.failure(new NullPointerException());
+    public Single<Try<WriteResult>> saveMany(List<String> list) {
+        return Single.error(new NullPointerException());
     }
 
     @Override
-    public Try<Single<ReadResult>> scan(String lastScanKey, int pageSize) {
-        return Try.failure(new NullPointerException());
+    public Single<Try<DeleteResult>> deleteMany(List<String> list) {
+        return Single.error(new NullPointerException());
     }
 
     @Override
-    public Try<Single<ReadResult>> query(Query query) {
-        return Try.failure(new NullPointerException());
+    public Single<Try<ReadResult>> getMany(List<String> list) {
+        return Single.error(new NullPointerException());
+    }
+
+    @Override
+    public Single<Try<ReadResult>> scan(String lastScanKey, int pageSize) {
+        return Single.error(new NullPointerException());
+    }
+
+    @Override
+    public Single<Try<ReadResult>> query(Query query) {
+        return Single.error(new NullPointerException());
     }
 
 }

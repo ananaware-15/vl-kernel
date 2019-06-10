@@ -1,5 +1,7 @@
 package com.tracelink.tde.sdk.context;
 
+import java.util.List;
+
 public class ModuleContext {
 
     private String deploymentName;
@@ -9,6 +11,7 @@ public class ModuleContext {
     private String appName;
     private String jar;
     private String deployedAt;
+    private List<ModuleVerticleConfig> configs;
 
     private ModuleContext(ModuleContextBuilder moduleContextBuilder) {
         this.deploymentName = moduleContextBuilder.deploymentName;
@@ -18,6 +21,7 @@ public class ModuleContext {
         this.appName = moduleContextBuilder.appName;
         this.jar = moduleContextBuilder.jar;
         this.deployedAt = moduleContextBuilder.deployedAt;
+        this.configs = moduleContextBuilder.configs;
     }
 
 
@@ -49,6 +53,11 @@ public class ModuleContext {
         return deployedAt;
     }
 
+
+    public List<ModuleVerticleConfig> getConfigs() {
+        return configs;
+    }
+
     /**
      * Get the prefix for event handlers of the module
      *
@@ -75,6 +84,7 @@ public class ModuleContext {
         private String appName;
         private String jar;
         private String deployedAt;
+        private List<ModuleVerticleConfig> configs;
 
         public ModuleContextBuilder() {
 
@@ -112,6 +122,11 @@ public class ModuleContext {
 
         public ModuleContextBuilder withDeployedAt(String deployedAt) {
             this.deployedAt = deployedAt;
+            return this;
+        }
+
+        public ModuleContextBuilder withConfigs(List<ModuleVerticleConfig> configs) {
+            this.configs = configs;
             return this;
         }
 
@@ -173,5 +188,32 @@ public class ModuleContext {
         public String getDeployedAt() {
             return deployedAt;
         }
+
+        public List<ModuleVerticleConfig> getConfigs() {
+            return configs;
+        }
+    }
+
+    public static class ModuleVerticleConfig {
+
+        private String name;
+        private String value;
+
+        public String getName() {
+            return name;
+        }
+
+        public void setName(String name) {
+            this.name = name;
+        }
+
+        public String getValue() {
+            return value;
+        }
+
+        public void setValue(String value) {
+            this.value = value;
+        }
+
     }
 }

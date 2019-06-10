@@ -1,4 +1,4 @@
-package com.tracelink.tde.sdk.database.worldview.result;
+package com.tracelink.tde.sdk.database.result;
 
 import com.tracelink.tde.api.database.result.WriteResultEntry;
 

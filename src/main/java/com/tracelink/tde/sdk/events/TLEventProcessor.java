@@ -26,6 +26,7 @@ import com.tracelink.tde.sdk.event.client.TLEventClient;
 import com.tracelink.tde.sdk.exceptions.HandlerException;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.tde.sdk.utils.JsonSchemaManager;
+import com.tracelink.tde.sdk.utils.PropertiesUtils;
 import com.tracelink.tde.sdk.utils.TLLogger;
 import com.tracelink.tde.sdk.utils.TypeReferenceWrapper;
 import io.reactivex.Observable;
@@ -74,6 +75,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
 
     private String prefix;
     private JsonSchemaManager schemaManager = JsonSchemaManager.getInstance();
+    private PropertiesUtils propertiesUtils = new PropertiesUtils();
     private Logger logger = LoggerFactory.getLogger(TLEventProcessor.class);
 
 
@@ -165,8 +167,20 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                 this.replyTopic = annotationInfo.map(TLHandler::output).orElse("");
             });
             String addressFQN = prefix + topic;
-            logger.info(String.format("prefix is %s, topic is %s, the FQN is %s", prefix, topic, addressFQN));
-            final MessageConsumer<String> consumer = vertx.eventBus().consumer(addressFQN);
+            if (!propertiesUtils.disableRouting()) {
+                logger.info(String.format("prefix is %s, topic is %s, the FQN is %s", prefix, topic, addressFQN));
+            } else {
+                logger.info(String.format("Disabled routing, the FQN is %s", topic));
+            }
+
+            final MessageConsumer<String> consumer;
+            if (propertiesUtils.disableRouting()) {
+                logger.debug("routing disabled, use event name to register address");
+                consumer = vertx.eventBus().consumer(topic);
+            } else {
+                consumer = vertx.eventBus().consumer(addressFQN);
+            }
+
             consumer
                     .toObservable()
                     .doOnEach(x -> logger.debug("Received message [{}][{}]",
@@ -268,6 +282,9 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         String dbName = Strings.isNullOrEmpty(appName) ? "MainDB" : appName + "-db";
         Database worldview = new WorldviewDatabase(vertx).withDB(dbName);
         Clients clients = new DefaultClients(tlEventClient, awsClient, worldview);
+        // Set appName as empty to enable dynamic routing among different apps
+        // without explicitly specify the appName
+        headers.getContext().setAppName("");
         Context handlerContext = new DefaultContext(headers, clients);
 
 

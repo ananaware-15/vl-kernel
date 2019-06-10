@@ -2,9 +2,8 @@ package com.tracelink.tde.sdk.database.worldview.util;
 
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.client.api.WorldviewDatabase;
-import com.tracelink.wv.client.context.WvRuntimeContext;
 import com.tracelink.wv.client.exception.WvDbException;
-import com.tracelink.wv.client.impl.HazelcastUtils;
+import com.tracelink.wv.client.impl.hazelcast.HazelcastUtils;
 import io.vertx.reactivex.core.Vertx;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -18,8 +17,6 @@ public class HazelcastTestCLient {
     protected final Logger logger = LoggerFactory.getLogger(HazelcastTestCLient.class);
 
     private HazelcastUtils hazelcastUtils;
-
-    private WvRuntimeContext wvRuntimeContext;
 
     public Try<WorldviewDatabase> createDb(String dbName) {
         logger.debug("Creating Database {}.", dbName);
@@ -50,9 +47,7 @@ public class HazelcastTestCLient {
     }
 
     public HazelcastTestCLient(Vertx vertx){
-        this.wvRuntimeContext = new WvRuntimeContext();
-        this.wvRuntimeContext.setVertx(vertx);
-        this.hazelcastUtils = new HazelcastUtils(wvRuntimeContext.getVertx());
+        this.hazelcastUtils = new HazelcastUtils(vertx);
     }
 
     public void setHazelcastUtils(HazelcastUtils hazelcastUtils) {

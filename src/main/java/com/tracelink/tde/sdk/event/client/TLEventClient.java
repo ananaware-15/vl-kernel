@@ -1,8 +1,10 @@
 package com.tracelink.tde.sdk.event.client;
 
 import com.google.common.base.Strings;
+import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.tde.api.TLObject;
 import com.tracelink.tde.api.context.Context;
+import com.tracelink.tde.api.context.EventHeaders;
 import com.tracelink.tde.api.context.Events;
 import com.tracelink.tde.api.context.PrefixLookupManager;
 import com.tracelink.tde.api.exceptions.HandlerErrorCode;
@@ -10,16 +12,17 @@ import com.tracelink.tde.api.exceptions.HttpCodedException;
 import com.tracelink.tde.pojos.headers.internalresponseheaderv1.HeadersInternalResponseHeaderV1;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.tde.sdk.utils.EventUtils;
+import com.tracelink.tde.sdk.utils.PropertiesUtils;
 import io.reactivex.Single;
 import io.vertx.circuitbreaker.CircuitBreakerOptions;
 import io.vertx.core.MultiMap;
 import io.vertx.core.eventbus.DeliveryOptions;
-import io.vertx.core.json.Json;
 import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
 import io.vertx.reactivex.circuitbreaker.CircuitBreaker;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.Message;
+import org.apache.commons.lang3.StringUtils;
 
 import java.util.Optional;
 
@@ -36,6 +39,7 @@ public class TLEventClient implements Events {
     private PrefixLookupManager prefixLookupManager;
     private CircuitBreaker circuitBreaker;
     private EventUtils utils = new EventUtils();
+    private PropertiesUtils propertiesUtils = new PropertiesUtils();
 
     /**
      * Constructor for TLEventClient
@@ -60,9 +64,9 @@ public class TLEventClient implements Events {
 
         circuitBreaker = CircuitBreaker.create(name, vertx, cbOptions)
                 .openHandler(v -> {
-                    logger.info("Circuit opened");
+                    logger.debug("Circuit opened");
                 }).closeHandler(v -> {
-                    logger.info("Circuit closed");
+                    logger.debug("Circuit closed");
                 });
     }
 
@@ -70,128 +74,171 @@ public class TLEventClient implements Events {
     public <T extends TLObject> T send(String topic, Context context,
                                        TLObject data, Class<T> clazz) throws HttpCodedException {
 
-        String appName = getAppName(topic, context);
-        return send(topic, appName, context, data, clazz);
+        return getAppName(topic, context)
+                .mapTry(appName -> send(topic, appName, context, data, clazz))
+                .get();
     }
 
     @Override
     public <T extends TLObject> T send(String topic, String appName, Context context, TLObject data, Class<T> clazz)
             throws HttpCodedException {
-        // TODO May be a Circuit breaker for this
-        DeliveryOptions options = new DeliveryOptions();
-        options.setHeaders(
-                MultiMap.caseInsensitiveMultiMap().add("headerJson",
-                        Json.encode(utils.createHeaderV1(context.eventHeaders(), topic))
-                )
-        );
 
         return Try.of(() -> {
             String owner = context.eventHeaders().ownerId();
             logger.debug(String.format("appName is %s, owner is %s, topic is %s", appName, owner, topic));
-            Single<Message<Object>> sender = prefixLookupManager
-                    .getPrefix(appName, owner, topic)
-                    .flatMap(prefix -> vertx.eventBus().rxSend(prefix + topic, Json.encode(data), options));
-
-            final Message<Object> objectMessage = sender.blockingGet();
-            HeadersInternalResponseHeaderV1 headers = Json.decodeValue(objectMessage
-                    .getDelegate().headers().get("headerJson"), HeadersInternalResponseHeaderV1.class);
-            if (headers.getIsErr()) {
-                throw new HttpCodedException(headers.getErrCode(), headers.getErrMsg());
-            }
-            return Json.decodeValue(objectMessage.body().toString(), clazz);
+            return sendRx(topic, appName, context, data, clazz).blockingGet();
         }).orElseThrow(e -> new HttpCodedException(HandlerErrorCode._500_INTERNAL_SERVER_ERROR, e));
-
     }
 
+    @Override
+    public Optional<String> send(String topic, Context context,
+                                 String serializedRequest) throws HttpCodedException {
+        return getAppName(topic, context)
+                .mapTry(appName -> send(topic, appName, context, serializedRequest))
+                .get();
+    }
+
+    @Override
+    public Optional<String> send(String topic, String appName, Context context, String serializedRequest)
+            throws HttpCodedException {
+
+        return Try.ofNullable(serializedRequest)
+                .map(tlRequest -> {
+                    return sendRx(topic, appName, context, serializedRequest)
+                            .map(Optional::ofNullable)
+                            .blockingGet();
+                })
+                .orElseThrow(e -> new HttpCodedException(HandlerErrorCode._500_INTERNAL_SERVER_ERROR, e));
+    }
 
     @Override
     public Optional<String> send(String topic, Context context,
                                  TLObject data) throws HttpCodedException {
-
-        String appName = getAppName(topic, context);
-        return send(topic, appName, context, data);
+        return getAppName(topic, context)
+                .mapTry(appName -> send(topic, appName, context, data))
+                .get();
     }
 
     @Override
     public Optional<String> send(String topic, String appName, Context context, TLObject data)
             throws HttpCodedException {
-        // TODO May be a Circuit breaker for this
-        DeliveryOptions options = new DeliveryOptions();
-        options.setHeaders(
-                MultiMap.caseInsensitiveMultiMap().add("headerJson",
-                        Json.encode(utils.createHeaderV1(context.eventHeaders(), topic))
-                )
-        );
 
-        return Try.of(() -> {
-            String owner = context.eventHeaders().ownerId();
-            logger.debug(String.format("appName is %s, owner is %s, topic is %s", appName, owner, topic));
-            Single<Message<Object>> sender = prefixLookupManager
-                    .getPrefix(appName, owner, topic)
-                    .flatMap(prefix -> vertx.eventBus().rxSend(prefix + topic, Json.encode(data), options));
-
-            final Message<Object> objectMessage = sender.blockingGet();
-            HeadersInternalResponseHeaderV1 headers = Json.decodeValue(objectMessage
-                    .getDelegate().headers().get("headerJson"), HeadersInternalResponseHeaderV1.class);
-            if (headers.getIsErr()) {
-                throw new HttpCodedException(headers.getErrCode(), headers.getErrMsg());
-            }
-            return Optional.ofNullable(objectMessage.body().toString());
-        }).orElseThrow(e -> new HttpCodedException(HandlerErrorCode._500_INTERNAL_SERVER_ERROR, e));
+        return Try.of(() -> sendRx(topic, appName, context, data)
+                .map(Optional::ofNullable)
+                .blockingGet())
+                .orElseThrow(e -> new HttpCodedException(HandlerErrorCode._500_INTERNAL_SERVER_ERROR, e));
     }
 
     @Override
-    public <T extends TLObject> Single<T> sendRx(String topic,Context context,
-                                                 TLObject data, Class<T> clazz) throws HttpCodedException {
-
-        String appName = getAppName(topic, context);
-        return sendRx(topic, appName, context, data, clazz);
+    public <T extends TLObject> Single<T> sendRx(String topic,Context context, TLObject data, Class<T> clazz) {
+        return getAppName(topic, context)
+                .map(appName -> sendRx(topic, appName, context, data, clazz))
+                .getOrElseGet(Single::error);
     }
 
     @Override
-    public <T extends TLObject> Single<T> sendRx(String topic, String appName,
-                                                 Context context, TLObject data,
-                                                 Class<T> clazz) throws HttpCodedException {
-        DeliveryOptions options = new DeliveryOptions();
-        options.setHeaders(
-                MultiMap.caseInsensitiveMultiMap().add("headerJson",
-                        Json.encode(utils.createHeaderV1(context.eventHeaders(), topic))
-                )
+    public Single<String> sendRx(String topic, Context context, TLObject data) {
+        return getAppName(topic, context)
+                .map(appName -> sendRx(topic, appName, context, data))
+                .getOrElseGet(Single::error);
+    }
+
+    @Override
+    public Single<String> sendRx(String topic, String appName, Context context, TLObject data) {
+        return circuitBreaker.rxExecuteCommand(future ->
+                sendMsg(topic, appName, data, context)
+                        .flatMap(this::getBodyFromMessage)
+                        .subscribe(future::complete, future::fail)
         );
+    }
+
+    @Override
+    public Single<String> sendRx(String topic, String appName, Context context, String data) {
+        return circuitBreaker.rxExecuteCommand(future ->
+                sendMsg(topic, appName, data, context)
+                        .flatMap(this::getBodyFromMessage)
+                        .subscribe(future::complete, future::fail)
+        );
+    }
+
+    @Override
+    public <T extends TLObject> Single<T> sendRx(String topic, String appName, Context context, TLObject data,
+                                                 Class<T> clazz) {
         return circuitBreaker.rxExecuteCommand(future -> {
-
-            String owner = context.eventHeaders().ownerId();
-            logger.debug(String.format("appName is %s, owner is %s, topic is %s", appName, owner, topic));
-            prefixLookupManager
-                    .getPrefix(appName, owner, topic)
-                    .flatMap(prefix -> vertx.eventBus().rxSend(prefix + topic, Json.encode(data), options))
-                    .map(msg -> Try.of(() -> {
-                        HeadersInternalResponseHeaderV1 headers = Json.decodeValue(msg
-                                .getDelegate().headers().get("headerJson"), HeadersInternalResponseHeaderV1.class);
-                        if (headers.getIsErr()) {
-                            throw new HttpCodedException(headers.getErrCode(), headers.getErrMsg());
-                        }
-                        return Json.decodeValue(msg.body().toString(), clazz);
-                    }).orElseThrow(e -> new HttpCodedException(HandlerErrorCode._500_INTERNAL_SERVER_ERROR, e)))
-                    .subscribe(
-                        future::complete,
-                        future::fail
-                );
+            sendMsg(topic, appName, data, context)
+                    .flatMap(msg -> getBodyFromMessage(msg, clazz))
+                    .subscribe(future::complete, future::fail);
         });
     }
 
-
-    private String getAppName(String topic, Context context) throws HttpCodedException {
-        String headerAppNameName = context.eventHeaders().appName();
-
-        if (Strings.isNullOrEmpty(headerAppNameName)) {
-            int splitIndex = topic.indexOf(':');
-            if (splitIndex == -1) {
-                throw new HttpCodedException(HandlerErrorCode._404_NOT_FOUND, "Invalid topic, doesn't include appName");
-            }
-            return topic.substring(0, splitIndex);
+    private Single<Message<Object>> sendMsg(String topic, String appName, String data, Context context) {
+        DeliveryOptions options = new DeliveryOptions();
+        options.setHeaders(
+                MultiMap.caseInsensitiveMultiMap().add("headerJson",
+                        Json.encode(utils.createHeaderV1(context.eventHeaders(), topic))
+                )
+        );
+        String owner = context.eventHeaders().ownerId();
+        logger.debug(String.format("appName is %s, owner is %s, topic is %s", appName, owner, topic));
+        // If disable routing, will only send message based on topic
+        if (propertiesUtils.disableRouting()) {
+            return vertx.eventBus().rxSend(topic, data, options);
         } else {
-            return headerAppNameName;
+            return prefixLookupManager
+                    .getPrefix(appName, owner, topic)
+                    .flatMap(prefix -> vertx.eventBus().rxSend(prefix + topic, data, options));
         }
+    }
+
+    private Single<Message<Object>> sendMsg(String topic, String appName, TLObject data, Context context) {
+        DeliveryOptions options = new DeliveryOptions();
+        options.setHeaders(
+                MultiMap.caseInsensitiveMultiMap().add("headerJson",
+                        Json.encode(utils.createHeaderV1(context.eventHeaders(), topic))
+                )
+        );
+        String owner = context.eventHeaders().ownerId();
+        logger.debug(String.format("appName is %s, owner is %s, topic is %s", appName, owner, topic));
+        // If disable routing, will only send message based on topic
+        if (propertiesUtils.disableRouting()) {
+            return vertx.eventBus().rxSend(topic, Json.encode(data).orElse(""), options);
+        } else {
+            return prefixLookupManager
+                    .getPrefix(appName, owner, topic)
+                    .flatMap(prefix -> vertx.eventBus().rxSend(prefix + topic, Json.encode(data).orElse(""), options));
+        }
+    }
+
+    private Try<String> getAppName(String topic, Context context) {
+        return Try.ofNullable(context)
+                .map(Context::eventHeaders)
+                .map(EventHeaders::appName)
+                .filter(StringUtils::isNotEmpty)
+                .recover(e -> StringUtils.substringBefore(topic, ":"))
+                .filter(StringUtils::isNotEmpty)
+                .mapException(e -> new HttpCodedException(HandlerErrorCode._404_NOT_FOUND,
+                        "Invalid topic, doesn't include appName"));
+    }
+
+    private Try<HeadersInternalResponseHeaderV1> transformExceptionOnError(HeadersInternalResponseHeaderV1 headers) {
+        return Try.ofNullable(headers)
+                .filter(h -> !h.getIsErr())
+                .mapException(e -> new HttpCodedException(headers.getErrCode(), headers.getErrMsg()));
+    }
+
+    private <T extends TLObject> Single<T> getBodyFromMessage(Message<Object> msg, Class<T> clazz) {
+        return Json.decodeValue(msg.getDelegate().headers().get("headerJson"), HeadersInternalResponseHeaderV1.class)
+                .flatMap(this::transformExceptionOnError)
+                .flatMap(h -> Json.decodeValue(msg.body().toString(), clazz))
+                .map(Single::just)
+                .getOrElseGet(Single::error);
+    }
+
+    private Single<String> getBodyFromMessage(Message<Object> msg) {
+        return Json.decodeValue(msg.getDelegate().headers().get("headerJson"), HeadersInternalResponseHeaderV1.class)
+                .flatMap(this::transformExceptionOnError)
+                .map(h -> msg.body().toString())
+                .map(Single::just)
+                .getOrElseGet(Single::error);
     }
 }

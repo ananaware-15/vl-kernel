@@ -87,8 +87,10 @@ public class EventHandlerTest extends TestCase {
 
         DeploymentOptions options = new DeploymentOptions();
         options.setConfig(deployConfig);
+
         PrefixLookupManager prefixLookupManager = Mockito.mock(PrefixLookupManagerVertex.class);
         PrefixLookupRegistry.setPrefixLookupManager(prefixLookupManager);
+
         options.setIsolationGroup("test");
         vertx.deployVerticle("com.tracelink.tde.sdk.eventHandlers.testClasses.BootVerticle", options, (r) -> {
             synchronized (asyncWait){

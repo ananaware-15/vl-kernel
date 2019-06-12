@@ -28,6 +28,7 @@ import java.util.UUID;
 import static com.tracelink.wv.client.exception.WvReadException.Code.RECORD_NOT_FOUND;
 import static com.tracelink.wv.client.exception.WvWriteException.Code.FIELD_NON_EXIST;
 import static com.tracelink.wv.client.exception.WvWriteException.Code.OPTIMISTIC_LOCK;
+import static com.tracelink.wv.client.utils.WorldviewDatabaseUtils.checkKeyNonExists;
 
 public class HazelcastTestDatabase extends AbstractVerticle implements WorldviewDatabase {
 
@@ -42,74 +43,65 @@ public class HazelcastTestDatabase extends AbstractVerticle implements Worldview
     }
 
     @Override
-    public Try<Single<WriteResult>> insertOne(String json, WriteContext context){
+    public Single<Try<WriteResult>> insertOne(String json, WriteContext context){
         return generatePKIfNotPresent(unmarshal(json))
                 .flatMap(pair -> hazelcastUtils.keyAlreadyExistInDB(dbName, pair))
                 .flatMap(this::checkKeyExists)
-                .flatMap(pair -> hazelcastUtils.insertInDB(dbName, pair.getLeft(), pair.getRight())
-                        .map( asyncGet -> Single.fromFuture(asyncGet)
-                                .map(x -> WriteResult
-                                        .builder()
-                                        .withEntry(WriteResultEntry
-                                                .builder()
-                                                .withPk(pair.getLeft())
-                                                .withPayload((String) x)
-                                                .build())
-                                        .build())));
+                .map(pair -> insertIntoDb(dbName, pair.getLeft(), pair.getRight()))
+                .getOrElseGet(e -> Single.just(Try.failure(e)));
     }
 
     @Override
-    public Try<Single<WriteResult>> saveOne(String json, WriteContext context) {
-        return Try.failure(new UnsupportedOperationException("Api not support yet."));
-    }
-
-    @Override
-    public Try<Single<WriteResult>> deleteOne(String id, WriteContext context) {
-        return Try.failure(new UnsupportedOperationException("Api not support yet."));
-    }
-
-    @Override
-    public Try<Single<WriteResult>> saveMany(WriteBatch writeBatch, WriteContext context) {
-        return Try.failure(new UnsupportedOperationException("Api not support yet."));
-    }
-
-    @Override
-    public Try<Single<ReadResult>> getOne(String id, ReadContext context){
+    public Single<Try<ReadResult>> getOne(String id, ReadContext context){
         return hazelcastUtils.keyAlreadyExistInDB(dbName, Pair.of(id, null))
                 .flatMap(x -> checkKeyNonExists(Pair.of(x.getLeft().getLeft(), x.getRight())))
-                .flatMap( x -> hazelcastUtils.retrieveFromDB(dbName, id)
-                        .map(asyncGet -> Single.fromFuture(asyncGet)
-                                .map(get -> new ReadResult().withDocument((String) get))));
+                .map(x -> retrieveFromDb(dbName, id))
+                .getOrElseGet(e -> Single.just(Try.failure(e)));
     }
 
     @Override
-    public Try<Single<ReadResult>> getMany(List<String> ids, ReadContext context) {
-        return Try.failure(new UnsupportedOperationException("API not support yet."));
+    public Single<Try<WriteResult>> saveOne(String json, WriteContext context) {
+        return Single.error(new UnsupportedOperationException("Api not support yet."));
     }
 
     @Override
-    public Try<Single<ReadResult>> query(Query query, ReadContext context) {
-        return Try.failure(new UnsupportedOperationException("API not support yet."));
+    public Single<Try<WriteResult>> deleteOne(String id, WriteContext context) {
+        return Single.error(new UnsupportedOperationException("Api not support yet."));
     }
 
     @Override
-    public Try<Single<ReadResult>> scan(@Nullable String s, int i) {
-        return Try.failure(new UnsupportedOperationException("API not support yet."));
+    public Single<Try<WriteResult>> saveMany(WriteBatch writeBatch, WriteContext context) {
+        return Single.error(new UnsupportedOperationException("Api not support yet."));
     }
 
     @Override
-    public Try<Single<ReadResult>> insertSchema(List<String> schemas) {
-        return Try.failure(new UnsupportedOperationException("API not support yet."));
+    public Single<Try<ReadResult>> getMany(List<String> ids, ReadContext context) {
+        return Single.error(new UnsupportedOperationException("API not support yet."));
     }
 
     @Override
-    public Try<Single<List<String>>> listSchema() {
-        return Try.failure(new UnsupportedOperationException("API not support yet."));
+    public Single<Try<ReadResult>> query(Query query, ReadContext context) {
+        return Single.error(new UnsupportedOperationException("API not support yet."));
     }
 
     @Override
-    public Try<Single<String>> getSchema(String schemaId, int version) {
-        return Try.failure(new UnsupportedOperationException("API not support yet."));
+    public Single<Try<ReadResult>> scan(@Nullable String s, int i) {
+        return Single.error(new UnsupportedOperationException("API not support yet."));
+    }
+
+    @Override
+    public Single<Try<ReadResult>> insertSchema(List<String> schemas) {
+        return Single.error(new UnsupportedOperationException("API not support yet."));
+    }
+
+    @Override
+    public Single<Try<List<String>>> listSchema() {
+        return Single.error(new UnsupportedOperationException("API not support yet."));
+    }
+
+    @Override
+    public Single<Try<String>> getSchema(String schemaId, int version) {
+        return Single.error(new UnsupportedOperationException("API not support yet."));
     }
 
     private JsonObject unmarshal(String json) {
@@ -121,24 +113,13 @@ public class HazelcastTestDatabase extends AbstractVerticle implements Worldview
     }
 
     private Try<String> getSchemaId(JsonObject jsonObject) {
-        var output = Try.ofNullable(jsonObject.getString("schemaId"));
-
-        if (output.isFailure()) {
-            output = Try.failure(new WvWriteException(FIELD_NON_EXIST, "Schema ID not found in payload."));
-        }
-
-        return output;
+        return Try.ofNullable(jsonObject.getString("schemaId"))
+                .mapException(e -> new WvWriteException(FIELD_NON_EXIST, "Schema ID not found in payload."));
     }
 
     private Try<Integer> getSchemaVersion(JsonObject jsonObject) {
-        var output = Try.ofNullable(jsonObject.getInteger("schemaVersion"));
-
-        if (output.isFailure()) {
-            output = Try.failure(new WvWriteException(FIELD_NON_EXIST,
-                    "Schema Version not found in payload."));
-        }
-
-        return output;
+        return Try.ofNullable(jsonObject.getInteger("schemaVersion"))
+                .mapException(e -> new WvWriteException(FIELD_NON_EXIST, "Schema Version not found in payload."));
     }
 
     private Try<Pair<String, Integer>> getSchemaIdAndVersion(JsonObject jsonObject) {
@@ -183,4 +164,38 @@ public class HazelcastTestDatabase extends AbstractVerticle implements Worldview
         }
         return Try.success(null);
     }
+
+    private Try<WriteResult> convertHzResultToWriteResult(final Object obj, final String id) {
+        return Try.ofNullable(obj)
+                .map(String.class::cast)
+                .map(result -> WriteResultEntry.builder()
+                        .withPk(id)
+                        .withPayload(result)
+                        .build()
+                )
+                .map(writeResultEntry -> WriteResult.builder()
+                        .withEntry(writeResultEntry).build()
+                );
+    }
+
+    private Single<Try<WriteResult>> insertIntoDb(String dbName, String id, String json) {
+        return hazelcastUtils.insertInDB(dbName, id, json)
+                .map(HazelcastUtils::fromFuture)
+                .getOrElseGet(Single::error)
+                .map(res -> convertHzResultToWriteResult(res, id));
+    }
+
+    private Try<ReadResult> convertHzResultToReadResult(Object obj) {
+        return Try.ofNullable(obj)
+                .map(String.class::cast)
+                .map(result -> new ReadResult().withDocument(result));
+    }
+
+    private Single<Try<ReadResult>> retrieveFromDb(String dbName, String id) {
+        return hazelcastUtils.retrieveFromDB(dbName, id)
+                .map(HazelcastUtils::fromFuture)
+                .getOrElseGet(Single::error)
+                .map(this::convertHzResultToReadResult);
+    }
+
 }

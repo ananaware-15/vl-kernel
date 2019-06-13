@@ -24,9 +24,6 @@ import org.slf4j.LoggerFactory;
 import java.util.List;
 import java.util.Optional;
 
-/**
- * TODO : Use logicalDB later.
- */
 public class WorldviewDatabaseImpl implements Database {
 
     private WorldviewDatabase internalDatabase;

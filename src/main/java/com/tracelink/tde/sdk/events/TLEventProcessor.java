@@ -23,6 +23,7 @@ import com.tracelink.tde.sdk.awsclient.TLAwsRegistry;
 import com.tracelink.tde.sdk.context.DefaultClients;
 import com.tracelink.tde.sdk.context.DefaultContext;
 import com.tracelink.tde.sdk.database.hazelcast.HazelcastWorldviewDatabaseImpl;
+import com.tracelink.tde.sdk.database.worldview.WorldviewDatabaseImpl;
 import com.tracelink.tde.sdk.event.client.TLEventClient;
 import com.tracelink.tde.sdk.exceptions.HandlerException;
 import com.tracelink.tde.sdk.prefixlookup.PrefixLookupRegistry;
@@ -280,7 +281,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
             appName = StringUtils.substringBefore(headers.getEventName(), ":");
         }
         String dbName = Strings.isNullOrEmpty(appName) ? "MainDB" : appName + "-db";
-        Database worldview = new HazelcastWorldviewDatabaseImpl(vertx)
+        Database worldview = new WorldviewDatabaseImpl(vertx)
                 .withDB(dbName);
         Clients clients = new DefaultClients(tlEventClient, awsClient, worldview);
         // Set appName as empty to enable dynamic routing among different apps

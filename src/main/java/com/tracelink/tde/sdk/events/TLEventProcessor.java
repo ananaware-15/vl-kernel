@@ -2,6 +2,9 @@ package com.tracelink.tde.sdk.events;
 
 import com.github.fge.jsonschema.core.exceptions.ProcessingException;
 import com.google.common.base.Strings;
+import com.google.common.cache.CacheBuilder;
+import com.google.common.cache.CacheLoader;
+import com.google.common.cache.LoadingCache;
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.tde.api.TLEventHandler;
@@ -9,7 +12,6 @@ import com.tracelink.tde.api.TLEventHandlerReactive;
 import com.tracelink.tde.api.TLObject;
 import com.tracelink.tde.api.annotation.TLHandler;
 import com.tracelink.tde.api.context.AWSClient;
-import com.tracelink.tde.api.context.Clients;
 import com.tracelink.tde.api.context.Context;
 import com.tracelink.tde.api.context.EventHeaders;
 import com.tracelink.tde.api.database.Database;
@@ -22,7 +24,6 @@ import com.tracelink.tde.sdk.annotations.AnnotationProcessor;
 import com.tracelink.tde.sdk.awsclient.TLAwsRegistry;
 import com.tracelink.tde.sdk.context.DefaultClients;
 import com.tracelink.tde.sdk.context.DefaultContext;
-import com.tracelink.tde.sdk.database.hazelcast.HazelcastWorldviewDatabaseImpl;
 import com.tracelink.tde.sdk.database.worldview.WorldviewDatabaseImpl;
 import com.tracelink.tde.sdk.event.client.TLEventClient;
 import com.tracelink.tde.sdk.exceptions.HandlerException;
@@ -47,6 +48,7 @@ import java.util.Date;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 
 import static java.lang.String.format;
 
@@ -78,6 +80,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
     private JsonSchemaManager schemaManager = JsonSchemaManager.getInstance();
     private PropertiesUtils propertiesUtils = new PropertiesUtils();
     private Logger logger = LoggerFactory.getLogger(TLEventProcessor.class);
+    private final LoadingCache<String, Database> wvClients;
 
 
     /**
@@ -104,6 +107,8 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
             this.responseClass = new TypeReferenceWrapper<>(handler.getReponseType());
             TLLogger logger = new TLLogger(handler.getClass());
         }
+
+        this.wvClients = createCache();
     }
 
     /**
@@ -121,6 +126,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         this.useReactive = false;
         TLLogger logger = new TLLogger(eventHandler.getClass());
         this.vertx = vertx;
+        this.wvClients = createCache();
     }
 
     /**
@@ -138,6 +144,20 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         this.useReactive = true;
         TLLogger logger = new TLLogger(eventHandler.getClass());
         this.vertx = vertx;
+        this.wvClients = createCache();
+    }
+
+    private LoadingCache<String, Database> createCache() {
+        return CacheBuilder.newBuilder()
+                .maximumSize(100)
+                .expireAfterWrite(10, TimeUnit.MINUTES)
+                .build(
+                        new CacheLoader<>() {
+                            public Database load(String dbName) {
+                                return new WorldviewDatabaseImpl(vertx)
+                                        .withDB(dbName);
+                            }
+                        });
     }
 
     private Try<TLHandler> getAnnotationInformation() {
@@ -249,7 +269,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                 .mapTry(x -> Json.decodeValue(x, HeadersInternalRequestHeaderV1.class));
     }
 
-    private IntermediateRequest<String> handleMismatchedTopic(Context handlerContext, Message<String> event)
+    private Context handleMismatchedTopic(Context handlerContext, Message<String> event)
             throws HandlerException {
         throw Optional.ofNullable(handlerContext)
                 .map(Context::eventHeaders)
@@ -266,13 +286,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                 );
     }
 
-    private Try<IntermediateRequest<String>> createIntermediateRequest(Message<String> event,
-                                                                       HeadersInternalRequestHeaderV1 headers) {
-        // Sanitize input and get body
-        String payload = Optional.ofNullable(event)
-                .map(Message::body)
-                .orElse("");
-
+    private Try<Context> buildContext(HeadersInternalRequestHeaderV1 headers) {
         // TODO Build Context
         TLEventClient tlEventClient = new TLEventClient(vertx, PrefixLookupRegistry.getPrefixLookupManager());
         AWSClient awsClient = TLAwsRegistry.getClient();
@@ -280,22 +294,24 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         if (Strings.isNullOrEmpty(appName)) {
             appName = StringUtils.substringBefore(headers.getEventName(), ":");
         }
-        String dbName = Strings.isNullOrEmpty(appName) ? "MainDB" : appName + "-db";
-        Database worldview = new WorldviewDatabaseImpl(vertx)
-                .withDB(dbName);
-        Clients clients = new DefaultClients(tlEventClient, awsClient, worldview);
-        // Set appName as empty to enable dynamic routing among different apps
-        // without explicitly specify the appName
+        var dataspace = headers.getDataspace();
         headers.getContext().setAppName("");
-        Context handlerContext = new DefaultContext(headers, clients);
+        String dbName = String.format("%s-%s-db", appName, dataspace);
+        return Try.of(() -> wvClients.get(dbName))
+                .map(worldview -> new DefaultClients(tlEventClient, awsClient, worldview))
+                .map(clients -> new DefaultContext(headers, clients));
+    }
 
+    private Try<IntermediateRequest<String>> createIntermediateRequest(Message<String> event,
+                                                                       HeadersInternalRequestHeaderV1 headers) {
+        // Sanitize input and get body
+        String payload = Optional.ofNullable(event)
+                .map(Message::body)
+                .orElse("");
 
-        // Check topic is correct
-        return Try.ofNullable(handlerContext.eventHeaders())
-                .map(EventHeaders::eventTopic)
-                .filter(this::doesTopicMatch)
-                .map(x -> new IntermediateRequest<>(event, handlerContext, payload))
-                .recover(e -> handleMismatchedTopic(handlerContext, event));
+        return buildContext(headers)
+                .flatMap(context -> doesTopicMatch(context, event))
+                .map(context -> new IntermediateRequest<>(event, context, payload));
     }
 
     private Try<IntermediateRequest<String>> extractHeadersAndBuildContext(Message<String> event) {
@@ -484,8 +500,12 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         });
     }
 
-    private boolean doesTopicMatch(String messageType) {
-        return StringUtils.isNotEmpty(messageType) && messageType.equals(topic);
+    private Try<Context> doesTopicMatch(Context context, Message<String> event) {
+        return Try.ofNullable(context.eventHeaders())
+                .map(EventHeaders::eventTopic)
+                .filter(messageType -> StringUtils.isNotEmpty(messageType) && messageType.equals(topic))
+                .map(x -> context)
+                .recover(e -> handleMismatchedTopic(context, event));
     }
 
     private String retrieveBodyFromS3IfNecessary(Context eventContext, String payload) {

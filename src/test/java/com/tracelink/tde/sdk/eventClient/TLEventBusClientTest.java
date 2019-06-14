@@ -161,7 +161,10 @@ public class TLEventBusClientTest extends TestCase {
         HelloSchema req = new HelloSchema();
         req.setMessage("I am sent using RX");
         Context cont = setContext("demo:npe-request:v1");
+
         eventClient.send("demo:npe-request:v1", cont, req, HelloResponseSchema.class).getMessage();
+
+
 
     }
 

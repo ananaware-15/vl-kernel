@@ -36,6 +36,7 @@ public class EventUtils {
                 .withTimestamp(new Date().getTime());
 
         header.withEventName(topic)
+                .withDataspace(existingHeader.dataspace())
                 .withContext(contextV1)
                 .withLicensePlate(existingHeader.licensePlate())
                 .withLocalizationCode(existingHeader.localizationCode())
@@ -65,6 +66,7 @@ public class EventUtils {
                 .withTimestamp(new Date().getTime());
 
         header.withEventName(externalHeader.getEventName())
+                .withDataspace(externalHeader.getDataspace())
                 .withContext(contextV1)
                 .withLicensePlate(uuid())
                 .withLocalizationCode(localizationCode)
@@ -86,6 +88,7 @@ public class EventUtils {
 
         header.withEventName(internalHeader.getEventName())
                 .withCorrelationId(internalHeader.getCorrelationId())
+                .withDataspace(internalHeader.getDataspace())
                 .withErrCode(internalHeader.getErrCode())
                 .withIsErr(internalHeader.getIsErr())
                 .withOwnerId(internalHeader.getOwnerId())

@@ -40,4 +40,9 @@ public class DefaultEventHeaders implements EventHeaders {
     public String appName() {
         return headerV1.getContext().getAppName();
     }
+
+    @Override
+    public String dataspace() {
+        return headerV1.getDataspace();
+    }
 }

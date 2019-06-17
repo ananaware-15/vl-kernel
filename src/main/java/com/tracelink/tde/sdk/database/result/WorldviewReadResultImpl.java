@@ -1,13 +1,15 @@
 package com.tracelink.tde.sdk.database.result;
 
 import com.tracelink.tde.api.database.result.ReadResult;
+import com.tracelink.tde.api.database.result.ReadResultEntry;
 
 import java.util.List;
+import java.util.stream.Collectors;
 
 public class WorldviewReadResultImpl implements ReadResult {
 
     List<String> keys;
-    List<String> documents;
+    List<ReadResultEntry> documents;
     String pagingInfo;
 
     /**
@@ -18,7 +20,9 @@ public class WorldviewReadResultImpl implements ReadResult {
      */
     public WorldviewReadResultImpl(com.tracelink.wv.client.result.ReadResult readResult) {
         this.keys = readResult.getKeys();
-        this.documents = readResult.getDocuments();
+        this.documents = readResult.getDocuments().stream()
+                .map(WorldviewReadResultEntryImpl::new)
+                .collect(Collectors.toList());
         this.pagingInfo = readResult.getPagingInfo();
     }
 
@@ -28,7 +32,7 @@ public class WorldviewReadResultImpl implements ReadResult {
     }
 
     @Override
-    public List<String> documents() {
+    public List<ReadResultEntry> documents() {
         return documents;
     }
 

@@ -20,7 +20,7 @@ public class WorldviewWriteResultImpl implements WriteResult {
         entries = writeResult
                     .getEntries()
                     .stream()
-                    .map(writeResultEntry -> new WorldviewWriteResultEntryImpl(writeResultEntry))
+                    .map(WorldviewWriteResultEntryImpl::new)
                     .collect(Collectors.toList());
     }
 

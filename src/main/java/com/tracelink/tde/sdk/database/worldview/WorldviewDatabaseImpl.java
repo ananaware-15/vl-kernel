@@ -70,14 +70,14 @@ public class WorldviewDatabaseImpl implements Database {
                 .orElseGet(this::createInternalDb);
     }
 
-    private Single<Try<WriteResult>> insertOneWithDb(WorldviewDatabase db,
-                                                     Pair<String, com.tracelink.wv.common.model.context.WriteContext> params) {
+    private Single<Try<WriteResult>> insertOneWithDb(
+            WorldviewDatabase db, Pair<String, com.tracelink.wv.common.model.context.WriteContext> params) {
         return db.insertOne(params.getLeft(), params.getRight())
                 .map(res -> res.map(WorldviewWriteResultImpl::new));
     }
 
-    private Single<Try<ReadResult>> getOneWithDb(WorldviewDatabase db,
-                                                 Pair<String, com.tracelink.wv.common.model.context.ReadContext> params) {
+    private Single<Try<ReadResult>> getOneWithDb(
+            WorldviewDatabase db, Pair<String, com.tracelink.wv.common.model.context.ReadContext> params) {
         return internalDatabase.getOne(params.getLeft(), params.getRight())
                 .map(resultSingle -> resultSingle.map(WorldviewReadResultImpl::new));
     }

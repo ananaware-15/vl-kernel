@@ -27,11 +27,16 @@ import java.util.stream.Collectors;
 
 public class WorldviewQueryConverter implements QueryBuilder {
 
-    private final static WorldviewQueryConverter converter = new WorldviewQueryConverter();
+    private static final WorldviewQueryConverter CONVERTER = new WorldviewQueryConverter();
 
+    /**
+     * Convert query in tde-api to Worldview QueryWithScope
+     * @param query query from user
+     * @return Worldview QueryWithScope
+     */
     public static Try<com.tracelink.wv.common.model.query.QueryWithScope> toWorldviewQueryWithScope(Query query) {
         return Try.ofNullable(query)
-                .flatMap(converter::toWorldviewQuery)
+                .flatMap(CONVERTER::toWorldviewQuery)
                 .map(com.tracelink.wv.common.model.query.QueryWithScope::new)
                 .map(qws -> {
                     List<String> scopes = new ArrayList<>();
@@ -50,27 +55,36 @@ public class WorldviewQueryConverter implements QueryBuilder {
                 .map(
                         predicates -> com.tracelink.wv.common.model.query.Query.builder()
                                     .setPredicates(predicates)
-                                    .setKeyFormat(toWorldviewKeyFormat(query.getKeyFormat()))
+                                    .setKeyFormat(toWorldviewKeyFormat(query.getKeyFormat()).get())
                                     .setMaximumResults(query.getMaximumResults())
                                     .setPagingInfo(query.getPagingInfo())
                                     .build()
                 );
     }
 
-    private com.tracelink.wv.common.model.query.Query.KeyFormat toWorldviewKeyFormat(Query.KeyFormat keyFormat) {
-        com.tracelink.wv.common.model.query.Query.KeyFormat wvKeyFormat = null;
-        switch (keyFormat) {
-            case OBJECT_ID:
-                wvKeyFormat = com.tracelink.wv.common.model.query.Query.KeyFormat.OBJECT_ID;
-                break;
-            case PRIMARY_KEY:
-                wvKeyFormat = com.tracelink.wv.common.model.query.Query.KeyFormat.PRIMARY_KEY;
-                break;
-        }
-        return wvKeyFormat;
+    private Try<com.tracelink.wv.common.model.query.Query.KeyFormat> toWorldviewKeyFormat(Query.KeyFormat keyFormat) {
+        return Try.ofNullable(keyFormat)
+                .map(
+                        kf -> {
+                            com.tracelink.wv.common.model.query.Query.KeyFormat wvKeyFormat;
+                            switch (kf) {
+                                case OBJECT_ID:
+                                    wvKeyFormat = com.tracelink.wv.common.model.query.Query.KeyFormat.OBJECT_ID;
+                                    break;
+                                case PRIMARY_KEY:
+                                    wvKeyFormat = com.tracelink.wv.common.model.query.Query.KeyFormat.PRIMARY_KEY;
+                                    break;
+                                default:
+                                    throw new UnsupportedOperationException("unsupported key format: "
+                                            + kf.name());
+                            }
+                            return wvKeyFormat;
+                        }
+                );
     }
 
-    private Try<List<com.tracelink.wv.common.model.query.predicates.Predicate>> toWorldviewPredicates(List<Predicate> predicates) {
+    private Try<List<com.tracelink.wv.common.model.query.predicates.Predicate>> toWorldviewPredicates(
+            List<Predicate> predicates) {
         return Try.ofNullable(predicates)
                 .map(
                         predicateList -> predicates.stream()
@@ -86,112 +100,114 @@ public class WorldviewQueryConverter implements QueryBuilder {
                         p -> p.getClauses().stream()
                                 .map(
                                         clause -> {
-                                            com.tracelink.wv.common.model.query.Clause c;
+                                            com.tracelink.wv.common.model.query.Clause wvClause;
                                             if (clause instanceof Predicate) {
-                                                c = toWorldviewPredicate((Predicate) clause).get();
+                                                wvClause = toWorldviewPredicate((Predicate) clause).get();
                                             } else {
-                                                c = converter.toWorldviewTerm((Term) clause).get();
+                                                wvClause = CONVERTER.toWorldviewTerm((Term) clause).get();
                                             }
-                                            return c;
+                                            return wvClause;
                                         })
                                 .collect(Collectors.toList()))
                 .map(
                         clauses -> {
-                            com.tracelink.wv.common.model.query.predicates.Predicate p;
+                            com.tracelink.wv.common.model.query.predicates.Predicate wvPredicate;
                             switch (predicate.getLogicalOperator()) {
                                 case TRUE:
-                                    p = new True(clauses.get(0));
+                                    wvPredicate = new True(clauses.get(0));
                                     break;
                                 case AND:
-                                    p = new And(clauses);
+                                    wvPredicate = new And(clauses);
                                     break;
                                 case OR:
-                                    p = new Or(clauses);
+                                    wvPredicate = new Or(clauses);
                                     break;
                                 default:
                                     throw new UnsupportedOperationException("unsupported logical operator: "
                                             + predicate.getLogicalOperator().name());
                             }
-                            return p;
+                            return wvPredicate;
                         }
                 );
     }
 
     private Try<com.tracelink.wv.common.model.query.terms.Term> toWorldviewTerm(Term term) {
-        Try<com.tracelink.wv.common.model.query.terms.Term> t;
+        Try<com.tracelink.wv.common.model.query.terms.Term> wvTerm;
         switch (term.getComparisonOperator()) {
             case EQ:
-                t = toEquals(term);
+                wvTerm = toEquals(term);
                 break;
             case NE:
-                t = toNotEquals(term);
+                wvTerm = toNotEquals(term);
                 break;
             case GT:
-                t = toGreaterThan(term);
+                wvTerm = toGreaterThan(term);
                 break;
             case GE:
-                t = toAtLeast(term);
+                wvTerm = toAtLeast(term);
                 break;
             case LT:
-                t = toLessThan(term);
+                wvTerm = toLessThan(term);
                 break;
             case LE:
-                t = toAtMost(term);
+                wvTerm = toAtMost(term);
                 break;
             case CLOSED:
-                t = toClosed(term);
+                wvTerm = toClosed(term);
                 break;
             case OPEN:
-                t = toOpen(term);
+                wvTerm = toOpen(term);
                 break;
             case CLOSED_OPEN:
-                t = toClosedOpen(term);
+                wvTerm = toClosedOpen(term);
                 break;
             case OPEN_CLOSED:
-                t = toOpenClosed(term);
+                wvTerm = toOpenClosed(term);
                 break;
             case IN:
-                t = toIn(term);
+                wvTerm = toIn(term);
                 break;
             case WILDCARD:
-                t = Try.ofNullable(wildcard(term.getSchemaId(), term.getAttributeName(), (String) term.getConstants()[0]));
+                wvTerm = Try.ofNullable(wildcard(term.getSchemaId(),
+                        term.getAttributeName(), (String) term.getConstants()[0]));
                 break;
             case DB_FTS:
-                t = Try.ofNullable(wvfts(term.getSchemaId(), term.getAttributeName(), (String) term.getConstants()[0]));
+                wvTerm = Try.ofNullable(wvfts(term.getSchemaId(),
+                        term.getAttributeName(), (String) term.getConstants()[0]));
                 break;
             case LUCENE_FTS:
                 Term.FtsInfo ftsInfo = term.getFtsInfo();
-                t = Try.ofNullable(fts(ftsInfo.getValue(),
+                wvTerm = Try.ofNullable(fts(ftsInfo.getValue(),
                         ftsInfo.getSortFieldMap(), ftsInfo.getPageIndex(), ftsInfo.getPageSize()));
                 break;
             default:
-                t = Try.failure(new UnsupportedOperationException("unsupported comparison operation: "
+                wvTerm = Try.failure(new UnsupportedOperationException("unsupported comparison operation: "
                         + term.getComparisonOperator()));
         }
-        return t;
+        return wvTerm;
     }
 
     private Try<com.tracelink.wv.common.model.query.terms.Term> toEquals(Term term) {
         return Try.of(
                 () -> {
-                    Equals t;
+                    Equals wvTerm;
                     String schemaId = term.getSchemaId();
                     String attributeName = term.getAttributeName();
-                    Object v = term.getConstants()[0];
-                    if (v instanceof String) {
-                        t = equal(schemaId, attributeName, (String) v);
-                    } else if (v instanceof Integer) {
-                        t = equal(schemaId, attributeName, (Integer) v);
-                    } else if (v instanceof Long) {
-                        t = equal(schemaId, attributeName, (Long) v);
-                    } else if (v instanceof Float) {
-                        t = equal(schemaId, attributeName, (Float) v);
-                    } else if (v instanceof Double) {
-                        t = equal(schemaId, attributeName, (Double) v);
+                    Object constant = term.getConstants()[0];
+                    if (constant instanceof String) {
+                        wvTerm = equal(schemaId, attributeName, (String) constant);
+                    } else if (constant instanceof Integer) {
+                        wvTerm = equal(schemaId, attributeName, (Integer) constant);
+                    } else if (constant instanceof Long) {
+                        wvTerm = equal(schemaId, attributeName, (Long) constant);
+                    } else if (constant instanceof Float) {
+                        wvTerm = equal(schemaId, attributeName, (Float) constant);
+                    } else if (constant instanceof Double) {
+                        wvTerm = equal(schemaId, attributeName, (Double) constant);
                     } else {
-                        throw new UnsupportedOperationException("unsupported type: " + v.getClass().getName());
+                        throw new UnsupportedOperationException("unsupported type: " + constant.getClass().getName());
                     }
-                    return t;
+                    return wvTerm;
                 }
         );
     }
@@ -199,24 +215,24 @@ public class WorldviewQueryConverter implements QueryBuilder {
     private Try<com.tracelink.wv.common.model.query.terms.Term> toNotEquals(Term term) {
         return Try.of(
                 () -> {
-                    NotEquals t;
+                    NotEquals wvTerm;
                     String schemaId = term.getSchemaId();
                     String attributeName = term.getAttributeName();
-                    Object v = term.getConstants()[0];
-                    if (v instanceof String) {
-                        t = notEqual(schemaId, attributeName, (String) v);
-                    } else if (v instanceof Integer) {
-                        t = notEqual(schemaId, attributeName, (Integer) v);
-                    } else if (v instanceof Long) {
-                        t = notEqual(schemaId, attributeName, (Long) v);
-                    } else if (v instanceof Float) {
-                        t = notEqual(schemaId, attributeName, (Float) v);
-                    } else if (v instanceof Double) {
-                        t = notEqual(schemaId, attributeName, (Double) v);
+                    Object constant = term.getConstants()[0];
+                    if (constant instanceof String) {
+                        wvTerm = notEqual(schemaId, attributeName, (String) constant);
+                    } else if (constant instanceof Integer) {
+                        wvTerm = notEqual(schemaId, attributeName, (Integer) constant);
+                    } else if (constant instanceof Long) {
+                        wvTerm = notEqual(schemaId, attributeName, (Long) constant);
+                    } else if (constant instanceof Float) {
+                        wvTerm = notEqual(schemaId, attributeName, (Float) constant);
+                    } else if (constant instanceof Double) {
+                        wvTerm = notEqual(schemaId, attributeName, (Double) constant);
                     } else {
-                        throw new UnsupportedOperationException("unsupported type: " + v.getClass().getName());
+                        throw new UnsupportedOperationException("unsupported type: " + constant.getClass().getName());
                     }
-                    return t;
+                    return wvTerm;
                 }
         );
     }
@@ -224,24 +240,24 @@ public class WorldviewQueryConverter implements QueryBuilder {
     private Try<com.tracelink.wv.common.model.query.terms.Term> toGreaterThan(Term term) {
         return Try.of(
                 () -> {
-                    GreaterThan t;
+                    GreaterThan wvTerm;
                     String schemaId = term.getSchemaId();
                     String attributeName = term.getAttributeName();
-                    Object v = term.getConstants()[0];
-                    if (v instanceof String) {
-                        t = greaterThan(schemaId, attributeName, (String) v);
-                    } else if (v instanceof Integer) {
-                        t = greaterThan(schemaId, attributeName, (Integer) v);
-                    } else if (v instanceof Long) {
-                        t = greaterThan(schemaId, attributeName, (Long) v);
-                    } else if (v instanceof Float) {
-                        t = greaterThan(schemaId, attributeName, (Float) v);
-                    } else if (v instanceof Double) {
-                        t = greaterThan(schemaId, attributeName, (Double) v);
+                    Object constant = term.getConstants()[0];
+                    if (constant instanceof String) {
+                        wvTerm = greaterThan(schemaId, attributeName, (String) constant);
+                    } else if (constant instanceof Integer) {
+                        wvTerm = greaterThan(schemaId, attributeName, (Integer) constant);
+                    } else if (constant instanceof Long) {
+                        wvTerm = greaterThan(schemaId, attributeName, (Long) constant);
+                    } else if (constant instanceof Float) {
+                        wvTerm = greaterThan(schemaId, attributeName, (Float) constant);
+                    } else if (constant instanceof Double) {
+                        wvTerm = greaterThan(schemaId, attributeName, (Double) constant);
                     } else {
-                        throw new UnsupportedOperationException("unsupported type: " + v.getClass().getName());
+                        throw new UnsupportedOperationException("unsupported type: " + constant.getClass().getName());
                     }
-                    return t;
+                    return wvTerm;
                 }
         );
     }
@@ -249,24 +265,24 @@ public class WorldviewQueryConverter implements QueryBuilder {
     private Try<com.tracelink.wv.common.model.query.terms.Term> toLessThan(Term term) {
         return Try.of(
                 () -> {
-                    LessThan t;
+                    LessThan wvTerm;
                     String schemaId = term.getSchemaId();
                     String attributeName = term.getAttributeName();
-                    Object v = term.getConstants()[0];
-                    if (v instanceof String) {
-                        t = lessThan(schemaId, attributeName, (String) v);
-                    } else if (v instanceof Integer) {
-                        t = lessThan(schemaId, attributeName, (Integer) v);
-                    } else if (v instanceof Long) {
-                        t = lessThan(schemaId, attributeName, (Long) v);
-                    } else if (v instanceof Float) {
-                        t = lessThan(schemaId, attributeName, (Float) v);
-                    } else if (v instanceof Double) {
-                        t = lessThan(schemaId, attributeName, (Double) v);
+                    Object constant = term.getConstants()[0];
+                    if (constant instanceof String) {
+                        wvTerm = lessThan(schemaId, attributeName, (String) constant);
+                    } else if (constant instanceof Integer) {
+                        wvTerm = lessThan(schemaId, attributeName, (Integer) constant);
+                    } else if (constant instanceof Long) {
+                        wvTerm = lessThan(schemaId, attributeName, (Long) constant);
+                    } else if (constant instanceof Float) {
+                        wvTerm = lessThan(schemaId, attributeName, (Float) constant);
+                    } else if (constant instanceof Double) {
+                        wvTerm = lessThan(schemaId, attributeName, (Double) constant);
                     } else {
-                        throw new UnsupportedOperationException("unsupported type: " + v.getClass().getName());
+                        throw new UnsupportedOperationException("unsupported type: " + constant.getClass().getName());
                     }
-                    return t;
+                    return wvTerm;
                 }
         );
     }
@@ -274,24 +290,24 @@ public class WorldviewQueryConverter implements QueryBuilder {
     private Try<com.tracelink.wv.common.model.query.terms.Term> toAtMost(Term term) {
         return Try.of(
                 () -> {
-                    AtMost t;
+                    AtMost wvTerm;
                     String schemaId = term.getSchemaId();
                     String attributeName = term.getAttributeName();
-                    Object v = term.getConstants()[0];
-                    if (v instanceof String) {
-                        t = atMost(schemaId, attributeName, (String) v);
-                    } else if (v instanceof Integer) {
-                        t = atMost(schemaId, attributeName, (Integer) v);
-                    } else if (v instanceof Long) {
-                        t = atMost(schemaId, attributeName, (Long) v);
-                    } else if (v instanceof Float) {
-                        t = atMost(schemaId, attributeName, (Float) v);
-                    } else if (v instanceof Double) {
-                        t = atMost(schemaId, attributeName, (Double) v);
+                    Object constant = term.getConstants()[0];
+                    if (constant instanceof String) {
+                        wvTerm = atMost(schemaId, attributeName, (String) constant);
+                    } else if (constant instanceof Integer) {
+                        wvTerm = atMost(schemaId, attributeName, (Integer) constant);
+                    } else if (constant instanceof Long) {
+                        wvTerm = atMost(schemaId, attributeName, (Long) constant);
+                    } else if (constant instanceof Float) {
+                        wvTerm = atMost(schemaId, attributeName, (Float) constant);
+                    } else if (constant instanceof Double) {
+                        wvTerm = atMost(schemaId, attributeName, (Double) constant);
                     } else {
-                        throw new UnsupportedOperationException("unsupported type: " + v.getClass().getName());
+                        throw new UnsupportedOperationException("unsupported type: " + constant.getClass().getName());
                     }
-                    return t;
+                    return wvTerm;
                 }
         );
     }
@@ -299,24 +315,24 @@ public class WorldviewQueryConverter implements QueryBuilder {
     private Try<com.tracelink.wv.common.model.query.terms.Term> toAtLeast(Term term) {
         return Try.of(
                 () -> {
-                    AtLeast t;
+                    AtLeast wvTerm;
                     String schemaId = term.getSchemaId();
                     String attributeName = term.getAttributeName();
-                    Object v = term.getConstants()[0];
-                    if (v instanceof String) {
-                        t = atLeast(schemaId, attributeName, (String) v);
-                    } else if (v instanceof Integer) {
-                        t = atLeast(schemaId, attributeName, (Integer) v);
-                    } else if (v instanceof Long) {
-                        t = atLeast(schemaId, attributeName, (Long) v);
-                    } else if (v instanceof Float) {
-                        t = atLeast(schemaId, attributeName, (Float) v);
-                    } else if (v instanceof Double) {
-                        t = atLeast(schemaId, attributeName, (Double) v);
+                    Object constant = term.getConstants()[0];
+                    if (constant instanceof String) {
+                        wvTerm = atLeast(schemaId, attributeName, (String) constant);
+                    } else if (constant instanceof Integer) {
+                        wvTerm = atLeast(schemaId, attributeName, (Integer) constant);
+                    } else if (constant instanceof Long) {
+                        wvTerm = atLeast(schemaId, attributeName, (Long) constant);
+                    } else if (constant instanceof Float) {
+                        wvTerm = atLeast(schemaId, attributeName, (Float) constant);
+                    } else if (constant instanceof Double) {
+                        wvTerm = atLeast(schemaId, attributeName, (Double) constant);
                     } else {
-                        throw new UnsupportedOperationException("unsupported type: " + v.getClass().getName());
+                        throw new UnsupportedOperationException("unsupported type: " + constant.getClass().getName());
                     }
-                    return t;
+                    return wvTerm;
                 }
         );
 
@@ -325,25 +341,25 @@ public class WorldviewQueryConverter implements QueryBuilder {
     private Try<com.tracelink.wv.common.model.query.terms.Term> toClosed(Term term) {
         return Try.of(
                 () -> {
-                    Closed t;
+                    Closed wvTerm;
                     String schemaId = term.getSchemaId();
                     String attributeName = term.getAttributeName();
-                    Object v1 = term.getConstants()[0];
-                    Object v2 = term.getConstants()[1];
-                    if (v1 instanceof String) {
-                        t = closed(schemaId, attributeName, (String) v1, (String) v2);
-                    } else if (v1 instanceof Integer) {
-                        t = closed(schemaId, attributeName, (Integer) v1, (Integer) v2);
-                    } else if (v1 instanceof Long) {
-                        t = closed(schemaId, attributeName, (Long) v1, (Long) v2);
-                    } else if (v1 instanceof Float) {
-                        t = closed(schemaId, attributeName, (Float) v1, (Float) v2);
-                    } else if (v1 instanceof Double) {
-                        t = closed(schemaId, attributeName, (Double) v1, (Double) v2);
+                    Object constant1 = term.getConstants()[0];
+                    Object constant2 = term.getConstants()[1];
+                    if (constant1 instanceof String) {
+                        wvTerm = closed(schemaId, attributeName, (String) constant1, (String) constant2);
+                    } else if (constant1 instanceof Integer) {
+                        wvTerm = closed(schemaId, attributeName, (Integer) constant1, (Integer) constant2);
+                    } else if (constant1 instanceof Long) {
+                        wvTerm = closed(schemaId, attributeName, (Long) constant1, (Long) constant2);
+                    } else if (constant1 instanceof Float) {
+                        wvTerm = closed(schemaId, attributeName, (Float) constant1, (Float) constant2);
+                    } else if (constant1 instanceof Double) {
+                        wvTerm = closed(schemaId, attributeName, (Double) constant1, (Double) constant2);
                     } else {
-                        throw new UnsupportedOperationException("unsupported type: " + v1.getClass().getName());
+                        throw new UnsupportedOperationException("unsupported type: " + constant1.getClass().getName());
                     }
-                    return t;
+                    return wvTerm;
                 }
         );
     }
@@ -351,25 +367,25 @@ public class WorldviewQueryConverter implements QueryBuilder {
     private Try<com.tracelink.wv.common.model.query.terms.Term> toOpen(Term term) {
         return Try.of(
                 () -> {
-                    Open t;
+                    Open wvTerm;
                     String schemaId = term.getSchemaId();
                     String attributeName = term.getAttributeName();
-                    Object v1 = term.getConstants()[0];
-                    Object v2 = term.getConstants()[1];
-                    if (v1 instanceof String) {
-                        t = open(schemaId, attributeName, (String) v1, (String) v2);
-                    } else if (v1 instanceof Integer) {
-                        t = open(schemaId, attributeName, (Integer) v1, (Integer) v2);
-                    } else if (v1 instanceof Long) {
-                        t = open(schemaId, attributeName, (Long) v1, (Long) v2);
-                    } else if (v1 instanceof Float) {
-                        t = open(schemaId, attributeName, (Float) v1, (Float) v2);
-                    } else if (v1 instanceof Double) {
-                        t = open(schemaId, attributeName, (Double) v1, (Double) v2);
+                    Object constant1 = term.getConstants()[0];
+                    Object constant2 = term.getConstants()[1];
+                    if (constant1 instanceof String) {
+                        wvTerm = open(schemaId, attributeName, (String) constant1, (String) constant2);
+                    } else if (constant1 instanceof Integer) {
+                        wvTerm = open(schemaId, attributeName, (Integer) constant1, (Integer) constant2);
+                    } else if (constant1 instanceof Long) {
+                        wvTerm = open(schemaId, attributeName, (Long) constant1, (Long) constant2);
+                    } else if (constant1 instanceof Float) {
+                        wvTerm = open(schemaId, attributeName, (Float) constant1, (Float) constant2);
+                    } else if (constant1 instanceof Double) {
+                        wvTerm = open(schemaId, attributeName, (Double) constant1, (Double) constant2);
                     } else {
-                        throw new UnsupportedOperationException("unsupported type: " + v1.getClass().getName());
+                        throw new UnsupportedOperationException("unsupported type: " + constant1.getClass().getName());
                     }
-                    return t;
+                    return wvTerm;
                 }
         );
     }
@@ -377,25 +393,25 @@ public class WorldviewQueryConverter implements QueryBuilder {
     private Try<com.tracelink.wv.common.model.query.terms.Term> toClosedOpen(Term term) {
         return Try.of(
                 () -> {
-                    ClosedOpen t;
+                    ClosedOpen wvTerm;
                     String schemaId = term.getSchemaId();
                     String attributeName = term.getAttributeName();
-                    Object v1 = term.getConstants()[0];
-                    Object v2 = term.getConstants()[1];
-                    if (v1 instanceof String) {
-                        t = closedOpen(schemaId, attributeName, (String) v1, (String) v2);
-                    } else if (v1 instanceof Integer) {
-                        t = closedOpen(schemaId, attributeName, (Integer) v1, (Integer) v2);
-                    } else if (v1 instanceof Long) {
-                        t = closedOpen(schemaId, attributeName, (Long) v1, (Long) v2);
-                    } else if (v1 instanceof Float) {
-                        t = closedOpen(schemaId, attributeName, (Float) v1, (Float) v2);
-                    } else if (v1 instanceof Double) {
-                        t = closedOpen(schemaId, attributeName, (Double) v1, (Double) v2);
+                    Object constant1 = term.getConstants()[0];
+                    Object constant2 = term.getConstants()[1];
+                    if (constant1 instanceof String) {
+                        wvTerm = closedOpen(schemaId, attributeName, (String) constant1, (String) constant2);
+                    } else if (constant1 instanceof Integer) {
+                        wvTerm = closedOpen(schemaId, attributeName, (Integer) constant1, (Integer) constant2);
+                    } else if (constant1 instanceof Long) {
+                        wvTerm = closedOpen(schemaId, attributeName, (Long) constant1, (Long) constant2);
+                    } else if (constant1 instanceof Float) {
+                        wvTerm = closedOpen(schemaId, attributeName, (Float) constant1, (Float) constant2);
+                    } else if (constant1 instanceof Double) {
+                        wvTerm = closedOpen(schemaId, attributeName, (Double) constant1, (Double) constant2);
                     } else {
-                        throw new UnsupportedOperationException("unsupported type: " + v1.getClass().getName());
+                        throw new UnsupportedOperationException("unsupported type: " + constant1.getClass().getName());
                     }
-                    return t;
+                    return wvTerm;
                 }
         );
     }
@@ -403,25 +419,25 @@ public class WorldviewQueryConverter implements QueryBuilder {
     private Try<com.tracelink.wv.common.model.query.terms.Term> toOpenClosed(Term term) {
         return Try.of(
                 () -> {
-                    OpenClosed t;
+                    OpenClosed wvTerm;
                     String schemaId = term.getSchemaId();
                     String attributeName = term.getAttributeName();
-                    Object v1 = term.getConstants()[0];
-                    Object v2 = term.getConstants()[1];
-                    if (v1 instanceof String) {
-                        t = openClosed(schemaId, attributeName, (String) v1, (String) v2);
-                    } else if (v1 instanceof Integer) {
-                        t = openClosed(schemaId, attributeName, (Integer) v1, (Integer) v2);
-                    } else if (v1 instanceof Long) {
-                        t = openClosed(schemaId, attributeName, (Long) v1, (Long) v2);
-                    } else if (v1 instanceof Float) {
-                        t = openClosed(schemaId, attributeName, (Float) v1, (Float) v2);
-                    } else if (v1 instanceof Double) {
-                        t = openClosed(schemaId, attributeName, (Double) v1, (Double) v2);
+                    Object constant1 = term.getConstants()[0];
+                    Object constant2 = term.getConstants()[1];
+                    if (constant1 instanceof String) {
+                        wvTerm = openClosed(schemaId, attributeName, (String) constant1, (String) constant2);
+                    } else if (constant1 instanceof Integer) {
+                        wvTerm = openClosed(schemaId, attributeName, (Integer) constant1, (Integer) constant2);
+                    } else if (constant1 instanceof Long) {
+                        wvTerm = openClosed(schemaId, attributeName, (Long) constant1, (Long) constant2);
+                    } else if (constant1 instanceof Float) {
+                        wvTerm = openClosed(schemaId, attributeName, (Float) constant1, (Float) constant2);
+                    } else if (constant1 instanceof Double) {
+                        wvTerm = openClosed(schemaId, attributeName, (Double) constant1, (Double) constant2);
                     } else {
-                        throw new UnsupportedOperationException("unsupported type: " + v1.getClass().getName());
+                        throw new UnsupportedOperationException("unsupported type: " + constant1.getClass().getName());
                     }
-                    return t;
+                    return wvTerm;
                 }
         );
     }
@@ -429,24 +445,24 @@ public class WorldviewQueryConverter implements QueryBuilder {
     private Try<com.tracelink.wv.common.model.query.terms.Term> toIn(Term term) {
         return Try.of(
                 () -> {
-                    In t;
+                    In wvTerm;
                     String schemaId = term.getSchemaId();
                     String attributeName = term.getAttributeName();
-                    Object v = term.getConstants()[0];
-                    if (v instanceof String) {
-                        t = in(schemaId, attributeName, (String[]) term.getConstants());
-                    } else if (v instanceof Integer) {
-                        t = in(schemaId, attributeName, (Integer[]) term.getConstants());
-                    } else if (v instanceof Long) {
-                        t = in(schemaId, attributeName, (Long[]) term.getConstants());
-                    } else if (v instanceof Float) {
-                        t = in(schemaId, attributeName, (Float[]) term.getConstants());
-                    } else if (v instanceof Double) {
-                        t = in(schemaId, attributeName, (Double[]) term.getConstants());
+                    Object constant = term.getConstants()[0];
+                    if (constant instanceof String) {
+                        wvTerm = in(schemaId, attributeName, (String[]) term.getConstants());
+                    } else if (constant instanceof Integer) {
+                        wvTerm = in(schemaId, attributeName, (Integer[]) term.getConstants());
+                    } else if (constant instanceof Long) {
+                        wvTerm = in(schemaId, attributeName, (Long[]) term.getConstants());
+                    } else if (constant instanceof Float) {
+                        wvTerm = in(schemaId, attributeName, (Float[]) term.getConstants());
+                    } else if (constant instanceof Double) {
+                        wvTerm = in(schemaId, attributeName, (Double[]) term.getConstants());
                     } else {
-                        throw new UnsupportedOperationException("unsupported type: " + v.getClass().getName());
+                        throw new UnsupportedOperationException("unsupported type: " + constant.getClass().getName());
                     }
-                    return t;
+                    return wvTerm;
                 }
         );
     }

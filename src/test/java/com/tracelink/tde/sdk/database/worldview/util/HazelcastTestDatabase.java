@@ -11,7 +11,7 @@ import com.tracelink.wv.client.result.WriteResult;
 import com.tracelink.wv.client.result.WriteResultEntry;
 import com.tracelink.wv.common.model.context.ReadContext;
 import com.tracelink.wv.common.model.context.WriteContext;
-import com.tracelink.wv.common.query.Query;
+import com.tracelink.wv.common.model.query.Query;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
 import io.vertx.core.json.JsonObject;
@@ -28,7 +28,6 @@ import java.util.UUID;
 import static com.tracelink.wv.client.exception.WvReadException.Code.RECORD_NOT_FOUND;
 import static com.tracelink.wv.client.exception.WvWriteException.Code.FIELD_NON_EXIST;
 import static com.tracelink.wv.client.exception.WvWriteException.Code.OPTIMISTIC_LOCK;
-import static com.tracelink.wv.client.utils.WorldviewDatabaseUtils.checkKeyNonExists;
 
 public class HazelcastTestDatabase extends AbstractVerticle implements WorldviewDatabase {
 
@@ -85,7 +84,7 @@ public class HazelcastTestDatabase extends AbstractVerticle implements Worldview
     }
 
     @Override
-    public Single<Try<ReadResult>> scan(@Nullable String s, int i) {
+    public Single<Try<ReadResult>> scan(@Nullable String s, int i, ReadContext context) {
         return Single.error(new UnsupportedOperationException("API not support yet."));
     }
 

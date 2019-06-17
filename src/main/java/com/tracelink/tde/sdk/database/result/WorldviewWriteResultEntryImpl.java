@@ -6,6 +6,7 @@ public class WorldviewWriteResultEntryImpl implements WriteResultEntry {
 
     String primaryKey;
     String payload;
+    String metadata;
 
     /**
      * Constructor.
@@ -16,6 +17,7 @@ public class WorldviewWriteResultEntryImpl implements WriteResultEntry {
     public WorldviewWriteResultEntryImpl(com.tracelink.wv.client.result.WriteResultEntry writeResultEntry) {
         primaryKey = writeResultEntry.getPk();
         payload = writeResultEntry.getDoc();
+        metadata = writeResultEntry.getMetadata();
     }
 
     @Override
@@ -26,5 +28,10 @@ public class WorldviewWriteResultEntryImpl implements WriteResultEntry {
     @Override
     public String payload() {
         return payload;
+    }
+
+    @Override
+    public String metadata() {
+        return metadata;
     }
 }

@@ -18,6 +18,7 @@ import com.tracelink.tde.sdk.context.DefaultClients;
 import com.tracelink.tde.sdk.context.DefaultContext;
 import com.tracelink.tde.sdk.context.ModuleContext;
 import com.tracelink.tde.sdk.database.hazelcast.HazelcastWorldviewDatabaseImpl;
+import com.tracelink.tde.sdk.database.worldview.WorldviewDatabaseImpl;
 import com.tracelink.tde.sdk.event.client.TLEventClient;
 import com.tracelink.tde.sdk.events.EventHandlerData;
 import com.tracelink.tde.sdk.events.EventHandlerData.EventHandlerDataBuilder;
@@ -54,7 +55,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
         TLEventClient tlEventClient = new TLEventClient(vertx, PrefixLookupRegistry.getPrefixLookupManager());
         AWSClient awsClient = TLAwsRegistry.getClient();
-        Database worldview = new HazelcastWorldviewDatabaseImpl(vertx);
+        Database worldview = new WorldviewDatabaseImpl(vertx);
         Clients clients = new DefaultClients(tlEventClient, awsClient, worldview);
 
         Map<String, Object> moduleConfigMap = Try.ofNullable(config)

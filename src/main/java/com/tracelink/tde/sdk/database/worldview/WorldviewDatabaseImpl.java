@@ -2,6 +2,8 @@ package com.tracelink.tde.sdk.database.worldview;
 
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.tde.api.database.Database;
+import com.tracelink.tde.api.database.context.ReadContext;
+import com.tracelink.tde.api.database.context.WriteContext;
 import com.tracelink.tde.api.database.query.Query;
 import com.tracelink.tde.api.database.result.DeleteResult;
 import com.tracelink.tde.api.database.result.ReadResult;
@@ -12,8 +14,6 @@ import com.tracelink.wv.client.api.WorldviewClientRx;
 import com.tracelink.wv.client.api.WorldviewDatabase;
 import com.tracelink.wv.client.impl.logical.WorldviewClientLogicalRxImpl;
 import com.tracelink.wv.client.internal.CommunicationChannelFactory;
-import com.tracelink.wv.common.model.context.ReadContext;
-import com.tracelink.wv.common.model.context.WriteContext;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.NotImplementedException;
@@ -24,9 +24,6 @@ import org.slf4j.LoggerFactory;
 import java.util.List;
 import java.util.Optional;
 
-/**
- * TODO : Use logicalDB later.
- */
 public class WorldviewDatabaseImpl implements Database {
 
     private WorldviewDatabase internalDatabase;
@@ -73,13 +70,22 @@ public class WorldviewDatabaseImpl implements Database {
                 .orElseGet(this::createInternalDb);
     }
 
-    private Single<Try<WriteResult>> insertOneWithDb(WorldviewDatabase db, Pair<String, WriteContext> params) {
+    private Single<Try<WriteResult>> insertOneWithDb(
+            WorldviewDatabase db, Pair<String, com.tracelink.wv.common.model.context.WriteContext> params) {
         return db.insertOne(params.getLeft(), params.getRight())
                 .map(res -> res.map(WorldviewWriteResultImpl::new));
     }
 
-    private Single<Try<ReadResult>> getOneWithDb(WorldviewDatabase db, Pair<String, ReadContext> params) {
+    private Single<Try<ReadResult>> getOneWithDb(
+            WorldviewDatabase db, Pair<String, com.tracelink.wv.common.model.context.ReadContext> params) {
         return internalDatabase.getOne(params.getLeft(), params.getRight())
+                .map(resultSingle -> resultSingle.map(WorldviewReadResultImpl::new));
+    }
+
+    private Single<Try<ReadResult>> queryWithDb(WorldviewDatabase db,
+                                                Pair<com.tracelink.wv.common.model.query.QueryWithScope,
+                                                        com.tracelink.wv.common.model.context.ReadContext> params) {
+        return db.query(params.getLeft(), params.getRight())
                 .map(resultSingle -> resultSingle.map(WorldviewReadResultImpl::new));
     }
 
@@ -95,59 +101,71 @@ public class WorldviewDatabaseImpl implements Database {
     }
 
     @Override
-    public Single<Try<WriteResult>> insertOne(String json) {
-        WriteContext writeContext = new WriteContext();
-        Pair<String, WriteContext> params = Pair.of(json, writeContext);
+    public Single<Try<WriteResult>> insertOne(String json, WriteContext context) {
+        com.tracelink.wv.common.model.context.WriteContext writeContext =
+                new com.tracelink.wv.common.model.context.WriteContext();
+        Pair<String, com.tracelink.wv.common.model.context.WriteContext> params = Pair.of(json, writeContext);
         return getDbInstance()
                 .flatMap(worldviewDatabase -> chainAsync(worldviewDatabase, params, this::insertOneWithDb));
     }
 
     @Override
-    public Single<Try<ReadResult>> getOne(String id) {
-        ReadContext readContext = new ReadContext();
-        Pair<String, ReadContext> params = Pair.of(id, readContext);
+    public Single<Try<ReadResult>> getOne(String id, ReadContext context) {
+        com.tracelink.wv.common.model.context.ReadContext readContext =
+                new com.tracelink.wv.common.model.context.ReadContext();
+        Pair<String, com.tracelink.wv.common.model.context.ReadContext> params = Pair.of(id, readContext);
         return getDbInstance()
                 .flatMap(worldviewDatabase -> chainAsync(worldviewDatabase, params, this::getOneWithDb));
     }
 
     @Override
-    public Single<Try<WriteResult>> saveOne(String json) {
+    public Single<Try<WriteResult>> saveOne(String json, WriteContext context) {
         return Single.error(new NotImplementedException("Method is currently not supported"));
     }
 
     @Override
-    public Single<Try<DeleteResult>> deleteOne(String json) {
+    public Single<Try<DeleteResult>> deleteOne(String json, WriteContext context) {
         return Single.error(new NotImplementedException("Method is currently not supported"));
     }
 
     @Override
-    public Single<Try<WriteResult>> insertMany(List<String> list) {
+    public Single<Try<WriteResult>> insertMany(List<String> list, WriteContext context) {
         return Single.error(new NotImplementedException("Method is currently not supported"));
     }
 
     @Override
-    public Single<Try<WriteResult>> saveMany(List<String> list) {
+    public Single<Try<WriteResult>> saveMany(List<String> list, WriteContext context) {
         return Single.error(new NotImplementedException("Method is currently not supported"));
     }
 
     @Override
-    public Single<Try<DeleteResult>> deleteMany(List<String> list) {
+    public Single<Try<DeleteResult>> deleteMany(List<String> list, WriteContext context) {
         return Single.error(new NotImplementedException("Method is currently not supported"));
     }
 
     @Override
-    public Single<Try<ReadResult>> getMany(List<String> list) {
+    public Single<Try<ReadResult>> getMany(List<String> list, ReadContext context) {
         return Single.error(new NotImplementedException("Method is currently not supported"));
     }
 
     @Override
-    public Single<Try<ReadResult>> scan(String lastScanKey, int pageSize) {
+    public Single<Try<ReadResult>> scan(String lastScanKey, int pageSize, ReadContext context) {
         return Single.error(new NotImplementedException("Method is currently not supported"));
     }
 
     @Override
-    public Single<Try<ReadResult>> query(Query query) {
-        return Single.error(new NotImplementedException("Method is currently not supported"));
+    public Single<Try<ReadResult>> query(Query query, ReadContext context) {
+        // TODO: use thread pool
+        com.tracelink.wv.common.model.context.ReadContext readContext =
+                new com.tracelink.wv.common.model.context.ReadContext();
+        readContext.setKeyOnly(context.isKeyOnly());
+
+        return WorldviewQueryConverter.toWorldviewQueryWithScope(query)
+                .map(qws -> Pair.of(qws, readContext))
+                .map(
+                        params -> getDbInstance()
+                                .flatMap(worldviewDatabase -> chainAsync(worldviewDatabase, params, this::queryWithDb)))
+                .getOrElseGet(e -> Single.just(Try.failure(e)));
     }
 
 }

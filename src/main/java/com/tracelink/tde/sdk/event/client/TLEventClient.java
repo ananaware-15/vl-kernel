@@ -76,7 +76,7 @@ public class TLEventClient implements Events {
 
         return getAppName(topic, context)
                 .mapTry(appName -> send(topic, appName, context, data, clazz))
-                .get();
+                .orElseThrow(e -> (HttpCodedException) e);
     }
 
     @Override
@@ -95,7 +95,7 @@ public class TLEventClient implements Events {
                                  String serializedRequest) throws HttpCodedException {
         return getAppName(topic, context)
                 .mapTry(appName -> send(topic, appName, context, serializedRequest))
-                .get();
+                .orElseThrow(e -> (HttpCodedException) e);
     }
 
     @Override

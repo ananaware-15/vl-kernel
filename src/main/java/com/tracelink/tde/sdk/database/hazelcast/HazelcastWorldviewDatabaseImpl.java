@@ -2,6 +2,8 @@ package com.tracelink.tde.sdk.database.hazelcast;
 
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.tde.api.database.Database;
+import com.tracelink.tde.api.database.context.ReadContext;
+import com.tracelink.tde.api.database.context.WriteContext;
 import com.tracelink.tde.api.database.query.Query;
 import com.tracelink.tde.api.database.result.DeleteResult;
 import com.tracelink.tde.api.database.result.ReadResult;
@@ -9,8 +11,6 @@ import com.tracelink.tde.api.database.result.WriteResult;
 import com.tracelink.tde.sdk.database.result.WorldviewReadResultImpl;
 import com.tracelink.tde.sdk.database.result.WorldviewWriteResultImpl;
 import com.tracelink.wv.client.impl.hazelcast.WorldviewClientHazelcast;
-import com.tracelink.wv.common.model.context.ReadContext;
-import com.tracelink.wv.common.model.context.WriteContext;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.slf4j.Logger;
@@ -69,56 +69,58 @@ public class HazelcastWorldviewDatabaseImpl implements Database {
     }
 
     @Override
-    public Single<Try<WriteResult>> insertOne(String json) {
-        WriteContext writeContext = new WriteContext();
+    public Single<Try<WriteResult>> insertOne(String json, WriteContext context) {
+        com.tracelink.wv.common.model.context.WriteContext writeContext =
+                new com.tracelink.wv.common.model.context.WriteContext();
         return internalDatabase.insertOne(json, writeContext)
                 .map(resultSingle -> resultSingle.map(WorldviewWriteResultImpl::new));
     }
 
     @Override
-    public Single<Try<ReadResult>> getOne(String id) {
-        ReadContext readContext = new ReadContext();
+    public Single<Try<ReadResult>> getOne(String id, ReadContext context) {
+        com.tracelink.wv.common.model.context.ReadContext readContext =
+                new com.tracelink.wv.common.model.context.ReadContext();
         return internalDatabase.getOne(id, readContext)
                 .map(resultSingle -> resultSingle.map(WorldviewReadResultImpl::new));
     }
 
     @Override
-    public Single<Try<WriteResult>> saveOne(String json) {
+    public Single<Try<WriteResult>> saveOne(String json, WriteContext context) {
         return Single.error(new NullPointerException());
     }
 
     @Override
-    public Single<Try<DeleteResult>> deleteOne(String json) {
+    public Single<Try<DeleteResult>> deleteOne(String json, WriteContext context) {
         return Single.error(new NullPointerException());
     }
 
     @Override
-    public Single<Try<WriteResult>> insertMany(List<String> list) {
+    public Single<Try<WriteResult>> insertMany(List<String> list, WriteContext context) {
         return Single.error(new NullPointerException());
     }
 
     @Override
-    public Single<Try<WriteResult>> saveMany(List<String> list) {
+    public Single<Try<WriteResult>> saveMany(List<String> list, WriteContext context) {
         return Single.error(new NullPointerException());
     }
 
     @Override
-    public Single<Try<DeleteResult>> deleteMany(List<String> list) {
+    public Single<Try<DeleteResult>> deleteMany(List<String> list, WriteContext context) {
         return Single.error(new NullPointerException());
     }
 
     @Override
-    public Single<Try<ReadResult>> getMany(List<String> list) {
+    public Single<Try<ReadResult>> getMany(List<String> list, ReadContext context) {
         return Single.error(new NullPointerException());
     }
 
     @Override
-    public Single<Try<ReadResult>> scan(String lastScanKey, int pageSize) {
+    public Single<Try<ReadResult>> scan(String lastScanKey, int pageSize, ReadContext context) {
         return Single.error(new NullPointerException());
     }
 
     @Override
-    public Single<Try<ReadResult>> query(Query query) {
+    public Single<Try<ReadResult>> query(Query query, ReadContext context) {
         return Single.error(new NullPointerException());
     }
 

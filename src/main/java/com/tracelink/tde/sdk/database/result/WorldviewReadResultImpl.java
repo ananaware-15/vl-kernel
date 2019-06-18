@@ -8,7 +8,6 @@ import java.util.stream.Collectors;
 
 public class WorldviewReadResultImpl implements ReadResult {
 
-    List<String> keys;
     List<ReadResultEntry> documents;
     String pagingInfo;
 
@@ -19,16 +18,10 @@ public class WorldviewReadResultImpl implements ReadResult {
      * @param readResult a ReadResult to be translated into ReadResultImpl
      */
     public WorldviewReadResultImpl(com.tracelink.wv.client.result.ReadResult readResult) {
-        this.keys = readResult.getKeys();
         this.documents = readResult.getDocuments().stream()
                 .map(WorldviewReadResultEntryImpl::new)
                 .collect(Collectors.toList());
         this.pagingInfo = readResult.getPagingInfo();
-    }
-
-    @Override
-    public List<String> keys() {
-        return keys;
     }
 
     @Override

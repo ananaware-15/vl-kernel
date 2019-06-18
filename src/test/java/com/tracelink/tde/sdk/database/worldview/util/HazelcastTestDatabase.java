@@ -187,7 +187,7 @@ public class HazelcastTestDatabase extends AbstractVerticle implements Worldview
     private Try<ReadResult> convertHzResultToReadResult(Object obj) {
         return Try.ofNullable(obj)
                 .map(String.class::cast)
-                .map(result -> new ReadResult().withDocument(result));
+                .map(result -> new ReadResult.Builder().addDocument(result).build());
     }
 
     private Single<Try<ReadResult>> retrieveFromDb(String dbName, String id) {

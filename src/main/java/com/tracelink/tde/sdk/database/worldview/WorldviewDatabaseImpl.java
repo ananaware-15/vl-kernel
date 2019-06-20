@@ -82,6 +82,14 @@ public class WorldviewDatabaseImpl implements Database {
                 .map(resultSingle -> resultSingle.map(WorldviewReadResultImpl::new));
     }
 
+    private Single<Try<ReadResult>> scanWithDb(
+            WorldviewDatabase db, Pair<Pair<String, Integer>,
+            com.tracelink.wv.common.model.context.ReadContext> params) {
+        Pair<String, Integer> scanInfo = params.getLeft();
+        return internalDatabase.scan(scanInfo.getLeft(), scanInfo.getRight(), params.getRight())
+                .map(resultSingle -> resultSingle.map(WorldviewReadResultImpl::new));
+    }
+
     private Single<Try<ReadResult>> queryWithDb(WorldviewDatabase db,
                                                 Pair<com.tracelink.wv.common.model.query.QueryWithScope,
                                                         com.tracelink.wv.common.model.context.ReadContext> params) {
@@ -150,7 +158,12 @@ public class WorldviewDatabaseImpl implements Database {
 
     @Override
     public Single<Try<ReadResult>> scan(String lastScanKey, int pageSize, ReadContext context) {
-        return Single.error(new NotImplementedException("Method is currently not supported"));
+        com.tracelink.wv.common.model.context.ReadContext readContext =
+                new com.tracelink.wv.common.model.context.ReadContext();
+        Pair<Pair<String, Integer>, com.tracelink.wv.common.model.context.ReadContext> params =
+                Pair.of(Pair.of(lastScanKey, pageSize), readContext);
+        return getDbInstance()
+                .flatMap(worldviewDatabase -> chainAsync(worldviewDatabase, params, this::scanWithDb));
     }
 
     @Override

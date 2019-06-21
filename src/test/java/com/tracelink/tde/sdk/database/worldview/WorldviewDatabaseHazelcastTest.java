@@ -349,7 +349,7 @@ public class WorldviewDatabaseHazelcastTest {
                 .documents()
                 .forEach( document -> {
                     logger.info("Document: " + document);
-                    assertEquals(jsonProcessor.toJson(jsonBody), document.paylod().trim());
+                    assertEquals(jsonProcessor.toJson(jsonBody), document.paylod().get().trim());
                 });
 
         // TODO Zwang: test paging info

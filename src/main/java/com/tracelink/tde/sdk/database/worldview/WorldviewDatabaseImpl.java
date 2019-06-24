@@ -78,7 +78,13 @@ public class WorldviewDatabaseImpl implements Database {
 
     private Single<Try<ReadResult>> getOneWithDb(
             WorldviewDatabase db, Pair<String, com.tracelink.wv.common.model.context.ReadContext> params) {
-        return internalDatabase.getOne(params.getLeft(), params.getRight())
+        return db.getOne(params.getLeft(), params.getRight())
+                .map(resultSingle -> resultSingle.map(WorldviewReadResultImpl::new));
+    }
+
+    private Single<Try<ReadResult>> getManyWithDb(
+            WorldviewDatabase db, Pair<List<String>, com.tracelink.wv.common.model.context.ReadContext> params) {
+        return db.getMany(params.getLeft(), params.getRight())
                 .map(resultSingle -> resultSingle.map(WorldviewReadResultImpl::new));
     }
 
@@ -86,7 +92,7 @@ public class WorldviewDatabaseImpl implements Database {
             WorldviewDatabase db, Pair<Pair<String, Integer>,
             com.tracelink.wv.common.model.context.ReadContext> params) {
         Pair<String, Integer> scanInfo = params.getLeft();
-        return internalDatabase.scan(scanInfo.getLeft(), scanInfo.getRight(), params.getRight())
+        return db.scan(scanInfo.getLeft(), scanInfo.getRight(), params.getRight())
                 .map(resultSingle -> resultSingle.map(WorldviewReadResultImpl::new));
     }
 
@@ -153,7 +159,11 @@ public class WorldviewDatabaseImpl implements Database {
 
     @Override
     public Single<Try<ReadResult>> getMany(List<String> list, ReadContext context) {
-        return Single.error(new NotImplementedException("Method is currently not supported"));
+        com.tracelink.wv.common.model.context.ReadContext readContext =
+                new com.tracelink.wv.common.model.context.ReadContext();
+        Pair<List<String>, com.tracelink.wv.common.model.context.ReadContext> params = Pair.of(list, readContext);
+        return getDbInstance()
+                .flatMap(worldviewDatabase -> chainAsync(worldviewDatabase, params, this::getManyWithDb));
     }
 
     @Override

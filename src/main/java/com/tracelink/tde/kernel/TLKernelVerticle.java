@@ -48,7 +48,6 @@ import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 
 import java.io.File;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
@@ -59,14 +58,12 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 import static java.lang.String.format;
-import static org.apache.commons.lang3.StringUtils.split;
 
 public class TLKernelVerticle extends TLBaseVerticle {
 
-    private static String bucket_name = "silver-dsnp";
+    private static String bucket_name = "";
     private final String currentDir = System.getProperty("user.dir");
     private final Map<String, Pair<String, String>> deploymentIds = Maps.newHashMap();
     private static DeploymentConfig deploymentConfig;
@@ -192,6 +189,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
         configChangeItem.setPreviousConfiguration(configChange.getPreviousConfiguration());
         configChangeItem.setNewConfiguration(configChange.getNewConfiguration());
 
+        getKernelConfig(configChange.getNewConfiguration());
+
         List<ModuleContext> moduleContextList = Optional.ofNullable(configChange)
                 .map(ConfigChange::getNewConfiguration)
                 .map(this::getModuleContextList)
@@ -230,6 +229,9 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
     private void processConfig(JsonObject obj) {
         configChangeItem.setNewConfiguration(obj);
+
+        getKernelConfig(obj);
+
         var deploys = getModuleContextList(obj)
                 .stream()
                 .map(moduleContext -> deployVerticle(moduleContext))
@@ -238,6 +240,15 @@ public class TLKernelVerticle extends TLBaseVerticle {
         Single.merge(deploys)
                 .subscribe();
 
+    }
+
+    private void getKernelConfig(JsonObject obj) {
+        bucket_name = Try.ofNullable(obj)
+                .map(config -> config.getString("jarS3BucketName"))
+                .getOrElseGet(e -> {
+                    logger.error("fail to get config for jarS3BucketName", e);
+                    return "";
+                });
     }
 
     private List<ModuleContext> getModuleContextList(JsonObject config) {

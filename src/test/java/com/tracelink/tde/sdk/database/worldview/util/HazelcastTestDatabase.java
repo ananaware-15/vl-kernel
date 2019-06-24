@@ -168,7 +168,7 @@ public class HazelcastTestDatabase extends AbstractVerticle implements Worldview
         return Try.ofNullable(obj)
                 .map(String.class::cast)
                 .map(result -> WriteResultEntry.builder()
-                        .withPk(id)
+                        .withPrimaryKey(id)
                         .withPayload(result)
                         .build()
                 )

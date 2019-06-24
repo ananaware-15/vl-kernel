@@ -1,12 +1,13 @@
 package com.tracelink.tde.sdk.database.result;
 
+import com.tracelink.tde.api.database.result.Metadata;
 import com.tracelink.tde.api.database.result.WriteResultEntry;
 
 public class WorldviewWriteResultEntryImpl implements WriteResultEntry {
 
     String primaryKey;
     String payload;
-    String metadata;
+    Metadata metadata;
 
     /**
      * Constructor.
@@ -15,9 +16,9 @@ public class WorldviewWriteResultEntryImpl implements WriteResultEntry {
      * @param writeResultEntry a writeResultEntry to be translated into WriteResultEntryImpl
      */
     public WorldviewWriteResultEntryImpl(com.tracelink.wv.client.result.WriteResultEntry writeResultEntry) {
-        primaryKey = writeResultEntry.getPk();
+        primaryKey = writeResultEntry.getPrimaryKey();
         payload = writeResultEntry.getDoc();
-        metadata = writeResultEntry.getMetadata();
+        metadata = new WorldviewMetadataImpl(writeResultEntry.getMetadata());
     }
 
     @Override
@@ -31,7 +32,7 @@ public class WorldviewWriteResultEntryImpl implements WriteResultEntry {
     }
 
     @Override
-    public String metadata() {
+    public Metadata metadata() {
         return metadata;
     }
 }

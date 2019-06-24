@@ -1,5 +1,6 @@
 package com.tracelink.tde.sdk.database.result;
 
+import com.tracelink.tde.api.database.result.Metadata;
 import com.tracelink.tde.api.database.result.ReadResultEntry;
 
 import java.util.Optional;
@@ -8,7 +9,7 @@ public class WorldviewReadResultEntryImpl implements ReadResultEntry {
 
     private String primaryKey;
     private String payload;
-    private String metadata;
+    private Metadata metadata;
 
     /**
      * Construct the read result entry with worldview read result entry
@@ -16,8 +17,12 @@ public class WorldviewReadResultEntryImpl implements ReadResultEntry {
      */
     public WorldviewReadResultEntryImpl(com.tracelink.wv.client.result.ReadResultEntry entry) {
         this.primaryKey = entry.primaryKey().orElse(null);
-        this.payload = entry.getPayload().orElse(null);
-        this.metadata = entry.getMetadata().orElse(null);
+        if (entry.getPayload().isPresent()) {
+            this.payload = entry.getPayload().get();
+        }
+        if (entry.getMetadata().isPresent()) {
+            this.metadata = new WorldviewMetadataImpl(entry.getMetadata().get());
+        }
     }
 
     @Override
@@ -31,7 +36,7 @@ public class WorldviewReadResultEntryImpl implements ReadResultEntry {
     }
 
     @Override
-    public Optional<String> metadata() {
+    public Optional<Metadata> metadata() {
         return Optional.ofNullable(metadata);
     }
 }

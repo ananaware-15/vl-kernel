@@ -69,6 +69,11 @@ public class HazelcastTestDatabase extends AbstractVerticle implements Worldview
     }
 
     @Override
+    public Single<Try<WriteResult>> insertMany(List<String> jsons, WriteContext context) {
+        return Single.error(new UnsupportedOperationException("Api not support yet"));
+    }
+
+    @Override
     public Single<Try<WriteResult>> saveMany(WriteBatch writeBatch, WriteContext context) {
         return Single.error(new UnsupportedOperationException("Api not support yet."));
     }
@@ -89,7 +94,7 @@ public class HazelcastTestDatabase extends AbstractVerticle implements Worldview
     }
 
     @Override
-    public Single<Try<ReadResult>> insertSchema(List<String> schemas) {
+    public Single<Try<WriteResult>> insertSchema(List<String> schemas, WriteContext context) {
         return Single.error(new UnsupportedOperationException("API not support yet."));
     }
 

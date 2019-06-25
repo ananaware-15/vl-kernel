@@ -88,6 +88,12 @@ public class WorldviewDatabaseImpl implements Database {
                 .map(resultSingle -> resultSingle.map(WorldviewReadResultImpl::new));
     }
 
+    private Single<Try<WriteResult>> insertManyWithDb(
+            WorldviewDatabase db, Pair<List<String>, com.tracelink.wv.common.model.context.WriteContext> params) {
+        return db.insertMany(params.getLeft(), params.getRight())
+                .map(res -> res.map(WorldviewWriteResultImpl::new));
+    }
+
     private Single<Try<ReadResult>> scanWithDb(
             WorldviewDatabase db, Pair<Pair<String, Integer>,
             com.tracelink.wv.common.model.context.ReadContext> params) {
@@ -143,8 +149,12 @@ public class WorldviewDatabaseImpl implements Database {
     }
 
     @Override
-    public Single<Try<WriteResult>> insertMany(List<String> list, WriteContext context) {
-        return Single.error(new NotImplementedException("Method is currently not supported"));
+    public Single<Try<WriteResult>> insertMany(List<String> jsons, WriteContext context) {
+        com.tracelink.wv.common.model.context.WriteContext writeContext =
+                new com.tracelink.wv.common.model.context.WriteContext();
+        Pair<List<String>, com.tracelink.wv.common.model.context.WriteContext> params = Pair.of(jsons, writeContext);
+        return getDbInstance()
+                .flatMap(worldviewDatabase -> chainAsync(worldviewDatabase, params, this::insertManyWithDb));
     }
 
     @Override

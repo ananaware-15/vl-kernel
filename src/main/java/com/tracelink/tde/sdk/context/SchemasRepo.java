@@ -1,7 +1,7 @@
 package com.tracelink.tde.sdk.context;
 
 import com.google.common.base.Strings;
-import com.google.common.cache.LoadingCache;
+import com.google.common.cache.Cache;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.tde.sdk.cache.TLCache;
 import io.vertx.core.logging.Logger;
@@ -17,11 +17,11 @@ import java.util.stream.Stream;
 
 public class SchemasRepo implements TLCache{
 
-    LoadingCache<String, Set<String>> schemasCache;
+    Cache<String, Set<String>> schemasCache;
     protected final Logger logger = LoggerFactory.getLogger(SchemasRepo.class);
 
     private SchemasRepo() {
-        schemasCache = getNoexpireLoadingCache(this::getSchemasFromResource);
+        schemasCache = getNoExpireCache();
     }
 
     private static class SchemasRepoHolder {
@@ -33,28 +33,29 @@ public class SchemasRepo implements TLCache{
         return SchemasRepoHolder.instance;
     }
 
-    public Set<String> getSchemasFromResource(String appName) {
+    public Try<Set<String>> getSchemasFromResource() {
 
         return Try.ofNullable(getClass().getClassLoader().getResource("schemas"))
                 .mapTry(resourceURL -> resourceURL.toURI())
                 .map(uri -> Paths.get(uri))
-                .mapTry(path -> Files.walk(path))
-                .map(pathStream -> pathStream.filter(path -> path.toFile().isFile()))
-                .map(this::getStringFromFileStream)
-                .getOrElseGet(error -> {
-                    String errMsg = String.format("fail to get a set of schemas for %s", appName);
-                    logger.error(errMsg, error);
-                    return Collections.EMPTY_SET;
-                });
+                .flatMap(this::getSchemasFromDirPath);
     }
 
-    public Set<String> getStringFromFileStream(Stream<Path> pathStream) {
-        return pathStream.map(this::getStringFromFile)
+    public Try<Set<String>> getSchemasFromDirPath(Path dirPath) {
+
+        return Try.ofNullable(dirPath)
+                .mapTry(path -> Files.walk(path))
+                .map(pathStream -> pathStream.filter(path -> path.toFile().isFile()))
+                .map(this::readContentAsFromFileStream);
+    }
+
+    public Set<String> readContentAsFromFileStream(Stream<Path> pathStream) {
+        return pathStream.map(this::readContentAsStringFromPath)
                 .filter(s -> !Strings.isNullOrEmpty(s))
                 .collect(Collectors.toSet());
     }
 
-    public String getStringFromFile(Path path) {
+    public String readContentAsStringFromPath(Path path) {
 
         return Try.of(() -> new String(Files.readAllBytes(path)))
                 .getOrElseGet(error -> {
@@ -62,5 +63,44 @@ public class SchemasRepo implements TLCache{
                     logger.error(errMsg, error);
                     return "";
         });
+    }
+
+    public Set<String> getSchemasForApp(String appName) {
+
+        return Try.ofNullable(schemasCache.getIfPresent(appName))
+                .getOrElseGet(error -> {
+                    String msg = String.format("no schema found for %s", appName);
+                    logger.debug(msg, error);
+                    return Collections.emptySet();
+                });
+
+    }
+
+    public Try<Void> appendSchemasForApp(String appName, Set<String> newSchemas) {
+
+        return Try.run(() -> {
+            Set<String> allSchemas = getSchemasForApp(appName);
+            allSchemas.addAll(newSchemas);
+            schemasCache.put(appName, allSchemas);
+        });
+    }
+
+    public Try<Void> appendSchemasForAppFromDirPath(String appName, Path dirPath) {
+
+        return getSchemasFromDirPath(dirPath)
+                .flatMap(schemas -> appendSchemasForApp(appName, schemas));
+    }
+
+
+    public Try<Void> putSchemasForApp(String appName, Set<String> schemas) {
+        return Try.run(() -> {
+            schemasCache.put(appName, schemas);
+        });
+    }
+
+    public Try<Void> putSchemasForAppFromDirPath(String appName, Path dirPath) {
+
+        return getSchemasFromDirPath(dirPath)
+                .flatMap(schemas -> putSchemasForApp(appName, schemas));
     }
 }

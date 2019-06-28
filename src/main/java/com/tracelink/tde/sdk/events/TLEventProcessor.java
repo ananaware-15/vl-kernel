@@ -286,7 +286,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         headers.getContext().setAppName("");
         String dbName = String.format("%s-%s-db", appName, dataspace);
         return wvClients
-                .getWvClient(dbName)
+                .getWvClient(Pair.of(dbName, appName))
                 .map(worldview -> new DefaultClients(tlEventClient, awsClient, worldview))
                 .map(clients -> new DefaultContext(headers, clients));
     }

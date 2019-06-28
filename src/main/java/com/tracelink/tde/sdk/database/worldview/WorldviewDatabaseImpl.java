@@ -109,6 +109,12 @@ public class WorldviewDatabaseImpl implements Database {
                 .map(resultSingle -> resultSingle.map(WorldviewReadResultImpl::new));
     }
 
+    private Single<Try<WriteResult>> insertSchemaWithDb(
+            WorldviewDatabase db, Pair<List<String>, com.tracelink.wv.common.model.context.WriteContext> params) {
+        return db.insertSchema(params.getLeft(), params.getRight())
+                .map(resultSingle -> resultSingle.map(WorldviewWriteResultImpl::new));
+    }
+
     @FunctionalInterface
     public interface CheckedAsyncFunction<T, U, V> {
         Single<Try<V>> accept(T subject, U params);
@@ -155,6 +161,21 @@ public class WorldviewDatabaseImpl implements Database {
         Pair<List<String>, com.tracelink.wv.common.model.context.WriteContext> params = Pair.of(jsons, writeContext);
         return getDbInstance()
                 .flatMap(worldviewDatabase -> chainAsync(worldviewDatabase, params, this::insertManyWithDb));
+    }
+
+    /**
+     * Insert Schemas with worldview api.
+     *
+     * @param schemas to be inserted
+     * @param context to be used
+     * @return WriteResult from insertSchema
+     */
+    public Single<Try<WriteResult>> insertSchema(List<String> schemas, WriteContext context) {
+        com.tracelink.wv.common.model.context.WriteContext writeContext =
+                new com.tracelink.wv.common.model.context.WriteContext();
+        Pair<List<String>, com.tracelink.wv.common.model.context.WriteContext> params = Pair.of(schemas, writeContext);
+        return getDbInstance()
+                .flatMap(worldviewDatabase -> chainAsync(worldviewDatabase, params, this::insertSchemaWithDb));
     }
 
     @Override

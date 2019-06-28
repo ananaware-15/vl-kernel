@@ -308,7 +308,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .map(TLKernelVerticle::setExpandPath)
                 .map((dd) -> dd.setTemplateVerticle(
                         ResourceUtils.createTemplateVerticle(dd.expandJarToTempDirectory().get())))
-                .map(this::loadSchemasToCacheRepo)
+                .flatMap(this::loadSchemasToCacheRepo)
                 .map((dd) -> dd.setDeploymentOptions(
                         createDeploymentOptions(isoGroup, dd)))
                 .map(this::vertxDeployVerticle)
@@ -326,14 +326,14 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .setConfig(createDeploymentOptionsConfig(deploymentData));
     }
 
-    private DeploymentData loadSchemasToCacheRepo(DeploymentData deploymentData) {
+    private Try<DeploymentData> loadSchemasToCacheRepo(DeploymentData deploymentData) {
 
         String appName = deploymentData.moduleContext.getAppName();
         String moduleName = deploymentData.moduleContext.getModuleName();
 
         Try<Void> loadSchema = deploymentData
                 .expandJarToTempDirectory()
-                .map(path -> path.resolve("schemas"))
+                .map(path -> path.resolve(SCHEMAS_DIR))
                 .map(schemasPath -> {
                     logger.debug("schema path is: " + schemasPath);
                     logger.debug("app is:" + appName);
@@ -345,12 +345,13 @@ public class TLKernelVerticle extends TLBaseVerticle {
                     return Try.failure(error);
                 });
 
+
         logger.info(String.format("%s schemas loaded for app:%s from module:%s",
                 schemasRepo.getSchemasForApp(appName).size(),
                 appName,
                 moduleName));
-        Path path = deploymentData.expandJarToTempDirectory().get();
-        return deploymentData;
+
+        return loadSchema.map(() -> deploymentData);
     }
 
     private JsonObject createDeploymentOptionsConfig(DeploymentData deploymentData) {

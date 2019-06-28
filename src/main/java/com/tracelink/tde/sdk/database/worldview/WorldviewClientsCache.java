@@ -27,6 +27,11 @@ public class WorldviewClientsCache implements TLCache {
         return WorldviewClientsCacheHolder.INSTANCE;
     }
 
+    /**
+     * Initial a loading cache for wv clients
+     * @param vertx         - vertx
+     *
+     */
     public void init(Vertx vertx) {
         if (!initialed) {
             wvClients = getLoadingCache(100,

@@ -77,6 +77,12 @@ public class WorldviewDatabaseImpl implements Database {
                 .map(res -> res.map(WorldviewWriteResultImpl::new));
     }
 
+    private Single<Try<WriteResult>> saveOneWithDb(
+            WorldviewDatabase db, Pair<String, com.tracelink.wv.common.model.context.WriteContext> params) {
+        return db.saveOne(params.getLeft(), params.getRight())
+                .map(res -> res.map(WorldviewWriteResultImpl::new));
+    }
+
     private Single<Try<DeleteResult>> deleteOneWithDb(
             WorldviewDatabase db, Pair<String, com.tracelink.wv.common.model.context.WriteContext> params) {
         return db.deleteOne(params.getLeft(), params.getRight())
@@ -147,7 +153,11 @@ public class WorldviewDatabaseImpl implements Database {
 
     @Override
     public Single<Try<WriteResult>> saveOne(String json, WriteContext context) {
-        return Single.error(new NotImplementedException("Method is currently not supported"));
+        com.tracelink.wv.common.model.context.WriteContext writeContext =
+                new com.tracelink.wv.common.model.context.WriteContext();
+        Pair<String, com.tracelink.wv.common.model.context.WriteContext> params = Pair.of(json, writeContext);
+        return getDbInstance()
+                .flatMap(worldviewDatabase -> chainAsync(worldviewDatabase, params, this::saveOneWithDb));
     }
 
     @Override

@@ -11,30 +11,29 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 public class SchemasRepo implements TLCache{
 
-    Cache<String, Set<String>> schemasCache;
     protected final Logger logger = LoggerFactory.getLogger(SchemasRepo.class);
+    private static Cache<String, Set<String>> schemasCache;
 
     private SchemasRepo() {
         schemasCache = getNoExpireCache();
     }
 
     private static class SchemasRepoHolder {
-        public static final SchemasRepo instance = new SchemasRepo();
+        public static final SchemasRepo INSTANCE = new SchemasRepo();
     }
 
     public static SchemasRepo getInstance() {
-
-        return SchemasRepoHolder.instance;
+        return SchemasRepoHolder.INSTANCE;
     }
 
     public Try<Set<String>> getSchemasFromResource() {
-
         return Try.ofNullable(getClass().getClassLoader().getResource("schemas"))
                 .mapTry(resourceURL -> resourceURL.toURI())
                 .map(uri -> Paths.get(uri))
@@ -42,7 +41,6 @@ public class SchemasRepo implements TLCache{
     }
 
     public Try<Set<String>> getSchemasFromDirPath(Path dirPath) {
-
         return Try.ofNullable(dirPath)
                 .mapTry(path -> Files.walk(path))
                 .map(pathStream -> pathStream.filter(path -> path.toFile().isFile()))
@@ -56,7 +54,6 @@ public class SchemasRepo implements TLCache{
     }
 
     public String readContentAsStringFromPath(Path path) {
-
         return Try.of(() -> new String(Files.readAllBytes(path)))
                 .getOrElseGet(error -> {
                     String errMsg = String.format("fail to read content as string from the schema %s", path);
@@ -66,18 +63,16 @@ public class SchemasRepo implements TLCache{
     }
 
     public Set<String> getSchemasForApp(String appName) {
-
         return Try.ofNullable(schemasCache.getIfPresent(appName))
                 .getOrElseGet(error -> {
                     String msg = String.format("no schema found for %s", appName);
                     logger.debug(msg, error);
-                    return Collections.emptySet();
+                    return new HashSet<>();
                 });
 
     }
 
     public Try<Void> appendSchemasForApp(String appName, Set<String> newSchemas) {
-
         return Try.run(() -> {
             Set<String> allSchemas = getSchemasForApp(appName);
             allSchemas.addAll(newSchemas);
@@ -86,7 +81,6 @@ public class SchemasRepo implements TLCache{
     }
 
     public Try<Void> appendSchemasForAppFromDirPath(String appName, Path dirPath) {
-
         return getSchemasFromDirPath(dirPath)
                 .flatMap(schemas -> appendSchemasForApp(appName, schemas));
     }
@@ -99,8 +93,11 @@ public class SchemasRepo implements TLCache{
     }
 
     public Try<Void> putSchemasForAppFromDirPath(String appName, Path dirPath) {
-
         return getSchemasFromDirPath(dirPath)
                 .flatMap(schemas -> putSchemasForApp(appName, schemas));
+    }
+
+    public long getSchemasCount() {
+        return schemasCache.size();
     }
 }

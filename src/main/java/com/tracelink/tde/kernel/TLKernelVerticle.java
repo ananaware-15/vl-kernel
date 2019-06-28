@@ -15,6 +15,8 @@ import com.tracelink.tde.sdk.TLBaseVerticle;
 import com.tracelink.tde.sdk.config.TLConfigRetriever;
 import com.tracelink.tde.sdk.context.DefaultContext;
 import com.tracelink.tde.sdk.context.ModuleContext;
+import com.tracelink.tde.sdk.context.SchemasRepo;
+import com.tracelink.tde.sdk.database.worldview.WorldviewClientsCache;
 import com.tracelink.tde.sdk.event.client.TLEventClient;
 import com.tracelink.tde.sdk.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.tde.sdk.utils.Yaml;
@@ -47,6 +49,8 @@ import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 
 import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collection;
 import java.util.Collections;
@@ -70,6 +74,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
     private static Logger logger = LoggerFactory.getLogger(TLKernelVerticle.class);
     final ConfigChange configChangeItem = new ConfigChange();
     private Router router;
+    private SchemasRepo schemasRepo;
+    public static final String SCHEMAS_DIR = "schemas";
 
     private static DeploymentData setExpandPath(DeploymentData dd) {
         return dd.setExpandedPath(ResourceUtils.expandJarToTempDirectory(dd.jarPath()));
@@ -89,12 +95,16 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
         TLConfigRetriever tlConfigRetriever = new TLConfigRetriever(vertx);
         tlConfigRetriever.initialize(this::onConfigChange);
-
         tlConfigRetriever.rxGetConfig()
                 .doOnSuccess(x -> logger.info(format("Config retrieved: %s", x.encodePrettily())))
                 .doOnSuccess(this::processConfig)
                 .doOnError(e -> logger.error("Failed to retrieve config", e))
                 .subscribe();
+
+        // Initialize the Schema cache Repository
+        schemasRepo = SchemasRepo.getInstance();
+        // Initialize WV clients cache
+        WorldviewClientsCache.getInstance().init(vertx);
 
         // TODO On change listener
         // tlConfigRetriever.registerListener();
@@ -298,6 +308,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .map(TLKernelVerticle::setExpandPath)
                 .map((dd) -> dd.setTemplateVerticle(
                         ResourceUtils.createTemplateVerticle(dd.expandJarToTempDirectory().get())))
+                .map(this::loadSchemasToCacheRepo)
                 .map((dd) -> dd.setDeploymentOptions(
                         createDeploymentOptions(isoGroup, dd)))
                 .map(this::vertxDeployVerticle)
@@ -309,11 +320,37 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
     private DeploymentOptions createDeploymentOptions(String isoGroup, DeploymentData deploymentData) {
         Try<Path> paths = deploymentData.expandJarToTempDirectory();
-
         return new DeploymentOptions()
                 .setIsolationGroup(isoGroup)
                 .setExtraClasspath(Collections.singletonList(paths.get().toString()))
                 .setConfig(createDeploymentOptionsConfig(deploymentData));
+    }
+
+    private DeploymentData loadSchemasToCacheRepo(DeploymentData deploymentData) {
+
+        String appName = deploymentData.moduleContext.getAppName();
+        String moduleName = deploymentData.moduleContext.getModuleName();
+
+        Try<Void> loadSchema = deploymentData
+                .expandJarToTempDirectory()
+                .map(path -> path.resolve("schemas"))
+                .map(schemasPath -> {
+                    logger.debug("schema path is: " + schemasPath);
+                    logger.debug("app is:" + appName);
+                    return schemasRepo.appendSchemasForAppFromDirPath(appName, schemasPath);
+                })
+                .getOrElseGet(error -> {
+                    String errMsg = String.format("fail to load schemas, app is %s, module is %s", appName, moduleName);
+                    logger.error(errMsg, error);
+                    return Try.failure(error);
+                });
+
+        logger.info(String.format("%s schemas loaded for app:%s from module:%s",
+                schemasRepo.getSchemasForApp(appName).size(),
+                appName,
+                moduleName));
+        Path path = deploymentData.expandJarToTempDirectory().get();
+        return deploymentData;
     }
 
     private JsonObject createDeploymentOptionsConfig(DeploymentData deploymentData) {

@@ -2,10 +2,12 @@ package com.tracelink.tde.sdk.database.worldview.util;
 
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.client.api.WorldviewDatabase;
+import com.tracelink.wv.client.api.WriteBatch;
 import com.tracelink.wv.client.exception.WvReadException;
 import com.tracelink.wv.client.exception.WvWriteException;
 import com.tracelink.wv.client.impl.hazelcast.HazelcastUtils;
-import com.tracelink.wv.client.misc.WriteBatch;
+import com.tracelink.wv.client.result.BatchWriteResult;
+import com.tracelink.wv.client.result.DeleteResult;
 import com.tracelink.wv.client.result.ReadResult;
 import com.tracelink.wv.client.result.WriteResult;
 import com.tracelink.wv.client.result.WriteResultEntry;
@@ -64,12 +66,17 @@ public class HazelcastTestDatabase extends AbstractVerticle implements Worldview
     }
 
     @Override
-    public Single<Try<WriteResult>> deleteOne(String id, WriteContext context) {
+    public Single<Try<DeleteResult>> deleteOne(String id, WriteContext context) {
         return Single.error(new UnsupportedOperationException("Api not support yet."));
     }
 
     @Override
-    public Single<Try<WriteResult>> saveMany(WriteBatch writeBatch, WriteContext context) {
+    public Single<Try<WriteResult>> insertMany(List<String> jsons, WriteContext context) {
+        return Single.error(new UnsupportedOperationException("Api not support yet"));
+    }
+
+    @Override
+    public Single<Try<BatchWriteResult>> saveMany(WriteBatch writeBatch, WriteContext context) {
         return Single.error(new UnsupportedOperationException("Api not support yet."));
     }
 
@@ -89,7 +96,7 @@ public class HazelcastTestDatabase extends AbstractVerticle implements Worldview
     }
 
     @Override
-    public Single<Try<ReadResult>> insertSchema(List<String> schemas) {
+    public Single<Try<WriteResult>> insertSchema(List<String> schemas, WriteContext context) {
         return Single.error(new UnsupportedOperationException("API not support yet."));
     }
 
@@ -168,7 +175,7 @@ public class HazelcastTestDatabase extends AbstractVerticle implements Worldview
         return Try.ofNullable(obj)
                 .map(String.class::cast)
                 .map(result -> WriteResultEntry.builder()
-                        .withPk(id)
+                        .withPrimaryKey(id)
                         .withPayload(result)
                         .build()
                 )

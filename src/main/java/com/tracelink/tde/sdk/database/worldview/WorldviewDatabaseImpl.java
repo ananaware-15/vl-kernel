@@ -8,6 +8,7 @@ import com.tracelink.tde.api.database.query.Query;
 import com.tracelink.tde.api.database.result.DeleteResult;
 import com.tracelink.tde.api.database.result.ReadResult;
 import com.tracelink.tde.api.database.result.WriteResult;
+import com.tracelink.tde.sdk.database.result.WorldviewDeleteResultImpl;
 import com.tracelink.tde.sdk.database.result.WorldviewReadResultImpl;
 import com.tracelink.tde.sdk.database.result.WorldviewWriteResultImpl;
 import com.tracelink.wv.client.api.WorldviewClientRx;
@@ -76,6 +77,18 @@ public class WorldviewDatabaseImpl implements Database {
                 .map(res -> res.map(WorldviewWriteResultImpl::new));
     }
 
+    private Single<Try<WriteResult>> saveOneWithDb(
+            WorldviewDatabase db, Pair<String, com.tracelink.wv.common.model.context.WriteContext> params) {
+        return db.saveOne(params.getLeft(), params.getRight())
+                .map(res -> res.map(WorldviewWriteResultImpl::new));
+    }
+
+    private Single<Try<DeleteResult>> deleteOneWithDb(
+            WorldviewDatabase db, Pair<String, com.tracelink.wv.common.model.context.WriteContext> params) {
+        return db.deleteOne(params.getLeft(), params.getRight())
+                .map(res -> res.map(WorldviewDeleteResultImpl::new));
+    }
+
     private Single<Try<ReadResult>> getOneWithDb(
             WorldviewDatabase db, Pair<String, com.tracelink.wv.common.model.context.ReadContext> params) {
         return db.getOne(params.getLeft(), params.getRight())
@@ -109,6 +122,12 @@ public class WorldviewDatabaseImpl implements Database {
                 .map(resultSingle -> resultSingle.map(WorldviewReadResultImpl::new));
     }
 
+    private Single<Try<WriteResult>> insertSchemaWithDb(
+            WorldviewDatabase db, Pair<List<String>, com.tracelink.wv.common.model.context.WriteContext> params) {
+        return db.insertSchema(params.getLeft(), params.getRight())
+                .map(resultSingle -> resultSingle.map(WorldviewWriteResultImpl::new));
+    }
+
     @FunctionalInterface
     public interface CheckedAsyncFunction<T, U, V> {
         Single<Try<V>> accept(T subject, U params);
@@ -130,22 +149,30 @@ public class WorldviewDatabaseImpl implements Database {
     }
 
     @Override
-    public Single<Try<ReadResult>> getOne(String id, ReadContext context) {
+    public Single<Try<ReadResult>> getOne(String key, ReadContext context) {
         com.tracelink.wv.common.model.context.ReadContext readContext =
                 new com.tracelink.wv.common.model.context.ReadContext();
-        Pair<String, com.tracelink.wv.common.model.context.ReadContext> params = Pair.of(id, readContext);
+        Pair<String, com.tracelink.wv.common.model.context.ReadContext> params = Pair.of(key, readContext);
         return getDbInstance()
                 .flatMap(worldviewDatabase -> chainAsync(worldviewDatabase, params, this::getOneWithDb));
     }
 
     @Override
     public Single<Try<WriteResult>> saveOne(String json, WriteContext context) {
-        return Single.error(new NotImplementedException("Method is currently not supported"));
+        com.tracelink.wv.common.model.context.WriteContext writeContext =
+                new com.tracelink.wv.common.model.context.WriteContext();
+        Pair<String, com.tracelink.wv.common.model.context.WriteContext> params = Pair.of(json, writeContext);
+        return getDbInstance()
+                .flatMap(worldviewDatabase -> chainAsync(worldviewDatabase, params, this::saveOneWithDb));
     }
 
     @Override
-    public Single<Try<DeleteResult>> deleteOne(String json, WriteContext context) {
-        return Single.error(new NotImplementedException("Method is currently not supported"));
+    public Single<Try<DeleteResult>> deleteOne(String key, WriteContext context) {
+        com.tracelink.wv.common.model.context.WriteContext writeContext =
+                new com.tracelink.wv.common.model.context.WriteContext();
+        Pair<String, com.tracelink.wv.common.model.context.WriteContext> params = Pair.of(key, writeContext);
+        return getDbInstance()
+                .flatMap(worldviewDatabase -> chainAsync(worldviewDatabase, params, this::deleteOneWithDb));
     }
 
     @Override
@@ -157,21 +184,36 @@ public class WorldviewDatabaseImpl implements Database {
                 .flatMap(worldviewDatabase -> chainAsync(worldviewDatabase, params, this::insertManyWithDb));
     }
 
+    /**
+     * Insert Schemas with worldview api.
+     *
+     * @param schemas to be inserted
+     * @param context to be used
+     * @return WriteResult from insertSchema
+     */
+    public Single<Try<WriteResult>> insertSchema(List<String> schemas, WriteContext context) {
+        com.tracelink.wv.common.model.context.WriteContext writeContext =
+                new com.tracelink.wv.common.model.context.WriteContext();
+        Pair<List<String>, com.tracelink.wv.common.model.context.WriteContext> params = Pair.of(schemas, writeContext);
+        return getDbInstance()
+                .flatMap(worldviewDatabase -> chainAsync(worldviewDatabase, params, this::insertSchemaWithDb));
+    }
+
     @Override
     public Single<Try<WriteResult>> saveMany(List<String> list, WriteContext context) {
         return Single.error(new NotImplementedException("Method is currently not supported"));
     }
 
     @Override
-    public Single<Try<DeleteResult>> deleteMany(List<String> list, WriteContext context) {
+    public Single<Try<DeleteResult>> deleteMany(List<String> keys, WriteContext context) {
         return Single.error(new NotImplementedException("Method is currently not supported"));
     }
 
     @Override
-    public Single<Try<ReadResult>> getMany(List<String> list, ReadContext context) {
+    public Single<Try<ReadResult>> getMany(List<String> keys, ReadContext context) {
         com.tracelink.wv.common.model.context.ReadContext readContext =
                 new com.tracelink.wv.common.model.context.ReadContext();
-        Pair<List<String>, com.tracelink.wv.common.model.context.ReadContext> params = Pair.of(list, readContext);
+        Pair<List<String>, com.tracelink.wv.common.model.context.ReadContext> params = Pair.of(keys, readContext);
         return getDbInstance()
                 .flatMap(worldviewDatabase -> chainAsync(worldviewDatabase, params, this::getManyWithDb));
     }

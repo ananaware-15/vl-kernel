@@ -1,6 +1,10 @@
 package com.tracelink.tde.sdk.database.worldview;
 
+import com.google.common.collect.Lists;
+import com.google.common.collect.Maps;
+import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.tde.api.database.Database;
 import com.tracelink.tde.api.database.context.ReadContext;
 import com.tracelink.tde.api.database.context.WriteContext;
@@ -11,19 +15,24 @@ import com.tracelink.tde.api.database.result.WriteResult;
 import com.tracelink.tde.sdk.database.result.WorldviewDeleteResultImpl;
 import com.tracelink.tde.sdk.database.result.WorldviewReadResultImpl;
 import com.tracelink.tde.sdk.database.result.WorldviewWriteResultImpl;
+import com.tracelink.tde.sdk.events.TLEventProcessor;
 import com.tracelink.wv.client.api.WorldviewClientRx;
 import com.tracelink.wv.client.api.WorldviewDatabase;
 import com.tracelink.wv.client.impl.logical.WorldviewClientLogicalRxImpl;
 import com.tracelink.wv.client.internal.CommunicationChannelFactory;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.NotImplementedException;
 import org.apache.commons.lang3.tuple.Pair;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.nio.charset.Charset;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 public class WorldviewDatabaseImpl implements Database {
 
@@ -34,6 +43,8 @@ public class WorldviewDatabaseImpl implements Database {
     private Logger logger = LoggerFactory.getLogger(WorldviewDatabaseImpl.class);
 
     private Vertx vertx;
+
+    private Map<String, String> topicToSchemaMap = Maps.newHashMap();
 
     /**
      * Constructor for DefaultDatabase
@@ -61,7 +72,45 @@ public class WorldviewDatabaseImpl implements Database {
                 new WorldviewClientLogicalRxImpl(new CommunicationChannelFactory(vertx));
         return worldviewClientRx.getDb(dbName)
                 .doOnSuccess(database -> this.internalDatabase = database)
+                .flatMap(this::loadSchemas)
                 .map(Try::ofNullable);
+    }
+
+    private Single<WorldviewDatabase> loadSchemas(WorldviewDatabase database) {
+
+        List<String> schemas = listTypes().stream()
+                .map(type -> retrieveSchema(type))
+                .filter(Try::isSuccess)
+                .map(Try::get)
+                .collect(Collectors.toList());
+        return database.insertOne(schemas.get(0), new com.tracelink.wv.common.model.context.WriteContext())
+                    .doOnSuccess(item -> {
+                        item
+                                .onSuccess(i -> logger.info(String.format("Loading schema success [%s]", Json.encodePrettily(i).orElse(""))))
+                                .onFailure(e -> logger.error("Loading schema failed", e));
+                    })
+                    .doOnError(e -> logger.error("Loacing schema error", e))
+                .map(s -> database);
+    }
+
+
+
+    public static List<String> listTypes() {
+        return Try.of(() -> IOUtils.readLines(TLEventProcessor.class.getResourceAsStream("/schemas/types/"), Charset.defaultCharset())).orElse(Lists.newArrayList())
+                .stream()
+                .map(str -> str.replace(".json", ""))
+                .collect(Collectors.toList());
+    }
+
+    private Try<String> retrieveSchema(String type) {
+
+        if (!topicToSchemaMap.containsKey(type)) {
+            return Try.ofNullable(String.format("/schemas/types/%s.json", type))
+                    .map(ResourceUtils::loadResource)
+                    .peek(schema -> topicToSchemaMap.put(type, schema));
+        } else {
+            return Try.success(topicToSchemaMap.get(type));
+        }
     }
 
     private Single<Try<WorldviewDatabase>> getDbInstance() {

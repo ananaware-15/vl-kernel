@@ -1,11 +1,15 @@
 package com.tracelink.tde.sdk.events;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.github.fge.jackson.JsonLoader;
 import com.github.fge.jsonschema.core.exceptions.ProcessingException;
 import com.google.common.base.Strings;
 import com.google.common.cache.CacheBuilder;
 import com.google.common.cache.CacheLoader;
 import com.google.common.cache.LoadingCache;
 import com.google.common.collect.Lists;
+import com.google.common.collect.Maps;
+import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.tde.api.TLEventHandler;
 import com.tracelink.tde.api.TLEventHandlerReactive;
@@ -15,6 +19,7 @@ import com.tracelink.tde.api.context.AWSClient;
 import com.tracelink.tde.api.context.Context;
 import com.tracelink.tde.api.context.EventHeaders;
 import com.tracelink.tde.api.database.Database;
+import com.tracelink.tde.api.database.context.WriteContext;
 import com.tracelink.tde.api.exceptions.HandlerErrorCode;
 import com.tracelink.tde.api.exceptions.HttpCodedException;
 import com.tracelink.tde.pojos.headers.HeaderContextV1;
@@ -40,15 +45,21 @@ import io.vertx.core.logging.LoggerFactory;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.Message;
 import io.vertx.reactivex.core.eventbus.MessageConsumer;
+import org.apache.commons.io.Charsets;
+import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
 import javax.annotation.Nonnull;
+import java.nio.charset.Charset;
 import java.util.Date;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 
 import static java.lang.String.format;
 
@@ -81,6 +92,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
     private PropertiesUtils propertiesUtils = new PropertiesUtils();
     private Logger logger = LoggerFactory.getLogger(TLEventProcessor.class);
     private final LoadingCache<String, Database> wvClients;
+
 
 
     /**
@@ -154,11 +166,12 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                 .build(
                         new CacheLoader<>() {
                             public Database load(String dbName) {
-                                return new WorldviewDatabaseImpl(vertx)
-                                        .withDB(dbName);
+                                return new WorldviewDatabaseImpl(vertx).withDB(dbName);
                             }
                         });
     }
+
+
 
     private Try<TLHandler> getAnnotationInformation() {
         Class<?> handlerClass;

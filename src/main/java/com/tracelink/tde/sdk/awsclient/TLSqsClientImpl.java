@@ -89,6 +89,31 @@ public class TLSqsClientImpl implements SQSClient {
     }
 
     /**
+     * Get SQS queue's URL
+     * @param queueName - Name of queue
+     * @param retries   - Number of times to retry if fails
+     * @return  Exception - On error
+     */
+    @Override
+    public String getQueueUrl(String queueName, int retries) {
+        GetQueueUrlRequest getQueueUrlRequest = GetQueueUrlRequest.builder()
+                .queueName(queueName).build();
+        try {
+            String queueUrl = sqsClient.getQueueUrl(getQueueUrlRequest).queueUrl();
+            return queueUrl;
+        } catch (QueueDoesNotExistException qdnee) {
+            if (retries == 0) {
+                throw qdnee;
+            } else {
+                Try.run(() -> Thread.sleep(5000L));
+                return getQueueUrl(queueName, retries - 1);
+            }
+        } catch (Exception e) {
+            throw e;
+        }
+    }
+
+    /**
      * Deletes a message by receipt handle from a queue.
      *
      * @param queueUrl - Queue to delete message from.

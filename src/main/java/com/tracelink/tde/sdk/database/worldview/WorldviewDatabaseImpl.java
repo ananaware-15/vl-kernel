@@ -196,7 +196,11 @@ public class WorldviewDatabaseImpl implements Database {
 
     @Override
     public Single<Try<WriteResult>> saveOne(String json, WriteContext context) {
-        return Single.error(new NotImplementedException("Method is currently not supported"));
+        com.tracelink.wv.common.model.context.WriteContext writeContext =
+                new com.tracelink.wv.common.model.context.WriteContext();
+        Pair<String, com.tracelink.wv.common.model.context.WriteContext> params = Pair.of(json, writeContext);
+        return getDbInstance()
+                .flatMap(worldviewDatabase -> chainAsync(worldviewDatabase, params, this::insertOneWithDb));
     }
 
     @Override

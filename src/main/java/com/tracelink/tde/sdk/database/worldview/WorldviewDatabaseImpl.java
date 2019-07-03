@@ -9,6 +9,8 @@ import com.tracelink.tde.api.database.Database;
 import com.tracelink.tde.api.database.context.ReadContext;
 import com.tracelink.tde.api.database.context.WriteContext;
 import com.tracelink.tde.api.database.query.Query;
+import com.tracelink.tde.api.database.request.WriteBatch;
+import com.tracelink.tde.api.database.result.BatchWriteResult;
 import com.tracelink.tde.api.database.result.DeleteResult;
 import com.tracelink.tde.api.database.result.ReadResult;
 import com.tracelink.tde.api.database.result.WriteResult;
@@ -86,17 +88,17 @@ public class WorldviewDatabaseImpl implements Database {
         return database.insertOne(schemas.get(0), new com.tracelink.wv.common.model.context.WriteContext())
                     .doOnSuccess(item -> {
                         item
-                                .onSuccess(i -> logger.info(String.format("Loading schema success [%s]", Json.encodePrettily(i).orElse(""))))
+                                .onSuccess(i -> logger.info(String.format("Loading schema success [%s]",
+                                        Json.encodePrettily(i).orElse(""))))
                                 .onFailure(e -> logger.error("Loading schema failed", e));
                     })
                     .doOnError(e -> logger.error("Loacing schema error", e))
                 .map(s -> database);
     }
 
-
-
-    public static List<String> listTypes() {
-        return Try.of(() -> IOUtils.readLines(TLEventProcessor.class.getResourceAsStream("/schemas/types/"), Charset.defaultCharset())).orElse(Lists.newArrayList())
+    private static List<String> listTypes() {
+        return Try.of(() -> IOUtils.readLines(TLEventProcessor.class.getResourceAsStream("/schemas/types/"),
+                Charset.defaultCharset())).orElse(Lists.newArrayList())
                 .stream()
                 .map(str -> str.replace(".json", ""))
                 .collect(Collectors.toList());
@@ -238,6 +240,11 @@ public class WorldviewDatabaseImpl implements Database {
     }
 
     @Override
+    public Single<Try<BatchWriteResult>> batchWrite(WriteBatch batch, WriteContext context) {
+        return Single.error(new NotImplementedException("Method is currently not supported"));
+    }
+
+    @Override
     public Single<Try<ReadResult>> getMany(List<String> keys, ReadContext context) {
         com.tracelink.wv.common.model.context.ReadContext readContext =
                 new com.tracelink.wv.common.model.context.ReadContext();
@@ -269,6 +276,11 @@ public class WorldviewDatabaseImpl implements Database {
                         params -> getDbInstance()
                                 .flatMap(worldviewDatabase -> chainAsync(worldviewDatabase, params, this::queryWithDb)))
                 .getOrElseGet(e -> Single.just(Try.failure(e)));
+    }
+
+    @Override
+    public WriteBatch createWriteBatch() {
+        throw new NotImplementedException("Method is currently not supported");
     }
 
 }

@@ -1,8 +1,11 @@
 package com.tracelink.tde.sdk;
 
+import com.google.common.base.Strings;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.Json;
+import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.tde.api.ApplicationModule;
 import com.tracelink.tde.api.TLEventHandler;
 import com.tracelink.tde.api.TLEventHandlerReactive;
@@ -10,14 +13,18 @@ import com.tracelink.tde.api.annotation.TLApplicationModule;
 import com.tracelink.tde.api.annotation.TLHandler;
 import com.tracelink.tde.api.context.AWSClient;
 import com.tracelink.tde.api.context.Clients;
+import com.tracelink.tde.api.context.S3Client;
 import com.tracelink.tde.api.database.Database;
+import com.tracelink.tde.api.database.context.WriteContext;
 import com.tracelink.tde.api.exceptions.HttpCodedException;
 import com.tracelink.tde.sdk.annotations.AnnotationProcessor;
 import com.tracelink.tde.sdk.awsclient.TLAwsRegistry;
 import com.tracelink.tde.sdk.context.DefaultClients;
 import com.tracelink.tde.sdk.context.DefaultContext;
 import com.tracelink.tde.sdk.context.ModuleContext;
+import com.tracelink.tde.sdk.context.ModuleSeedData;
 import com.tracelink.tde.sdk.context.SchemasRepo;
+import com.tracelink.tde.sdk.database.worldview.WorldviewClientsCache;
 import com.tracelink.tde.sdk.database.worldview.WorldviewDatabaseImpl;
 import com.tracelink.tde.sdk.event.client.TLEventClient;
 import com.tracelink.tde.sdk.events.EventHandlerData;
@@ -32,10 +39,13 @@ import io.vertx.core.logging.LoggerFactory;
 import io.vertx.reactivex.core.Context;
 import io.vertx.reactivex.core.Future;
 import io.vertx.reactivex.core.eventbus.MessageConsumer;
+import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.stream.Collector;
+import java.util.stream.Collectors;
 
 public class TLApplicationVerticle extends TLBaseVerticle {
     private Logger logger = LoggerFactory.getLogger(TLApplicationVerticle.class);
@@ -45,6 +55,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     private List<ApplicationModuleData> applicationModules = Lists.newArrayList();
     private TLEventProcessorFactory eventProcessorFactory;
     private ModuleContext moduleContext;
+    private Map<String, Object> moduleConfigMap;
 
     @Override
     protected String getVerticleName() {
@@ -55,16 +66,63 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
         TLEventClient tlEventClient = new TLEventClient(vertx, PrefixLookupRegistry.getPrefixLookupManager());
         AWSClient awsClient = TLAwsRegistry.getClient();
+        WorldviewClientsCache.getInstance().init(vertx);
         Database worldview = new WorldviewDatabaseImpl(vertx);
         Clients clients = new DefaultClients(tlEventClient, awsClient, worldview);
-
-        Map<String, Object> moduleConfigMap = Try.ofNullable(config)
+        moduleConfigMap = Try.ofNullable(config)
                 .map(c -> c.getJsonObject("moduleConfigMap"))
                 .filter(Objects::nonNull)
                 .map(jsonObject -> jsonObject.mapTo(Map.class))
                 .orElse(Maps.newHashMap());
 
+        loadSeedData(awsClient);
         return new DefaultContext(clients, moduleConfigMap);
+    }
+
+    /**
+     * Load seed data to WV, if module has defined a seed file
+     * @param awsClient - awsClient
+     */
+    private void loadSeedData(AWSClient awsClient) {
+        // Get s3bucket and seedFilePath from config map
+        String s3bucket = Try.ofNullable(moduleConfigMap.get("s3bucket").toString()).orElse("");
+        String seedFilePath = Try.ofNullable(moduleConfigMap.get("seedFilePath").toString()).orElse("");
+
+        if (!Strings.isNullOrEmpty(s3bucket) && !Strings.isNullOrEmpty(seedFilePath)) {
+            logger.info(String.format("Have a seed file to load, s3 bucket: %s, file path: %s",
+                    s3bucket, seedFilePath));
+
+            S3Client s3Client = awsClient.s3Client();
+            Try.of(() -> s3Client.getObject(s3bucket, seedFilePath))
+                    .map(bytes -> new String(bytes))
+                    .flatMap(seedData -> Json.decodeValue(seedData, ModuleSeedData.class))
+                    .filter(moduleSeedData -> !Strings.isNullOrEmpty(moduleSeedData.getDataspace()))
+                    .filter(moduleSeedData -> moduleSeedData.getSeedData() != null
+                            && !moduleSeedData.getSeedData().isEmpty())
+                    .andThen(moduleSeedData -> {
+                        String appName = config.getString("appName");
+                        String dataspace = moduleSeedData.getDataspace();
+                        WorldviewClientsCache.getInstance()
+                                .getWvClient(Pair.of(appName, dataspace))
+                                .andThen(wvclient -> {
+                                    List<String> dataEntries = moduleSeedData.getSeedData()
+                                            .stream()
+                                            .map(dataEntry -> Json.encode(dataEntry))
+                                            .filter(dataEntryTry -> dataEntryTry.isSuccess())
+                                            .map(succeedEntry -> succeedEntry.get())
+                                            .collect(Collectors.toList());
+
+                                    Try.run(() -> {
+                                        logger.info(String.format("Saving %d entries to WV", dataEntries.size()));
+                                        // TODO Batch write and skip version check once WV is ready
+                                        WriteContext writeContext = WriteContext.builder().build();
+                                        dataEntries.stream()
+                                                .map(record -> wvclient.saveOne(record, writeContext).subscribe());
+                                    });
+                                });
+
+                    });
+        }
     }
 
     @Override

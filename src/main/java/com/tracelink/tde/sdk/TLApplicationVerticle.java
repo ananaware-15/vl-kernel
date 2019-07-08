@@ -117,7 +117,14 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                                         // TODO Batch write and skip version check once WV is ready
                                         WriteContext writeContext = WriteContext.builder().build();
                                         dataEntries.stream()
-                                                .map(record -> wvclient.saveOne(record, writeContext).subscribe());
+                                                .map(record -> wvclient.saveOne(record, writeContext)
+                                                        .doOnSuccess(writeResultsTry -> {
+                                                            if (writeResultsTry.isFailure()) {
+                                                                String errMsg = String.format("Failed to save seed data entry to WV, record is %s", record);
+                                                                logger.error(errMsg, writeResultsTry.getCause());
+                                                            }
+                                                        })
+                                                        .subscribe());
                                     });
                                 });
 

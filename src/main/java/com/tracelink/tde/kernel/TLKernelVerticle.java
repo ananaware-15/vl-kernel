@@ -75,7 +75,12 @@ public class TLKernelVerticle extends TLBaseVerticle {
     final ConfigChange configChangeItem = new ConfigChange();
     private Router router;
     private SchemasRepo schemasRepo;
-    public static final String SCHEMAS_DIR = "schemas";
+    /**
+     * TODO : decide if what SCHEMAS_DIR should be.
+     * For now we only extract schemas for objects which will be saved into worldview.
+     * To load schemas for event handlers as well, change it to "schemas".
+     */
+    public static final String SCHEMAS_DIR = "schemas/types";
 
     private static DeploymentData setExpandPath(DeploymentData dd) {
         return dd.setExpandedPath(ResourceUtils.expandJarToTempDirectory(dd.jarPath()));
@@ -331,10 +336,16 @@ public class TLKernelVerticle extends TLBaseVerticle {
         String appName = deploymentData.moduleContext.getAppName();
         String moduleName = deploymentData.moduleContext.getModuleName();
 
+        testingLog(appName, moduleName);
+
         Try<Void> loadSchema = deploymentData
                 .expandJarToTempDirectory()
                 .map(path -> path.resolve(SCHEMAS_DIR))
                 .map(schemasPath -> {
+                    // TODO : remove logs
+                    logger.info("schema path is: " + schemasPath);
+                    logger.info("app is:" + appName);
+
                     logger.debug("schema path is: " + schemasPath);
                     logger.debug("app is:" + appName);
                     return schemasRepo.appendSchemasForAppFromDirPath(appName, schemasPath);
@@ -345,13 +356,28 @@ public class TLKernelVerticle extends TLBaseVerticle {
                     return Try.failure(error);
                 });
 
+        return loadSchema.map(() -> deploymentData);
+    }
+
+    /**
+     * TODO : Delete after test
+     * @param appName appName
+     * @param moduleName moduleName
+     */
+    private void testingLog(String appName, String moduleName) {
+
+        Set<String> schemasForApp = schemasRepo.getSchemasForApp(appName);
 
         logger.info(String.format("%s schemas loaded for app:%s from module:%s",
-                schemasRepo.getSchemasForApp(appName).size(),
+                schemasForApp.size(),
                 appName,
                 moduleName));
 
-        return loadSchema.map(() -> deploymentData);
+        logger.info("The schemas are listed below:");
+        for (String schema : schemasForApp) {
+            logger.info(schema);
+        }
+        logger.info("Done listing all schemas");
     }
 
     private JsonObject createDeploymentOptionsConfig(DeploymentData deploymentData) {

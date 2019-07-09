@@ -51,17 +51,17 @@ public class WorldviewClientsCache implements TLCache {
                         logger.info("Pair pass into clients cache init(): {}, {}", pair.getLeft() ,pair.getRight());
                         logger.info("Left: {}", pair.getLeft());
                         logger.info("Right: {}" ,pair.getRight());
-                        WorldviewDatabaseImpl worldviewDatabase = new WorldviewDatabaseImpl(vertx)
-                                .withDB(pair.getLeft());
-                        worldviewDatabase.insertSchema(
-                                toList(SchemasRepo.getInstance().getSchemasForApp(pair.getRight())),
-                                new WriteContext.Builder().build()).subscribe();
+//                        WorldviewDatabaseImpl worldviewDatabase = new WorldviewDatabaseImpl(vertx)
+//                                .withDB(pair.getLeft())
+//                                .withAppName(pair.getRight());
                         logger.info("Schemas from schemaRepo:");
                         for (String s : SchemasRepo.getInstance().getSchemasForApp(pair.getRight())) {
                             logger.info("schema: {}", s);
                         }
                         logger.info("Finish scanning schemas from map");
-                        return worldviewDatabase;
+                        return new WorldviewDatabaseImpl(vertx)
+                                .withDB(pair.getLeft())
+                                .withAppName(pair.getRight());
                     }
             );
         }
@@ -69,13 +69,5 @@ public class WorldviewClientsCache implements TLCache {
 
     public Try<Database> getWvClient(Pair<String, String> pair) {
         return Try.of(() -> wvClients.get(pair));
-    }
-
-    private List<String> toList(Set<String> set) {
-        List<String> list = new ArrayList<>();
-        for (String s : set) {
-            list.add(s);
-        }
-        return list;
     }
 }

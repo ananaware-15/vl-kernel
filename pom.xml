@@ -18,61 +18,6 @@
         <!-- Only for debug, won't take effect unless force Plugin to load schema from local-->
         <schema.location>Your-Local-Path</schema.location>
     </properties>
-    <!--
-    <distributionManagement>
-        <repository>
-            <name>Tracelink Dev Repository</name>
-            <id>tracelink-releases</id>
-            <url>http://walleye.tracelink.com:8081/nexus/content/repositories/releases/</url>
-        </repository>
-        <snapshotRepository>
-            <name>Tracelink Dev Snapshot Repository</name>
-            <id>tracelink-snapshots</id>
-            <url>http://walleye.tracelink.com:8081/nexus/content/repositories/snapshots/</url>
-        </snapshotRepository>
-    </distributionManagement>
-    -->
-    <distributionManagement>
-        <repository>
-            <id>Component1-s3-release-repo</id>
-            <name>Release Repository for Component1</name>
-            <url>s3://tracelink-dev-repository/release</url>
-        </repository>
-        <snapshotRepository>
-            <id>Component1-s3-snapshot-repo</id>
-            <name>Snapshot Repository for Component1</name>
-            <url>s3://tracelink-dev-repository/snapshot</url>
-        </snapshotRepository>
-    </distributionManagement>
-
-    <repositories>
-        <repository>
-            <id>Component1-s3-release-repo</id>
-            <name>S3 Release Repository for component1</name>
-            <url>s3://tracelink-dev-repository/release</url>
-            <releases>
-                <enabled>true</enabled>
-            </releases>
-            <snapshots>
-                <enabled>false</enabled>
-            </snapshots>
-        </repository>
-        <repository>
-            <id>Component1-s3-snapshot-repo</id>
-            <name>Component1-s3-snapshot-repo</name>
-            <url>s3://tracelink-dev-repository/snapshot</url>
-            <releases>
-                <enabled>false</enabled>
-            </releases>
-            <snapshots>
-                <enabled>true</enabled>
-            </snapshots>
-        </repository>
-        <repository>
-            <id>jitpack.io</id>
-            <url>https://jitpack.io</url>
-        </repository>
-    </repositories>
 
     <reporting>
         <plugins>
@@ -112,7 +57,7 @@
         <dependency>
             <groupId>io.vertx</groupId>
             <artifactId>vertx-core</artifactId>
-            <version>3.6.3-m1</version>
+            <version>3.6.3.m1-SNAPSHOT</version>
         </dependency>
 
         <dependency>

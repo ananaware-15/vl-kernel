@@ -47,15 +47,6 @@ public class WorldviewClientsCache implements TLCache {
                     10,
                     TimeUnit.MINUTES,
                     pair -> {
-                // Remove log
-                        logger.info("Pair pass into clients cache init(): {}, {}", pair.getLeft() ,pair.getRight());
-                        logger.info("Left: {}", pair.getLeft());
-                        logger.info("Right: {}" ,pair.getRight());
-                        logger.info("Schemas from schemaRepo:");
-                        for (String s : SchemasRepo.getInstance().getSchemasForApp(pair.getRight())) {
-                            logger.info("schema: {}", s);
-                        }
-                        logger.info("Finish scanning schemas from map");
                         return new WorldviewDatabaseImpl(vertx)
                                 .withDB(pair.getLeft())
                                 .withAppName(pair.getRight());

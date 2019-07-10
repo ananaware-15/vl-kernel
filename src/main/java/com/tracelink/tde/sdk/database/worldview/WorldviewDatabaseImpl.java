@@ -155,8 +155,6 @@ public class WorldviewDatabaseImpl implements Database {
 
     private Single<Try<WriteResult>> insertSchemaWithDb(
             WorldviewDatabase db, Pair<List<String>, com.tracelink.wv.common.model.context.WriteContext> params) {
-        // TODO : remove log
-        logger.info("insertSchema at api wrapper level, insertSchemaWithDb");
         return db.insertSchema(params.getLeft(), params.getRight())
                 .map(resultSingle -> resultSingle.map(WorldviewWriteResultImpl::new));
     }
@@ -225,8 +223,6 @@ public class WorldviewDatabaseImpl implements Database {
      * @return WriteResult from insertSchema
      */
     public Single<Try<WriteResult>> insertSchema(List<String> schemas, WriteContext context) {
-        // TODO : remove log
-        logger.info("insertSchema at api wrapper level, insertSchema");
         com.tracelink.wv.common.model.context.WriteContext writeContext =
                 new com.tracelink.wv.common.model.context.WriteContext();
         Pair<List<String>, com.tracelink.wv.common.model.context.WriteContext> params = Pair.of(schemas, writeContext);

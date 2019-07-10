@@ -110,7 +110,6 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         }
 
         this.wvClients = WorldviewClientsCache.getInstance();
-        this.wvClients.init(vertx);
     }
 
     /**
@@ -129,7 +128,6 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         TLLogger logger = new TLLogger(eventHandler.getClass());
         this.vertx = vertx;
         this.wvClients = WorldviewClientsCache.getInstance();
-        this.wvClients.init(vertx);
     }
 
     /**
@@ -148,7 +146,6 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         TLLogger logger = new TLLogger(eventHandler.getClass());
         this.vertx = vertx;
         this.wvClients = WorldviewClientsCache.getInstance();
-        this.wvClients.init(vertx);
     }
 
     private Try<TLHandler> getAnnotationInformation() {

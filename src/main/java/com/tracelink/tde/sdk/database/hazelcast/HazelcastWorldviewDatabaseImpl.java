@@ -5,6 +5,8 @@ import com.tracelink.tde.api.database.Database;
 import com.tracelink.tde.api.database.context.ReadContext;
 import com.tracelink.tde.api.database.context.WriteContext;
 import com.tracelink.tde.api.database.query.Query;
+import com.tracelink.tde.api.database.request.WriteBatch;
+import com.tracelink.tde.api.database.result.BatchWriteResult;
 import com.tracelink.tde.api.database.result.DeleteResult;
 import com.tracelink.tde.api.database.result.ReadResult;
 import com.tracelink.tde.api.database.result.WriteResult;
@@ -110,6 +112,11 @@ public class HazelcastWorldviewDatabaseImpl implements Database {
     }
 
     @Override
+    public Single<Try<BatchWriteResult>> batchWrite(WriteBatch writeBatch, WriteContext writeContext) {
+        return null;
+    }
+
+    @Override
     public Single<Try<ReadResult>> getMany(List<String> list, ReadContext context) {
         return Single.error(new NullPointerException());
     }
@@ -122,6 +129,11 @@ public class HazelcastWorldviewDatabaseImpl implements Database {
     @Override
     public Single<Try<ReadResult>> query(Query query, ReadContext context) {
         return Single.error(new NullPointerException());
+    }
+
+    @Override
+    public WriteBatch createWriteBatch() {
+        return null;
     }
 
 }

@@ -47,12 +47,9 @@ public class WorldviewClientsCache implements TLCache {
                     10,
                     TimeUnit.MINUTES,
                     pair -> {
-                        WorldviewDatabaseImpl worldviewDatabase = new WorldviewDatabaseImpl(vertx)
-                                .withDB(pair.getLeft());
-                        worldviewDatabase.insertSchema(
-                                toList(SchemasRepo.getInstance().getSchemasForApp(pair.getRight())),
-                                new WriteContext.Builder().build());
-                        return worldviewDatabase;
+                        return new WorldviewDatabaseImpl(vertx)
+                                .withDB(pair.getLeft())
+                                .withAppName(pair.getRight());
                     }
             );
         }
@@ -60,13 +57,5 @@ public class WorldviewClientsCache implements TLCache {
 
     public Try<Database> getWvClient(Pair<String, String> pair) {
         return Try.of(() -> wvClients.get(pair));
-    }
-
-    private List<String> toList(Set<String> set) {
-        List<String> list = new ArrayList<>();
-        for (String s : set) {
-            list.add(s);
-        }
-        return list;
     }
 }

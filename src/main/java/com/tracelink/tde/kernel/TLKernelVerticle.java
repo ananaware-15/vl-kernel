@@ -77,9 +77,10 @@ public class TLKernelVerticle extends TLBaseVerticle {
     private Router router;
     private SchemasRepo schemasRepo;
     /**
-     * TODO : decide if what SCHEMAS_DIR should be.
-     * For now we only extract schemas for objects which will be saved into worldview.
-     * To load schemas for event handlers as well, change it to "schemas".
+     * We extract schemas for objects which will be saved into worldview.
+     * There are 2 paths required:
+     * 1. schemas/types
+     * 2. schemas/relationships
      */
     public static final String SCHEMAS_DIR_TYPES = "schemas/types";
     public static final String SCHEMAS_DIR_RELATIONSHIPS = "schemas/relationships/";

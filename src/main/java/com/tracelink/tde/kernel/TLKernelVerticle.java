@@ -340,7 +340,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
         String appName = deploymentData.moduleContext.getAppName();
         String moduleName = deploymentData.moduleContext.getModuleName();
 
-        testingLog(appName, moduleName);
+        loadSchemasLogs(appName, moduleName);
 
         deploymentData
                 .expandJarToTempDirectory()
@@ -365,11 +365,10 @@ public class TLKernelVerticle extends TLBaseVerticle {
     }
 
     /**
-     * TODO : Delete after test
      * @param appName appName
      * @param moduleName moduleName
      */
-    private void testingLog(String appName, String moduleName) {
+    private void loadSchemasLogs(String appName, String moduleName) {
 
         Set<String> schemasForApp = schemasRepo.getSchemasForApp(appName);
 

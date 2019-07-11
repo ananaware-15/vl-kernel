@@ -52,6 +52,7 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
@@ -75,7 +76,15 @@ public class TLKernelVerticle extends TLBaseVerticle {
     final ConfigChange configChangeItem = new ConfigChange();
     private Router router;
     private SchemasRepo schemasRepo;
-    public static final String SCHEMAS_DIR = "schemas";
+    /**
+     * We extract schemas for objects which will be saved into worldview.
+     * There are 2 paths required:
+     * 1. schemas/types
+     * 2. schemas/relationships
+     */
+    public static final String SCHEMAS_DIR_TYPES = "schemas/types";
+    public static final String SCHEMAS_DIR_RELATIONSHIPS = "schemas/relationships/";
+    public static final String[] SCHEMA_DIRS = new String[]{SCHEMAS_DIR_TYPES, SCHEMAS_DIR_RELATIONSHIPS};
 
     private static DeploymentData setExpandPath(DeploymentData dd) {
         return dd.setExpandedPath(ResourceUtils.expandJarToTempDirectory(dd.jarPath()));
@@ -331,27 +340,48 @@ public class TLKernelVerticle extends TLBaseVerticle {
         String appName = deploymentData.moduleContext.getAppName();
         String moduleName = deploymentData.moduleContext.getModuleName();
 
-        Try<Void> loadSchema = deploymentData
+        loadSchemasLogs(appName, moduleName);
+
+        deploymentData
                 .expandJarToTempDirectory()
-                .map(path -> path.resolve(SCHEMAS_DIR))
-                .map(schemasPath -> {
-                    logger.debug("schema path is: " + schemasPath);
+                .flatMap(path -> {
                     logger.debug("app is:" + appName);
-                    return schemasRepo.appendSchemasForAppFromDirPath(appName, schemasPath);
-                })
-                .getOrElseGet(error -> {
-                    String errMsg = String.format("fail to load schemas, app is %s, module is %s", appName, moduleName);
-                    logger.error(errMsg, error);
-                    return Try.failure(error);
+                    for (String schemasDir : SCHEMA_DIRS) {
+                        Path schemaResolvePath = path.resolve(schemasDir);
+                        logger.info("schema path is: " + schemaResolvePath);
+                        Try<Void> appendSchemasTry =
+                                schemasRepo.appendSchemasForAppFromDirPath(appName, schemaResolvePath);
+                        if (appendSchemasTry.isFailure()) {
+                            String errMsg =
+                                    String.format("fail to load schemas, app is %s, module is %s", appName, moduleName);
+                            logger.error(errMsg, appendSchemasTry.getCause());
+                            return Try.failure(appendSchemasTry.getCause());
+                        }
+                    }
+                    return Try.success("Success in schemas loading");
                 });
 
+        return Try.ofNullable(deploymentData);
+    }
+
+    /**
+     * @param appName appName
+     * @param moduleName moduleName
+     */
+    private void loadSchemasLogs(String appName, String moduleName) {
+
+        Set<String> schemasForApp = schemasRepo.getSchemasForApp(appName);
 
         logger.info(String.format("%s schemas loaded for app:%s from module:%s",
-                schemasRepo.getSchemasForApp(appName).size(),
+                schemasForApp.size(),
                 appName,
                 moduleName));
 
-        return loadSchema.map(() -> deploymentData);
+        logger.info("The schemas are listed below:");
+        for (String schema : schemasForApp) {
+            logger.info(schema);
+        }
+        logger.info("Done listing all schemas");
     }
 
     private JsonObject createDeploymentOptionsConfig(DeploymentData deploymentData) {

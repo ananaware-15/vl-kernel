@@ -10,6 +10,7 @@ import com.tracelink.tde.sdk.annotations.testCases.schema.HelloResponseSchema;
 import com.tracelink.tde.sdk.annotations.testCases.schema.HelloSchema;
 import com.tracelink.tde.sdk.context.DefaultContext;
 import com.tracelink.tde.sdk.context.ModuleContext;
+import com.tracelink.tde.sdk.database.worldview.WorldviewClientsCache;
 import com.tracelink.tde.sdk.event.client.TLEventClient;
 import com.tracelink.tde.sdk.prefixlookup.PrefixLookupManagerVertex;
 import io.reactivex.Single;
@@ -86,6 +87,7 @@ public class TLEventBusClientTest extends TestCase {
         VertxOptions vertxOptions = new VertxOptions().setClusterManager(mgr);
         vertx = Vertx.rxClusteredVertx(vertxOptions).blockingGet();
 
+        WorldviewClientsCache.getInstance().init(vertx);
         PrefixLookupManager prefixLookupManager = Mockito.mock(PrefixLookupManagerVertex.class);
 
         Mockito.when(prefixLookupManager.getPrefix(any(), any(), any())).thenReturn(Single.just(moduleContext.getPrefix()));
@@ -109,10 +111,12 @@ public class TLEventBusClientTest extends TestCase {
         headerV1.setLicensePlate("lis");
         headerV1.setLocalizationCode("loc");
         headerV1.setCorrelationId("abcc");
+        headerV1.setDataspace("default");
 
         HeaderContextV1 contextV1 = new HeaderContextV1();
         contextV1.setAuthzToken("Autz");
         contextV1.setOwnerId(uuid());
+        contextV1.setAppName("demo");
         contextV1.setPublisher(uuid());
         contextV1.setTimestamp(new Date().getTime());
         headerV1.setContext(contextV1);

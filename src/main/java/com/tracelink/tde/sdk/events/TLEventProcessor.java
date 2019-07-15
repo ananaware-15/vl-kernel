@@ -29,6 +29,7 @@ import com.tracelink.tde.sdk.annotations.AnnotationProcessor;
 import com.tracelink.tde.sdk.awsclient.TLAwsRegistry;
 import com.tracelink.tde.sdk.context.DefaultClients;
 import com.tracelink.tde.sdk.context.DefaultContext;
+import com.tracelink.tde.sdk.database.worldview.WorldviewClientsCache;
 import com.tracelink.tde.sdk.database.worldview.WorldviewDatabaseImpl;
 import com.tracelink.tde.sdk.event.client.TLEventClient;
 import com.tracelink.tde.sdk.exceptions.HandlerException;
@@ -91,7 +92,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
     private JsonSchemaManager schemaManager = JsonSchemaManager.getInstance();
     private PropertiesUtils propertiesUtils = new PropertiesUtils();
     private Logger logger = LoggerFactory.getLogger(TLEventProcessor.class);
-    private final LoadingCache<String, Database> wvClients;
+    private final WorldviewClientsCache wvClients;
 
 
 
@@ -120,7 +121,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
             TLLogger logger = new TLLogger(handler.getClass());
         }
 
-        this.wvClients = createCache();
+        this.wvClients = WorldviewClientsCache.getInstance();
     }
 
     /**
@@ -138,7 +139,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         this.useReactive = false;
         TLLogger logger = new TLLogger(eventHandler.getClass());
         this.vertx = vertx;
-        this.wvClients = createCache();
+        this.wvClients = WorldviewClientsCache.getInstance();
     }
 
     /**
@@ -156,19 +157,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         this.useReactive = true;
         TLLogger logger = new TLLogger(eventHandler.getClass());
         this.vertx = vertx;
-        this.wvClients = createCache();
-    }
-
-    private LoadingCache<String, Database> createCache() {
-        return CacheBuilder.newBuilder()
-                .maximumSize(100)
-                .expireAfterWrite(10, TimeUnit.MINUTES)
-                .build(
-                        new CacheLoader<>() {
-                            public Database load(String dbName) {
-                                return new WorldviewDatabaseImpl(vertx).withDB(dbName);
-                            }
-                        });
+        this.wvClients = WorldviewClientsCache.getInstance();
     }
 
 
@@ -310,7 +299,8 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         var dataspace = headers.getDataspace();
         headers.getContext().setAppName("");
         String dbName = String.format("%s-%s-db", appName, dataspace);
-        return Try.of(() -> wvClients.get(dbName))
+        return wvClients
+                .getWvClient(Pair.of(dbName, appName))
                 .map(worldview -> new DefaultClients(tlEventClient, awsClient, worldview))
                 .map(clients -> new DefaultContext(headers, clients));
     }

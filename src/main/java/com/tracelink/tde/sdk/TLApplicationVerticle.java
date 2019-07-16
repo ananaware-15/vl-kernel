@@ -74,8 +74,9 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 .filter(Objects::nonNull)
                 .map(jsonObject -> jsonObject.mapTo(Map.class))
                 .orElse(Maps.newHashMap());
-
-        loadSeedData(awsClient);
+        if (!isLocal) {
+            loadSeedData(awsClient);
+        }
         return new DefaultContext(clients, moduleConfigMap);
     }
 
@@ -120,7 +121,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                                                 .map(record -> wvclient.saveOne(record, writeContext)
                                                         .doOnSuccess(writeResultsTry -> {
                                                             if (writeResultsTry.isFailure()) {
-                                                                String errMsg = String.format("Failed to save seed data entry to WV, record is %s", record);
+                                                                String errMsg =
+                                                                        String.format("Fail to save %s to WV", record);
                                                                 logger.error(errMsg, writeResultsTry.getCause());
                                                             }
                                                         })

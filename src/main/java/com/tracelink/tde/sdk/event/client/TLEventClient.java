@@ -28,6 +28,7 @@ import java.util.Optional;
 
 public class TLEventClient implements Events {
     private Logger logger = LoggerFactory.getLogger(TLEventClient.class);
+    private static final String FORWARDING_SERVICE_COMMON_ADDR = "forward-event";
 
     // TODO Handling Routing Logic
 
@@ -186,7 +187,13 @@ public class TLEventClient implements Events {
         } else {
             return prefixLookupManager
                     .getPrefix(appName, owner, topic)
-                    .flatMap(prefix -> vertx.eventBus().rxSend(prefix + topic, data, options));
+                    .flatMap(prefix -> {
+                        if (prefix.contains(FORWARDING_SERVICE_COMMON_ADDR)) {
+                            return vertx.eventBus().rxSend(prefix, data, options);
+                        } else {
+                            return vertx.eventBus().rxSend(prefix + topic, data, options);
+                        }
+                    });
         }
     }
 
@@ -205,7 +212,13 @@ public class TLEventClient implements Events {
         } else {
             return prefixLookupManager
                     .getPrefix(appName, owner, topic)
-                    .flatMap(prefix -> vertx.eventBus().rxSend(prefix + topic, Json.encode(data).orElse(""), options));
+                    .flatMap(prefix -> {
+                        if (prefix.contains(FORWARDING_SERVICE_COMMON_ADDR)) {
+                            return vertx.eventBus().rxSend(prefix, Json.encode(data).orElse(""), options);
+                        } else {
+                            return vertx.eventBus().rxSend(prefix + topic, Json.encode(data).orElse(""), options);
+                        }
+                    });
         }
     }
 

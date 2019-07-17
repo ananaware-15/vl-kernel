@@ -404,6 +404,7 @@
                     <sourceDirectory>${basedir}</sourceDirectory>
                     <systemSpecRepo>${schema.location}</systemSpecRepo>
                     <schemas>
+                        <param>headers/headers:context:v1</param>
                         <param>headers/headers:external-request-header:v1</param>
                         <param>headers/headers:external-response-header:v1</param>
                         <param>headers/headers:internal-request-header:v1</param>

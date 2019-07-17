@@ -11,6 +11,7 @@ import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.functional.Try.NonFatalException;
 import com.tracelink.tde.api.TLEventHandler;
 import com.tracelink.tde.api.TLEventHandlerReactive;
 import com.tracelink.tde.api.TLObject;
@@ -410,11 +411,27 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
     private Observable<Try<IntermediateRequest<V>>> invokeHandler(Try<IntermediateRequest<String>> input) {
         return input.map(i -> Pair.of(i, Json.decodeValue(i.getPayload(), requestClass)))
                 .map(p -> handleEvent(p.getLeft(), p.getRight()))
-                .getOrElseGet(e -> Observable.just(
-                        Try.failure(createError(TRANSPORT_ERROR_CODE_400, e, input.get().getEvent()))
-                ))
-                .onErrorReturn(e ->
-                        Try.failure(createError(TRANSPORT_ERROR_CODE_400, e, input.get().getEvent()))
+                .getOrElseGet(e -> {
+                    if (e instanceof HttpCodedException) {
+                        return Observable.just(Try.failure(e));
+                    } else {
+                        return Observable.just(
+                                Try.failure(createError(TRANSPORT_ERROR_CODE_400, e, input.get().getEvent())));
+                    }
+                })
+                .onErrorReturn(e -> {
+                        Throwable err;
+                        if (e instanceof Try.NonFatalException) {
+                            err = e.getCause();
+                        } else {
+                            err = e;
+                        }
+                        if (err instanceof HttpCodedException) {
+                            return Try.failure(createError((HttpCodedException) err, input.get().getEvent()));
+                        } else {
+                            return Try.failure(createError(TRANSPORT_ERROR_CODE_400, err, input.get().getEvent()));
+                        }
+                    }
                 );
     }
 
@@ -425,6 +442,10 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                         e.getMessage(), TRANSPORT_ERROR_CODE_500));
 
         return new HandlerException(data);
+    }
+
+    private HandlerException createError(@Nonnull HttpCodedException exception, @Nonnull Message<String> event) {
+        return createError(exception.getErrorCode(), exception, event);
     }
 
     private Try<HandlerReturn> createErrorReturn(@Nonnull String errorCode, @Nonnull Throwable exception,

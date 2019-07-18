@@ -326,11 +326,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     }
 
     private void loadSchemasToCacheRepo(ModuleContext moduleContext) {
-
         String appName = moduleContext.getAppName();
         String moduleName = moduleContext.getModuleName();
-
-        loadSchemasLogs(appName, moduleName);
 
         Set<String> appSchemas = listTypesAndRelationships().stream()
                 .map(this::retrieveSchema)
@@ -339,6 +336,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 .collect(Collectors.toSet());
 
         schemasRepo.putSchemasForApp(appName, appSchemas);
+        loadSchemasLogs(appName, moduleName);
     }
 
     private Try<String> retrieveSchema(String type) {

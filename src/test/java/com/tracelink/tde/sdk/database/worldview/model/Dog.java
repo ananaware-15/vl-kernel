@@ -1,6 +1,7 @@
 package com.tracelink.tde.sdk.database.worldview.model;
 
 import com.google.common.base.MoreObjects;
+import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.wv.common.util.Guid;
 import org.apache.commons.lang3.RandomStringUtils;
 
@@ -22,29 +23,24 @@ import static com.tracelink.wv.common.util.DbUtils.generatePrimaryKey;
  */
 public class Dog implements Payload {
 
-    public transient static final String SCHEMA_ID = "dog.json";
-    public transient static final int SCHEMA_VERSION = 1;
-    public transient static final int DATA_VERSION = 0;
-    public transient static final String OBJECT_TYPE_DATA = "data";
-
-    // Not required fields
-    public String id;
-
     // Required fields
-    public int dataVersion = DATA_VERSION;
-    public String schemaId = SCHEMA_ID;
-    public String objectType = OBJECT_TYPE_DATA;
-    public int schemaVersion = SCHEMA_VERSION;
+    // Default values for dog, check the test/resources/xxx.json for schemas.
+    public String id = "default_id";
+    public String schemaId = "dogSchema";
+    public int schemaVersion = 1;
+    public String objectType = "dog";
+    public int dataVersion = 0;
+
+    public Address address;
+    public final Instant licenseIssued = Instant.now();
+    public final boolean goodDog = true;
+    public String gender;
 
     @IndexAttribute()
     public String dogName;
 
     @IndexAttribute()
     public String ownerName;
-    public Address address;
-    public final Instant licenseIssued = Instant.now();
-    public final boolean goodDog = true;
-    public String gender;
 
     // TODO: handle local date index
     // @IndexAttribute()
@@ -102,9 +98,7 @@ public class Dog implements Payload {
 
     public static Dog randomDog() {
         Dog dog = new Dog();
-
-        dog.id = Guid.type1();
-        dog.dataVersion = 0;
+        dog.id = randomDogId();
         dog.dogName = randomDogName();
         dog.ownerName = randomPersonName();
         dog.breed = randomBreed();
@@ -116,20 +110,13 @@ public class Dog implements Payload {
         return dog;
     }
 
+    public static String randomDogId() {
+        return Guid.type1();
+    }
+
     public static Dog randomDogWithHobbies() {
         Dog dog = randomDog();
         dog.hobbies = randomNonEmptyHobbies();
-        return dog;
-    }
-
-    public static Dog randomDifferentIdDog(Dog otherDog) {
-        String otherDogId = otherDog.id;
-        String newId = Guid.type1();
-        while (newId.equals(otherDogId)) {
-            newId = Guid.type1();
-        }
-        Dog dog = Dog.randomDog();
-        dog.id = newId;
         return dog;
     }
 
@@ -177,6 +164,31 @@ public class Dog implements Payload {
             }
         }
         return hobbies;
+    }
+
+    public Dog setId(String id) {
+        this.id = id;
+        return this;
+    }
+
+    public Dog setSchemaId(String schemaId) {
+        this.schemaId = schemaId;
+        return this;
+    }
+
+    public Dog setSchemaVersion(int schemaVersion) {
+        this.schemaVersion = schemaVersion;
+        return this;
+    }
+
+    public Dog setObjectType(String objectType) {
+        this.objectType = objectType;
+        return this;
+    }
+
+    public Dog setDataVersion(int dataVersion) {
+        this.dataVersion = dataVersion;
+        return this;
     }
 
     private static final String[] BREEDS =
@@ -255,10 +267,10 @@ public class Dog implements Payload {
     @Override
     public byte[] key() {
         if (dogKey == null) {
-            if (id == null) {
-                id = Guid.type1();
+            if (this.id == null) {
+                setId(Guid.type1());
             }
-            dogKey = generatePrimaryKey(SCHEMA_ID, id).getBytes();
+            dogKey = generatePrimaryKey(this.schemaId, this.id).getBytes();
         }
         return dogKey;
     }
@@ -266,307 +278,19 @@ public class Dog implements Payload {
     public byte[] dogKey;
 
     public static String getNonCompoundSchema() {
-        return "{\n" +
-                "  \"$schema\": \"http://json-schema.org/draft-04/schema#\",\n" +
-                "  \"title\": \"tdeapp:project:v1\",\n" +
-                "  \"type\": \"object\",\n" +
-                "  \"schemaId\": \"schema-of-schema\",\n" +
-                "  \"schemaVersion\": 1,\n" +
-                "  \"objectType\": \"" + SCHEMA_ID + "\",\n" +
-                "  \"dataVersion\": " + SCHEMA_VERSION + ",\n" +
-                "  \"javaInterfaces\": [\n" +
-                "    \"com.tracelink.tde.api.TLObject\",\n" +
-                "    \"com.tracelink.tde.api.TLPersistence\"\n" +
-                "  ],\n" +
-                "  \"properties\": {\n" +
-                "    \"id\": {\n" +
-                "      \"type\": \"string\",\n" +
-                "      \"description\": \"Optional id of the project\",\n" +
-                "      \"example\": \"8f996821-fd3f-402a-b3cd-8c5cd32f4e1d\"\n" +
-                "    },\n" +
-                "    \"dataVersion\": {\n" +
-                "      \"type\": \"integer\",\n" +
-                "      \"description\": \"dataVersion of the data\",\n" +
-                "      \"example\": \"1\"\n" +
-                "    },\n" +
-                "    \"schemaId\": {\n" +
-                "      \"type\": \"string\",\n" +
-                "      \"description\": \"the schema type\",\n" +
-                "      \"example\": \"8f996821-fd3f-402a-b3cd-8c5cd32f4e1d\"\n" +
-                "    },\n" +
-                "    \"schemaVersion\": {\n" +
-                "      \"type\": \"number\"\n" +
-                "    },\n" +
-                "    \"dogName\": {\n" +
-                "      \"type\": \"string\"\n" +
-                "    },\n" +
-                "    \"ownerName\": {\n" +
-                "      \"type\": \"string\"\n" +
-                "    },\n" +
-                "    \"weight\": {\n" +
-                "      \"type\": \"number\"\n" +
-                "    },\n" +
-                "    \"breed\": {\n" +
-                "      \"type\": \"string\"\n" +
-                "    },\n" +
-                "    \"hobbies\": {\n" +
-                "      \"type\": \"array\",\n" +
-                "      \"items\": {\n" +
-                "        \"type\": \"string\"\n" +
-                "      }\n" +
-                "    }\n" +
-                "  },\n" +
-                "  \"required\": [\n" +
-                "    \"schemaId\",\n" +
-                "    \"schemaVersion\"\n" +
-                "  ],\n" +
-                "  \"index\": {\n" +
-                "    \"dogName\": {\n" +
-                "      \"unique\": true,\n" +
-                "      \"order\": \"asc\",\n" +
-                "      \"fields\": [\n" +
-                "        \"/dogName\"\n" +
-                "      ]\n" +
-                "    },\n" +
-                "    \"ownerName\": {\n" +
-                "      \"unique\": true,\n" +
-                "      \"order\": \"asc\",\n" +
-                "      \"fields\": [\n" +
-                "        \"/ownerName\"\n" +
-                "      ]\n" +
-                "    },\n" +
-                "    \"weight\": {\n" +
-                "      \"unique\": true,\n" +
-                "      \"order\": \"asc\",\n" +
-                "      \"fields\": [\n" +
-                "        \"/weight\"\n" +
-                "      ]\n" +
-                "    },\n" +
-                "    \"breed\": {\n" +
-                "      \"unique\": true,\n" +
-                "      \"order\": \"asc\",\n" +
-                "      \"fields\": [\n" +
-                "        \"/breed\"\n" +
-                "      ]\n" +
-                "    },\n" +
-                "    \"hobbies\": {\n" +
-                "      \"unique\": true,\n" +
-                "      \"order\": \"asc\",\n" +
-                "      \"fields\": [\n" +
-                "        \"/hobbies\"\n" +
-                "      ]\n" +
-                "    }\n" +
-                "  }\n" +
-                "}";
+        return ResourceUtils.loadResource("/schemas/non-compound.json");
     }
 
     public static String getCompoundSchema() {
-        String compoundSchema =
-                "{\n" +
-                "  \"$schema\": \"http://json-schema.org/draft-04/schema#\",\n" +
-                "  \"title\": \"tdeapp:project:v1\",\n" +
-                "  \"type\": \"object\",\n" +
-                "  \"schemaId\": \"schema-of-schema\",\n" +
-                "  \"schemaVersion\": 1,\n" +
-                "  \"objectType\": \"" + SCHEMA_ID + "\",\n" +
-                "  \"dataVersion\": " + SCHEMA_VERSION + ",\n" +
-                "  \"javaInterfaces\": [\n" +
-                "    \"com.tracelink.tde.api.TLObject\",\n" +
-                "    \"com.tracelink.tde.api.TLPersistence\"\n" +
-                "  ],\n" +
-                "  \"properties\": {\n" +
-                "    \"id\": {\n" +
-                "      \"type\": \"string\",\n" +
-                "      \"description\": \"Optional id of the project\",\n" +
-                "      \"example\": \"8f996821-fd3f-402a-b3cd-8c5cd32f4e1d\"\n" +
-                "    },\n" +
-                "    \"dataVersion\": {\n" +
-                "      \"type\": \"integer\",\n" +
-                "      \"description\": \"dataVersion of the data\",\n" +
-                "      \"example\": \"1\"\n" +
-                "    },\n" +
-                "    \"schemaId\": {\n" +
-                "      \"type\": \"string\",\n" +
-                "      \"description\": \"the schema type\",\n" +
-                "      \"example\": \"8f996821-fd3f-402a-b3cd-8c5cd32f4e1d\"\n" +
-                "    },\n" +
-                "    \"schemaVersion\": {\n" +
-                "      \"type\": \"number\"\n" +
-                "    },\n" +
-                "    \"dogName\": {\n" +
-                "      \"type\": \"string\"\n" +
-                "    },\n" +
-                "    \"ownerName\": {\n" +
-                "      \"type\": \"string\"\n" +
-                "    },\n" +
-                "    \"weight\": {\n" +
-                "      \"type\": \"number\"\n" +
-                "    },\n" +
-                "    \"breed\": {\n" +
-                "      \"type\": \"string\"\n" +
-                "    },\n" +
-                "    \"hobbies\": {\n" +
-                "      \"type\": \"array\",\n" +
-                "      \"items\": {\n" +
-                "        \"type\": \"string\"\n" +
-                "      }\n" +
-                "    }\n" +
-                "  },\n" +
-                "  \"required\": [\n" +
-                "    \"schemaId\",\n" +
-                "    \"schemaVersion\"\n" +
-                "  ],\n" +
-                "  \"index\": {\n" +
-                "    \"dogNameAndBreed\": {\n" +
-                "      \"unique\": true,\n" +
-                "      \"order\": \"asc\",\n" +
-                "      \"fields\": [\n" +
-                "        \"/dogName\",\n" +
-                "        \"/breed\"\n" +
-                "      ]\n" +
-                "    }\n" +
-                "  }\n" +
-                "}";
-        return compoundSchema;
+        return ResourceUtils.loadResource("/schemas/compound.json");
     }
 
     public static String getFailedCompoundIndexEmptyFieldSchema() {
-        String failureCompoundSchema =
-                "{\n" +
-                        "  \"$schema\": \"http://json-schema.org/draft-04/schema#\",\n" +
-                        "  \"title\": \"tdeapp:project:v1\",\n" +
-                        "  \"type\": \"object\",\n" +
-                        "  \"schemaId\": \"schema-of-schema\",\n" +
-                        "  \"schemaVersion\": 1,\n" +
-                        "  \"objectType\": \"" + SCHEMA_ID + "\",\n" +
-                        "  \"dataVersion\": " + SCHEMA_VERSION + ",\n" +
-                        "  \"javaInterfaces\": [\n" +
-                        "    \"com.tracelink.tde.api.TLObject\",\n" +
-                        "    \"com.tracelink.tde.api.TLPersistence\"\n" +
-                        "  ],\n" +
-                        "  \"properties\": {\n" +
-                        "    \"id\": {\n" +
-                        "      \"type\": \"string\",\n" +
-                        "      \"description\": \"Optional id of the project\",\n" +
-                        "      \"example\": \"8f996821-fd3f-402a-b3cd-8c5cd32f4e1d\"\n" +
-                        "    },\n" +
-                        "    \"dataVersion\": {\n" +
-                        "      \"type\": \"integer\",\n" +
-                        "      \"description\": \"dataVersion of the data\",\n" +
-                        "      \"example\": \"1\"\n" +
-                        "    },\n" +
-                        "    \"schemaId\": {\n" +
-                        "      \"type\": \"string\",\n" +
-                        "      \"description\": \"the schema type\",\n" +
-                        "      \"example\": \"8f996821-fd3f-402a-b3cd-8c5cd32f4e1d\"\n" +
-                        "    },\n" +
-                        "    \"schemaVersion\": {\n" +
-                        "      \"type\": \"number\"\n" +
-                        "    },\n" +
-                        "    \"dogName\": {\n" +
-                        "      \"type\": \"string\"\n" +
-                        "    },\n" +
-                        "    \"ownerName\": {\n" +
-                        "      \"type\": \"string\"\n" +
-                        "    },\n" +
-                        "    \"weight\": {\n" +
-                        "      \"type\": \"number\"\n" +
-                        "    },\n" +
-                        "    \"breed\": {\n" +
-                        "      \"type\": \"string\"\n" +
-                        "    },\n" +
-                        "    \"hobbies\": {\n" +
-                        "      \"type\": \"array\",\n" +
-                        "      \"items\": {\n" +
-                        "        \"type\": \"string\"\n" +
-                        "      }\n" +
-                        "    }\n" +
-                        "  },\n" +
-                        "  \"required\": [\n" +
-                        "    \"schemaId\",\n" +
-                        "    \"schemaVersion\"\n" +
-                        "  ],\n" +
-                        "  \"index\": {\n" +
-                        "    \"dogNameAndBreed\": {\n" +
-                        "      \"unique\": true,\n" +
-                        "      \"order\": \"asc\",\n" +
-                        "      \"fields\": [\n" +
-                        "        \"/dogName\",\n" +
-                        "        \"/notExistedField\"\n" +
-                        "      ]\n" +
-                        "    }\n" +
-                        "  }\n" +
-                        "}";
-        return failureCompoundSchema;
+        return ResourceUtils.loadResource("/schemas/failed-non-existing-compound.json");
     }
 
     public static String getFailedCompoundIndexSetValuesSchema() {
-        String failureCompoundSchema =
-                "{\n" +
-                        "  \"$schema\": \"http://json-schema.org/draft-04/schema#\",\n" +
-                        "  \"title\": \"tdeapp:project:v1\",\n" +
-                        "  \"type\": \"object\",\n" +
-                        "  \"schemaId\": \"schema-of-schema\",\n" +
-                        "  \"schemaVersion\": 1,\n" +
-                        "  \"objectType\": \"" + SCHEMA_ID + "\",\n" +
-                        "  \"dataVersion\": " + SCHEMA_VERSION + ",\n" +
-                        "  \"javaInterfaces\": [\n" +
-                        "    \"com.tracelink.tde.api.TLObject\",\n" +
-                        "    \"com.tracelink.tde.api.TLPersistence\"\n" +
-                        "  ],\n" +
-                        "  \"properties\": {\n" +
-                        "    \"id\": {\n" +
-                        "      \"type\": \"string\",\n" +
-                        "      \"description\": \"Optional id of the project\",\n" +
-                        "      \"example\": \"8f996821-fd3f-402a-b3cd-8c5cd32f4e1d\"\n" +
-                        "    },\n" +
-                        "    \"dataVersion\": {\n" +
-                        "      \"type\": \"integer\",\n" +
-                        "      \"description\": \"dataVersion of the data\",\n" +
-                        "      \"example\": \"1\"\n" +
-                        "    },\n" +
-                        "    \"schemaId\": {\n" +
-                        "      \"type\": \"string\",\n" +
-                        "      \"description\": \"the schema type\",\n" +
-                        "      \"example\": \"8f996821-fd3f-402a-b3cd-8c5cd32f4e1d\"\n" +
-                        "    },\n" +
-                        "    \"schemaVersion\": {\n" +
-                        "      \"type\": \"number\"\n" +
-                        "    },\n" +
-                        "    \"dogName\": {\n" +
-                        "      \"type\": \"string\"\n" +
-                        "    },\n" +
-                        "    \"ownerName\": {\n" +
-                        "      \"type\": \"string\"\n" +
-                        "    },\n" +
-                        "    \"weight\": {\n" +
-                        "      \"type\": \"number\"\n" +
-                        "    },\n" +
-                        "    \"breed\": {\n" +
-                        "      \"type\": \"string\"\n" +
-                        "    },\n" +
-                        "    \"hobbies\": {\n" +
-                        "      \"type\": \"array\",\n" +
-                        "      \"items\": {\n" +
-                        "        \"type\": \"string\"\n" +
-                        "      }\n" +
-                        "    }\n" +
-                        "  },\n" +
-                        "  \"required\": [\n" +
-                        "    \"schemaId\",\n" +
-                        "    \"schemaVersion\"\n" +
-                        "  ],\n" +
-                        "  \"index\": {\n" +
-                        "    \"dogNameAndBreed\": {\n" +
-                        "      \"unique\": true,\n" +
-                        "      \"order\": \"asc\",\n" +
-                        "      \"fields\": [\n" +
-                        "        \"/dogName\",\n" +
-                        "        \"/hobbies\"\n" +
-                        "      ]\n" +
-                        "    }\n" +
-                        "  }\n" +
-                        "}";
-        return failureCompoundSchema;
+        return ResourceUtils.loadResource("/schemas/failed-set-compound.json");
     }
 }
+

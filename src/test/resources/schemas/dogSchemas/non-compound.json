@@ -1,0 +1,110 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "title": "test:dog:v1",
+  "javaType": "object",
+  "system": {
+    "id": "test:dog:v1",
+    "schemaId": "masterSchema",
+    "schemaVersion": 1,
+    "dataVersion": 1,
+    "objectType": "dogSchema"
+  },
+  "javaInterfaces": [
+    "com.tracelink.tde.api.TLObject",
+    "com.tracelink.tde.api.TLPersistence"
+  ],
+  "properties": {
+    "system": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "schemaId": {
+          "type": "string"
+        },
+        "schemaVersion": {
+          "type": "integer"
+        },
+        "version": {
+          "type": "integer",
+          "description": "version of the data",
+          "example": "1"
+        },
+        "dateCreated": {
+          "type": "number",
+          "format": "utc-millisec",
+          "description": "date created in ms"
+        },
+        "dateModified": {
+          "type": "number",
+          "format": "utc-millisec",
+          "description": "date modified in ms"
+        },
+        "description": {
+          "type": "string"
+        }
+      },
+      "required": ["id", "schemaId", "schemaVersion"]
+    },
+
+    "dogName": {
+      "type": "string"
+    },
+    "ownerName": {
+      "type": "string"
+    },
+    "weight": {
+      "type": "number"
+    },
+    "breed": {
+      "type": "string"
+    },
+    "hobbies": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "system"
+  ],
+  "index": {
+    "dogName": {
+      "unique": true,
+      "order": "asc",
+      "fields": [
+        "/dogName"
+      ]
+    },
+    "ownerName": {
+      "unique": true,
+      "order": "asc",
+      "fields": [
+        "/ownerName"
+      ]
+    },
+    "weight": {
+      "unique": true,
+      "order": "asc",
+      "fields": [
+        "/weight"
+      ]
+    },
+    "breed": {
+      "unique": true,
+      "order": "asc",
+      "fields": [
+        "/breed"
+      ]
+    },
+    "hobbies": {
+      "unique": true,
+      "order": "asc",
+      "fields": [
+        "/hobbies"
+      ]
+    }
+  }
+}

@@ -114,6 +114,14 @@ public class Dog implements Payload {
         return Guid.type1();
     }
 
+    public static Dog randomDifferentIdDog(Dog other) {
+        Dog dog = Dog.randomDog();
+        while (dog.id.equals(other.id)) {
+            dog.setId(randomDogId());
+        }
+        return dog;
+    }
+
     public static Dog randomDogWithHobbies() {
         Dog dog = randomDog();
         dog.hobbies = randomNonEmptyHobbies();
@@ -278,19 +286,19 @@ public class Dog implements Payload {
     public byte[] dogKey;
 
     public static String getNonCompoundSchema() {
-        return ResourceUtils.loadResource("/schemas/non-compound.json");
+        return ResourceUtils.loadResource("/schemas/dogSchemas/non-compound.json");
     }
 
     public static String getCompoundSchema() {
-        return ResourceUtils.loadResource("/schemas/compound.json");
+        return ResourceUtils.loadResource("/schemas/dogSchemas/compound.json");
     }
 
     public static String getFailedCompoundIndexEmptyFieldSchema() {
-        return ResourceUtils.loadResource("/schemas/failed-non-existing-compound.json");
+        return ResourceUtils.loadResource("/schemas/dogSchemas/failed-non-existing-compound.json");
     }
 
     public static String getFailedCompoundIndexSetValuesSchema() {
-        return ResourceUtils.loadResource("/schemas/failed-set-compound.json");
+        return ResourceUtils.loadResource("/schemas/dogSchemas/failed-set-compound.json");
     }
 }
 

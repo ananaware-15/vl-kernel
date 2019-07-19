@@ -127,6 +127,7 @@ public class AWSClientTest extends TestCase {
      * @throws ClassNotFoundException
      * @throws HttpCodedException
      */
+    @Ignore
     @Test
     public void testS3Connection() throws InterruptedException, HttpCodedException {
         synchronized (asyncWait){

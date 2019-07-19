@@ -157,7 +157,7 @@ public class WorldviewDatabaseLogicalDbTest {
 
         List<String> jsons = new ArrayList<>();
         jsons.add(dog1.toJson());
-        jsons.add(dog2.toJson());
+        jsons.add(dog2.toJson())q;
 
         List<DataWrapper> dogWrappers = createDataWrapperList(jsons);
         return Pair.of(jsons, dogWrappers);

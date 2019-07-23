@@ -1,39 +1,55 @@
 package com.tracelink.tde.sdk.database.worldview;
 
+import com.google.common.collect.Lists;
+import com.google.common.collect.Maps;
+import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.tde.api.database.Database;
 import com.tracelink.tde.api.database.context.ReadContext;
 import com.tracelink.tde.api.database.context.WriteContext;
 import com.tracelink.tde.api.database.query.Query;
+import com.tracelink.tde.api.database.request.WriteBatch;
+import com.tracelink.tde.api.database.result.BatchWriteResult;
 import com.tracelink.tde.api.database.result.DeleteResult;
 import com.tracelink.tde.api.database.result.ReadResult;
 import com.tracelink.tde.api.database.result.WriteResult;
+import com.tracelink.tde.sdk.context.SchemasRepo;
 import com.tracelink.tde.sdk.database.result.WorldviewDeleteResultImpl;
 import com.tracelink.tde.sdk.database.result.WorldviewReadResultImpl;
 import com.tracelink.tde.sdk.database.result.WorldviewWriteResultImpl;
+import com.tracelink.tde.sdk.events.TLEventProcessor;
 import com.tracelink.wv.client.api.WorldviewClientRx;
 import com.tracelink.wv.client.api.WorldviewDatabase;
 import com.tracelink.wv.client.impl.logical.WorldviewClientLogicalRxImpl;
 import com.tracelink.wv.client.internal.CommunicationChannelFactory;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.NotImplementedException;
 import org.apache.commons.lang3.tuple.Pair;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.nio.charset.Charset;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 public class WorldviewDatabaseImpl implements Database {
 
     private WorldviewDatabase internalDatabase;
+
+    private String appName;
 
     private String dbName;
 
     private Logger logger = LoggerFactory.getLogger(WorldviewDatabaseImpl.class);
 
     private Vertx vertx;
+
+    private Map<String, String> topicToSchemaMap = Maps.newHashMap();
 
     /**
      * Constructor for DefaultDatabase
@@ -55,13 +71,38 @@ public class WorldviewDatabaseImpl implements Database {
         return this;
     }
 
+    /**
+     * provided app name for schema loading
+     *
+     * @param appName application name
+     * @return a Worldview database
+     */
+    public WorldviewDatabaseImpl withAppName(String appName) {
+        this.appName = appName;
+        return this;
+    }
+
     private Single<Try<WorldviewDatabase>> createInternalDb() {
         logger.info("Worldview initialization. DB name is {}.", dbName);
         WorldviewClientRx worldviewClientRx =
                 new WorldviewClientLogicalRxImpl(new CommunicationChannelFactory(vertx));
         return worldviewClientRx.getDb(dbName)
                 .doOnSuccess(database -> this.internalDatabase = database)
+                .flatMap(database -> this.loadSchema())
                 .map(Try::ofNullable);
+    }
+
+    private Single<WorldviewDatabase> loadSchema() {
+        if (appName != null) {
+            logger.info("loading schemas of app {} to db {}", appName, dbName);
+            List<String> schemas = Lists.newArrayList(SchemasRepo.getInstance().getSchemasForApp(appName));
+            return insertSchema(schemas, new WriteContext.Builder().build())
+                    .map(writeResults -> internalDatabase)
+                    .doOnError(e -> logger.error("error on loading schema.", e));
+        } else {
+            logger.warn("appName is not assigned for {}, will ignore schema loading.", dbName);
+            return Single.just(internalDatabase);
+        }
     }
 
     private Single<Try<WorldviewDatabase>> getDbInstance() {
@@ -195,8 +236,8 @@ public class WorldviewDatabaseImpl implements Database {
         com.tracelink.wv.common.model.context.WriteContext writeContext =
                 new com.tracelink.wv.common.model.context.WriteContext();
         Pair<List<String>, com.tracelink.wv.common.model.context.WriteContext> params = Pair.of(schemas, writeContext);
-        return getDbInstance()
-                .flatMap(worldviewDatabase -> chainAsync(worldviewDatabase, params, this::insertSchemaWithDb));
+        // internalDatabase must be ready before this call
+        return insertSchemaWithDb(internalDatabase, params);
     }
 
     @Override
@@ -206,6 +247,11 @@ public class WorldviewDatabaseImpl implements Database {
 
     @Override
     public Single<Try<DeleteResult>> deleteMany(List<String> keys, WriteContext context) {
+        return Single.error(new NotImplementedException("Method is currently not supported"));
+    }
+
+    @Override
+    public Single<Try<BatchWriteResult>> batchWrite(WriteBatch batch, WriteContext context) {
         return Single.error(new NotImplementedException("Method is currently not supported"));
     }
 
@@ -241,6 +287,11 @@ public class WorldviewDatabaseImpl implements Database {
                         params -> getDbInstance()
                                 .flatMap(worldviewDatabase -> chainAsync(worldviewDatabase, params, this::queryWithDb)))
                 .getOrElseGet(e -> Single.just(Try.failure(e)));
+    }
+
+    @Override
+    public WriteBatch createWriteBatch() {
+        throw new NotImplementedException("Method is currently not supported");
     }
 
 }

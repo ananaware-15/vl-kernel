@@ -176,7 +176,7 @@ public class TLEventClient implements Events {
         DeliveryOptions options = new DeliveryOptions();
         options.setHeaders(
                 MultiMap.caseInsensitiveMultiMap().add("headerJson",
-                        Json.encode(utils.createHeaderV1(context.eventHeaders(), topic))
+                        Json.encode(utils.createHeaderV1(context.eventHeaders(), topic)).orElse("")
                 )
         );
         String owner = context.eventHeaders().ownerId();
@@ -201,7 +201,7 @@ public class TLEventClient implements Events {
         DeliveryOptions options = new DeliveryOptions();
         options.setHeaders(
                 MultiMap.caseInsensitiveMultiMap().add("headerJson",
-                        Json.encode(utils.createHeaderV1(context.eventHeaders(), topic))
+                        Json.encode(utils.createHeaderV1(context.eventHeaders(), topic)).orElse("")
                 )
         );
         String owner = context.eventHeaders().ownerId();

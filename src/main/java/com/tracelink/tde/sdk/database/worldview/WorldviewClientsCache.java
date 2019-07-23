@@ -41,32 +41,18 @@ public class WorldviewClientsCache implements TLCache {
      * @param vertx         - vertx
      *
      */
-    public void init(Vertx vertx) {
+    public synchronized void init(Vertx vertx) {
         if (!initialed) {
             wvClients = getLoadingCache(100,
                     10,
                     TimeUnit.MINUTES,
-                    pair -> {
-                        WorldviewDatabaseImpl worldviewDatabase = new WorldviewDatabaseImpl(vertx)
-                                .withDB(pair.getLeft());
-                        worldviewDatabase.insertSchema(
-                                toList(SchemasRepo.getInstance().getSchemasForApp(pair.getRight())),
-                                new WriteContext.Builder().build());
-                        return worldviewDatabase;
-                    }
+                    pair -> new WorldviewDatabaseImpl(vertx).withDB(pair.getLeft()).withAppName(pair.getRight())
             );
+            initialed = true;
         }
     }
 
     public Try<Database> getWvClient(Pair<String, String> pair) {
         return Try.of(() -> wvClients.get(pair));
-    }
-
-    private List<String> toList(Set<String> set) {
-        List<String> list = new ArrayList<>();
-        for (String s : set) {
-            list.add(s);
-        }
-        return list;
     }
 }

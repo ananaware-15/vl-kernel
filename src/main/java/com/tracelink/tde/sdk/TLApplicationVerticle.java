@@ -5,7 +5,6 @@ import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
-import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.tde.api.ApplicationModule;
 import com.tracelink.tde.api.TLEventHandler;
 import com.tracelink.tde.api.TLEventHandlerReactive;
@@ -23,7 +22,6 @@ import com.tracelink.tde.sdk.context.DefaultClients;
 import com.tracelink.tde.sdk.context.DefaultContext;
 import com.tracelink.tde.sdk.context.ModuleContext;
 import com.tracelink.tde.sdk.context.ModuleSeedData;
-import com.tracelink.tde.sdk.context.SchemasRepo;
 import com.tracelink.tde.sdk.database.worldview.WorldviewClientsCache;
 import com.tracelink.tde.sdk.database.worldview.WorldviewDatabaseImpl;
 import com.tracelink.tde.sdk.event.client.TLEventClient;
@@ -41,11 +39,13 @@ import io.vertx.reactivex.core.Future;
 import io.vertx.reactivex.core.eventbus.MessageConsumer;
 import org.apache.commons.lang3.tuple.Pair;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.stream.Collector;
 import java.util.stream.Collectors;
+
+import static java.lang.String.format;
 
 public class TLApplicationVerticle extends TLBaseVerticle {
     private Logger logger = LoggerFactory.getLogger(TLApplicationVerticle.class);
@@ -90,7 +90,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         String seedFilePath = Try.ofNullable(moduleConfigMap.get("seedFilePath").toString()).orElse("");
 
         if (!Strings.isNullOrEmpty(s3bucket) && !Strings.isNullOrEmpty(seedFilePath)) {
-            logger.info(String.format("Have a seed file to load, s3 bucket: %s, file path: %s",
+            logger.info(format("Have a seed file to load, s3 bucket: %s, file path: %s",
                     s3bucket, seedFilePath));
 
             S3Client s3Client = awsClient.s3Client();
@@ -100,37 +100,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                     .filter(moduleSeedData -> !Strings.isNullOrEmpty(moduleSeedData.getDataspace()))
                     .filter(moduleSeedData -> moduleSeedData.getSeedData() != null
                             && !moduleSeedData.getSeedData().isEmpty())
-                    .andThen(moduleSeedData -> {
-                        String appName = config.getString("appName");
-                        String dataspace = moduleSeedData.getDataspace();
-                        WorldviewClientsCache.getInstance()
-                                .getWvClient(Pair.of(appName, dataspace))
-                                .andThen(wvclient -> {
-                                    List<String> dataEntries = moduleSeedData.getSeedData()
-                                            .stream()
-                                            .map(dataEntry -> Json.encode(dataEntry))
-                                            .filter(dataEntryTry -> dataEntryTry.isSuccess())
-                                            .map(succeedEntry -> succeedEntry.get())
-                                            .collect(Collectors.toList());
-
-                                    Try.run(() -> {
-                                        logger.info(String.format("Saving %d entries to WV", dataEntries.size()));
-                                        // TODO Batch write and skip version check once WV is ready
-                                        WriteContext writeContext = WriteContext.builder().build();
-                                        dataEntries.stream()
-                                                .map(record -> wvclient.saveOne(record, writeContext)
-                                                        .doOnSuccess(writeResultsTry -> {
-                                                            if (writeResultsTry.isFailure()) {
-                                                                String errMsg =
-                                                                        String.format("Fail to save %s to WV", record);
-                                                                logger.error(errMsg, writeResultsTry.getCause());
-                                                            }
-                                                        })
-                                                        .subscribe());
-                                    });
-                                });
-
-                    });
+                    .andThen(this::saveModuleSaveDataToWv);
         }
     }
 
@@ -356,4 +326,41 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         return "";
     }
 
+    private void saveModuleSaveDataToWv(ModuleSeedData moduleSeedData) {
+        String appName = config.getString("appName");
+        String dataspace = moduleSeedData.getDataspace();
+        WorldviewClientsCache.getInstance()
+                .getWvClient(Pair.of(appName, dataspace))
+                .andThen(wvclient -> {
+                    List<String> dataEntries = getValidDataEntryFromSeedData(moduleSeedData);
+                    logger.info(format("Saving %d entries to WV", dataEntries.size()));
+                    // TODO Batch write and skip version check once WV is ready
+                    WriteContext writeContext = WriteContext.builder().build();
+                    dataEntries.stream()
+                            .forEach(record -> saveRecordToWv(wvclient, record, writeContext));
+                });
+    }
+
+    private List<String> getValidDataEntryFromSeedData (ModuleSeedData moduleSeedData) {
+        return Try.ofNullable(moduleSeedData)
+                .map(seedData -> {
+                    return seedData.getSeedData()
+                            .stream()
+                            .map(dataEntry -> Json.encode(dataEntry).orElse(""))
+                            .filter(dataEntryStr -> !Strings.isNullOrEmpty(dataEntryStr))
+                            .collect(Collectors.toList());
+                }).orElse(new ArrayList<>());
+    }
+
+    private void saveRecordToWv(Database wvclient, String record, WriteContext writeContext) {
+        wvclient.saveOne(record, writeContext)
+                .doOnSuccess(writeResultTry -> {
+                    writeResultTry.onSuccess(() -> {
+                        logger.debug(format("Successfully save %s to wv", record));
+                    }).onFailure(error -> {
+                        String errMsg = format("Fail to save %s to WV", record);
+                        logger.error(errMsg, error);
+                    });
+                }).subscribe();
+    }
 }

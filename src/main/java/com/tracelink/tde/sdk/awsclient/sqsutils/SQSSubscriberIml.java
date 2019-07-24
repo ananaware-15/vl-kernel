@@ -2,6 +2,7 @@ package com.tracelink.tde.sdk.awsclient.sqsutils;
 
 import com.google.common.base.Strings;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.tde.api.configuration.SQSSubscriberConfiguration;
 import com.tracelink.tde.api.context.SQSClient;
 import com.tracelink.tde.api.context.SQSSubscriber;
 import org.slf4j.Logger;
@@ -29,7 +30,6 @@ public class SQSSubscriberIml implements SQSSubscriber, Runnable {
     private BlockingQueue<Message> toProcessQueue;
     private BlockingQueue<Message> toDeleteQueue;
     private BlockingQueue<Message> toRequeueQueue;
-
     private SQSClient sqsClient;
     private Function<Message, Try<Void>> processFunction;
     private int sqsPollIntervalSecondInSeconds;
@@ -40,6 +40,11 @@ public class SQSSubscriberIml implements SQSSubscriber, Runnable {
     // Todo to use some metrics library once we have,
     //  for now just use some AtomicLongs
     private SQSSubscriberMetrics metrics;
+
+
+    public SQSSubscriberIml(SQSClient sqsClient) {
+        this.sqsClient = sqsClient;
+    }
 
     /**
      * Init the SQSSubscriber
@@ -58,17 +63,16 @@ public class SQSSubscriberIml implements SQSSubscriber, Runnable {
 
     /**
      * Start Subscribing message
-     * @param sqsSubscriberContext - sqsSubscriberContext
+     * @param configuration - SQSSubscriberConfiguration
      */
     @Override
-    public void startSubscribe(SQSSubscriber.SQSSubscriberContext sqsSubscriberContext) {
+    public void startSubscribe(SQSSubscriberConfiguration configuration) {
         // TODO to start a new Subscriber, should drain the current messages
-        this.sqsClient = sqsSubscriberContext.getSqsClient();
-        this.processFunction = sqsSubscriberContext.getProcessFunction();
-        this.sqsPollIntervalSecondInSeconds = sqsSubscriberContext.getSqsPollIntervalSecondInSeconds();
-        this.retryTimes = sqsSubscriberContext.getRetryTimes();
-        this.requestQueueUrl = sqsSubscriberContext.getRequestQueueUrl();
-        this.requestQueueName = sqsSubscriberContext.getRequestQueueName();
+        this.processFunction = configuration.getProcessFunction();
+        this.sqsPollIntervalSecondInSeconds = configuration.getSqsPollIntervalSecondInSeconds();
+        this.retryTimes = configuration.getRetryTimes();
+        this.requestQueueUrl = configuration.getRequestQueueUrl();
+        this.requestQueueName = configuration.getRequestQueueName();
         if (Strings.isNullOrEmpty(requestQueueUrl) && Strings.isNullOrEmpty(requestQueueName)) {
             throw new NullPointerException("queue name and queue url is empty, at least provide one");
         }

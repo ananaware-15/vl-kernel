@@ -127,6 +127,6 @@ public class TLAwsClient implements AWSClient {
      */
     @Override
     public SQSSubscriber sqsSubscriber() {
-        return new SQSSubscriberIml();
+        return new SQSSubscriberIml(sqsClient());
     }
 }

@@ -14,6 +14,8 @@
         <tracelink.coverage>0.20</tracelink.coverage>
         <vertx.version>3.6.3</vertx.version>
         <powermock.version>2.0.0</powermock.version>
+        <tracelink.buildnum>SNAPSHOT</tracelink.buildnum>
+        <buildNumber>local</buildNumber>
         <!--<schema.location>/repos/prometheus/data-schemas</schema.location>-->
         <!-- Only for debug, won't take effect unless force Plugin to load schema from local-->
         <schema.location>Your-Local-Path</schema.location>
@@ -342,11 +344,12 @@
             <plugin>
                 <groupId>com.tracelink</groupId>
                 <artifactId>tdeplugin-maven-plugin</artifactId>
-                <version>1.0.0-SNAPSHOT</version>
+                <version>1.1.0-SNAPSHOT</version>
                 <configuration>
                     <sourceDirectory>${basedir}</sourceDirectory>
                     <systemSpecRepo>${schema.location}</systemSpecRepo>
                     <schemas>
+                        <param>headers/headers:context:v1</param>
                         <param>headers/headers:external-request-header:v1</param>
                         <param>headers/headers:external-response-header:v1</param>
                         <param>headers/headers:internal-request-header:v1</param>
@@ -381,7 +384,6 @@
                                 <failsOnError>true</failsOnError>
                                 <failOnViolation>true</failOnViolation>
                                 <violationSeverity>warning</violationSeverity>
-                                <linkXRef>false</linkXRef>
                             </configuration>
                             <goals>
                                 <goal>check</goal>

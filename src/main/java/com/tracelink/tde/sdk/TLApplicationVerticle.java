@@ -2,6 +2,8 @@ package com.tracelink.tde.sdk;
 
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
+import com.google.common.collect.Sets;
+import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.tde.api.ApplicationModule;
 import com.tracelink.tde.api.TLEventHandler;
@@ -18,6 +20,7 @@ import com.tracelink.tde.sdk.context.DefaultClients;
 import com.tracelink.tde.sdk.context.DefaultContext;
 import com.tracelink.tde.sdk.context.ModuleContext;
 import com.tracelink.tde.sdk.context.SchemasRepo;
+import com.tracelink.tde.sdk.database.worldview.WorldviewClientsCache;
 import com.tracelink.tde.sdk.database.worldview.WorldviewDatabaseImpl;
 import com.tracelink.tde.sdk.event.client.TLEventClient;
 import com.tracelink.tde.sdk.events.EventHandlerData;
@@ -26,16 +29,22 @@ import com.tracelink.tde.sdk.events.TLEventProcessorFactory;
 import com.tracelink.tde.sdk.models.ApplicationModuleData;
 import com.tracelink.tde.sdk.models.ApplicationModuleData.ApplicationModuleDataBuilder;
 import com.tracelink.tde.sdk.prefixlookup.PrefixLookupRegistry;
+import com.tracelink.wv.common.util.json.Schema;
 import io.reactivex.Maybe;
 import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
 import io.vertx.reactivex.core.Context;
 import io.vertx.reactivex.core.Future;
 import io.vertx.reactivex.core.eventbus.MessageConsumer;
+import org.apache.commons.io.IOUtils;
 
+import java.nio.charset.Charset;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 public class TLApplicationVerticle extends TLBaseVerticle {
     private Logger logger = LoggerFactory.getLogger(TLApplicationVerticle.class);
@@ -45,6 +54,10 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     private List<ApplicationModuleData> applicationModules = Lists.newArrayList();
     private TLEventProcessorFactory eventProcessorFactory;
     private ModuleContext moduleContext;
+    private SchemasRepo schemasRepo;
+    public static final String SCHEMAS_DIR_TYPES = "/schemas/types";
+    public static final String SCHEMAS_DIR_RELATIONSHIPS = "/schemas/relationships";
+    public static final List<String> SCHEMA_DIRS = Lists.newArrayList(SCHEMAS_DIR_TYPES, SCHEMAS_DIR_RELATIONSHIPS);
 
     @Override
     protected String getVerticleName() {
@@ -53,6 +66,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
     private com.tracelink.tde.api.context.Context createContext() {
 
+        WorldviewClientsCache.getInstance().init(vertx);
         TLEventClient tlEventClient = new TLEventClient(vertx, PrefixLookupRegistry.getPrefixLookupManager());
         AWSClient awsClient = TLAwsRegistry.getClient();
         Database worldview = new WorldviewDatabaseImpl(vertx);
@@ -121,6 +135,16 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 .onFailure(() -> {
                     future.fail(new IllegalStateException("Fail to build Module Context"));
                 });
+
+        // Initialize the Schema cache Repository
+        schemasRepo = SchemasRepo.getInstance();
+        // Initialize WV clients cache
+        WorldviewClientsCache.getInstance().init(vertx);
+
+        vertx.rxExecuteBlocking(f -> Try.run(() -> loadSchemasToCacheRepo(this.moduleContext))
+                .onSuccess((Runnable) f::complete)
+                .onFailure(f::fail))
+                .subscribe();
 
         if (getBasePackage().length() == 0
                 && (moduleContext.getJar() == null && moduleContext.getDeployedAt() == null)) {
@@ -287,6 +311,59 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
     protected String getBasePackage() {
         return "";
+    }
+
+    private List<String> listTypesAndRelationships() {
+        return SCHEMA_DIRS.stream()
+                .flatMap(this::listSchemaDir)
+                .collect(Collectors.toList());
+    }
+
+    private Stream<String> listSchemaDir(String location) {
+        return Try.of(() -> IOUtils.readLines(TLApplicationVerticle.class.getResourceAsStream(location),
+                Charset.defaultCharset())).orElse(Lists.newArrayList()).stream()
+                .map(str -> location + "/" + str);
+    }
+
+    private void loadSchemasToCacheRepo(ModuleContext moduleContext) {
+
+        String appName = moduleContext.getAppName();
+        String moduleName = moduleContext.getModuleName();
+
+        loadSchemasLogs(appName, moduleName);
+
+        Set<String> appSchemas = listTypesAndRelationships().stream()
+                .map(this::retrieveSchema)
+                .filter(Try::isSuccess)
+                .map(Try::get)
+                .collect(Collectors.toSet());
+
+        schemasRepo.putSchemasForApp(appName, appSchemas);
+    }
+
+    private Try<String> retrieveSchema(String type) {
+        return Try.ofNullable(type)
+                .map(ResourceUtils::loadResource);
+    }
+
+    /**
+     * @param appName    appName
+     * @param moduleName moduleName
+     */
+    private void loadSchemasLogs(String appName, String moduleName) {
+
+        Set<String> schemasForApp = schemasRepo.getSchemasForApp(appName);
+
+        logger.info(String.format("%s schemas loaded for app:%s from module:%s",
+                schemasForApp.size(),
+                appName,
+                moduleName));
+
+        logger.info("The schemas are listed below:");
+        for (String schema : schemasForApp) {
+            logger.info(schema);
+        }
+        logger.info("Done listing all schemas");
     }
 
 }

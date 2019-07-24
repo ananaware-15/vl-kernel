@@ -1,7 +1,10 @@
 package com.tracelink.tde.sdk.database.worldview;
 
 import com.google.common.collect.Lists;
+import com.google.common.collect.Maps;
+import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.tde.api.database.Database;
 import com.tracelink.tde.api.database.context.ReadContext;
 import com.tracelink.tde.api.database.context.WriteContext;
@@ -15,19 +18,24 @@ import com.tracelink.tde.sdk.context.SchemasRepo;
 import com.tracelink.tde.sdk.database.result.WorldviewDeleteResultImpl;
 import com.tracelink.tde.sdk.database.result.WorldviewReadResultImpl;
 import com.tracelink.tde.sdk.database.result.WorldviewWriteResultImpl;
+import com.tracelink.tde.sdk.events.TLEventProcessor;
 import com.tracelink.wv.client.api.WorldviewClientRx;
 import com.tracelink.wv.client.api.WorldviewDatabase;
 import com.tracelink.wv.client.impl.logical.WorldviewClientLogicalRxImpl;
 import com.tracelink.wv.client.internal.CommunicationChannelFactory;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.NotImplementedException;
 import org.apache.commons.lang3.tuple.Pair;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.nio.charset.Charset;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 public class WorldviewDatabaseImpl implements Database {
 
@@ -40,6 +48,8 @@ public class WorldviewDatabaseImpl implements Database {
     private Logger logger = LoggerFactory.getLogger(WorldviewDatabaseImpl.class);
 
     private Vertx vertx;
+
+    private Map<String, String> topicToSchemaMap = Maps.newHashMap();
 
     /**
      * Constructor for DefaultDatabase
@@ -241,8 +251,8 @@ public class WorldviewDatabaseImpl implements Database {
     }
 
     @Override
-    public Single<Try<BatchWriteResult>> batchWrite(WriteBatch writeBatch, WriteContext writeContext) {
-        return null;
+    public Single<Try<BatchWriteResult>> batchWrite(WriteBatch batch, WriteContext context) {
+        return Single.error(new NotImplementedException("Method is currently not supported"));
     }
 
     @Override
@@ -281,7 +291,7 @@ public class WorldviewDatabaseImpl implements Database {
 
     @Override
     public WriteBatch createWriteBatch() {
-        return null;
+        throw new NotImplementedException("Method is currently not supported");
     }
 
 }

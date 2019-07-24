@@ -13,6 +13,7 @@ import com.tracelink.tde.pojos.headers.HeaderContextV1;
 import com.tracelink.tde.pojos.headers.internalrequestheaderv1.HeadersInternalRequestHeaderV1;
 import com.tracelink.tde.pojos.headers.internalresponseheaderv1.HeadersInternalResponseHeaderV1;
 import com.tracelink.tde.sdk.context.DefaultContext;
+import com.tracelink.tde.sdk.database.worldview.WorldviewClientsCache;
 import com.tracelink.tde.sdk.events.TLEventProcessor.IntermediateRequest;
 import com.tracelink.tde.sdk.exceptions.HandlerException;
 import com.tracelink.dnp.utils.functional.Try;
@@ -959,6 +960,7 @@ public class TLEventProcessorTest {
     @Test
     public void testHandlerFullPipeSuccess() {
         Vertx vertx = Vertx.vertx();
+        WorldviewClientsCache.getInstance().init(vertx);
         TLEventHandlerGood goodHandler = new TLEventHandlerGood();
         TLEventProcessor processor = new TLEventProcessor<>(vertx, goodHandler);
 
@@ -978,6 +980,7 @@ public class TLEventProcessorTest {
         header.withEventName("foo:bar:v1")
 //                .withEventVersion("1.0")
                 .withLicensePlate("XXYY")
+                .withDataspace("default")
                 .withContext(contextV1);
 
         String headerStr = Json.encode(header);
@@ -1031,6 +1034,7 @@ public class TLEventProcessorTest {
     @Test
     public void testHandlerFullPipeHandlerExceptionFailure() {
         Vertx vertx = Vertx.vertx();
+        WorldviewClientsCache.getInstance().init(vertx);
         TLEventHandlerAlwaysThrow badHandler = new TLEventHandlerAlwaysThrow();
         TLEventProcessor processor = new TLEventProcessor<>(vertx, badHandler);
 
@@ -1050,6 +1054,7 @@ public class TLEventProcessorTest {
         header.withEventName("foo:bar:v1")
 //                .withEventVersion("1.0")
                 .withLicensePlate("XXYY")
+                .withDataspace("default")
                 .withContext(contextV1);
 
         String headerStr = Json.encode(header);

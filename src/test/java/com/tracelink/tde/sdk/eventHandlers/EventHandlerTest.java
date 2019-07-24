@@ -8,6 +8,7 @@ import com.tracelink.tde.pojos.headers.internalresponseheaderv1.HeadersInternalR
 import com.tracelink.tde.sdk.annotations.testCases.schema.HelloResponseSchema;
 import com.tracelink.tde.sdk.annotations.testCases.schema.HelloSchema;
 import com.tracelink.tde.sdk.context.ModuleContext;
+import com.tracelink.tde.sdk.database.worldview.WorldviewClientsCache;
 import com.tracelink.tde.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.tde.sdk.prefixlookup.PrefixLookupRegistry;
 import io.reactivex.observers.TestObserver;
@@ -63,7 +64,7 @@ public class EventHandlerTest extends TestCase {
     public void setUp(TestContext context) {
 
         vertx = Vertx.vertx();
-
+        WorldviewClientsCache.getInstance().init(vertx);
         ModuleContext.ModuleContextBuilder moduleContextBuilder
                 = new ModuleContext.ModuleContextBuilder(
                 "dep1",
@@ -208,11 +209,13 @@ public class EventHandlerTest extends TestCase {
         contextV1.withAuthzToken("Authz")
                 .withEventId(UUID.randomUUID().toString())
                 .withOwnerId(UUID.randomUUID().toString())
+                .withAppName("demo")
                 .withPublisher(UUID.randomUUID().toString())
                 .withTimestamp(new Date().getTime());
 
         header.withEventName(s)
                 .withLicensePlate("XXYY")
+                .withDataspace("default")
                 .withContext(contextV1);
 
         String headerStr = Json.encode(header);

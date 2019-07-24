@@ -112,8 +112,8 @@ public class HazelcastWorldviewDatabaseImpl implements Database {
     }
 
     @Override
-    public Single<Try<BatchWriteResult>> batchWrite(WriteBatch writeBatch, WriteContext writeContext) {
-        return null;
+    public Single<Try<BatchWriteResult>> batchWrite(WriteBatch batch, WriteContext context) {
+        return Single.error(new NullPointerException());
     }
 
     @Override

@@ -48,11 +48,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
-import static java.lang.String.format;
 import org.apache.commons.io.IOUtils;
 import java.nio.charset.Charset;
 import java.util.Set;
 import java.util.stream.Stream;
+
+import static java.lang.String.format;
 
 public class TLApplicationVerticle extends TLBaseVerticle {
     private Logger logger = LoggerFactory.getLogger(TLApplicationVerticle.class);
@@ -363,7 +364,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 });
     }
 
-    private List<String> getValidDataEntryFromSeedData (ModuleSeedData moduleSeedData) {
+    private List<String> getValidDataEntryFromSeedData(ModuleSeedData moduleSeedData) {
         return Try.ofNullable(moduleSeedData)
                 .map(seedData -> {
                     return seedData.getSeedData()

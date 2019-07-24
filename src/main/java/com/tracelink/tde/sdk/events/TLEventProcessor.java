@@ -209,12 +209,12 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                     .doOnNext(this::reply)
                     .doOnError(Try::failure)
                     .subscribe(h -> {
-                                if (h.isSuccess()) {
-                                    logger.debug("Done handling message");
-                                } else {
-                                    logger.error("Error message", h.getCause());
-                                }
-                            },
+                        if (h.isSuccess()) {
+                            logger.debug("Done handling message");
+                        } else {
+                            logger.error("Error message", h.getCause());
+                        }
+                    },
                             e -> logger.error("Should never hit this, errors has been wrapped by Try", e),
                             () -> logger.info("ON COMPLETE SHOULD NEVER BE HIT"));
             logger.info(format("Registered event handler [%s]", topic));

@@ -8,8 +8,9 @@ import java.util.stream.Collectors;
 
 public class WorldviewReadResultImpl implements ReadResult {
 
-    List<ReadResultEntry> documents;
-    String pagingInfo;
+    private List<ReadResultEntry> documents;
+    private String pagingInfo;
+    private long dbTxId;
 
     /**
      * Constructor.
@@ -22,6 +23,7 @@ public class WorldviewReadResultImpl implements ReadResult {
                 .map(WorldviewReadResultEntryImpl::new)
                 .collect(Collectors.toList());
         this.pagingInfo = readResult.getPagingInfo();
+        this.dbTxId = readResult.getDbTxId();
     }
 
     @Override
@@ -32,5 +34,10 @@ public class WorldviewReadResultImpl implements ReadResult {
     @Override
     public String pagingInfo() {
         return pagingInfo;
+    }
+
+    @Override
+    public long getDbTxId() {
+        return dbTxId;
     }
 }

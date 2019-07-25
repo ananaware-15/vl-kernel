@@ -2,9 +2,7 @@ package com.tracelink.tde.sdk.database.worldview;
 
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
-import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.tde.api.database.Database;
 import com.tracelink.tde.api.database.context.ReadContext;
 import com.tracelink.tde.api.database.context.WriteContext;
@@ -15,27 +13,27 @@ import com.tracelink.tde.api.database.result.DeleteResult;
 import com.tracelink.tde.api.database.result.ReadResult;
 import com.tracelink.tde.api.database.result.WriteResult;
 import com.tracelink.tde.sdk.context.SchemasRepo;
+import com.tracelink.tde.sdk.database.request.WriteBatchImpl;
+import com.tracelink.tde.sdk.database.result.WorldviewBatchWriteResultImpl;
 import com.tracelink.tde.sdk.database.result.WorldviewDeleteResultImpl;
 import com.tracelink.tde.sdk.database.result.WorldviewReadResultImpl;
 import com.tracelink.tde.sdk.database.result.WorldviewWriteResultImpl;
-import com.tracelink.tde.sdk.events.TLEventProcessor;
 import com.tracelink.wv.client.api.WorldviewClientRx;
 import com.tracelink.wv.client.api.WorldviewDatabase;
+import com.tracelink.wv.client.api.WorldviewWriteBatch;
+import com.tracelink.wv.client.api.WorldviewWriteOptions;
 import com.tracelink.wv.client.impl.logical.WorldviewClientLogicalRxImpl;
+import com.tracelink.wv.client.impl.logical.WorldviewWriteBatchImpl;
 import com.tracelink.wv.client.internal.CommunicationChannelFactory;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
-import org.apache.commons.io.IOUtils;
-import org.apache.commons.lang3.NotImplementedException;
 import org.apache.commons.lang3.tuple.Pair;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.nio.charset.Charset;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.stream.Collectors;
 
 public class WorldviewDatabaseImpl implements Database {
 
@@ -148,6 +146,36 @@ public class WorldviewDatabaseImpl implements Database {
                 .map(res -> res.map(WorldviewWriteResultImpl::new));
     }
 
+    private Single<Try<WriteResult>> saveManyWithDb(
+            WorldviewDatabase db, Pair<List<String>, com.tracelink.wv.common.model.context.WriteContext> params) {
+        WorldviewWriteBatch wvWriteBatch = new WorldviewWriteBatchImpl();
+        Try<WorldviewWriteBatch> wvWriteBatchTry = wvWriteBatch.save(params.getLeft(), new WorldviewWriteOptions());
+        if (wvWriteBatchTry.isFailure()) {
+            return Single.just(Try.failure(wvWriteBatchTry.getCause()));
+        } else {
+            return db.saveMany(wvWriteBatchTry.get(), params.getRight())
+                    .map(res -> res.map(WorldviewWriteResultImpl::new));
+        }
+    }
+
+    private Single<Try<DeleteResult>> deleteManyWithDb(
+            WorldviewDatabase db, Pair<List<String>, com.tracelink.wv.common.model.context.WriteContext> params) {
+        WorldviewWriteBatch wvWriteBatch = new WorldviewWriteBatchImpl();
+        Try<WorldviewWriteBatch> wvWriteBatchTry = wvWriteBatch.delete(params.getLeft(), new WorldviewWriteOptions());
+        if (wvWriteBatchTry.isFailure()) {
+            return Single.just(Try.failure(wvWriteBatchTry.getCause()));
+        } else {
+            return db.saveMany(wvWriteBatchTry.get(), params.getRight())
+                    .map(res -> res.map(WorldviewDeleteResultImpl::new));
+        }
+    }
+
+    private Single<Try<BatchWriteResult>> batchWriteWithDb(WorldviewDatabase db,
+                           Pair<WorldviewWriteBatch, com.tracelink.wv.common.model.context.WriteContext> params) {
+        return db.saveMany(params.getLeft(), params.getRight())
+                .map(res -> res.map(WorldviewBatchWriteResultImpl::new));
+    }
+
     private Single<Try<ReadResult>> scanWithDb(
             WorldviewDatabase db, Pair<Pair<String, Integer>,
             com.tracelink.wv.common.model.context.ReadContext> params) {
@@ -241,18 +269,32 @@ public class WorldviewDatabaseImpl implements Database {
     }
 
     @Override
-    public Single<Try<WriteResult>> saveMany(List<String> list, WriteContext context) {
-        return Single.error(new NotImplementedException("Method is currently not supported"));
+    public Single<Try<WriteResult>> saveMany(List<String> jsons, WriteContext context) {
+        com.tracelink.wv.common.model.context.WriteContext writeContext =
+                new com.tracelink.wv.common.model.context.WriteContext();
+        Pair<List<String>, com.tracelink.wv.common.model.context.WriteContext> params = Pair.of(jsons, writeContext);
+        return getDbInstance()
+                .flatMap(worldviewDatabase -> chainAsync(worldviewDatabase, params, this::saveManyWithDb));
     }
 
     @Override
     public Single<Try<DeleteResult>> deleteMany(List<String> keys, WriteContext context) {
-        return Single.error(new NotImplementedException("Method is currently not supported"));
+        com.tracelink.wv.common.model.context.WriteContext writeContext =
+                new com.tracelink.wv.common.model.context.WriteContext();
+        Pair<List<String>, com.tracelink.wv.common.model.context.WriteContext> params = Pair.of(keys, writeContext);
+        return getDbInstance()
+                .flatMap(worldviewDatabase -> chainAsync(worldviewDatabase, params, this::deleteManyWithDb));
     }
 
     @Override
     public Single<Try<BatchWriteResult>> batchWrite(WriteBatch batch, WriteContext context) {
-        return Single.error(new NotImplementedException("Method is currently not supported"));
+        com.tracelink.wv.common.model.context.WriteContext writeContext =
+                new com.tracelink.wv.common.model.context.WriteContext();
+        WorldviewWriteBatch wvBatch = ((WriteBatchImpl) batch).toWorldviewWriteBatch();
+        Pair<WorldviewWriteBatch, com.tracelink.wv.common.model.context.WriteContext> params =
+                Pair.of(wvBatch, writeContext);
+        return getDbInstance()
+                .flatMap(worldviewDatabase -> chainAsync(worldviewDatabase, params, this::batchWriteWithDb));
     }
 
     @Override
@@ -291,7 +333,7 @@ public class WorldviewDatabaseImpl implements Database {
 
     @Override
     public WriteBatch createWriteBatch() {
-        throw new NotImplementedException("Method is currently not supported");
+        return new WriteBatchImpl();
     }
 
 }

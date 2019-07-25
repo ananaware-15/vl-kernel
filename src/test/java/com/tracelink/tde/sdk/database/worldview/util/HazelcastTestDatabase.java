@@ -2,13 +2,13 @@ package com.tracelink.tde.sdk.database.worldview.util;
 
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.client.api.WorldviewDatabase;
-import com.tracelink.wv.client.api.WriteBatch;
+import com.tracelink.wv.client.api.WorldviewWriteBatch;
 import com.tracelink.wv.client.exception.WvReadException;
 import com.tracelink.wv.client.exception.WvWriteException;
 import com.tracelink.wv.client.impl.hazelcast.HazelcastUtils;
-import com.tracelink.wv.client.result.BatchWriteResult;
 import com.tracelink.wv.client.result.DeleteResult;
 import com.tracelink.wv.client.result.ReadResult;
+import com.tracelink.wv.client.result.WorldviewBatchWriteResult;
 import com.tracelink.wv.client.result.WriteResult;
 import com.tracelink.wv.client.result.WriteResultEntry;
 import com.tracelink.wv.common.model.context.ReadContext;
@@ -76,8 +76,8 @@ public class HazelcastTestDatabase extends AbstractVerticle implements Worldview
     }
 
     @Override
-    public Single<Try<BatchWriteResult>> saveMany(WriteBatch writeBatch, WriteContext context) {
-        return Single.error(new UnsupportedOperationException("Api not support yet."));
+    public Single<Try<WorldviewBatchWriteResult>> saveMany(WorldviewWriteBatch worldviewWriteBatch, WriteContext writeContext) {
+        return null;
     }
 
     @Override

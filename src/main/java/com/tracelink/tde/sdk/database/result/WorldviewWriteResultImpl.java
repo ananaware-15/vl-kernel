@@ -8,7 +8,8 @@ import java.util.stream.Collectors;
 
 public class WorldviewWriteResultImpl implements WriteResult {
 
-    List<WorldviewWriteResultEntryImpl> entries;
+    private List<WorldviewWriteResultEntryImpl> entries;
+    private long dbTxId;
 
     /**
      * Constructor.
@@ -17,11 +18,12 @@ public class WorldviewWriteResultImpl implements WriteResult {
      * @param writeResult a WriteResult to be translated into WriteResultImpl
      */
     public WorldviewWriteResultImpl(com.tracelink.wv.client.result.WriteResult writeResult) {
-        entries = writeResult
+        this.entries = writeResult
                     .getEntries()
                     .stream()
                     .map(WorldviewWriteResultEntryImpl::new)
                     .collect(Collectors.toList());
+        this.dbTxId = writeResult.getDbTxId();
     }
 
     @Override
@@ -30,4 +32,8 @@ public class WorldviewWriteResultImpl implements WriteResult {
     }
 
 
+    @Override
+    public long getDbTxId() {
+        return dbTxId;
+    }
 }

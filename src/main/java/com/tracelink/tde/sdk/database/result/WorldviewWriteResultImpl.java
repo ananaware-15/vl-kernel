@@ -26,11 +26,26 @@ public class WorldviewWriteResultImpl implements WriteResult {
         this.dbTxId = writeResult.getDbTxId();
     }
 
+    /**
+     * Constructor.
+     * Create an instance of WriteResultEntryImpl from
+     * com.tracelink.wv.client.result.WorldviewBatchWriteResult batchWriteResult.
+     *
+     * @param batchWriteResult a batchWriteResult to be translated into WriteResultImpl
+     */
+    public WorldviewWriteResultImpl(com.tracelink.wv.client.result.WorldviewBatchWriteResult batchWriteResult) {
+        this.entries = batchWriteResult
+                .getDocuments()
+                .stream()
+                .map(WorldviewWriteResultEntryImpl::new)
+                .collect(Collectors.toList());
+        this.dbTxId = batchWriteResult.getDbTxId();
+    }
+
     @Override
     public List<? extends WriteResultEntry> entries() {
         return entries;
     }
-
 
     @Override
     public long getDbTxId() {

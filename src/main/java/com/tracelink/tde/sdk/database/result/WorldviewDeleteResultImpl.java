@@ -20,6 +20,18 @@ public class WorldviewDeleteResultImpl implements DeleteResult {
         this.dbTxId = deleteResult.getDbTxId();
     }
 
+    /**
+     * Constructor.
+     * Create an instance of WriteResultEntryImpl from
+     * com.tracelink.wv.client.result.WorldviewBatchWriteResult batchWriteResult
+     *
+     * @param batchWriteResult a batchWriteResult to be translated into DeleteResultImpl
+     */
+    public WorldviewDeleteResultImpl(com.tracelink.wv.client.result.WorldviewBatchWriteResult batchWriteResult) {
+        this.ids = batchWriteResult.getDeletedKeys();
+        this.dbTxId = batchWriteResult.getDbTxId();
+    }
+
     @Override
     public List<String> ids() {
         return ids;

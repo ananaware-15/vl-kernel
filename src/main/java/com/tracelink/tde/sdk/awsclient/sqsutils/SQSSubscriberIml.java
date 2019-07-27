@@ -105,18 +105,10 @@ public class SQSSubscriberIml implements SQSSubscriber, Runnable {
 
     @Override
     public void run() {
+        SqsRequestQueuePollingTask pollingTask = getPollingTask();
         while (!stopCriteriaReached()) {
             Try.run(() -> {
-                ReceiveMessageRequest requestQueueRequest =
-                        ReceiveMessageRequest.builder()
-                                .queueUrl(requestQueueUrl)
-                                .waitTimeSeconds(sqsPollIntervalSecondInSeconds)
-                                .maxNumberOfMessages(10).build();
-
-                ThreadHelper.submit(new SqsRequestQueuePollingTask(
-                        requestQueueRequest, sqsClient,
-                        retryTimes, toProcessQueue, metrics));
-
+                pollingTask.run();
                 while (!toProcessQueue.isEmpty()) {
                     Message message = toProcessQueue.poll();
                     ThreadHelper.submit(new SqsMsgProcessTask(
@@ -133,6 +125,17 @@ public class SQSSubscriberIml implements SQSSubscriber, Runnable {
             });
 
         }
+    }
+
+    private SqsRequestQueuePollingTask getPollingTask() {
+        ReceiveMessageRequest requestQueueRequest =
+                ReceiveMessageRequest.builder()
+                        .queueUrl(requestQueueUrl)
+                        .waitTimeSeconds(sqsPollIntervalSecondInSeconds)
+                        .maxNumberOfMessages(10).build();
+
+        return new SqsRequestQueuePollingTask(requestQueueRequest, sqsClient,
+                retryTimes, toProcessQueue, metrics);
     }
 
     public static class SQSSubscriberMetrics {

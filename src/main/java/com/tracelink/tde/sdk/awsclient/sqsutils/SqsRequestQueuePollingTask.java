@@ -1,10 +1,13 @@
 package com.tracelink.tde.sdk.awsclient.sqsutils;
 
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.tde.api.context.SQSClient;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import software.amazon.awssdk.services.sqs.model.Message;
 import software.amazon.awssdk.services.sqs.model.ReceiveMessageRequest;
 
+import java.util.List;
 import java.util.concurrent.BlockingQueue;
 
 /**
@@ -39,11 +42,20 @@ public class SqsRequestQueuePollingTask implements Runnable {
 
     @Override
     public void run() {
-        sqsClient.getMessagesFromSQS(requestQueueRequest, retryTimes)
-                .forEach(message -> {
-                    metrics.msgPolled.incrementAndGet();
-                    // for each polled message, put into a queue for process
-                    toProcessQueue.offer(message);
+        Try.ofNullable(sqsClient.getMessagesFromSQS(requestQueueRequest, retryTimes))
+                .onFailure(error -> {
+                    logger.error("getting errors when polling queue", error);
+                })
+                .onSuccess(messages -> {
+                    if (messages.size() == 0) {
+                        logger.debug("no msg received from this poll...");
+                        return;
+                    }
+                    messages.forEach(message -> {
+                        metrics.msgPolled.incrementAndGet();
+                        // for each polled message, put into a queue for process
+                        toProcessQueue.offer(message);
+                    });
                 });
     }
 }

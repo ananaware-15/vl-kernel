@@ -8,6 +8,8 @@ import software.amazon.awssdk.services.sqs.model.Message;
 import java.util.concurrent.BlockingQueue;
 import java.util.function.Function;
 
+import static java.lang.String.format;
+
 /**
  * The task to process message that retried from SQS
  */
@@ -43,13 +45,13 @@ public class SqsMsgProcessTask implements Runnable {
     public void run() {
         processFunction.apply(message)
                 .onSuccess(() -> {
-                    logger.debug("message has been successfully processed");
+                    logger.debug(format("message: %s has been successfully processed", message.messageId()));
                     // If successfully processed, put message to toDeleteQueue for deletion
                     toDeleteQueue.offer(message);
                     metrics.msgProcessed.incrementAndGet();
                 })
                 .onFailure(error -> {
-                    logger.error("failed to process the message", error);
+                    logger.error(format("failed to process the message: %s", message.messageId()), error);
                     // TODO better handler to avoid infinitely process one message
                     //  if some unexpected errors happen
                     // If fail to delete, put into toDeleteQueue for further delete

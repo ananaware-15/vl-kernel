@@ -8,6 +8,8 @@ import software.amazon.awssdk.services.sqs.model.Message;
 
 import java.util.concurrent.BlockingQueue;
 
+import static java.lang.String.format;
+
 /**
  * The task to delete messages from SQS
  */
@@ -40,14 +42,14 @@ public class SqsDeleteTask implements Runnable {
 
     @Override
     public void run() {
-        logger.debug(String.format("Delete message from SQS [%s]", requestQueueUrl));
+        logger.debug(format("Delete message from SQS [%s]", requestQueueUrl));
         Try.run(() -> sqsClient.deleteMessageFromSQS(requestQueueUrl, message.receiptHandle()))
                 .onSuccess(() -> {
                     metrics.msgDeleted.incrementAndGet();
-                    logger.debug("successfully deleted the msg");
+                    logger.debug(format("successfully deleted the message: ", message.messageId()));
                 })
                 .onFailure(error -> {
-                    logger.error("failed to delete msg from sqs", error);
+                    logger.error(format("failed to delete message %s from sqs", message.messageId()), error);
                     metrics.msgDeleteFailedTimes.incrementAndGet();
                     // TODO better handler to avoid infinitely delete for one message
                     //  if some unexpected errors

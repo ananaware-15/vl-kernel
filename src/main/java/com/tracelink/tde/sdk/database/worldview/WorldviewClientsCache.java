@@ -41,17 +41,14 @@ public class WorldviewClientsCache implements TLCache {
      * @param vertx         - vertx
      *
      */
-    public void init(Vertx vertx) {
+    public synchronized void init(Vertx vertx) {
         if (!initialed) {
             wvClients = getLoadingCache(100,
                     10,
                     TimeUnit.MINUTES,
-                    pair -> {
-                        return new WorldviewDatabaseImpl(vertx)
-                                .withDB(pair.getLeft())
-                                .withAppName(pair.getRight());
-                    }
+                    pair -> new WorldviewDatabaseImpl(vertx).withDB(pair.getLeft()).withAppName(pair.getRight())
             );
+            initialed = true;
         }
     }
 

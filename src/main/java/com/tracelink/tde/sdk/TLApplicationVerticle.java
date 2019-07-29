@@ -335,7 +335,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 .map(Try::get)
                 .collect(Collectors.toSet());
 
-        schemasRepo.putSchemasForApp(appName, appSchemas);
+        schemasRepo.appendSchemasForApp(appName, appSchemas);
         loadSchemasLogs(appName, moduleName);
     }
 

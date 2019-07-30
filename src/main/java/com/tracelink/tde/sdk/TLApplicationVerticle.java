@@ -64,6 +64,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     private ModuleContext moduleContext;
     private Map<String, Object> moduleConfigMap;
     private SchemasRepo schemasRepo;
+    private Database initialDatabase;
     public static final String SCHEMAS_DIR_TYPES = "/schemas/types";
     public static final String SCHEMAS_DIR_RELATIONSHIPS = "/schemas/relationships";
     public static final String LOCAL_CONFIG_NAME = "localConfig.json";
@@ -77,19 +78,18 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     private com.tracelink.tde.api.context.Context createContext() {
 
         WorldviewClientsCache.getInstance().init(vertx);
-        TLEventClient tlEventClient = new TLEventClient(vertx, PrefixLookupRegistry.getPrefixLookupManager());
-        AWSClient awsClient = TLAwsRegistry.getClient();
-        WorldviewClientsCache.getInstance().init(vertx);
-        Database worldview = new WorldviewDatabaseImpl(vertx);
-        Clients clients = new DefaultClients(tlEventClient, awsClient, worldview);
         moduleConfigMap = Try.ofNullable(config)
                 .map(c -> c.getJsonObject("moduleConfigMap"))
                 .filter(Objects::nonNull)
                 .map(jsonObject -> jsonObject.mapTo(Map.class))
                 .orElse(Maps.newHashMap());
+        TLEventClient tlEventClient = new TLEventClient(vertx, PrefixLookupRegistry.getPrefixLookupManager());
+        AWSClient awsClient = TLAwsRegistry.getClient();
+        initialDatabase = new WorldviewDatabaseImpl(vertx);
         // load seed data
         // also works for local mode if have valid local config
         loadSeedData(awsClient);
+        Clients clients = new DefaultClients(tlEventClient, awsClient, initialDatabase);
         return new DefaultContext(clients, moduleConfigMap);
     }
 
@@ -385,6 +385,9 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         WorldviewClientsCache.getInstance()
                 .getWvClient(Pair.of(dbName, appName))
                 .andThen(wvclient -> {
+                    // If have seed data to load, make that wv client
+                    // can be accessible from Application Module to use the seed data
+                    initialDatabase = wvclient;
                     List<String> dataEntries = getValidDataEntryFromSeedData(moduleSeedData);
                     logger.info(format("Saving %d entries to WV", dataEntries.size()));
                     // TODO Batch write and skip version check once WV is ready

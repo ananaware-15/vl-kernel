@@ -1,9 +1,12 @@
 package com.tracelink.tde.sdk;
 
+import com.google.common.base.Strings;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.Json;
+import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.tde.api.ApplicationModule;
 import com.tracelink.tde.api.TLEventHandler;
 import com.tracelink.tde.api.TLEventHandlerReactive;
@@ -11,13 +14,16 @@ import com.tracelink.tde.api.annotation.TLApplicationModule;
 import com.tracelink.tde.api.annotation.TLHandler;
 import com.tracelink.tde.api.context.AWSClient;
 import com.tracelink.tde.api.context.Clients;
+import com.tracelink.tde.api.context.S3Client;
 import com.tracelink.tde.api.database.Database;
+import com.tracelink.tde.api.database.context.WriteContext;
 import com.tracelink.tde.api.exceptions.HttpCodedException;
 import com.tracelink.tde.sdk.annotations.AnnotationProcessor;
 import com.tracelink.tde.sdk.awsclient.TLAwsRegistry;
 import com.tracelink.tde.sdk.context.DefaultClients;
 import com.tracelink.tde.sdk.context.DefaultContext;
 import com.tracelink.tde.sdk.context.ModuleContext;
+import com.tracelink.tde.sdk.context.ModuleSeedData;
 import com.tracelink.tde.sdk.context.SchemasRepo;
 import com.tracelink.tde.sdk.database.worldview.WorldviewClientsCache;
 import com.tracelink.tde.sdk.database.worldview.WorldviewDatabaseImpl;
@@ -34,15 +40,19 @@ import io.vertx.core.logging.LoggerFactory;
 import io.vertx.reactivex.core.Context;
 import io.vertx.reactivex.core.Future;
 import io.vertx.reactivex.core.eventbus.MessageConsumer;
-import org.apache.commons.io.IOUtils;
+import org.apache.commons.lang3.tuple.Pair;
 
-import java.nio.charset.Charset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.stream.Collectors;
+import org.apache.commons.io.IOUtils;
+import java.nio.charset.Charset;
+import java.util.Set;
 import java.util.stream.Stream;
+
+import static java.lang.String.format;
 
 public class TLApplicationVerticle extends TLBaseVerticle {
     private Logger logger = LoggerFactory.getLogger(TLApplicationVerticle.class);
@@ -52,9 +62,12 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     private List<ApplicationModuleData> applicationModules = Lists.newArrayList();
     private TLEventProcessorFactory eventProcessorFactory;
     private ModuleContext moduleContext;
+    private Map<String, Object> moduleConfigMap;
     private SchemasRepo schemasRepo;
+    private Database initialDatabase;
     public static final String SCHEMAS_DIR_TYPES = "/schemas/types";
     public static final String SCHEMAS_DIR_RELATIONSHIPS = "/schemas/relationships";
+    public static final String LOCAL_CONFIG_NAME = "localConfig.json";
     public static final List<String> SCHEMA_DIRS = Lists.newArrayList(SCHEMAS_DIR_TYPES, SCHEMAS_DIR_RELATIONSHIPS);
 
     @Override
@@ -65,23 +78,73 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     private com.tracelink.tde.api.context.Context createContext() {
 
         WorldviewClientsCache.getInstance().init(vertx);
-        TLEventClient tlEventClient = new TLEventClient(vertx, PrefixLookupRegistry.getPrefixLookupManager());
-        AWSClient awsClient = TLAwsRegistry.getClient();
-        Database worldview = new WorldviewDatabaseImpl(vertx);
-        Clients clients = new DefaultClients(tlEventClient, awsClient, worldview);
-
-        Map<String, Object> moduleConfigMap = Try.ofNullable(config)
+        moduleConfigMap = Try.ofNullable(config)
                 .map(c -> c.getJsonObject("moduleConfigMap"))
                 .filter(Objects::nonNull)
                 .map(jsonObject -> jsonObject.mapTo(Map.class))
                 .orElse(Maps.newHashMap());
-
+        TLEventClient tlEventClient = new TLEventClient(vertx, PrefixLookupRegistry.getPrefixLookupManager());
+        AWSClient awsClient = TLAwsRegistry.getClient();
+        initialDatabase = new WorldviewDatabaseImpl(vertx);
+        // load seed data
+        // also works for local mode if have valid local config
+        loadSeedData(awsClient);
+        Clients clients = new DefaultClients(tlEventClient, awsClient, initialDatabase);
         return new DefaultContext(clients, moduleConfigMap);
+    }
+
+    private void loadLocalConfig() {
+        Try.of(() -> ResourceUtils.loadResource(LOCAL_CONFIG_NAME))
+                .filter(cfg -> !Strings.isNullOrEmpty(cfg))
+                .onFailure(error -> logger.info("no local config found, just skip."))
+                .onSuccess(this::parseLocalConfig);
+
+    }
+
+    private void parseLocalConfig(String cfgStr) {
+        Try.ofNullable(cfgStr)
+                .map(configStr -> Json.decodeValue(configStr, Map.class))
+                .flatMap(cfgTry -> cfgTry.map(cfg -> new JsonObject(cfg)))
+                .onSuccess(configJson -> {
+                    configJson.getMap()
+                            .forEach((name, value) -> config.put(name, value));
+                    logger.info("Successfully get local config: " + config);
+                })
+                .onFailure(e -> logger.error("Local config is not valid", e));
+    }
+
+    /**
+     * Load seed data to WV, if module has defined a seed file
+     * @param awsClient - awsClient
+     */
+    private void loadSeedData(AWSClient awsClient) {
+        // Get s3bucket and seedFilePath from config map
+        String s3bucket = Try.ofNullable(moduleConfigMap.get("s3bucket"))
+                .map(Object::toString).orElse("");
+        String seedFilePath = Try.ofNullable(moduleConfigMap.get("seedFilePath"))
+                .map(Object::toString).orElse("");
+
+        if (!Strings.isNullOrEmpty(s3bucket) && !Strings.isNullOrEmpty(seedFilePath)) {
+            logger.info(format("Have a seed file to load, s3 bucket: %s, file path: %s",
+                    s3bucket, seedFilePath));
+
+            S3Client s3Client = awsClient.s3Client();
+            Try.of(() -> s3Client.getObject(s3bucket, seedFilePath))
+                    .onFailure(error -> logger.error("fail to get seed data from S3", error))
+                    .map(bytes -> new String(bytes))
+                    .onSuccess(seedStr -> logger.info(format("got seed data %s from s3", seedStr)))
+                    .flatMap(seedData -> Json.decodeValue(seedData, ModuleSeedData.class))
+                    .onFailure(error -> logger.error("fail to decode to ModuleSeedData POJO", error))
+                    .filter(moduleSeedData -> !Strings.isNullOrEmpty(moduleSeedData.getDataspace()))
+                    .filter(moduleSeedData -> moduleSeedData.getSeedData() != null
+                            && !moduleSeedData.getSeedData().isEmpty())
+                    .onFailure(error -> logger.error("no valid seed data to load, data or dataspace is empty?", error))
+                    .andThen(this::saveModuleSaveDataToWv);
+        }
     }
 
     @Override
     protected void onStartup() {
-
         if (applicationModules.size() > 0) {
             var startupContext = createContext();
 
@@ -123,6 +186,10 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
     @Override
     public void registerConsumers(Future<Object> future) {
+
+        if (isLocal) {
+            loadLocalConfig();
+        }
 
         Context context = vertx.getOrCreateContext();
 
@@ -309,6 +376,53 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
     protected String getBasePackage() {
         return "";
+    }
+
+    private void saveModuleSaveDataToWv(ModuleSeedData moduleSeedData) {
+        String appName = config.getString("appName");
+        String dataspace = moduleSeedData.getDataspace();
+        String dbName = String.format("%s-%s-db", appName, dataspace);
+        WorldviewClientsCache.getInstance()
+                .getWvClient(Pair.of(dbName, appName))
+                .andThen(wvclient -> {
+                    // If have seed data to load, make that wv client
+                    // can be accessible from Application Module to use the seed data
+                    initialDatabase = wvclient;
+                    List<String> dataEntries = getValidDataEntryFromSeedData(moduleSeedData);
+                    logger.info(format("Saving %d entries to WV", dataEntries.size()));
+                    // TODO Batch write and skip version check once WV is ready
+                    WriteContext writeContext = WriteContext.builder().build();
+                    dataEntries.stream()
+                            .forEach(record -> saveRecordToWv(wvclient, record, writeContext));
+                });
+    }
+
+    private List<String> getValidDataEntryFromSeedData(ModuleSeedData moduleSeedData) {
+        return Try.ofNullable(moduleSeedData)
+                .map(seedData -> {
+                    return seedData.getSeedData()
+                            .stream()
+                            .map(entry -> entry.getData())
+                            .filter(dataEntryStr -> !Strings.isNullOrEmpty(dataEntryStr))
+                            .map(rawRecord -> rawRecord.replace("\\", ""))
+                            .map(record -> {
+                                logger.debug(format("valid record that will write to wv, record is: %s", record));
+                                return record;
+                            })
+                            .collect(Collectors.toList());
+                }).orElse(new ArrayList<>());
+    }
+
+    private void saveRecordToWv(Database wvclient, String record, WriteContext writeContext) {
+        wvclient.insertOne(record, writeContext)
+                .doOnSuccess(writeResultTry -> {
+                    writeResultTry.onSuccess(() -> {
+                        logger.debug(format("Successfully save %s to wv", record));
+                    }).onFailure(error -> {
+                        String errMsg = format("Fail to save %s to WV", record);
+                        logger.error(errMsg, error);
+                    });
+                }).subscribe();
     }
 
     private List<String> listTypesAndRelationships() {

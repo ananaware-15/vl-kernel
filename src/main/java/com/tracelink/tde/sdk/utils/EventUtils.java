@@ -1,12 +1,17 @@
 package com.tracelink.tde.sdk.utils;
 
+import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.tde.api.context.Context;
 import com.tracelink.tde.api.context.EventHeaders;
+import com.tracelink.tde.api.exceptions.HandlerErrorCode;
+import com.tracelink.tde.api.exceptions.HttpCodedException;
 import com.tracelink.tde.pojos.headers.HeaderContextV1;
 import com.tracelink.tde.pojos.headers.externalrequestheaderv1.HeadersExternalRequestHeaderV1;
 import com.tracelink.tde.pojos.headers.externalresponseheaderv1.HeadersExternalResponseHeaderV1;
 import com.tracelink.tde.pojos.headers.internalrequestheaderv1.HeadersInternalRequestHeaderV1;
 import com.tracelink.tde.pojos.headers.internalresponseheaderv1.HeadersInternalResponseHeaderV1;
 import io.vertx.core.json.JsonObject;
+import org.apache.commons.lang3.StringUtils;
 
 import java.util.Date;
 import java.util.Locale;
@@ -40,7 +45,7 @@ public class EventUtils {
                 .withContext(contextV1)
                 .withLicensePlate(existingHeader.licensePlate())
                 .withLocalizationCode(existingHeader.localizationCode())
-                .withIsMock(true);
+                .withIsMock(false);
 
         return header;
     }
@@ -73,6 +78,28 @@ public class EventUtils {
                 .withIsMock(false);
 
         return header;
+    }
+
+    /**
+     * Convert internal header to external header
+     * @param internalHeader    - the internal header to convert
+     * @return                  - external header wrapped by Try
+     */
+    public Try<HeadersExternalRequestHeaderV1>
+                convertHeaderInternalToExternalV1(HeadersInternalRequestHeaderV1 internalHeader) {
+        HeadersExternalRequestHeaderV1 externalHeader = new HeadersExternalRequestHeaderV1();
+
+        HeaderContextV1 contextV1 =  internalHeader.getContext();
+
+        return getAppName(internalHeader)
+                .map(appName -> externalHeader
+                        .withAppName(appName)
+                        .withCorrelationId(internalHeader.getCorrelationId())
+                        .withDataspace(internalHeader.getDataspace())
+                        .withEventName(internalHeader.getEventName())
+                        .withIsMock(internalHeader.getIsMock())
+                        .withOwnerId(contextV1.getOwnerId())
+                );
     }
 
 
@@ -127,5 +154,20 @@ public class EventUtils {
     public JsonObject createErrorHeaderV1Json(int code, String errorMsg) {
         var hdr = createErrorHeaderV1(code, errorMsg);
         return JsonObject.mapFrom(hdr);
+    }
+
+    /**
+     * get AppName from internal header
+     * @param internalHeader    - internal header
+     * @return                  - appName wrapped by Try
+     */
+    public Try<String> getAppName(HeadersInternalRequestHeaderV1 internalHeader) {
+        return Try.ofNullable(internalHeader.getContext())
+                .map(context -> context.getAppName())
+                .filter(StringUtils::isNotEmpty)
+                .recover(event -> internalHeader.getEventName().split(":")[0])
+                .filter(StringUtils::isNotEmpty)
+                .mapException(e -> new HttpCodedException(HandlerErrorCode._404_NOT_FOUND,
+                        "Invalid topic, doesn't include appName"));
     }
 }

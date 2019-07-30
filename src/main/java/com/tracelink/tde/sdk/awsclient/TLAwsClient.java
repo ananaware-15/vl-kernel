@@ -5,13 +5,14 @@ import com.tracelink.tde.api.context.AWSClient;
 import com.tracelink.tde.api.context.S3Client;
 import com.tracelink.tde.api.context.SQSClient;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.tde.api.context.SQSSubscriber;
 import com.tracelink.tde.sdk.awsclient.models.S3Configuration;
 import com.tracelink.tde.sdk.awsclient.models.TLAwsClientParams;
+import com.tracelink.tde.sdk.awsclient.sqsutils.SQSSubscriberIml;
 import com.tracelink.tde.sdk.exceptions.InternalException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
-import software.amazon.awssdk.auth.credentials.ProfileCredentialsProvider;
 import software.amazon.awssdk.core.client.config.ClientOverrideConfiguration;
 import software.amazon.awssdk.regions.Region;
 
@@ -115,4 +116,17 @@ public class TLAwsClient implements AWSClient {
         return sqs;
     }
 
+    /**
+     *
+     *  Since creating SQSSubscriberIml object is almost nothing, so for now
+     *  every time call this method will return a new SQSSubscriber instance
+     *  Which will allow users can subscribe more than one queues
+     *
+     * Get SQS Subscriber
+     * @return a new Subscriber
+     */
+    @Override
+    public SQSSubscriber sqsSubscriber() {
+        return new SQSSubscriberIml(sqsClient());
+    }
 }

@@ -41,9 +41,10 @@ public class LoadSchemasFromResourceTest {
         Assert.assertTrue(schemasRepo.getSchemasForApp(APPNAME1).isEmpty());
 
         // Load schemas
-        Path testSchemaPath = Paths.get(getClass().getClassLoader().getResource("schemas").getPath());
+        Path testSchemaPath = Paths.get(getClass().getClassLoader().getResource("schemas/loadSchemasTest").getPath());
 
         schemasRepo.putSchemasForAppFromDirPath(APPNAME1, testSchemaPath);
+        System.out.println(schemasRepo.getSchemasForApp(APPNAME1).size());
 
         Assert.assertTrue(schemasRepo.getSchemasForApp(APPNAME1).size() == 3);
     }
@@ -55,7 +56,7 @@ public class LoadSchemasFromResourceTest {
         Assert.assertTrue(schemasRepo.getSchemasForApp(APPNAME2).isEmpty());
 
         // Load schemas
-        Path testSchemaPath = Paths.get(getClass().getClassLoader().getResource("schemas").getPath());
+        Path testSchemaPath = Paths.get(getClass().getClassLoader().getResource("schemas/loadSchemasTest").getPath());
 
         schemasRepo.appendSchemasForAppFromDirPath(APPNAME2, testSchemaPath);
 

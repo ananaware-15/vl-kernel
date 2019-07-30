@@ -2,7 +2,6 @@ package com.tracelink.tde.sdk;
 
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
-import com.google.common.collect.Sets;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.tde.api.ApplicationModule;
@@ -29,7 +28,6 @@ import com.tracelink.tde.sdk.events.TLEventProcessorFactory;
 import com.tracelink.tde.sdk.models.ApplicationModuleData;
 import com.tracelink.tde.sdk.models.ApplicationModuleData.ApplicationModuleDataBuilder;
 import com.tracelink.tde.sdk.prefixlookup.PrefixLookupRegistry;
-import com.tracelink.wv.common.util.json.Schema;
 import io.reactivex.Maybe;
 import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;

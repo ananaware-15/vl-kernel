@@ -342,13 +342,20 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
         loadSchemasLogs(appName, moduleName);
 
-        deploymentData
+        return deploymentData
                 .expandJarToTempDirectory()
                 .flatMap(path -> {
                     logger.debug("app is:" + appName);
                     for (String schemasDir : SCHEMA_DIRS) {
                         Path schemaResolvePath = path.resolve(schemasDir);
                         logger.info("schema path is: " + schemaResolvePath);
+                        if (!Files.exists(schemaResolvePath)) {
+                            // no file exist, this is possible when jar file doesn't have schemas
+                            // for example application only have types but doesn't have relations
+                            // so just log as info and continue
+                            logger.info(format("%s does't not exist, no schemas for this?", schemaResolvePath));
+                            continue;
+                        }
                         Try<Void> appendSchemasTry =
                                 schemasRepo.appendSchemasForAppFromDirPath(appName, schemaResolvePath);
                         if (appendSchemasTry.isFailure()) {
@@ -359,9 +366,10 @@ public class TLKernelVerticle extends TLBaseVerticle {
                         }
                     }
                     return Try.success("Success in schemas loading");
-                });
-
-        return Try.ofNullable(deploymentData);
+                })
+                // link load schemas to deployment, if fail(failures other than just no schema exist)
+                // then don't go head to deploy Verticle
+                .map(msg -> deploymentData);
     }
 
     /**

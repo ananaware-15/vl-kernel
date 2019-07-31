@@ -14,14 +14,18 @@ import com.tracelink.tde.api.annotation.TLApplicationModule;
 import com.tracelink.tde.api.annotation.TLHandler;
 import com.tracelink.tde.api.context.AWSClient;
 import com.tracelink.tde.api.context.Clients;
+import com.tracelink.tde.api.context.EventHeaders;
 import com.tracelink.tde.api.context.S3Client;
 import com.tracelink.tde.api.database.Database;
 import com.tracelink.tde.api.database.context.WriteContext;
 import com.tracelink.tde.api.exceptions.HttpCodedException;
+import com.tracelink.tde.pojos.headers.HeaderContextV1;
+import com.tracelink.tde.pojos.headers.internalrequestheaderv1.HeadersInternalRequestHeaderV1;
 import com.tracelink.tde.sdk.annotations.AnnotationProcessor;
 import com.tracelink.tde.sdk.awsclient.TLAwsRegistry;
 import com.tracelink.tde.sdk.context.DefaultClients;
 import com.tracelink.tde.sdk.context.DefaultContext;
+import com.tracelink.tde.sdk.context.DefaultEventHeaders;
 import com.tracelink.tde.sdk.context.ModuleContext;
 import com.tracelink.tde.sdk.context.ModuleSeedData;
 import com.tracelink.tde.sdk.context.SchemasRepo;
@@ -65,9 +69,21 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     private Map<String, Object> moduleConfigMap;
     private SchemasRepo schemasRepo;
     private Database initialDatabase;
+    private String initialInternalDataSpace;
+    private String initialOutboundDataSpace;
+    private String s3bucket;
+    private String seedFilePath;
+    private String initialOwner;
+    private HeadersInternalRequestHeaderV1 internalHeader;
+
     public static final String SCHEMAS_DIR_TYPES = "/schemas/types";
     public static final String SCHEMAS_DIR_RELATIONSHIPS = "/schemas/relationships";
     public static final String LOCAL_CONFIG_NAME = "localConfig.json";
+    public static final String INITIAL_OUTBOUND_DATASPACE_CONFIG_NAME = "initialOutboundDataSpace";
+    public static final String INITIAL_INTERNAL_DATASPACE_CONFIG_NAME = "initialInternalDataSpace";
+    public static final String INITIAL_OWNER_CONFIG_NAME = "initialOwner";
+    public static final String INITIAL_LICENSE_PLATE = "initialLicensePlate";
+
     public static final List<String> SCHEMA_DIRS = Lists.newArrayList(SCHEMAS_DIR_TYPES, SCHEMAS_DIR_RELATIONSHIPS);
 
     @Override
@@ -78,19 +94,54 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     private com.tracelink.tde.api.context.Context createContext() {
 
         WorldviewClientsCache.getInstance().init(vertx);
+        getInitialSettings();
+        TLEventClient tlEventClient = new TLEventClient(vertx, PrefixLookupRegistry.getPrefixLookupManager());
+        AWSClient awsClient = TLAwsRegistry.getClient();
+        // load seed data
+        // also works for local mode if have valid local config
+        loadSeedData(awsClient);
+        Clients clients = new DefaultClients(tlEventClient, awsClient, initialDatabase);
+        return new DefaultContext(clients, moduleConfigMap, internalHeader);
+    }
+
+    private void getInitialSettings() {
         moduleConfigMap = Try.ofNullable(config)
                 .map(c -> c.getJsonObject("moduleConfigMap"))
                 .filter(Objects::nonNull)
                 .map(jsonObject -> jsonObject.mapTo(Map.class))
                 .orElse(Maps.newHashMap());
-        TLEventClient tlEventClient = new TLEventClient(vertx, PrefixLookupRegistry.getPrefixLookupManager());
-        AWSClient awsClient = TLAwsRegistry.getClient();
-        initialDatabase = new WorldviewDatabaseImpl(vertx);
-        // load seed data
-        // also works for local mode if have valid local config
-        loadSeedData(awsClient);
-        Clients clients = new DefaultClients(tlEventClient, awsClient, initialDatabase);
-        return new DefaultContext(clients, moduleConfigMap);
+
+        // Get s3bucket from config map
+        s3bucket = Try.ofNullable(moduleConfigMap.get("s3bucket"))
+                .map(Object::toString).orElse("");
+        // Get seedFilePath from config map
+        seedFilePath = Try.ofNullable(moduleConfigMap.get("seedFilePath"))
+                .map(Object::toString).orElse("");
+        // Get initialInternalDataSpace from config map
+        initialInternalDataSpace = Try.ofNullable(moduleConfigMap)
+                .map(moduleConfig -> moduleConfig.get(INITIAL_INTERNAL_DATASPACE_CONFIG_NAME).toString())
+                .orElse("");
+        // Get initialOutboundDataSpace from config map
+        initialOutboundDataSpace = Try.ofNullable(moduleConfigMap)
+                .map(moduleConfig -> moduleConfig.get(INITIAL_OUTBOUND_DATASPACE_CONFIG_NAME).toString())
+                .orElse("");
+        // Get initialOwner from config map
+        initialOwner = Try.ofNullable(moduleConfigMap)
+                .map(moduleConfig -> moduleConfig.get(INITIAL_OWNER_CONFIG_NAME).toString())
+                .orElse("");
+        String appName = moduleContext.getAppName();
+        if (!Strings.isNullOrEmpty(appName) && !Strings.isNullOrEmpty(initialInternalDataSpace)) {
+            String dbName = String.format("%s-%s-db", appName, initialInternalDataSpace);
+            initialDatabase = WorldviewClientsCache.getInstance()
+                    .getWvClient(Pair.of(dbName, appName))
+                    .getOrElseGet(error -> {
+                        logger.error(format("fail to get wv client for %s", dbName), error);
+                        return new WorldviewDatabaseImpl(vertx);
+                    });
+        } else {
+            initialDatabase = new WorldviewDatabaseImpl(vertx);
+        }
+        internalHeader = buildInitialInternalHeader();
     }
 
     private void loadLocalConfig() {
@@ -118,11 +169,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
      * @param awsClient - awsClient
      */
     private void loadSeedData(AWSClient awsClient) {
-        // Get s3bucket and seedFilePath from config map
-        String s3bucket = Try.ofNullable(moduleConfigMap.get("s3bucket"))
-                .map(Object::toString).orElse("");
-        String seedFilePath = Try.ofNullable(moduleConfigMap.get("seedFilePath"))
-                .map(Object::toString).orElse("");
 
         if (!Strings.isNullOrEmpty(s3bucket) && !Strings.isNullOrEmpty(seedFilePath)) {
             logger.info(format("Have a seed file to load, s3 bucket: %s, file path: %s",
@@ -140,6 +186,21 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                             && !moduleSeedData.getSeedData().isEmpty())
                     .onFailure(error -> logger.error("no valid seed data to load, data or dataspace is empty?", error))
                     .andThen(this::saveModuleSaveDataToWv);
+        }
+    }
+
+    private HeadersInternalRequestHeaderV1 buildInitialInternalHeader() {
+
+        if (!Strings.isNullOrEmpty(initialInternalDataSpace) && !Strings.isNullOrEmpty(initialOwner)) {
+            HeadersInternalRequestHeaderV1 initialHeader = new HeadersInternalRequestHeaderV1();
+            HeaderContextV1 initialHeaderContext = new HeaderContextV1();
+            initialHeaderContext.setOwnerId(initialOwner);
+            initialHeader.setDataspace(initialInternalDataSpace);
+            initialHeader.setLicensePlate(INITIAL_LICENSE_PLATE);
+            initialHeader.setContext(initialHeaderContext);
+            return initialHeader;
+        } else {
+            return null;
         }
     }
 

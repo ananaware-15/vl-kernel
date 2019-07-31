@@ -52,6 +52,19 @@ public class DefaultContext implements Context {
         this.configuration = configuration;
     }
 
+    /**
+     * Constructor with and client and configuration and headers
+     * @param clients           - the clients
+     * @param configuration     - the configurations
+     * @param requestHeaderV1   - the headers
+     */
+    public DefaultContext(Clients clients, Map<String, Object> configuration,
+                          HeadersInternalRequestHeaderV1 requestHeaderV1) {
+        this.eventHeaders = new DefaultEventHeaders(requestHeaderV1);
+        this.client = clients;
+        this.configuration = configuration;
+    }
+
     @Override
     public EventHeaders eventHeaders() {
         return eventHeaders;

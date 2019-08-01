@@ -325,6 +325,7 @@ public class WorldviewDatabaseImpl implements Database {
 
         return WorldviewQueryConverter.toWorldviewQueryWithScope(query)
                 .map(qws -> Pair.of(qws, readContext))
+                .mapException(e -> new IllegalArgumentException("bad query.", e))
                 .map(
                         params -> getDbInstance()
                                 .flatMap(worldviewDatabase -> chainAsync(worldviewDatabase, params, this::queryWithDb)))

@@ -499,7 +499,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     }
 
     private void loadSchemasToCacheRepo(ModuleContext moduleContext) {
-
         String appName = moduleContext.getAppName();
         String moduleName = moduleContext.getModuleName();
 

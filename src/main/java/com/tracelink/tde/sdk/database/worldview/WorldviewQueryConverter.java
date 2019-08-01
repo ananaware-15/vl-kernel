@@ -52,7 +52,7 @@ public class WorldviewQueryConverter implements QueryBuilder {
         return Try.ofNullable(query)
                 .map(Query::getPredicates)
                 .flatMap(this::toWorldviewPredicates)
-                .map(
+                .flatMap(
                         predicates -> com.tracelink.wv.common.model.query.Query.builder()
                                     .setPredicates(predicates)
                                     .setKeyFormat(toWorldviewKeyFormat(query.getKeyFormat()).get())

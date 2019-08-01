@@ -191,11 +191,11 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
     private HeadersInternalRequestHeaderV1 buildInitialInternalHeader() {
 
-        if (!Strings.isNullOrEmpty(initialInternalDataSpace) && !Strings.isNullOrEmpty(initialOwner)) {
+        if (!Strings.isNullOrEmpty(initialOutboundDataSpace) && !Strings.isNullOrEmpty(initialOwner)) {
             HeadersInternalRequestHeaderV1 initialHeader = new HeadersInternalRequestHeaderV1();
             HeaderContextV1 initialHeaderContext = new HeaderContextV1();
             initialHeaderContext.setOwnerId(initialOwner);
-            initialHeader.setDataspace(initialInternalDataSpace);
+            initialHeader.setDataspace(initialOutboundDataSpace);
             initialHeader.setLicensePlate(INITIAL_LICENSE_PLATE);
             initialHeader.setContext(initialHeaderContext);
             return initialHeader;

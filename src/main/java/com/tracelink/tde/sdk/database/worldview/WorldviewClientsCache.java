@@ -55,4 +55,15 @@ public class WorldviewClientsCache implements TLCache {
     public Try<Database> getWvClient(Pair<String, String> pair) {
         return Try.of(() -> wvClients.get(pair));
     }
+
+    public Try<Void> removeWvClientsForApp(String appName) {
+        return Try.run(() -> {
+            Set<Pair<String, String>> keys = wvClients.asMap().keySet();
+            for (Pair<String, String> key : keys) {
+                if (key.getRight().equals(appName)) {
+                    wvClients.invalidate(key);
+                }
+            }
+        });
+    }
 }

@@ -1,12 +1,12 @@
 {
   "$schema": "http://json-schema.org/draft-04/schema#",
-  "title": "test:dog:v1",
+  "title": "dogSchemaFailSetCompound",
   "javaType": "object",
-  "id": "test:dog:v1",
+  "id": "dogSchemaFailSetCompound",
   "schemaId": "masterSchema",
   "schemaVersion": 1,
   "dataVersion": 1,
-  "objectType": "dogSchema",
+  "objectType": "dogSchemaFailSetCompound",
   "javaInterfaces": [
     "com.tracelink.tde.api.TLObject",
     "com.tracelink.tde.api.TLPersistence"

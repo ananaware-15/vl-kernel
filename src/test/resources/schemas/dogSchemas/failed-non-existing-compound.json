@@ -1,12 +1,12 @@
 {
   "$schema": "http://json-schema.org/draft-04/schema#",
-  "title": "test:dog:v1",
+  "title": "dogSchemaFailNonExistingCompound",
   "javaType": "object",
-  "id": "test:dog:v1",
+  "id": "dogSchemaFailNonExistingCompound",
   "schemaId": "masterSchema",
   "schemaVersion": 1,
   "dataVersion": 1,
-  "objectType": "dogSchema",
+  "objectType": "dogSchemaFailNonExistingCompound",
   "javaInterfaces": [
     "com.tracelink.tde.api.TLObject",
     "com.tracelink.tde.api.TLPersistence"

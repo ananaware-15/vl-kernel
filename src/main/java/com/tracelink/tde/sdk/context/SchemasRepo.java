@@ -145,6 +145,17 @@ public class SchemasRepo implements TLCache {
     }
 
     /**
+     * remove the schemas from the cache for an app
+     * @param appName       - appName
+     * @return              - a Try to indicate succeed or not
+     */
+    public Try<Void> removeSchemasForApp(String appName) {
+        return Try.run(() -> {
+            schemasCache.invalidate(appName);
+        });
+    }
+
+    /**
      * Return how many entries in schema repo, one app is one entry
      * @return              - cache size
      */

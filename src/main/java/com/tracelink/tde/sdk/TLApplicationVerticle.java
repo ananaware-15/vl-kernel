@@ -126,7 +126,10 @@ public class TLApplicationVerticle extends TLBaseVerticle {
          */
         schemasRepo.removeSchemasForApp(this.moduleContext.getAppName())
                 .onFailure(e -> logger.error(e));
-        WorldviewClientsCache.getInstance().removeWvClientsForApp(this.moduleContext.getAppName());
+        WorldviewClientsCache
+                .getInstance()
+                .removeWvClientsForApp(this.moduleContext.getAppName())
+                .onFailure(e -> logger.error(e));
         return Maybe.just("");
     }
 

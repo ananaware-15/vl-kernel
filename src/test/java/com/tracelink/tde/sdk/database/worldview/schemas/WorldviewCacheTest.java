@@ -7,10 +7,11 @@ import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
-public class LoadSchemasToWorldviewCacheTest {
+public class WorldviewCacheTest {
 
     Vertx vertx = Vertx.vertx();
 //    SchemasRepo schemasRepo = SchemasRepo.getInstance();
@@ -23,11 +24,12 @@ public class LoadSchemasToWorldviewCacheTest {
     final Pair<String, String> DB_PAIR_1_A = Pair.of(DB_NAME_1_A, APP_NAME_1);
     final Pair<String, String> DB_PAIR_1_B = Pair.of(DB_NAME_1_B, APP_NAME_1);
     final Pair<String, String> DB_PAIR_2_A = Pair.of(DB_NAME_2_A, APP_NAME_2);
+    final Pair<String, String> DB_PAIR_1_A_DUP = Pair.of(DB_NAME_1_A, APP_NAME_1);
 
     @Before
     public void before() {
         System.out.println("*************************************************************");
-        System.out.println(String.format("******** Begin Test %s *********", LoadSchemasToWorldviewCacheTest.class.getSimpleName()));
+        System.out.println(String.format("******** Begin Test %s *********", WorldviewCacheTest.class.getSimpleName()));
         System.out.println("**** Any warning and errors after this point are expected ***");
         System.out.println("*************************************************************");
     }
@@ -35,7 +37,7 @@ public class LoadSchemasToWorldviewCacheTest {
     @After
     public void after() {
         System.out.println("*************************************************************");
-        System.out.println(String.format("********* End Test %s **********", LoadSchemasToWorldviewCacheTest.class.getSimpleName()));
+        System.out.println(String.format("********* End Test %s **********", WorldviewCacheTest.class.getSimpleName()));
         System.out.println("*************************************************************");
     }
 
@@ -85,7 +87,6 @@ public class LoadSchemasToWorldviewCacheTest {
         worldviewClientsCache.getWvClient(DB_PAIR_1_B);
         worldviewClientsCache.getWvClient(DB_PAIR_2_A);
 
-
         // The cache should have the client
         assertTrue(worldviewClientsCache.containsWvClient(DB_PAIR_1_A).get());
         assertTrue(worldviewClientsCache.containsWvClient(DB_PAIR_1_B).get());
@@ -97,5 +98,37 @@ public class LoadSchemasToWorldviewCacheTest {
 
         // Clients for APP_NAME_2 should not be affected
         assertTrue(worldviewClientsCache.containsWvClient(DB_PAIR_2_A).get());
+    }
+
+    @Test
+    public void duplicateKeyTest() {
+        worldviewClientsCache.init(vertx);
+
+        // The cache doesn't have the DB_PAIR client at begining
+        assertFalse(worldviewClientsCache.containsWvClient(DB_PAIR_1_A).get());
+        assertFalse(worldviewClientsCache.containsWvClient(DB_PAIR_1_A_DUP).get());
+
+        // Init a client for DB_PAIR_1_A
+        worldviewClientsCache.getWvClient(DB_PAIR_1_A);
+
+        // The cache should have the client
+        assertTrue(worldviewClientsCache.containsWvClient(DB_PAIR_1_A).get());
+
+        // Init a client for DB_PAIR_1_A_DUP
+        worldviewClientsCache.getWvClient(DB_PAIR_1_A_DUP);
+
+        // The client for DB_PAIR_1_A_DUP should be in the cache
+        assertTrue(worldviewClientsCache.containsWvClient(DB_PAIR_1_A_DUP).get());
+
+        // The hashCode for these two are same
+        assertEquals(DB_PAIR_1_A.hashCode(), DB_PAIR_1_A_DUP.hashCode());
+
+        // The client for DB_PAIR_1_A should be found
+        assertTrue(worldviewClientsCache.containsWvClient(DB_PAIR_1_A).get());
+
+        // Remove the client. The cache should not have the client anymore.
+        worldviewClientsCache.removeWvClientsForApp(APP_NAME_1);
+        assertFalse(worldviewClientsCache.containsWvClient(DB_PAIR_1_A).get());
+        assertFalse(worldviewClientsCache.containsWvClient(DB_PAIR_1_A_DUP).get());
     }
 }

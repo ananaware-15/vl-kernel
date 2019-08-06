@@ -6,6 +6,7 @@ import org.slf4j.LoggerFactory;
 import software.amazon.awssdk.services.sqs.model.Message;
 
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 
 import static java.lang.String.format;
@@ -21,6 +22,8 @@ public class SqsMsgProcessTask implements Runnable {
     private BlockingQueue<Message> toDeleteQueue;
     private Function<Message, Try<Void>> processFunction;
     private SQSSubscriberIml.SQSSubscriberMetrics metrics;
+    private ConcurrentHashMap<String, Integer> errorCounter;
+    private int retryTimes;
 
     /**
      * Constructor for message process
@@ -33,12 +36,15 @@ public class SqsMsgProcessTask implements Runnable {
     public SqsMsgProcessTask(Message message, BlockingQueue<Message> toProcessQueue,
                              BlockingQueue<Message> toDeleteQueue,
                              Function<Message, Try<Void>> processFunction,
-                             SQSSubscriberIml.SQSSubscriberMetrics metrics) {
+                             SQSSubscriberIml.SQSSubscriberMetrics metrics,
+                             ConcurrentHashMap errorCounter, int retryTimes) {
         this.message = message;
         this.toProcessQueue = toProcessQueue;
         this.toDeleteQueue = toDeleteQueue;
         this.processFunction = processFunction;
         this.metrics = metrics;
+        this.errorCounter = errorCounter;
+        this.retryTimes = retryTimes;
     }
 
     @Override
@@ -52,11 +58,22 @@ public class SqsMsgProcessTask implements Runnable {
                 })
                 .onFailure(error -> {
                     logger.error(format("failed to process the message: %s", message.messageId()), error);
-                    // TODO better handler to avoid infinitely process one message
-                    //  if some unexpected errors happen
-                    // If fail to delete, put into toDeleteQueue for further delete
-                    toProcessQueue.offer(message);
                     metrics.msgProcessFailedTimes.incrementAndGet();
+                    int failedTimes = errorCounter.getOrDefault(message.messageId(), 0);
+                    if (failedTimes > retryTimes) {
+                        // If failed process times more than retryTimes,
+                        // put message to toDeleteQueue for deletion to avoid infinitely process this message
+                        toDeleteQueue.offer(message);
+                        errorCounter.remove(message.messageId());
+                        logger.warn(format("Msg %s failed %d times, will give up retry and delete it...", message.messageId(), failedTimes));
+                    } else {
+                        // If failed to process no more than retryTimes,
+                        // put into toProcessQueue for further process
+                        toProcessQueue.offer(message);
+                        errorCounter.put(message.messageId(), failedTimes + 1);
+                        logger.info(format("Msg %s failed %d times, will retry process...", message.messageId(), failedTimes));
+                    }
+
                 });
     }
 }

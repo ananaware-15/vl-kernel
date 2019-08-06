@@ -14,10 +14,11 @@ import com.tracelink.tde.api.annotation.TLApplicationModule;
 import com.tracelink.tde.api.annotation.TLHandler;
 import com.tracelink.tde.api.context.AWSClient;
 import com.tracelink.tde.api.context.Clients;
-import com.tracelink.tde.api.context.EventHeaders;
 import com.tracelink.tde.api.context.S3Client;
 import com.tracelink.tde.api.database.Database;
 import com.tracelink.tde.api.database.context.WriteContext;
+import com.tracelink.tde.api.database.request.WriteBatch;
+import com.tracelink.tde.api.database.request.WriteOptions;
 import com.tracelink.tde.api.exceptions.HttpCodedException;
 import com.tracelink.tde.pojos.headers.HeaderContextV1;
 import com.tracelink.tde.pojos.headers.internalrequestheaderv1.HeadersInternalRequestHeaderV1;
@@ -25,7 +26,6 @@ import com.tracelink.tde.sdk.annotations.AnnotationProcessor;
 import com.tracelink.tde.sdk.awsclient.TLAwsRegistry;
 import com.tracelink.tde.sdk.context.DefaultClients;
 import com.tracelink.tde.sdk.context.DefaultContext;
-import com.tracelink.tde.sdk.context.DefaultEventHeaders;
 import com.tracelink.tde.sdk.context.ModuleContext;
 import com.tracelink.tde.sdk.context.ModuleSeedData;
 import com.tracelink.tde.sdk.context.SchemasRepo;
@@ -451,10 +451,9 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                     initialDatabase = wvclient;
                     List<String> dataEntries = getValidDataEntryFromSeedData(moduleSeedData);
                     logger.info(format("Saving %d entries to WV", dataEntries.size()));
-                    // TODO Batch write and skip version check once WV is ready
                     WriteContext writeContext = WriteContext.builder().build();
-                    dataEntries.stream()
-                            .forEach(record -> saveRecordToWv(wvclient, record, writeContext));
+                    // Batch write to WV and skip the version check for loading the seed data
+                    saveRecordsToWv(wvclient, dataEntries, writeContext);
                 });
     }
 
@@ -474,13 +473,17 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 }).orElse(new ArrayList<>());
     }
 
-    private void saveRecordToWv(Database wvclient, String record, WriteContext writeContext) {
-        wvclient.insertOne(record, writeContext)
+    private void saveRecordsToWv(Database wvclient, List<String> dataEntries, WriteContext writeContext) {
+        WriteBatch batch = wvclient.createWriteBatch();
+        WriteOptions options = new WriteOptions();
+        options.setSkipVerChk(true);
+        batch.create(dataEntries, options);
+        wvclient.batchWrite(batch, writeContext)
                 .doOnSuccess(writeResultTry -> {
                     writeResultTry.onSuccess(() -> {
-                        logger.debug(format("Successfully save %s to wv", record));
+                        logger.debug(format("Successfully batch write seed data records to wv"));
                     }).onFailure(error -> {
-                        String errMsg = format("Fail to save %s to WV", record);
+                        String errMsg = format("Fail to save seed data records to WV");
                         logger.error(errMsg, error);
                     });
                 }).subscribe();

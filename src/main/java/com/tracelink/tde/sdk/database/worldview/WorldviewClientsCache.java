@@ -3,16 +3,12 @@ package com.tracelink.tde.sdk.database.worldview;
 import com.google.common.cache.LoadingCache;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.tde.api.database.Database;
-import com.tracelink.tde.api.database.context.WriteContext;
 import com.tracelink.tde.sdk.cache.TLCache;
-import com.tracelink.tde.sdk.context.SchemasRepo;
 import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.tuple.Pair;
 
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
@@ -39,7 +35,6 @@ public class WorldviewClientsCache implements TLCache {
     /**
      * Initial a loading cache for wv clients
      * @param vertx         - vertx
-     *
      */
     public synchronized void init(Vertx vertx) {
         if (!initialed) {
@@ -52,7 +47,37 @@ public class WorldviewClientsCache implements TLCache {
         }
     }
 
+    /**
+     * Get the WvClient for specific dbName and appName
+     * @param pair         - left is DB name, right is app name
+     * @return Try of the client
+     */
     public Try<Database> getWvClient(Pair<String, String> pair) {
         return Try.of(() -> wvClients.get(pair));
+    }
+
+    /**
+     * Remove all WvClients with appName being the given String appName
+     * @param appName         - appName
+     * @return Try of void
+     */
+    public Try<Void> removeWvClientsForApp(String appName) {
+        return Try.run(() -> {
+            Set<Pair<String, String>> keys = wvClients.asMap().keySet();
+            for (Pair<String, String> key : keys) {
+                if (key.getRight().equals(appName)) {
+                    wvClients.invalidate(key);
+                }
+            }
+        });
+    }
+
+    /**
+     * Check if the cache contains specific WvClients
+     * @param pair         - left is DB name, right is app name
+     * @return Try of TRUE if contains; else Try of FALSE
+     */
+    public Try<Boolean> containsWvClient(Pair<String, String> pair) {
+        return Try.ofNullable(wvClients.getIfPresent(pair) == null ? Boolean.FALSE : Boolean.TRUE);
     }
 }

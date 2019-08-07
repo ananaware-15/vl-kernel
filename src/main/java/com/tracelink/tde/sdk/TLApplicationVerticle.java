@@ -181,6 +181,18 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     @Override
     public Maybe<Object> rxUnRegisterConsumers() {
         eventHandlers.forEach((handler) -> handler.eventBusHandler().unregister());
+        /**
+         * Remove the WorldviewClient from WorldviewClientCache and
+         * remove the schemas of this app from schemaRepo
+         * so that when the updated application is deployed,
+         * the updated schemas will be eager-loaded again.
+         */
+        schemasRepo.removeSchemasForApp(this.moduleContext.getAppName())
+                .onFailure(e -> logger.error(e));
+        WorldviewClientsCache
+                .getInstance()
+                .removeWvClientsForApp(this.moduleContext.getAppName())
+                .onFailure(e -> logger.error(e));
         return Maybe.just("");
     }
 

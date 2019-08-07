@@ -6,10 +6,8 @@ import org.junit.Assert;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.util.stream.Stream;
 
 public class LoadSchemasFromResourceTest {
 
@@ -18,6 +16,7 @@ public class LoadSchemasFromResourceTest {
     final String APPNAME2 = "app2";
     final String APPNAME3 = "app3";
     final String APPNAME4 = "app4";
+    final String APPNAME5 = "app5";
 
     @BeforeClass
     public static void before() {
@@ -99,5 +98,22 @@ public class LoadSchemasFromResourceTest {
         testSchemaPath = Paths.get(getClass().getClassLoader().getResource("schemas/types").getPath());
         schemasRepo.putSchemasForAppFromDirPath(APPNAME4, testSchemaPath);
         Assert.assertTrue(schemasRepo.getSchemasForApp(APPNAME4).size() == 1);
+    }
+
+    @Test
+    public void removeSchemasForAppTest() {
+        // At first its empty
+        Assert.assertTrue(schemasRepo.getSchemasForApp(APPNAME5).isEmpty());
+
+        // Load schemas
+        Path testSchemaPath = Paths.get(getClass().getClassLoader().getResource("schemas/events").getPath());
+        schemasRepo.getSchemasFromDirPath(testSchemaPath)
+                .flatMap(schemas -> schemasRepo.putSchemasForApp(APPNAME5, schemas));
+
+        Assert.assertTrue(schemasRepo.getSchemasForApp(APPNAME5).size() == 2);
+
+        // remove schemas
+        schemasRepo.removeSchemasForApp(APPNAME5);
+        Assert.assertTrue(schemasRepo.getSchemasForApp(APPNAME5).isEmpty());
     }
 }

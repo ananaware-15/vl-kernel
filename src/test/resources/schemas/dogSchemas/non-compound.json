@@ -1,110 +1,94 @@
 {
   "$schema": "http://json-schema.org/draft-04/schema#",
-  "title": "test:dog:v1",
+  "title": "dogSchemaNonCompound",
   "javaType": "object",
-  "system": {
-    "id": "test:dog:v1",
-    "schemaId": "masterSchema",
-    "schemaVersion": 1,
-    "dataVersion": 1,
-    "objectType": "dogSchema"
-  },
+  "id": "dogSchemaNonCompound",
+  "schemaId": "masterSchema",
+  "schemaVersion": 1,
+  "dataVersion": 1,
+  "objectType": "dogSchemaNonCompound",
   "javaInterfaces": [
     "com.tracelink.tde.api.TLObject",
     "com.tracelink.tde.api.TLPersistence"
   ],
   "properties": {
-    "system": {
+    "id": {
+      "type": "string"
+    },
+    "schemaId": {
+      "type": "string"
+    },
+    "schemaVersion": {
+      "type": "integer"
+    },
+    "dataVersion": {
+      "type": "integer",
+      "description": "version of the data",
+      "example": "1"
+    },
+    "creationDateTime": {
+      "type": "number",
+      "format": "utc-millisec",
+      "description": "date created in ms"
+    },
+    "lastUpdatedDateTime": {
+      "type": "number",
+      "format": "utc-millisec",
+      "description": "date modified in ms"
+    },
+    "description": {
+      "type": "string"
+    },
+    "data": {
       "type": "object",
       "properties": {
-        "id": {
+        "dogName": {
           "type": "string"
         },
-        "schemaId": {
+        "ownerName": {
           "type": "string"
         },
-        "schemaVersion": {
-          "type": "integer"
+        "weight": {
+          "type": "number"
         },
-        "version": {
-          "type": "integer",
-          "description": "version of the data",
-          "example": "1"
-        },
-        "dateCreated": {
-          "type": "number",
-          "format": "utc-millisec",
-          "description": "date created in ms"
-        },
-        "dateModified": {
-          "type": "number",
-          "format": "utc-millisec",
-          "description": "date modified in ms"
-        },
-        "description": {
+        "breed": {
           "type": "string"
+        },
+        "hobbies": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
-      },
-      "required": ["id", "schemaId", "schemaVersion"]
-    },
-
-    "dogName": {
-      "type": "string"
-    },
-    "ownerName": {
-      "type": "string"
-    },
-    "weight": {
-      "type": "number"
-    },
-    "breed": {
-      "type": "string"
-    },
-    "hobbies": {
-      "type": "array",
-      "items": {
-        "type": "string"
       }
     }
   },
-  "required": [
-    "system"
-  ],
-  "index": {
-    "dogName": {
-      "unique": true,
-      "order": "asc",
+  "indexes": [
+    {
+      "indexName": "index-dogName",
+      "dataType": "string",
+      "unique": false,
+      "asc": true,
       "fields": [
-        "/dogName"
+        "dogName"
       ]
     },
-    "ownerName": {
-      "unique": true,
-      "order": "asc",
+    {
+      "indexName": "index-weight",
+      "dataType": "long",
+      "unique": false,
+      "asc": true,
       "fields": [
-        "/ownerName"
+        "weight"
       ]
     },
-    "weight": {
-      "unique": true,
-      "order": "asc",
+    {
+      "indexName": "index-breed",
+      "unique": false,
+      "asc": true,
       "fields": [
-        "/weight"
-      ]
-    },
-    "breed": {
-      "unique": true,
-      "order": "asc",
-      "fields": [
-        "/breed"
-      ]
-    },
-    "hobbies": {
-      "unique": true,
-      "order": "asc",
-      "fields": [
-        "/hobbies"
+        "breed"
       ]
     }
-  }
+  ]
 }

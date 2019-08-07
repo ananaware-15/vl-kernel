@@ -12,6 +12,7 @@ import software.amazon.awssdk.services.sqs.model.ReceiveMessageRequest;
 
 import java.util.Objects;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Function;
@@ -30,6 +31,7 @@ public class SQSSubscriberIml implements SQSSubscriber, Runnable {
     private BlockingQueue<Message> toProcessQueue;
     private BlockingQueue<Message> toDeleteQueue;
     private BlockingQueue<Message> toRequeueQueue;
+    private ConcurrentHashMap<String, Integer> errorCounter;
     private SQSClient sqsClient;
     private Function<Message, Try<Void>> processFunction;
     private int sqsPollIntervalSecondInSeconds;
@@ -55,6 +57,7 @@ public class SQSSubscriberIml implements SQSSubscriber, Runnable {
         toProcessQueue = new LinkedBlockingQueue<>();
         toDeleteQueue = new LinkedBlockingQueue<>();
         toRequeueQueue = new LinkedBlockingQueue<>();
+        errorCounter = new ConcurrentHashMap<>();
         if (Strings.isNullOrEmpty(requestQueueUrl)) {
             requestQueueUrl = sqsClient.getQueueUrl(requestQueueName, 3);
         }
@@ -113,7 +116,8 @@ public class SQSSubscriberIml implements SQSSubscriber, Runnable {
                     Message message = toProcessQueue.poll();
                     ThreadHelper.submit(new SqsMsgProcessTask(
                             message, toProcessQueue,
-                            toDeleteQueue, processFunction, metrics));
+                            toDeleteQueue, processFunction, metrics,
+                            errorCounter, retryTimes));
                 }
 
                 while (!toDeleteQueue.isEmpty()) {

@@ -3,6 +3,7 @@ package com.tracelink.tde.sdk.events;
 import com.github.fge.jsonschema.core.exceptions.ProcessingException;
 import com.google.common.base.Strings;
 import com.google.common.collect.Lists;
+import com.google.common.collect.Maps;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.tde.api.TLEventHandler;
 import com.tracelink.tde.api.TLEventHandlerReactive;
@@ -33,6 +34,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.Date;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -306,12 +308,22 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
             appName = StringUtils.substringBefore(headers.getEventName(), ":");
         }
         var dataspace = headers.getDataspace();
-        headers.getContext().setAppName("");
         String dbName = String.format("%s-%s-db", appName, dataspace);
+
+        var moduleConfigMap = Try.ofNullable(vertx.getOrCreateContext().config())
+                .map(c -> c.getJsonObject("moduleConfigMap"))
+                .filter(Objects::nonNull)
+                .map(jsonObject -> jsonObject.mapTo(Map.class))
+                .orElse(Maps.newHashMap());
+
         return wvClients
                 .getWvClient(Pair.of(dbName, appName))
                 .map(worldview -> new DefaultClients(tlEventClient, awsClient, worldview))
-                .map(clients -> new DefaultContext(headers, clients));
+                .map(clients -> DefaultContext.builder()
+                        .withClients(clients)
+                        .withEventHeaders(headers)
+                        .withConfiguration(moduleConfigMap)
+                        .build());
     }
 
     private Try<IntermediateRequest<String>> createIntermediateRequest(Message<String> event,

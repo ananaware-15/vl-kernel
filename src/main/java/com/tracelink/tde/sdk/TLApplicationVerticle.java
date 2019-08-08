@@ -101,7 +101,11 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         // also works for local mode if have valid local config
         loadSeedData(awsClient);
         Clients clients = new DefaultClients(tlEventClient, awsClient, initialDatabase);
-        return new DefaultContext(clients, moduleConfigMap, internalHeader);
+        return DefaultContext.builder()
+                .withClients(clients)
+                .withConfiguration(moduleConfigMap)
+                .withEventHeaders(internalHeader)
+                .build();
     }
 
     private void getInitialSettings() {

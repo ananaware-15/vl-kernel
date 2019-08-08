@@ -771,7 +771,7 @@ public class TLEventProcessorTest {
         Message<String> event = mock(Message.class);
         when(event.headers()).thenReturn(headerMap);
 
-        Context handlerContext = new DefaultContext(header);
+        Context handlerContext = DefaultContext.builder().withEventHeaders(header).build();
 
         Try<IntermediateRequest<String>> request = Try.of(() -> new IntermediateRequest<>(event, handlerContext,
                 Json.encode(new HelloRequest("DEMO PAYLOAD"))));
@@ -825,7 +825,7 @@ public class TLEventProcessorTest {
         Message<String> event = mock(Message.class);
         when(event.headers()).thenReturn(headerMap);
 
-        Context handlerContext = new DefaultContext(header);
+        Context handlerContext = DefaultContext.builder().withEventHeaders(header).build();
 
         Try<IntermediateRequest<String>> request = Try.of(() -> new IntermediateRequest<>(event, handlerContext,
                 Json.encode(new HelloRequest("DEMO PAYLOAD"))));
@@ -879,7 +879,7 @@ public class TLEventProcessorTest {
         Message<String> event = mock(Message.class);
         when(event.headers()).thenReturn(headerMap);
 
-        Context handlerContext = new DefaultContext(header);
+        Context handlerContext = DefaultContext.builder().withEventHeaders(header).build();
 
         Try<IntermediateRequest<String>> request = Try.of(() -> new IntermediateRequest<>(event, handlerContext,
                 Json.encode(new HelloRequest("DEMO PAYLOAD"))));
@@ -934,7 +934,7 @@ public class TLEventProcessorTest {
         Message<String> event = mock(Message.class);
         when(event.headers()).thenReturn(headerMap);
 
-        Context handlerContext = new DefaultContext(header);
+        Context handlerContext = DefaultContext.builder().withEventHeaders(header).build();
 
         Try<IntermediateRequest<String>> request = Try.of(() -> new IntermediateRequest<>(event, handlerContext,
                 Json.encode(new HelloRequest("DEMO PAYLOAD"))));

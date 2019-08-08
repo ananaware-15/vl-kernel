@@ -3,6 +3,7 @@ package com.tracelink.tde.sdk.awsclient;
 import com.google.common.collect.Maps;
 import com.tracelink.tde.api.context.AWSClient;
 import com.tracelink.tde.api.context.S3Client;
+import com.tracelink.tde.api.context.S3ClientRx;
 import com.tracelink.tde.api.context.SQSClient;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.tde.api.context.SQSSubscriber;
@@ -22,6 +23,7 @@ public class TLAwsClient implements AWSClient {
 
     private final Map<Region, SQSClient> sqsClientsByRegion;
     private final Map<Region, S3Client> s3ClientsByRegion;
+    private final Map<Region, S3ClientRx> s3RxClientsByRegion;
 
     private Boolean isInitialized;
     private DefaultCredentialsProvider awsCredentialsProvider;
@@ -36,6 +38,7 @@ public class TLAwsClient implements AWSClient {
     public TLAwsClient() {
         sqsClientsByRegion = Maps.newHashMap();
         s3ClientsByRegion = Maps.newHashMap();
+        s3RxClientsByRegion = Maps.newHashMap();
         isInitialized = false;
         awsCredentialsProvider = null;
         clientConfiguration = null;
@@ -87,6 +90,38 @@ public class TLAwsClient implements AWSClient {
 
         S3Client s3 = new TLS3ClientImpl(awsCredentialsProvider, clientConfiguration, region, s3Configuration);
         s3ClientsByRegion.put(region, s3);
+        return s3;
+    }
+
+    /**
+     * Get S3 Client by default region.
+     *
+     * @return S3 Client
+     */
+    @Override
+    public S3ClientRx s3ClientRx() {
+        return Try.of(() -> s3ClientRx(defaultRegion)).orElse((S3ClientRx) null);
+    }
+
+    /**
+     * Get S3 Client by default region.
+     *
+     * @param region - Region in which to create the S3 client.
+     * @return S3 Client
+     * @throws InternalException - If no s3 configuration supplied throw internal exception.
+     */
+    public S3ClientRx s3ClientRx(Region region) throws InternalException {
+        if (s3Configuration == null) {
+            throw new InternalException("Cannot get S3 as no bucket configuration has "
+                    + "been set! call setS3Configuration()");
+        }
+
+        if (s3RxClientsByRegion.containsKey(region)) {
+            return s3RxClientsByRegion.get(region);
+        }
+
+        S3ClientRx s3 = new TLS3ClientRxImpl(awsCredentialsProvider, clientConfiguration, region, s3Configuration);
+        s3RxClientsByRegion.put(region, s3);
         return s3;
     }
 

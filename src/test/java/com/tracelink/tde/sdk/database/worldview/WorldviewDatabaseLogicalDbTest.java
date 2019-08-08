@@ -16,6 +16,7 @@ import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
+import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 
@@ -46,6 +47,7 @@ import static org.powermock.api.mockito.PowerMockito.when;
  */
 @RunWith(PowerMockRunner.class)
 @PrepareForTest({com.tracelink.wv.client.internal.WorldviewDatabaseImpl.class, com.tracelink.tde.sdk.database.worldview.WorldviewDatabaseImpl.class})
+@PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 public class WorldviewDatabaseLogicalDbTest {
 
     private static final Logger logger = LoggerFactory.getLogger(WorldviewDatabaseLogicalDbTest.class);

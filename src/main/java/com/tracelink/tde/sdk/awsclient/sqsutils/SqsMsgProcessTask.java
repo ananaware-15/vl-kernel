@@ -32,6 +32,8 @@ public class SqsMsgProcessTask implements Runnable {
      * @param toDeleteQueue  - blocking queue to store messages that need to delete
      * @param processFunction - function to process the message
      * @param metrics  - metrics
+     * @param errorCounter - Number of times processing failed
+     * @param retryTimes - Number of retries
      */
     public SqsMsgProcessTask(Message message, BlockingQueue<Message> toProcessQueue,
                              BlockingQueue<Message> toDeleteQueue,
@@ -65,13 +67,15 @@ public class SqsMsgProcessTask implements Runnable {
                         // put message to toDeleteQueue for deletion to avoid infinitely process this message
                         toDeleteQueue.offer(message);
                         errorCounter.remove(message.messageId());
-                        logger.warn(format("Msg %s failed %d times, will give up retry and delete it...", message.messageId(), failedTimes));
+                        logger.warn(format("Msg %s failed %d times, will give up retry and delete it...",
+                                message.messageId(), failedTimes));
                     } else {
                         // If failed to process no more than retryTimes,
                         // put into toProcessQueue for further process
                         toProcessQueue.offer(message);
                         errorCounter.put(message.messageId(), failedTimes + 1);
-                        logger.info(format("Msg %s failed %d times, will retry process...", message.messageId(), failedTimes));
+                        logger.info(format("Msg %s failed %d times, will retry process...",
+                                message.messageId(), failedTimes));
                     }
 
                 });

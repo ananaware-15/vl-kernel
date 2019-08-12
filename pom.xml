@@ -23,27 +23,26 @@
         <!--
         For debug use: "-Ddocker.entrypoint=/busybox/sh -c"
         -->
-        <docker.entrypoint></docker.entrypoint>
+        <docker.entryPoint></docker.entryPoint>
+
+
+
+
         <!--
         For debug use: "-Ddocker.cmd=java -agentlib:jdwp=transport=dt_socket,server=y,address=8000,suspend=n -jar $VERTICLE_FILE -cluster -cp /cluster/"
         -Xms14g -Xmn3g -Xmx14g -XX:MetaspaceSize=64m -XX:MaxMetaspaceSize=64m -XX:CompressedClassSpaceSize=12m -XX:-UseAdaptiveSizePolicy
         -->
 
-        <docker.cmd>java -XX:+UseG1GC -Xmx2g -Xms32m -XX:CompressedClassSpaceSize=100m -XX:-UseAdaptiveSizePolicy \
-            <!--java -agentlib:jdwp=transport=dt_socket,server=y,address=8000,suspend=n \-->
-            <!-- -Dcom.sun.management.jmxremote=true \-->
-            <!-- -Dcom.sun.management.jmxremote.local.only=false \-->
-            <!-- -Dcom.sun.management.jmxremote.authenticate=false \-->
-            <!-- -Dcom.sun.management.jmxremote.ssl=false \-->
-            <!-- -Djava.rmi.server.hostname=localhost \-->
-            <!-- -Dcom.sun.management.jmxremote.port=9010 \-->
-            <!-- -Dcom.sun.management.jmxremote.rmi.port=9010 \-->
-             -jar $VERTICLE_HOME/$VERTICLE_FILE \
-             -cp /usr/src/app/config/
+        <docker.cmd>wget -q http://storage.googleapis.com/kubernetes-helm/helm-v2.10.0-linux-amd64.tar.gz -O - | tar -xzO linux-amd64/helm > /usr/local/bin/helm;chmod +x /usr/local/bin/helm; \
+            java -XX:+UseG1GC -Xmx2g -Xms32m -XX:CompressedClassSpaceSize=100m -XX:-UseAdaptiveSizePolicy \
+            -jar $VERTICLE_HOME/$VERTICLE_FILE \
+            -cp /usr/src/app/config/
         </docker.cmd>
+
         <docker.basedir>/</docker.basedir>
         <docker.verticle.name>${main.verticle}</docker.verticle.name>
         <docker.verticle.home>/usr/verticles</docker.verticle.home>
+        <docker.helmclient>/usr/local/bin</docker.helmclient>
         <docker.verticle.file>${shadedServerJarName}-fat.jar</docker.verticle.file>
         <docker.container.port>8080</docker.container.port>
     </properties>
@@ -188,6 +187,7 @@
                 <artifactId>docker-maven-plugin</artifactId>
                 <version>0.23.0</version>
                 <configuration>
+
                     <verbose>true</verbose>
                     <images>
                         <image>
@@ -208,10 +208,6 @@
                                                 <source>${project.build.directory}/${shadedServerJarName}-fat.jar</source>
                                                 <outputDirectory>${docker.verticle.home}/</outputDirectory>
                                             </file>
-                                            <!--<file>-->
-                                                <!--<source>cluster/cluster.xml</source>-->
-                                                <!--<outputDirectory>/cluster/</outputDirectory>-->
-                                            <!--</file>-->
                                         </files>
                                     </inline>
                                 </assembly>
@@ -226,7 +222,7 @@
                                 </env>
                                 <workdir>${docker.verticle.home}</workdir>
                                 <optimise>true</optimise>
-                                <!--<entryPoint>${docker.entrypoint}</entryPoint>-->
+                                <!--<entryPoint><shell>${docker.entryPoint}</shell></entryPoint>-->
                                 <cmd>${docker.cmd}</cmd>
                             </build>
                         </image>

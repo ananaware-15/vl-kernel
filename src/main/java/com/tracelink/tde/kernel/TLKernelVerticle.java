@@ -176,7 +176,9 @@ public class TLKernelVerticle extends TLBaseVerticle {
             tlmessage.setMessage(message.orElse("Tracelink"));
             var result = Try.of(() -> {
                         EventSupport eventSupport = new EventSupport();
-                        Context context = new DefaultContext(eventSupport.createHeaders(eventName));
+                        Context context = DefaultContext.builder()
+                                .withEventHeaders(eventSupport.createHeaders(eventName))
+                                .build();
                         return Try.of(() -> tlEventClient.sendRx(eventName, context, tlmessage, TLObjectMessage.class)
                                 .subscribe(
                                         (rslt) -> {

@@ -110,7 +110,9 @@ public class EventHandlerData {
 
             AWSClient awsClient = new TLAwsClient();
             Clients clients = new DefaultClients(null, awsClient, null);
-            Context handlerContext = new DefaultContext(null, clients);
+            Context handlerContext = DefaultContext.builder()
+                    .withClients(clients)
+                    .build();
             this.syncInstance.preRegister(handlerContext);
 
             return this;

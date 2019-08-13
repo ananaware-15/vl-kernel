@@ -125,7 +125,7 @@ public class TLEventBusClientTest extends TestCase {
 
     private static Context setContext(String eventName) {
         HeadersInternalRequestHeaderV1 headers = getHeaders(eventName);
-        Context handlerContext = new DefaultContext(headers);
+        Context handlerContext = DefaultContext.builder().withEventHeaders(headers).build();
         return handlerContext;
     }
 

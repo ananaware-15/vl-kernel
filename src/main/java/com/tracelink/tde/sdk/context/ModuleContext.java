@@ -11,6 +11,7 @@ public class ModuleContext {
     private String appName;
     private String jar;
     private String deployedAt;
+    private String aws;
     private List<ModuleVerticleConfig> configs;
 
     private ModuleContext(ModuleContextBuilder moduleContextBuilder) {
@@ -21,6 +22,7 @@ public class ModuleContext {
         this.appName = moduleContextBuilder.appName;
         this.jar = moduleContextBuilder.jar;
         this.deployedAt = moduleContextBuilder.deployedAt;
+        this.aws = moduleContextBuilder.aws;
         this.configs = moduleContextBuilder.configs;
     }
 
@@ -53,6 +55,9 @@ public class ModuleContext {
         return deployedAt;
     }
 
+    public String getAws() {
+        return aws;
+    }
 
     public List<ModuleVerticleConfig> getConfigs() {
         return configs;
@@ -84,6 +89,7 @@ public class ModuleContext {
         private String appName;
         private String jar;
         private String deployedAt;
+        private String aws;
         private List<ModuleVerticleConfig> configs;
 
         public ModuleContextBuilder() {
@@ -125,6 +131,11 @@ public class ModuleContext {
             return this;
         }
 
+        public ModuleContextBuilder withAws(String aws) {
+            this.aws = aws;
+            return this;
+        }
+
         public ModuleContextBuilder withConfigs(List<ModuleVerticleConfig> configs) {
             this.configs = configs;
             return this;
@@ -147,6 +158,7 @@ public class ModuleContext {
                                     String buildName,
                                     String appName,
                                     String jar,
+                                    String aws,
                                     String deployedAt) {
             this.deploymentName = deploymentName;
             this.provider = provider;
@@ -154,6 +166,7 @@ public class ModuleContext {
             this.buildName = buildName;
             this.appName = appName;
             this.jar = jar;
+            this.aws = aws;
             this.deployedAt = deployedAt;
         }
 
@@ -187,6 +200,10 @@ public class ModuleContext {
 
         public String getDeployedAt() {
             return deployedAt;
+        }
+
+        public String getAws() {
+            return aws;
         }
 
         public List<ModuleVerticleConfig> getConfigs() {

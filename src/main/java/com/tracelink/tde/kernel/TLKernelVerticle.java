@@ -421,6 +421,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .put("provider", moduleContext.getProvider())
                 .put("buildName", moduleContext.getBuildName())
                 .put("appName", moduleContext.getAppName())
+                .put("aws", moduleContext.getAws())
                 .put("moduleConfigMap", moduleConfigMap);
 
         logger.info("Config to deploy module is: " + config.toString());

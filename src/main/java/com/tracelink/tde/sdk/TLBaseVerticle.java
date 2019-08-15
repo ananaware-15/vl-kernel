@@ -6,6 +6,7 @@ import com.tracelink.tde.api.context.PrefixLookupManager;
 import com.tracelink.tde.sdk.awsclient.TLAwsClient;
 import com.tracelink.tde.sdk.awsclient.TLAwsRegistry;
 import com.tracelink.tde.sdk.awsclient.models.AwsConfig;
+import com.tracelink.tde.sdk.context.ModuleContext;
 import com.tracelink.tde.sdk.event.client.TLEventClient;
 import com.tracelink.tde.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.tde.sdk.prefixlookup.PrefixLookupRegistry;
@@ -18,7 +19,6 @@ import io.vertx.core.logging.LoggerFactory;
 import io.vertx.reactivex.core.AbstractVerticle;
 import io.vertx.reactivex.core.Context;
 import io.vertx.reactivex.core.Future;
-import io.vertx.reactivex.ext.web.RoutingContext;
 import org.apache.commons.io.IOUtils;
 
 import java.nio.charset.Charset;
@@ -33,6 +33,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
     protected JsonObject config;
     protected boolean isLocal;
     protected boolean disableRouting;
+    protected Context vertxContext;
     protected PropertiesUtils propertiesUtils = new PropertiesUtils();
 
     protected abstract String getVerticleName();
@@ -41,7 +42,20 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         return String.format("%s:%s", namespace, getVerticleName());
     }
 
+    protected Try<ModuleContext> getModuleContext() {
 
+        return Try.of(() -> ModuleContext.builder()
+                .withDeploymentName(config.getString("deploymentName"))
+                .withProvider(config.getString("provider"))
+                .withModuleName(config.getString("moduleName"))
+                .withBuildName(config.getString("buildName"))
+                .withAppName(config.getString("appName"))
+                .withJar(config.getString("jar"))
+                .withDeployedAt(config.getString("deployedAt"))
+                .withAws(config.getString("aws"))
+                .build()
+        );
+    }
 
     @Override
     public void start(io.vertx.core.Future<Void> startFuture) throws Exception {
@@ -49,16 +63,9 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         isLocal = propertiesUtils.isLocal();
 
         disableRouting = propertiesUtils.disableRouting();
-//        initializeTracing();
-//
-//        tlEventClient = new TLEventClient(vertx, tracer);
-//        tlConfigRetriever = new TLConfigRetriever(vertx);
-//        tlConfigRetriever.initialize();
-//        tlConfigRetriever.rxGetConfig()
-//                .doOnSuccess(x -> logger.info(x.encodePrettily()))
-//                .subscribe();
-        Context context = vertx.getOrCreateContext();
-        config = context.config();
+
+        vertxContext = vertx.getOrCreateContext();
+        config = vertxContext.config();
         // Create PrefixLookupManager and AWS client
         // To disable routing if people set both isLocal and disableRouting as true
         if (isLocal && disableRouting) {
@@ -125,8 +132,8 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
     protected abstract void onStartup();
 
     protected void registerAwsClient() {
-        var json = Try.ofNullable(config)
-                .map(x -> x.getString("aws"))
+        var json = getModuleContext()
+                .map(ModuleContext::getAws)
                 .orElse(getDefaultAwsConfig());
 
         Yaml.decodeValue(json, AwsConfig.class)
@@ -174,60 +181,4 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
 
     public abstract void registerConsumers(Future<Object> future);
 
-//    public Future<Void> publishVerticleRecord(String host, int port) {
-//        Record record = HttpEndpoint.createRecord(getFQNVerticle(), true, host, port, "/", null)
-//                .setType(getFQNVerticle());
-//        return publishRecord(record);
-//    }
-//
-//    private void initializeTracing() {
-//        tracer = Tracing.init(getVerticleName());
-//    }
-//
-//    private void finializeTracing() {
-//        tracer.close();
-//    }
-
-
-
-    /**
-     * Publish a service with record.
-     *
-     * @return async result
-     */
-//    private Future<Void> publishRecord(Record record) {
-//        if (discovery == null) {
-//            try {
-//                start();
-//            } catch (Exception e) {
-//                throw new IllegalStateException("Cannot create discovery service");
-//            }
-//        }
-//
-//        Future<Void> future = Future.future();
-//        // publish the service
-//        discovery.publish(record, ar -> {
-//            if (ar.succeeded()) {
-//                registeredRecords.add(record);
-//                logger.info("Service <" + ar.result().getName() + "> published");
-//                future.complete();
-//            } else {
-//                future.fail(ar.cause());
-//            }
-//        });
-//
-//        return future;
-//        future.complete();
-//        return future;
-//    }
-
-    protected void badGateway(Throwable ex, RoutingContext context) {
-        ex.printStackTrace();
-        context.response()
-                .setStatusCode(502)
-                .putHeader("content-type", "application/json")
-                .end(new JsonObject().put("error", "bad_gateway")
-                        //.put("message", ex.getMessage())
-                        .encodePrettily());
-    }
 }

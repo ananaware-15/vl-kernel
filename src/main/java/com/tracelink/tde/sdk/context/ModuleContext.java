@@ -11,6 +11,7 @@ public class ModuleContext {
     private String appName;
     private String jar;
     private String deployedAt;
+    private String aws;
     private List<ModuleVerticleConfig> configs;
 
     private ModuleContext(ModuleContextBuilder moduleContextBuilder) {
@@ -21,9 +22,13 @@ public class ModuleContext {
         this.appName = moduleContextBuilder.appName;
         this.jar = moduleContextBuilder.jar;
         this.deployedAt = moduleContextBuilder.deployedAt;
+        this.aws = moduleContextBuilder.aws;
         this.configs = moduleContextBuilder.configs;
     }
 
+    public static ModuleContextBuilder builder() {
+        return new ModuleContextBuilder();
+    }
 
     public String getDeploymentName() {
         return deploymentName;
@@ -53,6 +58,9 @@ public class ModuleContext {
         return deployedAt;
     }
 
+    public String getAws() {
+        return aws;
+    }
 
     public List<ModuleVerticleConfig> getConfigs() {
         return configs;
@@ -84,6 +92,7 @@ public class ModuleContext {
         private String appName;
         private String jar;
         private String deployedAt;
+        private String aws;
         private List<ModuleVerticleConfig> configs;
 
         public ModuleContextBuilder() {
@@ -125,36 +134,14 @@ public class ModuleContext {
             return this;
         }
 
-        public ModuleContextBuilder withConfigs(List<ModuleVerticleConfig> configs) {
-            this.configs = configs;
+        public ModuleContextBuilder withAws(String aws) {
+            this.aws = aws;
             return this;
         }
 
-        /**
-         * Constructor for the ModuleContextBuilder
-         *
-         * @param deploymentName    - deployment name
-         * @param provider          - provider of the module
-         * @param moduleName        - module name
-         * @param buildName         - build name
-         * @param appName           - application name
-         * @param jar               - the name of the jar
-         * @param deployedAt        - deployedAt
-         */
-        public ModuleContextBuilder(String deploymentName,
-                                    String provider,
-                                    String moduleName,
-                                    String buildName,
-                                    String appName,
-                                    String jar,
-                                    String deployedAt) {
-            this.deploymentName = deploymentName;
-            this.provider = provider;
-            this.moduleName = moduleName;
-            this.buildName = buildName;
-            this.appName = appName;
-            this.jar = jar;
-            this.deployedAt = deployedAt;
+        public ModuleContextBuilder withConfigs(List<ModuleVerticleConfig> configs) {
+            this.configs = configs;
+            return this;
         }
 
         public ModuleContext build() {
@@ -187,6 +174,10 @@ public class ModuleContext {
 
         public String getDeployedAt() {
             return deployedAt;
+        }
+
+        public String getAws() {
+            return aws;
         }
 
         public List<ModuleVerticleConfig> getConfigs() {

@@ -87,17 +87,13 @@ public class EventHandlerJarTest extends TestCase {
         vertx = Vertx.rxClusteredVertx(vertxOptions).blockingGet();
         WorldviewClientsCache.getInstance().init(vertx);
 
-        ModuleContext.ModuleContextBuilder moduleContextBuilder
-                = new ModuleContext.ModuleContextBuilder(
-                "dep1",
-                "tracelink",
-                "module-unit-test",
-                "build1",
-                "app1",
-                null,
-                null);
-
-        moduleContext = moduleContextBuilder.build();
+        moduleContext = ModuleContext.builder()
+                .withDeploymentName("dep1")
+                .withProvider("tracelink")
+                .withModuleName("module-unit-test")
+                .withBuildName("build1")
+                .withAppName("app1")
+                .build();
 
         PrefixLookupManager prefixLookupManager = Mockito.mock(PrefixLookupManagerVertex.class);
 

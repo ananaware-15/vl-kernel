@@ -268,9 +268,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
             loadLocalConfig();
         }
 
-        Context context = vertx.getOrCreateContext();
-
-        getModuleContext(context)
+        getModuleContext()
                 .onSuccess((moduleContext) -> {
                     this.moduleContext = moduleContext;
                 })
@@ -335,22 +333,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         future.complete();
     }
 
-    private Try<ModuleContext> getModuleContext(Context context) {
-
-        return Try.of(() -> {
-            ModuleContext.ModuleContextBuilder moduleContextBuilder
-                    = new ModuleContext.ModuleContextBuilder(
-                    config.getString("deploymentName"),
-                    config.getString("provider"),
-                    config.getString("moduleName"),
-                    config.getString("buildName"),
-                    config.getString("appName"),
-                    config.getString("jar"),
-                    config.getString("deployedAt"));
-
-            return moduleContextBuilder.build();
-        });
-    }
 
     private EventHandlerData registerEvent(EventHandlerData handlerData) {
         Try<MessageConsumer<String>> processor = eventProcessorFactory.createEventProcessor(handlerData).register();

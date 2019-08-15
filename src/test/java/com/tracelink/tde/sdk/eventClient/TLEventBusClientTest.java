@@ -65,16 +65,14 @@ public class TLEventBusClientTest extends TestCase {
 
     @Before
     public void setUp(TestContext context) throws Exception{
-        ModuleContext.ModuleContextBuilder moduleContextBuilder
-                = new ModuleContext.ModuleContextBuilder(
-                "dep1",
-                "tracelink",
-                "module-unit-test",
-                "build1",
-                "app1",
-                null,
-                null);
-        moduleContext = moduleContextBuilder.build();
+
+        moduleContext = ModuleContext.builder()
+                .withDeploymentName("dep1")
+                .withProvider("tracelink")
+                .withModuleName("module-unit-test")
+                .withBuildName("build1")
+                .withAppName("app1")
+                .build();
         JsonObject deployConfig = new JsonObject()
                 .put("deploymentName", moduleContext.getDeploymentName())
                 .put("provider", moduleContext.getProvider())

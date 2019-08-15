@@ -65,17 +65,14 @@ public class EventHandlerTest extends TestCase {
 
         vertx = Vertx.vertx();
         WorldviewClientsCache.getInstance().init(vertx);
-        ModuleContext.ModuleContextBuilder moduleContextBuilder
-                = new ModuleContext.ModuleContextBuilder(
-                "dep1",
-                "tracelink",
-                "module-unit-test",
-                "build1",
-                "app1",
-                null,
-                null);
 
-        moduleContext = moduleContextBuilder.build();
+        moduleContext = ModuleContext.builder()
+                .withDeploymentName("dep1")
+                .withProvider("tracelink")
+                .withModuleName("module-unit-test")
+                .withBuildName("build1")
+                .withAppName("app1")
+                .build();
 
         JsonObject deployConfig = new JsonObject()
                 .put("deploymentName", moduleContext.getDeploymentName())

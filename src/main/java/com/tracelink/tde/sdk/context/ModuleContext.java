@@ -26,6 +26,9 @@ public class ModuleContext {
         this.configs = moduleContextBuilder.configs;
     }
 
+    public static ModuleContextBuilder builder() {
+        return new ModuleContextBuilder();
+    }
 
     public String getDeploymentName() {
         return deploymentName;
@@ -139,35 +142,6 @@ public class ModuleContext {
         public ModuleContextBuilder withConfigs(List<ModuleVerticleConfig> configs) {
             this.configs = configs;
             return this;
-        }
-
-        /**
-         * Constructor for the ModuleContextBuilder
-         *
-         * @param deploymentName    - deployment name
-         * @param provider          - provider of the module
-         * @param moduleName        - module name
-         * @param buildName         - build name
-         * @param appName           - application name
-         * @param jar               - the name of the jar
-         * @param deployedAt        - deployedAt
-         */
-        public ModuleContextBuilder(String deploymentName,
-                                    String provider,
-                                    String moduleName,
-                                    String buildName,
-                                    String appName,
-                                    String jar,
-                                    String aws,
-                                    String deployedAt) {
-            this.deploymentName = deploymentName;
-            this.provider = provider;
-            this.moduleName = moduleName;
-            this.buildName = buildName;
-            this.appName = appName;
-            this.jar = jar;
-            this.aws = aws;
-            this.deployedAt = deployedAt;
         }
 
         public ModuleContext build() {

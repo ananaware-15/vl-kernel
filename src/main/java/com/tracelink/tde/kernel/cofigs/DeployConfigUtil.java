@@ -121,17 +121,16 @@ public class DeployConfigUtil {
                 .stream()
                 .filter(DeployConfigUtil::moduleConfigCheckNull)
                 .map(DeployConfigUtil::getJarForModule)
-                .map(moduleConfig -> {
-                    ModuleContext.ModuleContextBuilder moduleContextBuilder = new ModuleContext.ModuleContextBuilder();
-                    return moduleContextBuilder
+                .map(moduleConfig -> ModuleContext.builder()
                             .withAppName(applicationConfig.getName())
                             .withModuleName(moduleConfig.getName())
                             .withBuildName(moduleConfig.getBuildName())
                             .withJar(moduleConfig.getJarfile())
                             .withProvider(moduleConfig.getProvider())
+                            .withAws(moduleConfig.getAws())
                             .withConfigs(moduleConfig.getConfigs())
-                            .build();
-                })
+                            .build()
+                )
                 .collect(Collectors.toList());
 
         if (moduleContextList.isEmpty()) {

@@ -15,6 +15,8 @@ public class ModuleConfig {
 
     private String jarfile;
 
+    private String aws;
+
     private List<ModuleContext.ModuleVerticleConfig> configs;
 
     public String getName() {
@@ -49,6 +51,13 @@ public class ModuleConfig {
         this.jarfile = jarfile;
     }
 
+    public String getAws() {
+        return aws;
+    }
+
+    public void setAws(String aws) {
+        this.aws = aws;
+    }
 
     public List<ModuleContext.ModuleVerticleConfig> getConfigs() {
         return configs;

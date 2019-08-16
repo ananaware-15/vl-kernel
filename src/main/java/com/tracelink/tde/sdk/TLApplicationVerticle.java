@@ -125,7 +125,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                                     }
                     )))
                     .onFailure(error -> {
-                        logger.error("failed to load seed data, will sleep 5s and retry...", error);
+                        logger.error("failed to load seed data, will retry...", error);
                         Try.run(() -> Thread.sleep(3000));
                         loadSeedDataWithRetry(awsClient);
                     });

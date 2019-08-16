@@ -20,8 +20,10 @@ import io.vertx.reactivex.core.AbstractVerticle;
 import io.vertx.reactivex.core.Context;
 import io.vertx.reactivex.core.Future;
 import org.apache.commons.io.IOUtils;
+import org.apache.commons.lang3.StringUtils;
 
 import java.nio.charset.Charset;
+import java.util.Objects;
 
 
 public abstract class TLBaseVerticle extends AbstractVerticle {
@@ -134,6 +136,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
     protected void registerAwsClient() {
         var json = getModuleContext()
                 .map(ModuleContext::getAws)
+                .filter(StringUtils::isNotEmpty)
                 .orElse(getDefaultAwsConfig());
 
         Yaml.decodeValue(json, AwsConfig.class)

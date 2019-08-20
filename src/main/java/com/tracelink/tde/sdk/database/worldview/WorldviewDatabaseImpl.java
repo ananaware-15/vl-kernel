@@ -87,7 +87,8 @@ public class WorldviewDatabaseImpl implements Database {
         return worldviewClientRx.getDb(dbName)
                 .doOnSuccess(database -> this.internalDatabase = database)
                 .flatMap(database -> this.loadSchema())
-                .map(Try::ofNullable);
+                .map(Try::ofNullable)
+                .onErrorReturn(Try::failure);
     }
 
     private Single<WorldviewDatabase> loadSchema() {

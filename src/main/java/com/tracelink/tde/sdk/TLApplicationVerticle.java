@@ -19,6 +19,8 @@ import com.tracelink.tde.api.database.Database;
 import com.tracelink.tde.api.database.context.WriteContext;
 import com.tracelink.tde.api.database.request.WriteBatch;
 import com.tracelink.tde.api.database.request.WriteOptions;
+import com.tracelink.tde.api.database.result.BatchWriteResult;
+import com.tracelink.tde.api.database.result.WriteResult;
 import com.tracelink.tde.api.exceptions.HttpCodedException;
 import com.tracelink.tde.pojos.headers.HeaderContextV1;
 import com.tracelink.tde.pojos.headers.internalrequestheaderv1.HeadersInternalRequestHeaderV1;
@@ -39,6 +41,7 @@ import com.tracelink.tde.sdk.models.ApplicationModuleData;
 import com.tracelink.tde.sdk.models.ApplicationModuleData.ApplicationModuleDataBuilder;
 import com.tracelink.tde.sdk.prefixlookup.PrefixLookupRegistry;
 import io.reactivex.Maybe;
+import io.reactivex.Single;
 import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
 import io.vertx.reactivex.core.Context;
@@ -97,15 +100,38 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         getInitialSettings();
         TLEventClient tlEventClient = new TLEventClient(vertx, PrefixLookupRegistry.getPrefixLookupManager());
         AWSClient awsClient = TLAwsRegistry.getClient();
-        // load seed data
-        // also works for local mode if have valid local config
-        loadSeedData(awsClient);
+        loadSeedDataWithRetry(awsClient);
         Clients clients = new DefaultClients(tlEventClient, awsClient, initialDatabase);
         return DefaultContext.builder()
                 .withClients(clients)
                 .withConfiguration(moduleConfigMap)
                 .withEventHeaders(internalHeader)
                 .build();
+    }
+
+    private void loadSeedDataWithRetry(AWSClient awsClient) {
+        // load seed data
+        // also works for local mode if have valid local config
+        if (!Strings.isNullOrEmpty(s3bucket) && !Strings.isNullOrEmpty(seedFilePath)) {
+            // Will retry if any error happens during loading seed file
+            loadSeedData(awsClient)
+                    .onSuccess(resSingle -> resSingle.subscribe(
+                            resTry -> resTry
+                                    .onSuccess(res -> logger.info("successfully loaded the seed data"))
+                                    .onFailure(error -> {
+                                        logger.error("failed to save seed data into WV, will retry...", error);
+                                        Try.run(() -> Thread.sleep(3000));
+                                        loadSeedDataWithRetry(awsClient);
+                                    }
+                    )))
+                    .onFailure(error -> {
+                        logger.error("failed to load seed data, will retry...", error);
+                        Try.run(() -> Thread.sleep(3000));
+                        loadSeedDataWithRetry(awsClient);
+                    });
+        } else {
+            logger.info("no seed file to load, just go ahead...");
+        }
     }
 
     private void getInitialSettings() {
@@ -172,25 +198,23 @@ public class TLApplicationVerticle extends TLBaseVerticle {
      * Load seed data to WV, if module has defined a seed file
      * @param awsClient - awsClient
      */
-    private void loadSeedData(AWSClient awsClient) {
+    private Try<Single<Try<BatchWriteResult>>> loadSeedData(AWSClient awsClient) {
 
-        if (!Strings.isNullOrEmpty(s3bucket) && !Strings.isNullOrEmpty(seedFilePath)) {
-            logger.info(format("Have a seed file to load, s3 bucket: %s, file path: %s",
-                    s3bucket, seedFilePath));
+        logger.info(format("Have a seed file to load, s3 bucket: %s, file path: %s",
+                s3bucket, seedFilePath));
 
-            S3Client s3Client = awsClient.s3Client();
-            Try.of(() -> s3Client.getObject(s3bucket, seedFilePath))
-                    .onFailure(error -> logger.error("fail to get seed data from S3", error))
-                    .map(bytes -> new String(bytes))
-                    .onSuccess(seedStr -> logger.info(format("got seed data %s from s3", seedStr)))
-                    .flatMap(seedData -> Json.decodeValue(seedData, ModuleSeedData.class))
-                    .onFailure(error -> logger.error("fail to decode to ModuleSeedData POJO", error))
-                    .filter(moduleSeedData -> !Strings.isNullOrEmpty(moduleSeedData.getDataspace()))
-                    .filter(moduleSeedData -> moduleSeedData.getSeedData() != null
-                            && !moduleSeedData.getSeedData().isEmpty())
-                    .onFailure(error -> logger.error("no valid seed data to load, data or dataspace is empty?", error))
-                    .andThen(this::saveModuleSaveDataToWv);
-        }
+        S3Client s3Client = awsClient.s3Client();
+        return Try.of(() -> s3Client.getObject(s3bucket, seedFilePath))
+                .onFailure(error -> logger.error("fail to get seed data from S3", error))
+                .map(bytes -> new String(bytes))
+                .onSuccess(seedStr -> logger.info(format("got seed data %s from s3", seedStr)))
+                .flatMap(seedData -> Json.decodeValue(seedData, ModuleSeedData.class))
+                .onFailure(error -> logger.error("fail to decode to ModuleSeedData POJO", error))
+                .filter(moduleSeedData -> !Strings.isNullOrEmpty(moduleSeedData.getDataspace()))
+                .filter(moduleSeedData -> moduleSeedData.getSeedData() != null
+                        && !moduleSeedData.getSeedData().isEmpty())
+                .onFailure(error -> logger.error("no valid seed data to load, data or dataspace is empty?", error))
+                .map(this::saveModuleSaveDataToWv);
     }
 
     private HeadersInternalRequestHeaderV1 buildInitialInternalHeader() {
@@ -437,25 +461,28 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         return "";
     }
 
-    private void saveModuleSaveDataToWv(ModuleSeedData moduleSeedData) {
+    private Single<Try<BatchWriteResult>> saveModuleSaveDataToWv(ModuleSeedData moduleSeedData) {
         String appName = config.getString("appName");
         String dataspace = moduleSeedData.getDataspace();
         String dbName = String.format("%s-%s-db", appName, dataspace);
-        WorldviewClientsCache.getInstance()
+        return WorldviewClientsCache.getInstance()
                 .getWvClient(Pair.of(dbName, appName))
-                .andThen(wvclient -> {
+                .flatMap(wvclient -> {
                     // If have seed data to load, make that wv client
                     // can be accessible from Application Module to use the seed data
                     initialDatabase = wvclient;
-                    List<String> dataEntries = getValidDataEntryFromSeedData(moduleSeedData);
-                    logger.info(format("Saving %d entries to WV", dataEntries.size()));
-                    WriteContext writeContext = WriteContext.builder().build();
-                    // Batch write to WV and skip the version check for loading the seed data
-                    saveRecordsToWv(wvclient, dataEntries, writeContext);
-                });
+                    return getValidDataEntryFromSeedData(moduleSeedData)
+                            .map(dataEntries -> {
+                                logger.info(format("Saving %d entries to WV", dataEntries.size()));
+                                WriteContext writeContext = WriteContext.builder().build();
+                                // Batch write to WV and skip the version check for loading the seed data
+                                return saveRecordsToWv(wvclient, dataEntries, writeContext);
+                            });
+                })
+                .getOrElseGet(Single::error);
     }
 
-    private List<String> getValidDataEntryFromSeedData(ModuleSeedData moduleSeedData) {
+    private Try<List<String>> getValidDataEntryFromSeedData(ModuleSeedData moduleSeedData) {
         return Try.ofNullable(moduleSeedData)
                 .map(seedData -> {
                     return seedData.getSeedData()
@@ -468,23 +495,26 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                                 return record;
                             })
                             .collect(Collectors.toList());
-                }).orElse(new ArrayList<>());
+                });
     }
 
-    private void saveRecordsToWv(Database wvclient, List<String> dataEntries, WriteContext writeContext) {
+    private Single<Try<BatchWriteResult>> saveRecordsToWv(Database wvclient, List<String> dataEntries,
+                                                          WriteContext writeContext) {
         WriteBatch batch = wvclient.createWriteBatch();
         WriteOptions options = new WriteOptions();
         options.setSkipVerChk(true);
         batch.create(dataEntries, options);
-        wvclient.batchWrite(batch, writeContext)
-                .doOnSuccess(writeResultTry -> {
-                    writeResultTry.onSuccess(() -> {
+        return wvclient.batchWrite(batch, writeContext)
+                .map(writeResult -> {
+                    if (writeResult.isSuccess()) {
                         logger.debug(format("Successfully batch write seed data records to wv"));
-                    }).onFailure(error -> {
+                    } else {
                         String errMsg = format("Fail to save seed data records to WV");
-                        logger.error(errMsg, error);
-                    });
-                }).subscribe();
+                        logger.error(errMsg, writeResult.getCause());
+                    }
+                    return writeResult;
+                })
+                .onErrorReturn(error -> Try.failure(error));
     }
 
     private List<String> listTypesAndRelationships() {

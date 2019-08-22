@@ -14,13 +14,12 @@ import com.tracelink.tde.api.annotation.TLApplicationModule;
 import com.tracelink.tde.api.annotation.TLHandler;
 import com.tracelink.tde.api.context.AWSClient;
 import com.tracelink.tde.api.context.Clients;
-import com.tracelink.tde.api.context.S3Client;
 import com.tracelink.tde.api.database.Database;
 import com.tracelink.tde.api.database.context.WriteContext;
 import com.tracelink.tde.api.database.request.WriteBatch;
 import com.tracelink.tde.api.database.request.WriteOptions;
 import com.tracelink.tde.api.database.result.BatchWriteResult;
-import com.tracelink.tde.api.database.result.WriteResult;
+import com.tracelink.tde.api.database.result.WriteResultEntry;
 import com.tracelink.tde.api.exceptions.HttpCodedException;
 import com.tracelink.tde.pojos.headers.HeaderContextV1;
 import com.tracelink.tde.pojos.headers.internalrequestheaderv1.HeadersInternalRequestHeaderV1;
@@ -40,23 +39,23 @@ import com.tracelink.tde.sdk.events.TLEventProcessorFactory;
 import com.tracelink.tde.sdk.models.ApplicationModuleData;
 import com.tracelink.tde.sdk.models.ApplicationModuleData.ApplicationModuleDataBuilder;
 import com.tracelink.tde.sdk.prefixlookup.PrefixLookupRegistry;
+import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
-import io.vertx.reactivex.core.Context;
 import io.vertx.reactivex.core.Future;
 import io.vertx.reactivex.core.eventbus.MessageConsumer;
+import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
-import java.util.ArrayList;
+import java.nio.charset.Charset;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.stream.Collectors;
-import org.apache.commons.io.IOUtils;
-import java.nio.charset.Charset;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import static java.lang.String.format;
@@ -94,44 +93,40 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         return null;
     }
 
-    private com.tracelink.tde.api.context.Context createContext() {
+    private Single<com.tracelink.tde.api.context.Context> createContext() {
 
         WorldviewClientsCache.getInstance().init(vertx);
         getInitialSettings();
         TLEventClient tlEventClient = new TLEventClient(vertx, PrefixLookupRegistry.getPrefixLookupManager());
         AWSClient awsClient = TLAwsRegistry.getClient();
-        loadSeedDataWithRetry(awsClient);
-        Clients clients = new DefaultClients(tlEventClient, awsClient, initialDatabase);
-        return DefaultContext.builder()
-                .withClients(clients)
-                .withConfiguration(moduleConfigMap)
-                .withEventHeaders(internalHeader)
-                .build();
+        return loadSeedDataWithRetry(awsClient)
+                .toSingle(() -> {
+                    Clients clients = new DefaultClients(tlEventClient, awsClient, initialDatabase);
+                    return DefaultContext.builder()
+                            .withClients(clients)
+                            .withConfiguration(moduleConfigMap)
+                            .withEventHeaders(internalHeader)
+                            .build();
+                });
     }
 
-    private void loadSeedDataWithRetry(AWSClient awsClient) {
+    private Completable loadSeedDataWithRetry(AWSClient awsClient) {
         // load seed data
         // also works for local mode if have valid local config
         if (!Strings.isNullOrEmpty(s3bucket) && !Strings.isNullOrEmpty(seedFilePath)) {
             // Will retry if any error happens during loading seed file
-            loadSeedData(awsClient)
-                    .onSuccess(resSingle -> resSingle.subscribe(
-                            resTry -> resTry
-                                    .onSuccess(res -> logger.info("successfully loaded the seed data"))
-                                    .onFailure(error -> {
-                                        logger.error("failed to save seed data into WV, will retry...", error);
-                                        Try.run(() -> Thread.sleep(3000));
-                                        loadSeedDataWithRetry(awsClient);
-                                    }
-                    )))
-                    .onFailure(error -> {
+            return loadSeedData(awsClient)
+                    .doOnComplete(() -> logger.info("successfully loaded the seed data"))
+                    .onErrorResumeNext(error -> {
                         logger.error("failed to load seed data, will retry...", error);
-                        Try.run(() -> Thread.sleep(3000));
-                        loadSeedDataWithRetry(awsClient);
+                        return Completable.timer(3000, TimeUnit.MILLISECONDS)
+                                .andThen(loadSeedDataWithRetry(awsClient));
                     });
         } else {
             logger.info("no seed file to load, just go ahead...");
         }
+
+        return Completable.complete();
     }
 
     private void getInitialSettings() {
@@ -196,25 +191,35 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
     /**
      * Load seed data to WV, if module has defined a seed file
+     *
      * @param awsClient - awsClient
+     * @return Single BatchWriteResult
      */
-    private Try<Single<Try<BatchWriteResult>>> loadSeedData(AWSClient awsClient) {
+    private Completable loadSeedData(AWSClient awsClient) {
 
         logger.info(format("Have a seed file to load, s3 bucket: %s, file path: %s",
                 s3bucket, seedFilePath));
 
-        S3Client s3Client = awsClient.s3Client();
-        return Try.of(() -> s3Client.getObject(s3bucket, seedFilePath))
-                .onFailure(error -> logger.error("fail to get seed data from S3", error))
-                .map(bytes -> new String(bytes))
-                .onSuccess(seedStr -> logger.info(format("got seed data %s from s3", seedStr)))
-                .flatMap(seedData -> Json.decodeValue(seedData, ModuleSeedData.class))
-                .onFailure(error -> logger.error("fail to decode to ModuleSeedData POJO", error))
+        var s3Client = awsClient.s3ClientRx();
+        return s3Client.getObject(s3bucket, seedFilePath)
+                .doOnError(error -> logger.error("fail to get seed data from S3", error))
+                .map(String::new)
+                .doOnSuccess(seedStr -> logger.info(format("got seed data %s from s3", seedStr)))
+                .map(seedData -> Json.decodeValue(seedData, ModuleSeedData.class))
+                .filter(Try::isSuccess)
+                .map(Try::get)
+                .doOnError(error -> logger.error("fail to decode to ModuleSeedData POJO", error))
                 .filter(moduleSeedData -> !Strings.isNullOrEmpty(moduleSeedData.getDataspace()))
                 .filter(moduleSeedData -> moduleSeedData.getSeedData() != null
                         && !moduleSeedData.getSeedData().isEmpty())
-                .onFailure(error -> logger.error("no valid seed data to load, data or dataspace is empty?", error))
-                .map(this::saveModuleSaveDataToWv);
+                .doOnError(error ->
+                        logger.error("no valid seed data to load, data or dataspace is empty?", error))
+                .switchIfEmpty(Single.error(
+                        new IllegalArgumentException("no valid seed data to load, data or dataspace is empty?")))
+                .flatMap(this::saveModuleSaveDataToWv)
+                .flatMap(item -> item.map(Single::just).getOrElseGet(Single::error))
+                .ignoreElement();
+
     }
 
     private HeadersInternalRequestHeaderV1 buildInitialInternalHeader() {
@@ -235,16 +240,22 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     @Override
     protected void onStartup() {
         if (applicationModules.size() > 0) {
-            var startupContext = createContext();
 
-            applicationModules.stream()
-                    .peek(m -> logger.info("Start {}", m.toString()))
-                    .map(ApplicationModuleData::applicationModule)
-                    .forEach(m -> vertx.rxExecuteBlocking(future ->
-                            Try.run(() -> m.onStart(startupContext))
-                                    .onSuccess((Runnable) future::complete)
-                                    .onFailure(future::fail)
-                    ).subscribe());
+            createContext()
+                    .flatMap(startupContext -> {
+                        var onStartRoutines = applicationModules.stream()
+                                .peek(m -> logger.info("Start {}", m.toString()))
+                                .map(ApplicationModuleData::applicationModule)
+                                .map(m -> vertx.rxExecuteBlocking(future ->
+                                        Try.run(() -> m.onStart(startupContext))
+                                                .onSuccess((Runnable) future::complete)
+                                                .onFailure(future::fail))
+                                ).collect(Collectors.toList());
+                        List<Object> output = Lists.newArrayList();
+                        return Maybe.merge(onStartRoutines)
+                                .collect(() -> output, List::add);
+                    })
+                    .subscribe();
         }
     }
 
@@ -252,16 +263,22 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     protected Maybe<Object> onStop() throws Exception {
 
         if (applicationModules.size() > 0) {
-            var stopContext = createContext();
+            createContext()
+                    .flatMap(stopContext -> {
+                        var onStartRoutines = applicationModules.stream()
+                                .peek(m -> logger.info("Start {}", m.toString()))
+                                .map(ApplicationModuleData::applicationModule)
+                                .map(m -> vertx.rxExecuteBlocking(future ->
+                                        Try.run(() -> m.onFinish(stopContext))
+                                                .onSuccess((Runnable) future::complete)
+                                                .onFailure(future::fail))
+                                ).collect(Collectors.toList());
+                        List<Object> output = Lists.newArrayList();
+                        return Maybe.merge(onStartRoutines)
+                                .collect(() -> output, List::add);
+                    })
+                    .subscribe();
 
-            applicationModules.stream()
-                    .peek(m -> logger.info("Stopping {}", m.toString()))
-                    .map(ApplicationModuleData::applicationModule)
-                    .forEach(m -> vertx.rxExecuteBlocking(future ->
-                            Try.run(() -> m.onFinish(stopContext))
-                                    .onSuccess((Runnable) future::complete)
-                                    .onFailure(future::fail)
-                    ).subscribe());
         }
 
         return Maybe.empty();
@@ -382,8 +399,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
             }
         })
                 .orElse(() -> Try.failure(new IllegalArgumentException("The class "
-                + handler.getSimpleName()
-                + " is not a valid event handler")));
+                        + handler.getSimpleName()
+                        + " is not a valid event handler")));
 
         if (instance.isFailure()) {
             return Try.failure(instance.getCause());
@@ -408,7 +425,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     }
 
     private Try<ApplicationModuleDataBuilder> createApplicationModule(Class clazz,
-                                                                      ApplicationModuleDataBuilder builder) {
+            ApplicationModuleDataBuilder builder) {
         final Try<Object> instance = Try.of(() -> clazz.getDeclaredConstructor().newInstance())
                 .orElse(Try.failure(new IllegalArgumentException("The class "
                         + clazz.getSimpleName()
@@ -499,7 +516,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     }
 
     private Single<Try<BatchWriteResult>> saveRecordsToWv(Database wvclient, List<String> dataEntries,
-                                                          WriteContext writeContext) {
+            WriteContext writeContext) {
         WriteBatch batch = wvclient.createWriteBatch();
         WriteOptions options = new WriteOptions();
         options.setSkipVerChk(true);

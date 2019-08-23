@@ -83,8 +83,7 @@ public class TLConfigRetriever {
 
     private ConfigRetriever createConfigRetriever(LocatorInfo locatorInfo) {
 
-        mapName = String.format("%s-%s-configmap", locatorInfo.deploymentName,
-                locatorInfo.deploymentTag);
+        mapName = String.format("%s-conf", locatorInfo.deploymentName);
         // Setup Kubernetes Store
         logger.info("Retrieving config for [" + mapName + "]");
         ConfigStoreOptions store ;

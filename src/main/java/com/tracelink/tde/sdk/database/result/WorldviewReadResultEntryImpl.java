@@ -31,7 +31,7 @@ public class WorldviewReadResultEntryImpl implements ReadResultEntry {
     }
 
     @Override
-    public Optional<String> paylod() {
+    public Optional<String> payload() {
         return Optional.ofNullable(payload);
     }
 

@@ -1,6 +1,6 @@
 package com.tracelink.tde.sdk.exceptions;
 
-import com.tracelink.tde.sdk.events.HandlerReturn;
+import com.tracelink.tde.sdk.events.impl.HandlerReturn;
 import io.vertx.reactivex.core.eventbus.Message;
 
 import java.util.List;

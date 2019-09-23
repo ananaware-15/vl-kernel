@@ -9,7 +9,7 @@ import com.tracelink.tde.sdk.annotations.testCases.schema.HelloResponseSchema;
 import com.tracelink.tde.sdk.annotations.testCases.schema.HelloSchema;
 import com.tracelink.tde.sdk.context.DefaultContext;
 import com.tracelink.tde.sdk.context.ModuleContext;
-import com.tracelink.tde.sdk.event.client.TLEventClient;
+import com.tracelink.tde.sdk.events.client.TLEventClient;
 import com.tracelink.tde.sdk.prefixlookup.PrefixLookupManagerVertex;
 import io.reactivex.Single;
 import io.vertx.core.DeploymentOptions;

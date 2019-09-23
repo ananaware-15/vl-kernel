@@ -1,4 +1,4 @@
-package com.tracelink.tde.sdk.events;
+package com.tracelink.tde.sdk.events.impl;
 
 import com.google.common.collect.Lists;
 import io.vertx.reactivex.core.eventbus.Message;

@@ -19,7 +19,6 @@ import com.tracelink.tde.api.database.context.WriteContext;
 import com.tracelink.tde.api.database.request.WriteBatch;
 import com.tracelink.tde.api.database.request.WriteOptions;
 import com.tracelink.tde.api.database.result.BatchWriteResult;
-import com.tracelink.tde.api.database.result.WriteResultEntry;
 import com.tracelink.tde.api.exceptions.HttpCodedException;
 import com.tracelink.tde.pojos.headers.HeaderContextV1;
 import com.tracelink.tde.pojos.headers.internalrequestheaderv1.HeadersInternalRequestHeaderV1;
@@ -32,10 +31,10 @@ import com.tracelink.tde.sdk.context.ModuleSeedData;
 import com.tracelink.tde.sdk.context.SchemasRepo;
 import com.tracelink.tde.sdk.database.worldview.WorldviewClientsCache;
 import com.tracelink.tde.sdk.database.worldview.WorldviewDatabaseImpl;
-import com.tracelink.tde.sdk.event.client.TLEventClient;
-import com.tracelink.tde.sdk.events.EventHandlerData;
-import com.tracelink.tde.sdk.events.EventHandlerData.EventHandlerDataBuilder;
-import com.tracelink.tde.sdk.events.TLEventProcessorFactory;
+import com.tracelink.tde.sdk.events.client.TLEventClient;
+import com.tracelink.tde.sdk.events.impl.EventHandlerData;
+import com.tracelink.tde.sdk.events.impl.EventHandlerData.EventHandlerDataBuilder;
+import com.tracelink.tde.sdk.events.TLEventProcessor;
 import com.tracelink.tde.sdk.models.ApplicationModuleData;
 import com.tracelink.tde.sdk.models.ApplicationModuleData.ApplicationModuleDataBuilder;
 import com.tracelink.tde.sdk.prefixlookup.PrefixLookupRegistry;
@@ -66,7 +65,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     private AnnotationProcessor annotationProcessor;
     private List<EventHandlerData> eventHandlers = Lists.newArrayList();
     private List<ApplicationModuleData> applicationModules = Lists.newArrayList();
-    private TLEventProcessorFactory eventProcessorFactory;
     private ModuleContext moduleContext;
     private Map<String, Object> moduleConfigMap;
     private SchemasRepo schemasRepo;
@@ -342,7 +340,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
             logger.info("prefix is: " + moduleContext.getPrefix());
         }
 
-        eventProcessorFactory = new TLEventProcessorFactory(vertx);
         annotationProcessor = new AnnotationProcessor(this.getClass().getClassLoader());
         annotationProcessor.setDeployedAt(moduleContext.getDeployedAt());
         annotationProcessor.findAnnotatedClasses(moduleContext.getJar(), getBasePackage(), TLHandler.class)
@@ -376,7 +373,11 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
 
     private EventHandlerData registerEvent(EventHandlerData handlerData) {
-        Try<MessageConsumer<String>> processor = eventProcessorFactory.createEventProcessor(handlerData).register();
+        Try<MessageConsumer<String>> processor = TLEventProcessor.builder()
+                .withVertx(vertx)
+                .withEventHandlerData(handlerData)
+                .build()
+                .flatMap(TLEventProcessor::register);
         processor.peek(handlerData::setEventBusHandler);
 
         return handlerData;

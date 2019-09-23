@@ -1,4 +1,4 @@
-package com.tracelink.tde.sdk.event.client;
+package com.tracelink.tde.sdk.events.client;
 
 import com.google.common.base.Strings;
 import com.tracelink.dnp.utils.parser.Json;

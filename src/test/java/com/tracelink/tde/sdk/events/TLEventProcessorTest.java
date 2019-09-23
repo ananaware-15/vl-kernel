@@ -14,7 +14,8 @@ import com.tracelink.tde.pojos.headers.internalrequestheaderv1.HeadersInternalRe
 import com.tracelink.tde.pojos.headers.internalresponseheaderv1.HeadersInternalResponseHeaderV1;
 import com.tracelink.tde.sdk.context.DefaultContext;
 import com.tracelink.tde.sdk.database.worldview.WorldviewClientsCache;
-import com.tracelink.tde.sdk.events.TLEventProcessor.IntermediateRequest;
+import com.tracelink.tde.sdk.events.impl.IntermediateRequest;
+import com.tracelink.tde.sdk.events.impl.HandlerReturn;
 import com.tracelink.tde.sdk.exceptions.HandlerException;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.tde.sdk.models.HelloRequest;
@@ -138,7 +139,11 @@ public class TLEventProcessorTest {
     public void testGetAnnotationInformationFailure() {
         Vertx vertx = mock(Vertx.class);
         TLEventHandlerBad badHandler = new TLEventHandlerBad();
-        TLEventProcessor processor = new TLEventProcessor<>(vertx, badHandler);
+        TLEventProcessor processor = TLEventProcessor.builder()
+                .withVertx(vertx)
+                .withEventHandler(badHandler)
+                .build()
+                .orElse((TLEventProcessor) null);
 
         assertNotNull("Processor must have been created.", processor);
 
@@ -160,7 +165,11 @@ public class TLEventProcessorTest {
     public void testGetAnnotationInformationSuccess() {
         Vertx vertx = mock(Vertx.class);
         TLEventHandlerGood goodHandler = new TLEventHandlerGood();
-        TLEventProcessor processor = new TLEventProcessor<>(vertx, goodHandler);
+        TLEventProcessor processor = TLEventProcessor.builder()
+                .withVertx(vertx)
+                .withEventHandler(goodHandler)
+                .build()
+                .orElse((TLEventProcessor) null);
 
         assertNotNull("Processor must have been created.", processor);
 
@@ -180,7 +189,11 @@ public class TLEventProcessorTest {
     public void testHandleErrorSuccess() {
         Vertx vertx = Vertx.vertx();
         TLEventHandlerGood goodHandler = new TLEventHandlerGood();
-        TLEventProcessor processor = new TLEventProcessor<>(vertx, goodHandler);
+                TLEventProcessor processor = TLEventProcessor.builder()
+                .withVertx(vertx)
+                .withEventHandler(goodHandler)
+                .build()
+                .orElse((TLEventProcessor) null); 
 
         assertNotNull("Processor must have been created.", processor);
 
@@ -219,7 +232,11 @@ public class TLEventProcessorTest {
     public void testHandleErrorFailure() {
         Vertx vertx = mock(Vertx.class);
         TLEventHandlerGood goodHandler = new TLEventHandlerGood();
-        TLEventProcessor processor = new TLEventProcessor<>(vertx, goodHandler);
+        TLEventProcessor processor = TLEventProcessor.builder()
+                .withVertx(vertx)
+                .withEventHandler(goodHandler)
+                .build()
+                .orElse((TLEventProcessor) null); 
 
         assertNotNull("Processor must have been created.", processor);
 
@@ -246,7 +263,11 @@ public class TLEventProcessorTest {
     public void testHandleErrorNullInputFailure() {
         Vertx vertx = mock(Vertx.class);
         TLEventHandlerGood goodHandler = new TLEventHandlerGood();
-        TLEventProcessor processor = new TLEventProcessor<>(vertx, goodHandler);
+        TLEventProcessor processor = TLEventProcessor.builder()
+                .withVertx(vertx)
+                .withEventHandler(goodHandler)
+                .build()
+                .orElse((TLEventProcessor) null); 
 
         assertNotNull("Processor must have been created.", processor);
 
@@ -273,7 +294,11 @@ public class TLEventProcessorTest {
     public void testGetHeadersSuccess() {
         Vertx vertx = mock(Vertx.class);
         TLEventHandlerGood goodHandler = new TLEventHandlerGood();
-        TLEventProcessor processor = new TLEventProcessor<>(vertx, goodHandler);
+        TLEventProcessor processor = TLEventProcessor.builder()
+                .withVertx(vertx)
+                .withEventHandler(goodHandler)
+                .build()
+                .orElse((TLEventProcessor) null); 
 
         // Create dummy header
         HeadersInternalRequestHeaderV1 header = new HeadersInternalRequestHeaderV1();
@@ -319,7 +344,11 @@ public class TLEventProcessorTest {
     public void testGetHeadersMissingHeaderJsonFailure() {
         Vertx vertx = mock(Vertx.class);
         TLEventHandlerGood goodHandler = new TLEventHandlerGood();
-        TLEventProcessor processor = new TLEventProcessor<>(vertx, goodHandler);
+        TLEventProcessor processor = TLEventProcessor.builder()
+                .withVertx(vertx)
+                .withEventHandler(goodHandler)
+                .build()
+                .orElse((TLEventProcessor) null); 
 
         // Create dummy header
         HeadersInternalRequestHeaderV1 header = new HeadersInternalRequestHeaderV1();
@@ -360,7 +389,11 @@ public class TLEventProcessorTest {
     public void testGetHeadersBadHeaderJsonFailure() {
         Vertx vertx = mock(Vertx.class);
         TLEventHandlerGood goodHandler = new TLEventHandlerGood();
-        TLEventProcessor processor = new TLEventProcessor<>(vertx, goodHandler);
+        TLEventProcessor processor = TLEventProcessor.builder()
+                .withVertx(vertx)
+                .withEventHandler(goodHandler)
+                .build()
+                .orElse((TLEventProcessor) null); 
 
         // Create dummy header
         HeaderContextV1 contextV1 = new HeaderContextV1();
@@ -397,7 +430,11 @@ public class TLEventProcessorTest {
     public void testCreateErrorSuccess() {
         Vertx vertx = Vertx.vertx();
         TLEventHandlerGood goodHandler = new TLEventHandlerGood();
-        TLEventProcessor processor = new TLEventProcessor<>(vertx, goodHandler);
+        TLEventProcessor processor = TLEventProcessor.builder()
+                .withVertx(vertx)
+                .withEventHandler(goodHandler)
+                .build()
+                .orElse((TLEventProcessor) null); 
 
         assertNotNull("Processor must have been created.", processor);
 
@@ -434,7 +471,11 @@ public class TLEventProcessorTest {
     public void testCreateErrorNullArgFailure() {
         Vertx vertx = Vertx.vertx();
         TLEventHandlerGood goodHandler = new TLEventHandlerGood();
-        TLEventProcessor processor = new TLEventProcessor<>(vertx, goodHandler);
+        TLEventProcessor processor = TLEventProcessor.builder()
+                .withVertx(vertx)
+                .withEventHandler(goodHandler)
+                .build()
+                .orElse((TLEventProcessor) null); 
 
         assertNotNull("Processor must have been created.", processor);
 
@@ -468,7 +509,11 @@ public class TLEventProcessorTest {
     public void testCreateErrorNoStackSuccess() {
         Vertx vertx = Vertx.vertx();
         TLEventHandlerGood goodHandler = new TLEventHandlerGood();
-        TLEventProcessor processor = new TLEventProcessor<>(vertx, goodHandler);
+        TLEventProcessor processor = TLEventProcessor.builder()
+                .withVertx(vertx)
+                .withEventHandler(goodHandler)
+                .build()
+                .orElse((TLEventProcessor) null); 
 
         assertNotNull("Processor must have been created.", processor);
 
@@ -505,7 +550,11 @@ public class TLEventProcessorTest {
     public void testCreateErrorNoStackNullArgFailure() {
         Vertx vertx = Vertx.vertx();
         TLEventHandlerGood goodHandler = new TLEventHandlerGood();
-        TLEventProcessor processor = new TLEventProcessor<>(vertx, goodHandler);
+        TLEventProcessor processor = TLEventProcessor.builder()
+                .withVertx(vertx)
+                .withEventHandler(goodHandler)
+                .build()
+                .orElse((TLEventProcessor) null); 
 
         assertNotNull("Processor must have been created.", processor);
 
@@ -539,7 +588,11 @@ public class TLEventProcessorTest {
     public void testExtractHeadersAndBuildContextSuccess() {
         Vertx vertx = Vertx.vertx();
         TLEventHandlerGood goodHandler = new TLEventHandlerGood();
-        TLEventProcessor processor = new TLEventProcessor<>(vertx, goodHandler);
+        TLEventProcessor processor = TLEventProcessor.builder()
+                .withVertx(vertx)
+                .withEventHandler(goodHandler)
+                .build()
+                .orElse((TLEventProcessor) null); 
 
         processor.register();
 
@@ -579,18 +632,22 @@ public class TLEventProcessorTest {
 
         IntermediateRequest<String> iRequest = result.get();
 
-        assertEquals("Payload incorrect", "DEMO PAYLOAD", iRequest.getPayload());
-        assertNotNull("Context must not be null", iRequest.getHandlerContext());
-        assertNotNull("Context EventHeaders must not be null", iRequest.getHandlerContext().eventHeaders());
+        assertEquals("Payload incorrect", "DEMO PAYLOAD", iRequest.payload());
+        assertNotNull("Context must not be null", iRequest.handlerContext());
+        assertNotNull("Context EventHeaders must not be null", iRequest.handlerContext().eventHeaders());
         assertEquals("Topic must match", "foo:bar:v1",
-                iRequest.getHandlerContext().eventHeaders().eventTopic());
+                iRequest.handlerContext().eventHeaders().eventTopic());
     }
 
     @Test
     public void testExtractHeadersAndBuildContextNullEventFailure() {
         Vertx vertx = Vertx.vertx();
         TLEventHandlerGood goodHandler = new TLEventHandlerGood();
-        TLEventProcessor processor = new TLEventProcessor<>(vertx, goodHandler);
+        TLEventProcessor processor = TLEventProcessor.builder()
+                .withVertx(vertx)
+                .withEventHandler(goodHandler)
+                .build()
+                .orElse((TLEventProcessor) null); 
 
         processor.register();
 
@@ -636,7 +693,11 @@ public class TLEventProcessorTest {
     public void testExtractHeadersAndBuildContextNoHeaderFailure() {
         Vertx vertx = Vertx.vertx();
         TLEventHandlerGood goodHandler = new TLEventHandlerGood();
-        TLEventProcessor processor = new TLEventProcessor<>(vertx, goodHandler);
+        TLEventProcessor processor = TLEventProcessor.builder()
+                .withVertx(vertx)
+                .withEventHandler(goodHandler)
+                .build()
+                .orElse((TLEventProcessor) null); 
 
         processor.register();
 
@@ -690,7 +751,11 @@ public class TLEventProcessorTest {
     public void testExtractHeadersAndBuildContextBadHeaderFailure() {
         Vertx vertx = Vertx.vertx();
         TLEventHandlerGood goodHandler = new TLEventHandlerGood();
-        TLEventProcessor processor = new TLEventProcessor<>(vertx, goodHandler);
+        TLEventProcessor processor = TLEventProcessor.builder()
+                .withVertx(vertx)
+                .withEventHandler(goodHandler)
+                .build()
+                .orElse((TLEventProcessor) null); 
 
         processor.register();
 
@@ -743,7 +808,11 @@ public class TLEventProcessorTest {
     public void testInvokeHandlerSuccess() {
         Vertx vertx = Vertx.vertx();
         TLEventHandlerGood goodHandler = new TLEventHandlerGood();
-        TLEventProcessor processor = new TLEventProcessor<>(vertx, goodHandler);
+        TLEventProcessor processor = TLEventProcessor.builder()
+                .withVertx(vertx)
+                .withEventHandler(goodHandler)
+                .build()
+                .orElse((TLEventProcessor) null); 
 
         processor.register();
 
@@ -773,8 +842,13 @@ public class TLEventProcessorTest {
 
         Context handlerContext = DefaultContext.builder().withEventHeaders(header).build();
 
-        Try<IntermediateRequest<String>> request = Try.of(() -> new IntermediateRequest<>(event, handlerContext,
-                Json.encode(new HelloRequest("DEMO PAYLOAD"))));
+        Try<IntermediateRequest<String>> request = Try.of(() -> Json.encode(new HelloRequest("DEMO PAYLOAD")))
+                .map(payload -> IntermediateRequest.<String>builder()
+                        .withEvent(event)
+                        .withHandlerContext(handlerContext)
+                        .withPayload(payload)
+                        .build()
+                );
 
         // Test private method
         Try<Observable<Try<IntermediateRequest<HelloResponse>>>> whiteBoxResult =
@@ -788,8 +862,8 @@ public class TLEventProcessorTest {
 
         assertTrue("Invoke should succeeded [nothrow]", response.isSuccess());
         assertNotNull("Invoke should have succeeded", response.get());
-        assertNotNull("Invoke should have payload", response.get().getPayload());
-        assertEquals("Message should match", "Hello:DEMO PAYLOAD", response.get().getPayload().getMessage());
+        assertNotNull("Invoke should have payload", response.get().payload());
+        assertEquals("Message should match", "Hello:DEMO PAYLOAD", response.get().payload().getMessage());
 
     }
 
@@ -797,7 +871,11 @@ public class TLEventProcessorTest {
     public void testInvokeHandlerRxSuccess() {
         Vertx vertx = Vertx.vertx();
         TLEventHandlerGoodRx goodHandler = new TLEventHandlerGoodRx();
-        TLEventProcessor processor = new TLEventProcessor<>(vertx, goodHandler);
+        TLEventProcessor processor = TLEventProcessor.builder()
+                .withVertx(vertx)
+                .withEventHandler(goodHandler)
+                .build()
+                .orElse((TLEventProcessor) null); 
 
         processor.register();
 
@@ -827,8 +905,13 @@ public class TLEventProcessorTest {
 
         Context handlerContext = DefaultContext.builder().withEventHeaders(header).build();
 
-        Try<IntermediateRequest<String>> request = Try.of(() -> new IntermediateRequest<>(event, handlerContext,
-                Json.encode(new HelloRequest("DEMO PAYLOAD"))));
+        Try<IntermediateRequest<String>> request = Try.of(() -> Json.encode(new HelloRequest("DEMO PAYLOAD")))
+                .map(payload -> IntermediateRequest.<String>builder()
+                        .withEvent(event)
+                        .withHandlerContext(handlerContext)
+                        .withPayload(payload)
+                        .build()
+                );
 
         // Test private method
         Try<Observable<Try<IntermediateRequest<HelloResponse>>>> whiteBoxResult =
@@ -842,8 +925,8 @@ public class TLEventProcessorTest {
 
         assertTrue("Invoke should succeeded [nothrow]", response.isSuccess());
         assertNotNull("Invoke should have succeeded", response.get());
-        assertNotNull("Invoke should have payload", response.get().getPayload());
-        assertEquals("Message should match", "Hello:DEMO PAYLOAD", response.get().getPayload().getMessage());
+        assertNotNull("Invoke should have payload", response.get().payload());
+        assertEquals("Message should match", "Hello:DEMO PAYLOAD", response.get().payload().getMessage());
 
     }
 
@@ -851,7 +934,11 @@ public class TLEventProcessorTest {
     public void testInvokeHandlerThrowFailure() {
         Vertx vertx = Vertx.vertx();
         TLEventHandlerAlwaysThrow goodHandler = new TLEventHandlerAlwaysThrow();
-        TLEventProcessor processor = new TLEventProcessor<>(vertx, goodHandler);
+        TLEventProcessor processor = TLEventProcessor.builder()
+                .withVertx(vertx)
+                .withEventHandler(goodHandler)
+                .build()
+                .orElse((TLEventProcessor) null); 
 
         processor.register();
 
@@ -881,8 +968,13 @@ public class TLEventProcessorTest {
 
         Context handlerContext = DefaultContext.builder().withEventHeaders(header).build();
 
-        Try<IntermediateRequest<String>> request = Try.of(() -> new IntermediateRequest<>(event, handlerContext,
-                Json.encode(new HelloRequest("DEMO PAYLOAD"))));
+        Try<IntermediateRequest<String>> request = Try.of(() -> Json.encode(new HelloRequest("DEMO PAYLOAD")))
+                .map(payload -> IntermediateRequest.<String>builder()
+                        .withEvent(event)
+                        .withHandlerContext(handlerContext)
+                        .withPayload(payload)
+                        .build()
+                );
 
         // Test private method
         Try<Observable<Try<IntermediateRequest<HelloResponse>>>> whiteBoxResult =
@@ -906,7 +998,11 @@ public class TLEventProcessorTest {
     public void testInvokeHandlerRxThrowFailure() {
         Vertx vertx = Vertx.vertx();
         TLEventHandlerRxAlwaysThrow goodHandler = new TLEventHandlerRxAlwaysThrow();
-        TLEventProcessor processor = new TLEventProcessor<>(vertx, goodHandler);
+        TLEventProcessor processor = TLEventProcessor.builder()
+                .withVertx(vertx)
+                .withEventHandler(goodHandler)
+                .build()
+                .orElse((TLEventProcessor) null); 
 
         processor.register();
 
@@ -936,8 +1032,13 @@ public class TLEventProcessorTest {
 
         Context handlerContext = DefaultContext.builder().withEventHeaders(header).build();
 
-        Try<IntermediateRequest<String>> request = Try.of(() -> new IntermediateRequest<>(event, handlerContext,
-                Json.encode(new HelloRequest("DEMO PAYLOAD"))));
+        Try<IntermediateRequest<String>> request = Try.of(() -> Json.encode(new HelloRequest("DEMO PAYLOAD")))
+                .map(payload -> IntermediateRequest.<String>builder()
+                        .withEvent(event)
+                        .withHandlerContext(handlerContext)
+                        .withPayload(payload)
+                        .build()
+                );
 
         // Test private method
         Try<Observable<Try<IntermediateRequest<HelloResponse>>>> whiteBoxResult =
@@ -962,7 +1063,11 @@ public class TLEventProcessorTest {
         Vertx vertx = Vertx.vertx();
         WorldviewClientsCache.getInstance().init(vertx);
         TLEventHandlerGood goodHandler = new TLEventHandlerGood();
-        TLEventProcessor processor = new TLEventProcessor<>(vertx, goodHandler);
+        TLEventProcessor processor = TLEventProcessor.builder()
+                .withVertx(vertx)
+                .withEventHandler(goodHandler)
+                .build()
+                .orElse((TLEventProcessor) null); 
 
         processor.register();
 
@@ -1036,7 +1141,11 @@ public class TLEventProcessorTest {
         Vertx vertx = Vertx.vertx();
         WorldviewClientsCache.getInstance().init(vertx);
         TLEventHandlerAlwaysThrow badHandler = new TLEventHandlerAlwaysThrow();
-        TLEventProcessor processor = new TLEventProcessor<>(vertx, badHandler);
+        TLEventProcessor processor = TLEventProcessor.builder()
+                .withVertx(vertx)
+                .withEventHandler(badHandler)
+                .build()
+                .orElse((TLEventProcessor) null);
 
         processor.register();
 

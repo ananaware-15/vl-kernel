@@ -378,10 +378,17 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
     }
 
     private Try<IntermediateRequest<String>> validateJson(Try<IntermediateRequest<String>> input) {
-        // TODO Enable validate JSON
-        //        Try.run(() -> JsonSchemaManager.validateJson(input.getPayload(), topic))
-        //                .orElseThrow(e -> createError(TRANSPORT_ERROR_CODE_400, e, input.getEvent()));
-        return input;
+        Try<String> validationResult = Try.fromOptional(Optional.ofNullable(input.get()))
+                .map(IntermediateRequest::getPayload)
+                .filterTry(Objects::nonNull)
+                .flatMapTry(json -> schemaManager.validateJson(json, topic));
+
+        if (validationResult.isSuccess()) {
+            return input;
+        } else {
+            return Try.failure(createError(TRANSPORT_ERROR_CODE_400, validationResult.getCause(),
+                    input.get().getEvent()));
+        }
     }
 
     private IntermediateRequest<V> handleException(Throwable exception, Message<String> event)
@@ -454,9 +461,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                         return Observable.just(Try.failure(e));
                     } else {
                         return Observable.just(
-                                Try.failure(
-                                        createError(TRANSPORT_ERROR_CODE_400, e,
-                                                input.get().getEvent())));
+                                Try.failure(e));
                     }
                 })
                 .onErrorReturn(e -> {

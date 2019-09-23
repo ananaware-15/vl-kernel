@@ -42,12 +42,13 @@ public class JsonSchemaManager {
     private Try<String> buildResourcePathFromTopic(String topic) {
         if (topic.contains(":")) {
             String[] topicParts = splitByWholeSeparatorPreserveAllTokens(topic, ":");
-            return Try.of(() -> format("/%s/%s.json",
-                    topicParts[0], join(topicParts, ":")));
-        } else if (topic.contains(":")) {
-            String[] topicParts = splitByWholeSeparatorPreserveAllTokens(topic, ":");
-            return Try.of(() -> format("/%s/%s.json",
-                    topicParts[0], join(topicParts, ":")));
+            if (topicParts.length > 0 && topicParts[0].contains("headers")) {
+                return Try.of(() -> format("/%s/%s.json",
+                        topicParts[0], join(topicParts, ":")));
+            } else {
+                return Try.of(() -> format("/schemas/events/%s.json",
+                        topic));
+            }
         } else {
             return Try.failure(new IllegalArgumentException("Unknown topic specification"));
         }

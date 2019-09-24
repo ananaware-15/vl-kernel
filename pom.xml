@@ -35,6 +35,7 @@
 
         <docker.cmd>wget -q http://storage.googleapis.com/kubernetes-helm/helm-v2.10.0-linux-amd64.tar.gz -O - | tar -xzO linux-amd64/helm > /usr/local/bin/helm;chmod +x /usr/local/bin/helm; \
             java -XX:+UseG1GC -Xmx2g -Xms32m -XX:CompressedClassSpaceSize=100m -XX:-UseAdaptiveSizePolicy \
+            -agentpath:/usr/local/libyjpagent.so=port=10001,listen=all \
             -jar $VERTICLE_HOME/$VERTICLE_FILE \
             -cp /usr/src/app/config/
         </docker.cmd>
@@ -46,56 +47,6 @@
         <docker.verticle.file>${shadedServerJarName}-fat.jar</docker.verticle.file>
         <docker.container.port>8080</docker.container.port>
     </properties>
-    <distributionManagement>
-        <repository>
-            <id>Component1-s3-release-repo</id>
-            <name>Release Repository for Component1</name>
-            <url>s3://tracelink-dev-repository/release</url>
-        </repository>
-        <snapshotRepository>
-            <id>Component1-s3-snapshot-repo</id>
-            <name>Snapshot Repository for Component1</name>
-            <url>s3://tracelink-dev-repository/snapshot</url>
-        </snapshotRepository>
-    </distributionManagement>
-    <repositories>
-        <repository>
-            <id>Component1-s3-release-repo</id>
-            <name>S3 Release Repository for component1</name>
-            <url>s3://tracelink-dev-repository/release</url>
-            <releases>
-                <enabled>true</enabled>
-            </releases>
-            <snapshots>
-                <enabled>false</enabled>
-            </snapshots>
-        </repository>
-        <repository>
-            <id>Component1-s3-snapshot-repo</id>
-            <name>Component1-s3-snapshot-repo</name>
-            <url>s3://tracelink-dev-repository/snapshot</url>
-            <releases>
-                <enabled>false</enabled>
-            </releases>
-            <snapshots>
-                <enabled>true</enabled>
-            </snapshots>
-        </repository>
-    </repositories>
-    <!--
-    <distributionManagement>
-        <repository>
-            <name>Tracelink Dev Repository</name>
-            <id>tracelink-releases</id>
-            <url>http://walleye.tracelink.com:8081/nexus/content/repositories/releases/</url>
-        </repository>
-        <snapshotRepository>
-            <name>Tracelink Dev Snapshot Repository</name>
-            <id>tracelink-snapshots</id>
-            <url>http://walleye.tracelink.com:8081/nexus/content/repositories/snapshots/</url>
-        </snapshotRepository>
-    </distributionManagement>
-    -->
 
     <reporting>
         <plugins>
@@ -172,13 +123,6 @@
     </dependencies>
 
     <build>
-        <extensions>
-            <extension>
-                <groupId>com.gkatzioura.maven.cloud</groupId>
-                <artifactId>s3-storage-wagon</artifactId>
-                <version>1.8</version>
-            </extension>
-        </extensions>
         <sourceDirectory>src/main/java</sourceDirectory>
         <testSourceDirectory>src/test/java</testSourceDirectory>
         <plugins>
@@ -207,6 +151,11 @@
                                             <file>
                                                 <source>${project.build.directory}/${shadedServerJarName}-fat.jar</source>
                                                 <outputDirectory>${docker.verticle.home}/</outputDirectory>
+                                            </file>
+                                            <file>
+                                                <source>${project.basedir}/YourKit-JavaProfiler-2019.1/bin/linux-x86-64/libyjpagent.so</source>
+                                                <outputDirectory>/usr/local</outputDirectory>
+                                                <destName>libyjpagent.so</destName>
                                             </file>
                                         </files>
                                     </inline>

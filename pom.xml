@@ -153,7 +153,7 @@
                                                 <outputDirectory>${docker.verticle.home}/</outputDirectory>
                                             </file>
                                             <file>
-                                                <source>${project.basedir}/YourKit-JavaProfiler-2019.1/bin/linux-x86-64/libyjpagent.so</source>
+                                                <source>${project.basedir}/YourKit-JavaProfiler-2019.8/bin/linux-x86-64/libyjpagent.so</source>
                                                 <outputDirectory>/usr/local</outputDirectory>
                                                 <destName>libyjpagent.so</destName>
                                             </file>

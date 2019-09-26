@@ -44,12 +44,19 @@ public class JsonSchemaManager {
     private Try<String> buildResourcePathFromTopic(String topic) {
         if (topic.contains(":")) {
             String[] topicParts = splitByWholeSeparatorPreserveAllTokens(topic, ":");
-            var getSchemaUri = getClass().getClassLoader().getResource("schemas/events").getPath();
+//            var getSchemaUri = getClass().getClassLoader().getResource("schemas/events").getPath();
+//            if (topicParts.length > 0 && topicParts[0].contains("headers")) {
+//                return Try.of(() -> format("/%s/%s.json",
+//                        topicParts[0], join(topicParts, ":")));
+//            } else {
+//                return Try.of(() -> format(getSchemaUri + "/%s.json",
+//                        topic));
+//            }
             if (topicParts.length > 0 && topicParts[0].contains("headers")) {
                 return Try.of(() -> format("/%s/%s.json",
                         topicParts[0], join(topicParts, ":")));
             } else {
-                return Try.of(() -> format(getSchemaUri + "/%s.json",
+                return Try.of(() -> format("/schemas/events/%s.json",
                         topic));
             }
         } else {
@@ -140,9 +147,9 @@ public class JsonSchemaManager {
     /**
      * Validate the JSON input against the JSON schema.
      *
-     * @param jsonInput      The JSON string to be validated
-     * @param topic          The topic of the schema to validate
-     * @return  Return input string in Success() if valid
+     * @param jsonInput The JSON string to be validated
+     * @param topic     The topic of the schema to validate
+     * @return Return input string in Success() if valid
      */
     public Try<String> validateJson(String jsonInput, String topic) {
         if (jsonInput == null || isEmpty(topic)) {

@@ -160,7 +160,7 @@ public class EventHandlerTest extends TestCase {
             .doOnSuccess(msg -> {
                 HeadersInternalResponseHeaderV1 headers = Json.decodeValue( msg.getDelegate().headers().get("headerJson"), HeadersInternalResponseHeaderV1.class);
                 assertTrue(headers.getIsErr());
-                assertEquals("500_INTERNAL_SERVER_ERROR", headers.getErrCode() );
+                assertEquals("400_BAD_REQUEST", headers.getErrCode() );
                 assertEquals("A null pointer exception.", headers.getErrMsg() );
             })
             .test()

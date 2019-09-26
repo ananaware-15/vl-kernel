@@ -161,7 +161,7 @@ public class EventHandlerTest extends TestCase {
                 HeadersInternalResponseHeaderV1 headers = Json.decodeValue( msg.getDelegate().headers().get("headerJson"), HeadersInternalResponseHeaderV1.class);
                 assertTrue(headers.getIsErr());
                 assertEquals("400_BAD_REQUEST", headers.getErrCode() );
-                assertEquals("A null pointer exception.", headers.getErrMsg() );
+                assertEquals("Schema associated with demo:npe-request:v1 does not exists.", headers.getErrMsg() );
             })
             .test()
             .awaitDone( 5, TimeUnit.SECONDS )

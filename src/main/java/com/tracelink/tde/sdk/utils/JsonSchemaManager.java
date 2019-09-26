@@ -65,7 +65,7 @@ public class JsonSchemaManager {
                     .peek(schema -> topicToSchemaMap.put(topic, schema))
                     .orElse(() -> {
                         return Try.failure(new HttpCodedException(HandlerErrorCode._400_BAD_REQUEST,
-                                "A null pointer exception."));
+                                "Schema associated with " + topic + " does not exists."));
                     });
         } else {
             return Try.success(topicToSchemaMap.get(topic));

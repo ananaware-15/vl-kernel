@@ -29,18 +29,6 @@ import com.tracelink.tde.sdk.utils.JsonSchemaManager;
 import com.tracelink.tde.sdk.utils.PropertiesUtils;
 import com.tracelink.tde.sdk.utils.TLLogger;
 import com.tracelink.tde.sdk.utils.TypeReferenceWrapper;
-
-import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.lang3.tuple.Pair;
-
-import java.util.Date;
-import java.util.Map;
-import java.util.Objects;
-import java.util.Optional;
-import java.util.UUID;
-
-import javax.annotation.Nonnull;
-
 import io.reactivex.Observable;
 import io.vertx.core.eventbus.DeliveryOptions;
 import io.vertx.core.json.Json;
@@ -49,6 +37,15 @@ import io.vertx.core.logging.LoggerFactory;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.Message;
 import io.vertx.reactivex.core.eventbus.MessageConsumer;
+import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.tuple.Pair;
+
+import javax.annotation.Nonnull;
+import java.util.Date;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
 
 import static java.lang.String.format;
 
@@ -67,7 +64,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
             .toString();
     public static final String TRANSPORT_ERROR_CODE_501 = HandlerErrorCode._501_NOT_IMPLEMENTED
             .toString();
-
+    private final WorldviewClientsCache wvClients;
     private TLEventHandler<T, V> handler;
     private TLEventHandlerReactive<T, V> handlerReactive;
     private boolean useReactive = false;
@@ -77,17 +74,10 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
     private String replyTopic;
     private String className;
     private Vertx vertx;
-
-    public String getPrefix() {
-        return prefix;
-    }
-
     private String prefix;
     private JsonSchemaManager schemaManager = JsonSchemaManager.getInstance();
     private PropertiesUtils propertiesUtils = new PropertiesUtils();
     private Logger logger = LoggerFactory.getLogger(TLEventProcessor.class);
-    private final WorldviewClientsCache wvClients;
-
 
     /**
      * Constructor for TLEventProcessor,
@@ -116,6 +106,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
 
         this.wvClients = WorldviewClientsCache.getInstance();
     }
+
 
     /**
      * Constructor for non reactive handler
@@ -153,6 +144,9 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         this.wvClients = WorldviewClientsCache.getInstance();
     }
 
+    public String getPrefix() {
+        return prefix;
+    }
 
     private Try<TLHandler> getAnnotationInformation() {
         Class<?> handlerClass;
@@ -378,17 +372,18 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
     }
 
     private Try<IntermediateRequest<String>> validateJson(Try<IntermediateRequest<String>> input) {
-        Try<String> validationResult = Try.fromOptional(Optional.ofNullable(input.get()))
-                .map(IntermediateRequest::getPayload)
-                .filterTry(Objects::nonNull)
-                .flatMapTry(json -> schemaManager.validateJson(json, topic));
-
-        if (validationResult.isSuccess()) {
-            return input;
-        } else {
-            return Try.failure(createError(TRANSPORT_ERROR_CODE_400, validationResult.getCause(),
-                    input.get().getEvent()));
-        }
+//        Try<String> validationResult = Try.fromOptional(Optional.ofNullable(input.get()))
+//                .map(IntermediateRequest::getPayload)
+//                .filterTry(Objects::nonNull)
+//                .flatMapTry(json -> schemaManager.validateJson(json, topic));
+//
+//        if (validationResult.isSuccess()) {
+//            return input;
+//        } else {
+//            return Try.failure(createError(TRANSPORT_ERROR_CODE_400, validationResult.getCause(),
+//                    input.get().getEvent()));
+//        }
+        return input;
     }
 
     private IntermediateRequest<V> handleException(Throwable exception, Message<String> event)
@@ -461,26 +456,28 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                         return Observable.just(Try.failure(e));
                     } else {
                         return Observable.just(
-                                Try.failure(e));
+                                //Try.failure(e));
+                                Try.failure(
+                                        createError(TRANSPORT_ERROR_CODE_400, e,
+                                                input.get().getEvent())));
                     }
                 })
                 .onErrorReturn(e -> {
-                            Throwable err;
-                            if (e instanceof Try.NonFatalException) {
-                                err = e.getCause();
-                            } else {
-                                err = e;
-                            }
-                            if (err instanceof HttpCodedException) {
-                                return Try
-                                        .failure(createError((HttpCodedException) err,
-                                                input.get().getEvent()));
-                            } else {
-                                return Try.failure(
-                                        createError(TRANSPORT_ERROR_CODE_400, err, input.get().getEvent()));
-                            }
-                            }
-                );
+                    Throwable err;
+                    if (e instanceof Try.NonFatalException) {
+                        err = e.getCause();
+                    } else {
+                        err = e;
+                    }
+                    if (err instanceof HttpCodedException) {
+                        return Try
+                                .failure(createError((HttpCodedException) err,
+                                        input.get().getEvent()));
+                    } else {
+                        return Try.failure(
+                                createError(TRANSPORT_ERROR_CODE_400, err, input.get().getEvent()));
+                    }
+                });
     }
 
     private HandlerException createError(@Nonnull String errorCode, @Nonnull Throwable exception,

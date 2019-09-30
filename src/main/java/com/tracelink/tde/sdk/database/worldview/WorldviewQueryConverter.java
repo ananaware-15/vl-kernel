@@ -177,7 +177,7 @@ public class WorldviewQueryConverter implements QueryBuilder {
                 break;
             case LUCENE_FTS:
                 Term.FtsInfo ftsInfo = term.getFtsInfo();
-                wvTerm = Try.ofNullable(fts(ftsInfo.getValue(),
+                wvTerm = Try.ofNullable(fts(term.getSchemaId(), ftsInfo.getValue(),
                         ftsInfo.getSortFieldMap(), ftsInfo.getPageIndex(), ftsInfo.getPageSize()));
                 break;
             default:

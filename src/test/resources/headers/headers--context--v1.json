@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-04/schema#",
   "type": "object",
-  "javaType": "com.tracelink.tde.pojos.headers.HeaderContextV1",
+  "javaType": "com.tracelink.dnp.pojos.headers.HeaderContextV1",
   "properties": {
     "publisher": {
       "type": "string",

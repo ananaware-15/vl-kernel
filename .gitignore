@@ -4,7 +4,6 @@
 *.iml
 target/
 /checkstyle.xml
-/lib-tde-javasdk.iml
 *.sh
 .DS_Store
 examples/

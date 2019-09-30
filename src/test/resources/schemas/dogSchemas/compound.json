@@ -8,8 +8,8 @@
   "dataVersion": 1,
   "objectType": "dogSchemaCompound",
   "javaInterfaces": [
-    "com.tracelink.tde.api.TLObject",
-    "com.tracelink.tde.api.TLPersistence"
+    "com.tracelink.dnp.api.TLObject",
+    "com.tracelink.dnp.api.TLPersistence"
   ],
   "properties": {
     "id": {

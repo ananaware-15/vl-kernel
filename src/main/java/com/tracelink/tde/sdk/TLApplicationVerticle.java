@@ -99,7 +99,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         getInitialSettings();
         TLEventClient tlEventClient = new TLEventClient(vertx, PrefixLookupRegistry.getPrefixLookupManager());
         AWSClient awsClient = TLAwsRegistry.getClient();
-        return loadSeedDataWithRetry(awsClient)
+        return loadSeedDataWithoutRetry(awsClient)
                 .toSingle(() -> {
                     Clients clients = new DefaultClients(tlEventClient, awsClient, initialDatabase);
                     return DefaultContext.builder()
@@ -122,6 +122,20 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                         return Completable.timer(3000, TimeUnit.MILLISECONDS)
                                 .andThen(loadSeedDataWithRetry(awsClient));
                     });
+        } else {
+            logger.info("no seed file to load, just go ahead...");
+        }
+
+        return Completable.complete();
+    }
+
+    private Completable loadSeedDataWithoutRetry(AWSClient awsClient) {
+        // load seed data
+        // also works for local mode if have valid local config
+        if (!Strings.isNullOrEmpty(s3bucket) && !Strings.isNullOrEmpty(seedFilePath)) {
+            // Will retry if any error happens during loading seed file
+            logger.info("Trying to load the seed data");
+            return loadSeedData(awsClient);
         } else {
             logger.info("no seed file to load, just go ahead...");
         }
@@ -202,18 +216,18 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
         var s3Client = awsClient.s3ClientRx();
         return s3Client.getObject(s3bucket, seedFilePath)
-                .doOnError(error -> logger.error("fail to get seed data from S3", error))
+                .doOnError(error -> logger.error("fail to get seed data from S3"))
                 .map(String::new)
                 .doOnSuccess(seedStr -> logger.info(format("got seed data %s from s3", seedStr)))
                 .map(seedData -> Json.decodeValue(seedData, ModuleSeedData.class))
                 .filter(Try::isSuccess)
                 .map(Try::get)
-                .doOnError(error -> logger.error("fail to decode to ModuleSeedData POJO", error))
+                .doOnError(error -> logger.error("fail to decode to ModuleSeedData POJO"))
                 .filter(moduleSeedData -> !Strings.isNullOrEmpty(moduleSeedData.getDataspace()))
                 .filter(moduleSeedData -> moduleSeedData.getSeedData() != null
                         && !moduleSeedData.getSeedData().isEmpty())
                 .doOnError(error ->
-                        logger.error("no valid seed data to load, data or dataspace is empty?", error))
+                        logger.error("no valid seed data to load, data or dataspace is empty?"))
                 .switchIfEmpty(Single.error(
                         new IllegalArgumentException("no valid seed data to load, data or dataspace is empty?")))
                 .flatMap(this::saveModuleSaveDataToWv)
@@ -255,7 +269,13 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                         return Maybe.merge(onStartRoutines)
                                 .collect(() -> output, List::add);
                     })
-                    .subscribe();
+                    .subscribe(item -> {
+                        logger.info("Successfully built the context");
+                        return;
+                    }, e -> {
+                        logger.error("Some errors encountered while building the context");
+                        return;
+                    });
         }
     }
 

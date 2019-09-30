@@ -19,7 +19,6 @@ import com.tracelink.tde.api.database.context.WriteContext;
 import com.tracelink.tde.api.database.request.WriteBatch;
 import com.tracelink.tde.api.database.request.WriteOptions;
 import com.tracelink.tde.api.database.result.BatchWriteResult;
-import com.tracelink.tde.api.database.result.WriteResultEntry;
 import com.tracelink.tde.api.exceptions.HttpCodedException;
 import com.tracelink.tde.pojos.headers.HeaderContextV1;
 import com.tracelink.tde.pojos.headers.internalrequestheaderv1.HeadersInternalRequestHeaderV1;
@@ -61,8 +60,15 @@ import java.util.stream.Stream;
 import static java.lang.String.format;
 
 public class TLApplicationVerticle extends TLBaseVerticle {
+    public static final String SCHEMAS_DIR_TYPES = "/schemas/types";
+    public static final String SCHEMAS_DIR_RELATIONSHIPS = "/schemas/relationships";
+    public static final String LOCAL_CONFIG_NAME = "localConfig.json";
+    public static final String INITIAL_OUTBOUND_DATASPACE_CONFIG_NAME = "initialOutboundDataSpace";
+    public static final String INITIAL_INTERNAL_DATASPACE_CONFIG_NAME = "initialInternalDataSpace";
+    public static final String INITIAL_OWNER_CONFIG_NAME = "initialOwner";
+    public static final String INITIAL_LICENSE_PLATE = "initialLicensePlate";
+    public static final List<String> SCHEMA_DIRS = Lists.newArrayList(SCHEMAS_DIR_TYPES, SCHEMAS_DIR_RELATIONSHIPS);
     private Logger logger = LoggerFactory.getLogger(TLApplicationVerticle.class);
-
     private AnnotationProcessor annotationProcessor;
     private List<EventHandlerData> eventHandlers = Lists.newArrayList();
     private List<ApplicationModuleData> applicationModules = Lists.newArrayList();
@@ -77,16 +83,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     private String seedFilePath;
     private String initialOwner;
     private HeadersInternalRequestHeaderV1 internalHeader;
-
-    public static final String SCHEMAS_DIR_TYPES = "/schemas/types";
-    public static final String SCHEMAS_DIR_RELATIONSHIPS = "/schemas/relationships";
-    public static final String LOCAL_CONFIG_NAME = "localConfig.json";
-    public static final String INITIAL_OUTBOUND_DATASPACE_CONFIG_NAME = "initialOutboundDataSpace";
-    public static final String INITIAL_INTERNAL_DATASPACE_CONFIG_NAME = "initialInternalDataSpace";
-    public static final String INITIAL_OWNER_CONFIG_NAME = "initialOwner";
-    public static final String INITIAL_LICENSE_PLATE = "initialLicensePlate";
-
-    public static final List<String> SCHEMA_DIRS = Lists.newArrayList(SCHEMAS_DIR_TYPES, SCHEMAS_DIR_RELATIONSHIPS);
 
     @Override
     protected String getVerticleName() {
@@ -268,19 +264,19 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                         List<Object> output = Lists.newArrayList();
                         return Maybe.merge(onStartRoutines)
                                 .collect(() -> output, List::add);
-                    })
-                    .subscribe(item -> {
+                    }).subscribe(item -> {
                         logger.info("Successfully built the context");
                         return;
                     }, e -> {
-                        logger.error("Some errors encountered while building the context");
-                        return;
-                    });
+                            logger.error("Some errors encountered while building the context");
+                            return;
+                            });
         }
     }
 
     @Override
-    protected Maybe<Object> onStop() throws Exception {
+    protected Maybe<Object> onStop()
+            throws Exception {
 
         if (applicationModules.size() > 0) {
             createContext()
@@ -445,7 +441,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     }
 
     private Try<ApplicationModuleDataBuilder> createApplicationModule(Class clazz,
-            ApplicationModuleDataBuilder builder) {
+                                                                      ApplicationModuleDataBuilder builder) {
         final Try<Object> instance = Try.of(() -> clazz.getDeclaredConstructor().newInstance())
                 .orElse(Try.failure(new IllegalArgumentException("The class "
                         + clazz.getSimpleName()
@@ -536,7 +532,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     }
 
     private Single<Try<BatchWriteResult>> saveRecordsToWv(Database wvclient, List<String> dataEntries,
-            WriteContext writeContext) {
+                                                          WriteContext writeContext) {
         WriteBatch batch = wvclient.createWriteBatch();
         WriteOptions options = new WriteOptions();
         options.setSkipVerChk(true);

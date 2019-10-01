@@ -3,7 +3,7 @@ package com.tracelink.dnp.sdk.context;
 import com.tracelink.dnp.api.context.Clients;
 import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.EventHeaders;
-import com.tracelink.dnp.pojos.headers.internalrequestheaderv1.HeadersInternalRequestHeaderV1;
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 
 import java.util.Map;
 
@@ -54,7 +54,7 @@ public class DefaultContext implements Context {
             return this;
         }
 
-        public DefaultContextBuilder withEventHeaders(HeadersInternalRequestHeaderV1 eventHeaders) {
+        public DefaultContextBuilder withEventHeaders(HeadersInternalRequestHeaderV2 eventHeaders) {
             this.eventHeaders = new DefaultEventHeaders(eventHeaders);
             return this;
         }

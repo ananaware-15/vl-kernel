@@ -347,17 +347,16 @@
             </plugin>
             <plugin>
                 <groupId>com.tracelink</groupId>
-                <artifactId>tdeplugin-maven-plugin</artifactId>
+                <artifactId>dnpplugin-maven-plugin</artifactId>
                 <version>1.1.0-SNAPSHOT</version>
                 <configuration>
                     <sourceDirectory>${basedir}</sourceDirectory>
-                    <systemSpecRepo>${schema.location}</systemSpecRepo>
                     <schemas>
-                        <param>headers/headers:context:v1</param>
+                        <param>headers/headers:context:v2</param>
                         <param>headers/headers:external-request-header:v1</param>
                         <param>headers/headers:external-response-header:v1</param>
-                        <param>headers/headers:internal-request-header:v1</param>
-                        <param>headers/headers:internal-response-header:v1</param>
+                        <param>headers/headers:internal-request-header:v2</param>
+                        <param>headers/headers:internal-response-header:v2</param>
                     </schemas>
                 </configuration>
                 <executions>

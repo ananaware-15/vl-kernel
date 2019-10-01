@@ -14,9 +14,9 @@ import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.EventHeaders;
 import com.tracelink.dnp.api.exceptions.HandlerErrorCode;
 import com.tracelink.dnp.api.exceptions.HttpCodedException;
-import com.tracelink.dnp.pojos.headers.HeaderContextV1;
-import com.tracelink.dnp.pojos.headers.internalrequestheaderv1.HeadersInternalRequestHeaderV1;
-import com.tracelink.dnp.pojos.headers.internalresponseheaderv1.HeadersInternalResponseHeaderV1;
+import com.tracelink.dnp.pojos.headers.HeaderContextV2;
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.awsclient.TLAwsRegistry;
 import com.tracelink.dnp.sdk.context.DefaultClients;
@@ -187,8 +187,8 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                             exception);
                 });
 
-        HeadersInternalResponseHeaderV1 responseHeaderV1 = new HeadersInternalResponseHeaderV1();
-        HeaderContextV1 contextV1 = new HeaderContextV1();
+        HeadersInternalResponseHeaderV2 responseHeaderV1 = new HeadersInternalResponseHeaderV2();
+        HeaderContextV2 contextV1 = new HeaderContextV2();
         contextV1.withEventId(UUID.randomUUID().toString())
                 .withOwnerId("")
                 .withPublisher("")
@@ -221,14 +221,14 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         }
     }
 
-    private Try<HeadersInternalRequestHeaderV1> getHeaders(Message<String> event) {
+    private Try<HeadersInternalRequestHeaderV2> getHeaders(Message<String> event) {
         return Try.fromOptional(Optional.ofNullable(event.headers()))
                 .map(multimap -> multimap.get("headerJson"))
                 .filterTry(Objects::nonNull)
                 .flatMapTry(
                         json -> schemaManager
                                 .validateJson(json, "headers:internal-request-header:v1"))
-                .mapTry(x -> Json.decodeValue(x, HeadersInternalRequestHeaderV1.class));
+                .mapTry(x -> Json.decodeValue(x, HeadersInternalRequestHeaderV2.class));
     }
 
     private Context handleMismatchedTopic(Context handlerContext, Message<String> event)
@@ -252,7 +252,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                 );
     }
 
-    private Try<Context> buildContext(HeadersInternalRequestHeaderV1 headers) {
+    private Try<Context> buildContext(HeadersInternalRequestHeaderV2 headers) {
         // TODO Build Context
         TLEventClient tlEventClient = new TLEventClient(vertx,
                 PrefixLookupRegistry.getPrefixLookupManager());
@@ -281,7 +281,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
     }
 
     private Try<IntermediateRequest<String>> createIntermediateRequest(Message<String> event,
-                                                                       HeadersInternalRequestHeaderV1 headers) {
+                                                                       HeadersInternalRequestHeaderV2 headers) {
         // Sanitize input and get body
         String payload = Optional.ofNullable(event)
                 .map(Message::body)
@@ -506,8 +506,8 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
     }
 
     private Pair<DeliveryOptions, String> createSuccessMessage(IntermediateRequest<V> input) {
-        HeadersInternalResponseHeaderV1 responseHeaderV1 = new HeadersInternalResponseHeaderV1();
-        HeaderContextV1 contextV1 = new HeaderContextV1();
+        HeadersInternalResponseHeaderV2 responseHeaderV1 = new HeadersInternalResponseHeaderV2();
+        HeaderContextV2 contextV1 = new HeaderContextV2();
         contextV1.withEventId(UUID.randomUUID().toString())
                 .withOwnerId(input.handlerContext().eventHeaders().ownerId())
                 .withPublisher(input.handlerContext().eventHeaders().publisher())

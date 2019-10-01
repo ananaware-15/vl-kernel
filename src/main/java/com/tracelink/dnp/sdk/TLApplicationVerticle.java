@@ -20,8 +20,8 @@ import com.tracelink.dnp.api.database.request.WriteBatch;
 import com.tracelink.dnp.api.database.request.WriteOptions;
 import com.tracelink.dnp.api.database.result.BatchWriteResult;
 import com.tracelink.dnp.api.exceptions.HttpCodedException;
-import com.tracelink.dnp.pojos.headers.HeaderContextV1;
-import com.tracelink.dnp.pojos.headers.internalrequestheaderv1.HeadersInternalRequestHeaderV1;
+import com.tracelink.dnp.pojos.headers.HeaderContextV2;
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.awsclient.TLAwsRegistry;
 import com.tracelink.dnp.sdk.context.DefaultClients;
@@ -74,7 +74,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     private String s3bucket;
     private String seedFilePath;
     private String initialOwner;
-    private HeadersInternalRequestHeaderV1 internalHeader;
+    private HeadersInternalRequestHeaderV2 internalHeader;
 
     public static final String SCHEMAS_DIR_TYPES = "/schemas/types";
     public static final String SCHEMAS_DIR_RELATIONSHIPS = "/schemas/relationships";
@@ -220,11 +220,11 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
     }
 
-    private HeadersInternalRequestHeaderV1 buildInitialInternalHeader() {
+    private HeadersInternalRequestHeaderV2 buildInitialInternalHeader() {
 
         if (!Strings.isNullOrEmpty(initialOutboundDataSpace) && !Strings.isNullOrEmpty(initialOwner)) {
-            HeadersInternalRequestHeaderV1 initialHeader = new HeadersInternalRequestHeaderV1();
-            HeaderContextV1 initialHeaderContext = new HeaderContextV1();
+            HeadersInternalRequestHeaderV2 initialHeader = new HeadersInternalRequestHeaderV2();
+            HeaderContextV2 initialHeaderContext = new HeaderContextV2();
             initialHeaderContext.setOwnerId(initialOwner);
             initialHeader.setDataspace(initialOutboundDataSpace);
             initialHeader.setLicensePlate(INITIAL_LICENSE_PLATE);

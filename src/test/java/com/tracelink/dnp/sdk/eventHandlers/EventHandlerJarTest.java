@@ -3,8 +3,8 @@ package com.tracelink.dnp.sdk.eventHandlers;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.api.context.PrefixLookupManager;
-import com.tracelink.dnp.pojos.headers.HeaderContextV1;
-import com.tracelink.dnp.pojos.headers.internalrequestheaderv1.HeadersInternalRequestHeaderV1;
+import com.tracelink.dnp.pojos.headers.HeaderContextV2;
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.annotations.testCases.schema.HelloSchema;
 import com.tracelink.dnp.sdk.awsclient.TLAwsClient;
 import com.tracelink.dnp.sdk.awsclient.TLAwsRegistry;
@@ -226,8 +226,8 @@ public class EventHandlerJarTest extends TestCase {
 
 
     private MultiMap createHeader(String s) {
-        HeadersInternalRequestHeaderV1 header = new HeadersInternalRequestHeaderV1();
-        HeaderContextV1 contextV1 = new HeaderContextV1();
+        HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2();
+        HeaderContextV2 contextV1 = new HeaderContextV2();
 
         contextV1.withAuthzToken("Authz")
                 .withEventId(UUID.randomUUID().toString())

@@ -9,7 +9,7 @@ import com.tracelink.dnp.api.context.Events;
 import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.api.exceptions.HandlerErrorCode;
 import com.tracelink.dnp.api.exceptions.HttpCodedException;
-import com.tracelink.dnp.pojos.headers.internalresponseheaderv1.HeadersInternalResponseHeaderV1;
+import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
@@ -176,7 +176,7 @@ public class TLEventClient implements Events {
         DeliveryOptions options = new DeliveryOptions();
         options.setHeaders(
                 MultiMap.caseInsensitiveMultiMap().add("headerJson",
-                        Json.encode(utils.createHeaderV1(context.eventHeaders(), topic)).orElse("")
+                        Json.encode(utils.createHeaderV2(context.eventHeaders(), topic)).orElse("")
                 )
         );
         String owner = context.eventHeaders().ownerId();
@@ -201,7 +201,7 @@ public class TLEventClient implements Events {
         DeliveryOptions options = new DeliveryOptions();
         options.setHeaders(
                 MultiMap.caseInsensitiveMultiMap().add("headerJson",
-                        Json.encode(utils.createHeaderV1(context.eventHeaders(), topic)).orElse("")
+                        Json.encode(utils.createHeaderV2(context.eventHeaders(), topic)).orElse("")
                 )
         );
         String owner = context.eventHeaders().ownerId();
@@ -233,14 +233,14 @@ public class TLEventClient implements Events {
                         "Invalid topic, doesn't include appName"));
     }
 
-    private Try<HeadersInternalResponseHeaderV1> transformExceptionOnError(HeadersInternalResponseHeaderV1 headers) {
+    private Try<HeadersInternalResponseHeaderV2> transformExceptionOnError(HeadersInternalResponseHeaderV2 headers) {
         return Try.ofNullable(headers)
                 .filter(h -> !h.getIsErr())
                 .mapException(e -> new HttpCodedException(headers.getErrCode(), headers.getErrMsg()));
     }
 
     private <T extends TLObject> Single<T> getBodyFromMessage(Message<Object> msg, Class<T> clazz) {
-        return Json.decodeValue(msg.getDelegate().headers().get("headerJson"), HeadersInternalResponseHeaderV1.class)
+        return Json.decodeValue(msg.getDelegate().headers().get("headerJson"), HeadersInternalResponseHeaderV2.class)
                 .flatMap(this::transformExceptionOnError)
                 .flatMap(h -> Json.decodeValue(msg.body().toString(), clazz))
                 .map(Single::just)
@@ -248,7 +248,7 @@ public class TLEventClient implements Events {
     }
 
     private Single<String> getBodyFromMessage(Message<Object> msg) {
-        return Json.decodeValue(msg.getDelegate().headers().get("headerJson"), HeadersInternalResponseHeaderV1.class)
+        return Json.decodeValue(msg.getDelegate().headers().get("headerJson"), HeadersInternalResponseHeaderV2.class)
                 .flatMap(this::transformExceptionOnError)
                 .map(h -> msg.body().toString())
                 .map(Single::just)

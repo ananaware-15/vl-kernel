@@ -3,8 +3,8 @@ package com.tracelink.dnp.sdk.TLAWSClient;
 import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.api.exceptions.HttpCodedException;
-import com.tracelink.dnp.pojos.headers.HeaderContextV1;
-import com.tracelink.dnp.pojos.headers.internalrequestheaderv1.HeadersInternalRequestHeaderV1;
+import com.tracelink.dnp.pojos.headers.HeaderContextV2;
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.annotations.testCases.schema.HelloResponseSchema;
 import com.tracelink.dnp.sdk.annotations.testCases.schema.HelloSchema;
 import com.tracelink.dnp.sdk.context.DefaultContext;
@@ -95,15 +95,15 @@ public class AWSClientTest extends TestCase {
         });
     }
 
-    private static HeadersInternalRequestHeaderV1 getHeaders(String eventName) {
-        HeadersInternalRequestHeaderV1 headerV1 = new HeadersInternalRequestHeaderV1();
+    private static HeadersInternalRequestHeaderV2 getHeaders(String eventName) {
+        HeadersInternalRequestHeaderV2 headerV1 = new HeadersInternalRequestHeaderV2();
         headerV1.setEventName(eventName);
         headerV1.setIsMock(true);
         headerV1.setLicensePlate("lis");
         headerV1.setLocalizationCode("loc");
         headerV1.setCorrelationId("abcc");
 
-        HeaderContextV1 contextV1 = new HeaderContextV1();
+        HeaderContextV2 contextV1 = new HeaderContextV2();
         contextV1.setAuthzToken("Autz");
         contextV1.setOwnerId(uuid());
         contextV1.setPublisher(uuid());
@@ -113,7 +113,7 @@ public class AWSClientTest extends TestCase {
     }
 
     private static Context setContext(String eventName) {
-        HeadersInternalRequestHeaderV1 headers = getHeaders(eventName);
+        HeadersInternalRequestHeaderV2 headers = getHeaders(eventName);
         Context handlerContext = DefaultContext.builder().withEventHeaders(headers).build();
         return handlerContext;
     }

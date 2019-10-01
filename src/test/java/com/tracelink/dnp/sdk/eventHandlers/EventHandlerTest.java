@@ -2,9 +2,9 @@ package com.tracelink.dnp.sdk.eventHandlers;
 
 import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.api.exceptions.HttpCodedException;
-import com.tracelink.dnp.pojos.headers.HeaderContextV1;
-import com.tracelink.dnp.pojos.headers.internalrequestheaderv1.HeadersInternalRequestHeaderV1;
-import com.tracelink.dnp.pojos.headers.internalresponseheaderv1.HeadersInternalResponseHeaderV1;
+import com.tracelink.dnp.pojos.headers.HeaderContextV2;
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
 import com.tracelink.dnp.sdk.annotations.testCases.schema.HelloResponseSchema;
 import com.tracelink.dnp.sdk.annotations.testCases.schema.HelloSchema;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -158,7 +158,7 @@ public class EventHandlerTest extends TestCase {
         final String encodedRequest = Json.encode(request);
         vertx.eventBus().rxSend(addressFQN, encodedRequest, options)
             .doOnSuccess(msg -> {
-                HeadersInternalResponseHeaderV1 headers = Json.decodeValue( msg.getDelegate().headers().get("headerJson"), HeadersInternalResponseHeaderV1.class);
+                HeadersInternalResponseHeaderV2 headers = Json.decodeValue( msg.getDelegate().headers().get("headerJson"), HeadersInternalResponseHeaderV2.class);
                 assertTrue(headers.getIsErr());
                 assertEquals("500_INTERNAL_SERVER_ERROR", headers.getErrCode() );
                 assertEquals("A null pointer exception.", headers.getErrMsg() );
@@ -185,7 +185,7 @@ public class EventHandlerTest extends TestCase {
         final String encodedRequest = Json.encode(request);
         TestObserver<Message<Object>> headerJson = vertx.eventBus().rxSend(addressFQN, encodedRequest, options)
                 .doOnSuccess(msg -> {
-                    HeadersInternalResponseHeaderV1 headers = Json.decodeValue(msg.getDelegate().headers().get("headerJson"), HeadersInternalResponseHeaderV1.class);
+                    HeadersInternalResponseHeaderV2 headers = Json.decodeValue(msg.getDelegate().headers().get("headerJson"), HeadersInternalResponseHeaderV2.class);
                     assertTrue(headers.getIsErr());
                     assertEquals("400_BAD_REQUEST1", headers.getErrCode());
                     assertEquals("TLEventProcessor can not handle the 'demo:npe-request:v1.0' event.", headers.getErrMsg());
@@ -200,8 +200,8 @@ public class EventHandlerTest extends TestCase {
     }
 
     private MultiMap createHeader(String s) {
-        HeadersInternalRequestHeaderV1 header = new HeadersInternalRequestHeaderV1();
-        HeaderContextV1 contextV1 = new HeaderContextV1();
+        HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2();
+        HeaderContextV2 contextV1 = new HeaderContextV2();
 
         contextV1.withAuthzToken("Authz")
                 .withEventId(UUID.randomUUID().toString())

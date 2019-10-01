@@ -9,9 +9,9 @@ import com.tracelink.dnp.api.annotation.TLHandler;
 import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.exceptions.HandlerErrorCode;
 import com.tracelink.dnp.api.exceptions.HttpCodedException;
-import com.tracelink.dnp.pojos.headers.HeaderContextV1;
-import com.tracelink.dnp.pojos.headers.internalrequestheaderv1.HeadersInternalRequestHeaderV1;
-import com.tracelink.dnp.pojos.headers.internalresponseheaderv1.HeadersInternalResponseHeaderV1;
+import com.tracelink.dnp.pojos.headers.HeaderContextV2;
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
 import com.tracelink.dnp.sdk.context.DefaultContext;
 import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
 import com.tracelink.dnp.sdk.events.impl.IntermediateRequest;
@@ -219,7 +219,7 @@ public class TLEventProcessorTest {
 
         assertTrue("Must have valid headers", optHeaders.isPresent());
 
-        var tryResponseHdrs = Try.of(() -> Json.decodeValue(optHeaders.get(), HeadersInternalResponseHeaderV1.class));
+        var tryResponseHdrs = Try.of(() -> Json.decodeValue(optHeaders.get(), HeadersInternalResponseHeaderV2.class));
         assertTrue("Decode headers must succeed", tryResponseHdrs.isSuccess());
         assertEquals("Response topic must match expected", "foo:bar-response:v1", tryResponseHdrs.get().getEventName());
         assertTrue("Response must be error", tryResponseHdrs.get().getIsErr());
@@ -251,7 +251,7 @@ public class TLEventProcessorTest {
 
         assertTrue("Must have valid headers", optHeaders.isPresent());
 
-        var tryResponseHdrs = Try.of(() -> Json.decodeValue(optHeaders.get(), HeadersInternalResponseHeaderV1.class));
+        var tryResponseHdrs = Try.of(() -> Json.decodeValue(optHeaders.get(), HeadersInternalResponseHeaderV2.class));
 
         assertTrue("Decode headers must succeed", tryResponseHdrs.isSuccess());
 
@@ -282,7 +282,7 @@ public class TLEventProcessorTest {
 
         assertTrue("Must have valid headers", optHeaders.isPresent());
 
-        var tryResponseHdrs = Try.of(() -> Json.decodeValue(optHeaders.get(), HeadersInternalResponseHeaderV1.class));
+        var tryResponseHdrs = Try.of(() -> Json.decodeValue(optHeaders.get(), HeadersInternalResponseHeaderV2.class));
 
         assertTrue("Decode headers must succeed", tryResponseHdrs.isSuccess());
         assertNull("Headers should include a null error", tryResponseHdrs.get().getErrMsg());
@@ -301,8 +301,8 @@ public class TLEventProcessorTest {
                 .orElse((TLEventProcessor) null); 
 
         // Create dummy header
-        HeadersInternalRequestHeaderV1 header = new HeadersInternalRequestHeaderV1();
-        HeaderContextV1 contextV1 = new HeaderContextV1();
+        HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2();
+        HeaderContextV2 contextV1 = new HeaderContextV2();
 
         String eventId = UUID.randomUUID().toString();
         contextV1.withAuthzToken("Authz")
@@ -326,15 +326,15 @@ public class TLEventProcessorTest {
         when(event.headers()).thenReturn(headerMap);
 
         // Test private method
-        Try<Try<HeadersInternalRequestHeaderV1>> whiteBoxResult =
+        Try<Try<HeadersInternalRequestHeaderV2>> whiteBoxResult =
                 Try.of(() -> Whitebox.invokeMethod(processor, "getHeaders", event));
 
         assertTrue("Private method invocation should succeed", whiteBoxResult.isSuccess());
-        Try<HeadersInternalRequestHeaderV1> result = whiteBoxResult.get();
+        Try<HeadersInternalRequestHeaderV2> result = whiteBoxResult.get();
         assertTrue("Handler processing should have succeeded", result.isSuccess());
-        assertTrue("Returned data type should be Header", result.get() instanceof HeadersInternalRequestHeaderV1);
+        assertTrue("Returned data type should be Header", result.get() instanceof HeadersInternalRequestHeaderV2);
 
-        HeadersInternalRequestHeaderV1 retHeader = result.get();
+        HeadersInternalRequestHeaderV2 retHeader = result.get();
 
         assertEquals("Topic changed", "demo:hello-request:v1", retHeader.getEventName());
         assertEquals("Event ID changed", eventId, retHeader.getContext().getEventId());
@@ -351,8 +351,8 @@ public class TLEventProcessorTest {
                 .orElse((TLEventProcessor) null); 
 
         // Create dummy header
-        HeadersInternalRequestHeaderV1 header = new HeadersInternalRequestHeaderV1();
-        HeaderContextV1 contextV1 = new HeaderContextV1();
+        HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2();
+        HeaderContextV2 contextV1 = new HeaderContextV2();
 
         String eventId = UUID.randomUUID().toString();
         contextV1.withAuthzToken("Authz")
@@ -374,11 +374,11 @@ public class TLEventProcessorTest {
         when(event.headers()).thenReturn(headerMap);
 
         // Test private method
-        Try<Try<HeadersInternalRequestHeaderV1>> whiteBoxResult =
+        Try<Try<HeadersInternalRequestHeaderV2>> whiteBoxResult =
                 Try.of(() -> Whitebox.invokeMethod(processor, "getHeaders", event));
 
         assertTrue("Private method invocation should succeed", whiteBoxResult.isSuccess());
-        Try<HeadersInternalRequestHeaderV1> result = whiteBoxResult.get();
+        Try<HeadersInternalRequestHeaderV2> result = whiteBoxResult.get();
         assertTrue("Handler processing should have failed", result.isFailure());
         assertTrue(format("Returned data type should be NoSuchElementException [%s]",
                 result.getCause().getClass().getSimpleName()),
@@ -396,7 +396,7 @@ public class TLEventProcessorTest {
                 .orElse((TLEventProcessor) null); 
 
         // Create dummy header
-        HeaderContextV1 contextV1 = new HeaderContextV1();
+        HeaderContextV2 contextV1 = new HeaderContextV2();
 
         String eventId = UUID.randomUUID().toString();
         contextV1.withAuthzToken("Authz")
@@ -415,11 +415,11 @@ public class TLEventProcessorTest {
         when(event.headers()).thenReturn(headerMap);
 
         // Test private method
-        Try<Try<HeadersInternalRequestHeaderV1>> whiteBoxResult =
+        Try<Try<HeadersInternalRequestHeaderV2>> whiteBoxResult =
                 Try.of(() -> Whitebox.invokeMethod(processor, "getHeaders", event));
 
         assertTrue("Private method invocation should succeed", whiteBoxResult.isSuccess());
-        Try<HeadersInternalRequestHeaderV1> result = whiteBoxResult.get();
+        Try<HeadersInternalRequestHeaderV2> result = whiteBoxResult.get();
         assertTrue("Handler processing should have failed", result.isFailure());
         assertTrue(format("Returned data type should be NoSuchElementException [%s]",
                 result.getCause().getClass().getSimpleName()),
@@ -597,8 +597,8 @@ public class TLEventProcessorTest {
         processor.register();
 
         // Create dummy header
-        HeadersInternalRequestHeaderV1 header = new HeadersInternalRequestHeaderV1();
-        HeaderContextV1 contextV1 = new HeaderContextV1();
+        HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2();
+        HeaderContextV2 contextV1 = new HeaderContextV2();
 
         String eventId = UUID.randomUUID().toString();
         contextV1.withAuthzToken("Authz")
@@ -652,8 +652,8 @@ public class TLEventProcessorTest {
         processor.register();
 
         // Create dummy header
-        HeadersInternalRequestHeaderV1 header = new HeadersInternalRequestHeaderV1();
-        HeaderContextV1 contextV1 = new HeaderContextV1();
+        HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2();
+        HeaderContextV2 contextV1 = new HeaderContextV2();
 
         String eventId = UUID.randomUUID().toString();
         contextV1.withAuthzToken("Authz")
@@ -702,8 +702,8 @@ public class TLEventProcessorTest {
         processor.register();
 
         // Create dummy header
-        HeadersInternalRequestHeaderV1 header = new HeadersInternalRequestHeaderV1();
-        HeaderContextV1 contextV1 = new HeaderContextV1();
+        HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2();
+        HeaderContextV2 contextV1 = new HeaderContextV2();
 
         String eventId = UUID.randomUUID().toString();
         contextV1.withAuthzToken("Authz")
@@ -760,8 +760,8 @@ public class TLEventProcessorTest {
         processor.register();
 
         // Create dummy header
-        HeadersInternalRequestHeaderV1 header = new HeadersInternalRequestHeaderV1();
-        HeaderContextV1 contextV1 = new HeaderContextV1();
+        HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2();
+        HeaderContextV2 contextV1 = new HeaderContextV2();
 
         String eventId = UUID.randomUUID().toString();
         contextV1.withAuthzToken("Authz")
@@ -817,8 +817,8 @@ public class TLEventProcessorTest {
         processor.register();
 
         // Create dummy header
-        HeadersInternalRequestHeaderV1 header = new HeadersInternalRequestHeaderV1();
-        HeaderContextV1 contextV1 = new HeaderContextV1();
+        HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2();
+        HeaderContextV2 contextV1 = new HeaderContextV2();
 
         String eventId = UUID.randomUUID().toString();
         contextV1.withAuthzToken("Authz")
@@ -880,8 +880,8 @@ public class TLEventProcessorTest {
         processor.register();
 
         // Create dummy header
-        HeadersInternalRequestHeaderV1 header = new HeadersInternalRequestHeaderV1();
-        HeaderContextV1 contextV1 = new HeaderContextV1();
+        HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2();
+        HeaderContextV2 contextV1 = new HeaderContextV2();
 
         String eventId = UUID.randomUUID().toString();
         contextV1.withAuthzToken("Authz")
@@ -943,8 +943,8 @@ public class TLEventProcessorTest {
         processor.register();
 
         // Create dummy header
-        HeadersInternalRequestHeaderV1 header = new HeadersInternalRequestHeaderV1();
-        HeaderContextV1 contextV1 = new HeaderContextV1();
+        HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2();
+        HeaderContextV2 contextV1 = new HeaderContextV2();
 
         String eventId = UUID.randomUUID().toString();
         contextV1.withAuthzToken("Authz")
@@ -1007,8 +1007,8 @@ public class TLEventProcessorTest {
         processor.register();
 
         // Create dummy header
-        HeadersInternalRequestHeaderV1 header = new HeadersInternalRequestHeaderV1();
-        HeaderContextV1 contextV1 = new HeaderContextV1();
+        HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2();
+        HeaderContextV2 contextV1 = new HeaderContextV2();
 
         String eventId = UUID.randomUUID().toString();
         contextV1.withAuthzToken("Authz")
@@ -1072,8 +1072,8 @@ public class TLEventProcessorTest {
         processor.register();
 
         // Create dummy header
-        HeadersInternalRequestHeaderV1 header = new HeadersInternalRequestHeaderV1();
-        HeaderContextV1 contextV1 = new HeaderContextV1();
+        HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2();
+        HeaderContextV2 contextV1 = new HeaderContextV2();
 
         String eventId = UUID.randomUUID().toString();
         contextV1.withAuthzToken("Authz")
@@ -1131,7 +1131,7 @@ public class TLEventProcessorTest {
 
         assertTrue("Must have valid headers", optHeaders.isPresent());
 
-        var tryResponseHdrs = Try.of(() -> Json.decodeValue(optHeaders.get(), HeadersInternalResponseHeaderV1.class));
+        var tryResponseHdrs = Try.of(() -> Json.decodeValue(optHeaders.get(), HeadersInternalResponseHeaderV2.class));
         assertTrue("Decode headers must succeed", tryResponseHdrs.isSuccess());
         assertEquals("Response topic must match expected", "foo:bar-response:v1", tryResponseHdrs.get().getEventName());
     }
@@ -1150,8 +1150,8 @@ public class TLEventProcessorTest {
         processor.register();
 
         // Create dummy header
-        HeadersInternalRequestHeaderV1 header = new HeadersInternalRequestHeaderV1();
-        HeaderContextV1 contextV1 = new HeaderContextV1();
+        HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2();
+        HeaderContextV2 contextV1 = new HeaderContextV2();
 
         String eventId = UUID.randomUUID().toString();
         contextV1.withAuthzToken("Authz")
@@ -1207,7 +1207,7 @@ public class TLEventProcessorTest {
 
         assertTrue("Must have valid headers", optHeaders.isPresent());
 
-        var tryResponseHdrs = Try.of(() -> Json.decodeValue(optHeaders.get(), HeadersInternalResponseHeaderV1.class));
+        var tryResponseHdrs = Try.of(() -> Json.decodeValue(optHeaders.get(), HeadersInternalResponseHeaderV2.class));
         assertTrue("Decode headers must succeed", tryResponseHdrs.isSuccess());
         assertEquals("Response topic must match expected", "foo:bar-response:v1", tryResponseHdrs.get().getEventName());
         assertTrue("Response must be error", tryResponseHdrs.get().getIsErr());

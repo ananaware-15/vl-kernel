@@ -58,7 +58,7 @@ public class TLEventClient implements Events {
         // TODO parameters should be configurable, should load from config. Okay for now.
         CircuitBreakerOptions cbOptions = new CircuitBreakerOptions()
                 .setMaxFailures(1)
-                .setTimeout(5000)
+                .setTimeout(-1)
                 .setFallbackOnFailure(true)
                 .setNotificationPeriod(0)
                 .setResetTimeout(20000);

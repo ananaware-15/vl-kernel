@@ -89,8 +89,8 @@ public class SchemasRepo implements TLCache {
     public Set<String> getSchemasForApp(String appName) {
         return Try.ofNullable(schemasCache.getIfPresent(appName))
                 .getOrElseGet(error -> {
-                    String msg = String.format("no schema found for %s", appName);
-                    logger.debug(msg, error);
+                    String msg = String.format("no schemas found for %s", appName);
+                    logger.debug(msg);
                     return new HashSet<>();
                 });
 

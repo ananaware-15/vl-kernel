@@ -3,7 +3,7 @@ package com.tracelink.dnp.sdk.awsclient;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.dnp.utils.utils.RxUtils;
+import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.api.context.S3ClientRx;
 import com.tracelink.dnp.api.context.S3Path;
 import com.tracelink.dnp.api.exceptions.HandlerErrorCode;

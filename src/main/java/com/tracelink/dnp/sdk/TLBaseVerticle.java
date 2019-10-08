@@ -1,6 +1,9 @@
 package com.tracelink.dnp.sdk;
 
+import com.google.common.base.Strings;
+import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.Yaml;
 import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.sdk.awsclient.TLAwsClient;
@@ -11,6 +14,8 @@ import com.tracelink.dnp.sdk.events.client.TLEventClient;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
+import com.tracelink.dnp.utils.RxUtils;
+import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.core.json.JsonObject;
@@ -18,18 +23,20 @@ import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
 import io.vertx.reactivex.core.AbstractVerticle;
 import io.vertx.reactivex.core.Context;
-import io.vertx.reactivex.core.Future;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 
 import java.nio.charset.Charset;
-
-import static org.apache.commons.lang3.StringUtils.isNotEmpty;
+import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 
 public abstract class TLBaseVerticle extends AbstractVerticle {
 
     protected final Logger logger = LoggerFactory.getLogger(TLBaseVerticle.class);
+
+    public static final String LOCAL_CONFIG_NAME = "localConfig.json";
 
     protected TLEventClient tlEventClient;
     protected String namespace;
@@ -38,6 +45,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
     protected boolean disableRouting;
     protected Context vertxContext;
     protected PropertiesUtils propertiesUtils = new PropertiesUtils();
+    protected ExecutorService threadPool;
 
     protected abstract String getVerticleName();
 
@@ -61,7 +69,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
     }
 
     @Override
-    public void start(io.vertx.core.Future<Void> startFuture) throws Exception {
+    public Completable rxStart() {
 
         isLocal = propertiesUtils.isLocal();
 
@@ -69,31 +77,29 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
 
         vertxContext = vertx.getOrCreateContext();
         config = vertxContext.config();
+
+        var threadPoolSize = Integer.valueOf(config.getString("threadPoolSize", "20"));
+        threadPool = Executors.newFixedThreadPool(threadPoolSize);
+
         // Create PrefixLookupManager and AWS client
         // To disable routing if people set both isLocal and disableRouting as true
         if (isLocal && disableRouting) {
-            postBuildLookupMgrStage(startFuture);
+            return postBuildLookupMgrStage();
         } else {
-            registerPrefixLookupManager()
-                    .subscribe(
-                            (lookupManager) -> {
-                                logger.info("Created Prefix Lookup Manager.");
-                                postBuildLookupMgrStage(startFuture);
-                            },
-                            error -> {
-                                String errMsg = "Fail to create Prefix Lookup Manager.";
-                                logger.error(errMsg, error);
-                                startFuture.fail(errMsg);
-                            });
+            return registerPrefixLookupManager()
+                    .doOnError(error -> {
+                        String errMsg = "Fail to create Prefix Lookup Manager.";
+                        logger.error(errMsg, error);
+                    })
+                    .flatMap(lookupManager ->  {
+                        logger.info("Created Prefix Lookup Manager.");
+                        return postBuildLookupMgrStage().toSingle(() -> lookupManager);
+                    })
+                    .ignoreElement();
         }
-
-        vertx.exceptionHandler(event -> {
-            // do what you meant to do on uncaught exception, e.g.:
-            logger.error("Hugely Bad! {} throws exception: {}", event, event.getStackTrace());
-        });
     }
 
-    private void postBuildLookupMgrStage(io.vertx.core.Future<Void> startFuture) {
+    private Completable postBuildLookupMgrStage() {
         registerAwsClient();
 
         // TODO Setup Healthservice
@@ -111,12 +117,36 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         // TODO Check Route Map
 
         // TODO Register Consumers
-        vertx.executeBlocking(this::registerConsumers, false, (rslt) -> {
-            if (rslt.succeeded()) {
-                onStartup();
-            }
-            startFuture.complete();
-        });
+        loadLocalConfig();
+        return RxUtils.rxBlocking(this::registerConsumers, threadPool)
+                .andThen(onStartup());
+    }
+
+    private Completable loadLocalConfig() {
+        if (isLocal) {
+            return Try.of(() -> ResourceUtils.loadResource(LOCAL_CONFIG_NAME))
+                    .filter(cfg -> !Strings.isNullOrEmpty(cfg))
+                    .onFailure(error -> logger.info("no local config found, just skip."))
+                    .map(this::parseLocalConfig)
+                    .getOrElseGet(Completable::error);
+        }
+
+        return Completable.complete();
+
+    }
+
+    private Completable parseLocalConfig(String cfgStr) {
+        return Try.ofNullable(cfgStr)
+                .map(configStr -> Json.decodeValue(configStr, Map.class))
+                .flatMap(cfgTry -> cfgTry.map(cfg -> new com.tracelink.dnp.utils.parser.JsonObject(cfg)))
+                .map(configJson -> {
+                    configJson.getMap()
+                            .forEach((name, value) -> config.put(name, value));
+                    logger.info("Successfully get local config: " + config);
+                    return Completable.complete();
+                })
+                .onFailure(e -> logger.error("Local config is not valid", e))
+                .getOrElseGet(Completable::error);
     }
 
     @Override
@@ -132,7 +162,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
                 .orElse("");
     }
 
-    protected abstract void onStartup();
+    protected abstract Completable onStartup();
 
     protected void registerAwsClient() {
         var json = getModuleContext()
@@ -183,6 +213,6 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
 
     public abstract Maybe<Object> rxUnRegisterConsumers();
 
-    public abstract void registerConsumers(Future<Object> future);
+    public abstract void registerConsumers();
 
 }

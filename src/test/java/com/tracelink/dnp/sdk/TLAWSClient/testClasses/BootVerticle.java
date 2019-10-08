@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.TLAWSClient.testClasses;
 
 import com.tracelink.dnp.sdk.TLApplicationVerticle;
+import io.reactivex.Completable;
 
 public class BootVerticle extends TLApplicationVerticle {
 
@@ -10,8 +11,9 @@ public class BootVerticle extends TLApplicationVerticle {
     }
 
     @Override
-    protected void onStartup() {
+    protected Completable onStartup() {
         System.out.println("Hello from com.tracelink.dnp.sdk.TLAWSClient.testClasses. Boot Verticle");
+        return Completable.complete();
     }
 
     @Override

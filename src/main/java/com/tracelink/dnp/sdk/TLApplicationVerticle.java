@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk;
 import com.google.common.base.Strings;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
@@ -38,12 +39,12 @@ import com.tracelink.dnp.sdk.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.models.ApplicationModuleData;
 import com.tracelink.dnp.sdk.models.ApplicationModuleData.ApplicationModuleDataBuilder;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
+import com.tracelink.dnp.utils.RxUtils;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
-import io.vertx.reactivex.core.Future;
 import io.vertx.reactivex.core.eventbus.MessageConsumer;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.tuple.Pair;
@@ -78,7 +79,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
     public static final String SCHEMAS_DIR_TYPES = "/schemas/types";
     public static final String SCHEMAS_DIR_RELATIONSHIPS = "/schemas/relationships";
-    public static final String LOCAL_CONFIG_NAME = "localConfig.json";
     public static final String INITIAL_OUTBOUND_DATASPACE_CONFIG_NAME = "initialOutboundDataSpace";
     public static final String INITIAL_INTERNAL_DATASPACE_CONFIG_NAME = "initialInternalDataSpace";
     public static final String INITIAL_OWNER_CONFIG_NAME = "initialOwner";
@@ -167,26 +167,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         internalHeader = buildInitialInternalHeader();
     }
 
-    private void loadLocalConfig() {
-        Try.of(() -> ResourceUtils.loadResource(LOCAL_CONFIG_NAME))
-                .filter(cfg -> !Strings.isNullOrEmpty(cfg))
-                .onFailure(error -> logger.info("no local config found, just skip."))
-                .onSuccess(this::parseLocalConfig);
-
-    }
-
-    private void parseLocalConfig(String cfgStr) {
-        Try.ofNullable(cfgStr)
-                .map(configStr -> Json.decodeValue(configStr, Map.class))
-                .flatMap(cfgTry -> cfgTry.map(cfg -> new JsonObject(cfg)))
-                .onSuccess(configJson -> {
-                    configJson.getMap()
-                            .forEach((name, value) -> config.put(name, value));
-                    logger.info("Successfully get local config: " + config);
-                })
-                .onFailure(e -> logger.error("Local config is not valid", e));
-    }
-
     /**
      * Load seed data to WV, if module has defined a seed file
      *
@@ -236,25 +216,23 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     }
 
     @Override
-    protected void onStartup() {
+    protected Completable onStartup() {
         if (applicationModules.size() > 0) {
 
-            createContext()
+            return createContext()
                     .flatMap(startupContext -> {
                         var onStartRoutines = applicationModules.stream()
                                 .peek(m -> logger.info("Start {}", m.toString()))
                                 .map(ApplicationModuleData::applicationModule)
-                                .map(m -> vertx.rxExecuteBlocking(future ->
-                                        Try.run(() -> m.onStart(startupContext))
-                                                .onSuccess((Runnable) future::complete)
-                                                .onFailure(future::fail))
-                                ).collect(Collectors.toList());
+                                .map(m -> RxUtils.rxBlocking(() -> m.onStart(startupContext), threadPool))
+                                .collect(Collectors.toList());
                         List<Object> output = Lists.newArrayList();
-                        return Maybe.merge(onStartRoutines)
-                                .collect(() -> output, List::add);
+                        return Completable.merge(onStartRoutines).toSingle(() -> null);
                     })
-                    .subscribe();
+                    .ignoreElement();
         }
+
+        return Completable.complete();
     }
 
     @Override
@@ -266,20 +244,20 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                         var onStartRoutines = applicationModules.stream()
                                 .peek(m -> logger.info("Start {}", m.toString()))
                                 .map(ApplicationModuleData::applicationModule)
-                                .map(m -> vertx.rxExecuteBlocking(future ->
-                                        Try.run(() -> m.onFinish(stopContext))
-                                                .onSuccess((Runnable) future::complete)
-                                                .onFailure(future::fail))
-                                ).collect(Collectors.toList());
-                        List<Object> output = Lists.newArrayList();
-                        return Maybe.merge(onStartRoutines)
-                                .collect(() -> output, List::add);
+                                .map(m -> stopModule(m, stopContext))
+                                .collect(Collectors.toList());
+                        return Completable.merge(onStartRoutines)
+                                .toSingle(() -> "");
                     })
                     .subscribe();
 
         }
 
         return Maybe.empty();
+    }
+
+    private Completable stopModule(ApplicationModule module, Context stopContext) {
+        return RxUtils.rxBlocking(() -> module.onFinish(stopContext), threadPool);
     }
 
     @Override
@@ -301,38 +279,29 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     }
 
     @Override
-    public void registerConsumers(Future<Object> future) {
-
-        if (isLocal) {
-            loadLocalConfig();
-        }
+    public void registerConsumers() {
 
         getModuleContext()
                 .onSuccess((moduleContext) -> {
                     this.moduleContext = moduleContext;
                 })
-                .onFailure(() -> {
-                    future.fail(new IllegalStateException("Fail to build Module Context"));
-                });
+                .orElseThrow(e -> new IllegalStateException("Fail to build Module Context"));
 
         // Initialize the Schema cache Repository
         schemasRepo = SchemasRepo.getInstance();
         // Initialize WV clients cache
         WorldviewClientsCache.getInstance().init(vertx);
 
-        vertx.rxExecuteBlocking(f -> Try.run(() -> loadSchemasToCacheRepo(this.moduleContext))
-                .onSuccess((Runnable) f::complete)
-                .onFailure(f::fail))
-                .subscribe();
+        RxUtils.rxBlocking(() -> Try.run(() -> loadSchemasToCacheRepo(this.moduleContext)), threadPool)
+                .subscribe(item -> logger.info("Finished loading schemas to cache repos"),
+                        e -> logger.error("Failed to load schemas to cache", e));
 
         if (getBasePackage().length() == 0
                 && (moduleContext.getJar() == null && moduleContext.getDeployedAt() == null)) {
 
             // Local mode doesn't have jar file, so it shouldn't fail
             if (!isLocal) {
-                future.fail(
-                        new IllegalStateException("Jar must be configured is package is null and deployedAt is null"));
-                return;
+                throw new IllegalStateException("Jar must be configured is package is null and deployedAt is null");
             }
         }
 
@@ -368,7 +337,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 .filter(Try::isSuccess)
                 .map(Try::get)
                 .forEach(evt -> logger.info("Application Module found: " + evt));
-        future.complete();
     }
 
 
@@ -376,6 +344,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         Try<MessageConsumer<String>> processor = TLEventProcessor.builder()
                 .withVertx(vertx)
                 .withEventHandlerData(handlerData)
+                .withThreadPool(threadPool)
                 .build()
                 .flatMap(TLEventProcessor::register);
         processor.peek(handlerData::setEventBusHandler);

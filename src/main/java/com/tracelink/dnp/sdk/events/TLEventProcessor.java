@@ -4,6 +4,7 @@ import com.github.fge.jsonschema.core.exceptions.ProcessingException;
 import com.google.common.base.Strings;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.api.TLEventHandler;
 import com.tracelink.dnp.api.TLEventHandlerReactive;
@@ -40,6 +41,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.Executor;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 import javax.annotation.Nonnull;
@@ -91,15 +93,18 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
     private PropertiesUtils propertiesUtils = new PropertiesUtils();
     private Logger logger = LoggerFactory.getLogger(TLEventProcessor.class);
     private final WorldviewClientsCache wvClients;
+    protected final ExecutorService threadPool;
 
     /**
      * Constructor for TLEventProcessor,
      * for both non reactive handler and reactive handler
      *
      * @param vertx            - vertx context
+     * @param threadPool       - thread pool for blocking content
      */
-    TLEventProcessor(Vertx vertx) {
+    TLEventProcessor(Vertx vertx, ExecutorService threadPool) {
         this.vertx = vertx;
+        this.threadPool = threadPool;
         this.className = getClass().getSimpleName();
         this.wvClients = WorldviewClientsCache.getInstance();
     }
@@ -227,7 +232,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                 .filterTry(Objects::nonNull)
                 .flatMapTry(
                         json -> schemaManager
-                                .validateJson(json, "headers:internal-request-header:v1"))
+                                .validateJson(json, "headers:internal-request-header:v2"))
                 .mapTry(x -> Json.decodeValue(x, HeadersInternalRequestHeaderV2.class));
     }
 
@@ -376,11 +381,8 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
 
     private Observable<Try<IntermediateRequest<V>>> handleBlocking(
             IntermediateRequest<String> input, T request) {
-        return vertx.<Try<IntermediateRequest<V>>>rxExecuteBlocking(future -> {
-            var ret = handleNonRxEvent(input, request);
-            ret.onSuccess(r -> future.complete(ret))
-                    .onFailure(e -> future.complete(ret));
-        }, false).toObservable();
+        return RxUtils.rxBlocking(() -> handleNonRxEvent(input, request), threadPool)
+                .toObservable();
     }
 
     private Observable<Try<IntermediateRequest<V>>> tryRxEvent(IntermediateRequest<String> input,

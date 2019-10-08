@@ -10,6 +10,7 @@ import com.tracelink.dnp.sdk.utils.TypeReferenceWrapper;
 import io.vertx.reactivex.core.Vertx;
 
 import java.util.Objects;
+import java.util.concurrent.ExecutorService;
 
 public class TLEventProcessorBuilder {
 
@@ -17,6 +18,7 @@ public class TLEventProcessorBuilder {
     EventHandlerData eventHandlerData;
     TLEventHandler eventHandler;
     TLEventHandlerReactive eventHandlerReactive;
+    ExecutorService threadPool;
 
     TLEventProcessorBuilder() {
     }
@@ -41,6 +43,11 @@ public class TLEventProcessorBuilder {
         return this;
     }
 
+    public TLEventProcessorBuilder withThreadPool(ExecutorService threadPool) {
+        this.threadPool = threadPool;
+        return this;
+    }
+
     /**
      * Builds the event processor.
      * @return A Try with the TLEventProcessor if the build succeeds.
@@ -50,11 +57,15 @@ public class TLEventProcessorBuilder {
             return Try.failure(new IllegalArgumentException("Cannot start without reference to vertx"));
         }
 
+        if (threadPool == null) {
+            return Try.failure(new IllegalArgumentException("Cannot start without reference to thread pool"));
+        }
+
         if (!checkOneAndOnlyOneNotNull(eventHandlerData, eventHandler, eventHandlerReactive)) {
             return Try.failure(new IllegalArgumentException("Can only define handler in one way!"));
         }
 
-        var tlEventProcessor = new TLEventProcessor<>(vertx);
+        var tlEventProcessor = new TLEventProcessor<>(vertx, threadPool);
 
         if (eventHandlerData != null) {
             return Try.of(() -> initProcessorFromEventHandlerData(tlEventProcessor));

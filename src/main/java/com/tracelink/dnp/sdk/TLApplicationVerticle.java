@@ -69,6 +69,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     public static final String INITIAL_OWNER_CONFIG_NAME = "initialOwner";
     public static final String INITIAL_LICENSE_PLATE = "initialLicensePlate";
     public static final List<String> SCHEMA_DIRS = Lists.newArrayList(SCHEMAS_DIR_TYPES, SCHEMAS_DIR_RELATIONSHIPS);
+
     private Logger logger = LoggerFactory.getLogger(TLApplicationVerticle.class);
     private AnnotationProcessor annotationProcessor;
     private List<EventHandlerData> eventHandlers = Lists.newArrayList();
@@ -83,15 +84,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     private String seedFilePath;
     private String initialOwner;
     private HeadersInternalRequestHeaderV2 internalHeader;
-
-    public static final String SCHEMAS_DIR_TYPES = "/schemas/types";
-    public static final String SCHEMAS_DIR_RELATIONSHIPS = "/schemas/relationships";
-    public static final String INITIAL_OUTBOUND_DATASPACE_CONFIG_NAME = "initialOutboundDataSpace";
-    public static final String INITIAL_INTERNAL_DATASPACE_CONFIG_NAME = "initialInternalDataSpace";
-    public static final String INITIAL_OWNER_CONFIG_NAME = "initialOwner";
-    public static final String INITIAL_LICENSE_PLATE = "initialLicensePlate";
-
-    public static final List<String> SCHEMA_DIRS = Lists.newArrayList(SCHEMAS_DIR_TYPES, SCHEMAS_DIR_RELATIONSHIPS);
 
     @Override
     protected String getVerticleName() {

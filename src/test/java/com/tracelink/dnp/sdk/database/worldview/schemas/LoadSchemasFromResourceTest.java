@@ -69,14 +69,14 @@ public class LoadSchemasFromResourceTest {
         Assert.assertTrue(schemasRepo.getSchemasForApp(APPNAME3).isEmpty());
 
         // Load schemas
-        Path testSchemaPath = Paths.get(getClass().getClassLoader().getResource("schemas/events").getPath());
+        Path testSchemaPath = Paths.get(getClass().getClassLoader().getResource("schemas/loadSchemasTest/events").getPath());
         schemasRepo.getSchemasFromDirPath(testSchemaPath)
                 .flatMap(schemas -> schemasRepo.putSchemasForApp(APPNAME3, schemas));
 
         Assert.assertTrue(schemasRepo.getSchemasForApp(APPNAME3).size() == 2);
 
         // Load schemas
-        testSchemaPath = Paths.get(getClass().getClassLoader().getResource("schemas/types").getPath());
+        testSchemaPath = Paths.get(getClass().getClassLoader().getResource("schemas/loadSchemasTest/types").getPath());
         schemasRepo.appendSchemasForAppFromDirPath(APPNAME3, testSchemaPath);
         Assert.assertTrue(schemasRepo.getSchemasForApp(APPNAME3).size() == 3);
     }
@@ -88,14 +88,14 @@ public class LoadSchemasFromResourceTest {
         Assert.assertTrue(schemasRepo.getSchemasForApp(APPNAME4).isEmpty());
 
         // Load schemas
-        Path testSchemaPath = Paths.get(getClass().getClassLoader().getResource("schemas/events").getPath());
+        Path testSchemaPath = Paths.get(getClass().getClassLoader().getResource("schemas/loadSchemasTest/events").getPath());
         schemasRepo.getSchemasFromDirPath(testSchemaPath)
                 .flatMap(schemas -> schemasRepo.putSchemasForApp(APPNAME4, schemas));
 
         Assert.assertTrue(schemasRepo.getSchemasForApp(APPNAME4).size() == 2);
 
         // Load schemas
-        testSchemaPath = Paths.get(getClass().getClassLoader().getResource("schemas/types").getPath());
+        testSchemaPath = Paths.get(getClass().getClassLoader().getResource("schemas/loadSchemasTest/types").getPath());
         schemasRepo.putSchemasForAppFromDirPath(APPNAME4, testSchemaPath);
         Assert.assertTrue(schemasRepo.getSchemasForApp(APPNAME4).size() == 1);
     }
@@ -106,7 +106,7 @@ public class LoadSchemasFromResourceTest {
         Assert.assertTrue(schemasRepo.getSchemasForApp(APPNAME5).isEmpty());
 
         // Load schemas
-        Path testSchemaPath = Paths.get(getClass().getClassLoader().getResource("schemas/events").getPath());
+        Path testSchemaPath = Paths.get(getClass().getClassLoader().getResource("schemas/loadSchemasTest/events").getPath());
         schemasRepo.getSchemasFromDirPath(testSchemaPath)
                 .flatMap(schemas -> schemasRepo.putSchemasForApp(APPNAME5, schemas));
 

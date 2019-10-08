@@ -11,8 +11,8 @@ import com.github.fge.jsonschema.main.JsonValidator;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.tde.api.exceptions.HandlerErrorCode;
-import com.tracelink.tde.api.exceptions.HttpCodedException;
+import com.tracelink.dnp.api.exceptions.HandlerErrorCode;
+import com.tracelink.dnp.api.exceptions.HttpCodedException;
 import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
 

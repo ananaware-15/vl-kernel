@@ -13,11 +13,6 @@
       "title": "Event Name",
       "description": "The string representing the event name"
     },
-    "eventVersion": {
-      "type": "string",
-      "title": "Event Version",
-      "description": "The string representing the event version"
-    },
     "ownerId": {
       "type": "string",
       "title": "Owner ID",
@@ -37,6 +32,16 @@
       "type": "string",
       "title": "Localization Code",
       "description": "The language code that this message is localized for."
+    },
+    "appName": {
+      "type": "string",
+      "title": "Application Name",
+      "description": "The application name used to identify which application the responses belong to"
+    },
+    "dataspace": {
+      "type": "string",
+      "title": "Dataspace",
+      "description": "The dataspace used to identify which dataspace the responses belong to"
     },
     "isMock": {
       "type": "boolean",
@@ -59,13 +64,12 @@
       "description": "Any error message relaying failure reason."
     },
     "context": {
-      "$ref": "resource:/headers/headers--context--v1.json"
+      "$ref": "resource:/schemas/headers/headers:context:v2.json"
     }
   },
   "required": [
     "headerVersion",
     "eventName",
-    "eventVersion",
     "licensePlate",
     "context",
     "isErr"

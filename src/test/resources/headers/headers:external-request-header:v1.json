@@ -1,6 +1,6 @@
 {
-  "$schema": "http://json-schema.org/draft-04/schema#",
   "type": "object",
+  "additionalProperties": false,
   "properties": {
     "headerVersion": {
       "type": "integer",
@@ -11,42 +11,38 @@
     "eventName": {
       "type": "string",
       "title": "Event Name",
-      "description": "The string representing the event name"
+      "description": "The string representing the event name app:action:version format"
     },
-    "eventVersion": {
+    "ownerId": {
       "type": "string",
-      "title": "Event Version",
-      "description": "The string representing the event version"
+      "title": "Owner ID",
+      "description": "The unique identifier assigned to the owner that is the owning context"
     },
     "correlationId": {
       "type": "string",
       "title": "Correlation UUID",
       "description": "The unique identifier used to identify which command the responses belong to"
     },
-    "licensePlate": {
+    "appName": {
       "type": "string",
-      "title": "Log license plate",
-      "description": "The log license plate."
+      "title": "Application Name",
+      "description": "The application name used to identify which application the request belong to"
     },
-    "localizationCode": {
+    "dataspace": {
       "type": "string",
-      "title": "Localization Code",
-      "description": "The language code that this message is localized for."
+      "title": "Dataspace",
+      "description": "The dataspace used to identify which version the request belong to"
     },
     "isMock": {
       "type": "boolean",
       "title": "Is Mock Message",
       "description": "Flag to indicate that message is for test purposes and should return default mock."
-    },
-    "context": {
-      "$ref": "resource:/headers/headers--context--v1.json"
     }
   },
   "required": [
     "headerVersion",
     "eventName",
-    "eventVersion",
-    "licensePlate",
-    "context"
+    "ownerId",
+    "appName"
   ]
 }

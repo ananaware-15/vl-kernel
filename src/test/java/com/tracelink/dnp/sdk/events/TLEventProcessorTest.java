@@ -46,6 +46,8 @@ import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 import static java.lang.String.format;
@@ -58,6 +60,8 @@ import static org.powermock.api.mockito.PowerMockito.when;
 @PowerMockIgnore("javax.management.*")
 @PrepareForTest()
 public class TLEventProcessorTest {
+
+    private ExecutorService threadPool = Executors.newFixedThreadPool(20);
 
     @BeforeClass
     public static void before() {
@@ -142,6 +146,7 @@ public class TLEventProcessorTest {
         TLEventProcessor processor = TLEventProcessor.builder()
                 .withVertx(vertx)
                 .withEventHandler(badHandler)
+                .withThreadPool(threadPool)
                 .build()
                 .orElse((TLEventProcessor) null);
 
@@ -168,6 +173,7 @@ public class TLEventProcessorTest {
         TLEventProcessor processor = TLEventProcessor.builder()
                 .withVertx(vertx)
                 .withEventHandler(goodHandler)
+                .withThreadPool(threadPool)
                 .build()
                 .orElse((TLEventProcessor) null);
 
@@ -192,6 +198,7 @@ public class TLEventProcessorTest {
                 TLEventProcessor processor = TLEventProcessor.builder()
                 .withVertx(vertx)
                 .withEventHandler(goodHandler)
+                .withThreadPool(threadPool)
                 .build()
                 .orElse((TLEventProcessor) null); 
 
@@ -235,6 +242,7 @@ public class TLEventProcessorTest {
         TLEventProcessor processor = TLEventProcessor.builder()
                 .withVertx(vertx)
                 .withEventHandler(goodHandler)
+                .withThreadPool(threadPool)
                 .build()
                 .orElse((TLEventProcessor) null); 
 
@@ -266,6 +274,7 @@ public class TLEventProcessorTest {
         TLEventProcessor processor = TLEventProcessor.builder()
                 .withVertx(vertx)
                 .withEventHandler(goodHandler)
+                .withThreadPool(threadPool)
                 .build()
                 .orElse((TLEventProcessor) null); 
 
@@ -297,6 +306,7 @@ public class TLEventProcessorTest {
         TLEventProcessor processor = TLEventProcessor.builder()
                 .withVertx(vertx)
                 .withEventHandler(goodHandler)
+                .withThreadPool(threadPool)
                 .build()
                 .orElse((TLEventProcessor) null); 
 
@@ -347,6 +357,7 @@ public class TLEventProcessorTest {
         TLEventProcessor processor = TLEventProcessor.builder()
                 .withVertx(vertx)
                 .withEventHandler(goodHandler)
+                .withThreadPool(threadPool)
                 .build()
                 .orElse((TLEventProcessor) null); 
 
@@ -392,6 +403,7 @@ public class TLEventProcessorTest {
         TLEventProcessor processor = TLEventProcessor.builder()
                 .withVertx(vertx)
                 .withEventHandler(goodHandler)
+                .withThreadPool(threadPool)
                 .build()
                 .orElse((TLEventProcessor) null); 
 
@@ -433,6 +445,7 @@ public class TLEventProcessorTest {
         TLEventProcessor processor = TLEventProcessor.builder()
                 .withVertx(vertx)
                 .withEventHandler(goodHandler)
+                .withThreadPool(threadPool)
                 .build()
                 .orElse((TLEventProcessor) null); 
 
@@ -474,6 +487,7 @@ public class TLEventProcessorTest {
         TLEventProcessor processor = TLEventProcessor.builder()
                 .withVertx(vertx)
                 .withEventHandler(goodHandler)
+                .withThreadPool(threadPool)
                 .build()
                 .orElse((TLEventProcessor) null); 
 
@@ -512,6 +526,7 @@ public class TLEventProcessorTest {
         TLEventProcessor processor = TLEventProcessor.builder()
                 .withVertx(vertx)
                 .withEventHandler(goodHandler)
+                .withThreadPool(threadPool)
                 .build()
                 .orElse((TLEventProcessor) null); 
 
@@ -553,6 +568,7 @@ public class TLEventProcessorTest {
         TLEventProcessor processor = TLEventProcessor.builder()
                 .withVertx(vertx)
                 .withEventHandler(goodHandler)
+                .withThreadPool(threadPool)
                 .build()
                 .orElse((TLEventProcessor) null); 
 
@@ -591,6 +607,7 @@ public class TLEventProcessorTest {
         TLEventProcessor processor = TLEventProcessor.builder()
                 .withVertx(vertx)
                 .withEventHandler(goodHandler)
+                .withThreadPool(threadPool)
                 .build()
                 .orElse((TLEventProcessor) null); 
 
@@ -646,6 +663,7 @@ public class TLEventProcessorTest {
         TLEventProcessor processor = TLEventProcessor.builder()
                 .withVertx(vertx)
                 .withEventHandler(goodHandler)
+                .withThreadPool(threadPool)
                 .build()
                 .orElse((TLEventProcessor) null); 
 
@@ -696,6 +714,7 @@ public class TLEventProcessorTest {
         TLEventProcessor processor = TLEventProcessor.builder()
                 .withVertx(vertx)
                 .withEventHandler(goodHandler)
+                .withThreadPool(threadPool)
                 .build()
                 .orElse((TLEventProcessor) null); 
 
@@ -754,6 +773,7 @@ public class TLEventProcessorTest {
         TLEventProcessor processor = TLEventProcessor.builder()
                 .withVertx(vertx)
                 .withEventHandler(goodHandler)
+                .withThreadPool(threadPool)
                 .build()
                 .orElse((TLEventProcessor) null); 
 
@@ -811,6 +831,7 @@ public class TLEventProcessorTest {
         TLEventProcessor processor = TLEventProcessor.builder()
                 .withVertx(vertx)
                 .withEventHandler(goodHandler)
+                .withThreadPool(threadPool)
                 .build()
                 .orElse((TLEventProcessor) null); 
 
@@ -874,6 +895,7 @@ public class TLEventProcessorTest {
         TLEventProcessor processor = TLEventProcessor.builder()
                 .withVertx(vertx)
                 .withEventHandler(goodHandler)
+                .withThreadPool(threadPool)
                 .build()
                 .orElse((TLEventProcessor) null); 
 
@@ -937,6 +959,7 @@ public class TLEventProcessorTest {
         TLEventProcessor processor = TLEventProcessor.builder()
                 .withVertx(vertx)
                 .withEventHandler(goodHandler)
+                .withThreadPool(threadPool)
                 .build()
                 .orElse((TLEventProcessor) null); 
 
@@ -1001,6 +1024,7 @@ public class TLEventProcessorTest {
         TLEventProcessor processor = TLEventProcessor.builder()
                 .withVertx(vertx)
                 .withEventHandler(goodHandler)
+                .withThreadPool(threadPool)
                 .build()
                 .orElse((TLEventProcessor) null); 
 
@@ -1066,6 +1090,7 @@ public class TLEventProcessorTest {
         TLEventProcessor processor = TLEventProcessor.builder()
                 .withVertx(vertx)
                 .withEventHandler(goodHandler)
+                .withThreadPool(threadPool)
                 .build()
                 .orElse((TLEventProcessor) null); 
 
@@ -1144,6 +1169,7 @@ public class TLEventProcessorTest {
         TLEventProcessor processor = TLEventProcessor.builder()
                 .withVertx(vertx)
                 .withEventHandler(badHandler)
+                .withThreadPool(threadPool)
                 .build()
                 .orElse((TLEventProcessor) null);
 

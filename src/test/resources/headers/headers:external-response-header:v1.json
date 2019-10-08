@@ -13,11 +13,6 @@
       "title": "Event Name",
       "description": "The string representing the event name"
     },
-    "eventVersion": {
-      "type": "string",
-      "title": "Event Version",
-      "description": "The string representing the event version"
-    },
     "ownerId": {
       "type": "string",
       "title": "Owner ID",
@@ -27,6 +22,16 @@
       "type": "string",
       "title": "Correlation UUID",
       "description": "The unique identifier used to identify which command the responses belong to"
+    },
+    "appName": {
+      "type": "string",
+      "title": "Application Name",
+      "description": "The application name used to identify which application the responses belong to"
+    },
+    "dataspace": {
+      "type": "string",
+      "title": "Dataspace",
+      "description": "The dataspace used to identify which dataspace the responses belong to"
     },
     "isMock": {
       "type": "boolean",
@@ -52,7 +57,6 @@
   "required": [
     "headerVersion",
     "eventName",
-    "eventVersion",
     "ownerId"
   ]
 }

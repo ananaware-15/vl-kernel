@@ -66,37 +66,51 @@
   "indexes": [
     {
       "indexName": "index-dogName",
+      "style": "DNP",
+      "fieldSeparator" : "_",
+      "category": "NORMAL",
       "dataType": "string",
-      "unique": false,
-      "asc": true,
+      "unique": "false",
+      "order": "asc",
       "fields": [
-        "dogName"
+        "/data/dogName"
       ]
     },
     {
       "indexName": "index-weight",
+      "style": "DNP",
+      "fieldSeparator" : "_",
+      "category": "NORMAL",
       "dataType": "long",
-      "unique": false,
-      "asc": true,
+      "unique": "false",
+      "order": "asc",
       "fields": [
-        "weight"
+        "/data/weight"
       ]
     },
     {
       "indexName": "index-breed",
-      "unique": false,
-      "asc": true,
+      "style": "DNP",
+      "fieldSeparator" : "_",
+      "category": "NORMAL",
+      "dataType": "string",
+      "unique": "false",
+      "order": "asc",
       "fields": [
-        "breed"
+        "/data/breed"
       ]
     },
     {
       "indexName": "index-dogNameAndNotExistingField",
-      "unique": true,
-      "asc": true,
+      "style": "DNP",
+      "fieldSeparator" : "_",
+      "category": "NORMAL",
+      "dataType": "string",
+      "unique": "true",
+      "order": "asc",
       "fields": [
         "/data/dogName",
-        "/data/notExistingField"
+        "/data/breed"
       ]
     }
   ]

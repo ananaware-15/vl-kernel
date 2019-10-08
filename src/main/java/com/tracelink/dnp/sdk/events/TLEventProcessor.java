@@ -54,6 +54,15 @@ import io.vertx.core.logging.LoggerFactory;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.Message;
 import io.vertx.reactivex.core.eventbus.MessageConsumer;
+import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.tuple.Pair;
+
+import javax.annotation.Nonnull;
+import java.util.Date;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
 
 import static java.lang.String.format;
 
@@ -343,9 +352,17 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
     }
 
     private Try<IntermediateRequest<String>> validateJson(Try<IntermediateRequest<String>> input) {
-        // TODO Enable validate JSON
-        //        Try.run(() -> JsonSchemaManager.validateJson(input.getPayload(), topic))
-        //                .orElseThrow(e -> createError(TRANSPORT_ERROR_CODE_400, e, input.getEvent()));
+//        Try<String> validationResult = Try.fromOptional(Optional.ofNullable(input.get()))
+//                .map(IntermediateRequest::getPayload)
+//                .filterTry(Objects::nonNull)
+//                .flatMapTry(json -> schemaManager.validateJson(json, topic));
+//
+//        if (validationResult.isSuccess()) {
+//            return input;
+//        } else {
+//            return Try.failure(createError(TRANSPORT_ERROR_CODE_400, validationResult.getCause(),
+//                    input.get().getEvent()));
+//        }
         return input;
     }
 
@@ -423,6 +440,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                         return Observable.just(Try.failure(e));
                     } else {
                         return Observable.just(
+                                //Try.failure(e));
                                 Try.failure(
                                         createError(TRANSPORT_ERROR_CODE_400, e,
                                                 input.get().event())));

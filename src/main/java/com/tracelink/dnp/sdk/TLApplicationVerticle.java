@@ -61,8 +61,15 @@ import java.util.stream.Stream;
 import static java.lang.String.format;
 
 public class TLApplicationVerticle extends TLBaseVerticle {
+    public static final String SCHEMAS_DIR_TYPES = "/schemas/types";
+    public static final String SCHEMAS_DIR_RELATIONSHIPS = "/schemas/relationships";
+    public static final String LOCAL_CONFIG_NAME = "localConfig.json";
+    public static final String INITIAL_OUTBOUND_DATASPACE_CONFIG_NAME = "initialOutboundDataSpace";
+    public static final String INITIAL_INTERNAL_DATASPACE_CONFIG_NAME = "initialInternalDataSpace";
+    public static final String INITIAL_OWNER_CONFIG_NAME = "initialOwner";
+    public static final String INITIAL_LICENSE_PLATE = "initialLicensePlate";
+    public static final List<String> SCHEMA_DIRS = Lists.newArrayList(SCHEMAS_DIR_TYPES, SCHEMAS_DIR_RELATIONSHIPS);
     private Logger logger = LoggerFactory.getLogger(TLApplicationVerticle.class);
-
     private AnnotationProcessor annotationProcessor;
     private List<EventHandlerData> eventHandlers = Lists.newArrayList();
     private List<ApplicationModuleData> applicationModules = Lists.newArrayList();
@@ -97,7 +104,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         getInitialSettings();
         TLEventClient tlEventClient = new TLEventClient(vertx, PrefixLookupRegistry.getPrefixLookupManager());
         AWSClient awsClient = TLAwsRegistry.getClient();
-        return loadSeedDataWithRetry(awsClient)
+        return loadSeedDataWithoutRetry(awsClient)
                 .toSingle(() -> {
                     Clients clients = new DefaultClients(tlEventClient, awsClient, initialDatabase);
                     return DefaultContext.builder()
@@ -120,6 +127,20 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                         return Completable.timer(3000, TimeUnit.MILLISECONDS)
                                 .andThen(loadSeedDataWithRetry(awsClient));
                     });
+        } else {
+            logger.info("no seed file to load, just go ahead...");
+        }
+
+        return Completable.complete();
+    }
+
+    private Completable loadSeedDataWithoutRetry(AWSClient awsClient) {
+        // load seed data
+        // also works for local mode if have valid local config
+        if (!Strings.isNullOrEmpty(s3bucket) && !Strings.isNullOrEmpty(seedFilePath)) {
+            // Will retry if any error happens during loading seed file
+            logger.info("Trying to load the seed data");
+            return loadSeedData(awsClient);
         } else {
             logger.info("no seed file to load, just go ahead...");
         }
@@ -180,18 +201,18 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
         var s3Client = awsClient.s3ClientRx();
         return s3Client.getObject(s3bucket, seedFilePath)
-                .doOnError(error -> logger.error("fail to get seed data from S3", error))
+                .doOnError(error -> logger.error("fail to get seed data from S3"))
                 .map(String::new)
                 .doOnSuccess(seedStr -> logger.info(format("got seed data %s from s3", seedStr)))
                 .map(seedData -> Json.decodeValue(seedData, ModuleSeedData.class))
                 .filter(Try::isSuccess)
                 .map(Try::get)
-                .doOnError(error -> logger.error("fail to decode to ModuleSeedData POJO", error))
+                .doOnError(error -> logger.error("fail to decode to ModuleSeedData POJO"))
                 .filter(moduleSeedData -> !Strings.isNullOrEmpty(moduleSeedData.getDataspace()))
                 .filter(moduleSeedData -> moduleSeedData.getSeedData() != null
                         && !moduleSeedData.getSeedData().isEmpty())
                 .doOnError(error ->
-                        logger.error("no valid seed data to load, data or dataspace is empty?", error))
+                        logger.error("no valid seed data to load, data or dataspace is empty?"))
                 .switchIfEmpty(Single.error(
                         new IllegalArgumentException("no valid seed data to load, data or dataspace is empty?")))
                 .flatMap(this::saveModuleSaveDataToWv)
@@ -236,7 +257,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     }
 
     @Override
-    protected Maybe<Object> onStop() throws Exception {
+    protected Maybe<Object> onStop()
+            throws Exception {
 
         if (applicationModules.size() > 0) {
             createContext()
@@ -395,7 +417,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     }
 
     private Try<ApplicationModuleDataBuilder> createApplicationModule(Class clazz,
-            ApplicationModuleDataBuilder builder) {
+                                                                      ApplicationModuleDataBuilder builder) {
         final Try<Object> instance = Try.of(() -> clazz.getDeclaredConstructor().newInstance())
                 .orElse(Try.failure(new IllegalArgumentException("The class "
                         + clazz.getSimpleName()
@@ -486,7 +508,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     }
 
     private Single<Try<BatchWriteResult>> saveRecordsToWv(Database wvclient, List<String> dataEntries,
-            WriteContext writeContext) {
+                                                          WriteContext writeContext) {
         WriteBatch batch = wvclient.createWriteBatch();
         WriteOptions options = new WriteOptions();
         options.setSkipVerChk(true);

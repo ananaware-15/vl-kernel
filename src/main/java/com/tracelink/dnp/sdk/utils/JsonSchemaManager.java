@@ -11,6 +11,8 @@ import com.github.fge.jsonschema.main.JsonValidator;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.tde.api.exceptions.HandlerErrorCode;
+import com.tracelink.tde.api.exceptions.HttpCodedException;
 import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
 
@@ -54,7 +56,11 @@ public class JsonSchemaManager {
             return buildResourcePathFromTopic(topic)
                     .map(ResourceUtils::loadResource)
                     .mapTry(JsonLoader::fromString)
-                    .peek(schema -> topicToSchemaMap.put(topic, schema));
+                    .peek(schema -> topicToSchemaMap.put(topic, schema))
+                    .orElse(() -> {
+                        return Try.failure(new HttpCodedException(HandlerErrorCode._400_BAD_REQUEST,
+                                "Schema associated with " + topic + " does not exists."));
+                    });
         } else {
             return Try.success(topicToSchemaMap.get(topic));
         }
@@ -128,9 +134,9 @@ public class JsonSchemaManager {
     /**
      * Validate the JSON input against the JSON schema.
      *
-     * @param jsonInput      The JSON string to be validated
-     * @param topic          The topic of the schema to validate
-     * @return  Return input string in Success() if valid
+     * @param jsonInput The JSON string to be validated
+     * @param topic     The topic of the schema to validate
+     * @return Return input string in Success() if valid
      */
     public Try<String> validateJson(String jsonInput, String topic) {
         if (jsonInput == null || isEmpty(topic)) {

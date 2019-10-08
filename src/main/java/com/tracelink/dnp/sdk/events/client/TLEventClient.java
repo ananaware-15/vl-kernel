@@ -38,7 +38,7 @@ public class TLEventClient implements Events {
 
     //private JaegerTracer tracer;
     private PrefixLookupManager prefixLookupManager;
-    private CircuitBreaker circuitBreaker;
+    //private CircuitBreaker circuitBreaker;
     private EventUtils utils = new EventUtils();
     private PropertiesUtils propertiesUtils = new PropertiesUtils();
 
@@ -51,25 +51,21 @@ public class TLEventClient implements Events {
         this.vertx = vertx;
         //this.tracer = tracer;
         this.prefixLookupManager = prefixLookupManager;
-        setupCircuitBreaker("default-app-circuit-breaker", vertx);
+        //setupCircuitBreaker("default-app-circuit-breaker", vertx);
     }
 
-    private void setupCircuitBreaker(String name, Vertx vertx) {
-        // TODO parameters should be configurable, should load from config. Okay for now.
-        CircuitBreakerOptions cbOptions = new CircuitBreakerOptions()
-                .setMaxFailures(1)
-                .setTimeout(5000)
-                .setFallbackOnFailure(true)
-                .setNotificationPeriod(0)
-                .setResetTimeout(20000);
-
-        circuitBreaker = CircuitBreaker.create(name, vertx, cbOptions)
-                .openHandler(v -> {
-                    logger.debug("Circuit opened");
-                }).closeHandler(v -> {
-                    logger.debug("Circuit closed");
-                });
-    }
+//    private void setupCircuitBreaker(String name, Vertx vertx) {
+//        // TODO parameters should be configurable, should load from config. Okay for now.
+//        CircuitBreakerOptions cbOptions = new CircuitBreakerOptions()
+//                .setMaxFailures(1)
+//                .setTimeout(-1)
+//                //.setTimeout(5000)
+//                .setFallbackOnFailure(true)
+//                .setNotificationPeriod(0)
+//                .setResetTimeout(20000);
+//
+//        circuitBreaker = CircuitBreaker.create(name, vertx, cbOptions);
+//    }
 
     @Override
     public <T extends TLObject> T send(String topic, Context context,
@@ -146,30 +142,38 @@ public class TLEventClient implements Events {
 
     @Override
     public Single<String> sendRx(String topic, String appName, Context context, TLObject data) {
-        return circuitBreaker.rxExecuteCommand(future ->
-                sendMsg(topic, appName, data, context)
-                        .flatMap(this::getBodyFromMessage)
-                        .subscribe(future::complete, future::fail)
-        );
+
+        return sendMsg(topic, appName, data, context)
+                .flatMap(this::getBodyFromMessage);
+
+//        return circuitBreaker.rxExecuteCommand(future ->
+//                sendMsg(topic, appName, data, context)
+//                        .flatMap(this::getBodyFromMessage)
+//                        .subscribe(future::complete, future::fail)
+//        );
     }
 
     @Override
     public Single<String> sendRx(String topic, String appName, Context context, String data) {
-        return circuitBreaker.rxExecuteCommand(future ->
-                sendMsg(topic, appName, data, context)
-                        .flatMap(this::getBodyFromMessage)
-                        .subscribe(future::complete, future::fail)
-        );
+        return sendMsg(topic, appName, data, context)
+                .flatMap(this::getBodyFromMessage);
+//        return circuitBreaker.rxExecuteCommand(future ->
+//                sendMsg(topic, appName, data, context)
+//                        .flatMap(this::getBodyFromMessage)
+//                        .subscribe(future::complete, future::fail)
+//        );
     }
 
     @Override
     public <T extends TLObject> Single<T> sendRx(String topic, String appName, Context context, TLObject data,
                                                  Class<T> clazz) {
-        return circuitBreaker.rxExecuteCommand(future -> {
-            sendMsg(topic, appName, data, context)
-                    .flatMap(msg -> getBodyFromMessage(msg, clazz))
-                    .subscribe(future::complete, future::fail);
-        });
+        return sendMsg(topic, appName, data, context)
+                .flatMap(msg -> getBodyFromMessage(msg, clazz));
+//        return circuitBreaker.rxExecuteCommand(future -> {
+//            sendMsg(topic, appName, data, context)
+//                    .flatMap(msg -> getBodyFromMessage(msg, clazz))
+//                    .subscribe(future::complete, future::fail);
+//        });
     }
 
     private Single<Message<Object>> sendMsg(String topic, String appName, String data, Context context) {

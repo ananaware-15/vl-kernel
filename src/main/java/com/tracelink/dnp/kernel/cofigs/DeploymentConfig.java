@@ -1,4 +1,4 @@
-package com.tracelink.tde.kernel.cofigs;
+package com.tracelink.dnp.kernel.cofigs;
 
 import io.vertx.core.json.Json;
 

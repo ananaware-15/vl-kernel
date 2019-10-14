@@ -1,8 +1,8 @@
-package com.tracelink.tde.kernel.cofigs;
+package com.tracelink.dnp.kernel.cofigs;
 
 import com.google.common.base.Strings;
-import com.tracelink.tde.sdk.context.ModuleContext;
-import com.tracelink.tde.sdk.utils.Yaml;
+import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.utils.Yaml;
 import io.vertx.core.json.JsonObject;
 import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;

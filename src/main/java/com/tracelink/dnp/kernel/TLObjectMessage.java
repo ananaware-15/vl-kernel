@@ -1,6 +1,6 @@
-package com.tracelink.tde.kernel;
+package com.tracelink.dnp.kernel;
 
-import com.tracelink.tde.api.TLObject;
+import com.tracelink.dnp.api.TLObject;
 
 public class TLObjectMessage implements TLObject {
 

@@ -151,6 +151,7 @@ public class SchemasRepo implements TLCache {
      */
     public Try<Void> removeSchemasForApp(String appName) {
         return Try.run(() -> {
+            logger.debug("Invalidating schema's cache");
             schemasCache.invalidate(appName);
         });
     }

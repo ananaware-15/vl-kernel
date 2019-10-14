@@ -1,11 +1,11 @@
 package com.tracelink.dnp.sdk.events;
 
+import static java.lang.String.format;
+
 import com.github.fge.jsonschema.core.exceptions.ProcessingException;
 import com.google.common.base.Strings;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
-import com.tracelink.dnp.utils.RxUtils;
-import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.api.TLEventHandler;
 import com.tracelink.dnp.api.TLEventHandlerReactive;
 import com.tracelink.dnp.api.TLObject;
@@ -31,10 +31,19 @@ import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.TypeReferenceWrapper;
-
-import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.lang3.tuple.Pair;
-
+import com.tracelink.dnp.utils.RxUtils;
+import com.tracelink.dnp.utils.functional.Try;
+import io.reactivex.Observable;
+import io.reactivex.Single;
+import io.reactivex.disposables.Disposable;
+import io.vertx.core.eventbus.DeliveryOptions;
+import io.vertx.core.json.Json;
+import io.vertx.core.logging.Logger;
+import io.vertx.core.logging.LoggerFactory;
+import io.vertx.reactivex.core.Vertx;
+import io.vertx.reactivex.core.eventbus.EventBus;
+import io.vertx.reactivex.core.eventbus.Message;
+import io.vertx.reactivex.core.eventbus.MessageConsumer;
 import java.util.Date;
 import java.util.Map;
 import java.util.Objects;
@@ -43,28 +52,9 @@ import java.util.UUID;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-
 import javax.annotation.Nonnull;
-
-import io.reactivex.Observable;
-import io.vertx.core.eventbus.DeliveryOptions;
-import io.vertx.core.json.Json;
-import io.vertx.core.logging.Logger;
-import io.vertx.core.logging.LoggerFactory;
-import io.vertx.reactivex.core.Vertx;
-import io.vertx.reactivex.core.eventbus.Message;
-import io.vertx.reactivex.core.eventbus.MessageConsumer;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
-
-import javax.annotation.Nonnull;
-import java.util.Date;
-import java.util.Map;
-import java.util.Objects;
-import java.util.Optional;
-import java.util.UUID;
-
-import static java.lang.String.format;
 
 public class TLEventProcessor<T extends TLObject, V extends TLObject> {
 
@@ -92,6 +82,12 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
     private String className;
     private Vertx vertx;
     private Executor blockingHandlerPool = Executors.newFixedThreadPool(20);
+    private EventBus eventBus;
+    private Disposable consumerDisposable;
+
+    public void unregister() {
+        this.consumerDisposable.dispose();
+    }
 
     public String getPrefix() {
         return prefix;
@@ -116,6 +112,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         this.threadPool = threadPool;
         this.className = getClass().getSimpleName();
         this.wvClients = WorldviewClientsCache.getInstance();
+        this.eventBus = vertx.eventBus();
     }
 
     public static TLEventProcessorBuilder builder() {
@@ -151,44 +148,53 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                 this.replyTopic = annotationInfo.map(TLHandler::output).orElse("");
             });
             String addressFQN = prefix + topic;
+
+            final MessageConsumer<String> consumer;
+            String address;
             if (!propertiesUtils.disableRouting()) {
                 logger.info(String
                         .format("prefix is %s, topic is %s, the FQN is %s", prefix, topic,
                                 addressFQN));
+                address = addressFQN;
             } else {
                 logger.info(String.format("Disabled routing, the FQN is %s", topic));
+                address = topic;
             }
 
-            final MessageConsumer<String> consumer;
-            if (propertiesUtils.disableRouting()) {
-                logger.debug("routing disabled, use event name to register address");
-                consumer = vertx.eventBus().consumer(topic);
-            } else {
-                consumer = vertx.eventBus().consumer(addressFQN);
-            }
-
-            consumer
+            consumer = eventBus.consumer(address);
+            consumerDisposable = consumer
                     .toObservable()
-                    .doOnEach(x -> logger.debug("Received message [{}][{}]",
-                            x.getValue().headers().get("headerJson"),
-                            x.getValue().body()))
+                    .doOnNext(x -> logger.debug("Received message [{}][{}]",
+                            x.headers().get("headerJson"),
+                            x.body()))
                     .map(this::extractHeadersAndBuildContext)
                     .map(this::resolveS3PayloadIfNeeded)
                     .map(this::validateJson)
                     .flatMap(this::invokeHandler)
                     .doOnNext(this::reply)
-                    .doOnError(Try::failure)
-                    .subscribe(h -> {
-                        if (h.isSuccess()) {
-                            logger.debug("Done handling message");
-                        } else {
-                            logger.error("Error message", h.getCause());
-                        }
-                    },
-                            e -> logger.error("Should never hit this, errors has been wrapped by Try", e),
-                            () -> logger.info("ON COMPLETE SHOULD NEVER BE HIT"));
+                    .subscribe(intermediateRequest -> handleFinalMsg(intermediateRequest),
+                        ex -> this.handleExceptionForConsumer(ex, consumer),
+                        this::handleOnComplete);
             logger.info(format("Registered event handler [%s]", topic));
             return Try.success(consumer);
+        }
+    }
+
+    private void handleExceptionForConsumer(Throwable ex,
+            MessageConsumer<String> consumer) {
+        logger.error("Something went wrong with handler {"
+                + consumer.address() + "}, Error: ", ex);
+    }
+
+    private void handleOnComplete() {
+        logger.info("Closing EventConsumer");
+    }
+
+    private void handleFinalMsg(Try<IntermediateRequest<V>> intermediateRequest) {
+        if (intermediateRequest.isSuccess()) {
+            logger.debug("Done handling message");
+        } else {
+            logger.error("Error message", intermediateRequest.getCause());
         }
     }
 

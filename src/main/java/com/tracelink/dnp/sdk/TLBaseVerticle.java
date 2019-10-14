@@ -1,10 +1,6 @@
 package com.tracelink.dnp.sdk;
 
 import com.google.common.base.Strings;
-import com.tracelink.dnp.utils.ResourceUtils;
-import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.dnp.utils.parser.Json;
-import com.tracelink.dnp.utils.parser.Yaml;
 import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.sdk.awsclient.TLAwsClient;
 import com.tracelink.dnp.sdk.awsclient.TLAwsRegistry;
@@ -14,22 +10,28 @@ import com.tracelink.dnp.sdk.events.client.TLEventClient;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
+import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.RxUtils;
+import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.Json;
+import com.tracelink.dnp.utils.parser.Yaml;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
+import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.vertx.core.json.JsonObject;
 import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
 import io.vertx.reactivex.core.AbstractVerticle;
 import io.vertx.reactivex.core.Context;
-import org.apache.commons.io.IOUtils;
-import org.apache.commons.lang3.StringUtils;
-
 import java.nio.charset.Charset;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import org.apache.commons.io.IOUtils;
+import org.apache.commons.lang3.StringUtils;
 
 
 public abstract class TLBaseVerticle extends AbstractVerticle {
@@ -68,39 +70,61 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         );
     }
 
+    /**
+     * Entry point for Verticle
+     *
+     * @return Completable
+     */
     @Override
     public Completable rxStart() {
+        return startupRoutine()
+            .doOnComplete(() -> logger.info("Completed start up routine"))
+            .doOnError(ex -> logger.error("Failed to start module !"))
+            // if there is an error starting the app, call rxStop
+            .onErrorResumeNext(ex -> rxStop())
+            .onErrorComplete();
+    }
 
+    /**
+     * Helper function to start the module
+     *
+     * @return Completable
+     */
+    private Completable startupRoutine() {
+
+        // Create PrefixLookupManager and AWS client
+        // To disable routing if people set both isLocal and disableRouting as true
         isLocal = propertiesUtils.isLocal();
-
         disableRouting = propertiesUtils.disableRouting();
-
         vertxContext = vertx.getOrCreateContext();
         config = vertxContext.config();
 
         var threadPoolSize = Integer.valueOf(config.getString("threadPoolSize", "20"));
         threadPool = Executors.newFixedThreadPool(threadPoolSize);
 
-        // Create PrefixLookupManager and AWS client
-        // To disable routing if people set both isLocal and disableRouting as true
         if (isLocal && disableRouting) {
             return postBuildLookupMgrStage();
         } else {
             return registerPrefixLookupManager()
-                    .doOnError(error -> {
-                        String errMsg = "Fail to create Prefix Lookup Manager.";
-                        logger.error(errMsg, error);
-                    })
-                    .flatMap(lookupManager ->  {
-                        logger.info("Created Prefix Lookup Manager.");
-                        return postBuildLookupMgrStage().toSingle(() -> lookupManager);
-                    })
-                    .ignoreElement();
+                .doOnSuccess(ign -> logger.info("Created Prefix Lookup Manager."))
+                .doOnError(error -> {
+                    String errMsg = "Fail to create Prefix Lookup Manager.";
+                    logger.error(errMsg, error);
+                })
+                .flatMapCompletable(lookupManager -> postBuildLookupMgrStage());
         }
     }
 
     private Completable postBuildLookupMgrStage() {
-        registerAwsClient();
+        return registerAwsClient()
+            // NOTE: the use of defer here since we want to chain completables
+            // but wait for the previous one to complete
+            .andThen(Completable.defer(this::loadLocalConfig))
+            .andThen(Completable.defer(() -> RxUtils.rxBlocking(this::registerConsumers, threadPool)
+                .doOnComplete(() -> logger.info("Completed registering of consumers"))))
+            // defer is used on purpose here
+            // we want to wait for the registering of handlers to be complete before we start the app
+            .andThen(Completable.defer(this::onStartup));
 
         // TODO Setup Healthservice
 
@@ -117,19 +141,15 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         // TODO Check Route Map
 
         // TODO Register Consumers
-        loadLocalConfig();
-        return RxUtils.rxBlocking(this::registerConsumers, threadPool)
-                .doOnSuccess(x -> onStartup())
-                .ignoreElement();
     }
 
     private Completable loadLocalConfig() {
         if (isLocal) {
-            return Try.of(() -> ResourceUtils.loadResource(LOCAL_CONFIG_NAME))
+            return Single.fromCallable(() -> ResourceUtils.loadResource(LOCAL_CONFIG_NAME))
                     .filter(cfg -> !Strings.isNullOrEmpty(cfg))
-                    .onFailure(error -> logger.info("no local config found, just skip."))
-                    .map(this::parseLocalConfig)
-                    .getOrElseGet(Completable::error);
+                    .flatMapCompletable(this::parseLocalConfig)
+                    .doOnError(error -> logger.info("no local config found, just skip."))
+                    .onErrorComplete();
         }
 
         return Completable.complete();
@@ -137,24 +157,37 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
     }
 
     private Completable parseLocalConfig(String cfgStr) {
-        return Try.ofNullable(cfgStr)
-                .map(configStr -> Json.decodeValue(configStr, Map.class))
-                .flatMap(cfgTry -> cfgTry.map(cfg -> new com.tracelink.dnp.utils.parser.JsonObject(cfg)))
-                .map(configJson -> {
-                    configJson.getMap()
-                            .forEach((name, value) -> config.put(name, value));
-                    logger.info("Successfully get local config: " + config);
-                    return Completable.complete();
-                })
-                .onFailure(e -> logger.error("Local config is not valid", e))
-                .getOrElseGet(Completable::error);
+        return Maybe.just(Optional.ofNullable(cfgStr))
+            .flatMap(cfgStrOptional -> {
+                if (cfgStrOptional.isEmpty()) {
+                    return Maybe.error(new NullPointerException("Got empty config"));
+                } else {
+                    return Maybe.just(Json.decodeValue(cfgStrOptional.get(), Map.class).get());
+                }
+            })
+            .map(com.tracelink.dnp.utils.parser.JsonObject::new)
+            .flatMapCompletable(configJson -> Observable.fromIterable(configJson.getMap().entrySet())
+                .doOnNext(entry -> config.put(entry.getKey(), entry.getValue()))
+                .ignoreElements()
+                .doOnComplete(() -> logger.info("Successfully got local config: " + config.encodePrettily())))
+            .doOnError(ex -> logger.error("Local config is not valid", ex));
     }
 
     @Override
-    public void stop(io.vertx.core.Future<Void> future) throws Exception {
-        Maybe.merge(onStop(), rxUnRegisterConsumers())
-                .doOnEach(x -> future.complete());
-//        finializeTracing();
+    public Completable rxStop() {
+        // NOTE: the use of defer here since we want to chain completables
+        // but wait for the previous one to complete
+        return onStop()
+            // shutdown the thread pool executor
+            .andThen(Completable.defer(() -> Completable.fromAction(() -> threadPool.shutdownNow())))
+            // unregister the consumers
+            .andThen(Completable.defer(this::rxUnRegisterConsumers))
+            // close vertx
+            .andThen(Completable.defer(() -> vertx.rxClose()))
+            .doOnComplete(() -> logger.info("Closed the vertx and stopped the app"))
+            // we need to close the vertx even if there is an error raised
+            .doOnError(ex -> vertx.close())
+            .onErrorComplete();
     }
 
     private String getDefaultAwsConfig() {
@@ -163,23 +196,30 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
                 .orElse("");
     }
 
+    /**
+     * This method is implemented by all Application Verticles
+     * Includes the logic to start the app
+     *
+     * @return Completable
+     */
     protected abstract Completable onStartup();
 
-    protected void registerAwsClient() {
-        var json = getModuleContext()
-                .map(ModuleContext::getAws)
-                .filter(StringUtils::isNotEmpty)
-                .orElse(getDefaultAwsConfig());
+    protected Completable registerAwsClient() {
 
-        Yaml.decodeValue(json, AwsConfig.class)
-                .mapTry(awsConfig -> TLAwsClient.builder()
-                        .withAwsConfig(awsConfig)
-                        .build())
-                .onSuccess(awsClient -> {
-                    TLAwsRegistry.setAwsClient(awsClient);
-                    logger.info("Created TLAwsClient");
-                })
-                .onFailure(e -> logger.error("Failed to create aws client", e));
+        return Single.fromCallable(() -> getModuleContext().get())
+            .map(ModuleContext::getAws)
+            .filter(StringUtils::isNotEmpty)
+            // return default config if there is an error
+            .onErrorReturnItem(getDefaultAwsConfig())
+            .doOnSuccess(config -> logger.info("Got AWS config: " + config))
+            .flatMap(config -> Maybe.fromCallable(() -> Yaml.decodeValue(config, AwsConfig.class).get()))
+            .flatMap(awsConfig -> Maybe.fromCallable(() -> TLAwsClient.builder()
+                .withAwsConfig(awsConfig)
+                .build()))
+            .doOnSuccess(TLAwsRegistry::setAwsClient)
+            .doOnSuccess(ign -> logger.info("Created TLAwsClient"))
+            .doOnError(e -> logger.error("Failed to create aws client", e))
+            .ignoreElement();
     }
 
     protected Single<PrefixLookupManager> registerPrefixLookupManager() {
@@ -210,10 +250,22 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         return lookupManager;
     }
 
-    protected abstract Maybe<Object> onStop() throws Exception;
+    /**
+     * This method is implemented by all Application Verticles
+     * Includes the logic to shutdown the app
+     *
+     * @return Completable
+     */
+    protected abstract Completable onStop();
 
-    public abstract Maybe<Object> rxUnRegisterConsumers();
+    /**
+     * This method is implemented by all Application Verticles
+     * Includes the logic to unregister services
+     *
+     * @return Completable
+     */
+    public abstract Completable rxUnRegisterConsumers();
 
-    public abstract Completable registerConsumers();
+    public abstract void registerConsumers();
 
 }

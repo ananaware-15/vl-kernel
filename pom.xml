@@ -61,7 +61,6 @@
             <artifactId>vertx-core</artifactId>
             <version>3.6.3.m1-SNAPSHOT</version>
         </dependency>
-
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-utils</artifactId>
@@ -78,9 +77,6 @@
                 </exclusion>
             </exclusions>
         </dependency>
-
-
-
         <dependency>
             <groupId>io.reactivex.rxjava2</groupId>
             <artifactId>rxjava</artifactId>
@@ -249,6 +245,12 @@
                     <artifactId>commons-logging</artifactId>
                 </exclusion>
             </exclusions>
+        </dependency>
+        <dependency>
+            <groupId>com.tracelink.dnpproject</groupId>
+            <artifactId>lib-wv-common</artifactId>
+            <version>4.1.0-SNAPSHOT</version>
+            <scope>compile</scope>
         </dependency>
     </dependencies>
 

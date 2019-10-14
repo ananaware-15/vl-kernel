@@ -1,0 +1,43 @@
+package com.tracelink.dnp.sdk.database.result;
+
+import com.tracelink.dnp.api.database.result.ReadResult;
+import com.tracelink.dnp.api.database.result.ReadResultEntry;
+
+import java.util.List;
+import java.util.stream.Collectors;
+
+public class WorldviewReadResultImpl implements ReadResult {
+
+    private List<ReadResultEntry> documents;
+    private String pagingInfo;
+    private long dbTxId;
+
+    /**
+     * Constructor.
+     * Create a ReadResultImpl instance from com.tracelink.wv.client.result.ReadResult.
+     *
+     * @param readResult a ReadResult to be translated into ReadResultImpl
+     */
+    public WorldviewReadResultImpl(com.tracelink.wv.client.result.ReadResult readResult) {
+        this.documents = readResult.getDocuments().stream()
+                .map(WorldviewReadResultEntryImpl::new)
+                .collect(Collectors.toList());
+        this.pagingInfo = readResult.getPagingInfo();
+        this.dbTxId = readResult.getDbTxId();
+    }
+
+    @Override
+    public List<ReadResultEntry> documents() {
+        return documents;
+    }
+
+    @Override
+    public String pagingInfo() {
+        return pagingInfo;
+    }
+
+    @Override
+    public long getDbTxId() {
+        return dbTxId;
+    }
+}

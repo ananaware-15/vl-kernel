@@ -8,8 +8,8 @@
   "dataVersion": 1,
   "objectType": "dogSchemaCompound",
   "javaInterfaces": [
-    "com.tracelink.tde.api.TLObject",
-    "com.tracelink.tde.api.TLPersistence"
+    "com.tracelink.dnp.api.TLObject",
+    "com.tracelink.dnp.api.TLPersistence"
   ],
   "properties": {
     "id": {
@@ -66,34 +66,48 @@
   "indexes": [
     {
       "indexName": "index-dogName",
+      "style": "DNP",
+      "fieldSeparator" : "_",
+      "category": "NORMAL",
       "dataType": "string",
-      "unique": false,
-      "asc": true,
+      "unique": "false",
+      "order": "asc",
       "fields": [
-        "dogName"
+        "/data/dogName"
       ]
     },
     {
       "indexName": "index-weight",
+      "style": "DNP",
+      "fieldSeparator" : "_",
+      "category": "NORMAL",
       "dataType": "long",
-      "unique": false,
-      "asc": true,
+      "unique": "false",
+      "order": "asc",
       "fields": [
-        "weight"
+        "/data/weight"
       ]
     },
     {
       "indexName": "index-breed",
-      "unique": false,
-      "asc": true,
+      "style": "DNP",
+      "fieldSeparator" : "_",
+      "category": "NORMAL",
+      "dataType": "string",
+      "unique": "false",
+      "order": "asc",
       "fields": [
-        "breed"
+        "/data/breed"
       ]
     },
     {
       "indexName": "index-dogNameAndBreed",
-      "unique": true,
-      "asc": true,
+      "style": "DNP",
+      "fieldSeparator" : "_",
+      "category": "NORMAL",
+      "dataType": "string",
+      "unique": "true",
+      "order": "asc",
       "fields": [
         "/data/dogName",
         "/data/breed"

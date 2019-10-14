@@ -1,37 +1,30 @@
-package com.tracelink.tde.kernel;
+package com.tracelink.dnp.kernel;
 
 import com.google.common.base.Strings;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.api.context.Context;
+import com.tracelink.dnp.kernel.cofigs.DeployConfigUtil;
+import com.tracelink.dnp.kernel.cofigs.DeploymentConfig;
+import com.tracelink.dnp.sdk.TLBaseVerticle;
+import com.tracelink.dnp.sdk.config.TLConfigRetriever;
+import com.tracelink.dnp.sdk.context.DefaultContext;
+import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.SchemasRepo;
+import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
+import com.tracelink.dnp.sdk.events.client.TLEventClient;
+import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.utils.ResourceUtils;
-import com.tracelink.tde.api.context.Context;
-import com.tracelink.tde.api.exceptions.HttpCodedException;
-import com.tracelink.tde.kernel.cofigs.ApplicationConfig;
-import com.tracelink.tde.kernel.cofigs.AppsConfig;
-import com.tracelink.tde.kernel.cofigs.DeployConfigUtil;
-import com.tracelink.tde.kernel.cofigs.DeploymentConfig;
-import com.tracelink.tde.kernel.cofigs.ModuleConfig;
-import com.tracelink.tde.sdk.TLBaseVerticle;
-import com.tracelink.tde.sdk.config.TLConfigRetriever;
-import com.tracelink.tde.sdk.context.DefaultContext;
-import com.tracelink.tde.sdk.context.ModuleContext;
-import com.tracelink.tde.sdk.context.SchemasRepo;
-import com.tracelink.tde.sdk.database.worldview.WorldviewClientsCache;
-import com.tracelink.tde.sdk.event.client.TLEventClient;
-import com.tracelink.tde.sdk.prefixlookup.PrefixLookupRegistry;
-import com.tracelink.tde.sdk.utils.Yaml;
 import com.tracelink.dnp.utils.functional.Try;
+import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
-import io.vertx.circuitbreaker.CircuitBreakerOptions;
 import io.vertx.config.ConfigChange;
 import io.vertx.core.DeploymentOptions;
 import io.vertx.core.json.JsonObject;
 import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
-import io.vertx.reactivex.circuitbreaker.CircuitBreaker;
 import io.vertx.reactivex.core.Future;
-import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.http.HttpServer;
 import io.vertx.reactivex.ext.dropwizard.MetricsService;
 import io.vertx.reactivex.ext.healthchecks.HealthCheckHandler;
@@ -40,19 +33,14 @@ import io.vertx.reactivex.ext.web.Router;
 import io.vertx.reactivex.ext.web.RoutingContext;
 import org.apache.commons.lang3.tuple.Pair;
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
-import software.amazon.awssdk.auth.credentials.ProfileCredentialsProvider;
 import software.amazon.awssdk.core.async.AsyncResponseTransformer;
-import software.amazon.awssdk.profiles.ProfileFile;
-import software.amazon.awssdk.profiles.ProfileFile.Type;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 
 import java.io.File;
-import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
@@ -100,7 +88,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
     }
 
     @Override
-    protected void onStartup() {
+    protected Completable onStartup() {
 
         TLConfigRetriever tlConfigRetriever = new TLConfigRetriever(vertx);
         tlConfigRetriever.initialize(this::onConfigChange);
@@ -139,6 +127,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .subscribe(x -> {
                     logger.info("Hello! " + x.toString());
                 });
+
+        return Completable.complete();
     }
 
     @Override
@@ -202,8 +192,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
     }
 
     @Override
-    public void registerConsumers(Future<Object> future) {
-        future.complete();
+    public void registerConsumers() {
     }
 
     private void onConfigChange(ConfigChange configChange) {

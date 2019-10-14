@@ -1,6 +1,6 @@
-package com.tracelink.tde.kernel.cofigs;
+package com.tracelink.dnp.kernel.cofigs;
 
-import com.tracelink.tde.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import io.vertx.core.json.Json;
 
 import java.util.List;

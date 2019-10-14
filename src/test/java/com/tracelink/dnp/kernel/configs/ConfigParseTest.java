@@ -1,13 +1,11 @@
-package com.tracelink.tde.kernel.configs;
+package com.tracelink.dnp.kernel.configs;
 
-import com.tracelink.dnp.utils.parser.Json;
-import com.tracelink.tde.kernel.cofigs.ApplicationConfig;
-import com.tracelink.tde.kernel.cofigs.AppsConfig;
-import com.tracelink.tde.kernel.cofigs.DeployConfigUtil;
-import com.tracelink.tde.kernel.cofigs.DeploymentConfig;
-import com.tracelink.tde.kernel.cofigs.ModuleConfig;
-import com.tracelink.tde.sdk.context.ModuleContext;
-import com.tracelink.tde.sdk.utils.Yaml;
+import com.tracelink.dnp.kernel.cofigs.ApplicationConfig;
+import com.tracelink.dnp.kernel.cofigs.AppsConfig;
+import com.tracelink.dnp.kernel.cofigs.DeployConfigUtil;
+import com.tracelink.dnp.kernel.cofigs.DeploymentConfig;
+import com.tracelink.dnp.kernel.cofigs.ModuleConfig;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import io.vertx.core.json.JsonObject;
 import org.junit.Assert;
 import org.junit.Test;

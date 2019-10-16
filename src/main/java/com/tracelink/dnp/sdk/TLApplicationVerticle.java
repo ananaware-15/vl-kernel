@@ -230,6 +230,12 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
     @Override
     protected Completable onStartup() {
+        getModuleContext()
+                .onSuccess((moduleContext) -> {
+                    this.moduleContext = moduleContext;
+                })
+                .orElseThrow(e -> new IllegalStateException("Fail to build Module Context"));
+
         var context = createContext();
         if (applicationModules.size() > 0) {
 
@@ -295,12 +301,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
     @Override
     public void registerConsumers() {
-
-        getModuleContext()
-                .onSuccess((moduleContext) -> {
-                    this.moduleContext = moduleContext;
-                })
-                .orElseThrow(e -> new IllegalStateException("Fail to build Module Context"));
 
         // Initialize the Schema cache Repository
         schemasRepo = SchemasRepo.getInstance();

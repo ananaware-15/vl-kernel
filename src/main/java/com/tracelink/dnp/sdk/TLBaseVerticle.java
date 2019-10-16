@@ -119,7 +119,8 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         // TODO Register Consumers
         loadLocalConfig();
         return RxUtils.rxBlocking(this::registerConsumers, threadPool)
-                .andThen(onStartup());
+                .doOnSuccess(x -> onStartup())
+                .ignoreElement();
     }
 
     private Completable loadLocalConfig() {
@@ -213,6 +214,6 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
 
     public abstract Maybe<Object> rxUnRegisterConsumers();
 
-    public abstract void registerConsumers();
+    public abstract Completable registerConsumers();
 
 }

@@ -294,13 +294,14 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     }
 
     @Override
-    public void registerConsumers() {
+    public Completable registerConsumers() {
 
-        getModuleContext()
-                .onSuccess((moduleContext) -> {
-                    this.moduleContext = moduleContext;
-                })
-                .orElseThrow(e -> new IllegalStateException("Fail to build Module Context"));
+        var moduleContextTry = getModuleContext()
+                .onSuccess(mc -> this.moduleContext = mc);
+
+        if (moduleContextTry.isFailure()) {
+            return Completable.error(new IllegalStateException("Fail to build Module Context"));
+        }
 
         // Initialize the Schema cache Repository
         schemasRepo = SchemasRepo.getInstance();
@@ -316,7 +317,9 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
             // Local mode doesn't have jar file, so it shouldn't fail
             if (!isLocal) {
-                throw new IllegalStateException("Jar must be configured is package is null and deployedAt is null");
+                return Completable.error(
+                        new IllegalStateException("Jar must be configured is package is null and deployedAt is null")
+                );
             }
         }
 
@@ -352,6 +355,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 .filter(Try::isSuccess)
                 .map(Try::get)
                 .forEach(evt -> logger.info("Application Module found: " + evt));
+
+        return Completable.complete();
     }
 
 

@@ -230,9 +230,10 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
     @Override
     protected Completable onStartup() {
+        var context = createContext();
         if (applicationModules.size() > 0) {
 
-            return createContext()
+            return context
                     .flatMap(startupContext -> {
                         var onStartRoutines = applicationModules.stream()
                                 .peek(m -> logger.info("Start {}", m.toString()))
@@ -245,7 +246,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                     .ignoreElement();
         }
 
-        return Completable.complete();
+        return context.ignoreElement();
     }
 
     @Override

@@ -83,8 +83,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
     }
 
     @Override
-    public Maybe<Object> rxUnRegisterConsumers() {
-        return null;
+    public Completable rxUnRegisterConsumers() {
+        return Completable.complete();
     }
 
     @Override
@@ -132,8 +132,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
     }
 
     @Override
-    protected Maybe<Object> onStop() throws Exception {
-        return null;
+    protected Completable onStop() {
+        return Completable.complete();
     }
 
     private void getApplications(RoutingContext routingContext) {

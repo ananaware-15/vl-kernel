@@ -99,6 +99,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
     private Logger logger = LoggerFactory.getLogger(TLEventProcessor.class);
     private final WorldviewClientsCache wvClients;
     protected final ExecutorService threadPool;
+    private Map<String, Object> moduleConfigMap;
 
     /**
      * Constructor for TLEventProcessor,
@@ -106,13 +107,19 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
      *
      * @param vertx            - vertx context
      * @param threadPool       - thread pool for blocking content
+     * @param moduleConfigMap  - Configuration settings at the module level
      */
-    TLEventProcessor(Vertx vertx, ExecutorService threadPool) {
+    TLEventProcessor(Vertx vertx, ExecutorService threadPool, Map<String, Object> moduleConfigMap) {
         this.vertx = vertx;
         this.threadPool = threadPool;
         this.className = getClass().getSimpleName();
         this.wvClients = WorldviewClientsCache.getInstance();
         this.eventBus = vertx.eventBus();
+        this.moduleConfigMap = moduleConfigMap;
+    }
+
+    TLEventProcessor(Vertx vertx, ExecutorService threadPool) {
+        this(vertx, threadPool, Maps.newHashMap());
     }
 
     public static TLEventProcessorBuilder builder() {
@@ -136,7 +143,13 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
      *
      * @return Registered topic
      */
-    public Try<MessageConsumer<String>> register() {
+    public Single<MessageConsumer<String>> register() {
+        return registerTry()
+                .map(Single::just)
+                .getOrElseGet(Single::error);
+    }
+
+    private Try<MessageConsumer<String>> registerTry() {
         Try<TLHandler> annotationInfo = this.getAnnotationInformation();
 
         if (annotationInfo.isFailure()) {
@@ -283,12 +296,6 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         }
         var dataspace = headers.getDataspace();
         String dbName = String.format("%s-%s-db", appName, dataspace);
-
-        var moduleConfigMap = Try.ofNullable(vertx.getOrCreateContext().config())
-                .map(c -> c.getJsonObject("moduleConfigMap"))
-                .filter(Objects::nonNull)
-                .map(jsonObject -> jsonObject.mapTo(Map.class))
-                .orElse(Maps.newHashMap());
 
         return wvClients
                 .getWvClient(Pair.of(dbName, appName))

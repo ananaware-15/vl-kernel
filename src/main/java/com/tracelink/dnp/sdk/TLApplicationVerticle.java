@@ -55,6 +55,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -165,7 +166,10 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         initialOwner = Try.ofNullable(moduleConfigMap)
                 .map(moduleConfig -> moduleConfig.get(INITIAL_OWNER_CONFIG_NAME).toString())
                 .orElse("");
-        String appName = moduleContext.getAppName();
+        String appName = Try.ofNullable(moduleContext)
+                .map(ModuleContext::getAppName)
+                .onFailure(ex -> logger.error("Failed to get the application Name: " + ex.getCause().getMessage()))
+                .orElse("");
         if (!Strings.isNullOrEmpty(appName) && !Strings.isNullOrEmpty(initialInternalDataSpace)) {
             String dbName = String.format("%s-%s-db", appName, initialInternalDataSpace);
             initialDatabase = WorldviewClientsCache.getInstance()

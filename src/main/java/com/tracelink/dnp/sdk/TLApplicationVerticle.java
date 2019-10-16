@@ -1,13 +1,10 @@
 package com.tracelink.dnp.sdk;
 
+import static java.lang.String.format;
+
 import com.google.common.base.Strings;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
-import com.tracelink.dnp.api.context.Context;
-import com.tracelink.dnp.utils.ResourceUtils;
-import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.dnp.utils.parser.Json;
-import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.dnp.api.ApplicationModule;
 import com.tracelink.dnp.api.TLEventHandler;
 import com.tracelink.dnp.api.TLEventHandlerReactive;
@@ -15,6 +12,7 @@ import com.tracelink.dnp.api.annotation.TLApplicationModule;
 import com.tracelink.dnp.api.annotation.TLHandler;
 import com.tracelink.dnp.api.context.AWSClient;
 import com.tracelink.dnp.api.context.Clients;
+import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.database.Database;
 import com.tracelink.dnp.api.database.context.WriteContext;
 import com.tracelink.dnp.api.database.request.WriteBatch;
@@ -32,24 +30,25 @@ import com.tracelink.dnp.sdk.context.ModuleSeedData;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
 import com.tracelink.dnp.sdk.database.worldview.WorldviewDatabaseImpl;
+import com.tracelink.dnp.sdk.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.events.client.TLEventClient;
 import com.tracelink.dnp.sdk.events.impl.EventHandlerData;
 import com.tracelink.dnp.sdk.events.impl.EventHandlerData.EventHandlerDataBuilder;
-import com.tracelink.dnp.sdk.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.models.ApplicationModuleData;
 import com.tracelink.dnp.sdk.models.ApplicationModuleData.ApplicationModuleDataBuilder;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
+import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.RxUtils;
+import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Completable;
-import io.reactivex.Maybe;
+import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
 import io.vertx.reactivex.core.eventbus.MessageConsumer;
-import org.apache.commons.io.IOUtils;
-import org.apache.commons.lang3.tuple.Pair;
-
 import java.nio.charset.Charset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -57,8 +56,8 @@ import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
-
-import static java.lang.String.format;
+import org.apache.commons.io.IOUtils;
+import org.apache.commons.lang3.tuple.Pair;
 
 public class TLApplicationVerticle extends TLBaseVerticle {
     public static final String SCHEMAS_DIR_TYPES = "/schemas/types";
@@ -84,6 +83,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     private String seedFilePath;
     private String initialOwner;
     private HeadersInternalRequestHeaderV2 internalHeader;
+    private Context startupContext;
+    private List<TLEventProcessor> processorList = new ArrayList<>();
 
     @Override
     protected String getVerticleName() {
@@ -228,80 +229,117 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         }
     }
 
+    /**
+     * Rx method to start ApplicationVerticle
+     *
+     * @return Completable
+     */
     @Override
     protected Completable onStartup() {
+
         var context = createContext();
         if (applicationModules.size() > 0) {
-
             return context
-                    .flatMap(startupContext -> {
-                        var onStartRoutines = applicationModules.stream()
-                                .peek(m -> logger.info("Start {}", m.toString()))
-                                .map(ApplicationModuleData::applicationModule)
-                                .map(m -> RxUtils.rxBlocking(() -> m.onStart(startupContext), threadPool))
-                                .collect(Collectors.toList());
-                        List<Object> output = Lists.newArrayList();
-                        return Completable.merge(onStartRoutines).toSingle(() -> null);
-                    })
-                    .ignoreElement();
+                    .doOnSuccess(context1 -> startupContext = context1)
+                    .doOnSuccess(ign -> logger.info("Successfully built the context"))
+                    .doOnError(ex -> logger.error("Some errors encountered while building the context", ex))
+                    .flatMapCompletable(startupContext -> Observable.fromIterable(applicationModules)
+                            .switchIfEmpty(Observable.empty())
+                            .doOnNext(applicationModuleData -> logger.info("Starting {}:",
+                                    applicationModuleData.toString()))
+                            .map(ApplicationModuleData::applicationModule)
+                            .flatMapCompletable(applicationModule -> RxUtils.rxBlocking(() ->
+                                    applicationModule.onStart(startupContext), threadPool))
+                            .doOnError(ex -> logger.error("Failed to start application module", ex)))
+                    .doOnComplete(() -> logger.info("Successfully started all application modules"));
+        } else {
+            return context
+                    .ignoreElement()
+                    .doOnComplete(() -> logger.warn("No application modules to start !!"));
         }
-
-        return context.ignoreElement();
     }
 
+    /**
+     * Rx method to stop the ApplicationVerticle
+     *
+     * @return Completable
+     */
     @Override
-    protected Maybe<Object> onStop()
-            throws Exception {
+    protected Completable onStop() {
 
-        if (applicationModules.size() > 0) {
-            createContext()
-                    .flatMap(stopContext -> {
-                        var onStartRoutines = applicationModules.stream()
-                                .peek(m -> logger.info("Start {}", m.toString()))
-                                .map(ApplicationModuleData::applicationModule)
-                                .map(m -> stopModule(m, stopContext))
-                                .collect(Collectors.toList());
-                        return Completable.merge(onStartRoutines)
-                                .toSingle(() -> "");
-                    })
-                    .subscribe();
-
+        if (applicationModules.size() > 0 && startupContext != null) {
+            return Observable.fromIterable(applicationModules)
+                    .doOnNext(applicationModuleData -> logger.info("Stopping {}",
+                        applicationModuleData.toString()))
+                    .map(ApplicationModuleData::applicationModule)
+                    .flatMapCompletable(m -> stopModule(m, startupContext))
+                    .doOnError(ex -> logger.error("Failed to stop application modules: ", ex))
+                // shutdown the thread pool executor
+                .andThen(Completable.defer(() -> Completable.fromAction(() -> threadPool.shutdownNow())))
+                .doOnComplete(() -> logger.info("Successfully stopped all application modules"));
         }
-
-        return Maybe.empty();
+        // shutdown the thread pool executor
+        return Completable.fromAction(() -> threadPool.shutdownNow())
+            .doOnComplete(() -> logger.info("No application modules found to stop"));
     }
 
     private Completable stopModule(ApplicationModule module, Context stopContext) {
         return RxUtils.rxBlocking(() -> module.onFinish(stopContext), threadPool);
     }
 
+    /**
+     * Rx method to unregister services
+     *
+     * @return Completable
+     */
     @Override
-    public Maybe<Object> rxUnRegisterConsumers() {
-        eventHandlers.forEach((handler) -> handler.eventBusHandler().unregister());
-        /**
+    public Completable rxUnRegisterConsumers() {
+        /*
          * Remove the WorldviewClient from WorldviewClientCache and
          * remove the schemas of this app from schemaRepo
          * so that when the updated application is deployed,
          * the updated schemas will be eager-loaded again.
          */
-        schemasRepo.removeSchemasForApp(this.moduleContext.getAppName())
-                .onFailure(e -> logger.error(e));
-        WorldviewClientsCache
+
+        return Single.just(true)
+            .doOnSuccess(ign -> logger.info("Shutting down app, releasing resources ... "))
+            .flatMapCompletable(ign -> {
+                if (schemasRepo != null) {
+                    return Completable.fromAction(() -> schemasRepo.removeSchemasForApp(
+                        this.moduleContext.getAppName()).get());
+                } else {
+                    logger.info("No schemas available to be removed from app");
+                    return Completable.complete();
+                }
+            })
+            .doOnError(ex -> logger.error("Failed to remove Schema for app", ex))
+            .andThen(Completable.defer(() -> Completable.fromAction(() -> WorldviewClientsCache
                 .getInstance()
-                .removeWvClientsForApp(this.moduleContext.getAppName())
-                .onFailure(e -> logger.error(e));
-        return Maybe.just("");
+                .removeWvClientsForApp(this.moduleContext.getAppName()).get())
+                .doOnError(ex -> logger.error("Failed to remove WVClients for app", ex))
+                .doOnComplete(() -> logger.debug("Successfully removed WVClients for app"))))
+            .andThen(Completable.defer(() -> Completable.fromAction(() -> eventHandlers
+                .forEach(handler -> {
+                    logger.debug("Unregistering handler: " + handler.toString());
+                    handler.eventBusHandler().unregister();
+                }))
+                .doOnComplete(() -> logger.debug("Successfully unregistered event handlers"))
+                .doOnError(ex -> logger.error("Failed to unregister event handlers", ex))))
+            .andThen(Completable.defer(() -> Completable.fromAction(() -> processorList
+                .forEach(TLEventProcessor::unregister))
+                .doOnComplete(() -> logger.debug("Successfully unregistered event processors"))
+                .doOnError(ex -> logger.error("Failed to unregister event processors", ex))))
+            .onErrorComplete();
     }
 
     @Override
-    public Completable registerConsumers() {
+    public void registerConsumers() {
 
-        var moduleContextTry = getModuleContext()
-                .onSuccess(mc -> this.moduleContext = mc);
-
-        if (moduleContextTry.isFailure()) {
-            return Completable.error(new IllegalStateException("Fail to build Module Context"));
-        }
+        getModuleContext()
+                .onSuccess((moduleContext) -> {
+                    this.moduleContext = moduleContext;
+                })
+                .orElseThrow(e -> new IllegalStateException("Fail to build Module Context"));
 
         // Initialize the Schema cache Repository
         schemasRepo = SchemasRepo.getInstance();
@@ -317,9 +355,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
             // Local mode doesn't have jar file, so it shouldn't fail
             if (!isLocal) {
-                return Completable.error(
-                        new IllegalStateException("Jar must be configured is package is null and deployedAt is null")
-                );
+                throw new IllegalStateException("Jar must be configured is package is null and deployedAt is null");
             }
         }
 
@@ -329,47 +365,47 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
         annotationProcessor = new AnnotationProcessor(this.getClass().getClassLoader());
         annotationProcessor.setDeployedAt(moduleContext.getDeployedAt());
-        annotationProcessor.findAnnotatedClasses(moduleContext.getJar(), getBasePackage(), TLHandler.class)
-                .orElse(Lists.newArrayList())
-                .stream()
-                .map(handler -> convertToHandlerData(handler, moduleContext))
-                .peek(evt -> {
-                    if (evt.isFailure()) {
-                        logger.error("Failed to build event handler data", evt.getCause());
-                    }
-                })
-                .filter(Try::isSuccess)
-                .map(Try::get)
-                .peek(evt -> logger.info("Event Handler found: " + evt))
-                .forEach(this::registerEvent);
 
-        annotationProcessor.findAnnotatedClasses(moduleContext.getJar(), getBasePackage(), TLApplicationModule.class)
-                .orElse(Lists.newArrayList())
-                .stream()
-                .map(this::convertToAppModule)
-                .peek(evt -> {
-                    if (evt.isFailure()) {
-                        logger.error("Failed to build application module data", evt.getCause());
-                    }
-                })
-                .filter(Try::isSuccess)
-                .map(Try::get)
-                .forEach(evt -> logger.info("Application Module found: " + evt));
+        Single.fromCallable(() -> annotationProcessor.findAnnotatedClasses(
+            moduleContext.getJar(), getBasePackage(), TLHandler.class).get())
+            .onErrorReturnItem(Lists.newArrayList())
+            .flatMapCompletable(listClasses -> Observable.fromIterable(listClasses)
+                    .flatMap(classHandler -> Observable.fromCallable(
+                        () -> convertToHandlerData(classHandler, moduleContext).get()))
+                    .doOnError(ex -> logger.error("Failed to build event handler data", ex.getCause()))
+                    .doOnNext(evt -> logger.info("Event Handler found: " + evt))
+                    .flatMapCompletable(this::registerEvent))
+            .subscribe();
 
-        return Completable.complete();
+        logger.debug("Total Event Handlers registered: " + eventHandlers.size());
+        logger.debug("Total Event Processors registered: " + processorList.size());
+
+        Single.fromCallable(() -> annotationProcessor.findAnnotatedClasses(
+            moduleContext.getJar(), getBasePackage(), TLApplicationModule.class).get())
+            .onErrorReturnItem(Lists.newArrayList())
+            .flatMapCompletable(listClasses -> Observable.fromIterable(listClasses)
+                    .flatMap(classHandler -> Observable.fromCallable(() -> convertToAppModule(classHandler).get()))
+                    .doOnError(ex -> logger.error("Failed to build application module data", ex.getCause()))
+                    .doOnNext(evt -> logger.info("Application Module found: " + evt))
+                    .ignoreElements())
+            .subscribe();
+
+        logger.debug("Total Application Modules registered: " + applicationModules.size());
     }
 
 
-    private EventHandlerData registerEvent(EventHandlerData handlerData) {
-        Try<MessageConsumer<String>> processor = TLEventProcessor.builder()
-                .withVertx(vertx)
-                .withEventHandlerData(handlerData)
-                .withThreadPool(threadPool)
-                .build()
-                .flatMap(TLEventProcessor::register);
-        processor.peek(handlerData::setEventBusHandler);
-
-        return handlerData;
+    private Completable registerEvent(EventHandlerData handlerData) {
+        return Single.fromCallable(() -> TLEventProcessor.builder()
+                    .withVertx(vertx)
+                    .withEventHandlerData(handlerData)
+                    .withThreadPool(threadPool)
+                    .build().get())
+            .doOnError(ex -> logger.error("failed to generate TLEventProcessor: ", ex))
+            .doOnSuccess(processor -> processorList.add(processor))
+            .flatMap(processor -> Single.fromCallable(() -> processor.register().get()))
+            .doOnError(ex -> logger.error("failed to register event handler, error: ", ex))
+            .doOnSuccess(eventBusHandler -> handlerData.setEventBusHandler((MessageConsumer<String>) eventBusHandler))
+            .ignoreElement();
     }
 
     private Try<EventHandlerDataBuilder> createHandler(Class handler, EventHandlerDataBuilder builder) {

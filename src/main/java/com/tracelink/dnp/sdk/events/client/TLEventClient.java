@@ -21,12 +21,15 @@ import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
 import io.vertx.reactivex.circuitbreaker.CircuitBreaker;
 import io.vertx.reactivex.core.Vertx;
+import io.vertx.reactivex.core.eventbus.EventBus;
 import io.vertx.reactivex.core.eventbus.Message;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.Optional;
 
 public class TLEventClient implements Events {
+
+    private final EventBus eventBus;
     private Logger logger = LoggerFactory.getLogger(TLEventClient.class);
     private static final String FORWARDING_SERVICE_COMMON_ADDR = "forward-event";
 
@@ -50,6 +53,7 @@ public class TLEventClient implements Events {
     public TLEventClient(Vertx vertx /*, JaegerTracer tracer*/, PrefixLookupManager prefixLookupManager) {
         this.vertx = vertx;
         //this.tracer = tracer;
+        this.eventBus = vertx.eventBus();
         this.prefixLookupManager = prefixLookupManager;
         //setupCircuitBreaker("default-app-circuit-breaker", vertx);
     }
@@ -187,15 +191,15 @@ public class TLEventClient implements Events {
         logger.debug(String.format("appName is %s, owner is %s, topic is %s", appName, owner, topic));
         // If disable routing, will only send message based on topic
         if (propertiesUtils.disableRouting()) {
-            return vertx.eventBus().rxSend(topic, data, options);
+            return this.eventBus.rxSend(topic, data, options);
         } else {
             return prefixLookupManager
                     .getPrefix(appName, owner, topic)
                     .flatMap(prefix -> {
                         if (prefix.contains(FORWARDING_SERVICE_COMMON_ADDR)) {
-                            return vertx.eventBus().rxSend(prefix, data, options);
+                            return this.eventBus.rxSend(prefix, data, options);
                         } else {
-                            return vertx.eventBus().rxSend(prefix + topic, data, options);
+                            return this.eventBus.rxSend(prefix + topic, data, options);
                         }
                     });
         }
@@ -212,15 +216,15 @@ public class TLEventClient implements Events {
         logger.debug(String.format("appName is %s, owner is %s, topic is %s", appName, owner, topic));
         // If disable routing, will only send message based on topic
         if (propertiesUtils.disableRouting()) {
-            return vertx.eventBus().rxSend(topic, Json.encode(data).orElse(""), options);
+            return this.eventBus.rxSend(topic, Json.encode(data).orElse(""), options);
         } else {
             return prefixLookupManager
                     .getPrefix(appName, owner, topic)
                     .flatMap(prefix -> {
                         if (prefix.contains(FORWARDING_SERVICE_COMMON_ADDR)) {
-                            return vertx.eventBus().rxSend(prefix, Json.encode(data).orElse(""), options);
+                            return this.eventBus.rxSend(prefix, Json.encode(data).orElse(""), options);
                         } else {
-                            return vertx.eventBus().rxSend(prefix + topic, Json.encode(data).orElse(""), options);
+                            return this.eventBus.rxSend(prefix + topic, Json.encode(data).orElse(""), options);
                         }
                     });
         }

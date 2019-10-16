@@ -1,14 +1,17 @@
 package com.tracelink.dnp.sdk.events;
 
 import com.google.common.collect.Lists;
+import com.google.common.collect.Maps;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.api.TLEventHandler;
 import com.tracelink.dnp.api.TLEventHandlerReactive;
 import com.tracelink.dnp.sdk.events.impl.EventHandlerData;
 import com.tracelink.dnp.sdk.utils.TLLogger;
 import com.tracelink.dnp.sdk.utils.TypeReferenceWrapper;
+import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 
+import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ExecutorService;
 
@@ -19,6 +22,7 @@ public class TLEventProcessorBuilder {
     TLEventHandler eventHandler;
     TLEventHandlerReactive eventHandlerReactive;
     ExecutorService threadPool;
+    Map<String, Object> moduleConfiguration;
 
     TLEventProcessorBuilder() {
     }
@@ -48,11 +52,22 @@ public class TLEventProcessorBuilder {
         return this;
     }
 
+    public TLEventProcessorBuilder withModuleConfigMap(Map<String, Object> configMap) {
+        this.moduleConfiguration = configMap;
+        return this;
+    }
+
     /**
      * Builds the event processor.
      * @return A Try with the TLEventProcessor if the build succeeds.
      */
-    public Try<TLEventProcessor> build() {
+    public Single<TLEventProcessor> build() {
+        return tryBuild()
+                .map(Single::just)
+                .getOrElseGet(Single::error);
+    }
+
+    private Try<TLEventProcessor> tryBuild() {
         if (vertx == null) {
             return Try.failure(new IllegalArgumentException("Cannot start without reference to vertx"));
         }
@@ -61,11 +76,15 @@ public class TLEventProcessorBuilder {
             return Try.failure(new IllegalArgumentException("Cannot start without reference to thread pool"));
         }
 
+        if (moduleConfiguration == null) {
+            moduleConfiguration = Maps.newHashMap();
+        }
+
         if (!checkOneAndOnlyOneNotNull(eventHandlerData, eventHandler, eventHandlerReactive)) {
             return Try.failure(new IllegalArgumentException("Can only define handler in one way!"));
         }
 
-        var tlEventProcessor = new TLEventProcessor<>(vertx, threadPool);
+        var tlEventProcessor = new TLEventProcessor<>(vertx, threadPool, moduleConfiguration);
 
         if (eventHandlerData != null) {
             return Try.of(() -> initProcessorFromEventHandlerData(tlEventProcessor));

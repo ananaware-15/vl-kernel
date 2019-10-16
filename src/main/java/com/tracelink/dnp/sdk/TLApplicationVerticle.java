@@ -341,6 +341,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 })
                 .orElseThrow(e -> new IllegalStateException("Fail to build Module Context"));
 
+        getInitialSettings();
+
         // Initialize the Schema cache Repository
         schemasRepo = SchemasRepo.getInstance();
         // Initialize WV clients cache
@@ -367,11 +369,10 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         annotationProcessor.setDeployedAt(moduleContext.getDeployedAt());
 
         Single.fromCallable(() -> annotationProcessor.findAnnotatedClasses(
-            moduleContext.getJar(), getBasePackage(), TLHandler.class).get())
+            moduleContext.getJar(), getBasePackage(), TLHandler.class).orElse(Lists.newArrayList()))
             .onErrorReturnItem(Lists.newArrayList())
             .flatMapCompletable(listClasses -> Observable.fromIterable(listClasses)
-                    .flatMap(classHandler -> Observable.fromCallable(
-                        () -> convertToHandlerData(classHandler, moduleContext).get()))
+                    .flatMap(classHandler -> convertToHandlerData(classHandler, moduleContext))
                     .doOnError(ex -> logger.error("Failed to build event handler data", ex.getCause()))
                     .doOnNext(evt -> logger.info("Event Handler found: " + evt))
                     .flatMapCompletable(this::registerEvent))
@@ -395,14 +396,17 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
 
     private Completable registerEvent(EventHandlerData handlerData) {
-        return Single.fromCallable(() -> TLEventProcessor.builder()
+        var eventProcessor = TLEventProcessor.builder()
                     .withVertx(vertx)
                     .withEventHandlerData(handlerData)
+                    .withModuleConfigMap(moduleConfigMap)
                     .withThreadPool(threadPool)
-                    .build().get())
+                    .build();
+
+        return eventProcessor
             .doOnError(ex -> logger.error("failed to generate TLEventProcessor: ", ex))
             .doOnSuccess(processor -> processorList.add(processor))
-            .flatMap(processor -> Single.fromCallable(() -> processor.register().get()))
+            .flatMap(processor -> processor.register())
             .doOnError(ex -> logger.error("failed to register event handler, error: ", ex))
             .doOnSuccess(eventBusHandler -> handlerData.setEventBusHandler((MessageConsumer<String>) eventBusHandler))
             .ignoreElement();
@@ -478,7 +482,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 .map(a -> builder.withInputEvent(a.input()));
     }
 
-    private Try<EventHandlerData> convertToHandlerData(Class handler, ModuleContext moduleContext) {
+    private Observable<EventHandlerData> convertToHandlerData(Class handler, ModuleContext moduleContext) {
 
         EventHandlerDataBuilder builder = EventHandlerData.builder();
 
@@ -487,7 +491,9 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 .map(b -> b.withModuleContext(moduleContext))
                 .map(b -> b.withHandler(handler))
                 .map(EventHandlerDataBuilder::build)
-                .peek(data -> eventHandlers.add(data));
+                .peek(data -> eventHandlers.add(data))
+                .map(Observable::just)
+                .getOrElseGet(Observable::error);
     }
 
     private Try<ApplicationModuleData> convertToAppModule(Class clazz) {

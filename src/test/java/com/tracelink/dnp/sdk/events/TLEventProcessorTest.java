@@ -148,7 +148,7 @@ public class TLEventProcessorTest {
                 .withEventHandler(badHandler)
                 .withThreadPool(threadPool)
                 .build()
-                .orElse((TLEventProcessor) null);
+                .blockingGet();
 
         assertNotNull("Processor must have been created.", processor);
 
@@ -175,7 +175,7 @@ public class TLEventProcessorTest {
                 .withEventHandler(goodHandler)
                 .withThreadPool(threadPool)
                 .build()
-                .orElse((TLEventProcessor) null);
+                .blockingGet();
 
         assertNotNull("Processor must have been created.", processor);
 
@@ -200,7 +200,7 @@ public class TLEventProcessorTest {
                 .withEventHandler(goodHandler)
                 .withThreadPool(threadPool)
                 .build()
-                .orElse((TLEventProcessor) null); 
+                .blockingGet(); 
 
         assertNotNull("Processor must have been created.", processor);
 
@@ -244,7 +244,7 @@ public class TLEventProcessorTest {
                 .withEventHandler(goodHandler)
                 .withThreadPool(threadPool)
                 .build()
-                .orElse((TLEventProcessor) null); 
+                .blockingGet(); 
 
         assertNotNull("Processor must have been created.", processor);
 
@@ -276,7 +276,7 @@ public class TLEventProcessorTest {
                 .withEventHandler(goodHandler)
                 .withThreadPool(threadPool)
                 .build()
-                .orElse((TLEventProcessor) null); 
+                .blockingGet(); 
 
         assertNotNull("Processor must have been created.", processor);
 
@@ -308,7 +308,7 @@ public class TLEventProcessorTest {
                 .withEventHandler(goodHandler)
                 .withThreadPool(threadPool)
                 .build()
-                .orElse((TLEventProcessor) null); 
+                .blockingGet(); 
 
         // Create dummy header
         HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2();
@@ -359,7 +359,7 @@ public class TLEventProcessorTest {
                 .withEventHandler(goodHandler)
                 .withThreadPool(threadPool)
                 .build()
-                .orElse((TLEventProcessor) null); 
+                .blockingGet(); 
 
         // Create dummy header
         HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2();
@@ -405,7 +405,7 @@ public class TLEventProcessorTest {
                 .withEventHandler(goodHandler)
                 .withThreadPool(threadPool)
                 .build()
-                .orElse((TLEventProcessor) null); 
+                .blockingGet(); 
 
         // Create dummy header
         HeaderContextV2 contextV1 = new HeaderContextV2();
@@ -447,13 +447,14 @@ public class TLEventProcessorTest {
                 .withEventHandler(goodHandler)
                 .withThreadPool(threadPool)
                 .build()
-                .orElse((TLEventProcessor) null); 
+                .blockingGet(); 
 
         assertNotNull("Processor must have been created.", processor);
 
-        Try<Disposable> registerRet = processor.register();
-
-        assertTrue("Register must succeed", registerRet.isSuccess());
+        processor.register()
+                .test()
+                .assertComplete()
+                .assertNoErrors();
 
         Message<String> event = mock(Message.class);
 
@@ -489,13 +490,14 @@ public class TLEventProcessorTest {
                 .withEventHandler(goodHandler)
                 .withThreadPool(threadPool)
                 .build()
-                .orElse((TLEventProcessor) null); 
+                .blockingGet(); 
 
         assertNotNull("Processor must have been created.", processor);
 
-        Try<Disposable> registerRet = processor.register();
-
-        assertTrue("Register must succeed", registerRet.isSuccess());
+        processor.register()
+                .test()
+                .assertComplete()
+                .assertNoErrors();
 
         Message<String> event = mock(Message.class);
 
@@ -528,13 +530,14 @@ public class TLEventProcessorTest {
                 .withEventHandler(goodHandler)
                 .withThreadPool(threadPool)
                 .build()
-                .orElse((TLEventProcessor) null); 
+                .blockingGet(); 
 
         assertNotNull("Processor must have been created.", processor);
 
-        Try<Disposable> registerRet = processor.register();
-
-        assertTrue("Register must succeed", registerRet.isSuccess());
+        processor.register()
+                .test()
+                .assertComplete()
+                .assertNoErrors();
 
         Message<String> event = mock(Message.class);
 
@@ -570,13 +573,14 @@ public class TLEventProcessorTest {
                 .withEventHandler(goodHandler)
                 .withThreadPool(threadPool)
                 .build()
-                .orElse((TLEventProcessor) null); 
+                .blockingGet(); 
 
         assertNotNull("Processor must have been created.", processor);
 
-        Try<Disposable> registerRet = processor.register();
-
-        assertTrue("Register must succeed", registerRet.isSuccess());
+        processor.register()
+                .test()
+                .assertComplete()
+                .assertNoErrors();
 
         Message<String> event = mock(Message.class);
 
@@ -609,7 +613,7 @@ public class TLEventProcessorTest {
                 .withEventHandler(goodHandler)
                 .withThreadPool(threadPool)
                 .build()
-                .orElse((TLEventProcessor) null); 
+                .blockingGet(); 
 
         processor.register();
 
@@ -665,7 +669,7 @@ public class TLEventProcessorTest {
                 .withEventHandler(goodHandler)
                 .withThreadPool(threadPool)
                 .build()
-                .orElse((TLEventProcessor) null); 
+                .blockingGet(); 
 
         processor.register();
 
@@ -716,7 +720,7 @@ public class TLEventProcessorTest {
                 .withEventHandler(goodHandler)
                 .withThreadPool(threadPool)
                 .build()
-                .orElse((TLEventProcessor) null); 
+                .blockingGet(); 
 
         processor.register();
 
@@ -775,7 +779,7 @@ public class TLEventProcessorTest {
                 .withEventHandler(goodHandler)
                 .withThreadPool(threadPool)
                 .build()
-                .orElse((TLEventProcessor) null); 
+                .blockingGet(); 
 
         processor.register();
 
@@ -833,7 +837,7 @@ public class TLEventProcessorTest {
                 .withEventHandler(goodHandler)
                 .withThreadPool(threadPool)
                 .build()
-                .orElse((TLEventProcessor) null); 
+                .blockingGet(); 
 
         processor.register();
 
@@ -897,7 +901,7 @@ public class TLEventProcessorTest {
                 .withEventHandler(goodHandler)
                 .withThreadPool(threadPool)
                 .build()
-                .orElse((TLEventProcessor) null); 
+                .blockingGet(); 
 
         processor.register();
 
@@ -961,7 +965,7 @@ public class TLEventProcessorTest {
                 .withEventHandler(goodHandler)
                 .withThreadPool(threadPool)
                 .build()
-                .orElse((TLEventProcessor) null); 
+                .blockingGet(); 
 
         processor.register();
 
@@ -1026,7 +1030,7 @@ public class TLEventProcessorTest {
                 .withEventHandler(goodHandler)
                 .withThreadPool(threadPool)
                 .build()
-                .orElse((TLEventProcessor) null); 
+                .blockingGet(); 
 
         processor.register();
 
@@ -1092,7 +1096,7 @@ public class TLEventProcessorTest {
                 .withEventHandler(goodHandler)
                 .withThreadPool(threadPool)
                 .build()
-                .orElse((TLEventProcessor) null); 
+                .blockingGet(); 
 
         processor.register();
 
@@ -1171,7 +1175,7 @@ public class TLEventProcessorTest {
                 .withEventHandler(badHandler)
                 .withThreadPool(threadPool)
                 .build()
-                .orElse((TLEventProcessor) null);
+                .blockingGet();
 
         processor.register();
 

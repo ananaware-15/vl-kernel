@@ -522,7 +522,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     }
 
     protected String getBasePackage() {
-        return "com.tracelink";
+        return "";
     }
 
     private Single<Try<BatchWriteResult>> saveModuleSaveDataToWv(ModuleSeedData moduleSeedData) {

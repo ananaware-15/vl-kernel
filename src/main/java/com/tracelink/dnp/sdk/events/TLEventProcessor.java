@@ -33,6 +33,7 @@ import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.TypeReferenceWrapper;
 import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
+import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.reactivex.disposables.Disposable;
@@ -85,8 +86,8 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
     private EventBus eventBus;
     private Disposable consumerDisposable;
 
-    public void unregister() {
-        this.consumerDisposable.dispose();
+    public Completable unregister() {
+        return Completable.fromAction(() -> this.consumerDisposable.dispose());
     }
 
     public String getPrefix() {

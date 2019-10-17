@@ -87,7 +87,7 @@ public class  AnnotationProcessor {
      */
     private Try<List<Class>> getClassesRecursive(String startingPackage, Predicate<? super Class> predicate) {
 
-        logger.info("Start");
+        logger.info("Finding annotated classes .... ");
         String packageName = startingPackage.replace('.', '/');
 
         final Try<String> strings = determineStartPath(packageName);

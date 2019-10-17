@@ -42,6 +42,7 @@ import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Completable;
+import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.vertx.core.logging.Logger;
@@ -94,14 +95,12 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     private Single<com.tracelink.dnp.api.context.Context> createContext() {
 
         WorldviewClientsCache.getInstance().init(vertx);
-        getInitialSettings();
         TLEventClient tlEventClient = new TLEventClient(vertx, PrefixLookupRegistry.getPrefixLookupManager());
         AWSClient awsClient = TLAwsRegistry.getClient();
         return loadSeedDataWithoutRetry(awsClient)
-                .doOnError(ex -> logger.error("Some errors encountered while loading seed data", ex))
                 .doOnComplete(() -> logger.debug("successfully loaded the seed data"))
                 .onErrorComplete()
-                .doOnComplete(() -> logger.debug("Ignoring the error and proceeding .... "))
+                .doOnComplete(() -> logger.warn("ignoring the error and proceeding .... "))
                 .andThen(Single.fromCallable(() -> {
                     Clients clients = new DefaultClients(tlEventClient, awsClient, initialDatabase);
                     return DefaultContext.builder()
@@ -136,7 +135,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         // also works for local mode if have valid local config
         if (!Strings.isNullOrEmpty(s3bucket) && !Strings.isNullOrEmpty(seedFilePath)) {
             // Will retry if any error happens during loading seed file
-            logger.info("Trying to load the seed data");
+            logger.info("Trying to load the seed data ...");
             return loadSeedData(awsClient);
         } else {
             logger.warn("no seed file to load, just go ahead...");
@@ -196,22 +195,20 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         logger.info(format("Have a seed file to load, s3 bucket: %s, file path: %s",
                 s3bucket, seedFilePath));
 
-        var s3Client = awsClient.s3ClientRx();
-        return s3Client.getObject(s3bucket, seedFilePath)
-                .doOnError(error -> logger.error("fail to get seed data from S3"))
+        return Maybe.fromCallable(awsClient::s3ClientRx)
+                .doOnError(error -> logger.error("Failed to get s3Client: " + error.getMessage()))
+                .flatMap(s3Client -> s3Client.getObject(s3bucket, seedFilePath))
                 .map(String::new)
                 .doOnSuccess(seedStr -> logger.info(format("got seed data %s from s3", seedStr)))
                 .map(seedData -> Json.decodeValue(seedData, ModuleSeedData.class).get())
-                .doOnError(error -> logger.error("fail to decode to ModuleSeedData POJO"))
                 .filter(moduleSeedData -> !Strings.isNullOrEmpty(moduleSeedData.getDataspace()))
                 .filter(moduleSeedData -> moduleSeedData.getSeedData() != null
                         && !moduleSeedData.getSeedData().isEmpty())
-                .doOnError(error ->
-                        logger.error("no valid seed data to load, data or dataspace is empty?"))
                 .switchIfEmpty(Single.error(
                         new IllegalArgumentException("no valid seed data to load, data or dataspace is empty?")))
                 .flatMap(this::saveModuleSaveDataToWv)
                 .flatMap(item -> item.map(Single::just).getOrElseGet(Single::error))
+                .doOnError(ex -> logger.error("Failed to load seed data: ", ex))
                 .ignoreElement();
 
     }
@@ -367,17 +364,27 @@ public class TLApplicationVerticle extends TLBaseVerticle {
             logger.info("prefix is: " + moduleContext.getPrefix());
         }
 
-        annotationProcessor = new AnnotationProcessor(this.getClass().getClassLoader());
-        annotationProcessor.setDeployedAt(moduleContext.getDeployedAt());
+        Single.fromCallable(() -> new AnnotationProcessor(this.getClass().getClassLoader()))
+                .doOnSuccess(ign -> logger.debug("Created AnnotationProcessor"))
+                .doOnSuccess(annotationP -> annotationProcessor = annotationP)
+                .doOnSuccess(ign -> annotationProcessor.setDeployedAt(moduleContext.getDeployedAt()))
+                .doOnError(ex -> logger.error("Failed to create AnnotationProcessor: ", ex))
+                .blockingGet();
+
+        if (annotationProcessor == null) {
+            throw new NullPointerException("Failed to create AnnotationProcessor");
+        }
 
         Single.fromCallable(() -> annotationProcessor.findAnnotatedClasses(
             moduleContext.getJar(), getBasePackage(), TLHandler.class).orElse(Lists.newArrayList()))
             .onErrorReturnItem(Lists.newArrayList())
             .flatMapCompletable(listClasses -> Observable.fromIterable(listClasses)
-                    .flatMap(classHandler -> convertToHandlerData(classHandler, moduleContext))
+                    .concatMap(classHandler -> convertToHandlerData(classHandler, moduleContext))
                     .doOnError(ex -> logger.error("Failed to build event handler data", ex.getCause()))
                     .doOnNext(evt -> logger.info("Event Handler found: " + evt))
-                    .flatMapCompletable(this::registerEvent))
+                    .concatMapCompletable(this::registerEvent)
+                    // ignore the error if one handler fails to register itself
+                    .onErrorComplete())
             .subscribe();
 
         logger.debug("Total Event Handlers registered: " + eventHandlers.size());
@@ -387,10 +394,12 @@ public class TLApplicationVerticle extends TLBaseVerticle {
             moduleContext.getJar(), getBasePackage(), TLApplicationModule.class).get())
             .onErrorReturnItem(Lists.newArrayList())
             .flatMapCompletable(listClasses -> Observable.fromIterable(listClasses)
-                    .flatMap(classHandler -> Observable.fromCallable(() -> convertToAppModule(classHandler).get()))
+                    .concatMap(classHandler -> Observable.fromCallable(() -> convertToAppModule(classHandler).get()))
                     .doOnError(ex -> logger.error("Failed to build application module data", ex.getCause()))
                     .doOnNext(evt -> logger.info("Application Module found: " + evt))
-                    .ignoreElements())
+                    .ignoreElements()
+                    // ignore the error if one module fails to register itself
+                    .onErrorComplete())
             .subscribe();
 
         logger.debug("Total Application Modules registered: " + applicationModules.size());

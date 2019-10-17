@@ -378,24 +378,20 @@ public class TLS3ClientRxImpl implements S3ClientRx {
 
     @Override
     public Maybe<byte[]> getObject(String bucketName, String key) {
-        Maybe<byte[]> retVal = Maybe.empty();
         if (!isEmpty(key)) {
-            GetObjectRequest request = GetObjectRequest.builder()
+            return Single.fromCallable(() -> GetObjectRequest.builder()
                     .bucket(bucketName)
                     .key(key)
-                    .build();
-
-            var getObject = Try.of(() -> s3AsyncClient.getObject(request, AsyncResponseTransformer.toBytes()));
-            return getObject
-                    .map(RxUtils::fromFuture)
-                    .map(Single::toMaybe)
-                    .getOrElseGet(Maybe::error)
-                    .onErrorResumeNext(e -> {
-                        return Maybe.error(mapException(e));
-                    })
-                    .map(ResponseBytes::asByteArray);
+                    .build())
+                .flatMap(request -> Single.fromCallable(() -> s3AsyncClient.getObject(request,
+                        AsyncResponseTransformer.toBytes())))
+                .flatMap(RxUtils::fromFuture)
+                .onErrorResumeNext(ex -> Single.error(mapException(ex)))
+                .map(ResponseBytes::asByteArray)
+                .toMaybe();
+        } else {
+            return Maybe.empty();
         }
-        return retVal;
     }
 
     @Override

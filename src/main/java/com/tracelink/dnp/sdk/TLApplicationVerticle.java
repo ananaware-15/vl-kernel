@@ -98,14 +98,18 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         TLEventClient tlEventClient = new TLEventClient(vertx, PrefixLookupRegistry.getPrefixLookupManager());
         AWSClient awsClient = TLAwsRegistry.getClient();
         return loadSeedDataWithoutRetry(awsClient)
-                .toSingle(() -> {
+                .doOnError(ex -> logger.error("Some errors encountered while loading seed data", ex))
+                .doOnComplete(() -> logger.debug("successfully loaded the seed data"))
+                .onErrorComplete()
+                .doOnComplete(() -> logger.debug("Ignoring the error and proceeding .... "))
+                .andThen(Single.fromCallable(() -> {
                     Clients clients = new DefaultClients(tlEventClient, awsClient, initialDatabase);
                     return DefaultContext.builder()
                             .withClients(clients)
                             .withConfiguration(moduleConfigMap)
                             .withEventHeaders(internalHeader)
                             .build();
-                });
+                }));
     }
 
     private Completable loadSeedDataWithRetry(AWSClient awsClient) {
@@ -135,7 +139,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
             logger.info("Trying to load the seed data");
             return loadSeedData(awsClient);
         } else {
-            logger.info("no seed file to load, just go ahead...");
+            logger.warn("no seed file to load, just go ahead...");
         }
 
         return Completable.complete();
@@ -197,9 +201,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 .doOnError(error -> logger.error("fail to get seed data from S3"))
                 .map(String::new)
                 .doOnSuccess(seedStr -> logger.info(format("got seed data %s from s3", seedStr)))
-                .map(seedData -> Json.decodeValue(seedData, ModuleSeedData.class))
-                .filter(Try::isSuccess)
-                .map(Try::get)
+                .map(seedData -> Json.decodeValue(seedData, ModuleSeedData.class).get())
                 .doOnError(error -> logger.error("fail to decode to ModuleSeedData POJO"))
                 .filter(moduleSeedData -> !Strings.isNullOrEmpty(moduleSeedData.getDataspace()))
                 .filter(moduleSeedData -> moduleSeedData.getSeedData() != null
@@ -325,8 +327,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 }))
                 .doOnComplete(() -> logger.debug("Successfully unregistered event handlers"))
                 .doOnError(ex -> logger.error("Failed to unregister event handlers", ex))))
-            .andThen(Completable.defer(() -> Completable.fromAction(() -> processorList
-                .forEach(TLEventProcessor::unregister))
+            .andThen(Completable.defer(() -> Observable.fromIterable(processorList)
+                .flatMapCompletable(TLEventProcessor::unregister)
                 .doOnComplete(() -> logger.debug("Successfully unregistered event processors"))
                 .doOnError(ex -> logger.error("Failed to unregister event processors", ex))))
             .onErrorComplete();

@@ -100,8 +100,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         AWSClient awsClient = TLAwsRegistry.getClient();
         return loadSeedDataWithoutRetry(awsClient)
                 .doOnComplete(() -> logger.debug("successfully loaded the seed data"))
-                .onErrorComplete()
-                .doOnComplete(() -> logger.warn("ignoring the error and proceeding .... "))
                 .andThen(Single.fromCallable(() -> {
                     Clients clients = new DefaultClients(tlEventClient, awsClient, initialDatabase);
                     return DefaultContext.builder()
@@ -213,7 +211,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 .flatMap(this::saveModuleSaveDataToWv)
                 .flatMap(item -> item.map(Single::just).getOrElseGet(Single::error))
                 .doOnError(ex -> logger.error("Failed to load seed data: ", ex))
-                .ignoreElement();
+                .ignoreElement()
+                .onErrorComplete();
 
     }
 
@@ -316,23 +315,26 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 }
             })
             .doOnError(ex -> logger.error("Failed to remove Schema for app", ex))
+            .onErrorComplete()
             .andThen(Completable.defer(() -> Completable.fromAction(() -> WorldviewClientsCache
                 .getInstance()
                 .removeWvClientsForApp(this.moduleContext.getAppName()).get())
                 .doOnError(ex -> logger.error("Failed to remove WVClients for app", ex))
-                .doOnComplete(() -> logger.debug("Successfully removed WVClients for app"))))
+                .doOnComplete(() -> logger.debug("Successfully removed WVClients for app")))
+                    .onErrorComplete())
             .andThen(Completable.defer(() -> Completable.fromAction(() -> eventHandlers
                 .forEach(handler -> {
                     logger.debug("Unregistering handler: " + handler.toString());
                     handler.eventBusHandler().unregister();
                 }))
                 .doOnComplete(() -> logger.debug("Successfully unregistered event handlers"))
-                .doOnError(ex -> logger.error("Failed to unregister event handlers", ex))))
+                .doOnError(ex -> logger.error("Failed to unregister event handlers", ex)))
+                    .onErrorComplete())
             .andThen(Completable.defer(() -> Observable.fromIterable(processorList)
                 .flatMapCompletable(TLEventProcessor::unregister)
                 .doOnComplete(() -> logger.debug("Successfully unregistered event processors"))
-                .doOnError(ex -> logger.error("Failed to unregister event processors", ex))))
-            .onErrorComplete();
+                .doOnError(ex -> logger.error("Failed to unregister event processors", ex)))
+                .onErrorComplete());
     }
 
     @Override

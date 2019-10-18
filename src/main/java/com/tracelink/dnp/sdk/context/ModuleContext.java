@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.context;
 
 import java.util.List;
+import java.util.Optional;
 
 public class ModuleContext {
 
@@ -47,7 +48,7 @@ public class ModuleContext {
     }
 
     public String getAppName() {
-        return appName;
+        return Optional.ofNullable(appName).orElse("");
     }
 
     public String getJar() {

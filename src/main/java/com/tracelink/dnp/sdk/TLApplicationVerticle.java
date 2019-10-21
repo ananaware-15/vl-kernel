@@ -59,6 +59,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.apache.commons.io.IOUtils;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
 public class TLApplicationVerticle extends TLBaseVerticle {
@@ -99,15 +100,14 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         TLEventClient tlEventClient = new TLEventClient(vertx, PrefixLookupRegistry.getPrefixLookupManager());
         AWSClient awsClient = TLAwsRegistry.getClient();
         return loadSeedDataWithoutRetry(awsClient)
-                .doOnComplete(() -> logger.debug("successfully loaded the seed data"))
-                .andThen(Single.fromCallable(() -> {
+                .andThen(Single.defer(() -> Single.fromCallable(() -> {
                     Clients clients = new DefaultClients(tlEventClient, awsClient, initialDatabase);
                     return DefaultContext.builder()
                             .withClients(clients)
                             .withConfiguration(moduleConfigMap)
                             .withEventHeaders(internalHeader)
                             .build();
-                }));
+                })));
     }
 
     private Completable loadSeedDataWithRetry(AWSClient awsClient) {
@@ -194,9 +194,16 @@ public class TLApplicationVerticle extends TLBaseVerticle {
      */
     private Completable loadSeedData(AWSClient awsClient) {
 
+        if (StringUtils.isEmpty(s3bucket) || StringUtils.isEmpty(seedFilePath)) {
+            // log an error if there is no seed info
+            return Completable.error(
+                    new IllegalArgumentException("no valid seed data to load, data or dataspace is empty?"))
+                    .doOnError(ex -> logger.error(ex.getMessage()))
+                    .onErrorComplete();
+        }
+
         logger.info(format("Have a seed file to load, s3 bucket: %s, file path: %s",
                 s3bucket, seedFilePath));
-
         return Maybe.fromCallable(awsClient::s3ClientRx)
                 .doOnError(error -> logger.error("Failed to get s3Client: " + error.getMessage()))
                 .flatMap(s3Client -> s3Client.getObject(s3bucket, seedFilePath))
@@ -212,6 +219,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 .flatMap(item -> item.map(Single::just).getOrElseGet(Single::error))
                 .doOnError(ex -> logger.error("Failed to load seed data: ", ex))
                 .ignoreElement()
+                .doOnComplete(() -> logger.debug("Successfully loaded the seed data"))
                 .onErrorComplete();
 
     }

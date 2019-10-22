@@ -4,6 +4,7 @@ import com.google.common.base.Strings;
 import com.google.common.cache.Cache;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.sdk.cache.TLCache;
+import io.reactivex.Completable;
 import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
 
@@ -147,13 +148,12 @@ public class SchemasRepo implements TLCache {
     /**
      * remove the schemas from the cache for an app
      * @param appName       - appName
-     * @return              - a Try to indicate succeed or not
+     * @return              - Completable
      */
-    public Try<Void> removeSchemasForApp(String appName) {
-        return Try.run(() -> {
-            logger.debug("Invalidating schema's cache");
-            schemasCache.invalidate(appName);
-        });
+    public Completable removeSchemasForApp(String appName) {
+        return Completable.fromAction(() -> schemasCache.invalidate(appName))
+                .doOnError(ex -> logger.error("Failed to remove schema from app: ", ex))
+                .onErrorComplete();
     }
 
     /**

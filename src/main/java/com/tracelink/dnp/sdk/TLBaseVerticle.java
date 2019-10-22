@@ -48,6 +48,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
     protected Context vertxContext;
     protected PropertiesUtils propertiesUtils = new PropertiesUtils();
     protected ExecutorService threadPool;
+    private ModuleContext moduleContext;
 
     protected abstract String getVerticleName();
 
@@ -179,12 +180,13 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         // but wait for the previous one to complete
         return onStop()
             // shutdown the thread pool executor
-            .andThen(Completable.defer(() -> Completable.fromAction(() -> threadPool.shutdownNow())))
+            .andThen(Completable.fromAction(() -> threadPool.shutdownNow()))
             // unregister the consumers
-            .andThen(Completable.defer(this::rxUnRegisterConsumers))
+            .andThen(Completable.defer(this::rxUnRegisterConsumers)
+                .doOnComplete(() -> logger.info("Stopped app")))
             // close vertx
-            .andThen(Completable.defer(() -> vertx.rxClose()))
-            .doOnComplete(() -> logger.info("Closed the vertx and stopped the app"))
+            .andThen(Completable.defer(() -> vertx.rxClose()
+                .doOnComplete(() -> logger.info("Closed vertx"))))
             // we need to close the vertx even if there is an error raised
             .doOnError(ex -> vertx.close())
             .onErrorComplete();
@@ -206,11 +208,13 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
 
     protected Completable registerAwsClient() {
 
-        return Single.fromCallable(() -> getModuleContext().get())
+        return Single.fromCallable(() -> getModuleContext().orElseThrow(ex ->
+                new NullPointerException("Failed to create module context")))
             .map(ModuleContext::getAws)
             .filter(StringUtils::isNotEmpty)
             // return default config if there is an error
             .onErrorReturnItem(getDefaultAwsConfig())
+            .switchIfEmpty(Maybe.just(getDefaultAwsConfig()))
             .doOnSuccess(config -> logger.info("Got AWS config: " + config))
             .flatMap(config -> Maybe.fromCallable(() -> Yaml.decodeValue(config, AwsConfig.class).get()))
             .flatMap(awsConfig -> Maybe.fromCallable(() -> TLAwsClient.builder()

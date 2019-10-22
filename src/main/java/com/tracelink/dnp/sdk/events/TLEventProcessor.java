@@ -377,7 +377,6 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
             return Try.failure(createError(TRANSPORT_ERROR_CODE_400, validationResult.getCause(),
                     input.get().event()));
         }
-        //return input;
     }
 
     private IntermediateRequest<V> handleException(Throwable exception, Message<String> event)

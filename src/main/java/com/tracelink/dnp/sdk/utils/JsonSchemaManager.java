@@ -16,6 +16,7 @@ import com.tracelink.dnp.api.exceptions.HttpCodedException;
 import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
 
+import java.net.URL;
 import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
@@ -44,13 +45,18 @@ public class JsonSchemaManager {
     private Try<String> buildResourcePathFromTopic(String topic) {
         if (topic.contains(":")) {
             String[] topicParts = splitByWholeSeparatorPreserveAllTokens(topic, ":");
-            var getSchemaUri = getClass().getClassLoader().getResource("schemas/events").getPath();
-            if (topicParts.length > 0 && topicParts[0].contains("headers")) {
-                return Try.of(() -> format("/%s/%s.json",
+            Optional<URL> resource = Optional.ofNullable(getClass().getClassLoader().getResource("schemas"));
+            if (resource.isPresent()) {
+                String getSchemaUri = resource.get().getPath();
+                if (topicParts.length > 0 && topicParts[0].contains("headers")) {
+                    return Try.of(() -> format(getSchemaUri + "/%s/%s.json",
                         topicParts[0], join(topicParts, ":")));
+                } else {
+                    return Try.of(() -> format(getSchemaUri + "/%s.json",
+                            topic));
+                }
             } else {
-                return Try.of(() -> format(getSchemaUri + "/%s.json",
-                        topic));
+                return Try.failure(new IllegalArgumentException("Invalid schema path specified"));
             }
         } else {
             return Try.failure(new IllegalArgumentException("Unknown topic specification"));
@@ -60,6 +66,9 @@ public class JsonSchemaManager {
     private Try<JsonNode> retrieveSchema(String topic) {
         if (!topicToSchemaMap.containsKey(topic)) {
             return buildResourcePathFromTopic(topic)
+                    .peek(uri -> {
+                        logger.debug(uri);
+                    })
                     .map(ResourceUtils::loadResource)
                     .mapTry(JsonLoader::fromString)
                     .peek(schema -> topicToSchemaMap.put(topic, schema))

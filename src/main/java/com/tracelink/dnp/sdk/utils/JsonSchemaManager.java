@@ -44,8 +44,14 @@ public class JsonSchemaManager {
     private Try<String> buildResourcePathFromTopic(String topic) {
         if (topic.contains(":")) {
             String[] topicParts = splitByWholeSeparatorPreserveAllTokens(topic, ":");
-            return Try.of(() -> format("/schemas/%s/%s.json",
-                    topicParts[0], join(topicParts, ":")));
+            var getSchemaUri = getClass().getClassLoader().getResource("schemas/events").getPath();
+            if (topicParts.length > 0 && topicParts[0].contains("headers")) {
+                return Try.of(() -> format("/%s/%s.json",
+                        topicParts[0], join(topicParts, ":")));
+            } else {
+                return Try.of(() -> format(getSchemaUri + "/%s.json",
+                        topic));
+            }
         } else {
             return Try.failure(new IllegalArgumentException("Unknown topic specification"));
         }

@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.annotations;
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
+import io.reactivex.Single;
 import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
 
@@ -26,7 +27,6 @@ import static java.lang.String.format;
  */
 public class  AnnotationProcessor {
 
-    private String jarName;
     private String deployedAt;
     private String basePackageName = "";
     private ClassLoader classLoader;
@@ -51,13 +51,12 @@ public class  AnnotationProcessor {
      * @param jarName the name of the jar if any.
      * @param packageName - Name of package to scan
      * @param annotationClass - Annotation to scan for
-     * @return List of classes with matching annotation
+     * @return Single of List of classes with matching annotation
      * @throws IOException error reading file
      */
-    public Try<List<Class>> findAnnotatedClasses(String jarName, String packageName,
+    public Single<List<Class>> findAnnotatedClasses(String jarName, String packageName,
                                                  Class<? extends Annotation> annotationClass) {
-        this.jarName = jarName;
-        return getClassesRecursive(packageName, c -> c.getAnnotation(annotationClass) != null);
+        return getClassesRecursive(packageName, c -> c.getAnnotation(annotationClass) != null, jarName);
     }
 
     /**
@@ -83,14 +82,17 @@ public class  AnnotationProcessor {
      *
      * @param startingPackage The base package
      * @param predicate The matching predicate
+     * @param jarName jar name to load classes from
      * @return A Try that on success has the classes matching the predicate. File read failure is capture by Try
      */
-    private Try<List<Class>> getClassesRecursive(String startingPackage, Predicate<? super Class> predicate) {
+    private Single<List<Class>> getClassesRecursive(String startingPackage,
+                                                    Predicate<? super Class> predicate,
+                                                    String jarName) {
 
-        logger.info("Finding annotated classes .... ");
+        logger.info("Finding annotated classes in package:" + startingPackage);
         String packageName = startingPackage.replace('.', '/');
 
-        final Try<String> strings = determineStartPath(packageName);
+
 //
 //        if (startingPackage.length() == 0) {
 //            List<Class> results = new ArrayList<>();
@@ -136,15 +138,16 @@ public class  AnnotationProcessor {
 //            return Try.success(results);
 //        }
 
-        return determineStartPath(packageName)
+        return determineStartPath(packageName, jarName)
                 .map(File::new)
                 .filter(Objects::nonNull)
-                .map(files -> Lists.newArrayList(files))
+                .map(Lists::newArrayList)
+                // default to empty list
+                .toSingle(Lists.newArrayList())
                 .map(files -> walkDirectory(files, packageName, predicate));
     }
 
     private List<Class> walkDirectory(List<File> files, String packageName, Predicate<? super Class> predicate) {
-
         return files.stream()
                 .map(directory -> findClasses(directory, packageName, predicate))
                 .flatMap(Collection::stream)
@@ -155,18 +158,19 @@ public class  AnnotationProcessor {
     /**
      * If this is a in a JAR, it will unzip it into a temp directory
      * @param packageName The starting package name
+     * @param jarName the jar to load classes from
      * @return The starting path for the classes
      * @throws IOException If there was an error in io processing
      */
-    private Try<String> determineStartPath(String packageName) {
-        final URL resource1 = classLoader.getResource(packageName);
-        return Try.of(resource1::getFile)
-                .flatMap(startPath -> expandIfPathInJar(startPath, packageName));
+    private Single<String> determineStartPath(String packageName, String jarName) {
+        return Single.fromCallable(() -> classLoader.getResource(packageName))
+                .map(URL::getFile)
+                .flatMap(startPath -> expandIfPathInJar(startPath, packageName, jarName));
     }
 
-    private Try<String> expandIfPathInJar(String startPath, String packageName) {
+    private Single<String> expandIfPathInJar(String startPath, String packageName, String jarName) {
         if (deployedAt != null) {
-            return Try.success(deployedAt);
+            return Single.just(deployedAt);
         }
         if (startPath.contains("!") && jarName != null) {
             // This is in a jar file.  Must expand the jar
@@ -176,11 +180,13 @@ public class  AnnotationProcessor {
             jarName = startPath.split("!")[0];
         }
         if (jarName != null) {
-            return ResourceUtils.expandJarToTempDirectory(jarName)
+            String finalJarName = jarName;
+            return Single.fromCallable(() -> ResourceUtils.expandJarToTempDirectory(finalJarName)
+                        .orElseThrow(ex -> new RuntimeException("Failed to expand jar to temp directory: ", ex)))
                     .map(path -> new File(path.toString()))
                     .map(tempDir -> tempDir.getPath() + "/" + packageName);
         } else {
-            return Try.success(startPath);
+            return Single.just(startPath);
         }
     }
 

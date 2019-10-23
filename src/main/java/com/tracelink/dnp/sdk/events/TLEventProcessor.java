@@ -171,7 +171,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                                 addressFQN));
                 address = addressFQN;
             } else {
-                logger.info(String.format("Disabled routing, the FQN is %s", topic));
+                logger.debug(String.format("Disabled routing, the FQN is %s", topic));
                 address = topic;
             }
 
@@ -201,14 +201,14 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
     }
 
     private void handleOnComplete() {
-        logger.info("Closing EventConsumer");
+        logger.debug("Closing EventConsumer");
     }
 
     private void handleFinalMsg(Try<IntermediateRequest<V>> intermediateRequest) {
         if (intermediateRequest.isSuccess()) {
             logger.debug("Done handling message");
         } else {
-            logger.error("Error message", intermediateRequest.getCause());
+            logger.error("Error: ", intermediateRequest.getCause());
         }
     }
 

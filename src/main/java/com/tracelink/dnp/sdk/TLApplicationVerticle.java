@@ -73,7 +73,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     public static final List<String> SCHEMA_DIRS = Lists.newArrayList(SCHEMAS_DIR_TYPES, SCHEMAS_DIR_RELATIONSHIPS);
 
     private Logger logger = LoggerFactory.getLogger(TLApplicationVerticle.class);
-    private AnnotationProcessor annotationProcessor;
     private List<EventHandlerData> eventHandlers = Lists.newArrayList();
     private List<ApplicationModuleData> applicationModules = Lists.newArrayList();
     private ModuleContext moduleContext;
@@ -115,6 +114,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         // also works for local mode if have valid local config
         if (!Strings.isNullOrEmpty(s3bucket) && !Strings.isNullOrEmpty(seedFilePath)) {
             // Will retry if any error happens during loading seed file
+            logger.info("Trying to load the seed data ...");
             return loadSeedData(awsClient)
                     .doOnComplete(() -> logger.info("successfully loaded the seed data"))
                     .onErrorResumeNext(error -> {
@@ -123,9 +123,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                                 .andThen(loadSeedDataWithRetry(awsClient));
                     });
         } else {
-            logger.info("no seed file to load, just go ahead...");
+            logger.warn("no seed file to load, just go ahead...");
         }
-
         return Completable.complete();
     }
 
@@ -284,12 +283,10 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                     .map(ApplicationModuleData::applicationModule)
                     .flatMapCompletable(m -> stopModule(m, startupContext))
                     .doOnError(ex -> logger.error("Failed to stop application modules: ", ex))
-                // shutdown the thread pool executor
-                .andThen(Completable.defer(() -> Completable.fromAction(() -> threadPool.shutdownNow())))
                 .doOnComplete(() -> logger.info("Successfully stopped all application modules"));
         }
         // shutdown the thread pool executor
-        return Completable.fromAction(() -> threadPool.shutdownNow())
+        return Completable.complete()
             .doOnComplete(() -> logger.info("No application modules found to stop"));
     }
 
@@ -315,8 +312,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
             .doOnSuccess(ign -> logger.info("Shutting down app, releasing resources ... "))
             .flatMapCompletable(ign -> {
                 if (schemasRepo != null) {
-                    return Completable.fromAction(() -> schemasRepo.removeSchemasForApp(
-                        this.moduleContext.getAppName()).get());
+                    return schemasRepo.removeSchemasForApp(this.moduleContext.getAppName());
                 } else {
                     logger.info("No schemas available to be removed from app");
                     return Completable.complete();
@@ -378,63 +374,62 @@ public class TLApplicationVerticle extends TLBaseVerticle {
             logger.info("prefix is: " + moduleContext.getPrefix());
         }
 
+        // use annotation processor to go through the jar and register event handlers and application modules
+
+        // create annotation processor
         Single.fromCallable(() -> new AnnotationProcessor(this.getClass().getClassLoader()))
-                .doOnSuccess(ign -> logger.debug("Created AnnotationProcessor"))
-                .doOnSuccess(annotationP -> annotationProcessor = annotationP)
-                .doOnSuccess(ign -> annotationProcessor.setDeployedAt(moduleContext.getDeployedAt()))
-                .doOnError(ex -> logger.error("Failed to create AnnotationProcessor: ", ex))
-                .blockingGet();
-
-        if (annotationProcessor == null) {
-            throw new NullPointerException("Failed to create AnnotationProcessor");
-        }
-
-        Single.fromCallable(() -> annotationProcessor.findAnnotatedClasses(
-            moduleContext.getJar(), getBasePackage(), TLHandler.class).orElse(Lists.newArrayList()))
-            .onErrorReturnItem(Lists.newArrayList())
-            .flatMapCompletable(listClasses -> Observable.fromIterable(listClasses)
-                    .concatMap(classHandler -> convertToHandlerData(classHandler, moduleContext))
-                    .doOnError(ex -> logger.error("Failed to build event handler data", ex.getCause()))
-                    .doOnNext(evt -> logger.info("Event Handler found: " + evt))
-                    .concatMapCompletable(this::registerEvent)
-                    // ignore the error if one handler fails to register itself
-                    .onErrorComplete())
+            .doOnSuccess(annotationProcessor -> logger.debug("Created AnnotationProcessor"))
+            .doOnSuccess(annotationProcessor -> annotationProcessor.setDeployedAt(moduleContext.getDeployedAt()))
+            .doOnError(ex -> logger.error("Failed to create AnnotationProcessor: ", ex))
+            .onErrorResumeNext(ex -> Single.error(new NullPointerException("Failed to create AnnotationProcessor")))
+            // use that annotation processor to register event handlers
+            .flatMapCompletable(annotationProcessor ->
+                    annotationProcessor.findAnnotatedClasses(moduleContext.getJar(), getBasePackage(), TLHandler.class)
+                .onErrorReturnItem(Lists.newArrayList())
+                .flatMap(listClasses -> Observable.fromIterable(listClasses)
+                        .flatMap(classHandler -> convertToHandlerData(classHandler, moduleContext, annotationProcessor))
+                        .doOnError(ex -> logger.error("Failed to build event handler data", ex.getCause()))
+                        .flatMapCompletable(this::registerEvent)
+                        // ignore the error if handlers fail to register
+                        .onErrorComplete()
+                        .andThen(Single.just(annotationProcessor)))
+                // use that annotation processor to register application modules
+                .flatMapCompletable(ign -> annotationProcessor.findAnnotatedClasses(moduleContext.getJar(),
+                        getBasePackage(), TLApplicationModule.class)
+                    .onErrorReturnItem(Lists.newArrayList())
+                    .flatMapCompletable(listClasses -> Observable.fromIterable(listClasses)
+                        .flatMapCompletable(classHandler -> Single.fromCallable(() -> convertToAppModule(classHandler)
+                                .orElseThrow(ex -> new RuntimeException("Failed to convert to app module:", ex)))
+                        .doOnError(ex ->
+                                logger.error("Failed to build application module data", ex.getCause()))
+                        .doOnSuccess(evt -> logger.info("Application Module found: " + evt))
+                        .ignoreElement()
+                        // ignore the error if modules fails to register, move to next
+                        .onErrorComplete()))))
+                .doOnComplete(() -> {
+                    logger.debug("Total Event Handlers registered: " + eventHandlers.size());
+                    logger.debug("Total Event Processors registered: " + processorList.size());
+                    logger.debug("Total Application Modules registered: " + applicationModules.size());
+                })
             .subscribe();
-
-        logger.debug("Total Event Handlers registered: " + eventHandlers.size());
-        logger.debug("Total Event Processors registered: " + processorList.size());
-
-        Single.fromCallable(() -> annotationProcessor.findAnnotatedClasses(
-            moduleContext.getJar(), getBasePackage(), TLApplicationModule.class).get())
-            .onErrorReturnItem(Lists.newArrayList())
-            .flatMapCompletable(listClasses -> Observable.fromIterable(listClasses)
-                    .concatMap(classHandler -> Observable.fromCallable(() -> convertToAppModule(classHandler).get()))
-                    .doOnError(ex -> logger.error("Failed to build application module data", ex.getCause()))
-                    .doOnNext(evt -> logger.info("Application Module found: " + evt))
-                    .ignoreElements()
-                    // ignore the error if one module fails to register itself
-                    .onErrorComplete())
-            .subscribe();
-
-        logger.debug("Total Application Modules registered: " + applicationModules.size());
     }
 
 
     private Completable registerEvent(EventHandlerData handlerData) {
-        var eventProcessor = TLEventProcessor.builder()
-                    .withVertx(vertx)
-                    .withEventHandlerData(handlerData)
-                    .withModuleConfigMap(moduleConfigMap)
-                    .withThreadPool(threadPool)
-                    .build();
-
-        return eventProcessor
+        return TLEventProcessor.builder()
+                .withVertx(vertx)
+                .withEventHandlerData(handlerData)
+                .withModuleConfigMap(moduleConfigMap)
+                .withThreadPool(threadPool)
+                .build()
             .doOnError(ex -> logger.error("failed to generate TLEventProcessor: ", ex))
             .doOnSuccess(processor -> processorList.add(processor))
             .flatMap(processor -> processor.register())
             .doOnError(ex -> logger.error("failed to register event handler, error: ", ex))
             .doOnSuccess(eventBusHandler -> handlerData.setEventBusHandler((MessageConsumer<String>) eventBusHandler))
-            .ignoreElement();
+            .ignoreElement()
+            // ignore error if handler fails to register, we want to keep proceeding
+            .onErrorComplete();
     }
 
     private Try<EventHandlerDataBuilder> createHandler(Class handler, EventHandlerDataBuilder builder) {
@@ -501,20 +496,23 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         }
     }
 
-    private Try<EventHandlerDataBuilder> getInputEventFromAnnotation(Class handler, EventHandlerDataBuilder builder) {
+    private Try<EventHandlerDataBuilder> getInputEventFromAnnotation(Class handler, EventHandlerDataBuilder builder,
+                                                                     AnnotationProcessor annotationProcessor) {
         final Try<TLHandler> annotation = annotationProcessor.getAnnotation(handler, TLHandler.class);
         return annotation
                 .map(a -> builder.withInputEvent(a.input()));
     }
 
-    private Observable<EventHandlerData> convertToHandlerData(Class handler, ModuleContext moduleContext) {
+    private Observable<EventHandlerData> convertToHandlerData(Class classHandler, ModuleContext moduleContext,
+                                                              AnnotationProcessor annotationProcessor) {
 
         EventHandlerDataBuilder builder = EventHandlerData.builder();
 
-        return createHandler(handler, builder)
-                .flatMap(b -> getInputEventFromAnnotation(handler, b))
+        return createHandler(classHandler, builder)
+                .flatMap(eventHandlerDataBuilder -> getInputEventFromAnnotation(classHandler, eventHandlerDataBuilder,
+                        annotationProcessor))
                 .map(b -> b.withModuleContext(moduleContext))
-                .map(b -> b.withHandler(handler))
+                .map(b -> b.withHandler(classHandler))
                 .map(EventHandlerDataBuilder::build)
                 .peek(data -> eventHandlers.add(data))
                 .map(Observable::just)

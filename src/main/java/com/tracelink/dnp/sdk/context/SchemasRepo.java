@@ -2,6 +2,8 @@ package com.tracelink.dnp.sdk.context;
 
 import com.google.common.base.Strings;
 import com.google.common.cache.Cache;
+import com.tracelink.dnp.api.exceptions.HandlerErrorCode;
+import com.tracelink.dnp.api.exceptions.HttpCodedException;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.sdk.cache.TLCache;
 import io.reactivex.Completable;
@@ -21,9 +23,11 @@ public class SchemasRepo implements TLCache {
 
     protected final Logger logger = LoggerFactory.getLogger(SchemasRepo.class);
     private static Cache<String, Set<String>> schemasCache;
+    private static Cache<String, String> eventSchemasCache;
 
     private SchemasRepo() {
         schemasCache = getNoExpireCache();
+        eventSchemasCache = getNoExpireCache();
     }
 
     private static class SchemasRepoHolder {
@@ -90,7 +94,7 @@ public class SchemasRepo implements TLCache {
     public Set<String> getSchemasForApp(String appName) {
         return Try.ofNullable(schemasCache.getIfPresent(appName))
                 .getOrElseGet(error -> {
-                    String msg = String.format("no schemas found for %s", appName);
+                    String msg = String.format("no schemas found for app %s", appName);
                     logger.debug(msg);
                     return new HashSet<>();
                 });
@@ -152,6 +156,8 @@ public class SchemasRepo implements TLCache {
      */
     public Completable removeSchemasForApp(String appName) {
         return Completable.fromAction(() -> schemasCache.invalidate(appName))
+                // TODO make sure to only invalidate that app's events
+                // .andThen(Completable.fromAction(() -> eventSchemasCache.invalidateAll()))
                 .doOnError(ex -> logger.error("Failed to remove schema from app: ", ex))
                 .onErrorComplete();
     }
@@ -162,5 +168,42 @@ public class SchemasRepo implements TLCache {
      */
     public long getSchemasCount() {
         return schemasCache.size();
+    }
+
+    /**
+     * Method to return schema for an event name
+     *
+     * @param eventName Event name
+     * @return String
+     */
+    public Try<String> getSchemaForEvent(String eventName) {
+        return Try.ofNullable(eventSchemasCache.getIfPresent(eventName))
+                .orElse(() -> {
+                    String msg = String.format("no schemas found for event %s", eventName);
+                    logger.debug(msg);
+                    return Try.failure(new HttpCodedException(HandlerErrorCode._400_BAD_REQUEST, msg));
+                });
+    }
+
+    /**
+     * Method to add schema for an event
+     *
+     * @param eventName Event Name
+     * @param schema Schema associated for that event name
+     * @return Try of Void
+     */
+    public Try<Void> appendSchemaForEvent(String eventName, String schema) {
+        return Try.run(() -> {
+            eventSchemasCache.put(eventName, schema);
+        });
+    }
+
+    /**
+     * Helper method to log event schema map
+     */
+    public void logEventsSchema() {
+        eventSchemasCache
+                .asMap()
+                .forEach((key, value) -> logger.debug("Key: " + key + " Value: " + value));
     }
 }

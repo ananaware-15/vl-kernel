@@ -9,18 +9,24 @@ import com.github.fge.jsonschema.core.report.ProcessingReport;
 import com.github.fge.jsonschema.main.JsonSchemaFactory;
 import com.github.fge.jsonschema.main.JsonValidator;
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.api.exceptions.HandlerErrorCode;
 import com.tracelink.dnp.api.exceptions.HttpCodedException;
+import io.reactivex.Completable;
+import io.reactivex.Maybe;
+import io.reactivex.Single;
 import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
+import org.apache.commons.lang3.StringUtils;
 
-import java.net.URL;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
+import static com.tracelink.dnp.sdk.TLApplicationVerticle.SCHEMAS_DIR_EVENTS;
 import static java.lang.String.format;
 import static org.apache.commons.collections4.IteratorUtils.toList;
 import static org.apache.commons.lang3.StringUtils.isEmpty;
@@ -31,39 +37,47 @@ public class JsonSchemaManager {
 
     private static final JsonSchemaManager INSTANCE = new JsonSchemaManager();
     private JsonValidator validator = JsonSchemaFactory.byDefault().getValidator();
-    private Map<String, JsonNode> topicToSchemaMap;
+    private Map<String, JsonNode> topicToHeadersMap;
     private Logger logger = LoggerFactory.getLogger(JsonSchemaManager.class);
 
     private JsonSchemaManager() {
-        this.topicToSchemaMap = Maps.newHashMap();
+        this.topicToHeadersMap = Maps.newHashMap();
     }
 
     public static JsonSchemaManager getInstance() {
         return INSTANCE;
     }
 
-    private Try<String> buildResourcePathFromTopic(String topic) {
-        if (topic.contains(":")) {
-            String[] topicParts = splitByWholeSeparatorPreserveAllTokens(topic, ":");
-            return Try.of(() -> format("/schemas/%s/%s.json",
-                    topicParts[0], join(topicParts, ":")));
-        } else {
-            return Try.failure(new IllegalArgumentException("Unknown topic specification"));
-        }
-    }
 
     private Try<JsonNode> retrieveSchema(String topic) {
-        if (!topicToSchemaMap.containsKey(topic)) {
-            return buildResourcePathFromTopic(topic)
-                    .map(ResourceUtils::loadResource)
-                    .mapTry(JsonLoader::fromString)
-                    .peek(schema -> topicToSchemaMap.put(topic, schema))
-                    .orElse(() -> {
-                        return Try.failure(new HttpCodedException(HandlerErrorCode._400_BAD_REQUEST,
-                                "Schema associated with " + topic + " does not exists."));
-                    });
+        if (topic.contains(":")) {
+            String[] topicParts = splitByWholeSeparatorPreserveAllTokens(topic, ":");
+            String headers = topicParts[0];
+            if (headers.length() > 0 && StringUtils.equals(headers, "headers")) {
+                if (!topicToHeadersMap.containsKey(topic)) {
+                    return Try.of(() -> format("/schemas/%s/%s.json",
+                            topicParts[0], join(topicParts, ":")))
+                            .map(ResourceUtils::loadResource)
+                            .mapTry(JsonLoader::fromString)
+                            .peek(schema -> topicToHeadersMap.put(topic, schema))
+                            .orElse(() -> {
+                                return Try.failure(new HttpCodedException(HandlerErrorCode._400_BAD_REQUEST,
+                                        "Schema associated with " + topic + " does not exists."));
+                            });
+                } else {
+                    return Try.success(topicToHeadersMap.get(topic));
+                }
+            } else {
+                String eventName = format("%s/%s.json",
+                        SCHEMAS_DIR_EVENTS, join(topicParts, ":"));
+                logger.debug("Validating event: " + eventName);
+                return  SchemasRepo.getInstance().getSchemaForEvent(eventName)
+                        .onFailure(() -> logger.error("Failed to retrieve schema for event: " + eventName))
+                        .mapTry(JsonLoader::fromString);
+            }
         } else {
-            return Try.success(topicToSchemaMap.get(topic));
+            return Try.failure(new HttpCodedException(HandlerErrorCode._400_BAD_REQUEST,
+                    "Invalid topic:  " + topic));
         }
     }
 
@@ -78,7 +92,7 @@ public class JsonSchemaManager {
         return format("{%s}", fields);
     }
 
-    private Try<String> getErrorsFromReport(ProcessingReport processingReport) {
+    private Completable getErrorsFromReport(ProcessingReport processingReport) {
         String errors = join(toList(processingReport.iterator()).stream()
                 .filter(msg -> msg.getLogLevel() == LogLevel.ERROR || msg.getLogLevel() == LogLevel.FATAL)
                 .map(this::formatMessage)
@@ -86,23 +100,23 @@ public class JsonSchemaManager {
 
         String errorMessage = "{\"validation-failed\": [" + errors + "]}";
         logger.error(errorMessage);
-        return Try.failure(new ProcessingException(errorMessage));
+        return Completable.error(new ProcessingException(errorMessage));
     }
 
-    private Try<String> handleValidationError(ProcessingReport processingReport, String jsonInput) {
-        logger.warn("*** Warning: Validation failed for jsonInput: " + jsonInput);
-
-        Try<String> isReportNull = checkIfReportNull(processingReport, jsonInput);
-
-        if (isReportNull.isFailure()) {
-            return isReportNull;
-        } else {
-            return isReportNull
-                    .filterTry(pr -> processingReport.isSuccess())
-                    .orElse(() -> this.getErrorsFromReport(processingReport));
-        }
-
-    }
+//    private Try<String> handleValidationError(ProcessingReport processingReport, String jsonInput) {
+//        logger.warn("*** Warning: Validation failed for jsonInput: " + jsonInput);
+//
+//        Try<String> isReportNull = checkIfReportNull(processingReport, jsonInput);
+//
+//        if (isReportNull.isFailure()) {
+//            return isReportNull;
+//        } else {
+//            return isReportNull
+//                    .filterTry(pr -> processingReport.isSuccess())
+//                    .orElse(() -> this.getErrorsFromReport(processingReport));
+//        }
+//
+//    }
 
     private Try<String> checkIfReportNull(ProcessingReport processingReport, String jsonInput) {
         return Optional.ofNullable(processingReport)
@@ -115,41 +129,48 @@ public class JsonSchemaManager {
                 });
     }
 
-    private Try<String> processValidationReport(ProcessingReport processingReport, String jsonInput) {
-        return Try.of(() -> processingReport)
-                .filter(pr -> processingReport.isSuccess())
-                .map(pr -> jsonInput)
-                .orElse(() -> this.handleValidationError(processingReport, jsonInput));
+    private Completable processValidationReport(ProcessingReport processingReport, String jsonInput) {
+        return Single.just(processingReport)
+                .flatMapCompletable(pr -> {
+                    if (pr.isSuccess()) {
+                        return Completable.complete()
+                            .doOnComplete(() -> logger.debug("Passed validation"));
+                    } else {
+                        logger.warn("*** Warning: Validation failed for jsonInput: " + jsonInput);
+                        return getErrorsFromReport(pr);
+                    }
+                });
     }
 
-    private Try<String> validate(JsonNode schema, String jsonInput) {
+    private Completable validate(JsonNode schema, String jsonInput) {
         return createJSONObject(jsonInput)
-                .mapTry(jsonNode -> validator.validate(schema, jsonNode))
-                .flatMapTry(pr -> this.processValidationReport(pr, jsonInput));
+                .flatMap(jsonNode -> Single.fromCallable(() -> validator.validate(schema, jsonNode)))
+                .filter(Objects::nonNull)
+                .switchIfEmpty(Maybe.error(new NullPointerException("Invalid processing report")))
+                .flatMapCompletable(pr -> this.processValidationReport(pr, jsonInput));
     }
 
-    private Try<JsonNode> createJSONObject(String jsonInput) {
-        return Try.of(() -> JsonLoader.fromString(jsonInput));
+    private Single<JsonNode> createJSONObject(String jsonInput) {
+        return Single.fromCallable(() -> JsonLoader.fromString(jsonInput));
     }
 
     /**
      * Validate the JSON input against the JSON schema.
+     * This is used for validating both events and headers
      *
      * @param jsonInput The JSON string to be validated
      * @param topic     The topic of the schema to validate
      * @return Return input string in Success() if valid
      */
-    public Try<String> validateJson(String jsonInput, String topic) {
+    public Completable validateJson(String jsonInput, String topic) {
         if (jsonInput == null || isEmpty(topic)) {
-            return Try.failure(
-                    new IllegalArgumentException(
-                            "*** Error: Validation failed for jsonInput. Invalid input arguments."
-                    )
-            );
+            return Completable.error(new IllegalArgumentException(
+                            "*** Error: Validation failed for jsonInput. Invalid input arguments."));
         } else {
             return retrieveSchema(topic)
-                    .flatMapTry(schema -> validate(schema, jsonInput));
-
+                    .map(Single::just)
+                    .getOrElseGet(Single::error)
+                    .flatMapCompletable(schema -> validate(schema, jsonInput));
         }
     }
 }

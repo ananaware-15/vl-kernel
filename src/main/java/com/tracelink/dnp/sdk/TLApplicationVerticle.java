@@ -65,6 +65,7 @@ import org.apache.commons.lang3.tuple.Pair;
 public class TLApplicationVerticle extends TLBaseVerticle {
     public static final String SCHEMAS_DIR_TYPES = "/schemas/types";
     public static final String SCHEMAS_DIR_RELATIONSHIPS = "/schemas/relationships";
+    public static final String SCHEMAS_DIR_EVENTS = "/schemas/events";
     public static final String LOCAL_CONFIG_NAME = "localConfig.json";
     public static final String INITIAL_OUTBOUND_DATASPACE_CONFIG_NAME = "initialOutboundDataSpace";
     public static final String INITIAL_INTERNAL_DATASPACE_CONFIG_NAME = "initialInternalDataSpace";
@@ -383,35 +384,56 @@ public class TLApplicationVerticle extends TLBaseVerticle {
             .doOnError(ex -> logger.error("Failed to create AnnotationProcessor: ", ex))
             .onErrorResumeNext(ex -> Single.error(new NullPointerException("Failed to create AnnotationProcessor")))
             // use that annotation processor to register event handlers
-            .flatMapCompletable(annotationProcessor ->
-                    annotationProcessor.findAnnotatedClasses(moduleContext.getJar(), getBasePackage(), TLHandler.class)
+            .flatMap(this::registerEventHandlers)
+            // use that annotation processor to register application modules
+            .flatMap(this::registerApplicationModules)
+            .ignoreElement()
+            .doOnComplete(() -> {
+                logger.debug("Total Event Handlers registered: " + eventHandlers.size());
+                logger.debug("Total Event Processors registered: " + processorList.size());
+                logger.debug("Total Application Modules registered: " + applicationModules.size());
+            })
+            .subscribe();
+    }
+
+    /**
+     * Helper method to register event handlers
+     *
+     * @param annotationProcessor AnnotationProcessor
+     * @return Single of AnnotationProcessor
+     */
+    private Single<AnnotationProcessor> registerEventHandlers(AnnotationProcessor annotationProcessor) {
+        return annotationProcessor.findAnnotatedClasses(moduleContext.getJar(), getBasePackage(), TLHandler.class)
                 .onErrorReturnItem(Lists.newArrayList())
-                .flatMap(listClasses -> Observable.fromIterable(listClasses)
+                .flatMapCompletable(listClasses -> Observable.fromIterable(listClasses)
                         .flatMap(classHandler -> convertToHandlerData(classHandler, moduleContext, annotationProcessor))
                         .doOnError(ex -> logger.error("Failed to build event handler data", ex.getCause()))
                         .flatMapCompletable(this::registerEvent)
                         // ignore the error if handlers fail to register
-                        .onErrorComplete()
-                        .andThen(Single.just(annotationProcessor)))
-                // use that annotation processor to register application modules
-                .flatMapCompletable(ign -> annotationProcessor.findAnnotatedClasses(moduleContext.getJar(),
-                        getBasePackage(), TLApplicationModule.class)
-                    .onErrorReturnItem(Lists.newArrayList())
-                    .flatMapCompletable(listClasses -> Observable.fromIterable(listClasses)
+                        .onErrorComplete())
+                .andThen(Single.just(annotationProcessor));
+    }
+
+    /**
+     * Helper function to load Application Modules
+     *
+     * @param annotationProcessor AnnotationProcessor
+     * @return Single of AnnotationProcessor
+     */
+    private Single<AnnotationProcessor> registerApplicationModules(AnnotationProcessor annotationProcessor) {
+        return annotationProcessor.findAnnotatedClasses(moduleContext.getJar(),
+                getBasePackage(), TLApplicationModule.class)
+                .onErrorReturnItem(Lists.newArrayList())
+                .flatMapCompletable(listClasses -> Observable.fromIterable(listClasses)
                         .flatMapCompletable(classHandler -> Single.fromCallable(() -> convertToAppModule(classHandler)
                                 .orElseThrow(ex -> new RuntimeException("Failed to convert to app module:", ex)))
-                        .doOnError(ex ->
-                                logger.error("Failed to build application module data", ex.getCause()))
-                        .doOnSuccess(evt -> logger.info("Application Module found: " + evt))
-                        .ignoreElement()
-                        // ignore the error if modules fails to register, move to next
-                        .onErrorComplete()))))
-                .doOnComplete(() -> {
-                    logger.debug("Total Event Handlers registered: " + eventHandlers.size());
-                    logger.debug("Total Event Processors registered: " + processorList.size());
-                    logger.debug("Total Application Modules registered: " + applicationModules.size());
-                })
-            .subscribe();
+                                .doOnError(ex ->
+                                        logger.error("Failed to build application module data", ex.getCause()))
+                                .doOnSuccess(evt -> logger.info("Application Module found: " + evt))
+                                .ignoreElement()
+                                // ignore the error if modules fails to register, move to next
+                                .onErrorComplete()))
+                .andThen(Single.just(annotationProcessor));
     }
 
 
@@ -589,9 +611,24 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 .onErrorReturn(error -> Try.failure(error));
     }
 
+    /**
+     * Helper method to return list of file location containing schema for types and relationships
+     *
+     * @return List of String
+     */
     private List<String> listTypesAndRelationships() {
         return SCHEMA_DIRS.stream()
                 .flatMap(this::listSchemaDir)
+                .collect(Collectors.toList());
+    }
+
+    /**
+     * Helper method to return list of file location containing schema for events
+     *
+     * @return List of String
+     */
+    private List<String> listEventsDirectory() {
+        return listSchemaDir(SCHEMAS_DIR_EVENTS)
                 .collect(Collectors.toList());
     }
 
@@ -605,18 +642,35 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         String appName = moduleContext.getAppName();
         String moduleName = moduleContext.getModuleName();
 
-        Set<String> appSchemas = listTypesAndRelationships().stream()
+        Set<String> appSchemas = listTypesAndRelationships()
+                .stream()
                 .map(this::retrieveSchema)
                 .filter(Try::isSuccess)
                 .map(Try::get)
                 .collect(Collectors.toSet());
-
         schemasRepo.appendSchemasForApp(appName, appSchemas);
         loadSchemasLogs(appName, moduleName);
+
+        // now load the event schemas as well
+        Observable.fromIterable(listEventsDirectory())
+                .flatMapCompletable(eventLocation -> Single.fromCallable(() -> retrieveSchema(eventLocation)
+                        .orElseThrow(ex -> new RuntimeException("Invalid Schema for event: " + eventLocation)))
+                    .doOnSuccess(eventSchema -> schemasRepo.appendSchemaForEvent(eventLocation, eventSchema))
+                    .doOnError(ex -> logger.error(ex.getMessage()))
+                    .ignoreElement()
+                    .onErrorComplete())
+                    .doOnComplete(() -> schemasRepo.logEventsSchema())
+                .subscribe();
     }
 
-    private Try<String> retrieveSchema(String type) {
-        return Try.ofNullable(type)
+    /**
+     * Helper method to retrieve schema from file location
+     *
+     * @param fileLocation File location for retrieving schema
+     * @return Try of String
+     */
+    private Try<String> retrieveSchema(String fileLocation) {
+        return Try.ofNullable(fileLocation)
                 .map(ResourceUtils::loadResource);
     }
 

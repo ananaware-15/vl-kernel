@@ -129,6 +129,13 @@ public class JsonSchemaManager {
                 });
     }
 
+    /**
+     * Completes the method if validation passes, otherwise return an error
+     *
+     * @param processingReport ProcessingReport
+     * @param jsonInput Input Json
+     * @return Completable
+     */
     private Completable processValidationReport(ProcessingReport processingReport, String jsonInput) {
         return Single.just(processingReport)
                 .flatMapCompletable(pr -> {
@@ -142,6 +149,14 @@ public class JsonSchemaManager {
                 });
     }
 
+    /**
+     * Helper method to validate json
+     * Will either complete this method or return an error if validation fails
+     *
+     * @param schema Schema to validate the input against
+     * @param jsonInput input json
+     * @return Completable
+     */
     private Completable validate(JsonNode schema, String jsonInput) {
         return createJSONObject(jsonInput)
                 .flatMap(jsonNode -> Single.fromCallable(() -> validator.validate(schema, jsonNode)))
@@ -150,6 +165,12 @@ public class JsonSchemaManager {
                 .flatMapCompletable(pr -> this.processValidationReport(pr, jsonInput));
     }
 
+    /**
+     * Helper method to convert Json string to JsonNode
+     *
+     * @param jsonInput
+     * @return Single of JsonNode
+     */
     private Single<JsonNode> createJSONObject(String jsonInput) {
         return Single.fromCallable(() -> JsonLoader.fromString(jsonInput));
     }

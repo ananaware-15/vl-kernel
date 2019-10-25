@@ -152,14 +152,12 @@ public class SchemasRepo implements TLCache {
     /**
      * remove the schemas from the cache for an app
      * @param appName       - appName
-     * @return              - Completable
+     * @return              - a Try to indicate succeed or not
      */
-    public Completable removeSchemasForApp(String appName) {
-        return Completable.fromAction(() -> schemasCache.invalidate(appName))
-                // TODO make sure to only invalidate that app's events
-                // .andThen(Completable.fromAction(() -> eventSchemasCache.invalidateAll()))
-                .doOnError(ex -> logger.error("Failed to remove schema from app: ", ex))
-                .onErrorComplete();
+    public Try<Void> removeSchemasForApp(String appName) {
+        return Try.run(() -> {
+            schemasCache.invalidate(appName);
+        });
     }
 
     /**

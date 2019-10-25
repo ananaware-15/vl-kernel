@@ -17,6 +17,7 @@ import com.tracelink.dnp.api.exceptions.HttpCodedException;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
+import io.vertx.core.json.JsonObject;
 import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
 import org.apache.commons.lang3.StringUtils;
@@ -99,7 +100,6 @@ public class JsonSchemaManager {
                 .collect(Collectors.toList()), ",");
 
         String errorMessage = "{\"validation-failed\": [" + errors + "]}";
-        logger.error(errorMessage);
         return Completable.error(new ProcessingException(errorMessage));
     }
 
@@ -140,10 +140,8 @@ public class JsonSchemaManager {
         return Single.just(processingReport)
                 .flatMapCompletable(pr -> {
                     if (pr.isSuccess()) {
-                        return Completable.complete()
-                            .doOnComplete(() -> logger.debug("Passed validation"));
+                        return Completable.complete();
                     } else {
-                        logger.warn("*** Warning: Validation failed for jsonInput: " + jsonInput);
                         return getErrorsFromReport(pr);
                     }
                 });
@@ -168,7 +166,7 @@ public class JsonSchemaManager {
     /**
      * Helper method to convert Json string to JsonNode
      *
-     * @param jsonInput
+     * @param jsonInput Input Json
      * @return Single of JsonNode
      */
     private Single<JsonNode> createJSONObject(String jsonInput) {
@@ -191,7 +189,13 @@ public class JsonSchemaManager {
             return retrieveSchema(topic)
                     .map(Single::just)
                     .getOrElseGet(Single::error)
-                    .flatMapCompletable(schema -> validate(schema, jsonInput));
+                    .flatMapCompletable(schema -> validate(schema, jsonInput))
+                    .doOnError(ign -> logger.error("*** Warning: Validation failed for input: "
+                            + new JsonObject(jsonInput).encodePrettily()))
+                    .doOnError(ex -> logger.debug("Validation message: "
+                            + ex.getMessage()))
+                    .doOnError(ign -> logger.warn("Disabling Validation for now .... "))
+                    .onErrorComplete();
         }
     }
 }

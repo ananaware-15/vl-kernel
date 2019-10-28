@@ -110,7 +110,7 @@ public class LoadSchemasFromResourceTest {
         schemasRepo.getSchemasFromDirPath(testSchemaPath)
                 .flatMap(schemas -> schemasRepo.putSchemasForApp(APPNAME5, schemas));
 
-        Assert.assertTrue(schemasRepo.getSchemasForApp(APPNAME5).size() == 2);
+        Assert.assertEquals(2, schemasRepo.getSchemasForApp(APPNAME5).size());
 
         // remove schemas
         schemasRepo.removeSchemasForApp(APPNAME5);

@@ -1,7 +1,5 @@
 package com.tracelink.dnp.sdk.events;
 
-import static java.lang.String.format;
-
 import com.github.fge.jsonschema.core.exceptions.ProcessingException;
 import com.google.common.base.Strings;
 import com.google.common.collect.Lists;
@@ -34,7 +32,7 @@ import com.tracelink.dnp.sdk.utils.TypeReferenceWrapper;
 import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
-import io.reactivex.Observable;
+import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.reactivex.disposables.Disposable;
 import io.vertx.core.eventbus.DeliveryOptions;
@@ -45,6 +43,10 @@ import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.EventBus;
 import io.vertx.reactivex.core.eventbus.Message;
 import io.vertx.reactivex.core.eventbus.MessageConsumer;
+import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.tuple.Pair;
+
+import javax.annotation.Nonnull;
 import java.util.Date;
 import java.util.Map;
 import java.util.Objects;
@@ -53,9 +55,8 @@ import java.util.UUID;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import javax.annotation.Nonnull;
-import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.lang3.tuple.Pair;
+
+import static java.lang.String.format;
 
 public class TLEventProcessor<T extends TLObject, V extends TLObject> {
 
@@ -106,9 +107,9 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
      * Constructor for TLEventProcessor,
      * for both non reactive handler and reactive handler
      *
-     * @param vertx            - vertx context
-     * @param threadPool       - thread pool for blocking content
-     * @param moduleConfigMap  - Configuration settings at the module level
+     * @param vertx           - vertx context
+     * @param threadPool      - thread pool for blocking content
+     * @param moduleConfigMap - Configuration settings at the module level
      */
     TLEventProcessor(Vertx vertx, ExecutorService threadPool, Map<String, Object> moduleConfigMap) {
         this.vertx = vertx;
@@ -140,9 +141,9 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
     }
 
     /**
-     * Register processor with the event bus
+     * Register events with the event bus
      *
-     * @return Registered topic
+     * @return Single of MessageConsumer
      */
     public Single<MessageConsumer<String>> register() {
         return registerTry()
@@ -150,6 +151,11 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                 .getOrElseGet(Single::error);
     }
 
+    /**
+     * Helper method to help registering events on the vertx event bus
+     *
+     * @return Try of MessageConsumer
+     */
     private Try<MessageConsumer<String>> registerTry() {
         Try<TLHandler> annotationInfo = this.getAnnotationInformation();
 
@@ -181,21 +187,31 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                     .doOnNext(x -> logger.debug("Received message [{}][{}]",
                             x.headers().get("headerJson"),
                             x.body()))
-                    .map(this::extractHeadersAndBuildContext)
-                    .map(this::resolveS3PayloadIfNeeded)
-                    .map(this::validateJson)
-                    .flatMap(this::invokeHandler)
-                    .doOnNext(this::reply)
-                    .subscribe(intermediateRequest -> handleFinalMsg(intermediateRequest),
-                        ex -> this.handleExceptionForConsumer(ex, consumer),
-                        this::handleOnComplete);
+                    .flatMapCompletable(this::processEvent)
+                    .subscribe(() -> handleOnComplete(),
+                            ex -> handleExceptionForConsumer(ex, consumer));
             logger.info(format("Registered event handler [%s]", topic));
             return Try.success(consumer);
         }
     }
 
+    /**
+     * Helper method to process an event coming on the event bus
+     *
+     * @param request Message Request which arrived to this consumer
+     * @return Completable
+     */
+    private Completable processEvent(Message<String> request) {
+        return extractHeadersAndBuildContext(request)
+                .flatMap(this::resolveS3PayloadIfNeeded)
+                .flatMap(this::eventValidation)
+                .flatMap(this::invokeHandler)
+                .flatMapCompletable(this::replyOnSuccess)
+                .onErrorResumeNext(ex -> replyOnFailure(request, ex));
+    }
+
     private void handleExceptionForConsumer(Throwable ex,
-            MessageConsumer<String> consumer) {
+                                            MessageConsumer<String> consumer) {
         logger.error("Something went wrong with handler {"
                 + consumer.address() + "}, Error: ", ex);
     }
@@ -212,6 +228,12 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         }
     }
 
+    /**
+     * Helper method to create failure response
+     *
+     * @param exception Exception raised
+     * @return Pair of DeliveryOptions and Payload
+     */
     private Pair<DeliveryOptions, String> createErrorMessage(Throwable exception) {
         Try<HandlerException> handlerException = Try.fromOptional(Optional.ofNullable(exception))
                 .filter(x -> x instanceof HandlerException)
@@ -244,6 +266,13 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         return Pair.of(options, "");
     }
 
+    /**
+     * Helper method to return error message from exception
+     *
+     * @param handlerException Handler Exception
+     * @param exception        Throwable
+     * @return String
+     */
     private String getErrorMessageFromException(Try<HandlerException> handlerException,
                                                 Throwable exception) {
         if (handlerException.isFailure() && exception != null) {
@@ -255,14 +284,27 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         }
     }
 
-    private Try<HeadersInternalRequestHeaderV2> getHeaders(Message<String> event) {
-        return Try.fromOptional(Optional.ofNullable(event.headers()))
-                .map(multimap -> multimap.get("headerJson"))
-                .filterTry(Objects::nonNull)
-                .flatMapTry(
-                        json -> schemaManager
-                                .validateJson(json, "headers:internal-request-header:v2"))
-                .mapTry(x -> Json.decodeValue(x, HeadersInternalRequestHeaderV2.class));
+    /**
+     * Helper method to get Headers payload from the event
+     *
+     * @param event Message
+     * @return Single of Headers
+     */
+    private Single<HeadersInternalRequestHeaderV2> getHeaders(Message<String> event) {
+        return Single.just(Optional.ofNullable(event.headers()))
+                .flatMap(headers -> {
+                    if (headers.isPresent()) {
+                        return Single.just(headers.get().get("headerJson"));
+                    } else {
+                        return Single.error(new NullPointerException("Header data missing from event"));
+                    }
+                })
+                .filter(Objects::nonNull)
+                .switchIfEmpty(Maybe.error(new NullPointerException("Invalid headers in request")))
+                .flatMapSingle(json -> schemaManager.validateJson(json, "headers:internal-request-header:v2")
+                        .doOnComplete(() -> logger.debug("Passed header validation"))
+                        .andThen(Single.just(json)))
+                .map(x -> Json.decodeValue(x, HeadersInternalRequestHeaderV2.class));
     }
 
     private Context handleMismatchedTopic(Context handlerContext, Message<String> event)
@@ -308,15 +350,26 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                         .build());
     }
 
-    private Try<IntermediateRequest<String>> createIntermediateRequest(Message<String> event,
-                                                                       HeadersInternalRequestHeaderV2 headers) {
+    /**
+     * Method which creates IntermediateRequest from Message event
+     *
+     * @param event   Message
+     * @param headers Message headers
+     * @return Single of IntermediateRequest
+     */
+    private Single<IntermediateRequest<String>> createIntermediateRequest(Message<String> event,
+                                                                          HeadersInternalRequestHeaderV2 headers) {
         // Sanitize input and get body
         String payload = Optional.ofNullable(event)
                 .map(Message::body)
                 .orElse("");
 
         return buildContext(headers)
-                .flatMap(context -> doesTopicMatch(context, event))
+                .map(Single::just)
+                .getOrElseGet(Single::error)
+                .flatMap(context -> doesTopicMatch(context, event)
+                        .map(Single::just)
+                        .getOrElseGet(Single::error))
                 .map(context -> IntermediateRequest.<String>builder()
                         .withEvent(event)
                         .withHandlerContext(context)
@@ -324,10 +377,10 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                         .build());
     }
 
-    private Try<IntermediateRequest<String>> extractHeadersAndBuildContext(Message<String> event) {
+    private Single<IntermediateRequest<String>> extractHeadersAndBuildContext(Message<String> event) {
         return getHeaders(event)
                 .flatMap(h -> createIntermediateRequest(event, h))
-                .recover(e -> {
+                .onErrorResumeNext(e -> {
                     String errMsg;
                     if (Objects.nonNull(e) && e instanceof ProcessingException) {
                         String validationError = ((ProcessingException) e).getProcessingMessage()
@@ -340,146 +393,154 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                                 className + " can not handle the '" + topic
                                         + "' event. No event header.";
                     }
-
                     logger.warn(errMsg);
-                    throw createError(TRANSPORT_ERROR_CODE_400,
+                    return Single.error(createError(TRANSPORT_ERROR_CODE_400,
                             new IllegalArgumentException(errMsg),
-                            event);
+                            event));
                 });
     }
 
-    private Try<IntermediateRequest<String>> resolveS3PayloadIfNeeded(
-            Try<IntermediateRequest<String>> input) {
+    /**
+     * Method to resolve S3
+     *
+     * @param input Intermediate Request
+     * @return Single of Intermediate Request
+     */
+    private Single<IntermediateRequest<String>> resolveS3PayloadIfNeeded(
+            IntermediateRequest<String> input) {
 
-        return input.map(
-                i -> Pair.of(i,
-                        retrieveBodyFromS3IfNecessary(i.handlerContext(), i.payload())))
-                .map(p -> IntermediateRequest.<String>builder().withEvent(p.getLeft().event())
-                        .withHandlerContext(p.getLeft().handlerContext())
-                        .withPayload(p.getRight())
-                        .build()
-                )
-                .recover(e -> {
-                    logger.error("Failed to retrieve large message body", e);
-                    throw createError(TRANSPORT_ERROR_CODE_500, e, input.get().event());
+        return Single.fromCallable(() -> retrieveBodyFromS3IfNecessary(input.handlerContext(), input.payload()))
+                .flatMap(p -> Single.fromCallable(() -> IntermediateRequest.<String>builder()
+                        .withEvent(input.event())
+                        .withHandlerContext(input.handlerContext())
+                        .withPayload(p)
+                        .build()))
+                .onErrorResumeNext(e -> {
+                    logger.error("Failed to retrieve large message body");
+                    return Single.error(createError(TRANSPORT_ERROR_CODE_500, e, input.event()));
                 });
     }
 
-    private Try<IntermediateRequest<String>> validateJson(Try<IntermediateRequest<String>> input) {
-//        Try<String> validationResult = Try.fromOptional(Optional.ofNullable(input.get()))
-//                .map(IntermediateRequest::getPayload)
-//                .filterTry(Objects::nonNull)
-//                .flatMapTry(json -> schemaManager.validateJson(json, topic));
-//
-//        if (validationResult.isSuccess()) {
-//            return input;
-//        } else {
-//            return Try.failure(createError(TRANSPORT_ERROR_CODE_400, validationResult.getCause(),
-//                    input.get().getEvent()));
-//        }
-        return input;
+    /**
+     * Method to validate event
+     *
+     * @param input Intermediate Request
+     * @return Single of Intermediate Request
+     */
+    private Single<IntermediateRequest<String>> eventValidation(IntermediateRequest<String> input) {
+        return Single.just(Optional.ofNullable(input))
+                .flatMap(t -> {
+                    if (t.isPresent()) {
+                        return Single.just(t.get().payload());
+                    } else {
+                        return Single.error(new NullPointerException("Invalid input received"));
+                    }
+                })
+                .flatMap(json -> schemaManager.validateJson(json, topic)
+                        .doOnError(ign -> logger.error("Failed event validation"))
+                        .onErrorResumeNext(ex ->
+                                Completable.error(createError(TRANSPORT_ERROR_CODE_400, ex, input.event())))
+                        .andThen(Single.just(input)));
     }
 
-    private IntermediateRequest<V> handleException(Throwable exception, Message<String> event)
-            throws HandlerException {
+
+    private HandlerException handleException(Throwable exception, Message<String> event) {
         if (exception instanceof HttpCodedException) {
             HttpCodedException hce = (HttpCodedException) exception;
             if (hce.getCause() != null) {
                 logger.error("Event handling failed for topic [" + topic + "]", exception);
-                throw createError(hce.getErrorCode(), hce.getCause(), event);
+                return createError(hce.getErrorCode(), hce.getCause(), event);
             } else {
-                throw createErrorNoStackTrace(hce.getErrorCode(), hce.getErrorMessage(), event);
+                return createErrorNoStackTrace(hce.getErrorCode(), hce.getErrorMessage(), event);
             }
         } else if (exception instanceof HandlerException) {
-            throw (HandlerException) exception;
+            return (HandlerException) exception;
         } else {
             logger.error("Event handling failed for topic [" + topic + "]", exception);
-            throw createError(TRANSPORT_ERROR_CODE_500, exception, event);
+            return createError(TRANSPORT_ERROR_CODE_500, exception, event);
         }
     }
 
-    private Try<IntermediateRequest<V>> handleNonRxEvent(IntermediateRequest<String> input,
-                                                         T request) {
-        return Try.of(() -> handler.processEvent(input.handlerContext(), request))
-                .map(response -> IntermediateRequest.<V>builder()
+    /**
+     * Helper method to handle event by non reactive event handler
+     *
+     * @param input   IntermediateRequest
+     * @param request Message
+     * @return IntermediateRequest
+     */
+    private IntermediateRequest<V> handleNonRxEvent(IntermediateRequest<String> input,
+                                                    T request) {
+        return Single.fromCallable(() -> handler.processEvent(input.handlerContext(), request))
+                .flatMap(response -> Single.fromCallable(() -> IntermediateRequest.<V>builder()
                         .withEvent(input.event())
                         .withHandlerContext(input.handlerContext())
                         .withPayload(response)
-                        .build()
-                )
-                .recover(e -> handleException(e, input.event()));
+                        .build())
+                        .doOnSuccess(ign -> logger.debug("Successfully handled non rx request")))
+                .onErrorResumeNext(e -> Single.error(handleException(e, input.event())))
+                .blockingGet();
     }
 
-    private Observable<Try<IntermediateRequest<V>>> handleBlocking(
+    /**
+     * Helper method to call blocking event handler
+     *
+     * @param input   IntermediateRequest
+     * @param request Message Request
+     * @return Single of IntermediateRequest
+     */
+    private Single<IntermediateRequest<V>> handleBlocking(
             IntermediateRequest<String> input, T request) {
-        return RxUtils.rxBlocking(() -> handleNonRxEvent(input, request), threadPool)
-                .toObservable();
+        return RxUtils.rxBlocking(() -> handleNonRxEvent(input, request), threadPool);
     }
 
-    private Observable<Try<IntermediateRequest<V>>> tryRxEvent(IntermediateRequest<String> input,
-                                                               T request) {
-        var result = Try.of(() -> handlerReactive.processEvent(input.handlerContext(), request));
-
-        if (result.isSuccess()) {
-            return result.get()
-                    .map(response -> IntermediateRequest.<V>builder()
+    /**
+     * Helper method to handle event by reactive event handler
+     *
+     * @param input   IntermediateRequest
+     * @param request Message request
+     * @return Single of Intermediate Request
+     */
+    private Single<IntermediateRequest<V>> handleRxEvent(IntermediateRequest<String> input,
+                                                         T request) {
+        return handlerReactive.processEvent(input.handlerContext(), request)
+                .flatMap(response -> Single.fromCallable(() -> IntermediateRequest.<V>builder()
                         .withEvent(input.event())
                         .withHandlerContext(input.handlerContext())
                         .withPayload(response)
-                        .build()
-                    )
-                    .toObservable()
-                    .map(Try::success);
-
-        } else {
-            return Observable.just(Try.failure(result.getCause()));
-        }
+                        .build())
+                        .doOnError(ex -> logger.error("Failed to create IntermediateRequest from response: ", ex)))
+                .doOnSuccess(iRequest -> logger.debug("Created IntermediateRequest from response: "
+                        + iRequest.payload()));
     }
 
-    private Observable<Try<IntermediateRequest<V>>> handleEvent(IntermediateRequest<String> input,
-                                                                T request) {
+    private Single<IntermediateRequest<V>> handleEvent(IntermediateRequest<String> input,
+                                                       T request) {
         if (useReactive) {
-            return tryRxEvent(input, request);
+            return handleRxEvent(input, request);
         } else {
             return handleBlocking(input, request);
         }
     }
 
-    private Observable<Try<IntermediateRequest<V>>> invokeHandler(
-            Try<IntermediateRequest<String>> input) {
-        return input.map(i -> Pair.of(i, Json.decodeValue(i.payload(), requestClass)))
-                .map(p -> handleEvent(p.getLeft(), p.getRight()))
-                .getOrElseGet(e -> {
-                    if (e instanceof HttpCodedException) {
-                        return Observable.just(Try.failure(e));
+    private Single<IntermediateRequest<V>> invokeHandler(
+            IntermediateRequest<String> input) {
+
+        return handleEvent(input, Json.decodeValue(input.payload(), requestClass))
+                .doOnError(ex -> logger.error("Handled event with failure: " + ex.getMessage()))
+                .onErrorResumeNext(err -> {
+                    if (err instanceof HttpCodedException) {
+                        return Single.error(createError((HttpCodedException) err,
+                                input.event()));
                     } else {
-                        return Observable.just(
-                                //Try.failure(e));
-                                Try.failure(
-                                        createError(TRANSPORT_ERROR_CODE_400, e,
-                                                input.get().event())));
+                        return Single.error(
+                                createError(TRANSPORT_ERROR_CODE_400, err, input
+                                        .event()));
                     }
-                })
-                .onErrorReturn(e -> {
-                            Throwable err;
-                            if (e instanceof Try.NonFatalException) {
-                                err = e.getCause();
-                            } else {
-                                err = e;
-                            }
-                            if (err instanceof HttpCodedException) {
-                                return Try
-                                        .failure(createError((HttpCodedException) err,
-                                                input.get().event()));
-                            } else {
-                                return Try.failure(
-                                        createError(TRANSPORT_ERROR_CODE_400, err, input.get().event()));
-                            }
-                            }
-                );
+                });
     }
 
-    private HandlerException createError(@Nonnull String errorCode, @Nonnull Throwable exception,
+    private HandlerException createError(@Nonnull String errorCode,
+                                         @Nonnull Throwable exception,
                                          @Nonnull Message<String> event) {
         HandlerReturn data = createErrorReturn(errorCode, exception, event)
                 .getOrElseGet(e -> new HandlerReturn(event, topic, Lists.newArrayList(e, exception),
@@ -504,7 +565,8 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                 .filter(Objects::nonNull);
 
         if (nullCheck.isFailure()) {
-            return Try.failure(new IllegalArgumentException("Cannot have null arguments"));
+            return Try.failure(new IllegalArgumentException("Failed to generate error message, "
+                    + "cannot have null arguments"));
         }
 
         return Try.of(() -> new HandlerReturn(event, topic, Lists.newArrayList(exception),
@@ -522,7 +584,8 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                 .filter(Objects::nonNull);
 
         if (nullCheck.isFailure()) {
-            return Try.failure(new IllegalArgumentException("Cannot have null arguments"));
+            return Try.failure(new IllegalArgumentException("Failed to generate error message, "
+                    + "cannot have null arguments"));
         }
 
         return Try
@@ -539,6 +602,12 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         return new HandlerException(data);
     }
 
+    /**
+     * Helper method to create successful response
+     *
+     * @param input IntermediateRequest
+     * @return Pair of DeliveryOptions and Payload
+     */
     private Pair<DeliveryOptions, String> createSuccessMessage(IntermediateRequest<V> input) {
         HeadersInternalResponseHeaderV2 responseHeaderV1 = new HeadersInternalResponseHeaderV2();
         HeaderContextV2 contextV1 = new HeaderContextV2();
@@ -560,19 +629,35 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         return Pair.of(options, Json.encode(input.payload()));
     }
 
-    private void reply(Try<IntermediateRequest<V>> input) {
-        input.onSuccess(i -> {
-            var msg = createSuccessMessage(i);
-            i.event().reply(msg.getRight(), msg.getLeft());
-        }).onFailure(e -> {
-            var msg = createErrorMessage(e);
-            Try.ofNullable(e)
-                    .filter(x -> x instanceof HandlerException)
-                    .map(HandlerException.class::cast)
-                    .onSuccess(except -> except.getEvent().reply(msg.getRight(), msg.getLeft()))
-                    .onFailure(() -> logger
-                            .error("Unknown event handling failure for topic [" + topic + "]", e));
-        });
+    /**
+     * Helper method to call when the EventProcessor has a successful response
+     * This method replies the response on the event bus
+     *
+     * @param input IntermediateRequest
+     * @return Completable
+     */
+    private Completable replyOnSuccess(IntermediateRequest<V> input) {
+        return Single.just(createSuccessMessage(input))
+                .flatMapCompletable(msg ->
+                        Completable.fromAction(() -> input.event().reply(msg.getRight(), msg.getLeft())))
+                .doOnError(ex -> logger.error("Failed to reply for topic: " + input.event().address(), ex))
+                .onErrorComplete();
+    }
+
+    /**
+     * Helper method to call when the EventProcessor has a failure response
+     * This method replies the response on the event bus
+     *
+     * @param input          IntermediateRequest
+     * @param replyException Exception
+     * @return Completable
+     */
+    private Completable replyOnFailure(Message<String> input, Throwable replyException) {
+        return Single.just(createErrorMessage(replyException))
+                .flatMapCompletable(msg ->
+                        Completable.fromAction(() -> input.reply(msg.getRight(), msg.getLeft())))
+                .doOnError(ex -> logger.error("Failed to reply for topic: " + input.address(), ex))
+                .onErrorComplete();
     }
 
     private Try<Context> doesTopicMatch(Context context, Message<String> event) {

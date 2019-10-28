@@ -10,6 +10,7 @@ import com.tracelink.dnp.pojos.headers.externalrequestheaderv1.HeadersExternalRe
 import com.tracelink.dnp.pojos.headers.externalresponseheaderv1.HeadersExternalResponseHeaderV1;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
+import io.reactivex.Single;
 import io.vertx.core.json.JsonObject;
 import org.apache.commons.lang3.StringUtils;
 
@@ -85,7 +86,7 @@ public class EventUtils {
      * @param internalHeader    - the internal header to convert
      * @return                  - external header wrapped by Try
      */
-    public Try<HeadersExternalRequestHeaderV1>
+    public Single<HeadersExternalRequestHeaderV1>
                 convertHeaderInternalToExternalV1(HeadersInternalRequestHeaderV2 internalHeader) {
         HeadersExternalRequestHeaderV1 externalHeader = new HeadersExternalRequestHeaderV1();
 
@@ -161,13 +162,11 @@ public class EventUtils {
      * @param internalHeader    - internal header
      * @return                  - appName wrapped by Try
      */
-    public Try<String> getAppName(HeadersInternalRequestHeaderV2 internalHeader) {
-        return Try.ofNullable(internalHeader.getContext())
-                .map(context -> context.getAppName())
-                .filter(StringUtils::isNotEmpty)
-                .recover(event -> internalHeader.getEventName().split(":")[0])
-                .filter(StringUtils::isNotEmpty)
-                .mapException(e -> new HttpCodedException(HandlerErrorCode._404_NOT_FOUND,
-                        "Invalid topic, doesn't include appName"));
+    public Single<String> getAppName(HeadersInternalRequestHeaderV2 internalHeader) {
+        return Single.just(internalHeader.getContext())
+                .map(HeaderContextV2::getAppName)
+                .onErrorResumeNext(event -> Single.just(internalHeader.getEventName().split(":")[0]))
+                .onErrorResumeNext(err -> Single.error(new HttpCodedException(HandlerErrorCode._404_NOT_FOUND,
+                        "Invalid topic, doesn't include appName")));
     }
 }

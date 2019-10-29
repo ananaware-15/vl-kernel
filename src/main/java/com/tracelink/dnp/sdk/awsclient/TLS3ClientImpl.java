@@ -610,12 +610,12 @@ public class TLS3ClientImpl implements com.tracelink.dnp.api.context.S3Client {
     }
 
     @Override
-    public Optional<ListObjectsV2Response> listNextBatchOfObjects(String path, String bucket,
+    public Optional<ListObjectsV2Response> listNextBatchOfObjects(String path,
                                                                   ListObjectsV2Response objectListing) {
         Optional<ListObjectsV2Response> retVal = Optional.empty();
         if (objectListing != null) {
             ListObjectsV2Request request = ListObjectsV2Request.builder()
-                    .bucket(getBucketOrDefault(bucket))
+                    .bucket(getDefaultBucketName())
                     .prefix(path)
                     .continuationToken(objectListing.nextContinuationToken())
                     .delimiter(null)

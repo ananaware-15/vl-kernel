@@ -625,13 +625,13 @@ public class TLS3ClientRxImpl implements S3ClientRx {
     }
 
     @Override
-    public Maybe<ListObjectsV2Response> listNextBatchOfObjects(String path, String bucket,
+    public Maybe<ListObjectsV2Response> listNextBatchOfObjects(String path,
                                                                ListObjectsV2Response objectListing) {
         Maybe<ListObjectsV2Response> retVal = Maybe.empty();
         if (objectListing != null) {
             var listObj = Try.of(() ->
                     s3AsyncClient.listObjectsV2(builder ->
-                            builder.bucket(getBucketOrDefault(bucket))
+                            builder.bucket(getDefaultBucketName())
                                     .prefix(path)
                                     .continuationToken(objectListing.nextContinuationToken())
                                     .delimiter(null)

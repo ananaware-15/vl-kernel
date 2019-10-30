@@ -5,6 +5,7 @@ import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.sdk.awsclient.TLAwsClient;
 import com.tracelink.dnp.sdk.awsclient.TLAwsRegistry;
 import com.tracelink.dnp.sdk.awsclient.models.AwsConfig;
+import com.tracelink.dnp.sdk.awsclient.sqsutils.ThreadHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.events.client.TLEventClient;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
@@ -101,9 +102,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         disableRouting = propertiesUtils.disableRouting();
         vertxContext = vertx.getOrCreateContext();
         config = vertxContext.config();
-
-        var threadPoolSize = Integer.valueOf(config.getString("threadPoolSize", "20"));
-        threadPool = Executors.newFixedThreadPool(threadPoolSize);
+        threadPool = ThreadHelper.getExecutorService();
 
         if (isLocal && disableRouting) {
             return postBuildLookupMgrStage();

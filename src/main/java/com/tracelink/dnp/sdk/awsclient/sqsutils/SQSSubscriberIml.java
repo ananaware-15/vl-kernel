@@ -121,6 +121,7 @@ public class SQSSubscriberIml implements SQSSubscriber, Runnable {
                             toDeleteQueue, processFunction, metrics,
                             errorCounter, retryTimes));
                 }
+                logger.debug("SQSSubscriber: Done processing 20 messages on: " + Thread.currentThread().getName());
 
                 while (!toDeleteQueue.isEmpty() && numberOfMessages > 10) {
                     numberOfMessages--;
@@ -129,6 +130,8 @@ public class SQSSubscriberIml implements SQSSubscriber, Runnable {
                             requestQueueUrl, message,
                             sqsClient, toDeleteQueue, metrics));
                 }
+
+                logger.debug("SQSSubscriber: Done deleting 10 messages");
             });
 
         }

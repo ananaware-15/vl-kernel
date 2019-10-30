@@ -5,6 +5,9 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.api.configuration.SQSSubscriberConfiguration;
 import com.tracelink.dnp.api.context.SQSClient;
 import com.tracelink.dnp.api.context.SQSSubscriber;
+import io.reactivex.Completable;
+import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import software.amazon.awssdk.services.sqs.model.Message;
@@ -114,21 +117,28 @@ public class SQSSubscriberIml implements SQSSubscriber, Runnable {
             Try.run(() -> {
                 pollingTask.run();
                 while (!toProcessQueue.isEmpty() && numberOfMessages < 20) {
-                    numberOfMessages++;
-                    Message message = toProcessQueue.poll();
-                    ThreadHelper.submit(new SqsMsgProcessTask(
-                            message, toProcessQueue,
-                            toDeleteQueue, processFunction, metrics,
-                            errorCounter, retryTimes));
+                    Single.fromCallable(() -> toProcessQueue.poll())
+                            .flatMapCompletable(message -> Completable.fromAction(() -> new SqsMsgProcessTask(
+                            message, toProcessQueue, toDeleteQueue, processFunction, metrics,
+                            errorCounter, retryTimes).run()))
+                            .subscribeOn(Schedulers.from(ThreadHelper.getExecutorService()))
+                            .doOnComplete(() -> logger.debug("Processed message successfully"))
+                            .doOnComplete(() -> numberOfMessages++)
+                            .doOnError(ex -> logger.error("Failed to process message: " + ex.getMessage()))
+                            .blockingGet();
+
                 }
                 logger.debug("SQSSubscriber: Done processing 20 messages on: " + Thread.currentThread().getName());
 
                 while (!toDeleteQueue.isEmpty() && numberOfMessages > 10) {
-                    numberOfMessages--;
-                    Message message = toDeleteQueue.poll();
-                    ThreadHelper.submit(new SqsDeleteTask(
-                            requestQueueUrl, message,
-                            sqsClient, toDeleteQueue, metrics));
+                    Single.fromCallable(() -> toProcessQueue.poll())
+                    .flatMapCompletable(message -> Completable.fromAction(() -> new SqsDeleteTask(requestQueueUrl, message,
+                            sqsClient, toDeleteQueue, metrics).run()))
+                            .subscribeOn(Schedulers.from(ThreadHelper.getExecutorService()))
+                            .doOnComplete(() -> logger.debug("Deleted message successfully"))
+                            .doOnComplete(() -> numberOfMessages--)
+                            .doOnError(ex -> logger.error("Failed to delete message: " + ex.getMessage()))
+                            .blockingGet();
                 }
 
                 logger.debug("SQSSubscriber: Done deleting 10 messages");

@@ -13,7 +13,7 @@ import static java.lang.String.format;
 /**
  * The task to delete messages from SQS
  */
-public class SqsDeleteTask implements Runnable {
+public class SqsDeleteTask {
     private static Logger logger = LoggerFactory.getLogger(SqsDeleteTask.class);
     private final String requestQueueUrl;
     private final Message message;
@@ -40,7 +40,6 @@ public class SqsDeleteTask implements Runnable {
         this.metrics = metrics;
     }
 
-    @Override
     public void run() {
         logger.debug(format("Delete message from SQS [%s]", requestQueueUrl));
         Try.run(() -> sqsClient.deleteMessageFromSQS(requestQueueUrl, message.receiptHandle()))

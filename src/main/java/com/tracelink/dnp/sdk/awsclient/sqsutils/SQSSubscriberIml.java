@@ -42,6 +42,7 @@ public class SQSSubscriberIml implements SQSSubscriber, Runnable {
     // Todo to use some metrics library once we have,
     //  for now just use some AtomicLongs
     private SQSSubscriberMetrics metrics;
+    private int numberOfMessages;
 
 
     public SQSSubscriberIml(SQSClient sqsClient) {
@@ -112,7 +113,8 @@ public class SQSSubscriberIml implements SQSSubscriber, Runnable {
         while (!stopCriteriaReached()) {
             Try.run(() -> {
                 pollingTask.run();
-                while (!toProcessQueue.isEmpty()) {
+                while (!toProcessQueue.isEmpty() && numberOfMessages < 10) {
+                    numberOfMessages++;
                     Message message = toProcessQueue.poll();
                     ThreadHelper.submit(new SqsMsgProcessTask(
                             message, toProcessQueue,
@@ -121,6 +123,7 @@ public class SQSSubscriberIml implements SQSSubscriber, Runnable {
                 }
 
                 while (!toDeleteQueue.isEmpty()) {
+                    numberOfMessages = 0;
                     Message message = toDeleteQueue.poll();
                     ThreadHelper.submit(new SqsDeleteTask(
                             requestQueueUrl, message,

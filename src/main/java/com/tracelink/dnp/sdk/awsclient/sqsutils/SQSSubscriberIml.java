@@ -113,7 +113,7 @@ public class SQSSubscriberIml implements SQSSubscriber, Runnable {
         while (!stopCriteriaReached()) {
             Try.run(() -> {
                 pollingTask.run();
-                while (!toProcessQueue.isEmpty() && numberOfMessages < 10) {
+                while (!toProcessQueue.isEmpty() && numberOfMessages < 20) {
                     numberOfMessages++;
                     Message message = toProcessQueue.poll();
                     ThreadHelper.submit(new SqsMsgProcessTask(
@@ -122,8 +122,8 @@ public class SQSSubscriberIml implements SQSSubscriber, Runnable {
                             errorCounter, retryTimes));
                 }
 
-                while (!toDeleteQueue.isEmpty()) {
-                    numberOfMessages = 0;
+                while (!toDeleteQueue.isEmpty() && numberOfMessages > 10) {
+                    numberOfMessages--;
                     Message message = toDeleteQueue.poll();
                     ThreadHelper.submit(new SqsDeleteTask(
                             requestQueueUrl, message,

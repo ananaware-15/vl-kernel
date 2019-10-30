@@ -131,7 +131,7 @@ public class SQSSubscriberIml implements SQSSubscriber, Runnable {
                 logger.debug("SQSSubscriber: Done processing 20 messages on: " + Thread.currentThread().getName());
 
                 while (!toDeleteQueue.isEmpty() && numberOfMessages > 10) {
-                    Single.fromCallable(() -> toProcessQueue.poll())
+                    Single.fromCallable(() -> toDeleteQueue.poll())
                     .flatMapCompletable(message -> Completable.fromAction(() -> new SqsDeleteTask(requestQueueUrl, message,
                             sqsClient, toDeleteQueue, metrics).run()))
                             .subscribeOn(Schedulers.from(ThreadHelper.getExecutorService()))

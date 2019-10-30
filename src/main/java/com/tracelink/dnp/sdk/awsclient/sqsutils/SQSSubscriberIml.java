@@ -116,35 +116,35 @@ public class SQSSubscriberIml implements SQSSubscriber, Runnable {
         while (!stopCriteriaReached()) {
             Try.run(() -> {
                 pollingTask.run();
-                while (!toProcessQueue.isEmpty() && numberOfMessages < 20) {
-                    Single.fromCallable(() -> toProcessQueue.poll())
-                            .flatMapCompletable(message -> Completable.fromAction(() -> new SqsMsgProcessTask(
-                            message, toProcessQueue, toDeleteQueue, processFunction, metrics,
-                            errorCounter, retryTimes).run()))
-                            .subscribeOn(Schedulers.from(ThreadHelper.getExecutorService()))
-                            .doOnComplete(() -> logger.debug("Processed message successfully"))
-                            .doOnComplete(() -> numberOfMessages++)
-                            .doOnError(ex -> logger.error("Failed to process message: " + ex.getMessage()))
-                            .blockingGet();
-
-                }
-                logger.debug("SQSSubscriber: Done processing 20 messages on: " + Thread.currentThread().getName());
-
-                while (!toDeleteQueue.isEmpty() && numberOfMessages > 10) {
-                    Single.fromCallable(() -> toProcessQueue.poll())
-                    .flatMapCompletable(message -> Completable.fromAction(() -> new SqsDeleteTask(requestQueueUrl, message,
-                            sqsClient, toDeleteQueue, metrics).run()))
-                            .subscribeOn(Schedulers.from(ThreadHelper.getExecutorService()))
-                            .doOnComplete(() -> logger.debug("Deleted message successfully"))
-                            .doOnComplete(() -> numberOfMessages--)
-                            .doOnError(ex -> logger.error("Failed to delete message: " + ex.getMessage()))
-                            .blockingGet();
-                }
-
-                logger.debug("SQSSubscriber: Done deleting 10 messages");
+                processMessages()
+                        .andThen(deleteMessages())
+                        .subscribe();
             });
 
         }
+    }
+
+    private Completable processMessages() {
+        return Single.just(toProcessQueue)
+                .filter(ign -> !toProcessQueue.isEmpty())
+                .map(ign -> toProcessQueue.poll())
+                .flatMapCompletable(message -> Completable.fromAction(() -> new SqsMsgProcessTask(
+                        message, toProcessQueue, toDeleteQueue, processFunction, metrics,
+                        errorCounter, retryTimes).run()))
+                .subscribeOn(Schedulers.from(ThreadHelper.getExecutorService()))
+                .doOnComplete(() -> logger.debug("Processed message successfully"))
+                .doOnError(ex -> logger.error("Failed to process message: " + ex.getMessage()));
+    }
+
+    private Completable deleteMessages(){
+        return Single.just(toDeleteQueue)
+                .filter(ign -> !toDeleteQueue.isEmpty())
+                .map(ign -> toDeleteQueue.poll())
+                .flatMapCompletable(message -> Completable.fromAction(() -> new SqsDeleteTask(requestQueueUrl,
+                        message, sqsClient, toDeleteQueue, metrics).run()))
+                .subscribeOn(Schedulers.from(ThreadHelper.getExecutorService()))
+                .doOnComplete(() -> logger.debug("Deleted message successfully"));
+//                .doOnError(ex -> logger.error("Failed to delete message: " + ex.getMessage()));
     }
 
     private SqsRequestQueuePollingTask getPollingTask() {

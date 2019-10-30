@@ -112,40 +112,17 @@ public class SQSSubscriberIml implements SQSSubscriber, Runnable {
 
     @Override
     public void run() {
-        SqsRequestQueuePollingTask pollingTask = getPollingTask();
+        SqsRequestQueuePollingTask pollingTask = getPollingTask(this.processFunction, this.errorCounter);
         while (!stopCriteriaReached()) {
             Try.run(() -> {
                 pollingTask.run();
-                while (!toProcessQueue.isEmpty() && numberOfMessages < 20) {
-                    Single.fromCallable(() -> toProcessQueue.poll())
-                            .flatMapCompletable(message -> Completable.fromAction(() -> new SqsMsgProcessTask(
-                                    message, toProcessQueue, toDeleteQueue, processFunction, metrics,
-                                    errorCounter, retryTimes).run()))
-                            .doOnComplete(() -> logger.debug("Processed message successfully"))
-                            .doOnComplete(() -> numberOfMessages++)
-                            .doOnError(ex -> logger.error("Failed to process message: " + ex.getMessage()))
-                            .blockingGet();
-
-                }
-                logger.debug("SQSSubscriber: Done processing 20 messages on: " + Thread.currentThread().getName());
-
-                while (!toDeleteQueue.isEmpty() && numberOfMessages > 10) {
-                    Single.fromCallable(() -> toDeleteQueue.poll())
-                    .flatMapCompletable(message -> Completable.fromAction(() -> new SqsDeleteTask(requestQueueUrl, message,
-                            sqsClient, toDeleteQueue, metrics).run()))
-                            .doOnComplete(() -> logger.debug("Deleted message successfully"))
-                            .doOnComplete(() -> numberOfMessages--)
-                            .doOnError(ex -> logger.error("Failed to delete message: " + ex.getMessage()))
-                            .blockingGet();
-                }
-
-                logger.debug("SQSSubscriber: Done deleting 10 messages");
             });
 
         }
     }
 
-    private SqsRequestQueuePollingTask getPollingTask() {
+    private SqsRequestQueuePollingTask getPollingTask(Function<Message, Try<Void>> processFunction,
+                                                      ConcurrentHashMap<String, Integer> errorCounter) {
         ReceiveMessageRequest requestQueueRequest =
                 ReceiveMessageRequest.builder()
                         .queueUrl(requestQueueUrl)
@@ -153,7 +130,7 @@ public class SQSSubscriberIml implements SQSSubscriber, Runnable {
                         .maxNumberOfMessages(10).build();
 
         return new SqsRequestQueuePollingTask(requestQueueRequest, sqsClient,
-                retryTimes, toProcessQueue, metrics);
+                retryTimes, metrics, processFunction, errorCounter);
     }
 
     public static class SQSSubscriberMetrics {

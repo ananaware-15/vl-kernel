@@ -14,7 +14,7 @@ import static java.lang.String.format;
 /**
  * The task to process message that retried from SQS
  */
-public class SqsMsgProcessTask implements Runnable {
+public class SqsMsgProcessTask {
 
     private static Logger logger = LoggerFactory.getLogger(SqsMsgProcessTask.class);
     private Message message;
@@ -49,7 +49,6 @@ public class SqsMsgProcessTask implements Runnable {
         this.retryTimes = retryTimes;
     }
 
-    @Override
     public void run() {
         logger.debug("Processing Message on: " + Thread.currentThread().getName());
         processFunction.apply(message)

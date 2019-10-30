@@ -119,9 +119,8 @@ public class SQSSubscriberIml implements SQSSubscriber, Runnable {
                 while (!toProcessQueue.isEmpty() && numberOfMessages < 20) {
                     Single.fromCallable(() -> toProcessQueue.poll())
                             .flatMapCompletable(message -> Completable.fromAction(() -> new SqsMsgProcessTask(
-                            message, toProcessQueue, toDeleteQueue, processFunction, metrics,
-                            errorCounter, retryTimes).run()))
-                            .subscribeOn(Schedulers.from(ThreadHelper.getExecutorService()))
+                                    message, toProcessQueue, toDeleteQueue, processFunction, metrics,
+                                    errorCounter, retryTimes).run()))
                             .doOnComplete(() -> logger.debug("Processed message successfully"))
                             .doOnComplete(() -> numberOfMessages++)
                             .doOnError(ex -> logger.error("Failed to process message: " + ex.getMessage()))
@@ -134,7 +133,6 @@ public class SQSSubscriberIml implements SQSSubscriber, Runnable {
                     Single.fromCallable(() -> toDeleteQueue.poll())
                     .flatMapCompletable(message -> Completable.fromAction(() -> new SqsDeleteTask(requestQueueUrl, message,
                             sqsClient, toDeleteQueue, metrics).run()))
-                            .subscribeOn(Schedulers.from(ThreadHelper.getExecutorService()))
                             .doOnComplete(() -> logger.debug("Deleted message successfully"))
                             .doOnComplete(() -> numberOfMessages--)
                             .doOnError(ex -> logger.error("Failed to delete message: " + ex.getMessage()))

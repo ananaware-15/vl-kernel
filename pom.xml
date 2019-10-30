@@ -34,8 +34,8 @@
         -->
 
         <docker.cmd>wget -q http://storage.googleapis.com/kubernetes-helm/helm-v2.10.0-linux-amd64.tar.gz -O - | tar -xzO linux-amd64/helm > /usr/local/bin/helm;chmod +x /usr/local/bin/helm; \
-            java -agentlib:jdwp=transport=dt_socket,server=y,address=8000,suspend=n \
-            -XX:+UseG1GC -Xmx2g -Xms32m -XX:CompressedClassSpaceSize=100m -XX:-UseAdaptiveSizePolicy \
+             java -XX:+UseG1GC -Xmx2g -Xms32m -XX:CompressedClassSpaceSize=100m -XX:-UseAdaptiveSizePolicy \ 
+             -agentpath:/usr/local/libyjpagent.so=port=10001,listen=all \ 
             -jar $VERTICLE_HOME/$VERTICLE_FILE \
             -cp /usr/src/app/config/
         </docker.cmd>
@@ -152,6 +152,11 @@
                                                 <source>${project.build.directory}/${shadedServerJarName}-fat.jar</source>
                                                 <outputDirectory>${docker.verticle.home}/</outputDirectory>
                                             </file>
+                                            <file> 
+                                                 <source>${project.basedir}/YourKit-JavaProfiler-2019.1/bin/linux-x86-64/libyjpagent.so</source> 
+                                                 <outputDirectory>/usr/local</outputDirectory> 
+	                                           <destName>libyjpagent.so</destName> 
+                                             </file> 
                                         </files>
                                     </inline>
                                 </assembly>

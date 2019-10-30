@@ -51,6 +51,7 @@ public class SqsMsgProcessTask implements Runnable {
 
     @Override
     public void run() {
+        logger.debug("Processing Message on: " + Thread.currentThread().getName());
         processFunction.apply(message)
                 .onSuccess(() -> {
                     logger.debug(format("message: %s has been successfully processed", message.messageId()));

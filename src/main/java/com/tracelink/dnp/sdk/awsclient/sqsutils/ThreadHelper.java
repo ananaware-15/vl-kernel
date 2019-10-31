@@ -15,6 +15,14 @@ public class ThreadHelper {
     private int threadCount;
 
     /**
+     * Set the executor service to use.
+     * @param executorService - executor service
+     */
+    public static void setExecutorService(ExecutorService executorService) {
+        ThreadHelper.executorService = executorService;
+    }
+
+    /**
      * Initialize the executor service.
      * Synchronized to be thread-safe.
      *
@@ -22,7 +30,7 @@ public class ThreadHelper {
      */
     public static synchronized ExecutorService getExecutorService() {
         if (executorService == null) {
-            executorService = Executors.newFixedThreadPool(20);
+            throw new IllegalStateException("ThreadHelper must be configured with a thread pool prior to use");
         }
         return executorService;
     }

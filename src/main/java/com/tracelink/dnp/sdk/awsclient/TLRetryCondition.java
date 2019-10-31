@@ -28,12 +28,15 @@ public class TLRetryCondition implements RetryCondition {
     @Override
     public boolean shouldRetry(RetryPolicyContext context) {
 
+        var uri = context.request().getUri().toString();
         var exception = context.exception();
         var retriesAttempted = context.retriesAttempted();
 
         // Always retry on client exceptions caused by IOException
         if (exception.getCause() instanceof IOException) {
-            logger.debug("IOException executing AWS call. Retries attempted [" + retriesAttempted + "]");
+            logger.debug(
+                    String.format("IOException executing AWS call [%s]. Retries attempted [%s]",
+                            uri, retriesAttempted));
             return true;
         }
 
@@ -48,8 +51,9 @@ public class TLRetryCondition implements RetryCondition {
              * a server with a flood of retries.
              */
             if (RetryUtils.isServiceException(ase)) {
-                logger.debug("Retryable Service Exception executing AWS call. Retries attempted ["
-                        + retriesAttempted + "]");
+                logger.debug(
+                        String.format("Retryable Service Exception executing AWS call [%s]. Retries attempted [%s]",
+                                uri, retriesAttempted));
                 return true;
             }
 
@@ -60,7 +64,9 @@ public class TLRetryCondition implements RetryCondition {
              * get through the next time.
              */
             if (RetryUtils.isThrottlingException(ase)) {
-                logger.debug("Throttling Exception executing AWS call. Retries attempted [" + retriesAttempted + "]");
+                logger.debug(
+                        String.format("Throttling Exception executing AWS call. [%s]. Retries attempted [%s]",
+                                uri, retriesAttempted));
                 return true;
             }
 
@@ -70,7 +76,9 @@ public class TLRetryCondition implements RetryCondition {
              * and then retry the request.
              */
             if (RetryUtils.isClockSkewException(ase)) {
-                logger.debug("Clock Skew Error executing AWS call. Retries attempted [" + retriesAttempted + "]");
+                logger.debug(
+                        String.format("Clock Skew Error executing AWS call. [%s]. Retries attempted [%s]",
+                                uri, retriesAttempted));
                 return true;
             }
         }

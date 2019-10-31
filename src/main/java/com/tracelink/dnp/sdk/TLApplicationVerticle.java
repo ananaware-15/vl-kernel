@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk;
 
+import static com.tracelink.dnp.sdk.context.ModuleContext.getModuleContext;
 import static java.lang.String.format;
 
 import com.google.common.base.Strings;

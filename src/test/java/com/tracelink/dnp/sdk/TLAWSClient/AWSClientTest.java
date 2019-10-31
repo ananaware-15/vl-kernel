@@ -71,6 +71,7 @@ public class AWSClientTest extends TestCase {
                 .withBuildName("build1")
                 .withAppName("app1")
                 .build();
+
         JsonObject deployConfig = new JsonObject()
                 .put("deploymentName", moduleContext.getDeploymentName())
                 .put("provider", moduleContext.getProvider())

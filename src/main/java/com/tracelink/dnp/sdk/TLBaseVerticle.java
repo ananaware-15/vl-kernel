@@ -2,9 +2,6 @@ package com.tracelink.dnp.sdk;
 
 import com.google.common.base.Strings;
 import com.tracelink.dnp.api.context.PrefixLookupManager;
-import com.tracelink.dnp.sdk.awsclient.TLAwsClient;
-import com.tracelink.dnp.sdk.awsclient.TLAwsRegistry;
-import com.tracelink.dnp.sdk.awsclient.models.AwsConfig;
 import com.tracelink.dnp.sdk.awsclient.sqsutils.ThreadHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.events.client.TLEventClient;
@@ -15,7 +12,6 @@ import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
-import com.tracelink.dnp.utils.parser.Yaml;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
@@ -25,16 +21,13 @@ import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
 import io.vertx.reactivex.core.AbstractVerticle;
 import io.vertx.reactivex.core.Context;
+import org.apache.commons.io.IOUtils;
 
 import java.nio.charset.Charset;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
-
-import org.apache.commons.io.IOUtils;
-import org.apache.commons.lang3.StringUtils;
 
 
 public abstract class TLBaseVerticle extends AbstractVerticle {
@@ -57,21 +50,6 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
 
     protected String getFQNVerticle() {
         return String.format("%s:%s", namespace, getVerticleName());
-    }
-
-    protected Try<ModuleContext> getModuleContext() {
-
-        return Try.of(() -> ModuleContext.builder()
-                .withDeploymentName(config.getString("deploymentName"))
-                .withProvider(config.getString("provider"))
-                .withModuleName(config.getString("moduleName"))
-                .withBuildName(config.getString("buildName"))
-                .withAppName(config.getString("appName"))
-                .withJar(config.getString("jar"))
-                .withDeployedAt(config.getString("deployedAt"))
-                .withAws(config.getString("aws"))
-                .build()
-        );
     }
 
     /**
@@ -102,6 +80,8 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         disableRouting = propertiesUtils.disableRouting();
         vertxContext = vertx.getOrCreateContext();
         config = vertxContext.config();
+        var threadPoolSize = Integer.valueOf(config.getString("threadPoolSize", "20"));
+        ThreadHelper.setExecutorService(Executors.newFixedThreadPool(threadPoolSize));
         threadPool = ThreadHelper.getExecutorService();
 
         if (isLocal && disableRouting) {
@@ -118,14 +98,12 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
     }
 
     private Completable postBuildLookupMgrStage() {
-        return registerAwsClient()
-                // NOTE: the use of defer here since we want to chain completables
-                // but wait for the previous one to complete
-                .andThen(Completable.defer(this::loadLocalConfig))
+        // NOTE: the use of defer here since we want to chain completables
+        // but wait for the previous one to complete
+        return loadLocalConfig()
+                .andThen(Completable.defer(() -> ModuleContext.initialize(config)))
                 .andThen(Completable.defer(() -> RxUtils.rxBlocking(this::registerConsumers, threadPool)
                         .doOnComplete(() -> logger.info("Completed registering of consumers"))))
-                // defer is used on purpose here
-                // we want to wait for the registering of handlers to be complete before we start the app
                 .andThen(Completable.defer(this::onStartup));
 
         // TODO Setup Healthservice
@@ -193,12 +171,6 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
                 .onErrorComplete();
     }
 
-    private String getDefaultAwsConfig() {
-        var is = TLApplicationVerticle.class.getResourceAsStream("/default-s3-config.json");
-        return Try.of(() -> IOUtils.toString(is, Charset.defaultCharset()))
-                .orElse("");
-    }
-
     /**
      * This method is implemented by all Application Verticles
      * Includes the logic to start the app
@@ -206,28 +178,6 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
      * @return Completable
      */
     protected abstract Completable onStartup();
-
-    protected Completable registerAwsClient() {
-
-        return Single.fromCallable(() -> getModuleContext().orElseThrow(ex ->
-                new NullPointerException("Failed to create module context")))
-                .map(ModuleContext::getAws)
-                .filter(StringUtils::isNotEmpty)
-                // return default config if there is an error
-                .onErrorReturnItem(getDefaultAwsConfig())
-                .switchIfEmpty(Maybe.just(getDefaultAwsConfig()))
-                .doOnSuccess(config -> logger.info("Got AWS config: " + config))
-                .flatMap(config -> Yaml.decodeValue(config, AwsConfig.class)
-                        .map(Maybe::just)
-                        .getOrElseGet(Maybe::error))
-                .flatMap(awsConfig -> Maybe.fromCallable(() -> TLAwsClient.builder()
-                        .withAwsConfig(awsConfig)
-                        .build()))
-                .doOnSuccess(TLAwsRegistry::setAwsClient)
-                .doOnSuccess(ign -> logger.info("Created TLAwsClient"))
-                .doOnError(e -> logger.error("Failed to create aws client", e))
-                .ignoreElement();
-    }
 
     protected Single<PrefixLookupManager> registerPrefixLookupManager() {
 

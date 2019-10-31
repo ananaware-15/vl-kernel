@@ -265,25 +265,18 @@ public class TLS3ClientRxImpl implements S3ClientRx {
                                               String contentEncoding) {
         Maybe<PutObjectResponse> result = Maybe.empty();
         if (!isEmpty(key)) {
-            return doesObjectExist(key, bucket)
-                    .filter(objExists -> !objExists)
-                    .flatMap(x -> {
-                        var putObjectRequest = Try.of(() ->
-                                s3AsyncClient.putObject(builder -> builder.bucket(getBucketOrDefault(bucket))
-                                                .key(key)
-                                                .contentLength(contentLength)
-                                                .serverSideEncryption(sse)
-                                                .contentEncoding(contentEncoding),
-                                        AsyncRequestBody.fromBytes(IOUtils.toByteArray(input, contentLength)))
-                        );
-                        return putObjectRequest
-                                .map(RxUtils::fromFuture)
-                                .map(Single::toMaybe)
-                                .getOrElseGet(Maybe::error);
-                    })
-                    .onErrorResumeNext(e -> {
-                        return Maybe.error(mapException(e));
-                    });
+            var putObjectRequest =
+                    Try.of(() -> s3AsyncClient.putObject(builder -> builder.bucket(getBucketOrDefault(bucket))
+                                            .key(key)
+                                            .contentLength(contentLength)
+                                            .serverSideEncryption(sse)
+                                            .contentEncoding(contentEncoding),
+                                    AsyncRequestBody.fromBytes(IOUtils.toByteArray(input, contentLength)))
+                    );
+            return putObjectRequest
+                    .map(RxUtils::fromFuture)
+                    .map(Single::toMaybe)
+                    .getOrElseGet(Maybe::error);
         }
         return result;
     }
@@ -535,7 +528,7 @@ public class TLS3ClientRxImpl implements S3ClientRx {
 
     @Override
     public Maybe<PutObjectResponse> updateObjectByPathAndId(String path, String id, byte[] obj) {
-        return putObjectByPathAndId(path, id, obj, null);
+        return updateObjectByPathAndId(path, id, obj, null);
     }
 
     @Override

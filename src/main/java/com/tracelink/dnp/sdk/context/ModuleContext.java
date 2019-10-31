@@ -32,6 +32,11 @@ public class ModuleContext {
         this.configs = moduleContextBuilder.configs;
     }
 
+    /**
+     * Initialize the module context holder
+     * @param config - configuration to load into context
+     * @return Completable with is done
+     */
     public static Completable initialize(JsonObject config) {
         var tryBuild = Try.of(() -> ModuleContext.builder()
                 .withDeploymentName(config.getString("deploymentName"))
@@ -51,6 +56,10 @@ public class ModuleContext {
                 .getOrElseGet(Completable::error);
     }
 
+    /**
+     * Get the module context
+     * @return Module context
+     */
     public static Try<ModuleContext> getModuleContext() {
         if (INSTANCE == null) {
             return Try.failure(new IllegalStateException("Module context never initialized"));

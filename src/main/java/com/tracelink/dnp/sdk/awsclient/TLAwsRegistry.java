@@ -18,6 +18,10 @@ public class TLAwsRegistry {
     private static TLAwsClient awsClient = null;
     private static Logger logger = LoggerFactory.getLogger(TLAwsRegistry.class);
 
+    /**
+     * Get client if not exist create a new one
+     * @return TLAWsclient
+     */
     public static TLAwsClient getClient() {
         if (awsClient == null) {
             registerAwsClient()

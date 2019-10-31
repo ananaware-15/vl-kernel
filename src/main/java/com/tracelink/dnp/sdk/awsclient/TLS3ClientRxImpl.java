@@ -132,9 +132,8 @@ public class TLS3ClientRxImpl implements S3ClientRx {
                 .build();
 
         initialize()
-                .subscribe(item -> logger.info("Initialized s3 client"),
-                        e -> logger.error("Failed to initialize s3 instance", e),
-                        () -> logger.error("Failed to initialize s3 client unknown reason"));
+                .onSuccess(item -> logger.info("Initialized s3 client"))
+                .onFailure(e -> logger.error("Failed to initialize s3 instance", e));
     }
 
     @Override
@@ -699,12 +698,12 @@ public class TLS3ClientRxImpl implements S3ClientRx {
         }
     }
 
-    private Maybe<List<String>> initialize() {
+    private Try<Void> initialize() {
 
         var parsedBuckets = Try.run(() -> parseBuckets(s3Configuration));
 
         if (parsedBuckets.isFailure()) {
-            return Maybe.error(new Exception("Could not parse buckets for S3 client.", parsedBuckets.getCause()));
+            return Try.failure(new Exception("Could not parse buckets for S3 client.", parsedBuckets.getCause()));
         }
 
         bucketMap.forEach((key, value) -> logger.info("Bucket: " + key + " => " + value));
@@ -726,7 +725,7 @@ public class TLS3ClientRxImpl implements S3ClientRx {
 
         for (Class<? extends IS3Category> c : s3CategoryClasses) {
             if (!s3CategoryToBucketMap.containsKey(c)) {
-                return Maybe.error(new Exception("S3CategoryToBucketMap must define a mapping for " + c));
+                return Try.failure(new Exception("S3CategoryToBucketMap must define a mapping for " + c));
             }
         }
 
@@ -734,7 +733,7 @@ public class TLS3ClientRxImpl implements S3ClientRx {
                 .flatMap(List::stream)
                 .collect(Collectors.toList())) {
             if (!bucketMap.containsKey(bucketName)) {
-                return Maybe.error(new Exception("Unknown bucket: " + bucketName));
+                return Try.failure(new Exception("Unknown bucket: " + bucketName));
             }
         }
 
@@ -756,40 +755,7 @@ public class TLS3ClientRxImpl implements S3ClientRx {
         logger.info("Buckets:[" + join(bucketNameStrings, ", ") + "]");
         logger.info("Archive Bucket: " + Optional.ofNullable(archiveBucketName).orElse("--"));
 
-        var listBuckets = Try.of(() -> s3AsyncClient.listBuckets());
-
-        return listBuckets
-                .map(RxUtils::fromFuture)
-                .map(Single::toMaybe)
-                .getOrElseGet(Maybe::error)
-                .onErrorResumeNext(e -> {
-                    return Maybe.error(mapException(e));
-                })
-                .map(existingBuckets -> existingBuckets.buckets().stream()
-                        .map(Bucket::name)
-                        .collect(Collectors.toList())
-                )
-                .map(existingBucketNames -> bucketMap.values().stream()
-                        .map(S3BucketConfiguration::getBucket)
-                        .filter(name -> !existingBucketNames.contains(name))
-                        .collect(Collectors.toList())
-                )
-                .flatMap(bucketCreationFailures -> {
-                    var failures = bucketCreationFailures.stream()
-                            .map(this::createBucket)
-                            .collect(Collectors.toList());
-                    List<String> output = Lists.newArrayList();
-                    return Maybe.merge(failures)
-                            .collect(() -> output, List::add)
-                            .toMaybe();
-                })
-                .map(failures -> {
-                    if (!failures.isEmpty()) {
-                        throw new Exception(String.format("Failure creating buckets: [%s]",
-                                join(failures, ", ")));
-                    }
-                    return failures;
-                });
+        return Try.success(null);
     }
 
     private Maybe<String> createBucket(String name) {

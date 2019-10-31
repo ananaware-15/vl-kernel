@@ -731,38 +731,6 @@ public class TLS3ClientImpl implements com.tracelink.dnp.api.context.S3Client {
         logger.info("Buckets:[" + join(bucketNameStrings, ", ") + "]");
         logger.info("Archive Bucket: " + Optional.ofNullable(archiveBucketName).orElse("--"));
 
-        ListBucketsResponse existingBuckets = s3Client.listBuckets();
-        List<String> existingBucketNames = existingBuckets.buckets().stream()
-                .map(Bucket::name)
-                .collect(Collectors.toList());
-
-        List<String> bucketCreationFailures = bucketMap.values().stream()
-                .map(S3BucketConfiguration::getBucket)
-                .filter(name -> !existingBucketNames.contains(name))
-                .collect(Collectors.toList());
-
-        bucketCreationFailures = bucketCreationFailures.stream()
-                .map(this::createBucket)
-                .filter(Optional::isPresent)
-                .map(Optional::get)
-                .collect(Collectors.toList());
-
-        if (!bucketCreationFailures.isEmpty()) {
-            throw new Exception(String.format("Failure creating buckets: [%s]",
-                    join(bucketCreationFailures, ", ")));
-        }
-    }
-
-    private Optional<String> createBucket(String name) {
-        CreateBucketRequest request = CreateBucketRequest.builder()
-                .bucket(name)
-                .build();
-        Try<CreateBucketResponse> bucketTry = Try.of(() -> s3Client.createBucket(request));
-        if (bucketTry.isFailure() || bucketTry.get() == null) {
-            logger.error(String.format("Could not create S3 bucket [%s]", name), bucketTry.getCause());
-            return Optional.of(name);
-        }
-        return Optional.empty();
     }
 
     private void parseBuckets(S3Configuration s3Configuration) throws Exception {

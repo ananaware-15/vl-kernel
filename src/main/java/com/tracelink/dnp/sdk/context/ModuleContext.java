@@ -1,10 +1,15 @@
 package com.tracelink.dnp.sdk.context;
 
+import com.tracelink.dnp.utils.functional.Try;
+import io.reactivex.Completable;
+import io.vertx.core.json.JsonObject;
+
 import java.util.List;
 import java.util.Optional;
 
 public class ModuleContext {
 
+    private static ModuleContext INSTANCE = null;
     private String deploymentName;
     private String provider;
     private String moduleName;
@@ -25,6 +30,32 @@ public class ModuleContext {
         this.deployedAt = moduleContextBuilder.deployedAt;
         this.aws = moduleContextBuilder.aws;
         this.configs = moduleContextBuilder.configs;
+    }
+
+    public static Completable initialize(JsonObject config) {
+        var tryBuild = Try.of(() -> ModuleContext.builder()
+                .withDeploymentName(config.getString("deploymentName"))
+                .withProvider(config.getString("provider"))
+                .withModuleName(config.getString("moduleName"))
+                .withBuildName(config.getString("buildName"))
+                .withAppName(config.getString("appName"))
+                .withJar(config.getString("jar"))
+                .withDeployedAt(config.getString("deployedAt"))
+                .withAws(config.getString("aws"))
+                .build());
+
+        tryBuild.onSuccess(context -> INSTANCE = context);
+
+        return tryBuild
+                .map(x -> Completable.complete())
+                .getOrElseGet(Completable::error);
+    }
+
+    public static Try<ModuleContext> getModuleContext() {
+        if (INSTANCE == null) {
+            return Try.failure(new IllegalStateException("Module context never initialized"));
+        }
+        return Try.success(INSTANCE);
     }
 
     public static ModuleContextBuilder builder() {

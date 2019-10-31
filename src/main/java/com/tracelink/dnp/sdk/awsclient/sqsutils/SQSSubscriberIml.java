@@ -5,6 +5,9 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.api.configuration.SQSSubscriberConfiguration;
 import com.tracelink.dnp.api.context.SQSClient;
 import com.tracelink.dnp.api.context.SQSSubscriber;
+import io.reactivex.Completable;
+import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import software.amazon.awssdk.services.sqs.model.Message;
@@ -42,6 +45,7 @@ public class SQSSubscriberIml implements SQSSubscriber, Runnable {
     // Todo to use some metrics library once we have,
     //  for now just use some AtomicLongs
     private SQSSubscriberMetrics metrics;
+    private int numberOfMessages;
 
 
     public SQSSubscriberIml(SQSClient sqsClient) {
@@ -108,30 +112,17 @@ public class SQSSubscriberIml implements SQSSubscriber, Runnable {
 
     @Override
     public void run() {
-        SqsRequestQueuePollingTask pollingTask = getPollingTask();
+        SqsRequestQueuePollingTask pollingTask = getPollingTask(this.processFunction, this.errorCounter);
         while (!stopCriteriaReached()) {
             Try.run(() -> {
                 pollingTask.run();
-                while (!toProcessQueue.isEmpty()) {
-                    Message message = toProcessQueue.poll();
-                    ThreadHelper.submit(new SqsMsgProcessTask(
-                            message, toProcessQueue,
-                            toDeleteQueue, processFunction, metrics,
-                            errorCounter, retryTimes));
-                }
-
-                while (!toDeleteQueue.isEmpty()) {
-                    Message message = toDeleteQueue.poll();
-                    ThreadHelper.submit(new SqsDeleteTask(
-                            requestQueueUrl, message,
-                            sqsClient, toDeleteQueue, metrics));
-                }
             });
 
         }
     }
 
-    private SqsRequestQueuePollingTask getPollingTask() {
+    private SqsRequestQueuePollingTask getPollingTask(Function<Message, Try<Void>> processFunction,
+                                                      ConcurrentHashMap<String, Integer> errorCounter) {
         ReceiveMessageRequest requestQueueRequest =
                 ReceiveMessageRequest.builder()
                         .queueUrl(requestQueueUrl)
@@ -139,7 +130,7 @@ public class SQSSubscriberIml implements SQSSubscriber, Runnable {
                         .maxNumberOfMessages(10).build();
 
         return new SqsRequestQueuePollingTask(requestQueueRequest, sqsClient,
-                retryTimes, toProcessQueue, metrics);
+                retryTimes, metrics, processFunction, errorCounter);
     }
 
     public static class SQSSubscriberMetrics {

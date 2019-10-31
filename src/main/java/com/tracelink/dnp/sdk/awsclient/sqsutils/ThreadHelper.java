@@ -22,7 +22,7 @@ public class ThreadHelper {
      */
     public static synchronized ExecutorService getExecutorService() {
         if (executorService == null) {
-            executorService = Executors.newCachedThreadPool();
+            executorService = Executors.newFixedThreadPool(20);
         }
         return executorService;
     }

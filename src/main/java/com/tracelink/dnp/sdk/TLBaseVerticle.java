@@ -79,9 +79,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         disableRouting = propertiesUtils.disableRouting();
         vertxContext = vertx.getOrCreateContext();
         config = vertxContext.config();
-
-        var threadPoolSize = Integer.valueOf(config.getString("threadPoolSize", "20"));
-        threadPool = Executors.newFixedThreadPool(threadPoolSize);
+        threadPool = ThreadHelper.getExecutorService();
 
         if (isLocal && disableRouting) {
             return postBuildLookupMgrStage();

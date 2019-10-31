@@ -46,6 +46,7 @@ import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
 import io.vertx.reactivex.core.eventbus.MessageConsumer;
@@ -367,9 +368,10 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         // Initialize WV clients cache
         WorldviewClientsCache.getInstance().init(vertx);
 
-        RxUtils.rxBlocking(() -> Try.run(() -> loadSchemasToCacheRepo(this.moduleContext)), threadPool)
-                .subscribe(item -> logger.info("Finished loading schemas to cache repos"),
-                        e -> logger.error("Failed to load schemas to cache", e));
+        Completable.fromAction(() -> loadSchemasToCacheRepo(this.moduleContext))
+                .doOnComplete(() -> logger.info("Finished loading schemas to cache repos"))
+                .doOnError(ex -> logger.error("Failed to load schemas to cache", ex))
+                .subscribe();
 
         if (getBasePackage().length() == 0
                 && (moduleContext.getJar() == null && moduleContext.getDeployedAt() == null)) {

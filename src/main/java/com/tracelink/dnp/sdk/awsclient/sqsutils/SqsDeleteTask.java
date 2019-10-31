@@ -13,12 +13,11 @@ import static java.lang.String.format;
 /**
  * The task to delete messages from SQS
  */
-public class SqsDeleteTask implements Runnable {
+public class SqsDeleteTask {
     private static Logger logger = LoggerFactory.getLogger(SqsDeleteTask.class);
     private final String requestQueueUrl;
     private final Message message;
     private SQSClient sqsClient;
-    private BlockingQueue<Message> toDeleteQueue;
     private SQSSubscriberIml.SQSSubscriberMetrics metrics;
 
 
@@ -27,20 +26,20 @@ public class SqsDeleteTask implements Runnable {
      * @param requestQueueUrl - queue url
      * @param message   - message from the sqs
      * @param sqsClient - sqs client
-     * @param toDeleteQueue - blocking queue to store msgs that need to be deleted
      * @param metrics - metrics
      */
     public SqsDeleteTask(String requestQueueUrl, Message message,
-                         SQSClient sqsClient, BlockingQueue toDeleteQueue,
+                         SQSClient sqsClient,
                          SQSSubscriberIml.SQSSubscriberMetrics metrics) {
         this.requestQueueUrl = requestQueueUrl;
         this.message = message;
         this.sqsClient = sqsClient;
-        this.toDeleteQueue = toDeleteQueue;
         this.metrics = metrics;
     }
 
-    @Override
+    /**
+     *
+     */
     public void run() {
         logger.debug(format("Delete message from SQS [%s]", requestQueueUrl));
         Try.run(() -> sqsClient.deleteMessageFromSQS(requestQueueUrl, message.receiptHandle()))
@@ -54,7 +53,6 @@ public class SqsDeleteTask implements Runnable {
                     // TODO better handler to avoid infinitely delete for one message
                     //  if some unexpected errors
                     // If fail to delete, put into toDeleteQueue for further delete
-                    toDeleteQueue.offer(message);
                 });
     }
 }

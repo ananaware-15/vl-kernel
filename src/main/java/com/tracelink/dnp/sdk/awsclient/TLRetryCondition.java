@@ -28,7 +28,7 @@ public class TLRetryCondition implements RetryCondition {
     @Override
     public boolean shouldRetry(RetryPolicyContext context) {
 
-        var uri = context.request().getUri().toString();
+        var uri = context.request().getUri().toString() + context.request().encodedPath();
         var exception = context.exception();
         var retriesAttempted = context.retriesAttempted();
 

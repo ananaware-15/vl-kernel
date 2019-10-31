@@ -98,15 +98,12 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
     }
 
     private Completable postBuildLookupMgrStage() {
+        // NOTE: the use of defer here since we want to chain completables
+        // but wait for the previous one to complete
         return loadLocalConfig()
                 .andThen(Completable.defer(() -> ModuleContext.initialize(config)))
-                // NOTE: the use of defer here since we want to chain completables
-                // but wait for the previous one to complete
-//                .andThen(Completable.defer(this::loadLocalConfig))
                 .andThen(Completable.defer(() -> RxUtils.rxBlocking(this::registerConsumers, threadPool)
                         .doOnComplete(() -> logger.info("Completed registering of consumers"))))
-                // defer is used on purpose here
-                // we want to wait for the registering of handlers to be complete before we start the app
                 .andThen(Completable.defer(this::onStartup));
 
         // TODO Setup Healthservice

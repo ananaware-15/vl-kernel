@@ -46,7 +46,6 @@ import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
-import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
 import io.vertx.reactivex.core.eventbus.MessageConsumer;
@@ -58,7 +57,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -373,7 +371,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 .doOnError(ex -> logger.error("Failed to load schemas to cache", ex))
                 .subscribe();
 
-        if (getBasePackage().length() == 0
+        if (getBasePackageForEvents().length() == 0
                 && (moduleContext.getJar() == null && moduleContext.getDeployedAt() == null)) {
 
             // Local mode doesn't have jar file, so it shouldn't fail
@@ -414,7 +412,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
      * @return Single of AnnotationProcessor
      */
     private Single<AnnotationProcessor> registerEventHandlers(AnnotationProcessor annotationProcessor) {
-        return annotationProcessor.findAnnotatedClasses(moduleContext.getJar(), getBasePackage(), TLHandler.class)
+        return annotationProcessor.findAnnotatedClasses(moduleContext.getJar(), getBasePackageForEvents(), TLHandler.class)
                 .onErrorReturnItem(Lists.newArrayList())
                 .flatMapCompletable(listClasses -> Observable.fromIterable(listClasses)
                         .flatMap(classHandler -> convertToHandlerData(classHandler, moduleContext, annotationProcessor))
@@ -433,7 +431,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
      */
     private Single<AnnotationProcessor> registerApplicationModules(AnnotationProcessor annotationProcessor) {
         return annotationProcessor.findAnnotatedClasses(moduleContext.getJar(),
-                getBasePackage(), TLApplicationModule.class)
+                getBasePackageForHandlers(), TLApplicationModule.class)
                 .onErrorReturnItem(Lists.newArrayList())
                 .flatMapCompletable(listClasses -> Observable.fromIterable(listClasses)
                         .flatMapCompletable(classHandler -> Single.fromCallable(() -> convertToAppModule(classHandler)
@@ -563,8 +561,13 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 .peek(data -> applicationModules.add(data));
     }
 
-    protected String getBasePackage() {
-        return "";
+    protected String getBasePackageForEvents() {
+        return "com.tracelink";
+    }
+
+
+    protected String getBasePackageForHandlers() {
+        return "modules";
     }
 
     private Single<Try<BatchWriteResult>> saveModuleSaveDataToWv(ModuleSeedData moduleSeedData) {

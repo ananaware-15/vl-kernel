@@ -17,7 +17,7 @@ public class BootVerticle extends TLApplicationVerticle {
     }
 
     @Override
-    protected String getBasePackage() {
+    protected String getBasePackageForEvents() {
         return "com.tracelink.dnp.sdk.TLAWSClient.testClasses";
     }
 

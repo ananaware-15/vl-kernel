@@ -6,6 +6,7 @@ import software.amazon.awssdk.core.exception.SdkException;
 import software.amazon.awssdk.core.retry.RetryPolicyContext;
 import software.amazon.awssdk.core.retry.RetryUtils;
 import software.amazon.awssdk.core.retry.conditions.RetryCondition;
+import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 
 import java.io.IOException;
 
@@ -43,6 +44,11 @@ public class TLRetryCondition implements RetryCondition {
         // Only retry on a subset of service exceptions
         if (exception instanceof SdkException) {
             SdkException ase = (SdkException) exception;
+
+            // Never retry on no such key
+            if (ase instanceof NoSuchKeyException) {
+                return false;
+            }
 
             /*
              * For 500 internal server errors and 503 service

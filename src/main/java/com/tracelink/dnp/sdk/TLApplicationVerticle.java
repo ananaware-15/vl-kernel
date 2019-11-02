@@ -15,10 +15,14 @@ import com.tracelink.dnp.api.context.AWSClient;
 import com.tracelink.dnp.api.context.Clients;
 import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.database.Database;
+import com.tracelink.dnp.api.database.context.ReadContext;
 import com.tracelink.dnp.api.database.context.WriteContext;
 import com.tracelink.dnp.api.database.request.WriteBatch;
 import com.tracelink.dnp.api.database.request.WriteOptions;
 import com.tracelink.dnp.api.database.result.BatchWriteResult;
+import com.tracelink.dnp.api.database.result.ReadResult;
+import com.tracelink.dnp.api.database.result.ReadResultEntry;
+import com.tracelink.dnp.api.database.result.WriteResult;
 import com.tracelink.dnp.api.exceptions.HttpCodedException;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
@@ -55,6 +59,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
@@ -210,7 +215,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 .doOnError(error -> logger.error("Failed to get s3Client: " + error.getMessage()))
                 .flatMap(s3Client -> s3Client.getObject(s3bucket, seedFilePath))
                 .map(String::new)
-                .doOnSuccess(seedStr -> logger.info(format("got seed data %s from s3", seedStr)))
+                .doOnSuccess(seedStr -> logger.info(format("got seed data [%s bytes] from s3",
+                        seedStr.getBytes().length)))
                 .flatMap(seedData -> Json.decodeValue(seedData, ModuleSeedData.class)
                         .map(Maybe::just)
                         .getOrElseGet(Maybe::error))
@@ -219,10 +225,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                         && !moduleSeedData.getSeedData().isEmpty())
                 .switchIfEmpty(Single.error(
                         new IllegalArgumentException("no valid seed data to load, data or dataspace is empty?")))
-                .flatMap(this::saveModuleSaveDataToWv)
-                .flatMap(item -> item.map(Single::just).getOrElseGet(Single::error))
+                .flatMapCompletable(this::saveModuleSaveDataToWv)
                 .doOnError(ex -> logger.error("Failed to load seed data: ", ex))
-                .ignoreElement()
                 .doOnComplete(() -> logger.debug("Successfully loaded the seed data"))
                 .onErrorComplete();
 
@@ -412,7 +416,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
      * @return Single of AnnotationProcessor
      */
     private Single<AnnotationProcessor> registerEventHandlers(AnnotationProcessor annotationProcessor) {
-        return annotationProcessor.findAnnotatedClasses(moduleContext.getJar(), getBasePackageForEvents(), TLHandler.class)
+        return annotationProcessor.findAnnotatedClasses(moduleContext.getJar(),
+                getBasePackageForEvents(), TLHandler.class)
                 .onErrorReturnItem(Lists.newArrayList())
                 .flatMapCompletable(listClasses -> Observable.fromIterable(listClasses)
                         .flatMap(classHandler -> convertToHandlerData(classHandler, moduleContext, annotationProcessor))
@@ -570,7 +575,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         return "";
     }
 
-    private Single<Try<BatchWriteResult>> saveModuleSaveDataToWv(ModuleSeedData moduleSeedData) {
+    private Completable saveModuleSaveDataToWv(ModuleSeedData moduleSeedData) {
         String appName = config.getString("appName");
         String dataspace = moduleSeedData.getDataspace();
         String dbName = String.format("%s-%s-db", appName, dataspace);
@@ -582,13 +587,12 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                     initialDatabase = wvclient;
                     return getValidDataEntryFromSeedData(moduleSeedData)
                             .map(dataEntries -> {
-                                logger.info(format("Saving %d entries to WV", dataEntries.size()));
                                 WriteContext writeContext = WriteContext.builder().build();
                                 // Batch write to WV and skip the version check for loading the seed data
                                 return saveRecordsToWv(wvclient, dataEntries, writeContext);
                             });
                 })
-                .getOrElseGet(Single::error);
+                .getOrElseGet(Completable::error);
     }
 
     private Try<List<String>> getValidDataEntryFromSeedData(ModuleSeedData moduleSeedData) {
@@ -607,23 +611,74 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 });
     }
 
-    private Single<Try<BatchWriteResult>> saveRecordsToWv(Database wvclient, List<String> dataEntries,
+    private Completable saveRecordsToWv(Database wvclient, List<String> dataEntries,
                                                           WriteContext writeContext) {
-        WriteBatch batch = wvclient.createWriteBatch();
         WriteOptions options = new WriteOptions();
         options.setSkipVerChk(true);
-        batch.create(dataEntries, options);
-        return wvclient.batchWrite(batch, writeContext)
+
+        return getExistingRecords(wvclient, dataEntries)
+                .map(existingIds -> dataEntries.stream()
+                        .filter(entry -> shouldWriteSeed(existingIds, entry))
+                        .collect(Collectors.toList()))
+                .doOnSuccess(seedData -> logger.info(format("Saving %d entries to WV", seedData.size())))
+                .filter(seedData -> seedData.size() > 0)
+                .map(seedData -> wvclient.createWriteBatch().create(seedData, options))
+                .filter(Try::isSuccess)
+                .map(Try::get)
+                .flatMap(batch -> Maybe.fromSingle((wvclient.batchWrite(batch, writeContext))))
                 .map(writeResult -> {
                     if (writeResult.isSuccess()) {
-                        logger.debug(format("Successfully batch write seed data records to wv"));
+                        logger.info(format("Successfully batch write seed data records to wv"));
                     } else {
                         String errMsg = format("Fail to save seed data records to WV");
                         logger.error(errMsg, writeResult.getCause());
                     }
-                    return writeResult;
+                    return "";
                 })
-                .onErrorReturn(error -> Try.failure(error));
+                .toSingle("")
+                .ignoreElement();
+    }
+
+    private Maybe<List<String>> getExistingRecords(Database wvclient, List<String> dataEntries) {
+        var seedIds = dataEntries.stream()
+                .map(entry -> Json.decodeValue(entry, Map.class))
+                .filter(Try::isSuccess)
+                .map(Try::get)
+                .map(this::getPrimaryKey)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toList());
+        return wvclient.getMany(seedIds, ReadContext.builder().setKeyOnly(true).build())
+                .filter(Try::isSuccess)
+                .map(Try::get)
+                .map(ReadResult::documents)
+                .map(docs -> docs.stream()
+                        .map(ReadResultEntry::primaryKey)
+                        .filter(Optional::isPresent)
+                        .map(Optional::get)
+                        .map(pk -> pk.split("#")[1])
+                        .collect(Collectors.toList())
+                );
+    }
+
+    private Boolean shouldWriteSeed(List<String> ids, String json) {
+        var entry = Json.decodeValue(json, Map.class).orElse(Maps.newHashMap());
+        var id = (String) entry.getOrDefault("id", null);
+        if  (id != null && ids.contains(id)) {
+            logger.info(format("Seed record [%s] exists in database, Skipping...", id));
+            return false;
+        }
+
+        return true;
+    }
+
+    private String getPrimaryKey(Map<String, Object> entry) {
+        var id = (String) entry.getOrDefault("id", null);
+        var schemaId = (String) entry.getOrDefault("schemaId", null);
+        if (id != null && schemaId != null) {
+            return String.format("%s#%s", schemaId, id);
+        }
+
+        return null;
     }
 
     /**

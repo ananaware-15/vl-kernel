@@ -7,6 +7,8 @@ import com.tracelink.dnp.api.exceptions.ConflictException;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
+import com.tracelink.dnp.api.exceptions.NotUniqueException;
+import com.tracelink.dnp.api.exceptions.OptimisticLockingException;
 import com.tracelink.dnp.api.exceptions.ServiceUnavailableException;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.api.database.Database;
@@ -268,8 +270,10 @@ public class WorldviewDatabaseImpl implements Database {
                 dnpException = new NotFoundException(code.name(), ex);
                 break;
             case NOT_UNIQUE:
+                dnpException = new NotUniqueException(code.name(), ex);
+                break;
             case OPTIMISTIC_LOCK:
-                dnpException = new ConflictException(code.name(), ex);
+                dnpException = new OptimisticLockingException(code.name(), ex);
                 break;
             case SERVER_BUSY:
                 dnpException = new ServiceUnavailableException(code.name(), ex);

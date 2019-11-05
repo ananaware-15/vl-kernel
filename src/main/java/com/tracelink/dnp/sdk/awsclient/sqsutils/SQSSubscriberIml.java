@@ -140,17 +140,17 @@ public class SQSSubscriberIml implements SQSSubscriber, Runnable {
                        .maxNumberOfMessages(10).build();
     }
 
-    static class SQSSubscriberMetrics {
-        AtomicLong msgPolled;
-        AtomicLong msgProcessed;
-        AtomicLong msgProcessFailedTimes;
-        AtomicLong msgDeleted;
-        AtomicLong msgDeleteFailedTimes;
+    public static class SQSSubscriberMetrics {
+        public AtomicLong msgPolled;
+        public AtomicLong msgProcessed;
+        public AtomicLong msgProcessFailedTimes;
+        public AtomicLong msgDeleted;
+        public AtomicLong msgDeleteFailedTimes;
 
         /**
          * Constructor of SQSSubscriberMetrics
          */
-        SQSSubscriberMetrics() {
+        public SQSSubscriberMetrics() {
             this.msgPolled = new AtomicLong(0);
             this.msgProcessed = new AtomicLong(0);
             this.msgProcessFailedTimes = new AtomicLong(0);

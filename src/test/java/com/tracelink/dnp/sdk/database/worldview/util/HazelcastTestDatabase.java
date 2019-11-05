@@ -1,8 +1,6 @@
 package com.tracelink.dnp.sdk.database.worldview.util;
 
 import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.dnp.api.database.request.WriteBatch;
-import com.tracelink.dnp.api.database.result.BatchWriteResult;
 import com.tracelink.wv.client.api.WorldviewDatabase;
 import com.tracelink.wv.client.api.WorldviewWriteBatch;
 import com.tracelink.wv.client.exception.WvReadException;
@@ -29,7 +27,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-import static com.tracelink.wv.client.exception.WvReadException.Code.RECORD_NOT_FOUND;
+import static com.tracelink.wv.client.exception.WvReadException.Code.NOT_FOUND;
 import static com.tracelink.wv.client.exception.WvWriteException.Code.FIELD_NON_EXIST;
 import static com.tracelink.wv.client.exception.WvWriteException.Code.OPTIMISTIC_LOCK;
 
@@ -168,7 +166,7 @@ public class HazelcastTestDatabase extends AbstractVerticle implements Worldview
     private Try<Void> checkKeyNonExists(Pair<String, Boolean> pair) {
         if (!pair.getRight()) {
             logger.error("PK does not exist in DB.");
-            return Try.failure(new WvReadException(RECORD_NOT_FOUND, "PK does not exist in DB."));
+            return Try.failure(new WvReadException(NOT_FOUND, "PK does not exist in DB."));
         }
         return Try.success(null);
     }

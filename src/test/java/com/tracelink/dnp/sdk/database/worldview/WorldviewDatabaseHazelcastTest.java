@@ -1,6 +1,5 @@
 package com.tracelink.dnp.sdk.database.worldview;
 
-import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.api.database.context.ReadContext;
 import com.tracelink.dnp.api.database.context.WriteContext;
 import com.tracelink.dnp.api.database.result.ReadResult;
@@ -9,6 +8,7 @@ import com.tracelink.dnp.sdk.database.hazelcast.HazelcastWorldviewDatabaseImpl;
 import com.tracelink.dnp.sdk.database.worldview.util.HazelcastTestCLient;
 import com.tracelink.dnp.sdk.database.worldview.util.HazelcastUtilsLocalImpl;
 import com.tracelink.dnp.sdk.database.worldview.util.JsonProcessor;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.client.exception.WvReadException;
 import com.tracelink.wv.client.exception.WvWriteException;
 import io.reactivex.Single;
@@ -28,7 +28,7 @@ import org.junit.runners.MethodSorters;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
-import static com.tracelink.wv.client.exception.WvReadException.Code.RECORD_NOT_FOUND;
+import static com.tracelink.wv.client.exception.WvReadException.Code.NOT_FOUND;
 import static com.tracelink.wv.client.exception.WvWriteException.Code.FIELD_NON_EXIST;
 import static com.tracelink.wv.client.exception.WvWriteException.Code.OPTIMISTIC_LOCK;
 import static org.junit.Assert.assertEquals;
@@ -399,7 +399,7 @@ public class WorldviewDatabaseHazelcastTest {
                     logger.info("Error message: {}", error.getMessage());
                     assertNotNull(error);
                     assertTrue(error instanceof WvReadException);
-                    assertEquals(((WvReadException) error).getCode(), RECORD_NOT_FOUND);
+                    assertEquals(((WvReadException) error).getCode(), NOT_FOUND);
                 });
 
     }

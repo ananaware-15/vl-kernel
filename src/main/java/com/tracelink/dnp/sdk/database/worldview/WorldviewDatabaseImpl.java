@@ -261,7 +261,7 @@ public class WorldviewDatabaseImpl implements Database {
 
     private static DnpException writeExceptionToDnpException(WvWriteException ex) {
         DnpException dnpException;
-        WvWriteException.Code code = ex.getCode();
+        WvWriteException.Code code = ex.getCode() != null ? ex.getCode() : WvWriteException.Code.UNKNOWN;
         switch (code) {
             case CLIENT_ERROR:
                 dnpException = new BadRequestException(code.name(), ex);
@@ -289,7 +289,7 @@ public class WorldviewDatabaseImpl implements Database {
 
     private static DnpException readExceptionToDnpException(WvReadException ex) {
         DnpException dnpException;
-        WvReadException.Code code = ex.getCode();
+        WvReadException.Code code = ex.getCode() != null ? ex.getCode() : WvReadException.Code.UNKNOWN;
         switch (code) {
             case CLIENT_ERROR:
                 dnpException = new BadRequestException(code.name(), ex);

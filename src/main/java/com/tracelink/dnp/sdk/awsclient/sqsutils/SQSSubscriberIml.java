@@ -1,39 +1,32 @@
 package com.tracelink.dnp.sdk.awsclient.sqsutils;
 
 import com.google.common.base.Strings;
-import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.api.configuration.SQSSubscriberConfiguration;
 import com.tracelink.dnp.api.context.SQSClient;
 import com.tracelink.dnp.api.context.SQSSubscriber;
-import io.reactivex.Completable;
-import io.reactivex.Single;
-import io.reactivex.schedulers.Schedulers;
+import com.tracelink.dnp.utils.functional.Try;
+import io.reactivex.disposables.Disposable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import software.amazon.awssdk.services.sqs.model.Message;
 import software.amazon.awssdk.services.sqs.model.ReceiveMessageRequest;
 
 import java.util.Objects;
-import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Function;
 
 /**
  * A general implementation to subscribe a SQS, including
- *  1) constantly poll message from SQS (poll interval can be controlled by parameters)
- *  2) process the polled message with the given function that provided by users
- *  3) delete message from SQS once it successfully processed
- *  4) will retry process/delete if exceptions happens
+ * 1) constantly poll message from SQS (poll interval can be controlled by parameters)
+ * 2) process the polled message with the given function that provided by users
+ * 3) delete message from SQS once it successfully processed
+ * 4) will retry process/delete if exceptions happens
  */
 public class SQSSubscriberIml implements SQSSubscriber, Runnable {
 
-    private static Logger logger = LoggerFactory.getLogger(SQSSubscriberIml.class);
     private static final int MAX_MSG_ALLOWED_IN_JAVA_QUEUE = 1000;
-    private BlockingQueue<Message> toProcessQueue;
-    private BlockingQueue<Message> toDeleteQueue;
-    private BlockingQueue<Message> toRequeueQueue;
+    private static Logger logger = LoggerFactory.getLogger(SQSSubscriberIml.class);
     private ConcurrentHashMap<String, Integer> errorCounter;
     private SQSClient sqsClient;
     private Function<Message, Try<Void>> processFunction;
@@ -46,6 +39,7 @@ public class SQSSubscriberIml implements SQSSubscriber, Runnable {
     //  for now just use some AtomicLongs
     private SQSSubscriberMetrics metrics;
     private int numberOfMessages;
+    private Disposable poller;
 
 
     public SQSSubscriberIml(SQSClient sqsClient) {
@@ -58,9 +52,6 @@ public class SQSSubscriberIml implements SQSSubscriber, Runnable {
     public void init() {
         Objects.requireNonNull(processFunction, "processFunction is null");
         Objects.requireNonNull(sqsClient, "sqsClient is null");
-        toProcessQueue = new LinkedBlockingQueue<>();
-        toDeleteQueue = new LinkedBlockingQueue<>();
-        toRequeueQueue = new LinkedBlockingQueue<>();
         errorCounter = new ConcurrentHashMap<>();
         if (Strings.isNullOrEmpty(requestQueueUrl)) {
             requestQueueUrl = sqsClient.getQueueUrl(requestQueueName, 3);
@@ -70,6 +61,7 @@ public class SQSSubscriberIml implements SQSSubscriber, Runnable {
 
     /**
      * Start Subscribing message
+     *
      * @param configuration - SQSSubscriberConfiguration
      */
     @Override
@@ -89,12 +81,11 @@ public class SQSSubscriberIml implements SQSSubscriber, Runnable {
 
     /**
      * The stop Criteria
+     *
      * @return - should stop or not
      */
     public boolean stopCriteriaReached() {
-        return toStop || toProcessQueue.size() >=  MAX_MSG_ALLOWED_IN_JAVA_QUEUE
-                || toDeleteQueue.size() >=  MAX_MSG_ALLOWED_IN_JAVA_QUEUE
-                || toRequeueQueue.size() >=  MAX_MSG_ALLOWED_IN_JAVA_QUEUE;
+        return toStop;
     }
 
     @Override
@@ -104,6 +95,7 @@ public class SQSSubscriberIml implements SQSSubscriber, Runnable {
 
     /**
      * Get metrics for Subscriber
+     *
      * @return metrics
      */
     public SQSSubscriberMetrics getMetrics() {
@@ -112,25 +104,40 @@ public class SQSSubscriberIml implements SQSSubscriber, Runnable {
 
     @Override
     public void run() {
-        SqsRequestQueuePollingTask pollingTask = getPollingTask(this.processFunction, this.errorCounter);
+        ReceiveMessageRequest requestQueueRequest = constructRequestQueue();
         while (!stopCriteriaReached()) {
-            Try.run(() -> {
-                pollingTask.run();
-            });
+            {
+                if (requestQueueRequest == null) {
+                    requestQueueRequest = constructRequestQueue();
+                }
+            }
+            /*
+                A Poller gets created and subscribed
+                The Poller polls the sqs queue and processes the message one by one
 
+                If the Poller throws an exception, the exception will be logged and the Poller will be resubscribed
+                As long as the toStop flag is not set, the Poller will keep on polling on the queue
+
+                TODO work on cleaning the metrics and making it helpful for debugging and triaging
+             */
+            poller = SqsRequestQueuePollingTask.pollAndProcess(
+                    requestQueueRequest,
+                    this.sqsClient,
+                    this.retryTimes,
+                    this.metrics,
+                    this.processFunction,
+                    this.errorCounter)
+                             .subscribe();
         }
+        poller.dispose();
     }
 
-    private SqsRequestQueuePollingTask getPollingTask(Function<Message, Try<Void>> processFunction,
-                                                      ConcurrentHashMap<String, Integer> errorCounter) {
-        ReceiveMessageRequest requestQueueRequest =
-                ReceiveMessageRequest.builder()
-                        .queueUrl(requestQueueUrl)
-                        .waitTimeSeconds(sqsPollIntervalSecondInSeconds)
-                        .maxNumberOfMessages(10).build();
-
-        return new SqsRequestQueuePollingTask(requestQueueRequest, sqsClient,
-                retryTimes, metrics, processFunction, errorCounter);
+    private ReceiveMessageRequest constructRequestQueue() {
+        logger.debug("Constructing request queue object for: " + requestQueueUrl);
+        return ReceiveMessageRequest.builder()
+                       .queueUrl(requestQueueUrl)
+                       .waitTimeSeconds(sqsPollIntervalSecondInSeconds)
+                       .maxNumberOfMessages(10).build();
     }
 
     public static class SQSSubscriberMetrics {

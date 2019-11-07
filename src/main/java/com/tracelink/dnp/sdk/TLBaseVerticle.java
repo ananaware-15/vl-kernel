@@ -4,26 +4,26 @@ import com.google.common.base.Strings;
 import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.sdk.awsclient.sqsutils.ThreadHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
 import com.tracelink.dnp.sdk.events.client.TLEventClient;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.RxUtils;
-import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
+import io.vertx.core.impl.VertxInternal;
 import io.vertx.core.json.JsonObject;
 import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
 import io.vertx.reactivex.core.AbstractVerticle;
 import io.vertx.reactivex.core.Context;
-import org.apache.commons.io.IOUtils;
+import io.vertx.spi.cluster.hazelcast.HazelcastClusterManager;
 
-import java.nio.charset.Charset;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ExecutorService;
@@ -102,6 +102,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         // but wait for the previous one to complete
         return loadLocalConfig()
                 .andThen(Completable.defer(() -> ModuleContext.initialize(config)))
+                .andThen(Completable.defer(this::initializeWorldViewClient))
                 .andThen(Completable.defer(() -> RxUtils.rxBlocking(this::registerConsumers, threadPool)
                         .doOnComplete(() -> logger.info("Completed registering of consumers"))))
                 .andThen(Completable.defer(this::onStartup));
@@ -121,6 +122,11 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         // TODO Check Route Map
 
         // TODO Register Consumers
+    }
+
+    private Completable initializeWorldViewClient() {
+        logger.info("Initializing WorldViewClient");
+        return Completable.fromAction(() -> WorldviewClientsCache.getInstance().init(vertx));
     }
 
     private Completable loadLocalConfig() {
@@ -158,17 +164,26 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         // NOTE: the use of defer here since we want to chain completables
         // but wait for the previous one to complete
         return onStop()
-                // shutdown the thread pool executor
-                .andThen(Completable.fromAction(() -> threadPool.shutdownNow()))
                 // unregister the consumers
                 .andThen(Completable.defer(this::rxUnRegisterConsumers)
                         .doOnComplete(() -> logger.info("Stopped app")))
-                // close vertx
-                .andThen(Completable.defer(() -> vertx.rxClose()
-                        .doOnComplete(() -> logger.info("Closed vertx"))))
+                // close hazelcast instance cleanly
+                .andThen(Completable.defer(() ->
+                        Completable.fromAction(this::shutdownInstance)))
+                .doOnComplete(() -> logger.info("Unregistered member from Hazelcast"))
                 // we need to close the vertx even if there is an error raised
-                .doOnError(ex -> vertx.close())
+                .doOnError(ex -> shutdownInstance())
                 .onErrorComplete();
+    }
+
+    /**
+     * Attempting graceful shutdown for member instance from hazelcast network
+     * https://hazelcast.zendesk.com/hc/en-us/articles/115004425363-How-do-I-safely-kill-a-cluster-member-
+     */
+    private void shutdownInstance() {
+        HazelcastClusterManager clusterManager =
+                (HazelcastClusterManager) ((VertxInternal) vertx.getDelegate()).getClusterManager();
+        clusterManager.getHazelcastInstance().shutdown();
     }
 
     /**

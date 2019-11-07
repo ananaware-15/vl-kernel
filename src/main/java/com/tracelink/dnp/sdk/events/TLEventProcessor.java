@@ -8,7 +8,6 @@ import com.tracelink.dnp.api.TLEventHandler;
 import com.tracelink.dnp.api.TLEventHandlerReactive;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLHandler;
-import com.tracelink.dnp.api.context.AWSClient;
 import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.EventHeaders;
 import com.tracelink.dnp.api.exceptions.HandlerErrorCode;
@@ -37,6 +36,7 @@ import io.reactivex.Single;
 import io.reactivex.disposables.Disposable;
 import io.vertx.core.eventbus.DeliveryOptions;
 import io.vertx.core.json.Json;
+import io.vertx.core.json.JsonObject;
 import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
 import io.vertx.reactivex.core.Vertx;
@@ -188,7 +188,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                             x.headers().get("headerJson"),
                             x.body()))
                     .flatMapCompletable(this::processEvent)
-                    .subscribe(() -> handleOnComplete(),
+                    .subscribe(this::handleOnComplete,
                             ex -> handleExceptionForConsumer(ex, consumer));
             logger.info(format("Registered event handler [%s]", topic));
             return Try.success(consumer);
@@ -218,14 +218,6 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
 
     private void handleOnComplete() {
         logger.debug("Closing EventConsumer");
-    }
-
-    private void handleFinalMsg(Try<IntermediateRequest<V>> intermediateRequest) {
-        if (intermediateRequest.isSuccess()) {
-            logger.debug("Done handling message");
-        } else {
-            logger.error("Error: ", intermediateRequest.getCause());
-        }
     }
 
     /**
@@ -292,18 +284,27 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
      */
     private Single<HeadersInternalRequestHeaderV2> getHeaders(Message<String> event) {
         return Single.just(Optional.ofNullable(event.headers()))
-                .flatMap(headers -> {
-                    if (headers.isPresent()) {
-                        return Single.just(headers.get().get("headerJson"));
+                .flatMap(headersOptional -> {
+                    if (headersOptional.isPresent()) {
+                        return Single.just(Optional.ofNullable(headersOptional.get().get("headerJson")));
                     } else {
-                        return Single.error(new NullPointerException("Header data missing from event"));
+                        return Single.error(new ProcessingException("Header data missing from event"));
+                    }
+                })
+                .flatMap(headerJson -> {
+                    if (headerJson.isPresent()) {
+                        return Single.just(headerJson.get());
+                    } else {
+                        return Single.error(new ProcessingException("headerJson missing from Header data"));
                     }
                 })
                 .filter(Objects::nonNull)
-                .switchIfEmpty(Maybe.error(new NullPointerException("Invalid headers in request")))
-                .flatMapSingle(json -> schemaManager.validateJson(json, "headers:internal-request-header:v2")
+                .switchIfEmpty(Maybe.error(new ProcessingException("Invalid headers in request")))
+                .map(JsonObject::new)
+                .flatMapSingle(json -> schemaManager.validateJson("", json.toString(),
+                        "headers:internal-request-header:v2")
                         .doOnComplete(() -> logger.debug("Passed header validation"))
-                        .andThen(Single.just(json)))
+                        .andThen(Single.just(json.toString())))
                 .map(x -> Json.decodeValue(x, HeadersInternalRequestHeaderV2.class));
     }
 
@@ -328,26 +329,34 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                 );
     }
 
-    private Try<Context> buildContext(HeadersInternalRequestHeaderV2 headers) {
+    private Single<Context> buildContext(HeadersInternalRequestHeaderV2 headers) {
         // TODO Build Context
-        TLEventClient tlEventClient = new TLEventClient(vertx,
-                PrefixLookupRegistry.getPrefixLookupManager());
-        AWSClient awsClient = TLAwsRegistry.getClient();
-        String appName = headers.getContext().getAppName();
-        if (Strings.isNullOrEmpty(appName)) {
-            appName = StringUtils.substringBefore(headers.getEventName(), ":");
-        }
-        var dataspace = headers.getDataspace();
-        String dbName = String.format("%s-%s-db", appName, dataspace);
 
-        return wvClients
-                .getWvClient(Pair.of(dbName, appName))
-                .map(worldview -> new DefaultClients(tlEventClient, awsClient, worldview))
-                .map(clients -> DefaultContext.builder()
-                        .withClients(clients)
-                        .withEventHeaders(headers)
-                        .withConfiguration(moduleConfigMap)
-                        .build());
+        return Single.fromCallable(() -> new TLEventClient(vertx,
+                    PrefixLookupRegistry.getPrefixLookupManager()))
+                .doOnError(ex -> logger.error("Failed to construct TLEventClient: ", ex))
+                .flatMap(tlEventClient -> TLAwsRegistry.getClient()
+                        .flatMap(tlAwsClient -> {
+                            String appName = headers.getContext().getAppName();
+                            if (Strings.isNullOrEmpty(appName)) {
+                                appName = StringUtils.substringBefore(headers.getEventName(), ":");
+                            }
+                            var dataspace = headers.getDataspace();
+                            String dbName = String.format("%s-%s-db", appName, dataspace);
+                            String finalAppName = appName;
+                            return wvClients
+                                    .getWvClient(Pair.of(dbName, finalAppName))
+                                    .map(worldview -> new DefaultClients(tlEventClient, tlAwsClient, worldview))
+                                    .map(clients -> DefaultContext.builder()
+                                            .withClients(clients)
+                                            .withEventHeaders(headers)
+                                            .withConfiguration(moduleConfigMap)
+                                            .build())
+                                    .map(Single::just)
+                                    .getOrElseGet(Single::error);
+                        }))
+                .doOnError(ex -> logger.error("Failed to construct Context: ", ex))
+                .cast(Context.class);
     }
 
     /**
@@ -365,8 +374,6 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                 .orElse("");
 
         return buildContext(headers)
-                .map(Single::just)
-                .getOrElseGet(Single::error)
                 .flatMap(context -> doesTopicMatch(context, event)
                         .map(Single::just)
                         .getOrElseGet(Single::error))
@@ -380,6 +387,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
     private Single<IntermediateRequest<String>> extractHeadersAndBuildContext(Message<String> event) {
         return getHeaders(event)
                 .flatMap(h -> createIntermediateRequest(event, h))
+                .doOnError(ex -> logger.error("Failed to handle event: " + topic, ex))
                 .onErrorResumeNext(e -> {
                     String errMsg;
                     if (Objects.nonNull(e) && e instanceof ProcessingException) {
@@ -391,7 +399,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                     } else {
                         errMsg =
                                 className + " can not handle the '" + topic
-                                        + "' event. No event header.";
+                                        + "' event. " + e.getMessage();
                     }
                     logger.warn(errMsg);
                     return Single.error(createError(TRANSPORT_ERROR_CODE_400,
@@ -436,7 +444,8 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                         return Single.error(new NullPointerException("Invalid input received"));
                     }
                 })
-                .flatMap(json -> schemaManager.validateJson(json, topic)
+                .flatMap(json -> schemaManager.validateJson(input.handlerContext().eventHeaders().appName(),
+                            json, topic)
                         .doOnError(ign -> logger.error("Failed event validation"))
                         .onErrorResumeNext(ex ->
                                 Completable.error(createError(TRANSPORT_ERROR_CODE_400, ex, input.event())))
@@ -471,14 +480,14 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
     private IntermediateRequest<V> handleNonRxEvent(IntermediateRequest<String> input,
                                                     T request) {
         return Single.fromCallable(() -> handler.processEvent(input.handlerContext(), request))
-                .flatMap(response -> Single.fromCallable(() -> IntermediateRequest.<V>builder()
-                        .withEvent(input.event())
-                        .withHandlerContext(input.handlerContext())
-                        .withPayload(response)
-                        .build())
-                        .doOnSuccess(ign -> logger.debug("Successfully handled non rx request")))
-                .onErrorResumeNext(e -> Single.error(handleException(e, input.event())))
-                .blockingGet();
+                       .flatMap(response -> Single.fromCallable(() -> IntermediateRequest.<V>builder()
+                                                          .withEvent(input.event())
+                                                          .withHandlerContext(input.handlerContext())
+                                                          .withPayload(response)
+                                                          .build()))
+                       .onErrorResumeNext(e -> Single.error(handleException(e, input.event())))
+                       .doOnSuccess(ign -> logger.debug("Successfully handled non rx request"))
+                       .blockingGet();
     }
 
     /**
@@ -503,14 +512,14 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
     private Single<IntermediateRequest<V>> handleRxEvent(IntermediateRequest<String> input,
                                                          T request) {
         return handlerReactive.processEvent(input.handlerContext(), request)
-                .flatMap(response -> Single.fromCallable(() -> IntermediateRequest.<V>builder()
-                        .withEvent(input.event())
-                        .withHandlerContext(input.handlerContext())
-                        .withPayload(response)
-                        .build())
-                        .doOnError(ex -> logger.error("Failed to create IntermediateRequest from response: ", ex)))
-                .doOnSuccess(iRequest -> logger.debug("Created IntermediateRequest from response: "
-                        + iRequest.payload()));
+                       .flatMap(response -> Single.fromCallable(() -> IntermediateRequest.<V>builder()
+                                                          .withEvent(input.event())
+                                                          .withHandlerContext(input.handlerContext())
+                                                          .withPayload(response)
+                                                          .build()))
+                       .doOnError(ex -> logger.error("Failed to create response: ", ex))
+                       .doOnSuccess(ign -> logger.debug("Successfully handled rx request"))
+                       .doOnSuccess(iRequest -> logger.debug("Created response: " + iRequest.payload()));
     }
 
     private Single<IntermediateRequest<V>> handleEvent(IntermediateRequest<String> input,

@@ -27,7 +27,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-import static com.tracelink.wv.client.exception.WvReadException.Code.NOT_FOUND;
+import static com.tracelink.wv.client.exception.WvReadException.Code.VALIDATION_ERROR;
 import static com.tracelink.wv.client.exception.WvWriteException.Code.FIELD_NON_EXIST;
 import static com.tracelink.wv.client.exception.WvWriteException.Code.OPTIMISTIC_LOCK;
 
@@ -166,7 +166,7 @@ public class HazelcastTestDatabase extends AbstractVerticle implements Worldview
     private Try<Void> checkKeyNonExists(Pair<String, Boolean> pair) {
         if (!pair.getRight()) {
             logger.error("PK does not exist in DB.");
-            return Try.failure(new WvReadException(NOT_FOUND, "PK does not exist in DB."));
+            return Try.failure(new WvReadException(VALIDATION_ERROR, "PK does not exist in DB."));
         }
         return Try.success(null);
     }

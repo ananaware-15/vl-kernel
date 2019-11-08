@@ -28,7 +28,7 @@ import org.junit.runners.MethodSorters;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
-import static com.tracelink.wv.client.exception.WvReadException.Code.NOT_FOUND;
+import static com.tracelink.wv.client.exception.WvReadException.Code.VALIDATION_ERROR;
 import static com.tracelink.wv.client.exception.WvWriteException.Code.FIELD_NON_EXIST;
 import static com.tracelink.wv.client.exception.WvWriteException.Code.OPTIMISTIC_LOCK;
 import static org.junit.Assert.assertEquals;
@@ -399,7 +399,7 @@ public class WorldviewDatabaseHazelcastTest {
                     logger.info("Error message: {}", error.getMessage());
                     assertNotNull(error);
                     assertTrue(error instanceof WvReadException);
-                    assertEquals(((WvReadException) error).getCode(), NOT_FOUND);
+                    assertEquals(((WvReadException) error).getCode(), VALIDATION_ERROR);
                 });
 
     }

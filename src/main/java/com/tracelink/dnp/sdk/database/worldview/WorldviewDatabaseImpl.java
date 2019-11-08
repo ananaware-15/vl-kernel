@@ -2,15 +2,6 @@ package com.tracelink.dnp.sdk.database.worldview;
 
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
-import com.tracelink.dnp.api.exceptions.BadRequestException;
-import com.tracelink.dnp.api.exceptions.ConflictException;
-import com.tracelink.dnp.api.exceptions.DnpException;
-import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
-import com.tracelink.dnp.api.exceptions.NotFoundException;
-import com.tracelink.dnp.api.exceptions.NotUniqueException;
-import com.tracelink.dnp.api.exceptions.OptimisticLockingException;
-import com.tracelink.dnp.api.exceptions.ServiceUnavailableException;
-import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.api.database.Database;
 import com.tracelink.dnp.api.database.context.ReadContext;
 import com.tracelink.dnp.api.database.context.WriteContext;
@@ -20,12 +11,22 @@ import com.tracelink.dnp.api.database.result.BatchWriteResult;
 import com.tracelink.dnp.api.database.result.DeleteResult;
 import com.tracelink.dnp.api.database.result.ReadResult;
 import com.tracelink.dnp.api.database.result.WriteResult;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.api.exceptions.DnpException;
+import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.api.exceptions.NotFoundException;
+import com.tracelink.dnp.api.exceptions.NotUniqueException;
+import com.tracelink.dnp.api.exceptions.OptimisticLockingException;
+import com.tracelink.dnp.api.exceptions.SchemaValidationException;
+import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
+import com.tracelink.dnp.api.exceptions.ValidationException;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.database.request.WriteBatchImpl;
 import com.tracelink.dnp.sdk.database.result.WorldviewBatchWriteResultImpl;
 import com.tracelink.dnp.sdk.database.result.WorldviewDeleteResultImpl;
 import com.tracelink.dnp.sdk.database.result.WorldviewReadResultImpl;
 import com.tracelink.dnp.sdk.database.result.WorldviewWriteResultImpl;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.client.api.WorldviewClientRx;
 import com.tracelink.wv.client.api.WorldviewDatabase;
 import com.tracelink.wv.client.api.WorldviewWriteBatch;
@@ -263,20 +264,23 @@ public class WorldviewDatabaseImpl implements Database {
         DnpException dnpException;
         WvWriteException.Code code = ex.getCode() != null ? ex.getCode() : WvWriteException.Code.UNKNOWN;
         switch (code) {
-            case CLIENT_ERROR:
-                dnpException = new BadRequestException(code.name(), ex);
-                break;
-            case NOT_FOUND:
-                dnpException = new NotFoundException(code.name(), ex);
+            case VALIDATION_ERROR:
+                dnpException = new ValidationException(code.name(), ex);
                 break;
             case NOT_UNIQUE:
                 dnpException = new NotUniqueException(code.name(), ex);
+                break;
+            case SCHEMA_VAL_ERR_CLIENT:
+                dnpException = new SchemaValidationException(code.name(), ex);
+                break;
+            case NOT_FOUND:
+                dnpException = new NotFoundException(code.name(), ex);
                 break;
             case OPTIMISTIC_LOCK:
                 dnpException = new OptimisticLockingException(code.name(), ex);
                 break;
             case SERVER_BUSY:
-                dnpException = new ServiceUnavailableException(code.name(), ex);
+                dnpException = new ServiceTemporaryUnavailableException(code.name(), ex);
                 break;
             case SERVER_OTHERS:
             case UNKNOWN:
@@ -291,14 +295,11 @@ public class WorldviewDatabaseImpl implements Database {
         DnpException dnpException;
         WvReadException.Code code = ex.getCode() != null ? ex.getCode() : WvReadException.Code.UNKNOWN;
         switch (code) {
-            case CLIENT_ERROR:
-                dnpException = new BadRequestException(code.name(), ex);
-                break;
-            case NOT_FOUND:
-                dnpException = new NotFoundException(code.name(), ex);
+            case VALIDATION_ERROR:
+                dnpException = new ValidationException(code.name(), ex);
                 break;
             case SERVER_BUSY:
-                dnpException = new ServiceUnavailableException(code.name(), ex);
+                dnpException = new ServiceTemporaryUnavailableException(code.name(), ex);
                 break;
             case SERVER_OTHERS:
             case UNKNOWN:

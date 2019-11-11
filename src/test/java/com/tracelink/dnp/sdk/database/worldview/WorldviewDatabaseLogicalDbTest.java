@@ -8,6 +8,7 @@ import com.tracelink.wv.client.result.WriteResultEntry;
 import com.tracelink.wv.client.utils.DataWrapper;
 import com.tracelink.wv.common.model.context.ReadContext;
 import com.tracelink.wv.common.model.context.WriteContext;
+import com.tracelink.wv.common.schema.SchemaManager;
 import io.reactivex.Single;
 import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
@@ -52,6 +53,7 @@ public class WorldviewDatabaseLogicalDbTest {
 
     private static final Logger logger = LoggerFactory.getLogger(WorldviewDatabaseLogicalDbTest.class);
     private MockingWorldview mockingWorldview;
+    private SchemaManager schemaManager = mockingWorldview.wv.getSchemaManager();
 
     @Before
     public void setup() throws Exception {
@@ -60,7 +62,7 @@ public class WorldviewDatabaseLogicalDbTest {
          * Load the schemas that will be used in these test cases.
          * Customize more load schemas functions for other tests.
          */
-        loadDogSchemas();
+        loadDogSchemas(schemaManager);
         logger.info("************************ TEST STARTS ************************");
     }
 
@@ -76,7 +78,7 @@ public class WorldviewDatabaseLogicalDbTest {
      */
     @Test
     public void insertOneSuccessTest() throws Exception {
-        Pair<String, DataWrapper> pair = generateOneRandomDogPair();
+        Pair<String, DataWrapper> pair = generateOneRandomDogPair(schemaManager);
         com.tracelink.dnp.api.database.context.WriteContext apiContext =
                 com.tracelink.dnp.api.database.context.WriteContext.builder().build();
         chainAsync(pair, apiContext, this::insertOne);
@@ -112,7 +114,7 @@ public class WorldviewDatabaseLogicalDbTest {
      */
     @Test
     public void insertManySucessTest() throws Exception {
-        Pair<List<String>, List<DataWrapper>> pair = generateTwoRandomDogsPair();
+        Pair<List<String>, List<DataWrapper>> pair = generateTwoRandomDogsPair(schemaManager);
         com.tracelink.dnp.api.database.context.WriteContext apiContext =
                 com.tracelink.dnp.api.database.context.WriteContext.builder().build();
         chainAsync(pair, apiContext, this::insertMany);
@@ -149,7 +151,7 @@ public class WorldviewDatabaseLogicalDbTest {
      */
     @Test
     public void getOneSuccessTest() throws Exception {
-        Pair<String, String> pair = generateOneRandomDogIdPair();
+        Pair<String, String> pair = generateOneRandomDogIdPair(schemaManager);
         com.tracelink.dnp.api.database.context.ReadContext apiContext =
                 com.tracelink.dnp.api.database.context.ReadContext.builder().build();
         chainAsync(pair, apiContext, this::getOne);
@@ -180,7 +182,7 @@ public class WorldviewDatabaseLogicalDbTest {
      */
     @Test
     public void getManySuccessTest() throws Exception {
-        Pair<List<String>, List<String>> pair = generateTwoRandomDogIdPairs();
+        Pair<List<String>, List<String>> pair = generateTwoRandomDogIdPairs(schemaManager);
         com.tracelink.dnp.api.database.context.ReadContext apiContext =
                 com.tracelink.dnp.api.database.context.ReadContext.builder().build();
         chainAsync(pair, apiContext, this::getMany);

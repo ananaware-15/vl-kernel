@@ -1,8 +1,5 @@
 package com.tracelink.dnp.sdk;
 
-import static com.tracelink.dnp.sdk.context.ModuleContext.getModuleContext;
-import static java.lang.String.format;
-
 import com.google.common.base.Strings;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
@@ -17,15 +14,10 @@ import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.database.Database;
 import com.tracelink.dnp.api.database.context.ReadContext;
 import com.tracelink.dnp.api.database.context.WriteContext;
-import com.tracelink.dnp.api.database.request.WriteBatch;
 import com.tracelink.dnp.api.database.request.WriteOptions;
-import com.tracelink.dnp.api.database.result.BatchWriteResult;
 import com.tracelink.dnp.api.database.result.ReadResult;
 import com.tracelink.dnp.api.database.result.ReadResultEntry;
-import com.tracelink.dnp.api.database.result.WriteResult;
 import com.tracelink.dnp.api.exceptions.HttpCodedException;
-import com.tracelink.dnp.pojos.headers.HeaderContextV2;
-import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.awsclient.TLAwsRegistry;
 import com.tracelink.dnp.sdk.context.DefaultClients;
@@ -34,7 +26,6 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.ModuleSeedData;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
-import com.tracelink.dnp.sdk.database.worldview.WorldviewDatabaseImpl;
 import com.tracelink.dnp.sdk.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.events.client.TLEventClient;
 import com.tracelink.dnp.sdk.events.impl.EventHandlerData;
@@ -42,6 +33,7 @@ import com.tracelink.dnp.sdk.events.impl.EventHandlerData.EventHandlerDataBuilde
 import com.tracelink.dnp.sdk.models.ApplicationModuleData;
 import com.tracelink.dnp.sdk.models.ApplicationModuleData.ApplicationModuleDataBuilder;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
+import com.tracelink.dnp.sdk.utils.InitialSettings;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -53,6 +45,9 @@ import io.reactivex.Single;
 import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
 import io.vertx.reactivex.core.eventbus.MessageConsumer;
+import org.apache.commons.io.IOUtils;
+import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.tuple.Pair;
 
 import java.nio.charset.Charset;
 import java.util.ArrayList;
@@ -65,62 +60,50 @@ import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-import org.apache.commons.io.IOUtils;
-import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.lang3.tuple.Pair;
+import static com.tracelink.dnp.sdk.context.ModuleContext.getModuleContext;
+import static java.lang.String.format;
 
 public class TLApplicationVerticle extends TLBaseVerticle {
     public static final String SCHEMAS_DIR_TYPES = "/schemas/types";
     public static final String SCHEMAS_DIR_RELATIONSHIPS = "/schemas/relationships";
     public static final String SCHEMAS_DIR_EVENTS = "/schemas/events";
     public static final String LOCAL_CONFIG_NAME = "localConfig.json";
-    public static final String INITIAL_OUTBOUND_DATASPACE_CONFIG_NAME = "initialOutboundDataSpace";
-    public static final String INITIAL_INTERNAL_DATASPACE_CONFIG_NAME = "initialInternalDataSpace";
-    public static final String INITIAL_OWNER_CONFIG_NAME = "initialOwner";
-    public static final String INITIAL_LICENSE_PLATE = "initialLicensePlate";
     public static final List<String> SCHEMA_DIRS = Lists.newArrayList(SCHEMAS_DIR_TYPES, SCHEMAS_DIR_RELATIONSHIPS);
 
     private Logger logger = LoggerFactory.getLogger(TLApplicationVerticle.class);
     private List<EventHandlerData> eventHandlers = Lists.newArrayList();
     private List<ApplicationModuleData> applicationModules = Lists.newArrayList();
-    private ModuleContext moduleContext;
-    private Map<String, Object> moduleConfigMap;
-    private SchemasRepo schemasRepo;
-    private Database initialDatabase;
-    private String initialInternalDataSpace;
-    private String initialOutboundDataSpace;
-    private String s3bucket;
-    private String seedFilePath;
-    private String initialOwner;
-    private HeadersInternalRequestHeaderV2 internalHeader;
+    private SchemasRepo schemasRepo = SchemasRepo.getInstance();
     private Context startupContext;
     private List<TLEventProcessor> processorList = new ArrayList<>();
+    private InitialSettings initialSettings;
 
     @Override
     protected String getVerticleName() {
         return null;
     }
 
-    private Single<com.tracelink.dnp.api.context.Context> createContext() {
+    private Single<Context> createContext() {
 
-        WorldviewClientsCache.getInstance().init(vertx);
         TLEventClient tlEventClient = new TLEventClient(vertx, PrefixLookupRegistry.getPrefixLookupManager());
-        AWSClient awsClient = TLAwsRegistry.getClient();
-        return loadSeedDataWithoutRetry(awsClient)
-                .andThen(Single.defer(() -> Single.fromCallable(() -> {
-                    Clients clients = new DefaultClients(tlEventClient, awsClient, initialDatabase);
-                    return DefaultContext.builder()
-                            .withClients(clients)
-                            .withConfiguration(moduleConfigMap)
-                            .withEventHeaders(internalHeader)
-                            .build();
-                })));
+        return TLAwsRegistry.getClient()
+                .flatMap(tlAwsClient -> loadSeedDataWithoutRetry(tlAwsClient)
+                        .andThen(Single.defer(() -> Single.fromCallable(() -> {
+                            Clients clients = new DefaultClients(tlEventClient, tlAwsClient,
+                                    initialSettings.getInitialDatabase());
+                            return DefaultContext.builder()
+                                    .withClients(clients)
+                                    .withConfiguration(initialSettings.getModuleConfigMap())
+                                    .withEventHeaders(initialSettings.getInternalHeader())
+                                    .build();
+                        }))));
     }
 
     private Completable loadSeedDataWithRetry(AWSClient awsClient) {
         // load seed data
         // also works for local mode if have valid local config
-        if (!Strings.isNullOrEmpty(s3bucket) && !Strings.isNullOrEmpty(seedFilePath)) {
+        if (!Strings.isNullOrEmpty(initialSettings.getS3bucket())
+                && !Strings.isNullOrEmpty(initialSettings.getSeedFilePath())) {
             // Will retry if any error happens during loading seed file
             logger.info("Trying to load the seed data ...");
             return loadSeedData(awsClient)
@@ -139,7 +122,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     private Completable loadSeedDataWithoutRetry(AWSClient awsClient) {
         // load seed data
         // also works for local mode if have valid local config
-        if (!Strings.isNullOrEmpty(s3bucket) && !Strings.isNullOrEmpty(seedFilePath)) {
+        if (!Strings.isNullOrEmpty(initialSettings.getS3bucket())
+                && !Strings.isNullOrEmpty(initialSettings.getSeedFilePath())) {
             // Will retry if any error happens during loading seed file
             logger.info("Trying to load the seed data ...");
             return loadSeedData(awsClient);
@@ -150,47 +134,12 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         return Completable.complete();
     }
 
-    private void getInitialSettings() {
-        moduleConfigMap = Try.ofNullable(config)
-                .map(c -> c.getJsonObject("moduleConfigMap"))
-                .filter(Objects::nonNull)
-                .map(jsonObject -> jsonObject.mapTo(Map.class))
-                .orElse(Maps.newHashMap());
-
-        // Get s3bucket from config map
-        s3bucket = Try.ofNullable(moduleConfigMap.get("s3bucket"))
-                .map(Object::toString).orElse("");
-        // Get seedFilePath from config map
-        seedFilePath = Try.ofNullable(moduleConfigMap.get("seedFilePath"))
-                .map(Object::toString).orElse("");
-        // Get initialInternalDataSpace from config map
-        initialInternalDataSpace = Try.ofNullable(moduleConfigMap)
-                .map(moduleConfig -> moduleConfig.get(INITIAL_INTERNAL_DATASPACE_CONFIG_NAME).toString())
-                .orElse("");
-        // Get initialOutboundDataSpace from config map
-        initialOutboundDataSpace = Try.ofNullable(moduleConfigMap)
-                .map(moduleConfig -> moduleConfig.get(INITIAL_OUTBOUND_DATASPACE_CONFIG_NAME).toString())
-                .orElse("");
-        // Get initialOwner from config map
-        initialOwner = Try.ofNullable(moduleConfigMap)
-                .map(moduleConfig -> moduleConfig.get(INITIAL_OWNER_CONFIG_NAME).toString())
-                .orElse("");
-        String appName = Try.ofNullable(moduleContext)
-                .map(ModuleContext::getAppName)
-                .onFailure(ex -> logger.error("Failed to get the application Name: " + ex.getCause().getMessage()))
-                .orElse("");
-        if (!Strings.isNullOrEmpty(appName) && !Strings.isNullOrEmpty(initialInternalDataSpace)) {
-            String dbName = String.format("%s-%s-db", appName, initialInternalDataSpace);
-            initialDatabase = WorldviewClientsCache.getInstance()
-                    .getWvClient(Pair.of(dbName, appName))
-                    .getOrElseGet(error -> {
-                        logger.error(format("fail to get wv client for %s", dbName), error);
-                        return new WorldviewDatabaseImpl(vertx);
-                    });
-        } else {
-            initialDatabase = new WorldviewDatabaseImpl(vertx);
-        }
-        internalHeader = buildInitialInternalHeader();
+    private Completable generateInitialSettings() {
+        return getModuleContext()
+                .flatMapCompletable(moduleContext ->
+                        Single.fromCallable(() -> new InitialSettings(config, vertx, moduleContext))
+                                .doOnSuccess(is -> initialSettings = is)
+                                .ignoreElement());
     }
 
     /**
@@ -201,7 +150,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
      */
     private Completable loadSeedData(AWSClient awsClient) {
 
-        if (StringUtils.isEmpty(s3bucket) || StringUtils.isEmpty(seedFilePath)) {
+        if (StringUtils.isEmpty(initialSettings.getS3bucket())
+                || StringUtils.isEmpty(initialSettings.getSeedFilePath())) {
             // log an error if there is no seed info
             return Completable.error(
                     new IllegalArgumentException("no valid seed data to load, data or dataspace is empty?"))
@@ -210,10 +160,11 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         }
 
         logger.info(format("Have a seed file to load, s3 bucket: %s, file path: %s",
-                s3bucket, seedFilePath));
+                initialSettings.getS3bucket(), initialSettings.getSeedFilePath()));
         return Maybe.fromCallable(awsClient::s3ClientRx)
                 .doOnError(error -> logger.error("Failed to get s3Client: " + error.getMessage()))
-                .flatMap(s3Client -> s3Client.getObject(s3bucket, seedFilePath))
+                .flatMap(s3Client -> s3Client.getObject(initialSettings.getS3bucket(),
+                        initialSettings.getSeedFilePath()))
                 .map(String::new)
                 .doOnSuccess(seedStr -> logger.info(format("got seed data [%s bytes] from s3",
                         seedStr.getBytes().length)))
@@ -232,21 +183,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
     }
 
-    private HeadersInternalRequestHeaderV2 buildInitialInternalHeader() {
-
-        if (!Strings.isNullOrEmpty(initialOutboundDataSpace) && !Strings.isNullOrEmpty(initialOwner)) {
-            HeadersInternalRequestHeaderV2 initialHeader = new HeadersInternalRequestHeaderV2();
-            HeaderContextV2 initialHeaderContext = new HeaderContextV2();
-            initialHeaderContext.setOwnerId(initialOwner);
-            initialHeader.setDataspace(initialOutboundDataSpace);
-            initialHeader.setLicensePlate(INITIAL_LICENSE_PLATE);
-            initialHeader.setContext(initialHeaderContext);
-            return initialHeader;
-        } else {
-            return null;
-        }
-    }
-
     /**
      * Rx method to start ApplicationVerticle
      *
@@ -259,7 +195,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         if (applicationModules.size() > 0) {
             return context
                     .doOnSuccess(context1 -> startupContext = context1)
-                    .doOnSuccess(ign -> logger.info("Successfully built the context"))
+                    .doOnSuccess(ign -> logger.info("Successfully built startup context"))
                     .doOnError(ex -> logger.error("Some errors encountered while building the context", ex))
                     .flatMapCompletable(startupContext -> Observable.fromIterable(applicationModules)
                             .switchIfEmpty(Observable.empty())
@@ -317,12 +253,12 @@ public class TLApplicationVerticle extends TLBaseVerticle {
          * the updated schemas will be eager-loaded again.
          */
 
-        return Single.just(true)
+        return getModuleContext()
                 .doOnSuccess(ign -> logger.info("Shutting down app, releasing resources ... "))
-                .flatMapCompletable(ign -> {
+                .flatMapCompletable(moduleContext -> {
                     if (schemasRepo != null) {
                         return Completable.fromAction(() ->
-                                schemasRepo.removeSchemasForApp(this.moduleContext.getAppName())
+                                schemasRepo.removeSchemasForApp(moduleContext.getAppName())
                                         .map(Single::just)
                                         .getOrElseGet(Single::error))
                                 .onErrorComplete();
@@ -333,12 +269,15 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 })
                 .doOnError(ex -> logger.error("Failed to remove Schema for app", ex))
                 .onErrorComplete()
-                .andThen(Completable.defer(() -> Completable.fromAction(() -> WorldviewClientsCache
-                        .getInstance()
-                        .removeWvClientsForApp(this.moduleContext.getAppName()).get())
-                        .doOnError(ex -> logger.error("Failed to remove WVClients for app", ex))
-                        .doOnComplete(() -> logger.debug("Successfully removed WVClients for app")))
-                        .onErrorComplete())
+                .andThen(Completable.defer(() -> getModuleContext()
+                        .flatMapCompletable(moduleContext ->
+                                Completable.fromAction(() -> WorldviewClientsCache
+                                        .getInstance()
+                                        .removeWvClientsForApp(moduleContext.getAppName()).get())
+                                        .doOnError(ex ->
+                                                logger.error("Failed to remove WVClients for app", ex))
+                                        .doOnComplete(() -> logger.debug("Successfully removed WVClients for app")))
+                        .onErrorComplete()))
                 .andThen(Completable.defer(() -> Completable.fromAction(() -> eventHandlers
                         .forEach(handler -> {
                             logger.debug("Unregistering handler: " + handler.toString());
@@ -358,55 +297,50 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     public void registerConsumers() {
 
         getModuleContext()
-                .onSuccess((moduleContext) -> {
-                    this.moduleContext = moduleContext;
+                .onErrorResumeNext(ex ->
+                        Single.error(new IllegalStateException("Fail to get Module Context object")))
+                .flatMap(moduleContext -> this.generateInitialSettings()
+                        .andThen(Single.just(moduleContext)))
+                .flatMap(moduleContext -> Completable.fromAction(() -> loadSchemasToCacheRepo(moduleContext))
+                        .doOnComplete(() -> logger.info("Finished loading schemas to cache repos"))
+                        .doOnError(ex -> logger.error("Failed to load schemas to cache", ex))
+                        .andThen(Single.just(moduleContext)))
+                .flatMap(moduleContext -> {
+                    if (getBasePackageForEvents().length() == 0
+                            && (moduleContext.getJar() == null && moduleContext.getDeployedAt() == null)) {
+
+                        // Local mode doesn't have jar file, so it shouldn't fail
+                        if (!isLocal) {
+                            return Single.error(new IllegalStateException("Jar must be configured: jar "
+                                    + "is null and deployedAt is null"));
+                        }
+                    }
+                    return Single.just(moduleContext);
                 })
-                .orElseThrow(e -> new IllegalStateException("Fail to build Module Context"));
-
-        getInitialSettings();
-
-        // Initialize the Schema cache Repository
-        schemasRepo = SchemasRepo.getInstance();
-        // Initialize WV clients cache
-        WorldviewClientsCache.getInstance().init(vertx);
-
-        Completable.fromAction(() -> loadSchemasToCacheRepo(this.moduleContext))
-                .doOnComplete(() -> logger.info("Finished loading schemas to cache repos"))
-                .doOnError(ex -> logger.error("Failed to load schemas to cache", ex))
+                .doOnSuccess(moduleContext -> {
+                    if (!disableRouting) {
+                        logger.info("Routing is disabled, prefix is: " + moduleContext.getPrefix());
+                    }
+                })
+                .flatMapCompletable(this::createAnnotationProcessorAndRegisterEventsAndAppModules)
                 .subscribe();
+    }
 
-        if (getBasePackageForEvents().length() == 0
-                && (moduleContext.getJar() == null && moduleContext.getDeployedAt() == null)) {
-
-            // Local mode doesn't have jar file, so it shouldn't fail
-            if (!isLocal) {
-                throw new IllegalStateException("Jar must be configured is package is null and deployedAt is null");
-            }
-        }
-
-        if (!disableRouting) {
-            logger.info("prefix is: " + moduleContext.getPrefix());
-        }
-
-        // use annotation processor to go through the jar and register event handlers and application modules
-
-        // create annotation processor
-        Single.fromCallable(() -> new AnnotationProcessor(this.getClass().getClassLoader()))
+    private Completable createAnnotationProcessorAndRegisterEventsAndAppModules(ModuleContext moduleContext) {
+        return Single.fromCallable(() -> new AnnotationProcessor(this.getClass().getClassLoader()))
                 .doOnSuccess(annotationProcessor -> logger.debug("Created AnnotationProcessor"))
                 .doOnSuccess(annotationProcessor -> annotationProcessor.setDeployedAt(moduleContext.getDeployedAt()))
                 .doOnError(ex -> logger.error("Failed to create AnnotationProcessor: ", ex))
                 .onErrorResumeNext(ex -> Single.error(new NullPointerException("Failed to create AnnotationProcessor")))
                 // use that annotation processor to register event handlers
-                .flatMap(this::registerEventHandlers)
+                .flatMap(annotationProcessor -> registerEventHandlers(annotationProcessor, moduleContext))
                 // use that annotation processor to register application modules
-                .flatMap(this::registerApplicationModules)
+                .flatMap(annotationProcessor -> registerApplicationModules(annotationProcessor, moduleContext))
                 .ignoreElement()
                 .doOnComplete(() -> {
                     logger.debug("Total Event Handlers registered: " + eventHandlers.size());
-                    logger.debug("Total Event Processors registered: " + processorList.size());
                     logger.debug("Total Application Modules registered: " + applicationModules.size());
-                })
-                .subscribe();
+                });
     }
 
     /**
@@ -415,7 +349,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
      * @param annotationProcessor AnnotationProcessor
      * @return Single of AnnotationProcessor
      */
-    private Single<AnnotationProcessor> registerEventHandlers(AnnotationProcessor annotationProcessor) {
+    private Single<AnnotationProcessor> registerEventHandlers(AnnotationProcessor annotationProcessor,
+                                                              ModuleContext moduleContext) {
         return annotationProcessor.findAnnotatedClasses(moduleContext.getJar(),
                 getBasePackageForEvents(), TLHandler.class)
                 .onErrorReturnItem(Lists.newArrayList())
@@ -434,7 +369,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
      * @param annotationProcessor AnnotationProcessor
      * @return Single of AnnotationProcessor
      */
-    private Single<AnnotationProcessor> registerApplicationModules(AnnotationProcessor annotationProcessor) {
+    private Single<AnnotationProcessor> registerApplicationModules(AnnotationProcessor annotationProcessor,
+                                                                   ModuleContext moduleContext) {
         return annotationProcessor.findAnnotatedClasses(moduleContext.getJar(),
                 getBasePackageForHandlers(), TLApplicationModule.class)
                 .onErrorReturnItem(Lists.newArrayList())
@@ -455,7 +391,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         return TLEventProcessor.builder()
                 .withVertx(vertx)
                 .withEventHandlerData(handlerData)
-                .withModuleConfigMap(moduleConfigMap)
+                .withModuleConfigMap(initialSettings.getModuleConfigMap())
                 .withThreadPool(threadPool)
                 .build()
                 .doOnError(ex -> logger.error("failed to generate TLEventProcessor: ", ex))
@@ -584,7 +520,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 .flatMap(wvclient -> {
                     // If have seed data to load, make that wv client
                     // can be accessible from Application Module to use the seed data
-                    initialDatabase = wvclient;
+                    initialSettings.setInitialDatabase(wvclient);
                     return getValidDataEntryFromSeedData(moduleSeedData)
                             .map(dataEntries -> {
                                 WriteContext writeContext = WriteContext.builder().build();
@@ -725,7 +661,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         Observable.fromIterable(listEventsDirectory())
                 .flatMapCompletable(eventLocation -> Single.fromCallable(() -> retrieveSchema(eventLocation)
                         .orElseThrow(ex -> new RuntimeException("Invalid Schema for event: " + eventLocation)))
-                        .doOnSuccess(eventSchema -> schemasRepo.appendSchemaForEvent(eventLocation, eventSchema))
+                        .doOnSuccess(eventSchema -> schemasRepo.appendEventSchemaForApp(eventLocation, eventSchema))
                         .doOnError(ex -> logger.error(ex.getMessage()))
                         .ignoreElement()
                         .onErrorComplete())
@@ -740,6 +676,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
      * @return Try of String
      */
     private Try<String> retrieveSchema(String fileLocation) {
+        logger.debug("Loading schemas from: " + fileLocation);
         return Try.ofNullable(fileLocation)
                 .map(ResourceUtils::loadResource);
     }

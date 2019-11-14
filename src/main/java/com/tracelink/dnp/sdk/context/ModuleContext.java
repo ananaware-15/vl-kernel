@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.context;
 
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
+import io.reactivex.Single;
 import io.vertx.core.json.JsonObject;
 
 import java.util.List;
@@ -38,33 +39,29 @@ public class ModuleContext {
      * @return Completable with is done
      */
     public static Completable initialize(JsonObject config) {
-        var tryBuild = Try.of(() -> ModuleContext.builder()
-                .withDeploymentName(config.getString("deploymentName"))
-                .withProvider(config.getString("provider"))
-                .withModuleName(config.getString("moduleName"))
-                .withBuildName(config.getString("buildName"))
-                .withAppName(config.getString("appName"))
-                .withJar(config.getString("jar"))
-                .withDeployedAt(config.getString("deployedAt"))
-                .withAws(config.getString("aws"))
-                .build());
-
-        tryBuild.onSuccess(context -> INSTANCE = context);
-
-        return tryBuild
-                .map(x -> Completable.complete())
-                .getOrElseGet(Completable::error);
+        return Single.fromCallable(() -> ModuleContext.builder()
+                    .withDeploymentName(config.getString("deploymentName"))
+                    .withProvider(config.getString("provider"))
+                    .withModuleName(config.getString("moduleName"))
+                    .withBuildName(config.getString("buildName"))
+                    .withAppName(config.getString("appName"))
+                    .withJar(config.getString("jar"))
+                    .withDeployedAt(config.getString("deployedAt"))
+                    .withAws(config.getString("aws"))
+                    .build())
+                .doOnSuccess(moduleContext -> INSTANCE = moduleContext)
+                .ignoreElement();
     }
 
     /**
      * Get the module context
      * @return Module context
      */
-    public static Try<ModuleContext> getModuleContext() {
+    public static Single<ModuleContext> getModuleContext() {
         if (INSTANCE == null) {
-            return Try.failure(new IllegalStateException("Module context never initialized"));
+            return Single.error(new IllegalStateException("Module context never initialized"));
         }
-        return Try.success(INSTANCE);
+        return Single.just(INSTANCE);
     }
 
     public static ModuleContextBuilder builder() {

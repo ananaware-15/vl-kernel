@@ -4,6 +4,7 @@ import com.tracelink.dnp.sdk.awsclient.models.AwsConfig;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Yaml;
+import io.reactivex.Single;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
@@ -22,30 +23,33 @@ public class TLAwsRegistry {
      * Get client if not exist create a new one
      * @return TLAWsclient
      */
-    public static TLAwsClient getClient() {
+    public static Single<TLAwsClient> getClient() {
         if (awsClient == null) {
-            registerAwsClient()
-                    .onSuccess(client -> awsClient = client);
-            return awsClient;
+            return registerAwsClient()
+                    .doOnSuccess(client -> awsClient = client);
         }
-        return awsClient;
+        return Single.just(awsClient);
     }
 
-    private static Try<TLAwsClient> registerAwsClient() {
+    private static Single<TLAwsClient> registerAwsClient() {
         return getModuleContext()
                 .map(ModuleContext::getAws)
                 .filter(StringUtils::isNotEmpty)
-                .recover(ex -> getDefaultAwsConfig())
-                .onSuccess(config -> logger.info("Got AWS config: " + config))
-                .flatMap(config -> Yaml.decodeValue(config, AwsConfig.class))
-                .mapTry(awsConfig -> TLAwsClient.builder()
+                .onErrorReturn(ex -> getDefaultAwsConfig())
+                .toSingle()
+                .doOnSuccess(config -> logger.info("TLAwsClient config details: " + config))
+                .flatMap(config -> Yaml.decodeValue(config, AwsConfig.class)
+                        .map(Single::just)
+                        .getOrElseGet(Single::error))
+                .map(awsConfig -> TLAwsClient.builder()
                         .withAwsConfig(awsConfig)
                         .build())
-                .onSuccess(ign -> logger.info("Created TLAwsClient"))
-                .onFailure(e -> logger.error("Failed to create aws client", e));
+                .doOnSuccess(ign -> logger.info("Created TLAwsClient"))
+                .doOnError(e -> logger.error("Failed to create TLAwsClient", e));
     }
 
     private static String getDefaultAwsConfig() {
+        logger.debug("Creating TLAwsClient with default settings");
         var is = TLAwsRegistry.class.getResourceAsStream("/default-s3-config.json");
         return Try.of(() -> IOUtils.toString(is, Charset.defaultCharset()))
                 .orElse("");

@@ -50,7 +50,7 @@ public class JsonSchemaManager {
     }
 
 
-    private Try<JsonNode> retrieveSchema(String topic) {
+    private Try<JsonNode> retrieveSchema(String appName, String topic) {
         if (topic.contains(":")) {
             String[] topicParts = splitByWholeSeparatorPreserveAllTokens(topic, ":");
             String headers = topicParts[0];
@@ -72,8 +72,10 @@ public class JsonSchemaManager {
                 String eventName = format("%s/%s.json",
                         SCHEMAS_DIR_EVENTS, join(topicParts, ":"));
                 logger.debug("Validating event: " + eventName);
-                return  SchemasRepo.getInstance().getSchemaForEvent(eventName)
-                        .onFailure(() -> logger.error("Failed to retrieve schema for event: " + eventName))
+                if (StringUtils.isEmpty(appName)) {
+                    return Try.failure(new IllegalArgumentException("appName cannot be null or empty"));
+                }
+                return  SchemasRepo.getInstance().getEventSchemaForEventAndApp(appName, eventName)
                         .mapTry(JsonLoader::fromString);
             }
         } else {
@@ -177,25 +179,26 @@ public class JsonSchemaManager {
      * Validate the JSON input against the JSON schema.
      * This is used for validating both events and headers
      *
+     *
+     * @param appName app name
      * @param jsonInput The JSON string to be validated
      * @param topic     The topic of the schema to validate
      * @return Return input string in Success() if valid
      */
-    public Completable validateJson(String jsonInput, String topic) {
+    public Completable validateJson(String appName, String jsonInput, String topic) {
         if (jsonInput == null || isEmpty(topic)) {
             return Completable.error(new IllegalArgumentException(
-                            "*** Error: Validation failed for jsonInput. Invalid input arguments."));
+                            "Validation failed for jsonInput. Invalid input arguments."));
         } else {
-            return retrieveSchema(topic)
+            return retrieveSchema(appName, topic)
                     .map(Single::just)
                     .getOrElseGet(Single::error)
                     .flatMapCompletable(schema -> validate(schema, jsonInput))
+                    .doOnComplete(() -> logger.debug("Passed event validation"))
                     .doOnError(ign -> logger.error("*** Warning: Validation failed for input: "
                             + new JsonObject(jsonInput).encodePrettily()))
                     .doOnError(ex -> logger.debug("Validation message: "
-                            + ex.getMessage()))
-                    .doOnError(ign -> logger.warn("Disabling Validation for now .... "))
-                    .onErrorComplete();
+                            + ex.getMessage()));
         }
     }
 }

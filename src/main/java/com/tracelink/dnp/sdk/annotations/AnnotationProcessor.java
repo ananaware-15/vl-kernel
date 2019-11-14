@@ -6,6 +6,7 @@ import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
 import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
+import org.apache.commons.lang3.StringUtils;
 
 import java.io.File;
 import java.io.IOException;
@@ -89,7 +90,10 @@ public class  AnnotationProcessor {
                                                     Predicate<? super Class> predicate,
                                                     String jarName) {
 
-        logger.info("Finding annotated classes in package:" + startingPackage);
+        logger.info("Finding annotated classes in jar .... ");
+        if (!StringUtils.isEmpty(startingPackage)) {
+            logger.info("Filtering for package: " + startingPackage);
+        }
         String packageName = startingPackage.replace('.', '/');
 
 

@@ -37,6 +37,7 @@ import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.mockito.ArgumentMatchers.any;
 
 @RunWith(VertxUnitRunner.class)
+@Ignore
 public class TLEventBusClientTest extends TestCase {
 
     private Vertx vertx;

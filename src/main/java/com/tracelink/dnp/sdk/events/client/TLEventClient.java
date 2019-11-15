@@ -88,10 +88,7 @@ public class TLEventClient implements Events {
             String owner = context.eventHeaders().ownerId();
             logger.debug(String.format("appName is %s, owner is %s, topic is %s", appName, owner, topic));
             return sendRx(topic, appName, context, data, clazz).blockingGet();
-        }).orElseThrow(e -> {
-            logger.error("Yo error : " + e.getMessage());
-            return new HttpCodedException(HandlerErrorCode._500_INTERNAL_SERVER_ERROR, e);
-        });
+        }).orElseThrow(e -> new HttpCodedException(HandlerErrorCode._500_INTERNAL_SERVER_ERROR, e));
     }
 
     @Override

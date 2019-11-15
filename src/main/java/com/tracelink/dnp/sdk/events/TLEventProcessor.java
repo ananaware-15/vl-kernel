@@ -437,7 +437,6 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
      * @return Single of Intermediate Request
      */
     private Single<IntermediateRequest<String>> eventValidation(IntermediateRequest<String> input) {
-        logger.info("My input: " + input);
         String appName = splitByWholeSeparatorPreserveAllTokens(topic, ":")[0];
         return Single.just(Optional.ofNullable(input))
                 .flatMap(t -> {

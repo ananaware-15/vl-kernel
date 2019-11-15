@@ -57,6 +57,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 import static java.lang.String.format;
+import static org.apache.commons.lang3.StringUtils.splitByWholeSeparatorPreserveAllTokens;
 
 public class TLEventProcessor<T extends TLObject, V extends TLObject> {
 
@@ -436,6 +437,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
      * @return Single of Intermediate Request
      */
     private Single<IntermediateRequest<String>> eventValidation(IntermediateRequest<String> input) {
+        String appName = splitByWholeSeparatorPreserveAllTokens(topic, ":")[0];
         return Single.just(Optional.ofNullable(input))
                 .flatMap(t -> {
                     if (t.isPresent()) {
@@ -444,11 +446,13 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                         return Single.error(new NullPointerException("Invalid input received"));
                     }
                 })
-                .flatMap(json -> schemaManager.validateJson(input.handlerContext().eventHeaders().appName(),
-                            json, topic)
+                .flatMap(json -> schemaManager.validateJson(appName, json, topic)
                         .doOnError(ign -> logger.error("Failed event validation"))
-                        .onErrorResumeNext(ex ->
-                                Completable.error(createError(TRANSPORT_ERROR_CODE_400, ex, input.event())))
+//                        .onErrorResumeNext(ex ->
+//                                Completable.error(createError(TRANSPORT_ERROR_CODE_400, ex, input.event())))
+                        .onErrorResumeNext(ex -> Completable.complete())
+                        //Remove the above line and uncomment the doOnError to turn on Event Validation Right now
+                        // just logging it
                         .andThen(Single.just(input)));
     }
 

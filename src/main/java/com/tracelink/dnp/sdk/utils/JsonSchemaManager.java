@@ -24,7 +24,6 @@ import org.apache.commons.lang3.StringUtils;
 
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.TLApplicationVerticle.SCHEMAS_DIR_EVENTS;
@@ -72,6 +71,7 @@ public class JsonSchemaManager {
                 String eventName = format("%s/%s.json",
                         SCHEMAS_DIR_EVENTS, join(topicParts, ":"));
                 logger.debug("Validating event: " + eventName);
+                logger.debug("Validating appName: " + appName);
                 if (StringUtils.isEmpty(appName)) {
                     return Try.failure(new IllegalArgumentException("appName cannot be null or empty"));
                 }
@@ -103,32 +103,6 @@ public class JsonSchemaManager {
 
         String errorMessage = "{\"validation-failed\": [" + errors + "]}";
         return Completable.error(new ProcessingException(errorMessage));
-    }
-
-//    private Try<String> handleValidationError(ProcessingReport processingReport, String jsonInput) {
-//        logger.warn("*** Warning: Validation failed for jsonInput: " + jsonInput);
-//
-//        Try<String> isReportNull = checkIfReportNull(processingReport, jsonInput);
-//
-//        if (isReportNull.isFailure()) {
-//            return isReportNull;
-//        } else {
-//            return isReportNull
-//                    .filterTry(pr -> processingReport.isSuccess())
-//                    .orElse(() -> this.getErrorsFromReport(processingReport));
-//        }
-//
-//    }
-
-    private Try<String> checkIfReportNull(ProcessingReport processingReport, String jsonInput) {
-        return Optional.ofNullable(processingReport)
-                .map(pr -> Try.success(jsonInput))
-                .orElseGet(() -> {
-                    logger.error("Validator returned a null processing report. Unknown error.");
-                    return Try.failure(
-                            new ProcessingException("Validator returned a null processing report. Unknown error.")
-                    );
-                });
     }
 
     /**

@@ -2,7 +2,6 @@ package com.tracelink.dnp.sdk.database.worldview;
 
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
-import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.api.database.Database;
 import com.tracelink.dnp.api.database.context.ReadContext;
 import com.tracelink.dnp.api.database.context.WriteContext;
@@ -12,16 +11,29 @@ import com.tracelink.dnp.api.database.result.BatchWriteResult;
 import com.tracelink.dnp.api.database.result.DeleteResult;
 import com.tracelink.dnp.api.database.result.ReadResult;
 import com.tracelink.dnp.api.database.result.WriteResult;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.api.exceptions.DnpException;
+import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.api.exceptions.NotFoundException;
+import com.tracelink.dnp.api.exceptions.NotUniqueException;
+import com.tracelink.dnp.api.exceptions.OptimisticLockingException;
+import com.tracelink.dnp.api.exceptions.SchemaValidationException;
+import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
+import com.tracelink.dnp.api.exceptions.ValidationException;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.database.request.WriteBatchImpl;
 import com.tracelink.dnp.sdk.database.result.WorldviewBatchWriteResultImpl;
 import com.tracelink.dnp.sdk.database.result.WorldviewDeleteResultImpl;
 import com.tracelink.dnp.sdk.database.result.WorldviewReadResultImpl;
 import com.tracelink.dnp.sdk.database.result.WorldviewWriteResultImpl;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.client.api.WorldviewClientRx;
 import com.tracelink.wv.client.api.WorldviewDatabase;
 import com.tracelink.wv.client.api.WorldviewWriteBatch;
 import com.tracelink.wv.client.api.WorldviewWriteOptions;
+import com.tracelink.wv.client.exception.WvClientException;
+import com.tracelink.wv.client.exception.WvReadException;
+import com.tracelink.wv.client.exception.WvWriteException;
 import com.tracelink.wv.client.impl.logical.WorldviewClientLogicalRxImpl;
 import com.tracelink.wv.client.impl.logical.WorldviewWriteBatchImpl;
 import com.tracelink.wv.client.internal.CommunicationChannelFactory;
@@ -114,37 +126,55 @@ public class WorldviewDatabaseImpl implements Database {
     private Single<Try<WriteResult>> insertOneWithDb(
             WorldviewDatabase db, Pair<String, com.tracelink.wv.common.model.context.WriteContext> params) {
         return db.insertOne(params.getLeft(), params.getRight())
-                .map(res -> res.map(WorldviewWriteResultImpl::new));
+                .map(res -> res.map(WorldviewWriteResultImpl::new)
+                        .map(r -> (WriteResult) r)
+                        .mapException(WorldviewDatabaseImpl::toDnpException)
+                );
     }
 
     private Single<Try<WriteResult>> saveOneWithDb(
             WorldviewDatabase db, Pair<String, com.tracelink.wv.common.model.context.WriteContext> params) {
         return db.saveOne(params.getLeft(), params.getRight())
-                .map(res -> res.map(WorldviewWriteResultImpl::new));
+                .map(res -> res.map(WorldviewWriteResultImpl::new)
+                        .map(r -> (WriteResult) r)
+                        .mapException(WorldviewDatabaseImpl::toDnpException)
+                );
     }
 
     private Single<Try<DeleteResult>> deleteOneWithDb(
             WorldviewDatabase db, Pair<String, com.tracelink.wv.common.model.context.WriteContext> params) {
         return db.deleteOne(params.getLeft(), params.getRight())
-                .map(res -> res.map(WorldviewDeleteResultImpl::new));
+                .map(res -> res.map(WorldviewDeleteResultImpl::new)
+                        .map(r -> (DeleteResult) r)
+                        .mapException(WorldviewDatabaseImpl::toDnpException)
+                );
     }
 
     private Single<Try<ReadResult>> getOneWithDb(
             WorldviewDatabase db, Pair<String, com.tracelink.wv.common.model.context.ReadContext> params) {
         return db.getOne(params.getLeft(), params.getRight())
-                .map(resultSingle -> resultSingle.map(WorldviewReadResultImpl::new));
+                .map(res -> res.map(WorldviewReadResultImpl::new)
+                        .map(r -> (ReadResult) r)
+                        .mapException(WorldviewDatabaseImpl::toDnpException)
+                );
     }
 
     private Single<Try<ReadResult>> getManyWithDb(
             WorldviewDatabase db, Pair<List<String>, com.tracelink.wv.common.model.context.ReadContext> params) {
         return db.getMany(params.getLeft(), params.getRight())
-                .map(resultSingle -> resultSingle.map(WorldviewReadResultImpl::new));
+                .map(res -> res.map(WorldviewReadResultImpl::new)
+                        .map(r -> (ReadResult) r)
+                        .mapException(WorldviewDatabaseImpl::toDnpException)
+                );
     }
 
     private Single<Try<WriteResult>> insertManyWithDb(
             WorldviewDatabase db, Pair<List<String>, com.tracelink.wv.common.model.context.WriteContext> params) {
         return db.insertMany(params.getLeft(), params.getRight())
-                .map(res -> res.map(WorldviewWriteResultImpl::new));
+                .map(res -> res.map(WorldviewWriteResultImpl::new)
+                        .map(r -> (WriteResult) r)
+                        .mapException(WorldviewDatabaseImpl::toDnpException)
+                );
     }
 
     private Single<Try<WriteResult>> saveManyWithDb(
@@ -152,10 +182,13 @@ public class WorldviewDatabaseImpl implements Database {
         WorldviewWriteBatch wvWriteBatch = new WorldviewWriteBatchImpl();
         Try<WorldviewWriteBatch> wvWriteBatchTry = wvWriteBatch.save(params.getLeft(), new WorldviewWriteOptions());
         if (wvWriteBatchTry.isFailure()) {
-            return Single.just(Try.failure(wvWriteBatchTry.getCause()));
+            return Single.just(Try.failure(new BadRequestException("client error.", wvWriteBatchTry.getCause())));
         } else {
             return db.saveMany(wvWriteBatchTry.get(), params.getRight())
-                    .map(res -> res.map(WorldviewWriteResultImpl::new));
+                    .map(res -> res.map(WorldviewWriteResultImpl::new)
+                            .map(r -> (WriteResult) r)
+                            .mapException(WorldviewDatabaseImpl::toDnpException)
+                    );
         }
     }
 
@@ -164,17 +197,23 @@ public class WorldviewDatabaseImpl implements Database {
         WorldviewWriteBatch wvWriteBatch = new WorldviewWriteBatchImpl();
         Try<WorldviewWriteBatch> wvWriteBatchTry = wvWriteBatch.delete(params.getLeft(), new WorldviewWriteOptions());
         if (wvWriteBatchTry.isFailure()) {
-            return Single.just(Try.failure(wvWriteBatchTry.getCause()));
+            return Single.just(Try.failure(new BadRequestException("client error.", wvWriteBatchTry.getCause())));
         } else {
             return db.saveMany(wvWriteBatchTry.get(), params.getRight())
-                    .map(res -> res.map(WorldviewDeleteResultImpl::new));
+                    .map(res -> res.map(WorldviewDeleteResultImpl::new)
+                            .map(r -> (DeleteResult) r)
+                            .mapException(WorldviewDatabaseImpl::toDnpException)
+                    );
         }
     }
 
     private Single<Try<BatchWriteResult>> batchWriteWithDb(WorldviewDatabase db,
                            Pair<WorldviewWriteBatch, com.tracelink.wv.common.model.context.WriteContext> params) {
         return db.saveMany(params.getLeft(), params.getRight())
-                .map(res -> res.map(WorldviewBatchWriteResultImpl::new));
+                .map(res -> res.map(WorldviewBatchWriteResultImpl::new)
+                        .map(r -> (BatchWriteResult) r)
+                        .mapException(WorldviewDatabaseImpl::toDnpException)
+                );
     }
 
     private Single<Try<ReadResult>> scanWithDb(
@@ -182,20 +221,93 @@ public class WorldviewDatabaseImpl implements Database {
             com.tracelink.wv.common.model.context.ReadContext> params) {
         Pair<String, Integer> scanInfo = params.getLeft();
         return db.scan(scanInfo.getLeft(), scanInfo.getRight(), params.getRight())
-                .map(resultSingle -> resultSingle.map(WorldviewReadResultImpl::new));
+                .map(res -> res.map(WorldviewReadResultImpl::new)
+                        .map(r -> (ReadResult) r)
+                        .mapException(WorldviewDatabaseImpl::toDnpException)
+                );
     }
 
     private Single<Try<ReadResult>> queryWithDb(WorldviewDatabase db,
                                                 Pair<com.tracelink.wv.common.model.query.QueryWithScope,
                                                         com.tracelink.wv.common.model.context.ReadContext> params) {
         return db.query(params.getLeft(), params.getRight())
-                .map(resultSingle -> resultSingle.map(WorldviewReadResultImpl::new));
+                .map(res -> res.map(WorldviewReadResultImpl::new)
+                        .map(r -> (ReadResult) r)
+                        .mapException(WorldviewDatabaseImpl::toDnpException)
+                );
     }
 
     private Single<Try<WriteResult>> insertSchemaWithDb(
             WorldviewDatabase db, Pair<List<String>, com.tracelink.wv.common.model.context.WriteContext> params) {
         return db.insertSchema(params.getLeft(), params.getRight())
-                .map(resultSingle -> resultSingle.map(WorldviewWriteResultImpl::new));
+                .map(res -> res.map(WorldviewWriteResultImpl::new)
+                        .map(r -> (WriteResult) r)
+                        .mapException(WorldviewDatabaseImpl::toDnpException)
+                );
+    }
+
+    private static DnpException toDnpException(Throwable th) {
+        DnpException dnpException;
+        if (th instanceof WvWriteException) {
+            dnpException = writeExceptionToDnpException((WvWriteException) th);
+        } else if (th instanceof WvReadException) {
+            dnpException = readExceptionToDnpException((WvReadException) th);
+        } else if (th instanceof WvClientException) {
+            dnpException = new BadRequestException("client error.", th);
+        } else {
+            dnpException = new InternalServerErrorException("unexpected error.", th);
+        }
+        return dnpException;
+    }
+
+    private static DnpException writeExceptionToDnpException(WvWriteException ex) {
+        DnpException dnpException;
+        WvWriteException.Code code = ex.getCode() != null ? ex.getCode() : WvWriteException.Code.UNKNOWN;
+        switch (code) {
+            case VALIDATION_ERROR:
+                dnpException = new ValidationException(code.name(), ex);
+                break;
+            case NOT_UNIQUE:
+                dnpException = new NotUniqueException(code.name(), ex);
+                break;
+            case SCHEMA_VAL_ERR_CLIENT:
+                dnpException = new SchemaValidationException(code.name(), ex);
+                break;
+            case NOT_FOUND:
+                dnpException = new NotFoundException(code.name(), ex);
+                break;
+            case OPTIMISTIC_LOCK:
+                dnpException = new OptimisticLockingException(code.name(), ex);
+                break;
+            case SERVER_BUSY:
+                dnpException = new ServiceTemporaryUnavailableException(code.name(), ex);
+                break;
+            case SERVER_OTHERS:
+            case UNKNOWN:
+            default:
+                dnpException = new InternalServerErrorException(code.name(), ex);
+                break;
+        }
+        return dnpException;
+    }
+
+    private static DnpException readExceptionToDnpException(WvReadException ex) {
+        DnpException dnpException;
+        WvReadException.Code code = ex.getCode() != null ? ex.getCode() : WvReadException.Code.UNKNOWN;
+        switch (code) {
+            case VALIDATION_ERROR:
+                dnpException = new ValidationException(code.name(), ex);
+                break;
+            case SERVER_BUSY:
+                dnpException = new ServiceTemporaryUnavailableException(code.name(), ex);
+                break;
+            case SERVER_OTHERS:
+            case UNKNOWN:
+            default:
+                dnpException = new InternalServerErrorException(code.name(), ex);
+                break;
+        }
+        return dnpException;
     }
 
     @FunctionalInterface

@@ -20,24 +20,23 @@ public class WorldviewDatabaseImpUtils {
     /**
      * Load Dog.getCompoundSchema() and Dog.getNonCompoundSchema()before the tests.
      */
-    public static void loadDogSchemas() throws Exception {
+    public static void loadDogSchemas(SchemaManager schemaManager) throws Exception {
         List<String> schemas = Lists.newArrayList(Dog.getNonCompoundSchema(), Dog.getCompoundSchema());
         String dateTimeStr = (new DateTime()).toString();
         List<SchemaRegistryInfo> registryInfoList = schemas.stream().map(SchemaRegistryInfo::parse).map(Try::get).peek((reg) -> {
-            reg.schemaGroupId = SchemaManager.getDefaultSchemaGroup();
             reg.registeredTime = dateTimeStr;
         }).collect(Collectors.toList());
-        SchemaManager.getInstance().loadSchema(registryInfoList);
+        schemaManager.loadSchema(registryInfoList);
     }
 
-    public static Pair<String, DataWrapper> generateOneRandomDogPair() {
+    public static Pair<String, DataWrapper> generateOneRandomDogPair(SchemaManager schemaManager) {
         String json = Dog.randomDog().toJson();
         DataWrapper dogWrapper = new DataWrapper(json);
-        dogWrapper.init();
+        dogWrapper.init(schemaManager);
         return Pair.of(json, dogWrapper);
     }
 
-    public static Pair<List<String>, List<DataWrapper>> generateTwoRandomDogsPair() {
+    public static Pair<List<String>, List<DataWrapper>> generateTwoRandomDogsPair(SchemaManager schemaManager) {
         List<Dog> dogs = new ArrayList<>();
         Dog dog1 = Dog.randomDog();
         Dog dog2 = Dog.randomDifferentIdDog(dog1);
@@ -48,18 +47,18 @@ public class WorldviewDatabaseImpUtils {
         jsons.add(dog1.toJson());
         jsons.add(dog2.toJson());
 
-        List<DataWrapper> dogWrappers = createDataWrapperList(jsons);
+        List<DataWrapper> dogWrappers = createDataWrapperList(jsons, schemaManager);
         return Pair.of(jsons, dogWrappers);
     }
 
-    public static Pair<String, String> generateOneRandomDogIdPair() {
+    public static Pair<String, String> generateOneRandomDogIdPair(SchemaManager schemaManager) {
         String json = Dog.randomDog().toJson();
         DataWrapper dogWrapper = new DataWrapper(json);
-        dogWrapper.init();
+        dogWrapper.init(schemaManager);
         return Pair.of(dogWrapper.getKey(), dogWrapper.getKey());
     }
 
-    public static Pair<List<String>, List<String>> generateTwoRandomDogIdPairs() {
+    public static Pair<List<String>, List<String>> generateTwoRandomDogIdPairs(SchemaManager schemaManager) {
         Dog dog1 = Dog.randomDog();
         Dog dog2 = Dog.randomDifferentIdDog(dog1);
 
@@ -67,17 +66,17 @@ public class WorldviewDatabaseImpUtils {
         jsons.add(dog1.toJson());
         jsons.add(dog2.toJson());
 
-        List<DataWrapper> dogWrappers = createDataWrapperList(jsons);
+        List<DataWrapper> dogWrappers = createDataWrapperList(jsons, schemaManager);
         List<String> keys = new ArrayList<>();
         dogWrappers.forEach(dogWrapper -> keys.add(dogWrapper.getKey()));
         return Pair.of(keys, keys);
     }
 
-    public static List<DataWrapper> createDataWrapperList(List<String> jsons) {
+    public static List<DataWrapper> createDataWrapperList(List<String> jsons, SchemaManager schemaManager) {
         List<DataWrapper> dataWrapperList = new ArrayList<>();
         for (String json : jsons) {
             DataWrapper dataWrapper = new DataWrapper(json);
-            dataWrapper.init();
+            dataWrapper.init(schemaManager);
             dataWrapperList.add(dataWrapper);
         }
         return dataWrapperList;

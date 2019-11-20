@@ -178,7 +178,7 @@ public class WorldviewQueryConverter implements QueryBuilder {
             case LUCENE_FTS:
                 Term.FtsInfo ftsInfo = term.getFtsInfo();
                 wvTerm = Try.ofNullable(fts(term.getSchemaId(), ftsInfo.getValue(),
-                        ftsInfo.getSortFieldMap(), ftsInfo.getPageIndex(), ftsInfo.getPageSize()));
+                        ftsInfo.getSortFieldMap(), ftsInfo.getPageIndex()));
                 break;
             default:
                 wvTerm = Try.failure(new UnsupportedOperationException("unsupported comparison operation: "

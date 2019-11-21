@@ -255,7 +255,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         DeliveryOptions options = new DeliveryOptions();
         options.addHeader("headerJson", Json.encode(responseHeaderV1));
 
-        logger.info("Replying with error header {}", Json.encodePrettily(responseHeaderV1));
+        logger.info("Replying with error response {}", Json.encodePrettily(responseHeaderV1));
         return Pair.of(options, "");
     }
 
@@ -304,6 +304,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                 .map(JsonObject::new)
                 .flatMapSingle(json -> schemaManager.validateJson("", json.toString(),
                         "headers:internal-request-header:v2")
+                        .doOnError(ex -> logger.error("Header validation failed for: " + json.encodePrettily()))
                         .doOnComplete(() -> logger.debug("Passed header validation"))
                         .andThen(Single.just(json.toString())))
                 .map(x -> Json.decodeValue(x, HeadersInternalRequestHeaderV2.class));
@@ -447,12 +448,10 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                     }
                 })
                 .flatMap(json -> schemaManager.validateJson(appName, json, topic)
+                        .doOnComplete(() -> logger.debug("Passed event validation"))
                         .doOnError(ign -> logger.error("Failed event validation"))
-//                        .onErrorResumeNext(ex ->
-//                                Completable.error(createError(TRANSPORT_ERROR_CODE_400, ex, input.event())))
-                        .onErrorResumeNext(ex -> Completable.complete())
-                        //Remove the above line and uncomment the doOnError to turn on Event Validation Right now
-                        // just logging it
+                        .onErrorResumeNext(ex ->
+                                Completable.error(createError(TRANSPORT_ERROR_CODE_400, ex, input.event())))
                         .andThen(Single.just(input)));
     }
 
@@ -521,7 +520,6 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                                                           .withHandlerContext(input.handlerContext())
                                                           .withPayload(response)
                                                           .build()))
-                       .doOnError(ex -> logger.error("Failed to create response: ", ex))
                        .doOnSuccess(ign -> logger.debug("Successfully handled rx request"))
                        .doOnSuccess(iRequest -> logger.debug("Created response: " + iRequest.payload()));
     }
@@ -539,7 +537,13 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
             IntermediateRequest<String> input) {
 
         return handleEvent(input, Json.decodeValue(input.payload(), requestClass))
-                .doOnError(ex -> logger.error("Handled event with failure: " + ex.getMessage()))
+                .doOnError(ign -> logger.error("Failed to handle event [{}][{}]",
+                        input.event().headers().get("headerJson"),
+                        input.event().body()))
+                .doOnError(ex -> logger.error("Failure message: " + ex.getMessage()))
+                .doOnSuccess(ign -> logger.info("Successfully handled event [{}][{}]",
+                        input.event().headers().get("headerJson"),
+                        input.event().body()))
                 .onErrorResumeNext(err -> {
                     if (err instanceof HttpCodedException) {
                         return Single.error(createError((HttpCodedException) err,

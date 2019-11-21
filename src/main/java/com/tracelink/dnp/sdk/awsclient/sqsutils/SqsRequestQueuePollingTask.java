@@ -42,8 +42,7 @@ public class SqsRequestQueuePollingTask {
         return Single.fromCallable(() -> sqsClient.getMessagesFromSQS(requestQueueRequest, retryTimes))
                        .flatMapCompletable(messages -> {
                            if (messages.size() == 0) {
-                               logger.debug("no msg received from this poll... Polling on thread: "
-                                                    + Thread.currentThread().getName());
+                               logger.debug("no msg received from this poll...");
                                return Completable.complete();
                            } else {
                                return Observable.fromIterable(messages)

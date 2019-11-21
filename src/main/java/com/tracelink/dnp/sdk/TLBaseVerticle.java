@@ -16,6 +16,7 @@ import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.impl.VertxInternal;
 import io.vertx.core.json.JsonObject;
 import io.vertx.core.logging.Logger;
@@ -61,7 +62,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
     public Completable rxStart() {
         return startupRoutine()
                 .doOnComplete(() -> logger.info("Completed start up routine"))
-                .doOnError(ex -> logger.error("Failed to start module !"))
+                .doOnError(ex -> logger.error("Failed to start module ! ", ex))
                 // if there is an error starting the app, call rxStop
                 .onErrorResumeNext(ex -> rxStop())
                 .onErrorComplete();
@@ -103,8 +104,8 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         return loadLocalConfig()
                 .andThen(Completable.defer(() -> ModuleContext.initialize(config)))
                 .andThen(Completable.defer(this::initializeWorldViewClient))
-                .andThen(Completable.defer(() -> RxUtils.rxBlocking(this::registerConsumers, threadPool)
-                        .doOnComplete(() -> logger.info("Completed registering of consumers"))))
+                .andThen(Completable.defer(() -> RxUtils.rxBlocking(this::registerConsumers, threadPool))
+                        .doOnComplete(() -> logger.info("Completed registering of consumers")))
                 .andThen(Completable.defer(this::onStartup));
 
         // TODO Setup Healthservice
@@ -181,6 +182,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
      * https://hazelcast.zendesk.com/hc/en-us/articles/115004425363-How-do-I-safely-kill-a-cluster-member-
      */
     private void shutdownInstance() {
+        vertx.close();
         HazelcastClusterManager clusterManager =
                 (HazelcastClusterManager) ((VertxInternal) vertx.getDelegate()).getClusterManager();
         clusterManager.getHazelcastInstance().shutdown();
@@ -238,6 +240,10 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
      */
     public abstract Completable rxUnRegisterConsumers();
 
+    /**
+     * Method to register consumers
+     *
+     */
     public abstract void registerConsumers();
 
 }

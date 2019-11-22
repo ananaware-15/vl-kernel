@@ -55,6 +55,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -66,12 +67,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     public static final String SCHEMAS_DIR_TYPES = "/schemas/types";
     public static final String SCHEMAS_DIR_RELATIONSHIPS = "/schemas/relationships";
     public static final String SCHEMAS_DIR_EVENTS = "/schemas/events";
-    public static final String EVENTS_KEY = "events";
-    public static final String TYPES_KEY = "types";
-    public static final String RELATIONSHIPS_KEY = "relationships";
     public static final String LOCAL_CONFIG_NAME = "localConfig.json";
-    public static final List<String> SCHEMA_DIRS = Lists.newArrayList(SCHEMAS_DIR_TYPES,
-            SCHEMAS_DIR_RELATIONSHIPS, SCHEMAS_DIR_EVENTS);
+    public static final List<String> SCHEMA_DIRS = Lists.newArrayList(SCHEMAS_DIR_TYPES, SCHEMAS_DIR_RELATIONSHIPS);
 
     private Logger logger = LoggerFactory.getLogger(TLApplicationVerticle.class);
     private List<EventHandlerData> eventHandlers = Lists.newArrayList();
@@ -83,28 +80,23 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
     @Override
     protected String getVerticleName() {
-        return this.getClass().getName();
+        return null;
     }
 
     private Single<Context> createContext() {
 
-        return Single.fromCallable(() -> new TLEventClient(vertx, PrefixLookupRegistry.getPrefixLookupManager()))
-                .doOnError(ex -> logger.error("Failed to create TLEventClient", ex))
-                .flatMap(tlEventClient -> TLAwsRegistry.getClient()
-                        .flatMap(tlAwsClient -> loadSeedDataWithoutRetry(tlAwsClient)
-                                .andThen(Single.defer(() -> Single.fromCallable(() ->
-                                        new DefaultClients(tlEventClient, tlAwsClient,
-                                                initialSettings.getInitialDatabase()))
-                                        .flatMap(this::getDefaultContext)))));
-    }
-
-    private Single<Context> getDefaultContext(Clients clients) {
-        return Single.fromCallable(() -> DefaultContext.builder()
-                .withClients(clients)
-                .withConfiguration(initialSettings.getModuleConfigMap())
-                .withEventHeaders(initialSettings.getInternalHeader())
-                .build())
-                .cast(Context.class);
+        TLEventClient tlEventClient = new TLEventClient(vertx, PrefixLookupRegistry.getPrefixLookupManager());
+        return TLAwsRegistry.getClient()
+                .flatMap(tlAwsClient -> loadSeedDataWithoutRetry(tlAwsClient)
+                        .andThen(Single.defer(() -> Single.fromCallable(() -> {
+                            Clients clients = new DefaultClients(tlEventClient, tlAwsClient,
+                                    initialSettings.getInitialDatabase());
+                            return DefaultContext.builder()
+                                    .withClients(clients)
+                                    .withConfiguration(initialSettings.getModuleConfigMap())
+                                    .withEventHeaders(initialSettings.getInternalHeader())
+                                    .build();
+                        }))));
     }
 
     private Completable loadSeedDataWithRetry(AWSClient awsClient) {
@@ -146,7 +138,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         return getModuleContext()
                 .flatMapCompletable(moduleContext ->
                         Single.fromCallable(() -> new InitialSettings(config, vertx, moduleContext))
-                                .doOnError(ex -> logger.error("Failed to create initial settings for app", ex))
                                 .doOnSuccess(is -> initialSettings = is)
                                 .ignoreElement());
     }
@@ -266,7 +257,10 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 .doOnSuccess(ign -> logger.info("Shutting down app, releasing resources ... "))
                 .flatMapCompletable(moduleContext -> {
                     if (schemasRepo != null) {
-                        return schemasRepo.removeSchemasForApp(moduleContext.getAppName())
+                        return Completable.fromAction(() ->
+                                schemasRepo.removeSchemasForApp(moduleContext.getAppName())
+                                        .map(Single::just)
+                                        .getOrElseGet(Single::error))
                                 .onErrorComplete();
                     } else {
                         logger.info("No schemas available to be removed from app");
@@ -301,12 +295,13 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
     @Override
     public void registerConsumers() {
+
         getModuleContext()
                 .onErrorResumeNext(ex ->
                         Single.error(new IllegalStateException("Fail to get Module Context object")))
                 .flatMap(moduleContext -> this.generateInitialSettings()
                         .andThen(Single.just(moduleContext)))
-                .flatMap(moduleContext -> loadSchemasToCacheRepo(moduleContext)
+                .flatMap(moduleContext -> Completable.fromAction(() -> loadSchemasToCacheRepo(moduleContext))
                         .doOnComplete(() -> logger.info("Finished loading schemas to cache repos"))
                         .doOnError(ex -> logger.error("Failed to load schemas to cache", ex))
                         .andThen(Single.just(moduleContext)))
@@ -360,8 +355,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 getBasePackageForEvents(), TLHandler.class)
                 .onErrorReturnItem(Lists.newArrayList())
                 .flatMapCompletable(listClasses -> Observable.fromIterable(listClasses)
-                        .flatMapSingle(classHandler -> convertToHandlerData(classHandler, moduleContext,
-                                annotationProcessor))
+                        .flatMap(classHandler -> convertToHandlerData(classHandler, moduleContext, annotationProcessor))
                         .doOnError(ex -> logger.error("Failed to build event handler data", ex.getCause()))
                         .flatMapCompletable(this::registerEvent)
                         // ignore the error if handlers fail to register
@@ -482,20 +476,20 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 .map(a -> builder.withInputEvent(a.input()));
     }
 
-    private Single<EventHandlerData> convertToHandlerData(Class classHandler, ModuleContext moduleContext,
+    private Observable<EventHandlerData> convertToHandlerData(Class classHandler, ModuleContext moduleContext,
                                                               AnnotationProcessor annotationProcessor) {
 
-        return Single.fromCallable(EventHandlerData::builder)
-                .flatMap(builder -> createHandler(classHandler, builder)
-                        .flatMap(eventHandlerDataBuilder ->
-                                getInputEventFromAnnotation(classHandler, eventHandlerDataBuilder,
-                                annotationProcessor))
-                        .map(b -> b.withModuleContext(moduleContext))
-                        .map(b -> b.withHandler(classHandler))
-                        .map(EventHandlerDataBuilder::build)
-                        .peek(data -> eventHandlers.add(data))
-                        .map(Single::just)
-                        .getOrElseGet(Single::error));
+        EventHandlerDataBuilder builder = EventHandlerData.builder();
+
+        return createHandler(classHandler, builder)
+                .flatMap(eventHandlerDataBuilder -> getInputEventFromAnnotation(classHandler, eventHandlerDataBuilder,
+                        annotationProcessor))
+                .map(b -> b.withModuleContext(moduleContext))
+                .map(b -> b.withHandler(classHandler))
+                .map(EventHandlerDataBuilder::build)
+                .peek(data -> eventHandlers.add(data))
+                .map(Observable::just)
+                .getOrElseGet(Observable::error);
     }
 
     private Try<ApplicationModuleData> convertToAppModule(Class clazz) {
@@ -511,6 +505,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     protected String getBasePackageForEvents() {
         return "";
     }
+
 
     protected String getBasePackageForHandlers() {
         return "";
@@ -625,46 +620,53 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     /**
      * Helper method to return list of file location containing schema for types and relationships
      *
-     * @param appName app name to filter on
      * @return List of String
      */
-    private List<String> listTypesRelationshipsAndEvents(String appName) {
+    private List<String> listTypesAndRelationships() {
         return SCHEMA_DIRS.stream()
-                .flatMap(location -> listSchemaDir(location, appName))
+                .flatMap(this::listSchemaDir)
                 .collect(Collectors.toList());
     }
 
-    private Stream<String> listSchemaDir(String location, String appName) {
+    /**
+     * Helper method to return list of file location containing schema for events
+     *
+     * @return List of String
+     */
+    private List<String> listEventsDirectory() {
+        return listSchemaDir(SCHEMAS_DIR_EVENTS)
+                .collect(Collectors.toList());
+    }
+
+    private Stream<String> listSchemaDir(String location) {
         return Try.of(() -> IOUtils.readLines(TLApplicationVerticle.class.getResourceAsStream(location),
-                Charset.defaultCharset())).orElse(Lists.newArrayList())
-                .stream()
-                // filter on app name, to make the cache light weight
-                .filter(str -> str.contains(appName))
+                Charset.defaultCharset())).orElse(Lists.newArrayList()).stream()
                 .map(str -> location + "/" + str);
     }
 
-    private Completable loadSchemasToCacheRepo(ModuleContext moduleContext) {
+    private void loadSchemasToCacheRepo(ModuleContext moduleContext) {
         String appName = moduleContext.getAppName();
         String moduleName = moduleContext.getModuleName();
-        logger.debug("Loading schemas in cache for validation, for app: " + appName + " and module:" + moduleName);
-        return Observable.fromIterable(listTypesRelationshipsAndEvents(appName))
-                .flatMapSingle(fileLocation -> {
-                    return retrieveSchema(fileLocation)
-                            .map(Single::just)
-                            .getOrElseGet(Single::error)
-                            .map(schema -> {
-                                // saving folder name and event name as key
-                                // eg events/something.json.v1, types/something.json.v2
-                                String[] locationArray = fileLocation.toString().split("/");
-                                int length = locationArray.length;
-                                String key = locationArray[length - 2] + "/" + locationArray[length - 1];
-                                return Pair.of(key, schema);
-                            });
-                })
-                .toMap(Pair::getLeft, Pair::getRight)
-                .flatMapCompletable(mapOfTypesAndSchema ->
-                        schemasRepo.appendSchemasForApp(appName, mapOfTypesAndSchema))
-                .doOnComplete(() -> loadSchemasLogs(appName, moduleName));
+
+        Set<String> appSchemas = listTypesAndRelationships()
+                .stream()
+                .map(this::retrieveSchema)
+                .filter(Try::isSuccess)
+                .map(Try::get)
+                .collect(Collectors.toSet());
+        schemasRepo.appendSchemasForApp(appName, appSchemas);
+        loadSchemasLogs(appName, moduleName);
+
+        // now load the event schemas as well
+        Observable.fromIterable(listEventsDirectory())
+                .flatMapCompletable(eventLocation -> Single.fromCallable(() -> retrieveSchema(eventLocation)
+                        .orElseThrow(ex -> new RuntimeException("Invalid Schema for event: " + eventLocation)))
+                        .doOnSuccess(eventSchema -> schemasRepo.appendEventSchemaForApp(eventLocation, eventSchema))
+                        .doOnError(ex -> logger.error(ex.getMessage()))
+                        .ignoreElement()
+                        .onErrorComplete())
+                .doOnComplete(() -> schemasRepo.logEventsSchema())
+                .subscribe();
     }
 
     /**
@@ -685,7 +687,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
      */
     private void loadSchemasLogs(String appName, String moduleName) {
 
-        Map<String, String> schemasForApp = schemasRepo.getSchemasForApp(appName);
+        Set<String> schemasForApp = schemasRepo.getSchemasForApp(appName);
 
         logger.info(String.format("%s schemas loaded for app:%s from module:%s",
                 schemasForApp.size(),
@@ -693,11 +695,9 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 moduleName));
 
         logger.info("The schemas are listed below:");
-        schemasForApp
-                .forEach((eventName, schema) -> {
-                    logger.info("Schema for: " + eventName);
-                    logger.info(schema);
-                });
+        for (String schema : schemasForApp) {
+            logger.info(schema);
+        }
         logger.info("Done listing all schemas");
     }
 

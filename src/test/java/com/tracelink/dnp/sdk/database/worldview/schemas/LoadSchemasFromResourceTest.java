@@ -1,8 +1,6 @@
 package com.tracelink.dnp.sdk.database.worldview.schemas;
 
 import com.tracelink.dnp.sdk.context.SchemasRepo;
-import com.tracelink.dnp.utils.functional.Try;
-import io.reactivex.observers.TestObserver;
 import org.junit.AfterClass;
 import org.junit.Assert;
 import org.junit.BeforeClass;
@@ -10,7 +8,6 @@ import org.junit.Test;
 
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.util.Map;
 
 public class LoadSchemasFromResourceTest {
 
@@ -45,13 +42,10 @@ public class LoadSchemasFromResourceTest {
         // Load schemas
         Path testSchemaPath = Paths.get(getClass().getClassLoader().getResource("schemas/loadSchemasTest").getPath());
 
-        TestObserver<Void> test = schemasRepo.getSchemasFromDirPath(testSchemaPath)
-                .flatMapCompletable(schemas -> {
-                    return schemasRepo.putSchemasForApp(APPNAME1, schemas);
-                })
-                .doOnComplete(() -> Assert.assertEquals(3, schemasRepo.getSchemasForApp(APPNAME1).size()))
-                .test();
-        test.dispose();
+        schemasRepo.putSchemasForAppFromDirPath(APPNAME1, testSchemaPath);
+        System.out.println(schemasRepo.getSchemasForApp(APPNAME1).size());
+
+        Assert.assertTrue(schemasRepo.getSchemasForApp(APPNAME1).size() == 3);
     }
 
     @Test
@@ -63,10 +57,9 @@ public class LoadSchemasFromResourceTest {
         // Load schemas
         Path testSchemaPath = Paths.get(getClass().getClassLoader().getResource("schemas/loadSchemasTest").getPath());
 
-        TestObserver<Void> test = schemasRepo.appendSchemasForAppFromDirPath(APPNAME2, testSchemaPath)
-                .doOnComplete(() -> Assert.assertEquals(3, schemasRepo.getSchemasForApp(APPNAME2).size()))
-                .test();
-        test.dispose();
+        schemasRepo.appendSchemasForAppFromDirPath(APPNAME2, testSchemaPath);
+
+        Assert.assertTrue(schemasRepo.getSchemasForApp(APPNAME2).size() == 3);
     }
 
     @Test
@@ -77,28 +70,15 @@ public class LoadSchemasFromResourceTest {
 
         // Load schemas
         Path testSchemaPath = Paths.get(getClass().getClassLoader().getResource("schemas/loadSchemasTest/events").getPath());
-        TestObserver<Void> x = schemasRepo.getSchemasFromDirPath(testSchemaPath)
-                .flatMapCompletable(schemas -> schemasRepo.putSchemasForApp(APPNAME3, schemas))
-                .doOnComplete(() -> Assert.assertEquals(2, schemasRepo.getSchemasForApp(APPNAME3).size()))
-        .test();
-        x.dispose();
+        schemasRepo.getSchemasFromDirPath(testSchemaPath)
+                .flatMap(schemas -> schemasRepo.putSchemasForApp(APPNAME3, schemas));
+
+        Assert.assertTrue(schemasRepo.getSchemasForApp(APPNAME3).size() == 2);
 
         // Load schemas
         testSchemaPath = Paths.get(getClass().getClassLoader().getResource("schemas/loadSchemasTest/types").getPath());
-        TestObserver<Void> y = schemasRepo.appendSchemasForAppFromDirPath(APPNAME3, testSchemaPath)
-                .doOnComplete(() -> Assert.assertEquals(3, schemasRepo.getSchemasForApp(APPNAME3).size()))
-                .test();
-        Try<String> schema1 = schemasRepo.getSchemaForEventAndApp(APPNAME3, "123");
-
-        // no schema returned for invalid event name
-        schema1
-                .onSuccess(Assert::assertNull);
-        Map<String, String> schemasTest = schemasRepo.getSchemasForApp(APPNAME3);
-        Try<String> schema2 = schemasRepo.getSchemaForEventAndApp(APPNAME3, "events/demo:hello-response:v1.json");
-        // schema returned for valid event name
-        schema2
-                .onSuccess(Assert::assertNotNull);
-        y.dispose();
+        schemasRepo.appendSchemasForAppFromDirPath(APPNAME3, testSchemaPath);
+        Assert.assertTrue(schemasRepo.getSchemasForApp(APPNAME3).size() == 3);
     }
 
     @Test
@@ -109,21 +89,15 @@ public class LoadSchemasFromResourceTest {
 
         // Load schemas
         Path testSchemaPath = Paths.get(getClass().getClassLoader().getResource("schemas/loadSchemasTest/events").getPath());
-        TestObserver<Void> x = schemasRepo.getSchemasFromDirPath(testSchemaPath)
-                .flatMapCompletable(schemas -> schemasRepo.putSchemasForApp(APPNAME4, schemas))
-                .doOnComplete(() -> Assert.assertEquals(2, schemasRepo.getSchemasForApp(APPNAME4).size()))
-                .test();
-        x.dispose();
+        schemasRepo.getSchemasFromDirPath(testSchemaPath)
+                .flatMap(schemas -> schemasRepo.putSchemasForApp(APPNAME4, schemas));
 
-        Assert.assertEquals(2, schemasRepo.getSchemasForApp(APPNAME4).size());
+        Assert.assertTrue(schemasRepo.getSchemasForApp(APPNAME4).size() == 2);
 
         // Load schemas
         testSchemaPath = Paths.get(getClass().getClassLoader().getResource("schemas/loadSchemasTest/types").getPath());
-        TestObserver<Void> y = schemasRepo.getSchemasFromDirPath(testSchemaPath)
-                .flatMapCompletable(schemas -> schemasRepo.putSchemasForApp(APPNAME4, schemas))
-                .doOnComplete(() -> Assert.assertEquals(1, schemasRepo.getSchemasForApp(APPNAME4).size()))
-                .test();
-        x.dispose();
+        schemasRepo.putSchemasForAppFromDirPath(APPNAME4, testSchemaPath);
+        Assert.assertTrue(schemasRepo.getSchemasForApp(APPNAME4).size() == 1);
     }
 
     @Test
@@ -133,16 +107,13 @@ public class LoadSchemasFromResourceTest {
 
         // Load schemas
         Path testSchemaPath = Paths.get(getClass().getClassLoader().getResource("schemas/loadSchemasTest/events").getPath());
-        TestObserver<Void> test = schemasRepo.getSchemasFromDirPath(testSchemaPath)
-                .flatMapCompletable(schemas -> schemasRepo.putSchemasForApp(APPNAME5, schemas))
-                .doOnComplete(() -> Assert.assertEquals(2, schemasRepo.getSchemasForApp(APPNAME4).size()))
-                .test();
-        test.dispose();
+        schemasRepo.getSchemasFromDirPath(testSchemaPath)
+                .flatMap(schemas -> schemasRepo.putSchemasForApp(APPNAME5, schemas));
+
+        Assert.assertEquals(2, schemasRepo.getSchemasForApp(APPNAME5).size());
 
         // remove schemas
-        TestObserver<Void> test1 = schemasRepo.removeSchemasForApp(APPNAME5)
-                .doOnComplete(() -> Assert.assertTrue(schemasRepo.getSchemasForApp(APPNAME5).isEmpty()))
-                .test();
-        test1.dispose();
+        schemasRepo.removeSchemasForApp(APPNAME5);
+        Assert.assertTrue(schemasRepo.getSchemasForApp(APPNAME5).isEmpty());
     }
 }

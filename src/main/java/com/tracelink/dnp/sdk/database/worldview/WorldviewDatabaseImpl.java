@@ -106,7 +106,7 @@ public class WorldviewDatabaseImpl implements Database {
     private Single<WorldviewDatabase> loadSchema() {
         if (appName != null) {
             logger.info("loading schemas of app {} to db {}", appName, dbName);
-            List<String> schemas = SchemasRepo.getInstance().getListOfTypesAndRelationshipsSchemasForApp(appName);
+            List<String> schemas = Lists.newArrayList(SchemasRepo.getInstance().getSchemasForApp(appName));
             return insertSchema(schemas, new WriteContext.Builder().build())
                     .map(writeResults -> internalDatabase)
                     .doOnError(e -> logger.error("error on loading schema.", e));

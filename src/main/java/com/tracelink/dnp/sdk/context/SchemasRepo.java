@@ -1,39 +1,33 @@
 package com.tracelink.dnp.sdk.context;
 
+import com.google.common.base.Strings;
 import com.google.common.cache.Cache;
 import com.tracelink.dnp.api.exceptions.HandlerErrorCode;
 import com.tracelink.dnp.api.exceptions.HttpCodedException;
 import com.tracelink.dnp.sdk.cache.TLCache;
 import com.tracelink.dnp.utils.functional.Try;
-import io.reactivex.Completable;
-import io.reactivex.Observable;
-import io.reactivex.Single;
 import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
 
-import javax.annotation.Nonnull;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.List;
+import java.util.HashSet;
 import java.util.Map;
-import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
-
-import static com.tracelink.dnp.sdk.TLApplicationVerticle.RELATIONSHIPS_KEY;
-import static com.tracelink.dnp.sdk.TLApplicationVerticle.SCHEMAS_DIR_RELATIONSHIPS;
-import static com.tracelink.dnp.sdk.TLApplicationVerticle.SCHEMAS_DIR_TYPES;
-import static com.tracelink.dnp.sdk.TLApplicationVerticle.TYPES_KEY;
+import java.util.stream.Stream;
 
 public class SchemasRepo implements TLCache {
 
-    private static Cache<String, Map<String, String>> schemasCache;
+    private static Cache<String, Set<String>> typesSchemasCache;
+    private static Cache<String, Map<String, String>> eventSchemasCache;
     protected final Logger logger = LoggerFactory.getLogger(SchemasRepo.class);
 
     private SchemasRepo() {
-        schemasCache = getNoExpireCache();
+        typesSchemasCache = getNoExpireCache();
+        eventSchemasCache = getNoExpireCache();
     }
 
     public static SchemasRepo getInstance() {
@@ -45,44 +39,40 @@ public class SchemasRepo implements TLCache {
      *
      * @return - all schemas as a set of string
      */
-    public Single<Map<String, String>> getSchemasFromResource() {
-
-        return Single.just(getClass().getClassLoader().getResource("schemas"))
-                .doOnError(ex -> logger.error("Failed to load directory", ex))
-                .map(resourceURL -> resourceURL.toURI())
+    public Try<Set<String>> getSchemasFromResource() {
+        return Try.ofNullable(getClass().getClassLoader().getResource("schemas"))
+                .mapTry(resourceURL -> resourceURL.toURI())
                 .map(uri -> Paths.get(uri))
-                .flatMap(dirPath -> getSchemasFromDirPath(dirPath));
+                .flatMap(this::getSchemasFromDirPath);
     }
 
     /**
      * Start from a given path, read all schemas as a set of strings
-     *
-     * @param dirPath - a path for schema
-     * @return - all schemas as a set of string
+     * @param dirPath       - a path for schema
+     * @return              - all schemas as a set of string
      */
-    public Single<Map<String, String>> getSchemasFromDirPath(@Nonnull Path dirPath) {
-        logger.debug("Loading schemas from: " + dirPath.toString());
-        List<Path> listOfFiles = Try.of(() -> Files.walk(dirPath)
-                .collect(Collectors.toList()))
-                .getOrElseGet(ex -> new ArrayList<>());
-        return Observable.fromIterable(listOfFiles)
-                .filter(file -> file.toFile().isFile())
-                .toMap(p -> {
-                    // saving folder name and event name as key
-                    // eg events/something.json.v1, types/something.json.v2
-                    String[] locationArray = p.toString().split("/");
-                    int length = locationArray.length;
-                    return locationArray[length - 2] + "/" + locationArray[length - 1];
-                }, this::readContentAsStringFromPath)
-                .doOnError(ex -> logger.error("Failed to get schemas from path: "
-                        + dirPath.toString()));
+    public Try<Set<String>> getSchemasFromDirPath(Path dirPath) {
+        return Try.ofNullable(dirPath)
+                .mapTry(path -> Files.walk(path))
+                .map(pathStream -> pathStream.filter(path -> path.toFile().isFile()))
+                .map(this::readContentAsFromFileStream);
     }
 
     /**
-     * read file contents as a string
      *
-     * @param path - file path
-     * @return - string
+     * @param pathStream    - a stream of path
+     * @return              - a set of string for each path's content
+     */
+    public Set<String> readContentAsFromFileStream(Stream<Path> pathStream) {
+        return pathStream.map(this::readContentAsStringFromPath)
+                .filter(s -> !Strings.isNullOrEmpty(s))
+                .collect(Collectors.toSet());
+    }
+
+    /**
+     *  read file contents as a string
+     * @param path          - file path
+     * @return              - string
      */
     public String readContentAsStringFromPath(Path path) {
         return Try.of(() -> new String(Files.readAllBytes(path)))
@@ -94,32 +84,34 @@ public class SchemasRepo implements TLCache {
     }
 
     /**
-     * get all schemas for a given appName
+     * get schemas for a given appName
      *
      * @param appName - appName
      * @return - a set of string
      */
-    public Map<String, String> getSchemasForApp(String appName) {
-        return Try.ofNullable(schemasCache.getIfPresent(appName))
-                .getOrElseGet(error -> new HashMap<>());
+    public Set<String> getSchemasForApp(String appName) {
+        return Try.ofNullable(typesSchemasCache.getIfPresent(appName))
+                .getOrElseGet(error -> {
+                    String msg = String.format("no schemas found for app %s", appName);
+                    logger.debug(msg);
+                    return new HashSet<>();
+                });
+
     }
 
     /**
-     * Method to get list of schemas for types and relationships only
+     * append an set of given schemas to the existing schemas for an app
      *
-     * @param appName app name
-     * @return List of Json Schemas as strings
+     * @param appName    - appName
+     * @param newSchemas - a set of new schemas that want to append
+     * @return - a Try to indicate succeed or not
      */
-    public List<String> getListOfTypesAndRelationshipsSchemasForApp(String appName) {
-        List<String> schemas = new ArrayList<>();
-        Try.ofNullable(schemasCache.getIfPresent(appName))
-                .getOrElseGet(error -> new HashMap<>())
-                .forEach((key, value) -> {
-                    if (key.startsWith(TYPES_KEY) || key.startsWith(RELATIONSHIPS_KEY)) {
-                        schemas.add(value);
-                    }
-                });
-        return schemas;
+    public Try<Void> appendSchemasForApp(String appName, Set<String> newSchemas) {
+        return Try.run(() -> {
+            Set<String> allSchemas = getSchemasForApp(appName);
+            allSchemas.addAll(newSchemas);
+            typesSchemasCache.put(appName, allSchemas);
+        });
     }
 
     /**
@@ -129,9 +121,9 @@ public class SchemasRepo implements TLCache {
      * @param dirPath - file path
      * @return - a Try to indicate succeed or not
      */
-    public Completable appendSchemasForAppFromDirPath(String appName, Path dirPath) {
+    public Try<Void> appendSchemasForAppFromDirPath(String appName, Path dirPath) {
         return getSchemasFromDirPath(dirPath)
-                .flatMapCompletable(schemas -> appendSchemasForApp(appName, schemas));
+                .flatMap(schemas -> appendSchemasForApp(appName, schemas));
     }
 
     /**
@@ -141,34 +133,58 @@ public class SchemasRepo implements TLCache {
      * @param schemas - a set of new schemas that want to replace the existing schemas
      * @return - a Try to indicate succeed or not
      */
-    public Completable putSchemasForApp(String appName, Map<String, String> schemas) {
-        return Completable.fromAction(() -> schemasCache.put(appName, schemas));
+    public Try<Void> putSchemasForApp(String appName, Set<String> schemas) {
+        return Try.run(() -> {
+            typesSchemasCache.put(appName, schemas);
+        });
+    }
+
+    /**
+     * read schemas from resource and use that to replace the existing schemas for an app
+     *
+     * @param appName - appName
+     * @param dirPath - file path
+     * @return - a Try to indicate succeed or not
+     */
+    public Try<Void> putSchemasForAppFromDirPath(String appName, Path dirPath) {
+        return getSchemasFromDirPath(dirPath)
+                .flatMap(schemas -> putSchemasForApp(appName, schemas));
     }
 
     /**
      * remove the schemas from the cache for an app
      *
      * @param appName - appName
-     * @return - Completable
+     * @return - a Try to indicate succeed or not
      */
-    public Completable removeSchemasForApp(String appName) {
-        return Completable.fromAction(() -> schemasCache.invalidate(appName));
+    public Try<Void> removeSchemasForApp(String appName) {
+        return Try.run(() -> {
+            typesSchemasCache.invalidate(appName);
+        });
     }
 
     /**
-     * Method to get schema as string for event and app
+     * Return how many entries in schema repo, one app is one entry
+     *
+     * @return - cache size
+     */
+    public long getSchemasCount() {
+        return typesSchemasCache.size();
+    }
+
+    /**
+     * Method to return schema for an event name for that app
      *
      * @param appName   app name
      * @param eventName Event name
-     * @return Try of String which is schema as string
+     * @return Try of String which is schema
      */
-    public Try<String> getSchemaForEventAndApp(String appName, String eventName) {
-
-        return Try.ofNullable(schemasCache.getIfPresent(appName))
-                .mapTry(mapOfSchemas -> mapOfSchemas.get(eventName))
+    public Try<String> getEventSchemaForEventAndApp(String appName, String eventName) {
+        return Try.ofNullable(eventSchemasCache.getIfPresent(appName))
+                .mapTry(mapOfEventSchemas -> mapOfEventSchemas.get(eventName))
                 .orElse(() -> {
                     String msg = String.format("Failed to load schema for event: "
-                            + "%s and application: %s", eventName, appName);
+                                    + "%s and application: %s", eventName, appName);
                     logger.error(msg);
                     return Try.failure(
                             new HttpCodedException(HandlerErrorCode._400_BAD_REQUEST, msg));
@@ -178,27 +194,60 @@ public class SchemasRepo implements TLCache {
     /**
      * append a set of given eventname and schema to the existing event schemas for an app
      *
-     * @param appName             - name for event
-     * @param mapOfEventAndSchema - schema for event
+     * @param eventName   - name for event
+     * @param schema - schema for event
      * @return - Try of Void
      */
-    public Completable appendSchemasForApp(String appName, Map<String, String> mapOfEventAndSchema) {
+    public Try<Void> appendEventSchemaForApp(String eventName, String schema) {
+        return Try.run(() -> {
+            // get app name from event name
+            // we probably need a better way of getting app name
+            String appName = eventName.split(":")[0].split("/")[3];
+            Map<String, String> eventsSchemaForApp = eventSchemasCache.getIfPresent(appName);
+            if (eventsSchemaForApp == null) {
+                eventsSchemaForApp = new HashMap<>();
+            }
+            eventsSchemaForApp.put(eventName, schema);
+            eventSchemasCache.put(appName, eventsSchemaForApp);
+        })
+                .orElse(() -> {
+                    String msg = String.format("failed to load schema for %s", eventName);
+                    logger.debug(msg);
+                    logger.debug("Schema provided: " + schema);
+                    return Try.failure(
+                            new HttpCodedException(HandlerErrorCode._400_BAD_REQUEST, msg));
+                });
+    }
 
-        return Single.just(Optional.ofNullable(schemasCache.getIfPresent(appName)))
-                .flatMap(op -> {
-                    if (op.isPresent()) {
-                        return Single.just(op.get());
-                    } else {
-                        return Single.just(new HashMap<String, String>());
-                    }
-                })
-                .doOnSuccess(schemasForApp -> {
-                    schemasForApp.putAll(mapOfEventAndSchema);
-                    schemasCache.put(appName, schemasForApp);
-                })
-                .doOnError(ex -> logger.error("Failed to load schemas in memory", ex))
-                .ignoreElement()
-                .onErrorComplete();
+    /**
+     * get schemas for a given appName
+     *
+     * @param appName - appName
+     * @return - a map of string, string
+     */
+    public Map<String, String> getAllEventSchemasForApp(String appName) {
+        return Try.ofNullable(eventSchemasCache.getIfPresent(appName))
+                .getOrElseGet(error -> {
+                    String msg = String.format("no schemas found for app %s", appName);
+                    logger.debug(msg);
+                    return new HashMap<>();
+                });
+    }
+
+    /**
+     * Helper method to log event schema map
+     */
+    public void logEventsSchema() {
+        logger.debug("Total apps loaded for event schemas: " + eventSchemasCache.size());
+        eventSchemasCache
+                .asMap()
+                .forEach((app, eventSchemas) -> {
+                    logger.debug("Total event schemas loaded for: " + app + ": "
+                            + eventSchemas.size());
+                    logger.debug("Displaying events for app: " + app);
+                    eventSchemas.forEach((eventName, schema) ->
+                            logger.debug("EventName: " + eventName + " Schema: " + schema));
+                });
     }
 
     private static class SchemasRepoHolder {

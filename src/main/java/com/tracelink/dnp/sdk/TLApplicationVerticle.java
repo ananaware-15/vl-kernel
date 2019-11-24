@@ -624,16 +624,17 @@ public class TLApplicationVerticle extends TLBaseVerticle {
      * Helper method to return list of file location containing schema for types and relationships
      *
      * @param appName app name to filter on
+     * @param classHandler module class
      * @return List of String
      */
-    private List<String> listTypesRelationshipsAndEvents(String appName) {
+    private List<String> listTypesRelationshipsAndEvents(String appName, Class<?> classHandler) {
         return SCHEMA_DIRS.stream()
-                .flatMap(location -> listSchemaDir(location, appName))
+                .flatMap(location -> listSchemaDir(location, appName, classHandler))
                 .collect(Collectors.toList());
     }
 
-    private Stream<String> listSchemaDir(String location, String appName) {
-        return Try.of(() -> IOUtils.readLines(TLApplicationVerticle.class.getResourceAsStream(location),
+    private Stream<String> listSchemaDir(String location, String appName, Class<?> classHandler) {
+        return Try.of(() -> IOUtils.readLines(classHandler.getResourceAsStream(location),
                 Charset.defaultCharset())).orElse(Lists.newArrayList())
                 .stream()
                 // filter on app name, to make the cache light weight
@@ -645,7 +646,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         String appName = moduleContext.getAppName();
         String moduleName = moduleContext.getModuleName();
         logger.debug("Loading schemas in cache for validation, for app: " + appName + " and module:" + moduleName);
-        return Observable.fromIterable(listTypesRelationshipsAndEvents(appName))
+        return Observable.fromIterable(listTypesRelationshipsAndEvents(appName, classHandler))
                 .flatMapSingle(fileLocation -> retrieveSchema(fileLocation, classHandler)
                         .map(Single::just)
                         .getOrElseGet(Single::error)

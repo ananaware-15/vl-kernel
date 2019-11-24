@@ -26,6 +26,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
+import static com.tracelink.dnp.sdk.TLApplicationVerticle.EVENTS_KEY;
 import static com.tracelink.dnp.sdk.TLApplicationVerticle.SCHEMAS_DIR_EVENTS;
 import static java.lang.String.format;
 import static org.apache.commons.collections4.IteratorUtils.toList;
@@ -68,14 +69,14 @@ public class JsonSchemaManager {
                     return Try.success(topicToHeadersMap.get(topic));
                 }
             } else {
-                String eventName = format("%s/%s.json",
-                        SCHEMAS_DIR_EVENTS, join(topicParts, ":"));
-                logger.debug("Validating event: " + eventName);
+                String eventName = format("%s/%s.json", EVENTS_KEY, join(topicParts, ":"));
+                logger.debug("Validating event: " + topic);
+                logger.debug("Validating schema: " + eventName);
                 logger.debug("Validating appName: " + appName);
                 if (StringUtils.isEmpty(appName)) {
                     return Try.failure(new IllegalArgumentException("appName cannot be null or empty"));
                 }
-                return  SchemasRepo.getInstance().getEventSchemaForEventAndApp(appName, eventName)
+                return  SchemasRepo.getInstance().getSchemaForEventAndApp(appName, eventName)
                         .mapTry(JsonLoader::fromString);
             }
         } else {
@@ -168,11 +169,14 @@ public class JsonSchemaManager {
                     .map(Single::just)
                     .getOrElseGet(Single::error)
                     .flatMapCompletable(schema -> validate(schema, jsonInput))
-                    .doOnComplete(() -> logger.debug("Passed event validation"))
                     .doOnError(ign -> logger.error("*** Warning: Validation failed for input: "
                             + new JsonObject(jsonInput).encodePrettily()))
                     .doOnError(ex -> logger.debug("Validation message: "
-                            + ex.getMessage()));
+                            + ex.getMessage()))
+                    // remove next line to enable schema validation
+                    .onErrorComplete();
         }
+
+
     }
 }

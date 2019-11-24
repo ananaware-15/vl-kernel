@@ -63,16 +63,6 @@ public class TLKernelVerticle extends TLBaseVerticle {
     private static Logger logger = LoggerFactory.getLogger(TLKernelVerticle.class);
     final ConfigChange configChangeItem = new ConfigChange();
     private Router router;
-    private SchemasRepo schemasRepo;
-    /**
-     * We extract schemas for objects which will be saved into worldview.
-     * There are 2 paths required:
-     * 1. schemas/types
-     * 2. schemas/relationships
-     */
-    public static final String SCHEMAS_DIR_TYPES = "schemas/types";
-    public static final String SCHEMAS_DIR_RELATIONSHIPS = "schemas/relationships/";
-    public static final String[] SCHEMA_DIRS = new String[]{SCHEMAS_DIR_TYPES, SCHEMAS_DIR_RELATIONSHIPS};
 
     private static DeploymentData setExpandPath(DeploymentData dd) {
         return dd.setExpandedPath(ResourceUtils.expandJarToTempDirectory(dd.jarPath()));
@@ -98,8 +88,6 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .doOnError(e -> logger.error("Failed to retrieve config", e))
                 .subscribe();
 
-        // Initialize the Schema cache Repository
-        schemasRepo = SchemasRepo.getInstance();
         // Initialize WV clients cache
         WorldviewClientsCache.getInstance().init(vertx);
 
@@ -308,7 +296,6 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .map(TLKernelVerticle::setExpandPath)
                 .map((dd) -> dd.setTemplateVerticle(
                         ResourceUtils.createTemplateVerticle(dd.expandJarToTempDirectory().get())))
-                .flatMap(this::loadSchemasToCacheRepo)
                 .map((dd) -> dd.setDeploymentOptions(
                         createDeploymentOptions(isoGroup, dd)))
                 .map(this::vertxDeployVerticle)
@@ -324,63 +311,6 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .setIsolationGroup(isoGroup)
                 .setExtraClasspath(Collections.singletonList(paths.get().toString()))
                 .setConfig(createDeploymentOptionsConfig(deploymentData));
-    }
-
-    private Try<DeploymentData> loadSchemasToCacheRepo(DeploymentData deploymentData) {
-
-        String appName = deploymentData.moduleContext.getAppName();
-        String moduleName = deploymentData.moduleContext.getModuleName();
-
-        loadSchemasLogs(appName, moduleName);
-
-        return deploymentData
-                .expandJarToTempDirectory()
-                .flatMap(path -> {
-                    logger.debug("app is:" + appName);
-                    for (String schemasDir : SCHEMA_DIRS) {
-                        Path schemaResolvePath = path.resolve(schemasDir);
-                        logger.info("schema path is: " + schemaResolvePath);
-                        if (!Files.exists(schemaResolvePath)) {
-                            // no file exist, this is possible when jar file doesn't have schemas
-                            // for example application only have types but doesn't have relations
-                            // so just log as info and continue
-                            logger.info(format("%s does't not exist, no schemas for this?", schemaResolvePath));
-                            continue;
-                        }
-                        Try<Void> appendSchemasTry =
-                                schemasRepo.appendSchemasForAppFromDirPath(appName, schemaResolvePath);
-                        if (appendSchemasTry.isFailure()) {
-                            String errMsg =
-                                    String.format("fail to load schemas, app is %s, module is %s", appName, moduleName);
-                            logger.error(errMsg, appendSchemasTry.getCause());
-                            return Try.failure(appendSchemasTry.getCause());
-                        }
-                    }
-                    return Try.success("Success in schemas loading");
-                })
-                // link load schemas to deployment, if fail(failures other than just no schema exist)
-                // then don't go head to deploy Verticle
-                .map(msg -> deploymentData);
-    }
-
-    /**
-     * @param appName appName
-     * @param moduleName moduleName
-     */
-    private void loadSchemasLogs(String appName, String moduleName) {
-
-        Set<String> schemasForApp = schemasRepo.getSchemasForApp(appName);
-
-        logger.info(String.format("%s schemas loaded for app:%s from module:%s",
-                schemasForApp.size(),
-                appName,
-                moduleName));
-
-        logger.info("The schemas are listed below:");
-        for (String schema : schemasForApp) {
-            logger.info(schema);
-        }
-        logger.info("Done listing all schemas");
     }
 
     private JsonObject createDeploymentOptionsConfig(DeploymentData deploymentData) {

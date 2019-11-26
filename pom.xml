@@ -25,9 +25,6 @@
         -->
         <docker.entryPoint></docker.entryPoint>
 
-
-
-
         <!--
         For debug use: "-Ddocker.cmd=java -agentlib:jdwp=transport=dt_socket,server=y,address=8000,suspend=n -jar $VERTICLE_FILE -cluster -cp /cluster/"
         -Xms14g -Xmn3g -Xmx14g -XX:MetaspaceSize=64m -XX:MaxMetaspaceSize=64m -XX:CompressedClassSpaceSize=12m -XX:-UseAdaptiveSizePolicy
@@ -36,6 +33,7 @@
         <docker.cmd>wget -q http://storage.googleapis.com/kubernetes-helm/helm-v2.10.0-linux-amd64.tar.gz -O - | tar -xzO linux-amd64/helm > /usr/local/bin/helm;chmod +x /usr/local/bin/helm; \
              java -agentlib:jdwp=transport=dt_socket,server=y,address=8000,suspend=n \
              -XX:+UseG1GC -Xmx2g -Xms32m -XX:-UseAdaptiveSizePolicy \
+            -agentpath:/usr/local/libyjpagent.so=port=10001,listen=all \
             -jar $VERTICLE_HOME/$VERTICLE_FILE \
             -cp /usr/src/app/config/
         </docker.cmd>

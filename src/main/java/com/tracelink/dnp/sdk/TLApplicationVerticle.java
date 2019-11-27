@@ -88,7 +88,9 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
     private Single<Context> createContext() {
 
-        return Single.fromCallable(() -> new TLEventClient(vertx, PrefixLookupRegistry.getPrefixLookupManager()))
+        return Single.fromCallable(() ->
+                new TLEventClient(vertx, PrefixLookupRegistry.getPrefixLookupManager(),
+                        initialSettings.getInternalHeader()))
                 .doOnError(ex -> logger.error("Failed to create TLEventClient", ex))
                 .flatMap(tlEventClient -> TLAwsRegistry.getClient()
                         .flatMap(tlAwsClient -> loadSeedDataWithoutRetry(tlAwsClient)

@@ -335,7 +335,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         // TODO Build Context
 
         return Single.fromCallable(() -> new TLEventClient(vertx,
-                    PrefixLookupRegistry.getPrefixLookupManager()))
+                    PrefixLookupRegistry.getPrefixLookupManager(), headers))
                 .doOnError(ex -> logger.error("Failed to construct TLEventClient: ", ex))
                 .flatMap(tlEventClient -> TLAwsRegistry.getClient()
                         .flatMap(tlAwsClient -> {

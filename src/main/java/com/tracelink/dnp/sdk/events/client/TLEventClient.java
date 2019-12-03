@@ -18,6 +18,7 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Single;
 import io.vertx.core.eventbus.DeliveryOptions;
+import io.vertx.core.json.JsonObject;
 import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
 import io.vertx.reactivex.core.Vertx;
@@ -157,27 +158,28 @@ public class TLEventClient implements Events {
     }
 
     private Single<Message<Object>> sendMsg(VertxEvent event) {
+        JsonObject payload = Optional.ofNullable(event.payload()).orElse(new JsonObject());
         logger.trace("Send message [" + event.topic() + "]");
-        logger.trace("Send payload [" + event.payload() + "]");
+        logger.trace("Send payload [" + payload + "]");
         logger.trace("Send headers [" + event.deliveryOptions().getHeaders() + "]");
         if (propertiesUtils.disableRouting()) {
             return vertx.eventBus()
-                    .rxSend(event.topic(), Json.encode(event.payload()).orElse(""), event.deliveryOptions())
-                    .doOnSuccess(ign -> logger.trace("Successfully send event: " + event.topic()))
-                    .doOnError(e -> logger.error("Failed to send event: " + event.topic(), e));
+                    .rxSend(event.topic(), io.vertx.core.json.Json.encode(payload), event.deliveryOptions())
+                    .doOnSuccess(ign -> logger.trace("Successfully handled event: " + event.topic()))
+                    .doOnError(e -> logger.error("Failed to handled event: " + event.topic(), e));
         } else {
             // TODO Refactor event client to make it can be used for gateway
             if (event.prefix().startsWith(FORWARDING_SERVICE_COMMON_ADDR)) {
                 return vertx.eventBus()
-                        .rxSend(event.prefix(), Json.encode(event.payload()).orElse(""), event.deliveryOptions())
-                        .doOnSuccess(ign -> logger.trace("Successfully send event: " + event.topic()))
-                        .doOnError(e -> logger.error("Failed to send event: " + event.topic(), e));
+                        .rxSend(event.prefix(),  io.vertx.core.json.Json.encode(payload), event.deliveryOptions())
+                        .doOnSuccess(ign -> logger.trace("Successfully handled event: " + event.topic()))
+                        .doOnError(e -> logger.error("Failed to handle event: " + event.topic(), e));
             } else {
                 return vertx.eventBus()
                         .rxSend(event.prefix() + event.topic(),
-                                Json.encode(event.payload()).orElse(""), event.deliveryOptions())
-                        .doOnSuccess(ign -> logger.trace("Successfully send event: " + event.topic()))
-                        .doOnError(e -> logger.error("Failed to send event: " + event.topic(), e));
+                                io.vertx.core.json.Json.encode(payload), event.deliveryOptions())
+                        .doOnSuccess(ign -> logger.trace("Successfully handled event: " + event.topic()))
+                        .doOnError(e -> logger.error("Failed to handle event: " + event.topic(), e));
             }
         }
     }
@@ -222,7 +224,9 @@ public class TLEventClient implements Events {
                 .flatMap(header -> createHeaderInfo(topic, appName))
                 .flatMap(this::createDeliveryOptions)
                 .flatMap(options -> Single.fromCallable(() -> new VertxEvent(options, payload)))
-                .doOnError(ex -> logger.error("Failed to create event: ", ex.getMessage()));
+                .doOnSuccess(vertxEvent -> logger.debug("Successfully created VertxEvent for:"
+                        + vertxEvent.prefix() + " " + vertxEvent.topic()))
+                .doOnError(ex -> logger.error("Failed to create event: " + ex.getMessage()));
     }
 
     private Single<VertxEvent> createEvent(String topic, String appName, String payload) {
@@ -230,12 +234,14 @@ public class TLEventClient implements Events {
                 .flatMap(header -> createHeaderInfo(topic, appName))
                 .flatMap(this::createDeliveryOptions)
                 .flatMap(options -> Single.fromCallable(() -> new VertxEvent(options, payload)))
-                        .doOnError(ex -> logger.error("Failed to create event: ", ex.getMessage()));
+                .doOnSuccess(vertxEvent -> logger.debug("Successfully created VertxEvent for:"
+                        + vertxEvent.prefix() + " " + vertxEvent.topic()))
+                .doOnError(ex -> logger.error("Failed to create event: " + ex.getMessage()));
     }
 
     private Single<HeaderInfo> createHeaderInfo(String topic, String appName) {
-        var eventHeader = utils.createHeaderV2(header, appName, topic);
-        String decodedHeder = Json.encode(header).orElse("");
+        HeadersInternalRequestHeaderV2 eventHeader = utils.createHeaderV2(header, appName, topic);
+        String decodedHeder = Json.encode(eventHeader).orElse("");
         logger.info("Decoded header: " + decodedHeder);
         return getPrefix(eventHeader)
                 .map(prefix -> new HeaderInfo(eventHeader.getEventName(),

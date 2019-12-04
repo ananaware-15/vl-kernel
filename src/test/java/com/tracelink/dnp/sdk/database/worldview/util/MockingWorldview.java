@@ -22,8 +22,12 @@ public class MockingWorldview {
     public final String DB_NAME = "testApp-testDataspace-db";
     public com.tracelink.wv.client.internal.WorldviewDatabaseImpl wv;
 
+    private SchemaManager schemaManager;
+
     public MockingWorldview() throws Exception {
         wv = PowerMockito.mock(com.tracelink.wv.client.internal.WorldviewDatabaseImpl.class);
+        schemaManager = new SchemaManager();
+        PowerMockito.doReturn(schemaManager).when(wv).getSchemaManager();
         PowerMockito.whenNew(com.tracelink.wv.client.internal.WorldviewDatabaseImpl.class).withAnyArguments().thenReturn(wv);
         vertx = Vertx.vertx();
         database = spy(new WorldviewDatabaseImpl(vertx).withDB(DB_NAME));

@@ -8,7 +8,7 @@ import java.util.stream.Collectors;
 
 public class WorldviewWriteResultImpl implements WriteResult {
 
-    private List<WorldviewWriteResultEntryImpl> entries;
+    private List<WriteResultEntry> entries;
     private long dbTxId;
 
     /**
@@ -43,7 +43,7 @@ public class WorldviewWriteResultImpl implements WriteResult {
     }
 
     @Override
-    public List<? extends WriteResultEntry> entries() {
+    public List<WriteResultEntry> entries() {
         return entries;
     }
 

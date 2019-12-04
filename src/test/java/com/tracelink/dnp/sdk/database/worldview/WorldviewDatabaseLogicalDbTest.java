@@ -47,17 +47,19 @@ import static org.powermock.api.mockito.PowerMockito.when;
  *        check if you call DataWrapper.init() when create dataWrapper.
  */
 @RunWith(PowerMockRunner.class)
-@PrepareForTest({com.tracelink.wv.client.internal.WorldviewDatabaseImpl.class, com.tracelink.dnp.sdk.database.worldview.WorldviewDatabaseImpl.class})
+@PrepareForTest({com.tracelink.wv.client.internal.WorldviewDatabaseImpl.class,
+        com.tracelink.dnp.sdk.database.worldview.WorldviewDatabaseImpl.class})
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 public class WorldviewDatabaseLogicalDbTest {
 
     private static final Logger logger = LoggerFactory.getLogger(WorldviewDatabaseLogicalDbTest.class);
     private MockingWorldview mockingWorldview;
-    private SchemaManager schemaManager = mockingWorldview.wv.getSchemaManager();
+    private SchemaManager schemaManager;
 
     @Before
     public void setup() throws Exception {
         mockingWorldview = new MockingWorldview();
+        schemaManager = mockingWorldview.wv.getSchemaManager();
         /**
          * Load the schemas that will be used in these test cases.
          * Customize more load schemas functions for other tests.

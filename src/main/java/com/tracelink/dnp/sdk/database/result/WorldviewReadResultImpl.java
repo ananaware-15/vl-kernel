@@ -42,7 +42,7 @@ public class WorldviewReadResultImpl implements ReadResult {
     }
 
     @Override
-    public List<? extends Facet> facets() {
+    public List<Facet> facets() {
         return facets;
     }
 

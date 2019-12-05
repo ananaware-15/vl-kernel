@@ -7,6 +7,7 @@ import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.annotations.testCases.schema.HelloResponseSchema;
 import com.tracelink.dnp.sdk.annotations.testCases.schema.HelloSchema;
+import com.tracelink.dnp.sdk.context.DefaultClients;
 import com.tracelink.dnp.sdk.context.DefaultContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.events.client.TLEventClient;
@@ -38,6 +39,7 @@ import static org.mockito.ArgumentMatchers.any;
 public class AWSClientTest extends TestCase {
 
     private Vertx vertx;
+    private PrefixLookupManager prefixLookupManager;
     private Object asyncWait = new Object();
     protected final Logger logger = LoggerFactory.getLogger(AWSClientTest.class);
     private ModuleContext moduleContext;
@@ -84,8 +86,6 @@ public class AWSClientTest extends TestCase {
 
         Mockito.when(prefixLookupManager.getPrefix(any(), any(), any())).thenReturn(Single.just(moduleContext.getPrefix()));
 
-        eventClient = new TLEventClient(vertx, prefixLookupManager);
-        eventClient = new TLEventClient(vertx, prefixLookupManager);
         DeploymentOptions options = new DeploymentOptions();
         options.setIsolationGroup("test");
         options.setConfig(deployConfig);
@@ -96,7 +96,7 @@ public class AWSClientTest extends TestCase {
         });
     }
 
-    private static HeadersInternalRequestHeaderV2 getHeaders(String eventName) {
+    private HeadersInternalRequestHeaderV2 getHeaders(String eventName) {
         HeadersInternalRequestHeaderV2 headerV1 = new HeadersInternalRequestHeaderV2();
         headerV1.setEventName(eventName);
         headerV1.setIsMock(true);
@@ -113,9 +113,13 @@ public class AWSClientTest extends TestCase {
         return headerV1;
     }
 
-    private static Context setContext(String eventName) {
+    private Context setContext(String eventName) {
         HeadersInternalRequestHeaderV2 headers = getHeaders(eventName);
-        Context handlerContext = DefaultContext.builder().withEventHeaders(headers).build();
+        var eventClient = new TLEventClient(vertx, prefixLookupManager, headers);
+        var defaultClients = new DefaultClients(eventClient, null, null);
+        Context handlerContext = DefaultContext.builder()
+                .withClients(defaultClients)
+                .withEventHeaders(headers).build();
         return handlerContext;
     }
 

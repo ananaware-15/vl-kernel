@@ -52,6 +52,36 @@ public class EventUtils {
     }
 
     /**
+     * Function for creating the headers
+     * @param topic - existing topic
+     * @param appName - Name of app to send message
+     * @param existingHeader - existing header to build new header from
+     * @return Internal header
+     */
+    public HeadersInternalRequestHeaderV2 createHeaderV2(HeadersInternalRequestHeaderV2 existingHeader,
+            String appName, String topic) {
+        HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2();
+
+        HeaderContextV2 contextV2 = new HeaderContextV2();
+        // TODO Discussion to be done on handling the AUTHZ Token
+        contextV2.withAuthzToken("Authz")
+                .withEventId(uuid())
+                .withAppName(appName)
+                .withOwnerId(existingHeader.getContext().getOwnerId())
+                .withPublisher(existingHeader.getContext().getPublisher())
+                .withTimestamp(new Date().getTime());
+
+        header.withEventName(topic)
+                .withDataspace(existingHeader.getDataspace())
+                .withContext(contextV2)
+                .withLicensePlate(existingHeader.getLicensePlate())
+                .withLocalizationCode(existingHeader.getLocalizationCode())
+                .withIsMock(false);
+
+        return header;
+    }
+
+    /**
      * Convert external header to internal header
      *
      * @param externalHeader - External header to convert

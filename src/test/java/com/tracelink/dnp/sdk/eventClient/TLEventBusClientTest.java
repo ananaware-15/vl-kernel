@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.eventClient;
 
+import com.tracelink.dnp.sdk.context.DefaultClients;
 import com.tracelink.redisclient.api.TLRedisClient;
 import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.PrefixLookupManager;
@@ -41,10 +42,10 @@ import static org.mockito.ArgumentMatchers.any;
 public class TLEventBusClientTest extends TestCase {
 
     private Vertx vertx;
+    private PrefixLookupManager prefixLookupManager;
     private Object asyncWait = new Object();
     private ModuleContext moduleContext;
     protected final Logger logger = LoggerFactory.getLogger(TLEventBusClientTest.class);
-    private TLEventClient eventClient;
     private static final String SERVERADDR = "localhost";
     private TLRedisClient redisClient;
     private static final int PORT = 8899;
@@ -87,11 +88,9 @@ public class TLEventBusClientTest extends TestCase {
         vertx = Vertx.rxClusteredVertx(vertxOptions).blockingGet();
 
         WorldviewClientsCache.getInstance().init(vertx);
-        PrefixLookupManager prefixLookupManager = Mockito.mock(PrefixLookupManagerVertex.class);
+        prefixLookupManager = Mockito.mock(PrefixLookupManagerVertex.class);
 
         Mockito.when(prefixLookupManager.getPrefix(any(), any(), any())).thenReturn(Single.just(moduleContext.getPrefix()));
-
-        eventClient = new TLEventClient(vertx, prefixLookupManager);
 
         DeploymentOptions options = new DeploymentOptions();
         options.setConfig(deployConfig);
@@ -103,7 +102,7 @@ public class TLEventBusClientTest extends TestCase {
         });
     }
 
-    private static HeadersInternalRequestHeaderV2 getHeaders(String eventName) {
+    private HeadersInternalRequestHeaderV2 getHeaders(String eventName) {
         HeadersInternalRequestHeaderV2 headerV1 = new HeadersInternalRequestHeaderV2();
         headerV1.setEventName(eventName);
         headerV1.setIsMock(true);
@@ -122,9 +121,13 @@ public class TLEventBusClientTest extends TestCase {
         return headerV1;
     }
 
-    private static Context setContext(String eventName) {
+    private Context setContext(String eventName) {
         HeadersInternalRequestHeaderV2 headers = getHeaders(eventName);
-        Context handlerContext = DefaultContext.builder().withEventHeaders(headers).build();
+        var eventClient = new TLEventClient(vertx, prefixLookupManager, headers);
+        var defaultClients = new DefaultClients(eventClient, null, null);
+        Context handlerContext = DefaultContext.builder()
+                .withClients(defaultClients)
+                .withEventHeaders(headers).build();
         return handlerContext;
     }
 
@@ -145,7 +148,8 @@ public class TLEventBusClientTest extends TestCase {
         req.setMessage("I am sent using RX");
         Context cont = setContext("demo:hello-request:v1");
         assertEquals("Hello: " + req.getMessage(),
-                eventClient.send("demo:hello-request:v1", cont, req, HelloResponseSchema.class).getMessage());
+                cont.client().events()
+                        .send("demo:hello-request:v1", cont, req, HelloResponseSchema.class).getMessage());
     }
 
     /**
@@ -165,7 +169,8 @@ public class TLEventBusClientTest extends TestCase {
         req.setMessage("I am sent using RX");
         Context cont = setContext("demo:npe-request:v1");
 
-        eventClient.send("demo:npe-request:v1", cont, req, HelloResponseSchema.class).getMessage();
+        cont.client().events()
+                .send("demo:npe-request:v1", cont, req, HelloResponseSchema.class).getMessage();
 
 
 
@@ -187,7 +192,8 @@ public class TLEventBusClientTest extends TestCase {
         req.setMessage("I am sent using RX");
         Context cont = setContext("demo:hello-request:v1");
 
-        eventClient.sendRx("demo:hello-request:v1", cont, req, HelloResponseSchema.class)
+        cont.client().events()
+                .sendRx("demo:hello-request:v1", cont, req, HelloResponseSchema.class)
                 .doOnSuccess(r-> assertEquals("Hello: " + req.getMessage(), r.getMessage()))
                 .doOnError(Throwable::printStackTrace)
                 .test()
@@ -215,7 +221,8 @@ public class TLEventBusClientTest extends TestCase {
         req.setMessage("I am sent using RX");
         Context cont = setContext("demo:npe-request:v1");
 
-        eventClient.sendRx("demo:npe-request:v1", cont, req, HelloResponseSchema.class)
+        cont.client().events()
+                .sendRx("demo:npe-request:v1", cont, req, HelloResponseSchema.class)
                 .doOnError(Throwable::printStackTrace)
                 .test()
                 .awaitDone(5, TimeUnit.SECONDS)

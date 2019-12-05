@@ -335,7 +335,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         // TODO Build Context
 
         return Single.fromCallable(() -> new TLEventClient(vertx,
-                    PrefixLookupRegistry.getPrefixLookupManager()))
+                    PrefixLookupRegistry.getPrefixLookupManager(), headers))
                 .doOnError(ex -> logger.error("Failed to construct TLEventClient: ", ex))
                 .flatMap(tlEventClient -> TLAwsRegistry.getClient()
                         .flatMap(tlAwsClient -> {
@@ -371,19 +371,20 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
     private Single<IntermediateRequest<String>> createIntermediateRequest(Message<String> event,
                                                                           HeadersInternalRequestHeaderV2 headers) {
         // Sanitize input and get body
-        String payload = Optional.ofNullable(event)
-                .map(Message::body)
-                .orElse("");
+        return Single.just(Optional.ofNullable(event).map(Message::body).orElse(""))
+                .onErrorResumeNext(ex -> Single.error(new RuntimeException("Invalid "
+                        + "event " + "received: " + event.toString())))
+                .flatMap(payload -> buildContext(headers)
+                        .flatMap(context -> doesTopicMatch(context, event))
+                        .flatMap(context -> buildRequest(event, context, payload)));
+    }
 
-        return buildContext(headers)
-                .flatMap(context -> doesTopicMatch(context, event)
-                        .map(Single::just)
-                        .getOrElseGet(Single::error))
-                .map(context -> IntermediateRequest.<String>builder()
-                        .withEvent(event)
-                        .withHandlerContext(context)
-                        .withPayload(payload)
-                        .build());
+    private Single<IntermediateRequest<String>> buildRequest(Message<String> event, Context context, String payload) {
+        return Single.fromCallable(() -> IntermediateRequest.<String>builder()
+                .withEvent(event)
+                .withHandlerContext(context)
+                .withPayload(payload)
+                .build());
     }
 
     private Single<IntermediateRequest<String>> extractHeadersAndBuildContext(Message<String> event) {
@@ -677,13 +678,16 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                 .onErrorComplete();
     }
 
-    private Try<Context> doesTopicMatch(Context context, Message<String> event) {
+    private Single<Context> doesTopicMatch(Context context, Message<String> event) {
         return Try.ofNullable(context.eventHeaders())
                 .map(EventHeaders::eventTopic)
                 .filter(messageType -> StringUtils.isNotEmpty(messageType) && messageType
                         .equals(topic))
                 .map(x -> context)
-                .recover(e -> handleMismatchedTopic(context, event));
+                .recover(e -> handleMismatchedTopic(context, event))
+                .map(Single::just)
+                .getOrElseGet(Single::error)
+                .doOnError(ex -> logger.error("Failed to match topic: " + ex.getMessage()));
     }
 
     private String retrieveBodyFromS3IfNecessary(Context eventContext, String payload) {

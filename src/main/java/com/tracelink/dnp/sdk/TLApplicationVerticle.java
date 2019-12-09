@@ -42,6 +42,7 @@ import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
+import io.reactivex.disposables.Disposable;
 import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
 import io.vertx.reactivex.core.eventbus.MessageConsumer;
@@ -49,6 +50,7 @@ import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
+import java.io.InputStream;
 import java.nio.charset.Charset;
 import java.util.ArrayList;
 import java.util.List;
@@ -57,7 +59,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 import static com.tracelink.dnp.sdk.context.ModuleContext.getModuleContext;
 import static java.lang.String.format;
@@ -629,40 +630,51 @@ public class TLApplicationVerticle extends TLBaseVerticle {
      * @param classHandler module class
      * @return List of String
      */
-    private List<String> listTypesRelationshipsAndEvents(String appName, Class<?> classHandler) {
-        return SCHEMA_DIRS.stream()
-                .flatMap(location -> listSchemaDir(location, appName, classHandler))
-                .collect(Collectors.toList());
+    private Single<List<String>> listTypesRelationshipsAndEvents(String appName, Class<?> classHandler) {
+        return Observable.fromIterable(SCHEMA_DIRS)
+                .flatMapIterable(location -> {
+                    InputStream resourceStream = classHandler.getResourceAsStream(location);
+                    List<String> listOfSchemas = listSchemaDir(resourceStream, location, appName);
+                    // close resource stream to prevent leak
+                    if (Objects.nonNull(resourceStream)) {
+                        resourceStream.close();
+                    }
+                    return listOfSchemas;
+                })
+                .toList();
     }
 
-    private Stream<String> listSchemaDir(String location, String appName, Class<?> classHandler) {
-        return Try.of(() -> IOUtils.readLines(classHandler.getResourceAsStream(location),
-                Charset.defaultCharset())).orElse(Lists.newArrayList())
+    private List<String> listSchemaDir(InputStream resourceStream, String location, String appName) {
+        return Try.of(() -> IOUtils.readLines(resourceStream, Charset.defaultCharset()))
+                .orElse(Lists.newArrayList())
                 .stream()
                 // filter on app name, to make the cache light weight
                 .filter(str -> str.contains(appName))
-                .map(str -> location + "/" + str);
+                .map(str -> location + "/" + str)
+                .collect(Collectors.toList());
     }
 
     private Completable loadSchemasToCacheRepo(ModuleContext moduleContext, Class<?> classHandler) {
         String appName = moduleContext.getAppName();
         String moduleName = moduleContext.getModuleName();
         logger.debug("Loading schemas in cache for validation, for app: " + appName + " and module:" + moduleName);
-        return Observable.fromIterable(listTypesRelationshipsAndEvents(appName, classHandler))
-                .flatMapSingle(fileLocation -> retrieveSchema(fileLocation, classHandler)
-                        .map(Single::just)
-                        .getOrElseGet(Single::error)
-                        .map(schema -> {
-                            // saving folder name and event name as key
-                            // eg events/something.json.v1, types/something.json.v2
-                            String[] locationArray = fileLocation.split("/");
-                            int length = locationArray.length;
-                            String key = locationArray[length - 2] + "/" + locationArray[length - 1];
-                            return Pair.of(key, schema);
-                        }))
-                .toMap(Pair::getLeft, Pair::getRight)
-                .flatMapCompletable(mapOfTypesAndSchema ->
-                        schemasRepo.appendSchemasForApp(appName, mapOfTypesAndSchema))
+        return listTypesRelationshipsAndEvents(appName, classHandler)
+                .flatMapCompletable(listOfRelationshipsAndEvents ->
+                        Observable.fromIterable(listOfRelationshipsAndEvents)
+                                .flatMapSingle(fileLocation -> retrieveSchema(fileLocation, classHandler)
+                                        .map(Single::just)
+                                        .getOrElseGet(Single::error)
+                                        .map(schema -> {
+                                            // saving folder name and event name as key
+                                            // eg events/something.json.v1, types/something.json.v2
+                                            String[] locationArray = fileLocation.split("/");
+                                            int length = locationArray.length;
+                                            String key = locationArray[length - 2] + "/" + locationArray[length - 1];
+                                            return Pair.of(key, schema);
+                                        }))
+                                .toMap(Pair::getLeft, Pair::getRight)
+                                .flatMapCompletable(mapOfTypesAndSchema ->
+                                        schemasRepo.appendSchemasForApp(appName, mapOfTypesAndSchema)))
                 .doOnComplete(() -> loadSchemasLogs(appName, moduleName));
     }
 

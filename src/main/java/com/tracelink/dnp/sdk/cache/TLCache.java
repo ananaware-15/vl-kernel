@@ -69,4 +69,15 @@ public interface TLCache {
         return CacheBuilder.newBuilder()
                 .build();
     }
+
+    /**
+     * A default implementation to get a general cache that don't want to invalidate its cache entries
+     * @param <K>               - cache entry key
+     * @param <V>               - cache entry value
+     * @return                  - a general cache
+     */
+    default <K, V> Cache<K, V> getNoExpireCacheWithStats() {
+        return CacheBuilder.newBuilder().recordStats()
+                .build();
+    }
 }

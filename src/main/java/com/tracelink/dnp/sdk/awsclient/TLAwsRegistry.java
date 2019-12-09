@@ -4,6 +4,7 @@ import com.tracelink.dnp.sdk.awsclient.models.AwsConfig;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Yaml;
+import io.reactivex.Maybe;
 import io.reactivex.Single;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -35,7 +36,7 @@ public class TLAwsRegistry {
         return getModuleContext()
                 .map(ModuleContext::getAws)
                 .filter(StringUtils::isNotEmpty)
-                .onErrorReturn(ex -> getDefaultAwsConfig())
+                .onErrorResumeNext(getDefaultAwsConfig())
                 .toSingle()
                 .doOnSuccess(config -> logger.info("TLAwsClient config details: " + config))
                 .flatMap(config -> Yaml.decodeValue(config, AwsConfig.class)
@@ -48,10 +49,15 @@ public class TLAwsRegistry {
                 .doOnError(e -> logger.error("Failed to create TLAwsClient", e));
     }
 
-    private static String getDefaultAwsConfig() {
+    private static Maybe<String> getDefaultAwsConfig() {
         logger.debug("Creating TLAwsClient with default settings");
-        var is = TLAwsRegistry.class.getResourceAsStream("/default-s3-config.json");
-        return Try.of(() -> IOUtils.toString(is, Charset.defaultCharset()))
-                .orElse("");
+        return Maybe.just(TLAwsRegistry.class.getResourceAsStream("/default-s3-config.json"))
+                .map(resourceStream -> {
+                    String result = IOUtils.toString(resourceStream, Charset.defaultCharset());
+                    // close stream to prevent leak
+                    resourceStream.close();
+                    return result;
+                })
+                .onErrorReturn(ign -> "");
     }
 }

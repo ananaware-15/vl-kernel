@@ -17,7 +17,6 @@ import com.tracelink.dnp.api.database.context.WriteContext;
 import com.tracelink.dnp.api.database.request.WriteOptions;
 import com.tracelink.dnp.api.database.result.ReadResult;
 import com.tracelink.dnp.api.database.result.ReadResultEntry;
-import com.tracelink.dnp.api.exceptions.HttpCodedException;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.awsclient.TLAwsRegistry;
 import com.tracelink.dnp.sdk.context.DefaultClients;
@@ -42,7 +41,6 @@ import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
-import io.reactivex.disposables.Disposable;
 import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
 import io.vertx.reactivex.core.eventbus.MessageConsumer;
@@ -380,8 +378,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 getBasePackageForHandlers(), TLApplicationModule.class)
                 .onErrorReturnItem(Lists.newArrayList())
                 .flatMapCompletable(listClasses -> Observable.fromIterable(listClasses)
-                        .flatMapCompletable(classHandler -> Single.fromCallable(() -> convertToAppModule(classHandler)
-                                .orElseThrow(ex -> new RuntimeException("Failed to convert to app module:", ex)))
+                        .flatMapCompletable(classHandler -> convertToAppModule(classHandler)
                                 .doOnError(ex ->
                                         logger.error("Failed to build application module data", ex.getCause()))
                                 .doOnSuccess(evt -> logger.info("Application Module found: " + evt))
@@ -412,7 +409,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 .onErrorComplete();
     }
 
-    private Try<EventHandlerDataBuilder> createHandler(Class handler, EventHandlerDataBuilder builder) {
+    private Single<EventHandlerDataBuilder> createHandler(Class handler, EventHandlerDataBuilder builder) {
 
 //          TODO: This does not propagate the exception
 //        final Try<Object> instance = Try.of(() -> handler.getDeclaredConstructor().newInstance())
@@ -421,92 +418,69 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 //                        + " is not a valid event handler");
 //                });
 //
-        final Try<Object> instance = Try.of(() -> {
-            try {
-                return handler.getDeclaredConstructor().newInstance();
-            } catch (Throwable ex) {
-                throw new RuntimeException(ex);
-            }
-        })
-                .orElse(() -> Try.failure(new IllegalArgumentException("The class "
-                        + handler.getSimpleName()
-                        + " is not a valid event handler")));
-
-        if (instance.isFailure()) {
-            return Try.failure(instance.getCause());
-        }
-
-        if (instance.get() instanceof TLEventHandlerReactive) {
-            return instance.map(i -> builder.withReactiveInstance((TLEventHandlerReactive) i));
-        } else if (instance.get() instanceof TLEventHandler) {
-            return instance.map(i -> {
-                try {
-                    return builder.withSyncInstance((TLEventHandler) i);
-                } catch (HttpCodedException e) {
-                    throw new IllegalArgumentException("Error creating handler: " + e.getErrorMessage(), e);
-                }
-            });
-        } else {
-            return Try.failure(new IllegalArgumentException("The class "
-                    + handler.getSimpleName()
-                    + " is not a valid event handler"
-            ));
-        }
+        return Single.fromCallable(() -> handler.getDeclaredConstructor().newInstance())
+                .onErrorResumeNext(ex -> Single.error(new IllegalArgumentException("The class "
+                        + handler.getSimpleName() + " is not a valid event handler")))
+                .flatMap(instance -> {
+                    if (instance instanceof TLEventHandlerReactive) {
+                        return Single.fromCallable(() ->
+                                builder.withReactiveInstance((TLEventHandlerReactive) instance));
+                    } else if (instance instanceof TLEventHandler) {
+                        return Single.fromCallable(() -> builder.withSyncInstance((TLEventHandler) instance));
+                    } else {
+                        return Single.error(new IllegalArgumentException("The class "
+                                + handler.getSimpleName() + " is not a valid event handler"));
+                    }
+                })
+                .onErrorResumeNext(ex -> Single.error(new IllegalArgumentException("Error creating handler: ", ex)));
     }
 
-    private Try<ApplicationModuleDataBuilder> createApplicationModule(Class clazz,
-                                                                      ApplicationModuleDataBuilder builder) {
-        final Try<Object> instance = Try.of(() -> clazz.getDeclaredConstructor().newInstance())
-                .orElse(Try.failure(new IllegalArgumentException("The class "
-                        + clazz.getSimpleName()
-                        + " is not a valid application module"))
-                );
+    private Single<ApplicationModuleDataBuilder> createApplicationModule(Class clazz,
+                                                                         ApplicationModuleDataBuilder builder) {
 
-        if (instance.isFailure()) {
-            return Try.failure(instance.getCause());
-        }
-
-        if (instance.get() instanceof ApplicationModule) {
-            return instance.map(i -> builder.withApplicationModule((ApplicationModule) i));
-        } else {
-            return Try.failure(new IllegalArgumentException("The class "
-                    + clazz.getSimpleName()
-                    + " is not a valid app module"
-            ));
-        }
+        return Single.fromCallable(() -> clazz.getDeclaredConstructor().newInstance())
+                .onErrorResumeNext(ex -> Single.error(new IllegalArgumentException("The class "
+                        + clazz.getSimpleName() + " is not a valid application module")))
+                .flatMap(instance -> {
+                    if (instance instanceof ApplicationModule) {
+                        return Single.fromCallable(() -> builder.withApplicationModule((ApplicationModule) instance));
+                    } else {
+                        return Single.error(new IllegalArgumentException("The class "
+                                + clazz.getSimpleName() + " is not a valid app module"
+                        ));
+                    }
+                });
     }
 
-    private Try<EventHandlerDataBuilder> getInputEventFromAnnotation(Class handler, EventHandlerDataBuilder builder,
-                                                                     AnnotationProcessor annotationProcessor) {
-        final Try<TLHandler> annotation = annotationProcessor.getAnnotation(handler, TLHandler.class);
-        return annotation
-                .map(a -> builder.withInputEvent(a.input()));
+    private Single<EventHandlerDataBuilder> getInputEventFromAnnotation(Class handler, EventHandlerDataBuilder builder,
+                                                                        AnnotationProcessor annotationProcessor) {
+        return Single.just(annotationProcessor)
+                .flatMap(ap -> ap.getAnnotation(handler, TLHandler.class)
+                        .map(Single::just)
+                        .getOrElseGet(Single::error))
+                .map(annotation -> builder.withInputEvent(annotation.input()));
     }
 
     private Single<EventHandlerData> convertToHandlerData(Class classHandler, ModuleContext moduleContext,
-                                                              AnnotationProcessor annotationProcessor) {
+                                                          AnnotationProcessor annotationProcessor) {
 
         return Single.fromCallable(EventHandlerData::builder)
                 .flatMap(builder -> createHandler(classHandler, builder)
                         .flatMap(eventHandlerDataBuilder ->
-                                getInputEventFromAnnotation(classHandler, eventHandlerDataBuilder,
-                                annotationProcessor))
+                                getInputEventFromAnnotation(classHandler, eventHandlerDataBuilder, annotationProcessor))
                         .map(b -> b.withModuleContext(moduleContext))
                         .map(b -> b.withHandler(classHandler))
-                        .map(EventHandlerDataBuilder::build)
-                        .peek(data -> eventHandlers.add(data))
-                        .map(Single::just)
-                        .getOrElseGet(Single::error));
+                        .flatMap(eventHandlerDataBuilder -> Single.fromCallable(eventHandlerDataBuilder::build))
+                        .doOnSuccess(data -> eventHandlers.add(data)));
     }
 
-    private Try<ApplicationModuleData> convertToAppModule(Class clazz) {
+    private Single<ApplicationModuleData> convertToAppModule(Class clazz) {
 
-        var builder = ApplicationModuleData.builder();
-
-        return createApplicationModule(clazz, builder)
+        return Single.fromCallable(ApplicationModuleData::builder)
+                .flatMap(builder -> createApplicationModule(clazz, builder))
                 .map(b -> b.withClazz(clazz))
-                .map(ApplicationModuleDataBuilder::build)
-                .peek(data -> applicationModules.add(data));
+                .flatMap(applicationModuleDataBuilder -> Single.fromCallable(applicationModuleDataBuilder::build))
+                .doOnSuccess(data -> applicationModules.add(data));
     }
 
     protected String getBasePackageForEvents() {
@@ -517,44 +491,61 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         return "";
     }
 
+    /**
+     * Save seed data to WV
+     *
+     * @param moduleSeedData ModuleSeedData
+     * @return Completable
+     */
     private Completable saveModuleSaveDataToWv(ModuleSeedData moduleSeedData) {
         String appName = config.getString("appName");
         String dataspace = moduleSeedData.getDataspace();
         String dbName = String.format("%s-%s-db", appName, dataspace);
-        return WorldviewClientsCache.getInstance()
-                .getWvClient(Pair.of(dbName, appName))
-                .flatMap(wvclient -> {
+        return Single.just(WorldviewClientsCache.getInstance())
+                .flatMap(worldviewClientsCache -> worldviewClientsCache.getWvClient(Pair.of(dbName, appName))
+                        .map(Single::just)
+                        .getOrElseGet(Single::error))
+                .flatMapCompletable(wvclient -> {
                     // If have seed data to load, make that wv client
                     // can be accessible from Application Module to use the seed data
                     initialSettings.setInitialDatabase(wvclient);
                     return getValidDataEntryFromSeedData(moduleSeedData)
-                            .map(dataEntries -> {
+                            .flatMapCompletable(dataEntries -> {
                                 WriteContext writeContext = WriteContext.builder().build();
                                 // Batch write to WV and skip the version check for loading the seed data
                                 return saveRecordsToWv(wvclient, dataEntries, writeContext);
                             });
-                })
-                .getOrElseGet(Completable::error);
-    }
-
-    private Try<List<String>> getValidDataEntryFromSeedData(ModuleSeedData moduleSeedData) {
-        return Try.ofNullable(moduleSeedData)
-                .map(seedData -> {
-                    return seedData.getSeedData()
-                            .stream()
-                            .map(entry -> entry.getData())
-                            .filter(dataEntryStr -> !Strings.isNullOrEmpty(dataEntryStr))
-                            .map(rawRecord -> rawRecord.replace("\\", ""))
-                            .map(record -> {
-                                logger.debug(format("valid record that will write to wv, record is: %s", record));
-                                return record;
-                            })
-                            .collect(Collectors.toList());
                 });
     }
 
+    /**
+     * Method to fetch records to be written to wv from seed data
+     *
+     * @param moduleSeedData ModuleSeedData
+     * @return Single of List of string
+     */
+    private Single<List<String>> getValidDataEntryFromSeedData(ModuleSeedData moduleSeedData) {
+        return Single.just(moduleSeedData)
+                .onErrorResumeNext(ign -> Single.error(new NullPointerException("Found null Seed Data")))
+                .flatMap(moduleSeedD -> Observable.fromIterable(moduleSeedD.getSeedData())
+                        .map(ModuleSeedData.SeedDataEntry::getData)
+                        .filter(StringUtils::isNotEmpty)
+                        .map(rawRecord -> rawRecord.replace("\\", ""))
+                        .doOnNext(record -> logger.debug(format("valid record that will write to wv, record is: %s",
+                                record)))
+                        .toList());
+    }
+
+    /**
+     * Save records to WV
+     *
+     * @param wvclient     wv client
+     * @param dataEntries  data to be written
+     * @param writeContext context
+     * @return Completable
+     */
     private Completable saveRecordsToWv(Database wvclient, List<String> dataEntries,
-                                                          WriteContext writeContext) {
+                                        WriteContext writeContext) {
         WriteOptions options = new WriteOptions();
         options.setSkipVerChk(true);
 
@@ -570,14 +561,13 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 .flatMap(batch -> Maybe.fromSingle((wvclient.batchWrite(batch, writeContext))))
                 .map(writeResult -> {
                     if (writeResult.isSuccess()) {
-                        logger.info(format("Successfully batch write seed data records to wv"));
+                        logger.info("Successfully batch write seed data records to wv");
                     } else {
-                        String errMsg = format("Fail to save seed data records to WV");
+                        String errMsg = "Fail to save seed data records to WV";
                         logger.error(errMsg, writeResult.getCause());
                     }
                     return "";
                 })
-                .toSingle("")
                 .ignoreElement();
     }
 
@@ -605,7 +595,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     private Boolean shouldWriteSeed(List<String> ids, String json) {
         var entry = Json.decodeValue(json, Map.class).orElse(Maps.newHashMap());
         var id = (String) entry.getOrDefault("id", null);
-        if  (id != null && ids.contains(id)) {
+        if (id != null && ids.contains(id)) {
             logger.info(format("Seed record [%s] exists in database, Skipping...", id));
             return false;
         }
@@ -626,12 +616,14 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     /**
      * Helper method to return list of file location containing schema for types and relationships
      *
-     * @param appName app name to filter on
+     * @param appName      app name to filter on
      * @param classHandler module class
      * @return List of String
      */
     private Single<List<String>> listTypesRelationshipsAndEvents(String appName, Class<?> classHandler) {
         return Observable.fromIterable(SCHEMA_DIRS)
+                // filter out empty and null directory locations
+                .filter(StringUtils::isNotEmpty)
                 .flatMapIterable(location -> {
                     InputStream resourceStream = classHandler.getResourceAsStream(location);
                     List<String> listOfSchemas = listSchemaDir(resourceStream, location, appName);
@@ -654,6 +646,13 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 .collect(Collectors.toList());
     }
 
+    /**
+     * Method to load schemas from file locations to cache
+     *
+     * @param moduleContext ModuleContext used for getting app and module name
+     * @param classHandler  Class used to load resources
+     * @return Completable
+     */
     private Completable loadSchemasToCacheRepo(ModuleContext moduleContext, Class<?> classHandler) {
         String appName = moduleContext.getAppName();
         String moduleName = moduleContext.getModuleName();
@@ -662,8 +661,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 .flatMapCompletable(listOfRelationshipsAndEvents ->
                         Observable.fromIterable(listOfRelationshipsAndEvents)
                                 .flatMapSingle(fileLocation -> retrieveSchema(fileLocation, classHandler)
-                                        .map(Single::just)
-                                        .getOrElseGet(Single::error)
                                         .map(schema -> {
                                             // saving folder name and event name as key
                                             // eg events/something.json.v1, types/something.json.v2
@@ -685,13 +682,15 @@ public class TLApplicationVerticle extends TLBaseVerticle {
      * @param classHandler Module class to load the schema from
      * @return Try of String
      */
-    private Try<String> retrieveSchema(String fileLocation, Class<?> classHandler) {
+    private Single<String> retrieveSchema(String fileLocation, Class<?> classHandler) {
         logger.debug("Loading schema: " + fileLocation + " for module: " + classHandler.getName());
-        return Try.ofNullable(fileLocation)
-                .map(location -> ResourceUtils.loadResource(location, classHandler));
+        return Single.fromCallable(() -> ResourceUtils.loadResource(fileLocation, classHandler))
+                .doOnError(ex -> logger.error("Failed to load schema from: " + fileLocation, ex));
     }
 
     /**
+     * Helper method to print our schemas loaded by app
+     *
      * @param appName    appName
      * @param moduleName moduleName
      */

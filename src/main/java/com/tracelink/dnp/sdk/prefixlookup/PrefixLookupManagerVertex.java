@@ -35,7 +35,7 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager {
      *  asynchronously create redis client to initialize
      * @return     - PrefixLookupManager
      */
-    public Single<PrefixLookupManager> init() {
+    public Single<PrefixLookupManager> initializeRedisClient() {
         logger.info("Creating redis client for " + redisServerAddr + ":" + redisServerPort);
         return TLRedisClientVertxImpl
                 .builder(vertx)

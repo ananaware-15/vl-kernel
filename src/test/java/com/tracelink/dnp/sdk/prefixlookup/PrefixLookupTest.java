@@ -25,7 +25,7 @@ public class PrefixLookupTest {
         redisServer.start();
         prefixLookupManager = new PrefixLookupManagerVertex
                 .PrefixLookupManagerVertexBuilder(SERVERADDR, PORT, Vertx.vertx())
-                .build().init().blockingGet();
+                .build().initializeRedisClient().blockingGet();
 
     }
     @Test

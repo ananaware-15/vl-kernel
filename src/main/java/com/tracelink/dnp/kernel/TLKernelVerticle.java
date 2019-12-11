@@ -6,6 +6,7 @@ import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.kernel.cofigs.DeployConfigUtil;
 import com.tracelink.dnp.kernel.cofigs.DeploymentConfig;
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.TLBaseVerticle;
 import com.tracelink.dnp.sdk.config.TLConfigRetriever;
 import com.tracelink.dnp.sdk.context.DefaultContext;
@@ -149,14 +150,17 @@ public class TLKernelVerticle extends TLBaseVerticle {
         if (eventName == null) {
             routingContext.response().end("an eventName is required");
         } else {
-            TLEventClient tlEventClient = new TLEventClient(vertx, PrefixLookupRegistry.getPrefixLookupManager());
+
             TLObjectMessage tlmessage = new TLObjectMessage();
             tlmessage.setMessage(message.orElse("Tracelink"));
             var result = Try.of(() -> {
                         EventSupport eventSupport = new EventSupport();
+                        HeadersInternalRequestHeaderV2 headers = eventSupport.createHeaders(eventName);
                         Context context = DefaultContext.builder()
-                                .withEventHeaders(eventSupport.createHeaders(eventName))
+                                .withEventHeaders(headers)
                                 .build();
+                        TLEventClient tlEventClient = new TLEventClient(vertx,
+                                PrefixLookupRegistry.getPrefixLookupManager(), headers);
                         return Try.of(() -> tlEventClient.sendRx(eventName, context, tlmessage, TLObjectMessage.class)
                                 .subscribe(
                                         (rslt) -> {

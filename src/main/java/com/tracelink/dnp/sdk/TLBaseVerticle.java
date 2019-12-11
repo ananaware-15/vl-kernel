@@ -16,7 +16,6 @@ import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
-import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.impl.VertxInternal;
 import io.vertx.core.json.JsonObject;
 import io.vertx.core.logging.Logger;
@@ -81,7 +80,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         disableRouting = propertiesUtils.disableRouting();
         vertxContext = vertx.getOrCreateContext();
         config = vertxContext.config();
-        var threadPoolSize = Integer.valueOf(config.getString("threadPoolSize", "20"));
+        var threadPoolSize = Integer.parseInt(config.getString("threadPoolSize", "20"));
         ThreadHelper.setExecutorService(Executors.newFixedThreadPool(threadPoolSize));
         threadPool = ThreadHelper.getExecutorService();
 
@@ -99,7 +98,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
     }
 
     private Completable postBuildLookupMgrStage() {
-        // NOTE: the use of defer here since we want to chain completables
+        // NOTE: the use of defer here, since we want to chain completables
         // but wait for the previous one to complete
         return loadLocalConfig()
                 .andThen(Completable.defer(() -> ModuleContext.initialize(config)))
@@ -188,14 +187,6 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         clusterManager.getHazelcastInstance().shutdown();
     }
 
-    /**
-     * This method is implemented by all Application Verticles
-     * Includes the logic to start the app
-     *
-     * @return Completable
-     */
-    protected abstract Completable onStartup();
-
     protected Single<PrefixLookupManager> registerPrefixLookupManager() {
 
         if (PrefixLookupRegistry.getPrefixLookupManager() != null) {
@@ -210,19 +201,26 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
 
         logger.info(String.format("Redis Server address: %s, port: %s", redisAddr, redisPort));
 
-        Single<PrefixLookupManager> lookupManager =
-                new PrefixLookupManagerVertex.PrefixLookupManagerVertexBuilder(
-                        redisAddr,
-                        Integer.valueOf(redisPort),
-                        vertx).build()
-                        .init()
-                        .map(prefixLookupManager -> {
-                            PrefixLookupRegistry.setPrefixLookupManager(prefixLookupManager);
-                            return prefixLookupManager;
-                        });
-
-        return lookupManager;
+        return createPrefixLookupManager(redisAddr, redisPort)
+                .doOnSuccess(PrefixLookupRegistry::setPrefixLookupManager);
     }
+
+    private Single<PrefixLookupManager> createPrefixLookupManager(String redisAddr, String redisPort) {
+        return Single.fromCallable(() -> new PrefixLookupManagerVertex.PrefixLookupManagerVertexBuilder(
+                redisAddr, Integer.parseInt(redisPort), vertx)
+                .build())
+                .doOnError(ex -> logger.error("Failed to initialize PrefixLookupManager", ex))
+                .flatMap(PrefixLookupManagerVertex::initializeRedisClient)
+                .doOnError(ex -> logger.error("Failed to initialize RedisClient", ex));
+    }
+
+    /**
+     * This method is implemented by all Application Verticles
+     * Includes the logic to start the app
+     *
+     * @return Completable
+     */
+    protected abstract Completable onStartup();
 
     /**
      * This method is implemented by all Application Verticles

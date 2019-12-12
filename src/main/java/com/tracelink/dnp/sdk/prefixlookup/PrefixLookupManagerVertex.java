@@ -9,6 +9,8 @@ import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
 import io.vertx.reactivex.core.Vertx;
 
+import java.util.List;
+
 public class PrefixLookupManagerVertex implements PrefixLookupManager {
 
     private static final String DELIMITER = ":";
@@ -95,5 +97,16 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager {
         String key = appName + DELIMITER +  owner + DELIMITER + eventName;
         logger.debug("looking up prefix for key: " + key);
         return redisClient.rxGetHashFieldValue(REDIS_ROUTERING_HASH, key);
+    }
+
+    /**
+     * Helper method to return all keys and values for debugging
+     * @return  List of keys and values for REDIS_ROUTERING_HASH
+     */
+    public Single<List<String>> getAllKeysAndValues() {
+        if (!initialized) {
+            return Single.error(new TLRedisClientException("Prefix Lookup Manager not initialized."));
+        }
+        return redisClient.rxHashGetAllKeyValues(REDIS_ROUTERING_HASH);
     }
 }

@@ -24,6 +24,7 @@ import io.reactivex.Single;
 import io.reactivex.observers.TestObserver;
 import io.vertx.core.eventbus.DeliveryOptions;
 import io.vertx.core.json.Json;
+import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.core.MultiMap;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.Message;
@@ -387,12 +388,12 @@ public class TLEventProcessorTest {
         Single<HeadersInternalRequestHeaderV2> result = whiteBoxResult.get();
 
         result
-                .doOnError(ex -> assertTrue(ex.getMessage().contains("validation-failed")))
+                .doOnError(ex -> {
+                    assertTrue(ex instanceof ProcessingException);
+                    assertTrue(ex.getMessage().contains("validation-failed"));
+                })
                 .test()
-                .assertComplete()
                 .dispose();
-        // TODO fix this once schema validation return error
-//                .assertError(ProcessingException.class);
     }
 
     @Test(timeout = 3000)
@@ -1151,17 +1152,13 @@ public class TLEventProcessorTest {
         MultiMap replyHeaders = reply.get().headers();
         String replyBodyStr = (String) reply.get().body();
 
-        var tryResponse = Try.of(() -> Json.decodeValue(replyBodyStr, HelloResponse.class));
-        assertTrue("Decode payload must succeed", tryResponse.isSuccess());
-        assertEquals("Payload must match expected", "Hello:TEST FULL", tryResponse.get().getMessage());
-
         var optHeaders = Optional.ofNullable(replyHeaders.get("headerJson"));
+        assertNotNull(optHeaders.get());
+        JsonObject headers = new JsonObject(optHeaders.get());
 
         assertTrue("Must have valid headers", optHeaders.isPresent());
-
-        var tryResponseHdrs = Try.of(() -> Json.decodeValue(optHeaders.get(), HeadersInternalResponseHeaderV2.class));
-        assertTrue("Decode headers must succeed", tryResponseHdrs.isSuccess());
-        assertEquals("Response topic must match expected", "foo:bar-response:v1", tryResponseHdrs.get().getEventName());
+        assertTrue(headers.getBoolean("isErr"));
+        assertTrue(headers.getString("errMsg").contains("Failed to load schema"));
         vertx.close();
     }
 

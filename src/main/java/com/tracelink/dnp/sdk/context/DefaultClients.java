@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context;
 
+import com.tracelink.dnp.api.context.PolicyClient;
 import com.tracelink.dnp.api.context.AWSClient;
 import com.tracelink.dnp.api.context.Clients;
 import com.tracelink.dnp.api.context.Events;
@@ -10,18 +11,9 @@ public class DefaultClients implements Clients {
     private Events events;
     private Database database;
     private AWSClient awsClient;
+    private PolicyClient policyClient;
 
-    /**
-     * Create the default clients
-     * @param events - The events
-     * @param awsClient - The aws client
-     * @param database - The database
-     */
-    public DefaultClients(Events events, AWSClient awsClient, Database database) {
-        this.events = events;
-        this.database = database;
-        this.awsClient = awsClient;
-    }
+    private DefaultClients(){}
 
     @Override
     public Events events() {
@@ -36,5 +28,57 @@ public class DefaultClients implements Clients {
     @Override
     public Database database() {
         return database;
+    }
+
+    @Override
+    public PolicyClient policyClient() {
+        return policyClient;
+    }
+
+    public static DefaultClientsBuilder builder() {
+        return new DefaultClientsBuilder();
+    }
+
+    public static final class DefaultClientsBuilder {
+        private Events events;
+        private Database database;
+        private AWSClient awsClient;
+        private PolicyClient policyClient;
+
+        private DefaultClientsBuilder() {
+        }
+
+        public DefaultClientsBuilder withEvents(Events events) {
+            this.events = events;
+            return this;
+        }
+
+        public DefaultClientsBuilder withDatabase(Database database) {
+            this.database = database;
+            return this;
+        }
+
+        public DefaultClientsBuilder withAWSClient(AWSClient awsClient) {
+            this.awsClient = awsClient;
+            return this;
+        }
+
+        public DefaultClientsBuilder withPolicyClient(PolicyClient policyClient) {
+            this.policyClient = policyClient;
+            return this;
+        }
+
+        /**
+         * Creates a default context from information given by builder methods
+         * @return Default context
+         */
+        public DefaultClients build() {
+            DefaultClients defaultClients = new DefaultClients();
+            defaultClients.events = this.events;
+            defaultClients.database = this.database;
+            defaultClients.awsClient = this.awsClient;
+            defaultClients.policyClient = this.policyClient;
+            return defaultClients;
+        }
     }
 }

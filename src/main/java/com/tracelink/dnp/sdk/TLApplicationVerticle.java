@@ -94,8 +94,11 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 .flatMap(tlEventClient -> TLAwsRegistry.getClient()
                         .flatMap(tlAwsClient -> loadSeedDataWithoutRetry(tlAwsClient)
                                 .andThen(Single.defer(() -> Single.fromCallable(() ->
-                                        new DefaultClients(tlEventClient, tlAwsClient,
-                                                initialSettings.getInitialDatabase()))
+                                        DefaultClients.builder()
+                                                .withEvents(tlEventClient)
+                                                .withAWSClient(tlAwsClient)
+                                                .withDatabase(initialSettings.getInitialDatabase())
+                                                .build())
                                         .flatMap(this::getDefaultContext)))));
     }
 

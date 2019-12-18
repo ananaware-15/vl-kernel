@@ -16,6 +16,7 @@ import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
+import com.tracelink.dnp.sdk.authzclient.TLAuthzClient;
 import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyClientImpl;
 import com.tracelink.dnp.sdk.awsclient.TLAwsRegistry;
 import com.tracelink.dnp.sdk.context.DefaultClients;
@@ -356,7 +357,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                                             .withEvents(tlEventClient)
                                             .withAWSClient(tlAwsClient)
                                             .withDatabase(worldview)
-                                            .withPolicyClient(new TLPolicyClientImpl())
+                                            .withAuthzClient(new TLAuthzClient())
                                             .build())
                                     .map(clients -> DefaultContext.builder()
                                             .withClients(clients)

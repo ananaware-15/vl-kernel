@@ -1,7 +1,7 @@
 package com.tracelink.dnp.sdk.context;
 
-import com.tracelink.dnp.api.context.PolicyClient;
 import com.tracelink.dnp.api.context.AWSClient;
+import com.tracelink.dnp.api.context.AuthzClient;
 import com.tracelink.dnp.api.context.Clients;
 import com.tracelink.dnp.api.context.Events;
 import com.tracelink.dnp.api.database.Database;
@@ -11,7 +11,7 @@ public class DefaultClients implements Clients {
     private Events events;
     private Database database;
     private AWSClient awsClient;
-    private PolicyClient policyClient;
+    private AuthzClient authzClient;
 
     private DefaultClients(){}
 
@@ -31,8 +31,8 @@ public class DefaultClients implements Clients {
     }
 
     @Override
-    public PolicyClient policyClient() {
-        return policyClient;
+    public AuthzClient authzClient() {
+        return authzClient;
     }
 
     public static DefaultClientsBuilder builder() {
@@ -43,7 +43,7 @@ public class DefaultClients implements Clients {
         private Events events;
         private Database database;
         private AWSClient awsClient;
-        private PolicyClient policyClient;
+        private AuthzClient authzClient;
 
         private DefaultClientsBuilder() {
         }
@@ -63,8 +63,8 @@ public class DefaultClients implements Clients {
             return this;
         }
 
-        public DefaultClientsBuilder withPolicyClient(PolicyClient policyClient) {
-            this.policyClient = policyClient;
+        public DefaultClientsBuilder withAuthzClient(AuthzClient authzClient) {
+            this.authzClient = authzClient;
             return this;
         }
 
@@ -77,7 +77,7 @@ public class DefaultClients implements Clients {
             defaultClients.events = this.events;
             defaultClients.database = this.database;
             defaultClients.awsClient = this.awsClient;
-            defaultClients.policyClient = this.policyClient;
+            defaultClients.authzClient = this.authzClient;
             return defaultClients;
         }
     }

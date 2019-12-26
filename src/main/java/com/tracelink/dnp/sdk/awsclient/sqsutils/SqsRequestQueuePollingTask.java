@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.awsclient.sqsutils;
 
+import com.tracelink.dnp.api.TLThreadHelper;
 import com.tracelink.dnp.api.context.SQSClient;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
@@ -52,7 +53,9 @@ public class SqsRequestQueuePollingTask {
                                                       sqsClient))
                                               // process every single message on a different thread to achieve
                                               // concurrency
-                                              .subscribeOn(Schedulers.from(ThreadHelper.getExecutorService()));
+                                              .subscribeOn(
+                                                      Schedulers.from(TLThreadHelper.getThreadPoolExecutorService()))
+                                              .observeOn(TLThreadHelper.getVertxEventLoopScheduler());
                            }
                        })
                        .doOnError(ex -> logger.error("getting errors when polling sqs queue ", ex))
@@ -98,12 +101,9 @@ public class SqsRequestQueuePollingTask {
                                               int retryTimes,
                                               ConcurrentHashMap<String, Integer> errorCounter,
                                               SQSSubscriberIml.SQSSubscriberMetrics metrics) {
-        logger.debug("Processing message on: " + Thread.currentThread().getName());
         return Single.just(message)
-                       .flatMap(ign -> processFunction.apply(message)
-                                               .map(Single::just)
-                                               .getOrElseGet(Single::error))
-                       .doOnSuccess(ign -> {
+                       .flatMapCompletable(ign -> Completable.fromAction(() -> processFunction.apply(message)))
+                       .doOnComplete(() -> {
                            logger.debug(format("message: %s has been successfully processed", message.messageId()));
                            metrics.msgProcessed.incrementAndGet();
                        })
@@ -117,7 +117,6 @@ public class SqsRequestQueuePollingTask {
                        .doOnError(ex -> logger.warn(format(
                                "Msg %s failed %d times, will give up retry and delete it...",
                                message.messageId(), retryTimes)))
-                       .ignoreElement()
                        .onErrorComplete();
     }
 
@@ -137,7 +136,6 @@ public class SqsRequestQueuePollingTask {
                                              int retryTimes,
                                              SQSClient sqsClient,
                                              SQSSubscriberIml.SQSSubscriberMetrics metrics) {
-        logger.debug("Deleting message on: " + Thread.currentThread().getName());
         return Single.just(message)
                        .doOnSuccess(ign -> logger.debug(format("Delete message from SQS [%s]",
                                requestQueueRequest.queueUrl())))

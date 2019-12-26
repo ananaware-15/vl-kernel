@@ -1,10 +1,9 @@
 package com.tracelink.dnp.sdk.TLAWSClient;
 
-import com.tracelink.dnp.api.context.Context;
+import com.tracelink.dnp.api.TLThreadHelper;
 import com.tracelink.dnp.api.context.SQSClient;
 import com.tracelink.dnp.sdk.awsclient.sqsutils.SQSSubscriberIml;
 import com.tracelink.dnp.sdk.awsclient.sqsutils.SqsRequestQueuePollingTask;
-import com.tracelink.dnp.sdk.awsclient.sqsutils.ThreadHelper;
 import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
@@ -55,7 +54,7 @@ public class SqsClientTest {
         System.out.println(format("**** Begin Test %s", SqsRequestQueuePollingTask.class.getSimpleName()));
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
-        ThreadHelper.setExecutorService(Executors.newFixedThreadPool(10));
+        TLThreadHelper.setThreadPoolExecutorService(Executors.newFixedThreadPool(10));
         function = mock(Function.class);
         voidOb = mock(Void.class);
         request = ReceiveMessageRequest.builder()

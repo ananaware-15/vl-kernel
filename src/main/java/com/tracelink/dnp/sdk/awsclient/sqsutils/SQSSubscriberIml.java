@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.awsclient.sqsutils;
 
 import com.google.common.base.Strings;
+import com.tracelink.dnp.api.TLThreadHelper;
 import com.tracelink.dnp.api.configuration.SQSSubscriberConfiguration;
 import com.tracelink.dnp.api.context.SQSClient;
 import com.tracelink.dnp.api.context.SQSSubscriber;
@@ -76,7 +77,7 @@ public class SQSSubscriberIml implements SQSSubscriber, Runnable {
             throw new NullPointerException("queue name and queue url is empty, at least provide one");
         }
         init();
-        ThreadHelper.submit(this);
+        TLThreadHelper.submit(this);
     }
 
     /**

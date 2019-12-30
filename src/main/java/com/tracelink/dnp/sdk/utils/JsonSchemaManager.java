@@ -172,7 +172,9 @@ public class JsonSchemaManager {
                     .doOnError(ign -> logger.error("*** Warning: Validation failed for input: "
                             + new JsonObject(jsonInput).encodePrettily()))
                     .doOnError(ex -> logger.debug("Validation message: "
-                            + ex.getMessage()));
+                            + ex.getMessage()))
+                    // disabling event schema validation
+                    .onErrorComplete();
         }
 
 

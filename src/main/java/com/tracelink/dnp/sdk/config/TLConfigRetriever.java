@@ -9,6 +9,7 @@ import io.vertx.core.Handler;
 import io.vertx.core.json.Json;
 import io.vertx.core.json.JsonArray;
 import io.vertx.core.json.JsonObject;
+import io.vertx.core.json.jackson.DatabindCodec;
 import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
 import io.vertx.reactivex.config.ConfigRetriever;
@@ -116,7 +117,7 @@ public class TLConfigRetriever {
     }
 
     private LocatorInfo updateLocatorFromEnv(JsonObject jsonObject) {
-        Json.mapper.configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
+        DatabindCodec.mapper().configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
         LocatorInfo info = jsonObject.mapTo(LocatorInfo.class);
         info.deploymentName = jsonObject.getString("DEPLOYMENT_NAME", info.deploymentName);
         info.deploymentTag = jsonObject.getString("DEPLOYMENT_TAG", info.deploymentTag);

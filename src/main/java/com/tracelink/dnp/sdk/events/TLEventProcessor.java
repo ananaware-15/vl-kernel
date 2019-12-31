@@ -39,6 +39,7 @@ import io.reactivex.disposables.Disposable;
 import io.vertx.core.eventbus.DeliveryOptions;
 import io.vertx.core.json.Json;
 import io.vertx.core.json.JsonObject;
+import io.vertx.core.json.jackson.JacksonCodec;
 import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
 import io.vertx.reactivex.core.Vertx;
@@ -548,7 +549,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
     private Single<IntermediateRequest<V>> invokeHandler(
             IntermediateRequest<String> input, String topic) {
 
-        return handleEvent(input, Json.decodeValue(input.payload(), requestClass), topic)
+        return handleEvent(input,  JacksonCodec.decodeValue(input.payload(), requestClass), topic)
                 .doOnError(ign -> logger.error("Failed to handle event [{}][{}]",
                         input.event().headers().get("headerJson"),
                         input.event().body()))

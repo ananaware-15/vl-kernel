@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.utils;
 import io.vertx.core.AsyncResult;
 import io.vertx.core.Context;
 import io.vertx.core.Future;
+import io.vertx.core.Promise;
 import io.vertx.core.Vertx;
 import io.vertx.core.WorkerExecutor;
 
@@ -444,12 +445,12 @@ public class VertxCompletableFuture<T> extends CompletableFuture<T> implements C
         Objects.requireNonNull(runnable);
         VertxCompletableFuture<Void> future = new VertxCompletableFuture<>(Objects.requireNonNull(context));
         Objects.requireNonNull(worker).<Void>executeBlocking(
-                fut -> {
+                promise -> {
                     try {
                         runnable.run();
-                        fut.complete(null);
+                        promise.complete(null);
                     } catch (Throwable e) {
-                        fut.fail(e);
+                        promise.fail(e);
                     }
                 },
                 false,
@@ -474,16 +475,16 @@ public class VertxCompletableFuture<T> extends CompletableFuture<T> implements C
      * @param <T>    the type of the result
      * @return the Vert.x future completed or failed when the given {@link CompletableFuture} completes or fails.
      */
-    public static <T> Future<T> toFuture(CompletableFuture<T> future) {
-        Future<T> fut = Future.future();
+    public static <T> Promise<T> toPromise(CompletableFuture<T> future) {
+        Promise<T> promise = Promise.promise();
         Objects.requireNonNull(future).whenComplete((res, err) -> {
             if (err != null) {
-                fut.fail(err);
+                promise.fail(err);
             } else {
-                fut.complete(res);
+                promise.complete(res);
             }
         });
-        return fut;
+        return promise;
     }
 
     /**
@@ -492,8 +493,8 @@ public class VertxCompletableFuture<T> extends CompletableFuture<T> implements C
      *
      * @return the {@link Future}.
      */
-    public Future<T> toFuture() {
-        return VertxCompletableFuture.toFuture(this);
+    public Promise<T> toPromise() {
+        return VertxCompletableFuture.toPromise(this);
     }
 
 

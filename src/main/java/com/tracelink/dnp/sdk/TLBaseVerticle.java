@@ -29,6 +29,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 
 public abstract class TLBaseVerticle extends AbstractVerticle {
@@ -173,7 +174,8 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
                         .doOnComplete(() -> logger.info("Stopped app")))
                 // close hazelcast instance cleanly
                 .andThen(Completable.defer(() ->
-                        Completable.fromAction(this::shutdownInstance)))
+                        Completable.fromAction(this::shutdownInstance))
+                    .timeout(10, TimeUnit.SECONDS))
                 .doOnComplete(() -> logger.info("Unregistered member from Hazelcast"))
                 // we need to close the vertx even if there is an error raised
                 .doOnError(ex -> shutdownInstance())

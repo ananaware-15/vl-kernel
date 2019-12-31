@@ -164,19 +164,19 @@ public class TLEventClient implements Events {
         logger.trace("Send headers [" + event.deliveryOptions().getHeaders() + "]");
         if (propertiesUtils.disableRouting()) {
             return vertx.eventBus()
-                    .rxSend(event.topic(), io.vertx.core.json.Json.encode(payload), event.deliveryOptions())
+                    .rxRequest(event.topic(), io.vertx.core.json.Json.encode(payload), event.deliveryOptions())
                     .doOnSuccess(ign -> logger.trace("Successfully handled event: " + event.topic()))
                     .doOnError(e -> logger.error("Failed to handled event: " + event.topic(), e));
         } else {
             // TODO Refactor event client to make it can be used for gateway
             if (event.prefix().startsWith(FORWARDING_SERVICE_COMMON_ADDR)) {
                 return vertx.eventBus()
-                        .rxSend(event.prefix(),  io.vertx.core.json.Json.encode(payload), event.deliveryOptions())
+                        .rxRequest(event.prefix(),  io.vertx.core.json.Json.encode(payload), event.deliveryOptions())
                         .doOnSuccess(ign -> logger.trace("Successfully handled event: " + event.topic()))
                         .doOnError(e -> logger.error("Failed to handle event: " + event.topic(), e));
             } else {
                 return vertx.eventBus()
-                        .rxSend(event.prefix() + event.topic(),
+                        .rxRequest(event.prefix() + event.topic(),
                                 io.vertx.core.json.Json.encode(payload), event.deliveryOptions())
                         .doOnSuccess(ign -> logger.trace("Successfully handled event: " + event.topic()))
                         .doOnError(e -> logger.error("Failed to handle event: " + event.topic(), e));

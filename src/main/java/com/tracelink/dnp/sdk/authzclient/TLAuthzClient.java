@@ -3,20 +3,27 @@ package com.tracelink.dnp.sdk.authzclient;
 import com.tracelink.dnp.api.context.AuthzClient;
 import com.tracelink.dnp.api.context.PolicyCilent;
 import com.tracelink.dnp.api.context.RxPolicyClient;
+import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyClientImpl;
 import com.tracelink.dnp.sdk.authzclient.policy.TLRxPolicyClientImpl;
+import io.vertx.reactivex.core.Vertx;
 
 public class TLAuthzClient implements AuthzClient {
 
     private PolicyCilent policyCilent;
     private RxPolicyClient rxPolicyClient;
+    private TLOpaClient opaClient;
+    private final int OPA_CLIENT_PORT = 8181;
 
     /**
      * Constructor initialize values
      */
-    public TLAuthzClient() {
-        policyCilent = new TLPolicyClientImpl();
-        rxPolicyClient = new TLRxPolicyClientImpl();
+    public TLAuthzClient(Vertx vertx, String jwtAuthzToken) {
+        opaClient = new TLOpaClient(OPA_CLIENT_PORT, vertx);
+
+        String authzToken = decodeAuthzToken(jwtAuthzToken);
+        policyCilent = new TLPolicyClientImpl(opaClient, authzToken);
+        rxPolicyClient = new TLRxPolicyClientImpl(opaClient, authzToken);
     }
 
     /**
@@ -37,5 +44,10 @@ public class TLAuthzClient implements AuthzClient {
     @Override
     public RxPolicyClient rxPolicyClient() {
         return rxPolicyClient;
+    }
+
+    private String decodeAuthzToken(String jwtAuthzToken) {
+        //TODO: get certificate and decode authz token into plain text
+        return jwtAuthzToken;
     }
 }

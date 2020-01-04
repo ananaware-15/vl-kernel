@@ -1,10 +1,11 @@
 package com.tracelink.dnp.sdk.authzclient.utils;
 
-import com.tracelink.dnp.api.exceptions.HandlerErrorCode;
-import com.tracelink.dnp.api.exceptions.HttpCodedException;
+import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Single;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.List;
 
@@ -12,10 +13,11 @@ public class PolicyUtils {
 
     private TLOpaClient opaClient;
 
+    private Logger logger = LoggerFactory.getLogger(PolicyUtils.class);
     private static final String EMPTY_OPA_RESPONSE = "{}";
     private static final String OPA_RESPONSE_KEY = "result";
-    private static final String SYSTEM_POLICY = "System";
-    private static final String APPLICATION_POLICY = "Application";
+    private static final String SYSTEM_POLICY = "system";
+    private static final String APPLICATION_POLICY = "application";
     private static final String ANY = "ANY";
 
     public PolicyUtils(TLOpaClient opa) {
@@ -44,11 +46,11 @@ public class PolicyUtils {
             if (!policyAttrs1.type.equals(policyAttrs2.type)) {
                 return policyAttrs1.type.equals(SYSTEM_POLICY) && policyAttrs2.type.equals(APPLICATION_POLICY) ? 1 : 0;
             } else if (!policyAttrs1.environment.equals(policyAttrs2.environment)) {
-                return policyAttrs1.environment.equals(ANY) ? 1 : -1;
+                return policyAttrs1.environment.equals(ANY) ? -1 : 1;
             } else if (!policyAttrs1.dataspace.equals(policyAttrs2.dataspace)) {
-                return policyAttrs1.dataspace.equals(ANY) ? 1 : -1;
+                return policyAttrs1.dataspace.equals(ANY) ? -1 : 1;
             } else if (!policyAttrs1.appName.equals(policyAttrs2.appName)) {
-                return policyAttrs1.appName.equals(ANY) ? 1 : -1;
+                return policyAttrs1.appName.equals(ANY) ? -1 : 1;
             } else {
                 return 0;
             }
@@ -60,7 +62,8 @@ public class PolicyUtils {
         return opaClient.getDataWithInput(policyPackageName, data)
                 .map(response -> {
                     if (response.equals(EMPTY_OPA_RESPONSE)) {
-                        throw new HttpCodedException(HandlerErrorCode._403_FORBIDDEN, "Policy not found, deny by default");
+                        logger.debug("Policy not found, deny by default");
+                        return false;
                     } else {
                         //result will be in the format of: {"result":true}
                         return JsonObject.fromJson(response)
@@ -68,5 +71,10 @@ public class PolicyUtils {
                                 .orElse(false);
                     }
                 });
+    }
+
+    public String generateFullAuthorizationInfo(Context context) {
+        //TODO: gather env and method info and construct full authorization information
+        return "";
     }
 }

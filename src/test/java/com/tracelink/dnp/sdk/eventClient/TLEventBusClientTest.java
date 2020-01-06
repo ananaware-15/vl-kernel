@@ -124,7 +124,11 @@ public class TLEventBusClientTest extends TestCase {
     private Context setContext(String eventName) {
         HeadersInternalRequestHeaderV2 headers = getHeaders(eventName);
         var eventClient = new TLEventClient(vertx, prefixLookupManager, headers);
-        var defaultClients = new DefaultClients(eventClient, null, null);
+        var defaultClients = DefaultClients.builder()
+                .withEvents(eventClient)
+                .withAWSClient(null)
+                .withDatabase(null)
+                .build();
         Context handlerContext = DefaultContext.builder()
                 .withClients(defaultClients)
                 .withEventHeaders(headers).build();

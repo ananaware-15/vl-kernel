@@ -1,8 +1,8 @@
 package com.tracelink.dnp.sdk;
 
 import com.google.common.base.Strings;
+import com.tracelink.dnp.api.TLThreadHelper;
 import com.tracelink.dnp.api.context.PrefixLookupManager;
-import com.tracelink.dnp.sdk.awsclient.sqsutils.ThreadHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
 import com.tracelink.dnp.sdk.events.client.TLEventClient;
@@ -22,6 +22,7 @@ import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
 import io.vertx.reactivex.core.AbstractVerticle;
 import io.vertx.reactivex.core.Context;
+import io.vertx.reactivex.core.RxHelper;
 import io.vertx.spi.cluster.hazelcast.HazelcastClusterManager;
 
 import java.util.Map;
@@ -81,8 +82,11 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         vertxContext = vertx.getOrCreateContext();
         config = vertxContext.config();
         var threadPoolSize = Integer.parseInt(config.getString("threadPoolSize", "20"));
-        ThreadHelper.setExecutorService(Executors.newFixedThreadPool(threadPoolSize));
-        threadPool = ThreadHelper.getExecutorService();
+        TLThreadHelper.setThreadPoolExecutorService(Executors.newFixedThreadPool(threadPoolSize));
+        threadPool = TLThreadHelper.getThreadPoolExecutorService();
+
+        // create event loop scheduler
+        TLThreadHelper.setVertxEventLoopScheduler(RxHelper.scheduler(vertx));
 
         if (isLocal && disableRouting) {
             return postBuildLookupMgrStage();

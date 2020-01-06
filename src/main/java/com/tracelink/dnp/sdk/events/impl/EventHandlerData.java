@@ -108,7 +108,11 @@ public class EventHandlerData<T extends TLObject, V extends TLObject> {
             this.syncInstance.setLogger(new TLLogger(syncInstance.getClass()));
 
             AWSClient awsClient = new TLAwsClient();
-            Clients clients = new DefaultClients(null, awsClient, null);
+            Clients clients = DefaultClients.builder()
+                    .withEvents(null)
+                    .withAWSClient(awsClient)
+                    .withDatabase(null)
+                    .build();
             Context handlerContext = DefaultContext.builder()
                     .withClients(clients)
                     .build();

@@ -28,19 +28,19 @@ public class TLRxPolicyClientImpl implements RxPolicyClient {
     }
 
     @Override
-    public Single<Boolean> verify(String policyName, Context context) throws HttpCodedException {
+    public Single<Boolean> verify(String policyName, Context context) {
         return Single.fromCallable(() -> new TLOpaInput(OpaUtils.generateFullAuthorizationInfo(context, authzToken)))
                 .flatMap(opaInputJson -> verifyMultiplePolicies(opaInputJson, policyName));
     }
 
     @Override
-    public Single<Boolean> verify(String policyName, JsonObject data) throws HttpCodedException {
+    public Single<Boolean> verify(String policyName, JsonObject data) {
         return Single.fromCallable(() -> new TLOpaInput(data))
                 .flatMap(opaInputJson -> verifyMultiplePolicies(opaInputJson, policyName));
     }
 
     @Override
-    public Single<Boolean> verify(String policyName, Context context, JsonObject data) throws HttpCodedException {
+    public Single<Boolean> verify(String policyName, Context context, JsonObject data) {
         return Single.fromCallable(() -> new TLOpaInput(
                 OpaUtils.generateFullAuthorizationInfo(context, authzToken), data))
                 .flatMap(opaInputJson -> verifyMultiplePolicies(opaInputJson, policyName));

@@ -6,6 +6,7 @@ import com.tracelink.dnp.api.exceptions.HandlerErrorCode;
 import com.tracelink.dnp.api.exceptions.HttpCodedException;
 import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.authzclient.opa.TLOpaInput;
+import com.tracelink.dnp.sdk.authzclient.utils.OpaUtils;
 import com.tracelink.dnp.sdk.authzclient.utils.PolicyUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -29,7 +30,7 @@ public class TLPolicyClientImpl implements PolicyCilent {
 
     @Override
     public Boolean verify(String policyName, Context context) throws HttpCodedException {
-        TLOpaInput opaInputJson = new TLOpaInput(policyUtils.generateFullAuthorizationInfo(context));
+        TLOpaInput opaInputJson = new TLOpaInput(OpaUtils.generateFullAuthorizationInfo(context, authzToken));
         return verifyMultiplePolicies(opaInputJson, policyName);
     }
 
@@ -41,12 +42,11 @@ public class TLPolicyClientImpl implements PolicyCilent {
 
     @Override
     public Boolean verify(String policyName, Context context, JsonObject data) throws HttpCodedException {
-        TLOpaInput opaInputJson = new TLOpaInput(policyUtils.generateFullAuthorizationInfo(context), data);
+        TLOpaInput opaInputJson = new TLOpaInput(OpaUtils.generateFullAuthorizationInfo(context, authzToken), data);
         return verifyMultiplePolicies(opaInputJson, policyName);
     }
 
-    private Boolean verifyMultiplePolicies(TLOpaInput opaInputJson, String policyName)
-            throws HttpCodedException{
+    private Boolean verifyMultiplePolicies(TLOpaInput opaInputJson, String policyName) throws HttpCodedException {
         List<String> availablePolicies
                 = policyUtils.sortAvailablePolicies(TLPolicyLoader.searchPolicyEndWith(policyName));
 
@@ -57,17 +57,14 @@ public class TLPolicyClientImpl implements PolicyCilent {
 
         Iterator<String> policyIterator = availablePolicies.iterator();
         while (policyIterator.hasNext()) {
-            String curPolicyNamePolicy = policyIterator.next();
+            String curPolicy = policyIterator.next();
             Boolean curVerificationRes = Try.of(() -> policyUtils
-                    .verifySinglePolicy(curPolicyNamePolicy, opaInputJson.toJson().toString())
+                    .verifySinglePolicy(curPolicy, opaInputJson.toJson().toString())
                     .blockingGet())
                     .orElseThrow(ex ->
                             new HttpCodedException(HandlerErrorCode._500_INTERNAL_SERVER_ERROR, ex.getMessage()));
             if (!curVerificationRes) {
-                logger.debug("Denied: " + curPolicyNamePolicy);
                 return false;
-            } else {
-                logger.debug("Allowed: " + curPolicyNamePolicy);
             }
         }
         return true;

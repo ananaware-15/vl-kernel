@@ -1,9 +1,7 @@
 package com.tracelink.dnp.sdk.authzclient.utils;
 
-import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.utils.parser.JsonObject;
-import io.reactivex.Observable;
 import io.reactivex.Single;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -87,6 +85,7 @@ public class PolicyUtils {
                         return false;
                     } else {
                         //result will be in the format of: {"result":true}
+                        logger.debug("Policy verification result of " + policyPackageName + ": " + response);
                         return JsonObject.fromJson(response)
                                 .map(res -> res.getBoolean(OPA_RESPONSE_KEY))
                                 .orElse(false);
@@ -94,13 +93,4 @@ public class PolicyUtils {
                 });
     }
 
-    /**
-     * Generate full authorization info from context and current environment, application info
-     * @param context context from incoming request
-     * @return full authorization info in json format
-     */
-    public String generateFullAuthorizationInfo(Context context) {
-        //TODO: gather env and method info and construct full authorization information
-        return "";
-    }
 }

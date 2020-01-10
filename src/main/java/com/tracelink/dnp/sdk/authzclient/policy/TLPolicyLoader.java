@@ -52,6 +52,11 @@ public class TLPolicyLoader {
         return tlPolicyLoader;
     }
 
+    /**
+     * Get list of policy that end with specific name
+     * @param policyName specific policy name
+     * @return list of policy that end with specific name
+     */
     public static List<String> searchPolicyEndWith(String policyName) {
         //TODO: this mapping might change during the future impl of policyLoader
         // but there should be a function that supports "searchPolicyEndWith" feature

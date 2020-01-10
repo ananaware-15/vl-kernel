@@ -62,16 +62,16 @@ public class TLOpaInput {
 
         if (this.authorization != null) {
             JsonObject
-                    .fromJson(authorization)
-                    .onSuccess(token -> inputPayload.put(AUTHORIZATION_KEY, token))
-                    .onFailure(e -> logger.error("toJson(): Failed to parse authorization information", e))
-                    .recover(err -> {
-                        throw err;
-                    });
+                     .fromJson(authorization)
+                     .onSuccess(token -> inputPayload.put(AUTHORIZATION_KEY, token))
+                     .onFailure(e -> logger.error("toJson(): Failed to parse authorization information", e))
+                     .recover(err -> {
+                         throw err;
+                     });
         }
 
         if (this.data != null) {
-           inputPayload.put(DATA_KEY, data);
+            inputPayload.put(DATA_KEY, data);
         }
 
         return new JsonObject().put("input", inputPayload);

@@ -17,7 +17,6 @@ import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRe
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.authzclient.TLAuthzClient;
-import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyClientImpl;
 import com.tracelink.dnp.sdk.awsclient.TLAwsRegistry;
 import com.tracelink.dnp.sdk.context.DefaultClients;
 import com.tracelink.dnp.sdk.context.DefaultContext;
@@ -338,7 +337,6 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
 
     private Single<Context> buildContext(HeadersInternalRequestHeaderV2 headers) {
         // TODO Build Context
-
         return Single.fromCallable(() -> new TLEventClient(vertx,
                     PrefixLookupRegistry.getPrefixLookupManager(), headers))
                 .doOnError(ex -> logger.error("Failed to construct TLEventClient: ", ex))
@@ -357,7 +355,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                                             .withEvents(tlEventClient)
                                             .withAWSClient(tlAwsClient)
                                             .withDatabase(worldview)
-                                            .withAuthzClient(new TLAuthzClient())
+                                            .withAuthzClient(new TLAuthzClient(vertx, "AuthzToken"))
                                             .build())
                                     .map(clients -> DefaultContext.builder()
                                             .withClients(clients)

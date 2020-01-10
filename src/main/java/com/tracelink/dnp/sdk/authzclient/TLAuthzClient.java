@@ -28,9 +28,9 @@ public class TLAuthzClient implements AuthzClient {
     }
 
     /**
-     * Get Reactive policy client
+     * Get Non-Reactive policy client
      *
-     * @return Rx policy Client
+     * @return non reactive policy Client
      */
     @Override
     public PolicyCilent policyClient() {

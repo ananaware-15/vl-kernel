@@ -1,11 +1,11 @@
 package com.tracelink.dnp.sdk.authzclient.policy;
 
 import com.tracelink.dnp.api.context.Context;
-import com.tracelink.dnp.api.context.PolicyCilent;
+import com.tracelink.dnp.api.context.PolicyClient;
 import com.tracelink.dnp.api.exceptions.HttpCodedException;
 import com.tracelink.dnp.utils.parser.JsonObject;
 
-public class TLPolicyClientImpl implements PolicyCilent {
+public class TLPolicyClientImpl implements PolicyClient {
 
     public TLPolicyClientImpl() {}
 

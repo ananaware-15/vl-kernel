@@ -1,21 +1,21 @@
 package com.tracelink.dnp.sdk.authzclient;
 
 import com.tracelink.dnp.api.context.AuthzClient;
-import com.tracelink.dnp.api.context.PolicyCilent;
+import com.tracelink.dnp.api.context.PolicyClient;
 import com.tracelink.dnp.api.context.RxPolicyClient;
 import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyClientImpl;
 import com.tracelink.dnp.sdk.authzclient.policy.TLRxPolicyClientImpl;
 
 public class TLAuthzClient implements AuthzClient {
 
-    private PolicyCilent policyCilent;
+    private PolicyClient policyClient;
     private RxPolicyClient rxPolicyClient;
 
     /**
      * Constructor initialize values
      */
     public TLAuthzClient() {
-        policyCilent = new TLPolicyClientImpl();
+        policyClient = new TLPolicyClientImpl();
         rxPolicyClient = new TLRxPolicyClientImpl();
     }
 
@@ -25,8 +25,8 @@ public class TLAuthzClient implements AuthzClient {
      * @return Rx policy Client
      */
     @Override
-    public PolicyCilent policyClient() {
-        return policyCilent;
+    public PolicyClient policyClient() {
+        return policyClient;
     }
 
     /**

@@ -1,7 +1,7 @@
 package com.tracelink.dnp.sdk.authzclient.policy;
 
 import com.tracelink.dnp.api.context.Context;
-import com.tracelink.dnp.api.context.PolicyCilent;
+import com.tracelink.dnp.api.context.PolicyClient;
 import com.tracelink.dnp.api.exceptions.HandlerErrorCode;
 import com.tracelink.dnp.api.exceptions.HttpCodedException;
 import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
@@ -16,7 +16,7 @@ import org.slf4j.LoggerFactory;
 import java.util.Iterator;
 import java.util.List;
 
-public class TLPolicyClientImpl implements PolicyCilent {
+public class TLPolicyClientImpl implements PolicyClient {
 
     private Logger logger = LoggerFactory.getLogger(TLPolicyClientImpl.class);
     private PolicyUtils policyUtils;

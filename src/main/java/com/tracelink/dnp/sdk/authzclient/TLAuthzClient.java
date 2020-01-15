@@ -1,7 +1,7 @@
 package com.tracelink.dnp.sdk.authzclient;
 
 import com.tracelink.dnp.api.context.AuthzClient;
-import com.tracelink.dnp.api.context.PolicyCilent;
+import com.tracelink.dnp.api.context.PolicyClient;
 import com.tracelink.dnp.api.context.RxPolicyClient;
 import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyClientImpl;
@@ -10,7 +10,7 @@ import io.vertx.reactivex.core.Vertx;
 
 public class TLAuthzClient implements AuthzClient {
 
-    private PolicyCilent policyCilent;
+    private PolicyClient policyCilent;
     private RxPolicyClient rxPolicyClient;
     private TLOpaClient opaClient;
     private static final int OPA_CLIENT_PORT = 8181;
@@ -33,7 +33,7 @@ public class TLAuthzClient implements AuthzClient {
      * @return non reactive policy Client
      */
     @Override
-    public PolicyCilent policyClient() {
+    public PolicyClient policyClient() {
         return policyCilent;
     }
 

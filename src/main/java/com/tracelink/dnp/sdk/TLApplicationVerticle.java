@@ -37,6 +37,7 @@ import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
+import com.tracelink.wv.common.model.tcp.DbConfig;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
@@ -504,8 +505,13 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         String appName = config.getString("appName");
         String dataspace = moduleSeedData.getDataspace();
         String dbName = String.format("%s-%s-db", appName, dataspace);
+        DbConfig dbConfig = DbConfig.DbConfigBuilder.newInstance()
+                .setAppName(appName)
+                .setDbName(dbName)
+                .setDataspaceName(dataspace)
+                .build();
         return Single.just(WorldviewClientsCache.getInstance())
-                .flatMap(worldviewClientsCache -> worldviewClientsCache.getWvClient(Pair.of(dbName, appName))
+                .flatMap(worldviewClientsCache -> worldviewClientsCache.getWvClient(dbConfig)
                         .map(Single::just)
                         .getOrElseGet(Single::error))
                 .flatMapCompletable(wvclient -> {

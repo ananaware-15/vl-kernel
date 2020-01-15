@@ -17,7 +17,6 @@ import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRe
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.authzclient.TLAuthzClient;
-import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyClientImpl;
 import com.tracelink.dnp.sdk.awsclient.TLAwsRegistry;
 import com.tracelink.dnp.sdk.context.DefaultClients;
 import com.tracelink.dnp.sdk.context.DefaultContext;
@@ -32,6 +31,7 @@ import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.TypeReferenceWrapper;
 import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.wv.common.model.tcp.DbConfig;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
@@ -351,8 +351,13 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                             var dataspace = headers.getDataspace();
                             String dbName = String.format("%s-%s-db", appName, dataspace);
                             String finalAppName = appName;
+                            DbConfig dbConfig = DbConfig.DbConfigBuilder.newInstance()
+                                    .setAppName(finalAppName)
+                                    .setDbName(dbName)
+                                    .setDataspaceName(dataspace)
+                                    .build();
                             return wvClients
-                                    .getWvClient(Pair.of(dbName, finalAppName))
+                                    .getWvClient(dbConfig)
                                     .map(worldview -> DefaultClients.builder()
                                             .withEvents(tlEventClient)
                                             .withAWSClient(tlAwsClient)

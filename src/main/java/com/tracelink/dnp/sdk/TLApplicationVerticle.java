@@ -508,7 +508,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         DbConfig dbConfig = DbConfig.DbConfigBuilder.newInstance()
                 .setAppName(appName)
                 .setDbName(dbName)
-                .setDataspaceName(dataspace)
+                .setDataspace(dataspace)
                 .build();
         return Single.just(WorldviewClientsCache.getInstance())
                 .flatMap(worldviewClientsCache -> worldviewClientsCache.getWvClient(dbConfig)

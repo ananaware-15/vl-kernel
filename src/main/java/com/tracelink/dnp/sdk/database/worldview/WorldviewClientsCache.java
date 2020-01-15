@@ -44,7 +44,7 @@ public class WorldviewClientsCache implements TLCache {
                     dbConfig -> new WorldviewDatabaseImpl(vertx)
                             .withDB(dbConfig.getDbName())
                             .withAppName(dbConfig.getAppName())
-                            .withDSName(dbConfig.getDataspaceName())
+                            .withDSName(dbConfig.getDataspace())
             );
             initialed = true;
         }

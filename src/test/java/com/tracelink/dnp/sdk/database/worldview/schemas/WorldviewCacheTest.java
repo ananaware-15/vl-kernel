@@ -44,7 +44,7 @@ public class WorldviewCacheTest {
         DbConfig dbConfig = DbConfig.DbConfigBuilder.newInstance()
                 .setDbName(DB_NAME_1_A)
                 .setAppName(APP_NAME_1)
-                .setDataspaceName("a")
+                .setDataspace("a")
                 .build();
         // The cache doesn't have the DB_PAIR client at begining
         assertFalse(worldviewClientsCache.containsWvClient(dbConfig).get());
@@ -65,7 +65,7 @@ public class WorldviewCacheTest {
         DbConfig dbConfig = DbConfig.DbConfigBuilder.newInstance()
                 .setDbName(DB_NAME_1_A)
                 .setAppName(APP_NAME_1)
-                .setDataspaceName("a")
+                .setDataspace("a")
                 .build();
         // The cache doesn't have the DB_PAIR client at begining
         assertFalse(worldviewClientsCache.containsWvClient(dbConfig).get());
@@ -88,7 +88,7 @@ public class WorldviewCacheTest {
         DbConfig dbConfig = DbConfig.DbConfigBuilder.newInstance()
                 .setDbName(DB_NAME_1_A)
                 .setAppName(APP_NAME_1)
-                .setDataspaceName("a")
+                .setDataspace("a")
                 .build();
 
         // The cache doesn't have the DB_PAIR client at begining
@@ -97,12 +97,12 @@ public class WorldviewCacheTest {
         DbConfig dbConfig1 = DbConfig.DbConfigBuilder.newInstance()
                 .setDbName(DB_NAME_1_B)
                 .setAppName(APP_NAME_1)
-                .setDataspaceName("a")
+                .setDataspace("a")
                 .build();
         DbConfig dbConfig2 = DbConfig.DbConfigBuilder.newInstance()
                 .setDbName(DB_NAME_2_A)
                 .setAppName(APP_NAME_2)
-                .setDataspaceName("a")
+                .setDataspace("a")
                 .build();
         // Init a client
         worldviewClientsCache.getWvClient(dbConfig);
@@ -129,12 +129,12 @@ public class WorldviewCacheTest {
         DbConfig dbConfig = DbConfig.DbConfigBuilder.newInstance()
                 .setDbName(DB_NAME_1_A)
                 .setAppName(APP_NAME_1)
-                .setDataspaceName("a")
+                .setDataspace("a")
                 .build();
         DbConfig dbConfig1 = DbConfig.DbConfigBuilder.newInstance()
                 .setDbName(DB_NAME_1_A)
                 .setAppName(APP_NAME_1)
-                .setDataspaceName("a")
+                .setDataspace("a")
                 .build();
 
         // The cache doesn't have the DB_PAIR client at begining

@@ -111,7 +111,7 @@ public class WorldviewDatabaseImpl implements Database {
                 new WorldviewClientLogicalRxImpl(new CommunicationChannelFactory(vertx));
         DbConfig dbConfig = DbConfig.DbConfigBuilder.newInstance()
                 .setDbName(dbName)
-                .setDataspaceName(dataspace)
+                .setDataspace(dataspace)
                 .build();
         return worldviewClientRx.createDb(dbConfig)
                 .doOnSuccess(database -> this.internalDatabase = database)

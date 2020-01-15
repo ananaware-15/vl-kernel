@@ -79,7 +79,7 @@ public class InitialSettings {
             DbConfig dbConfig = DbConfig.DbConfigBuilder.newInstance()
                     .setAppName(appName)
                     .setDbName(dbName)
-                    .setDataspaceName(initialInternalDataSpace)
+                    .setDataspace(initialInternalDataSpace)
                     .build();
             initialDatabase = WorldviewClientsCache.getInstance()
                     .getWvClient(dbConfig)

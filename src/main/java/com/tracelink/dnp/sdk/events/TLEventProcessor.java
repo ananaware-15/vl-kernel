@@ -354,7 +354,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                             DbConfig dbConfig = DbConfig.DbConfigBuilder.newInstance()
                                     .setAppName(finalAppName)
                                     .setDbName(dbName)
-                                    .setDataspaceName(dataspace)
+                                    .setDataspace(dataspace)
                                     .build();
                             return wvClients
                                     .getWvClient(dbConfig)

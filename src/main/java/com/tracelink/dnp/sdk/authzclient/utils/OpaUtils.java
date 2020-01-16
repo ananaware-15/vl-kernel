@@ -15,12 +15,13 @@ public class OpaUtils {
      * Generate full authorization info from context and current environment, application info
      * @param context context from incoming request
      * @param authzToken authzToken from incoming request
+     * @param caller calling method
      * @return full authorization info in json format
      */
-    public static String generateFullAuthorizationInfo(Context context, String authzToken) {
+    public static String generateFullAuthorizationInfo(Context context, String authzToken,String caller) {
         JsonObject fullAuthzInfoJson = new JsonObject();
         fullAuthzInfoJson.put("environment", generateEnvironmentInfo(context));
-        fullAuthzInfoJson.put("action", generateActionInfo(context));
+        fullAuthzInfoJson.put("action", generateActionInfo(context,caller));
         fullAuthzInfoJson.put("principal", authzToken);
         return fullAuthzInfoJson.toString();
     }
@@ -37,12 +38,12 @@ public class OpaUtils {
         return envJson;
     }
 
-    private static JsonObject generateActionInfo(Context context) {
+    private static JsonObject generateActionInfo(Context context,String caller) {
         JsonObject actionJson = new JsonObject();
         actionJson.put("currentMethod", context.eventHeaders().eventTopic());
         //TODO: fromMethod will be a new attr in header and this can be done after we change
         // the header schema
-        actionJson.put("fromMethod", "eventgateway");
+        actionJson.put("fromMethod", caller);
         return actionJson;
     }
 }

@@ -15,16 +15,18 @@ public class TLAuthzClient implements AuthzClient {
     private TLOpaClient opaClient;
     private static final int OPA_CLIENT_PORT = 8181;
 
+
     /**
      * Constructor initialize values
      * @param vertx vertx from application
+     * @param src source method
      * @param jwtAuthzToken authz token from incoming request
      */
-    public TLAuthzClient(Vertx vertx, String jwtAuthzToken) {
+    public TLAuthzClient(Vertx vertx, String jwtAuthzToken, String src) {
         opaClient = new TLOpaClient(OPA_CLIENT_PORT, vertx);
         String authzToken = decodeAuthzToken(jwtAuthzToken);
-        policyCilent = new TLPolicyClientImpl(opaClient, authzToken);
-        rxPolicyClient = new TLRxPolicyClientImpl(opaClient, authzToken);
+        policyCilent = new TLPolicyClientImpl(opaClient, authzToken, src);
+        rxPolicyClient = new TLRxPolicyClientImpl(opaClient, authzToken,src);
     }
 
     /**

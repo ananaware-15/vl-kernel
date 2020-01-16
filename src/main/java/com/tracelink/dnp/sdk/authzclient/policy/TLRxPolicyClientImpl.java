@@ -22,14 +22,24 @@ public class TLRxPolicyClientImpl implements RxPolicyClient {
 
     private String authzToken;
 
-    public TLRxPolicyClientImpl(TLOpaClient opaClient, String authzToken) {
+    private String fromSource = null;
+
+    /**
+     *
+     * @param opaClient opa client
+     * @param authzToken authz token
+     * @param src source method
+     */
+    public TLRxPolicyClientImpl(TLOpaClient opaClient, String authzToken,String src) {
+        this.fromSource = src;
         this.policyUtils = new PolicyUtils(opaClient);
         this.authzToken = authzToken;
     }
 
     @Override
     public Single<Boolean> verify(String policyName, Context context) {
-        return Single.fromCallable(() -> new TLOpaInput(OpaUtils.generateFullAuthorizationInfo(context, authzToken)))
+        return Single.fromCallable(() -> new TLOpaInput(OpaUtils.generateFullAuthorizationInfo(context,
+                authzToken,fromSource)))
                 .flatMap(opaInputJson -> verifyMultiplePolicies(opaInputJson, policyName));
     }
 
@@ -42,7 +52,7 @@ public class TLRxPolicyClientImpl implements RxPolicyClient {
     @Override
     public Single<Boolean> verify(String policyName, Context context, JsonObject data) {
         return Single.fromCallable(() -> new TLOpaInput(
-                OpaUtils.generateFullAuthorizationInfo(context, authzToken), data))
+                OpaUtils.generateFullAuthorizationInfo(context, authzToken,fromSource), data))
                 .flatMap(opaInputJson -> verifyMultiplePolicies(opaInputJson, policyName));
     }
 

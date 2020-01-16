@@ -11,6 +11,7 @@
     <logger name="io.vertx" level="info"/>
     <logger name="com.hazelcast" level="info" />
     <logger name="software.amazon" level="info" />
+    <logger name="com.tracelink.wv" level="warn" />
 
     <root level="debug">
         <appender-ref ref="STDOUT"/>

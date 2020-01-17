@@ -106,6 +106,11 @@ public class WorldviewDatabaseImpl implements Database {
     }
 
     private Single<Try<WorldviewDatabase>> createInternalDb() {
+        // Do not create if already exists
+        if (internalDatabase != null) {
+            return Single.just(Try.ofNullable(internalDatabase));
+        }
+
         logger.info("Worldview initialization. DB name is {}.", dbName);
         WorldviewClientRx worldviewClientRx =
                 new WorldviewClientLogicalRxImpl(new CommunicationChannelFactory(vertx));

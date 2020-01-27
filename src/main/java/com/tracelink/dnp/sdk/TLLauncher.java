@@ -1,8 +1,12 @@
 package com.tracelink.dnp.sdk;
 
+import io.jaegertracing.Configuration;
+import io.jaegertracing.internal.samplers.ConstSampler;
+import io.opentracing.Tracer;
 import io.vertx.core.Launcher;
 import io.vertx.core.VertxOptions;
 import io.vertx.ext.dropwizard.DropwizardMetricsOptions;
+import io.vertx.tracing.opentracing.OpenTracingOptions;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.Optional;
@@ -18,6 +22,22 @@ public class TLLauncher extends Launcher {
                 .map(Boolean::valueOf)
                 .orElse(false);
 
+
+        Configuration.SamplerConfiguration samplerConfig = Configuration.SamplerConfiguration.fromEnv()
+                .withType(ConstSampler.TYPE)
+                .withParam(1);
+
+        Configuration.ReporterConfiguration reporterConfig = Configuration.ReporterConfiguration.fromEnv()
+                .withLogSpans(true);
+
+        Configuration config = Configuration.fromEnv()
+                .withSampler(samplerConfig)
+                .withReporter(reporterConfig);
+
+        Tracer tracer = config.getTracer();
+        options.setTracingOptions(
+                new OpenTracingOptions(tracer).setEnabled(true)
+        );
 
         if (isLocal) {
             options.setClustered(true)

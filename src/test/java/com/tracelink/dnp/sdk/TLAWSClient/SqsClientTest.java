@@ -78,7 +78,7 @@ public class SqsClientTest {
         System.out.println("*************************************************************");
     }
 
-    @Test(timeout = 3000)
+    @Test(timeout = 10000)
     public void testSqsPollerSuccess() {
         metrics = new SQSSubscriberIml.SQSSubscriberMetrics();
         sqsClient = mock(SQSClient.class);
@@ -102,7 +102,7 @@ public class SqsClientTest {
                 .blockingGet();
     }
 
-    @Test(timeout = 3000)
+    @Test(timeout = 10000)
     public void testSqsPollerFailure() {
         metrics = new SQSSubscriberIml.SQSSubscriberMetrics();
         sqsClient = mock(SQSClient.class);

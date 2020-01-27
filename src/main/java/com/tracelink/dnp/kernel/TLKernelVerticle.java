@@ -11,7 +11,6 @@ import com.tracelink.dnp.sdk.TLBaseVerticle;
 import com.tracelink.dnp.sdk.config.TLConfigRetriever;
 import com.tracelink.dnp.sdk.context.DefaultContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
 import com.tracelink.dnp.sdk.events.client.TLEventClient;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
@@ -22,10 +21,10 @@ import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.config.ConfigChange;
 import io.vertx.core.DeploymentOptions;
+import io.vertx.reactivex.core.Promise;
 import io.vertx.core.json.JsonObject;
 import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
-import io.vertx.reactivex.core.Future;
 import io.vertx.reactivex.core.http.HttpServer;
 import io.vertx.reactivex.ext.dropwizard.MetricsService;
 import io.vertx.reactivex.ext.healthchecks.HealthCheckHandler;
@@ -40,7 +39,6 @@ import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 
 import java.io.File;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collection;
 import java.util.Collections;
@@ -80,7 +78,6 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
     @Override
     protected Completable onStartup() {
-
         TLConfigRetriever tlConfigRetriever = new TLConfigRetriever(vertx);
         tlConfigRetriever.initialize(this::onConfigChange);
         tlConfigRetriever.rxGetConfig()
@@ -392,7 +389,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
             return Single.just(jarName);
         } else {
             outputFile.getParentFile().mkdirs();
-            return vertx.rxExecuteBlocking(future -> getFile(future, s3, jarName, outputFile))
+            return vertx.rxExecuteBlocking(promise -> getFile(promise, s3, jarName, outputFile))
                     .doOnSuccess(item -> logger.info("Jar downloaded"))
                     .doOnError(e -> logger.error("Bad things"))
                     .map(item -> jarName)
@@ -401,11 +398,11 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
     }
 
-    private void getFile(Future<Object> future, S3AsyncClient s3, String jarName, File outputFile) {
+    private void getFile(Promise<Object> promise, S3AsyncClient s3, String jarName, File outputFile) {
         Maybe.fromFuture(s3.getObject(builder -> downloadJarReq(jarName, builder),
                 AsyncResponseTransformer.toFile(outputFile))
                 .toCompletableFuture())
-                .subscribe(future::complete, future::fail);
+                .subscribe(promise::complete, promise::fail);
     }
 
     /**

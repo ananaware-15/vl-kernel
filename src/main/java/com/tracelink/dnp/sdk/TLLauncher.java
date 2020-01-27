@@ -23,21 +23,21 @@ public class TLLauncher extends Launcher {
                 .orElse(false);
 
 
-        Configuration.SamplerConfiguration samplerConfig = Configuration.SamplerConfiguration.fromEnv()
-                .withType(ConstSampler.TYPE)
-                .withParam(1);
-
-        Configuration.ReporterConfiguration reporterConfig = Configuration.ReporterConfiguration.fromEnv()
-                .withLogSpans(true);
-
-        Configuration config = Configuration.fromEnv()
-                .withSampler(samplerConfig)
-                .withReporter(reporterConfig);
-
-        Tracer tracer = config.getTracer();
-        options.setTracingOptions(
-                new OpenTracingOptions(tracer).setEnabled(true)
-        );
+//        Configuration.SamplerConfiguration samplerConfig = Configuration.SamplerConfiguration.fromEnv()
+//                .withType(ConstSampler.TYPE)
+//                .withParam(1);
+//
+//        Configuration.ReporterConfiguration reporterConfig = Configuration.ReporterConfiguration.fromEnv()
+//                .withLogSpans(true);
+//
+//        Configuration config = Configuration.fromEnv()
+//                .withSampler(samplerConfig)
+//                .withReporter(reporterConfig);
+//
+//        Tracer tracer = config.getTracer();
+//        options.setTracingOptions(
+//                new OpenTracingOptions(tracer).setEnabled(true)
+//        );
 
         if (isLocal) {
             options.setClustered(true)

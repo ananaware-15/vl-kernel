@@ -65,6 +65,7 @@ import static org.powermock.api.mockito.PowerMockito.when;
 @PrepareForTest( {})
 public class TLEventProcessorTest {
 
+    private static final long TIMEOUT = 10000;
     private ExecutorService threadPool = Executors.newFixedThreadPool(20);
 
     @BeforeClass
@@ -82,7 +83,7 @@ public class TLEventProcessorTest {
         System.out.println("*************************************************************");
     }
 
-    @Test(timeout = 10000)
+    @Test(timeout = TIMEOUT)
     public void testGetAnnotationInformationFailure() {
         Vertx vertx = mock(Vertx.class);
         TLEventHandlerBad badHandler = new TLEventHandlerBad();
@@ -109,7 +110,7 @@ public class TLEventProcessorTest {
                 result.getCause().getMessage().toLowerCase().contains("no annotation"));
     }
 
-    @Test(timeout = 10000)
+    @Test(timeout = TIMEOUT)
     public void testGetAnnotationInformationSuccess() {
         Vertx vertx = mock(Vertx.class);
         TLEventHandlerGood goodHandler = new TLEventHandlerGood();
@@ -134,7 +135,7 @@ public class TLEventProcessorTest {
                 result.get().input().equalsIgnoreCase("foo:bar:v1"));
     }
 
-    @Test(timeout = 10000)
+    @Test(timeout = TIMEOUT)
     public void testHandleErrorSuccess() {
         Vertx vertx = Vertx.vertx();
         TLEventHandlerGood goodHandler = new TLEventHandlerGood();
@@ -179,7 +180,7 @@ public class TLEventProcessorTest {
         assertEquals("Error message must match", "Handler Failed", tryResponseHdrs.get().getErrMsg());
     }
 
-    @Test(timeout = 10000)
+    @Test(timeout = TIMEOUT)
     public void testHandleErrorFailure() {
         Vertx vertx = mock(Vertx.class);
         TLEventHandlerGood goodHandler = new TLEventHandlerGood();
@@ -212,7 +213,7 @@ public class TLEventProcessorTest {
         assertEquals("Headers should include error", "TestErr1", tryResponseHdrs.get().getErrMsg());
     }
 
-    @Test(timeout = 10000)
+    @Test(timeout = TIMEOUT)
     public void testHandleErrorNullInputFailure() {
         Vertx vertx = mock(Vertx.class);
         TLEventHandlerGood goodHandler = new TLEventHandlerGood();
@@ -245,7 +246,7 @@ public class TLEventProcessorTest {
 //        assertTrue("Returned exception should be illegal arg exception", result.getCause() instanceof IllegalArgumentException);
     }
 
-    @Test(timeout = 10000)
+    @Test(timeout = TIMEOUT)
     public void testGetHeadersSuccess() {
         Vertx vertx = mock(Vertx.class);
         TLEventHandlerGood goodHandler = new TLEventHandlerGood();
@@ -301,7 +302,7 @@ public class TLEventProcessorTest {
                 .dispose();
     }
 
-    @Test(timeout = 10000)
+    @Test(timeout = TIMEOUT)
     public void testGetHeadersMissingHeaderJsonFailure() {
         Vertx vertx = mock(Vertx.class);
         TLEventHandlerGood goodHandler = new TLEventHandlerGood();
@@ -349,7 +350,7 @@ public class TLEventProcessorTest {
                 .dispose();
     }
 
-    @Test(timeout = 10000)
+    @Test(timeout = TIMEOUT)
     public void testGetHeadersBadHeaderJsonFailure() {
         Vertx vertx = mock(Vertx.class);
         TLEventHandlerGood goodHandler = new TLEventHandlerGood();
@@ -396,7 +397,7 @@ public class TLEventProcessorTest {
                 .dispose();
     }
 
-    @Test(timeout = 10000)
+    @Test(timeout = TIMEOUT)
     public void testCreateErrorSuccess() {
         Vertx vertx = mock(Vertx.class);
         TLEventHandlerGood goodHandler = new TLEventHandlerGood();
@@ -433,7 +434,7 @@ public class TLEventProcessorTest {
 
     }
 
-    @Test(timeout = 10000)
+    @Test(timeout = TIMEOUT)
     public void testCreateErrorNullArgFailure() {
         Vertx vertx = mock(Vertx.class);
         TLEventHandlerGood goodHandler = new TLEventHandlerGood();
@@ -468,7 +469,7 @@ public class TLEventProcessorTest {
         assertEquals("Should have 2 error", 2, result.getErrors().size());
     }
 
-    @Test(timeout = 10000)
+    @Test(timeout = TIMEOUT)
     public void testCreateErrorNoStackSuccess() {
         Vertx vertx = mock(Vertx.class);
         TLEventHandlerGood goodHandler = new TLEventHandlerGood();
@@ -505,7 +506,7 @@ public class TLEventProcessorTest {
 
     }
 
-    @Test(timeout = 10000)
+    @Test(timeout = TIMEOUT)
     public void testCreateErrorNoStackNullArgFailure() {
         Vertx vertx = mock(Vertx.class);
         TLEventHandlerGood goodHandler = new TLEventHandlerGood();
@@ -540,7 +541,7 @@ public class TLEventProcessorTest {
         assertEquals("Should have 1 error", 1, result.getErrors().size());
     }
 
-    @Test(timeout = 10000)
+    @Test(timeout = TIMEOUT)
     public void testExtractHeadersAndBuildContextSuccess() throws Exception {
         Vertx vertx = mock(Vertx.class);
         WorldviewClientsCache.getInstance().init(vertx);
@@ -591,7 +592,7 @@ public class TLEventProcessorTest {
                 .dispose();
     }
 
-    @Test(timeout = 10000)
+    @Test(timeout = TIMEOUT)
     public void testExtractHeadersAndBuildContextFailure() throws Exception {
         Vertx vertx = mock(Vertx.class);
         WorldviewClientsCache.getInstance().init(vertx);
@@ -648,7 +649,7 @@ public class TLEventProcessorTest {
                 .dispose();
     }
 
-    @Test(timeout = 10000)
+    @Test(timeout = TIMEOUT)
     public void testExtractHeadersAndBuildContextNullEventFailure() {
         Vertx vertx = mock(Vertx.class);
         TLEventHandlerGood goodHandler = new TLEventHandlerGood();
@@ -697,7 +698,7 @@ public class TLEventProcessorTest {
                 result.getClass().getSimpleName());
     }
 
-    @Test(timeout = 10000)
+    @Test(timeout = TIMEOUT)
     public void testExtractHeadersAndBuildContextNoHeaderFailure() {
         Vertx vertx = mock(Vertx.class);
         TLEventHandlerGood goodHandler = new TLEventHandlerGood();
@@ -757,7 +758,7 @@ public class TLEventProcessorTest {
                 .dispose();
     }
 
-    @Test(timeout = 10000)
+    @Test(timeout = TIMEOUT)
     public void testExtractHeadersAndBuildContextBadHeaderFailure() {
         Vertx vertx = mock(Vertx.class);
         WorldviewClientsCache.getInstance().init(vertx);
@@ -820,7 +821,7 @@ public class TLEventProcessorTest {
 //                handlerException.getResponseMsg().contains("validation-failed"));
     }
 
-    @Test(timeout = 10000)
+    @Test(timeout = TIMEOUT)
     public void testInvokeHandlerSuccess() {
         Vertx vertx = mock(Vertx.class);
         TLEventHandlerGood goodHandler = new TLEventHandlerGood();
@@ -886,7 +887,7 @@ public class TLEventProcessorTest {
                 .dispose();
     }
 
-    @Test(timeout = 10000)
+    @Test(timeout = TIMEOUT)
     public void testInvokeHandlerRxSuccess() {
         Vertx vertx = mock(Vertx.class);
         TLEventHandlerGoodRx goodHandler = new TLEventHandlerGoodRx();
@@ -951,7 +952,7 @@ public class TLEventProcessorTest {
         vertx.close();
     }
 
-    @Test(timeout = 10000)
+    @Test(timeout = TIMEOUT)
     public void testInvokeHandlerThrowFailure() {
         Vertx vertx = Vertx.vertx();
         TLEventHandlerAlwaysThrow goodHandler = new TLEventHandlerAlwaysThrow();
@@ -1018,7 +1019,7 @@ public class TLEventProcessorTest {
         vertx.close();
     }
 
-    @Test(timeout = 10000)
+    @Test(timeout = TIMEOUT)
     public void testInvokeHandlerRxThrowFailure() {
         Vertx vertx = Vertx.vertx();
         TLEventHandlerRxAlwaysThrow goodHandler = new TLEventHandlerRxAlwaysThrow();
@@ -1086,7 +1087,7 @@ public class TLEventProcessorTest {
         vertx.close();
     }
 
-    @Test(timeout = 10000)
+    @Test(timeout = TIMEOUT)
     public void testHandlerFullPipeSuccess() {
         Vertx vertx = Vertx.vertx();
         WorldviewClientsCache.getInstance().init(vertx);
@@ -1163,7 +1164,7 @@ public class TLEventProcessorTest {
         vertx.close();
     }
 
-    @Test(timeout = 10000)
+    @Test(timeout = TIMEOUT)
     public void testHandlerFullPipeHandlerExceptionFailure() {
         Vertx vertx = Vertx.vertx();
         WorldviewClientsCache.getInstance().init(vertx);

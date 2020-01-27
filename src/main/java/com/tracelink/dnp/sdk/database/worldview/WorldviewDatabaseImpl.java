@@ -129,8 +129,8 @@ public class WorldviewDatabaseImpl implements Database {
         logger.info("Worldview initialization. DB name is {}.", dbName);
         WorldviewClientRx worldviewClientRx =
                 new WorldviewClientLogicalRxImpl(new CommunicationChannelFactory(vertx));
-        return worldviewClientRx.deleteDataSpace(dataspace)
-                .doOnSuccess(dsName -> WorldviewClientsCache.getInstance().removeWvClientsForApp(appName))
+        return worldviewClientRx.deleteDataspace(dataspace)
+                .doOnSuccess(dsName -> WorldviewClientsCache.getInstance().removeWvClientsFromDataspace(dataspace))
                 .map(Try::ofNullable)
                 .onErrorReturn(Try::failure);
     }

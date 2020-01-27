@@ -76,6 +76,22 @@ public class WorldviewClientsCache implements TLCache {
     }
 
     /**
+     * Remove all WvClients with given dataspace name
+     * @param dataspace         - dataspace name
+     * @return Try of void
+     */
+    public Try<Void> removeWvClientsFromDataspace(String dataspace) {
+        return Try.run(() -> {
+            Set<DbConfig> keys = wvClients.asMap().keySet();
+            for (DbConfig key : keys) {
+                if (key.getDataspace().equals(dataspace)) {
+                    wvClients.invalidate(key);
+                }
+            }
+        });
+    }
+
+    /**
      * Check if the cache contains specific WvClients
      * @param dbConfig contains information such as dbName, dsName, and appName
      * @return Try of TRUE if contains; else Try of FALSE

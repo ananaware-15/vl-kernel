@@ -108,7 +108,7 @@ public class EventUtils {
                 .withContext(contextV1)
                 .withLicensePlate(uuid())
                 .withLocalizationCode(localizationCode)
-                .withAdditionalProperty("fromSource",externalHeader.getEventName())
+                .withAdditionalProperty("fromSource","HttpGateway")
                 .withIsMock(false);
 
         return header;

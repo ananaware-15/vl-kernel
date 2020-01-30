@@ -18,10 +18,10 @@ public class OpaUtils {
      * @param caller calling method
      * @return full authorization info in json format
      */
-    public static String generateFullAuthorizationInfo(Context context, String authzToken,String caller) {
+    public static String generateFullAuthorizationInfo(Context context, String authzToken, String caller) {
         JsonObject fullAuthzInfoJson = new JsonObject();
         fullAuthzInfoJson.put("environment", generateEnvironmentInfo(context));
-        fullAuthzInfoJson.put("action", generateActionInfo(context,caller));
+        fullAuthzInfoJson.put("action", generateActionInfo(context, caller));
         fullAuthzInfoJson.put("principal", authzToken);
         return fullAuthzInfoJson.toString();
     }

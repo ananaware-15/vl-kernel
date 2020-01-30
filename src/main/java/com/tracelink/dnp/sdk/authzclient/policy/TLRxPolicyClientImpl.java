@@ -30,7 +30,7 @@ public class TLRxPolicyClientImpl implements RxPolicyClient {
      * @param authzToken authz token
      * @param src source method
      */
-    public TLRxPolicyClientImpl(TLOpaClient opaClient, String authzToken,String src) {
+    public TLRxPolicyClientImpl(TLOpaClient opaClient, String authzToken, String src) {
         this.fromSource = src;
         this.policyUtils = new PolicyUtils(opaClient);
         this.authzToken = authzToken;

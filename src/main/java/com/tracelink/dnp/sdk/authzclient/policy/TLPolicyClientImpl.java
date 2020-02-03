@@ -23,7 +23,7 @@ public class TLPolicyClientImpl implements PolicyClient {
 
     private String authzToken;
 
-    private String fromSource = null;
+    private String fromMethod = null;
 
     /**
      *
@@ -32,7 +32,7 @@ public class TLPolicyClientImpl implements PolicyClient {
      * @param src src method
      */
     public TLPolicyClientImpl(TLOpaClient opaClient, String authzToken, String src) {
-        this.fromSource = src;
+        this.fromMethod = src;
         this.policyUtils = new PolicyUtils(opaClient);
         this.authzToken = authzToken;
     }
@@ -40,7 +40,7 @@ public class TLPolicyClientImpl implements PolicyClient {
     @Override
     public Boolean verify(String policyName, Context context) throws HttpCodedException {
         TLOpaInput opaInputJson = new TLOpaInput(OpaUtils.generateFullAuthorizationInfo(context,
-                authzToken, fromSource));
+                authzToken, fromMethod));
         return verifyMultiplePolicies(opaInputJson, policyName);
     }
 
@@ -53,7 +53,7 @@ public class TLPolicyClientImpl implements PolicyClient {
     @Override
     public Boolean verify(String policyName, Context context, JsonObject data) throws HttpCodedException {
         TLOpaInput opaInputJson = new TLOpaInput(OpaUtils.generateFullAuthorizationInfo(context,
-                authzToken, fromSource), data);
+                authzToken, fromMethod), data);
         return verifyMultiplePolicies(opaInputJson, policyName);
     }
 

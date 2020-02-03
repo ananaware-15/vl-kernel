@@ -13,7 +13,7 @@
     <logger name="software.amazon" level="info" />
     <logger name="com.tracelink.wv" level="warn" />
 
-    <root level="debug">
+    <root level="info">
         <appender-ref ref="STDOUT"/>
     </root>
 

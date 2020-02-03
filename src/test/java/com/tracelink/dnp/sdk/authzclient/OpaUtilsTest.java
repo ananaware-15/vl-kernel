@@ -76,7 +76,8 @@ public class OpaUtilsTest extends TestCase {
             }
         };
 
-        String fullAuthzInfo = OpaUtils.generateFullAuthorizationInfo(testingContext, randomAuthzToken,"TestMethod");
+        String fullAuthzInfo = OpaUtils.generateFullAuthorizationInfo(testingContext,
+                randomAuthzToken, "TestMethod");
         assertTrue(JsonObject.fromJson(fullAuthzInfo).get() instanceof JsonObject);
         assertNotNull(JsonObject.fromJson(fullAuthzInfo).get());
         assertEquals(JsonObject.fromJson(fullAuthzInfo).get().getJsonObject("action").getString("currentMethod"),
@@ -151,7 +152,8 @@ public class OpaUtilsTest extends TestCase {
             }
         };
 
-        String fullAuthzInfo = OpaUtils.generateFullAuthorizationInfo(testingContext, randomAuthzToken,"TestMethod");
+        String fullAuthzInfo = OpaUtils.generateFullAuthorizationInfo(testingContext,
+                randomAuthzToken, "TestMethod");
         assertTrue(JsonObject.fromJson(fullAuthzInfo).get() instanceof JsonObject);
         assertNotNull(JsonObject.fromJson(fullAuthzInfo).get());
         assertEquals(JsonObject.fromJson(fullAuthzInfo).get().getJsonObject("action").getString("currentMethod"),

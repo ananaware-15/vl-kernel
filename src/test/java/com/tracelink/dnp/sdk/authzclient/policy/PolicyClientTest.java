@@ -134,8 +134,7 @@ public class PolicyClientTest extends TestCase {
     public void testVerifyWithoutNonExistPolicy() throws HttpCodedException {
         TLPolicyClientImpl policyClient = new TLPolicyClientImpl(
                 new TLOpaClient(8181, Vertx.vertx()),
-                RandomStringUtils.randomAlphabetic(10),
-                "TestMethod"
+                RandomStringUtils.randomAlphabetic(10), "TestMethod"
         );
 
         Boolean authzResult = policyClient.verify(RandomStringUtils.randomAlphabetic(10), testingContext);

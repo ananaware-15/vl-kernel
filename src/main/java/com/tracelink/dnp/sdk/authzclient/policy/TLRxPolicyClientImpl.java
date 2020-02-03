@@ -39,7 +39,7 @@ public class TLRxPolicyClientImpl implements RxPolicyClient {
     @Override
     public Single<Boolean> verify(String policyName, Context context) {
         return Single.fromCallable(() -> new TLOpaInput(OpaUtils.generateFullAuthorizationInfo(context,
-                authzToken,fromSource)))
+                authzToken, fromSource)))
                 .flatMap(opaInputJson -> verifyMultiplePolicies(opaInputJson, policyName));
     }
 
@@ -52,7 +52,7 @@ public class TLRxPolicyClientImpl implements RxPolicyClient {
     @Override
     public Single<Boolean> verify(String policyName, Context context, JsonObject data) {
         return Single.fromCallable(() -> new TLOpaInput(
-                OpaUtils.generateFullAuthorizationInfo(context, authzToken,fromSource), data))
+                OpaUtils.generateFullAuthorizationInfo(context, authzToken, fromSource), data))
                 .flatMap(opaInputJson -> verifyMultiplePolicies(opaInputJson, policyName));
     }
 

@@ -26,7 +26,7 @@ public class TLAuthzClient implements AuthzClient {
         opaClient = new TLOpaClient(OPA_CLIENT_PORT, vertx);
         String authzToken = decodeAuthzToken(jwtAuthzToken);
         policyCilent = new TLPolicyClientImpl(opaClient, authzToken, src);
-        rxPolicyClient = new TLRxPolicyClientImpl(opaClient, authzToken,src);
+        rxPolicyClient = new TLRxPolicyClientImpl(opaClient, authzToken, src);
     }
 
     /**

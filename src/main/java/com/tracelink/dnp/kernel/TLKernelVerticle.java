@@ -49,6 +49,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 import static java.lang.String.format;
@@ -356,6 +357,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .flatMap(jarSingle -> invokeDeploy(moduleContext))
                 .doOnSuccess(res -> processDeploymentResult(jarName, res))
                 .doOnError(e -> logger.error("Error in deploying verticle", e))
+                .delay(2,TimeUnit.SECONDS)
                 .retry(2);
     }
 

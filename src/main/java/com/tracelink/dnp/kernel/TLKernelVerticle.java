@@ -17,6 +17,7 @@ import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
+import io.reactivex.Flowable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.config.ConfigChange;
@@ -356,9 +357,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
         return downloadJarFromBucket(jarName)
                 .flatMap(jarSingle -> invokeDeploy(moduleContext))
                 .doOnSuccess(res -> processDeploymentResult(jarName, res))
-                .doOnError(e -> logger.error("Error in deploying verticle", e))
-                .delay(2,TimeUnit.SECONDS)
-                .retry(2);
+                .doOnError(e -> logger.error("Error in deploying verticle", e));
     }
 
 
@@ -424,7 +423,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
     }
 
     private Single<String> vertxDeployVerticle(DeploymentData dd) {
-        return vertx.rxDeployVerticle(dd.javaDeploymentName(), dd.deploymentOptions());
+        return vertx.rxDeployVerticle(dd.javaDeploymentName(), dd.deploymentOptions())
+                .retryWhen((Flowable<Throwable> flowable) -> flowable.take(3).delay(2000, TimeUnit.MILLISECONDS));
     }
 
 

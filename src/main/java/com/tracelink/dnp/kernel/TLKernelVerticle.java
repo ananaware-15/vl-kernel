@@ -355,7 +355,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
         return downloadJarFromBucket(jarName)
                 .flatMap(jarSingle -> invokeDeploy(moduleContext))
                 .doOnSuccess(res -> processDeploymentResult(jarName, res))
-                .doOnError(e -> logger.error("Error in deploying verticle", e));
+                .doOnError(e -> logger.error("Error in deploying verticle", e))
+                .retry(2);
     }
 
 

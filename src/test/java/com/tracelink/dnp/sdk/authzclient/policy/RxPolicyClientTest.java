@@ -97,7 +97,8 @@ public class RxPolicyClientTest extends TestCase {
         PowerMockito.when(System.currentTimeMillis()).thenReturn(1578527278L);
 
         TLOpaClient mockOpaClient = PowerMockito.mock(TLOpaClient.class);
-        String tlOpaInput = new TLOpaInput(OpaUtils.generateFullAuthorizationInfo(testingContext, authzToken))
+        String tlOpaInput = new TLOpaInput(OpaUtils.generateFullAuthorizationInfo(testingContext, authzToken,
+                "TestMethod"))
                 .toJson().toString();
         PowerMockito.when(
                 mockOpaClient.getDataWithInput("system.testkubvir.ANY.xde."+ policyName, tlOpaInput))
@@ -113,7 +114,8 @@ public class RxPolicyClientTest extends TestCase {
 
         TLRxPolicyClientImpl policyClient = new TLRxPolicyClientImpl(
                 mockOpaClient,
-                authzToken
+                authzToken,
+                "TestMethod"
         );
 
         List<String> mockPolicies = Lists.newArrayList(
@@ -132,7 +134,7 @@ public class RxPolicyClientTest extends TestCase {
     public void testVerifyWithoutNonExistPolicy() throws HttpCodedException {
         TLPolicyClientImpl policyClient = new TLPolicyClientImpl(
                 new TLOpaClient(8181, Vertx.vertx()),
-                RandomStringUtils.randomAlphabetic(10)
+                RandomStringUtils.randomAlphabetic(10), "TestMethod"
         );
 
         Boolean authzResult = policyClient.verify(RandomStringUtils.randomAlphabetic(10), testingContext);

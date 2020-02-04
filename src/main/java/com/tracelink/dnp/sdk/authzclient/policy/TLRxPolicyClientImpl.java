@@ -3,7 +3,6 @@ package com.tracelink.dnp.sdk.authzclient.policy;
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.RxPolicyClient;
-import com.tracelink.dnp.api.exceptions.HttpCodedException;
 import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.authzclient.opa.TLOpaInput;
 import com.tracelink.dnp.sdk.authzclient.utils.OpaUtils;
@@ -22,14 +21,24 @@ public class TLRxPolicyClientImpl implements RxPolicyClient {
 
     private String authzToken;
 
-    public TLRxPolicyClientImpl(TLOpaClient opaClient, String authzToken) {
+    private String fromMethod = null;
+
+    /**
+     *
+     * @param opaClient opa client
+     * @param authzToken authz token
+     * @param src source method
+     */
+    public TLRxPolicyClientImpl(TLOpaClient opaClient, String authzToken, String src) {
+        this.fromMethod = src;
         this.policyUtils = new PolicyUtils(opaClient);
         this.authzToken = authzToken;
     }
 
     @Override
     public Single<Boolean> verify(String policyName, Context context) {
-        return Single.fromCallable(() -> new TLOpaInput(OpaUtils.generateFullAuthorizationInfo(context, authzToken)))
+        return Single.fromCallable(() -> new TLOpaInput(OpaUtils.generateFullAuthorizationInfo(context,
+                authzToken, fromMethod)))
                 .flatMap(opaInputJson -> verifyMultiplePolicies(opaInputJson, policyName));
     }
 
@@ -42,7 +51,7 @@ public class TLRxPolicyClientImpl implements RxPolicyClient {
     @Override
     public Single<Boolean> verify(String policyName, Context context, JsonObject data) {
         return Single.fromCallable(() -> new TLOpaInput(
-                OpaUtils.generateFullAuthorizationInfo(context, authzToken), data))
+                OpaUtils.generateFullAuthorizationInfo(context, authzToken, fromMethod), data))
                 .flatMap(opaInputJson -> verifyMultiplePolicies(opaInputJson, policyName));
     }
 

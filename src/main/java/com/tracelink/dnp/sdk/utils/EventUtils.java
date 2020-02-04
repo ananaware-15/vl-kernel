@@ -46,6 +46,7 @@ public class EventUtils {
                 .withContext(contextV2)
                 .withLicensePlate(existingHeader.licensePlate())
                 .withLocalizationCode(existingHeader.localizationCode())
+                .withAdditionalProperty("fromMethod",existingHeader.eventTopic())
                 .withIsMock(false);
 
         return header;
@@ -76,6 +77,7 @@ public class EventUtils {
                 .withContext(contextV2)
                 .withLicensePlate(existingHeader.getLicensePlate())
                 .withLocalizationCode(existingHeader.getLocalizationCode())
+                .withAdditionalProperty("fromMethod",existingHeader.getEventName())
                 .withIsMock(false);
 
         return header;
@@ -106,6 +108,7 @@ public class EventUtils {
                 .withContext(contextV1)
                 .withLicensePlate(uuid())
                 .withLocalizationCode(localizationCode)
+                .withAdditionalProperty("fromMethod","HttpGateway")
                 .withIsMock(false);
 
         return header;

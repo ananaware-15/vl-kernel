@@ -130,7 +130,7 @@ public class WorldviewDatabaseImpl implements Database {
         WorldviewClientRx worldviewClientRx =
                 new WorldviewClientLogicalRxImpl(new CommunicationChannelFactory(vertx));
         return worldviewClientRx.deleteDataspace(dataspace)
-                .doOnSuccess(dsName -> WorldviewClientsCache.getInstance().removeWvClientsFromDataspace(dataspace))
+                .doOnSuccess(dsName -> WorldviewClientsCache.getInstance().removeWvClientsWithDataspace(dataspace))
                 .map(Try::ofNullable)
                 .onErrorReturn(Try::failure);
     }

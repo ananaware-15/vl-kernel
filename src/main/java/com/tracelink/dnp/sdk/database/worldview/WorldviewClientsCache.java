@@ -80,7 +80,7 @@ public class WorldviewClientsCache implements TLCache {
      * @param dataspace         - dataspace name
      * @return Try of void
      */
-    public Try<Void> removeWvClientsFromDataspace(String dataspace) {
+    public Try<Void> removeWvClientsWithDataspace(String dataspace) {
         return Try.run(() -> {
             Set<DbConfig> keys = wvClients.asMap().keySet();
             for (DbConfig key : keys) {

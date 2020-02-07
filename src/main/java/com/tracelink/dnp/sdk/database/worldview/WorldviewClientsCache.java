@@ -68,7 +68,7 @@ public class WorldviewClientsCache implements TLCache {
         return Try.run(() -> {
             Set<DbConfig> keys = wvClients.asMap().keySet();
             for (DbConfig key : keys) {
-                if (key.getAppName().equals(appName)) {
+                if (key != null && key.getAppName() != null && key.getAppName().equals(appName)) {
                     wvClients.invalidate(key);
                 }
             }
@@ -84,7 +84,7 @@ public class WorldviewClientsCache implements TLCache {
         return Try.run(() -> {
             Set<DbConfig> keys = wvClients.asMap().keySet();
             for (DbConfig key : keys) {
-                if (key.getDataspace().equals(dataspace)) {
+                if (key != null && key.getDataspace() != null && key.getDataspace().equals(dataspace)) {
                     wvClients.invalidate(key);
                 }
             }

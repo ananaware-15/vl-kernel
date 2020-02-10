@@ -140,9 +140,7 @@ public class LoadSchemasFromResourceTest {
         test.dispose();
 
         // remove schemas
-        TestObserver<Void> test1 = schemasRepo.removeSchemasForApp(APPNAME5)
-                .doOnComplete(() -> Assert.assertTrue(schemasRepo.getSchemasForApp(APPNAME5).isEmpty()))
-                .test();
-        test1.dispose();
+        schemasRepo.removeSchemasForApp(APPNAME5)
+                .onSuccess(() -> Assert.assertTrue(schemasRepo.getSchemasForApp(APPNAME5).isEmpty()));
     }
 }

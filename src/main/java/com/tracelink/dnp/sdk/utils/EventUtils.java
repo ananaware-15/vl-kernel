@@ -1,5 +1,17 @@
 package com.tracelink.dnp.sdk.utils;
 
+import com.github.fge.jsonschema.core.exceptions.ProcessingException;
+import com.google.common.base.Strings;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.database.Database;
+import com.tracelink.dnp.sdk.authzclient.TLAuthzClient;
+import com.tracelink.dnp.sdk.awsclient.TLAwsRegistry;
+import com.tracelink.dnp.sdk.context.DefaultClients;
+import com.tracelink.dnp.sdk.context.DefaultContext;
+import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
+import com.tracelink.dnp.sdk.database.worldview.WorldviewDatabaseImpl;
+import com.tracelink.dnp.sdk.events.client.TLEventClient;
+import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.EventHeaders;
@@ -10,18 +22,32 @@ import com.tracelink.dnp.pojos.headers.externalrequestheaderv1.HeadersExternalRe
 import com.tracelink.dnp.pojos.headers.externalresponseheaderv1.HeadersExternalResponseHeaderV1;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
+import com.tracelink.dnp.utils.parser.Json;
+import com.tracelink.dnp.utils.parser.JsonObject;
+import io.reactivex.Maybe;
 import io.reactivex.Single;
-import io.vertx.core.json.JsonObject;
+import io.vertx.reactivex.core.Vertx;
+import io.vertx.reactivex.core.eventbus.Message;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.Date;
 import java.util.Locale;
+import java.util.Objects;
+import java.util.Optional;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 
 public class EventUtils {
 
-    public EventUtils() {
+    private static final String VERTX_EVENT_BUS_HEADER_KEY = "headerJson";
+    private JsonSchemaManager schemaManager = JsonSchemaManager.getInstance();
+    private ContextLogger defaultLogger;
+    private Vertx vertx;
+
+    public EventUtils(Vertx vertx) {
+        this.vertx = vertx;
+        this.defaultLogger = Utils.createLogger(vertx, "", "", "", EventUtils.class);
     }
 
     /**
@@ -184,7 +210,8 @@ public class EventUtils {
      */
     public JsonObject createErrorHeaderV1Json(int code, String errorMsg) {
         var hdr = createErrorHeaderV1(code, errorMsg);
-        return JsonObject.mapFrom(hdr);
+        return JsonObject.mapFrom(hdr)
+                .orElseThrow(e -> new NullPointerException("Failed to map from error header to JsonObject"));
     }
 
     /**
@@ -198,5 +225,78 @@ public class EventUtils {
                 .onErrorResumeNext(event -> Single.just(internalHeader.getEventName().split(":")[0]))
                 .onErrorResumeNext(err -> Single.error(new HttpCodedException(HandlerErrorCode._404_NOT_FOUND,
                         "Invalid topic, doesn't include appName")));
+    }
+
+    /**
+     * Get headers from event bus event
+     * @param event - event bus message
+     * @return Try of internal header format
+     */
+    public Try<HeadersInternalRequestHeaderV2> getHeadersFromEB(Message<String> event) {
+        return Try.of(event::headers) // Get headers
+                .mapException(e -> new ProcessingException("Header data missing from event"))
+                .flatMap(headers -> Try.ofNullable(headers.get(VERTX_EVENT_BUS_HEADER_KEY)))
+                .mapException(e -> new ProcessingException("headerJson missing from Header data"))
+                .flatMap(JsonObject::fromJson)
+                .flatMap(json -> schemaManager.validateJson("", json.toString(),
+                        "headers:internal-request-header:v2")
+                        .map(json::toString))
+                .flatMap(x -> Json.decodeValue(x, HeadersInternalRequestHeaderV2.class));
+    }
+
+    /**
+     * Create clients from internal headers
+     * @param headers - internal headers
+     * @param wvClients - wv client pool cache
+     * @param contextLogger - logger
+     * @return Clients for context
+     */
+    public DefaultClients createClients(HeadersInternalRequestHeaderV2 headers,
+            WorldviewClientsCache wvClients, ContextLogger contextLogger) {
+        var builder = DefaultClients.builder();
+        Try.of(() -> new TLEventClient(vertx, PrefixLookupRegistry.getPrefixLookupManager(), headers))
+                .onSuccess(builder::withEvents);
+
+        TLAwsRegistry.getClient(contextLogger)
+                .onSuccess(builder::withAWSClient);
+
+        String appName = headers.getContext().getAppName();
+        if (Strings.isNullOrEmpty(appName)) {
+            appName = StringUtils.substringBefore(headers.getEventName(), ":");
+        }
+        var dataspace = headers.getDataspace();
+        String dbName = String.format("%s-%s-db", appName, dataspace);
+        String finalAppName = appName;
+
+        wvClients.getWvClient(Pair.of(dbName, finalAppName))
+                .map(db -> ((WorldviewDatabaseImpl) db).withContextLogger(contextLogger))
+                .onSuccess(builder::withDatabase);
+
+        return builder.withAuthzClient(new TLAuthzClient()).build();
+    }
+
+    /**
+     * Create clients from internal headers
+     * @param headers - internal headers
+     * @param wvDatabase - wv existing database
+     * @param contextLogger - logger
+     * @return Clients for context
+     */
+    public DefaultClients createClients(HeadersInternalRequestHeaderV2 headers, Database wvDatabase,
+            ContextLogger contextLogger) {
+        var builder = DefaultClients.builder();
+        Try.of(() -> new TLEventClient(vertx, PrefixLookupRegistry.getPrefixLookupManager(), headers))
+                .onSuccess(builder::withEvents);
+
+        TLAwsRegistry.getClient(contextLogger)
+                .onSuccess(builder::withAWSClient);
+
+        return builder.withDatabase(wvDatabase)
+                .withAuthzClient(new TLAuthzClient())
+                .build();
+    }
+
+    public Try<Void> validateJson(String appName, String json, String topic) {
+        return schemaManager.validateJson(appName, json, topic);
     }
 }

@@ -1,7 +1,7 @@
 package com.tracelink.dnp.sdk.database.worldview;
 
-import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.database.Database;
 import com.tracelink.dnp.api.database.context.ReadContext;
 import com.tracelink.dnp.api.database.context.WriteContext;
@@ -40,8 +40,6 @@ import com.tracelink.wv.client.internal.CommunicationChannelFactory;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.tuple.Pair;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import java.util.List;
 import java.util.Map;
@@ -55,11 +53,11 @@ public class WorldviewDatabaseImpl implements Database {
 
     private String dbName;
 
-    private Logger logger = LoggerFactory.getLogger(WorldviewDatabaseImpl.class);
-
     private Vertx vertx;
 
     private Map<String, String> topicToSchemaMap = Maps.newHashMap();
+
+    private ContextLogger contextLogger;
 
     /**
      * Constructor for DefaultDatabase
@@ -92,15 +90,20 @@ public class WorldviewDatabaseImpl implements Database {
         return this;
     }
 
+    public WorldviewDatabaseImpl withContextLogger(ContextLogger contextLogger) {
+        this.contextLogger = contextLogger;
+        return this;
+    }
+
     private synchronized Single<Try<WorldviewDatabase>> createInternalDb() {
         // Do not create if already exists
         if (internalDatabase != null) {
             return Single.just(Try.ofNullable(internalDatabase));
         }
 
-        logger.info("Worldview initialization. DB name is {}.", dbName);
+        contextLogger.info("Worldview initialization. DB name is {}.", dbName);
         WorldviewClientRx worldviewClientRx =
-                new WorldviewClientLogicalRxImpl(new CommunicationChannelFactory(vertx));
+                new WorldviewClientLogicalRxImpl(new CommunicationChannelFactory(vertx), contextLogger);
         return worldviewClientRx.getDb(dbName)
                 .doOnSuccess(database -> this.internalDatabase = database)
                 .flatMap(database -> this.loadSchema())
@@ -110,13 +113,11 @@ public class WorldviewDatabaseImpl implements Database {
 
     private Single<WorldviewDatabase> loadSchema() {
         if (appName != null) {
-            logger.info("loading schemas of app {} to db {}", appName, dbName);
             List<String> schemas = SchemasRepo.getInstance().getListOfTypesAndRelationshipsSchemasForApp(appName);
             return insertSchema(schemas, new WriteContext.Builder().build())
-                    .map(writeResults -> internalDatabase)
-                    .doOnError(e -> logger.error("error on loading schema.", e));
+                    .map(writeResults -> internalDatabase);
         } else {
-            logger.warn("appName is not assigned for {}, will ignore schema loading.", dbName);
+            contextLogger.warn("appName is not assigned for {}, will ignore schema loading.", dbName);
             return Single.just(internalDatabase);
         }
     }

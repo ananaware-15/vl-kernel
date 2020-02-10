@@ -1,6 +1,8 @@
 package com.tracelink.dnp.sdk.database.worldview.schemas;
 
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
+import com.tracelink.dnp.sdk.utils.Utils;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.tuple.Pair;
 import org.junit.After;
@@ -25,6 +27,7 @@ public class WorldviewCacheTest {
     final Pair<String, String> DB_PAIR_1_B = Pair.of(DB_NAME_1_B, APP_NAME_1);
     final Pair<String, String> DB_PAIR_2_A = Pair.of(DB_NAME_2_A, APP_NAME_2);
     final Pair<String, String> DB_PAIR_1_A_DUP = Pair.of(DB_NAME_1_A, APP_NAME_1);
+    private ContextLogger contextLogger;
 
     @Before
     public void before() {
@@ -32,6 +35,8 @@ public class WorldviewCacheTest {
         System.out.println(String.format("******** Begin Test %s *********", WorldviewCacheTest.class.getSimpleName()));
         System.out.println("**** Any warning and errors after this point are expected ***");
         System.out.println("*************************************************************");
+
+        contextLogger = Utils.createLogger(vertx, "", "", "", WorldviewCacheTest.class);
     }
 
     @After

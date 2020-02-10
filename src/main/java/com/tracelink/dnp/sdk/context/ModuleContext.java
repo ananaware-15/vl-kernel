@@ -2,8 +2,11 @@ package com.tracelink.dnp.sdk.context;
 
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
+import io.reactivex.Scheduler;
 import io.reactivex.Single;
+
 import io.vertx.core.json.JsonObject;
+import io.vertx.reactivex.core.WorkerExecutor;
 
 import java.util.List;
 import java.util.Optional;
@@ -36,10 +39,9 @@ public class ModuleContext {
     /**
      * Initialize the module context holder
      * @param config - configuration to load into context
-     * @return Completable with is done
      */
-    public static Completable initialize(JsonObject config) {
-        return Single.fromCallable(() -> ModuleContext.builder()
+    public static void initialize(JsonObject config) {
+        Try.of(() -> ModuleContext.builder()
                     .withDeploymentName(config.getString("deploymentName"))
                     .withProvider(config.getString("provider"))
                     .withModuleName(config.getString("moduleName"))
@@ -49,19 +51,18 @@ public class ModuleContext {
                     .withDeployedAt(config.getString("deployedAt"))
                     .withAws(config.getString("aws"))
                     .build())
-                .doOnSuccess(moduleContext -> INSTANCE = moduleContext)
-                .ignoreElement();
+                .onSuccess(moduleContext -> INSTANCE = moduleContext);
     }
 
     /**
      * Get the module context
      * @return Module context
      */
-    public static Single<ModuleContext> getModuleContext() {
+    public static Try<ModuleContext> getModuleContext() {
         if (INSTANCE == null) {
-            return Single.error(new IllegalStateException("Module context never initialized"));
+            return Try.failure(new IllegalStateException("Module context never initialized"));
         }
-        return Single.just(INSTANCE);
+        return Try.success(INSTANCE);
     }
 
     public static ModuleContextBuilder builder() {

@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.events;
 
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.api.TLEventHandler;
 import com.tracelink.dnp.api.TLEventHandlerReactive;
@@ -23,12 +24,18 @@ public class TLEventProcessorBuilder {
     TLEventHandlerReactive eventHandlerReactive;
     ExecutorService threadPool;
     Map<String, Object> moduleConfiguration;
+    String licensePlate;
 
     TLEventProcessorBuilder() {
     }
 
     public TLEventProcessorBuilder withVertx(Vertx vertx) {
         this.vertx = vertx;
+        return this;
+    }
+
+    public TLEventProcessorBuilder withLicensePlate(String licensePlate) {
+        this.licensePlate = licensePlate;
         return this;
     }
 
@@ -84,7 +91,7 @@ public class TLEventProcessorBuilder {
             return Try.failure(new IllegalArgumentException("Can only define handler in one way!"));
         }
 
-        var tlEventProcessor = new TLEventProcessor<>(vertx, threadPool, moduleConfiguration);
+        var tlEventProcessor = new TLEventProcessor<>(vertx, threadPool, moduleConfiguration, licensePlate);
 
         if (eventHandlerData != null) {
             return Try.of(() -> initProcessorFromEventHandlerData(tlEventProcessor));

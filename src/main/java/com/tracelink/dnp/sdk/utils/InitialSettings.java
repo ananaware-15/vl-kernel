@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.utils;
 
 import com.google.common.base.Strings;
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.database.Database;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
@@ -36,7 +37,6 @@ public class InitialSettings {
     private String initialOwner;
     private Database initialDatabase;
     private HeadersInternalRequestHeaderV2 internalHeader;
-    private Logger logger = LoggerFactory.getLogger(InitialSettings.class);
 
     /**
      * Constructor for generating initial settings for application
@@ -44,8 +44,9 @@ public class InitialSettings {
      * @param config        JsonObject
      * @param vertx         Vertx
      * @param moduleContext Module Context
+     * @param contextLogger Context logger to use
      */
-    public InitialSettings(JsonObject config, Vertx vertx, ModuleContext moduleContext) {
+    public InitialSettings(JsonObject config, Vertx vertx, ModuleContext moduleContext, ContextLogger contextLogger) {
         moduleConfigMap = Try.ofNullable(config)
                 .map(c -> c.getJsonObject("moduleConfigMap"))
                 .filter(Objects::nonNull)
@@ -72,18 +73,23 @@ public class InitialSettings {
                 .orElse("");
         String appName = Try.ofNullable(moduleContext)
                 .map(ModuleContext::getAppName)
-                .onFailure(ex -> logger.error("Failed to get the application Name: " + ex.getCause().getMessage()))
+                .onFailure(ex ->
+                        contextLogger.error("Failed to get the application Name: " + ex.getCause().getMessage())
+                )
                 .orElse("");
         if (!Strings.isNullOrEmpty(appName) && !Strings.isNullOrEmpty(initialInternalDataSpace)) {
             String dbName = String.format("%s-%s-db", appName, initialInternalDataSpace);
             initialDatabase = WorldviewClientsCache.getInstance()
                     .getWvClient(Pair.of(dbName, appName))
+                    .map(db -> ((WorldviewDatabaseImpl) db).withContextLogger(contextLogger))
                     .getOrElseGet(error -> {
-                        logger.error(format("fail to get wv client for %s", dbName), error);
-                        return new WorldviewDatabaseImpl(vertx);
+                        contextLogger.error(format("fail to get wv client for %s", dbName), error);
+                        return new WorldviewDatabaseImpl(vertx)
+                                .withContextLogger(contextLogger);
                     });
         } else {
-            initialDatabase = new WorldviewDatabaseImpl(vertx);
+            initialDatabase = new WorldviewDatabaseImpl(vertx)
+                .withContextLogger(contextLogger);
         }
         internalHeader = buildInitialInternalHeader();
     }

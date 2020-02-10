@@ -1,7 +1,7 @@
 package com.tracelink.dnp.sdk.awsclient;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import io.vertx.reactivex.core.Vertx;
 import software.amazon.awssdk.core.exception.SdkException;
 import software.amazon.awssdk.core.retry.RetryPolicyContext;
 import software.amazon.awssdk.core.retry.RetryUtils;
@@ -9,6 +9,8 @@ import software.amazon.awssdk.core.retry.conditions.RetryCondition;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 
 import java.io.IOException;
+
+import static com.tracelink.dnp.sdk.utils.Utils.createLogger;
 
 /**
  * The default implementation of RetryCondition used by the microservices. User could
@@ -24,7 +26,11 @@ import java.io.IOException;
  */
 public class TLRetryCondition implements RetryCondition {
 
-    private Logger logger = LoggerFactory.getLogger(TLRetryCondition.class);
+    private ContextLogger contextLogger;
+
+    public TLRetryCondition(ContextLogger contextLogger) {
+        this.contextLogger = contextLogger;
+    }
 
     @Override
     public boolean shouldRetry(RetryPolicyContext context) {
@@ -35,7 +41,7 @@ public class TLRetryCondition implements RetryCondition {
 
         // Always retry on client exceptions caused by IOException
         if (exception.getCause() instanceof IOException) {
-            logger.debug(
+            contextLogger.debug(
                     String.format("IOException executing AWS call [%s]. Retries attempted [%s]",
                             uri, retriesAttempted));
             return true;
@@ -57,7 +63,7 @@ public class TLRetryCondition implements RetryCondition {
              * a server with a flood of retries.
              */
             if (RetryUtils.isServiceException(ase)) {
-                logger.debug(
+                contextLogger.debug(
                         String.format("Retryable Service Exception executing AWS call [%s]. Retries attempted [%s]",
                                 uri, retriesAttempted));
                 return true;
@@ -70,7 +76,7 @@ public class TLRetryCondition implements RetryCondition {
              * get through the next time.
              */
             if (RetryUtils.isThrottlingException(ase)) {
-                logger.debug(
+                contextLogger.debug(
                         String.format("Throttling Exception executing AWS call. [%s]. Retries attempted [%s]",
                                 uri, retriesAttempted));
                 return true;
@@ -82,7 +88,7 @@ public class TLRetryCondition implements RetryCondition {
              * and then retry the request.
              */
             if (RetryUtils.isClockSkewException(ase)) {
-                logger.debug(
+                contextLogger.debug(
                         String.format("Clock Skew Error executing AWS call. [%s]. Retries attempted [%s]",
                                 uri, retriesAttempted));
                 return true;

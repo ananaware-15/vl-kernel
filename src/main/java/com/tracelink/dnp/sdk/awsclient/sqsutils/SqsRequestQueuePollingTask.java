@@ -1,7 +1,7 @@
 package com.tracelink.dnp.sdk.awsclient.sqsutils;
 
-import com.tracelink.dnp.api.TLThreadHelper;
 import com.tracelink.dnp.api.context.SQSClient;
+import com.tracelink.dnp.sdk.utils.TLThreadHelper;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
 import io.reactivex.Observable;

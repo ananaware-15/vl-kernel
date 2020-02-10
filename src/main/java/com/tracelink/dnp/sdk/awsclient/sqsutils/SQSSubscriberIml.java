@@ -1,10 +1,10 @@
 package com.tracelink.dnp.sdk.awsclient.sqsutils;
 
 import com.google.common.base.Strings;
-import com.tracelink.dnp.api.TLThreadHelper;
 import com.tracelink.dnp.api.configuration.SQSSubscriberConfiguration;
 import com.tracelink.dnp.api.context.SQSClient;
 import com.tracelink.dnp.api.context.SQSSubscriber;
+import com.tracelink.dnp.sdk.utils.TLThreadHelper;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.disposables.Disposable;
 import org.slf4j.Logger;

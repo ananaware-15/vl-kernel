@@ -1,40 +1,36 @@
 package com.tracelink.dnp.sdk;
 
 import com.google.common.base.Strings;
-import com.tracelink.dnp.api.TLThreadHelper;
 import com.tracelink.dnp.api.context.PrefixLookupManager;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
 import com.tracelink.dnp.sdk.events.client.TLEventClient;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
+import com.tracelink.dnp.sdk.utils.TLThreadHelper;
+import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.RxUtils;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Completable;
-import io.reactivex.Maybe;
-import io.reactivex.Observable;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.impl.VertxInternal;
 import io.vertx.core.json.JsonObject;
-import io.vertx.core.logging.Logger;
-import io.vertx.core.logging.LoggerFactory;
 import io.vertx.reactivex.core.AbstractVerticle;
 import io.vertx.reactivex.core.Context;
-import io.vertx.reactivex.core.RxHelper;
 import io.vertx.spi.cluster.hazelcast.HazelcastClusterManager;
 
 import java.util.Map;
-import java.util.Optional;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 
 public abstract class TLBaseVerticle extends AbstractVerticle {
-
-    protected final Logger logger = LoggerFactory.getLogger(TLBaseVerticle.class);
 
     public static final String LOCAL_CONFIG_NAME = "localConfig.json";
 
@@ -45,8 +41,8 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
     protected boolean disableRouting;
     protected Context vertxContext;
     protected PropertiesUtils propertiesUtils = new PropertiesUtils();
+    protected ContextLogger baseLogger;
     protected ExecutorService threadPool;
-    private ModuleContext moduleContext;
 
     protected abstract String getVerticleName();
 
@@ -62,8 +58,8 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
     @Override
     public Completable rxStart() {
         return startupRoutine()
-                .doOnComplete(() -> logger.info("Completed start up routine"))
-                .doOnError(ex -> logger.error("Failed to start module ! ", ex))
+                .doOnComplete(() -> baseLogger.info("Completed start up routine"))
+                .doOnError(ex -> baseLogger.error("Failed to start module ! ", ex))
                 // if there is an error starting the app, call rxStop
                 .onErrorResumeNext(ex -> rxStop())
                 .onErrorComplete();
@@ -82,22 +78,36 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         disableRouting = propertiesUtils.disableRouting();
         vertxContext = vertx.getOrCreateContext();
         config = vertxContext.config();
+        loadLocalConfig();
+
+        baseLogger = Utils.createLogger(vertx, "", "", "", TLBaseVerticle.class);
+        Json.encodePrettily(config)
+                .onSuccess(c -> baseLogger.info("Loaded config: {}", c));
+
         var threadPoolSize = Integer.parseInt(config.getString("threadPoolSize", "20"));
         TLThreadHelper.setThreadPoolExecutorService(Executors.newFixedThreadPool(threadPoolSize));
         threadPool = TLThreadHelper.getThreadPoolExecutorService();
+        String appName = config.getString("appName");
+
+        // create worker scheduler
+//        blockingScheduler = RxHelper.blockingScheduler(workerExecutor);
 
         // create event loop scheduler
-        TLThreadHelper.setVertxEventLoopScheduler(RxHelper.scheduler(vertx));
+//        eventScheduler = new DnpScheduler(vertx.getOrCreateContext().getDelegate(), false);
+//        eventScheduler = new DnpScheduler(vertx.getDelegate(), false);
+//        RxJavaPlugins.setNewThreadSchedulerHandler(scheduler -> eventScheduler);
+//        RxJavaPlugins.setIoSchedulerHandler(scheduler -> eventScheduler);
+//        RxJavaPlugins.setComputationSchedulerHandler(scheduler -> eventScheduler);
+//        RxJavaPlugins.setSingleSchedulerHandler(scheduler -> eventScheduler);
+//        RxJavaPlugins.setSingleSchedulerHandler(scheduler -> eventScheduler);
+//        RxJavaPlugins.setComputationSchedulerHandler(scheduler -> eventScheduler);
+//        RxJavaPlugins.setNewThreadSchedulerHandler(scheduler -> eventScheduler);
+        ModuleContext.initialize(config);
 
         if (isLocal && disableRouting) {
             return postBuildLookupMgrStage();
         } else {
             return registerPrefixLookupManager()
-                    .doOnSuccess(ign -> logger.info("Created Prefix Lookup Manager."))
-                    .doOnError(error -> {
-                        String errMsg = "Fail to create Prefix Lookup Manager.";
-                        logger.error(errMsg, error);
-                    })
                     .flatMapCompletable(lookupManager -> postBuildLookupMgrStage());
         }
     }
@@ -105,11 +115,11 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
     private Completable postBuildLookupMgrStage() {
         // NOTE: the use of defer here, since we want to chain completables
         // but wait for the previous one to complete
-        return loadLocalConfig()
-                .andThen(Completable.defer(() -> ModuleContext.initialize(config)))
-                .andThen(Completable.defer(this::initializeWorldViewClient))
-                .andThen(Completable.defer(() -> RxUtils.rxBlocking(this::registerConsumers, threadPool))
-                        .doOnComplete(() -> logger.info("Completed registering of consumers")))
+        return this.initializeWorldViewClient()
+                .andThen(Completable.defer(() ->
+                        RxUtils.rxBlocking(this::registerConsumers, threadPool)
+                                .doOnComplete(() -> baseLogger.info("Completed registering of consumers")))
+                )
                 .andThen(Completable.defer(this::onStartup));
 
         // TODO Setup Healthservice
@@ -130,38 +140,31 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
     }
 
     private Completable initializeWorldViewClient() {
-        logger.info("Initializing WorldViewClient");
         return Completable.fromAction(() -> WorldviewClientsCache.getInstance().init(vertx));
     }
 
-    private Completable loadLocalConfig() {
+    private void loadLocalConfig() {
         if (isLocal) {
-            return Single.fromCallable(() -> ResourceUtils.loadResource(LOCAL_CONFIG_NAME))
+            Try.of(() -> ResourceUtils.loadResource(LOCAL_CONFIG_NAME))
                     .filter(cfg -> !Strings.isNullOrEmpty(cfg))
-                    .flatMapCompletable(this::parseLocalConfig)
-                    .doOnError(error -> logger.info("no local config found, just skip."))
-                    .onErrorComplete();
+                    .onSuccess(this::parseLocalConfig);
         }
-
-        return Completable.complete();
-
     }
 
-    private Completable parseLocalConfig(String cfgStr) {
-        return Maybe.just(Optional.ofNullable(cfgStr))
-                .flatMap(cfgStrOptional -> {
-                    if (cfgStrOptional.isEmpty()) {
-                        return Maybe.error(new NullPointerException("Got empty config"));
+    private Try<com.tracelink.dnp.utils.parser.JsonObject> parseLocalConfig(String cfgStr) {
+        return Try.ofNullable(cfgStr)
+                .flatMap(cfg -> {
+                    if (cfg.isEmpty()) {
+                        return Try.failure(new NullPointerException("Got empty config"));
                     } else {
-                        return Maybe.just(Json.decodeValue(cfgStrOptional.get(), Map.class).get());
+                        return Json.decodeValue(cfg, Map.class);
                     }
                 })
-                .map(com.tracelink.dnp.utils.parser.JsonObject::new)
-                .flatMapCompletable(configJson -> Observable.fromIterable(configJson.getMap().entrySet())
-                        .doOnNext(entry -> config.put(entry.getKey(), entry.getValue()))
-                        .ignoreElements()
-                        .doOnComplete(() -> logger.info("Successfully got local config: " + config.encodePrettily())))
-                .doOnError(ex -> logger.error("Local config is not valid", ex));
+                .map(s -> new com.tracelink.dnp.utils.parser.JsonObject(s))
+                .onSuccess(configJson -> configJson.getMap()
+                        .entrySet()
+                        .forEach(entry -> config.put(entry.getKey(), entry.getValue()))
+                );
     }
 
     @Override
@@ -171,12 +174,12 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         return onStop()
                 // unregister the consumers
                 .andThen(Completable.defer(this::rxUnRegisterConsumers)
-                        .doOnComplete(() -> logger.info("Stopped app")))
+                        .doOnComplete(() -> baseLogger.info("Stopped app")))
                 // close hazelcast instance cleanly
                 .andThen(Completable.defer(() ->
                         Completable.fromAction(this::shutdownInstance))
                     .timeout(10, TimeUnit.SECONDS))
-                .doOnComplete(() -> logger.info("Unregistered member from Hazelcast"))
+                .doOnComplete(() -> baseLogger.info("Unregistered member from Hazelcast"))
                 // we need to close the vertx even if there is an error raised
                 .doOnError(ex -> shutdownInstance())
                 .onErrorComplete();
@@ -205,7 +208,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         String redisPort = System.getenv("REDIS_PORT") != null
                 ? System.getenv("REDIS_PORT") : "6379";
 
-        logger.info(String.format("Redis Server address: %s, port: %s", redisAddr, redisPort));
+        baseLogger.info(String.format("Redis Server address: %s, port: %s", redisAddr, redisPort));
 
         return createPrefixLookupManager(redisAddr, redisPort)
                 .doOnSuccess(PrefixLookupRegistry::setPrefixLookupManager);
@@ -215,9 +218,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         return Single.fromCallable(() -> new PrefixLookupManagerVertex.PrefixLookupManagerVertexBuilder(
                 redisAddr, Integer.parseInt(redisPort), vertx)
                 .build())
-                .doOnError(ex -> logger.error("Failed to initialize PrefixLookupManager", ex))
-                .flatMap(PrefixLookupManagerVertex::initializeRedisClient)
-                .doOnError(ex -> logger.error("Failed to initialize RedisClient", ex));
+                .flatMap(PrefixLookupManagerVertex::initializeRedisClient);
     }
 
     /**

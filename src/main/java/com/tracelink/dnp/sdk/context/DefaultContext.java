@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.context;
 import com.tracelink.dnp.api.context.Clients;
 import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.EventHeaders;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 
 import java.util.Map;
@@ -12,6 +13,7 @@ public class DefaultContext implements Context {
     Map<String, Object> configuration;
     EventHeaders eventHeaders;
     Clients client;
+    ContextLogger logger;
 
     private DefaultContext() {
     }
@@ -35,11 +37,17 @@ public class DefaultContext implements Context {
         return client;
     }
 
+    @Override
+    public ContextLogger log() {
+        return logger;
+    }
+
 
     public static final class DefaultContextBuilder {
         Map<String, Object> configuration;
         EventHeaders eventHeaders;
         Clients client;
+        ContextLogger logger;
 
         private DefaultContextBuilder() {
         }
@@ -64,6 +72,11 @@ public class DefaultContext implements Context {
             return this;
         }
 
+        public DefaultContextBuilder withLogger(ContextLogger logger) {
+            this.logger = logger;
+            return this;
+        }
+
         /**
          * Creates a default context from information given by builder methods
          * @return Default context
@@ -73,6 +86,7 @@ public class DefaultContext implements Context {
             defaultContext.eventHeaders = this.eventHeaders;
             defaultContext.client = this.client;
             defaultContext.configuration = this.configuration;
+            defaultContext.logger = this.logger;
             return defaultContext;
         }
     }

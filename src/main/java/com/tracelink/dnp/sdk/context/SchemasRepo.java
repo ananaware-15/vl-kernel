@@ -47,7 +47,18 @@ public class SchemasRepo implements TLCache {
      */
     public Single<Map<String, String>> getSchemasFromResource() {
 
-        return Single.just(getClass().getClassLoader().getResource("schemas"))
+        return getSchemasFromResource(getClass());
+    }
+
+    /**
+     * get schemas from resource schema folder
+     *
+     * @param clazz - Clazz to use classloader
+     * @return - all schemas as a set of string
+     */
+    public Single<Map<String, String>> getSchemasFromResource(Class<?> clazz) {
+
+        return Single.just(clazz.getClassLoader().getResource("schemas"))
                 .doOnError(ex -> logger.error("Failed to load directory", ex))
                 .map(resourceURL -> resourceURL.toURI())
                 .map(uri -> Paths.get(uri))
@@ -154,10 +165,10 @@ public class SchemasRepo implements TLCache {
      * remove the schemas from the cache for an app
      *
      * @param appName - appName
-     * @return - Completable
+     * @return - Try with success indication
      */
-    public Completable removeSchemasForApp(String appName) {
-        return Completable.fromAction(() -> schemasCache.invalidate(appName));
+    public Try<Void> removeSchemasForApp(String appName) {
+        return Try.run(() -> schemasCache.invalidate(appName));
     }
 
     /**

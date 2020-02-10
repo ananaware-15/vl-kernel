@@ -11,6 +11,7 @@ import com.tracelink.dnp.api.annotation.TLHandler;
 import com.tracelink.dnp.api.context.AWSClient;
 import com.tracelink.dnp.api.context.Clients;
 import com.tracelink.dnp.api.context.Context;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.database.Database;
 import com.tracelink.dnp.api.database.context.ReadContext;
 import com.tracelink.dnp.api.database.context.WriteContext;
@@ -18,21 +19,20 @@ import com.tracelink.dnp.api.database.request.WriteOptions;
 import com.tracelink.dnp.api.database.result.ReadResult;
 import com.tracelink.dnp.api.database.result.ReadResultEntry;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
-import com.tracelink.dnp.sdk.awsclient.TLAwsRegistry;
-import com.tracelink.dnp.sdk.context.DefaultClients;
 import com.tracelink.dnp.sdk.context.DefaultContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.ModuleSeedData;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
+import com.tracelink.dnp.sdk.database.worldview.WorldviewDatabaseImpl;
 import com.tracelink.dnp.sdk.events.TLEventProcessor;
-import com.tracelink.dnp.sdk.events.client.TLEventClient;
 import com.tracelink.dnp.sdk.events.impl.EventHandlerData;
 import com.tracelink.dnp.sdk.events.impl.EventHandlerData.EventHandlerDataBuilder;
 import com.tracelink.dnp.sdk.models.ApplicationModuleData;
 import com.tracelink.dnp.sdk.models.ApplicationModuleData.ApplicationModuleDataBuilder;
-import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
+import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.InitialSettings;
+import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -41,8 +41,6 @@ import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
-import io.vertx.core.logging.Logger;
-import io.vertx.core.logging.LoggerFactory;
 import io.vertx.reactivex.core.eventbus.MessageConsumer;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -59,6 +57,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.context.ModuleContext.getModuleContext;
+import static com.tracelink.dnp.sdk.utils.Utils.createLogger;
 import static java.lang.String.format;
 
 public class TLApplicationVerticle extends TLBaseVerticle {
@@ -72,13 +71,14 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     public static final List<String> SCHEMA_DIRS = Lists.newArrayList(SCHEMAS_DIR_TYPES,
             SCHEMAS_DIR_RELATIONSHIPS, SCHEMAS_DIR_EVENTS);
 
-    private Logger logger = LoggerFactory.getLogger(TLApplicationVerticle.class);
     private List<EventHandlerData> eventHandlers = Lists.newArrayList();
     private List<ApplicationModuleData> applicationModules = Lists.newArrayList();
     private SchemasRepo schemasRepo = SchemasRepo.getInstance();
     private Context startupContext;
     private List<TLEventProcessor> processorList = new ArrayList<>();
     private InitialSettings initialSettings;
+    private EventUtils eventUtils;
+    private ContextLogger defaultLogger;
 
     @Override
     protected String getVerticleName() {
@@ -86,29 +86,21 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     }
 
     private Single<Context> createContext() {
-
-        return Single.fromCallable(() ->
-                new TLEventClient(vertx, PrefixLookupRegistry.getPrefixLookupManager(),
-                        initialSettings.getInternalHeader()))
-                .doOnError(ex -> logger.error("Failed to create TLEventClient", ex))
-                .flatMap(tlEventClient -> TLAwsRegistry.getClient()
-                        .flatMap(tlAwsClient -> loadSeedDataWithoutRetry(tlAwsClient)
-                                .andThen(Single.defer(() -> Single.fromCallable(() ->
-                                        DefaultClients.builder()
-                                                .withEvents(tlEventClient)
-                                                .withAWSClient(tlAwsClient)
-                                                .withDatabase(initialSettings.getInitialDatabase())
-                                                .build())
-                                        .flatMap(this::getDefaultContext)))));
+        eventUtils = Optional.ofNullable(eventUtils)
+                .orElseGet(() -> new EventUtils(vertx));
+        var clients = eventUtils.createClients(initialSettings.getInternalHeader(),
+                        initialSettings.getInitialDatabase(), defaultLogger);
+        var context = getDefaultContext(clients);
+        return loadSeedDataWithRetry(clients.awsClient())
+                .toSingle(() -> context);
     }
 
-    private Single<Context> getDefaultContext(Clients clients) {
-        return Single.fromCallable(() -> DefaultContext.builder()
+    private Context getDefaultContext(Clients clients) {
+        return DefaultContext.builder()
                 .withClients(clients)
                 .withConfiguration(initialSettings.getModuleConfigMap())
                 .withEventHeaders(initialSettings.getInternalHeader())
-                .build())
-                .cast(Context.class);
+                .build();
     }
 
     private Completable loadSeedDataWithRetry(AWSClient awsClient) {
@@ -117,42 +109,21 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         if (!Strings.isNullOrEmpty(initialSettings.getS3bucket())
                 && !Strings.isNullOrEmpty(initialSettings.getSeedFilePath())) {
             // Will retry if any error happens during loading seed file
-            logger.info("Trying to load the seed data ...");
             return loadSeedData(awsClient)
-                    .doOnComplete(() -> logger.info("successfully loaded the seed data"))
                     .onErrorResumeNext(error -> {
-                        logger.error("failed to load seed data, will retry...", error);
                         return Completable.timer(3000, TimeUnit.MILLISECONDS)
                                 .andThen(loadSeedDataWithRetry(awsClient));
                     });
         } else {
-            logger.warn("no seed file to load, just go ahead...");
+            defaultLogger.warn("no seed file to load, just go ahead...");
         }
         return Completable.complete();
     }
 
-    private Completable loadSeedDataWithoutRetry(AWSClient awsClient) {
-        // load seed data
-        // also works for local mode if have valid local config
-        if (!Strings.isNullOrEmpty(initialSettings.getS3bucket())
-                && !Strings.isNullOrEmpty(initialSettings.getSeedFilePath())) {
-            // Will retry if any error happens during loading seed file
-            logger.info("Trying to load the seed data ...");
-            return loadSeedData(awsClient);
-        } else {
-            logger.warn("no seed file to load, just go ahead...");
-        }
-
-        return Completable.complete();
-    }
-
-    private Completable generateInitialSettings() {
+    private Try<InitialSettings> generateInitialSettings() {
         return getModuleContext()
-                .flatMapCompletable(moduleContext ->
-                        Single.fromCallable(() -> new InitialSettings(config, vertx, moduleContext))
-                                .doOnError(ex -> logger.error("Failed to create initial settings for app", ex))
-                                .doOnSuccess(is -> initialSettings = is)
-                                .ignoreElement());
+                .map(moduleContext -> new InitialSettings(config, vertx, moduleContext, defaultLogger))
+                .onSuccess(is -> initialSettings = is);
     }
 
     /**
@@ -168,19 +139,13 @@ public class TLApplicationVerticle extends TLBaseVerticle {
             // log an error if there is no seed info
             return Completable.error(
                     new IllegalArgumentException("no valid seed data to load, data or dataspace is empty?"))
-                    .doOnError(ex -> logger.error(ex.getMessage()))
                     .onErrorComplete();
         }
 
-        logger.info(format("Have a seed file to load, s3 bucket: %s, file path: %s",
-                initialSettings.getS3bucket(), initialSettings.getSeedFilePath()));
         return Maybe.fromCallable(awsClient::s3ClientRx)
-                .doOnError(error -> logger.error("Failed to get s3Client: " + error.getMessage()))
                 .flatMap(s3Client -> s3Client.getObject(initialSettings.getS3bucket(),
                         initialSettings.getSeedFilePath()))
                 .map(String::new)
-                .doOnSuccess(seedStr -> logger.info(format("got seed data [%s bytes] from s3",
-                        seedStr.getBytes().length)))
                 .flatMap(seedData -> Json.decodeValue(seedData, ModuleSeedData.class)
                         .map(Maybe::just)
                         .getOrElseGet(Maybe::error))
@@ -190,8 +155,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 .switchIfEmpty(Single.error(
                         new IllegalArgumentException("no valid seed data to load, data or dataspace is empty?")))
                 .flatMapCompletable(this::saveModuleSaveDataToWv)
-                .doOnError(ex -> logger.error("Failed to load seed data: ", ex))
-                .doOnComplete(() -> logger.debug("Successfully loaded the seed data"))
+                .doOnError(ex -> defaultLogger.error("Failed to load seed data: ", ex))
+                .doOnComplete(() -> defaultLogger.debug("Successfully loaded the seed data"))
                 .onErrorComplete();
 
     }
@@ -203,26 +168,30 @@ public class TLApplicationVerticle extends TLBaseVerticle {
      */
     @Override
     protected Completable onStartup() {
+        if (defaultLogger == null) {
+            defaultLogger = createLogger(vertx, "", "", "", TLApplicationVerticle.class);
+            defaultLogger.setLicensePlate(super.baseLogger.getLicensePlate());
+        }
+
 
         var context = createContext();
         if (applicationModules.size() > 0) {
             return context
                     .doOnSuccess(context1 -> startupContext = context1)
-                    .doOnSuccess(ign -> logger.info("Successfully built startup context"))
-                    .doOnError(ex -> logger.error("Some errors encountered while building the context", ex))
                     .flatMapCompletable(startupContext -> Observable.fromIterable(applicationModules)
                             .switchIfEmpty(Observable.empty())
-                            .doOnNext(applicationModuleData -> logger.info("Starting {}:",
+                            .doOnNext(applicationModuleData -> defaultLogger.info("Starting {}:",
                                     applicationModuleData.toString()))
                             .map(ApplicationModuleData::applicationModule)
-                            .flatMapCompletable(applicationModule -> RxUtils.rxBlocking(() ->
-                                    applicationModule.onStart(startupContext), threadPool))
-                            .doOnError(ex -> logger.error("Failed to start application module", ex)))
-                    .doOnComplete(() -> logger.info("Successfully started all application modules"));
+                            .flatMapCompletable(applicationModule ->
+                                    RxUtils.rxBlocking(() -> applicationModule.onStart(startupContext), threadPool)
+                            )
+                            .doOnError(ex -> defaultLogger.error("Failed to start application module", ex)))
+                    .doOnComplete(() -> defaultLogger.info("Successfully started all application modules"));
         } else {
             return context
                     .ignoreElement()
-                    .doOnComplete(() -> logger.warn("No application modules to start !!"));
+                    .doOnComplete(() -> defaultLogger.warn("No application modules to start !!"));
         }
     }
 
@@ -236,16 +205,16 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
         if (applicationModules.size() > 0 && startupContext != null) {
             return Observable.fromIterable(applicationModules)
-                    .doOnNext(applicationModuleData -> logger.info("Stopping {}",
+                    .doOnNext(applicationModuleData -> defaultLogger.info("Stopping {}",
                             applicationModuleData.toString()))
                     .map(ApplicationModuleData::applicationModule)
                     .flatMapCompletable(m -> stopModule(m, startupContext))
-                    .doOnError(ex -> logger.error("Failed to stop application modules: ", ex))
-                    .doOnComplete(() -> logger.info("Successfully stopped all application modules"));
+                    .doOnError(ex -> defaultLogger.error("Failed to stop application modules: ", ex))
+                    .doOnComplete(() -> defaultLogger.info("Successfully stopped all application modules"));
         }
         // shutdown the thread pool executor
         return Completable.complete()
-                .doOnComplete(() -> logger.info("No application modules found to stop"));
+                .doOnComplete(() -> defaultLogger.info("No application modules found to stop"));
     }
 
     private Completable stopModule(ApplicationModule module, Context stopContext) {
@@ -266,76 +235,70 @@ public class TLApplicationVerticle extends TLBaseVerticle {
          * the updated schemas will be eager-loaded again.
          */
 
-        return getModuleContext()
-                .doOnSuccess(ign -> logger.info("Shutting down app, releasing resources ... "))
-                .flatMapCompletable(moduleContext -> {
+        getModuleContext()
+                .onSuccess(ign -> defaultLogger.info("Shutting down app, releasing resources ... "))
+                .flatMap(moduleContext -> {
                     if (schemasRepo != null) {
                         return schemasRepo.removeSchemasForApp(moduleContext.getAppName())
-                                .onErrorComplete();
+                                .map(() -> moduleContext);
                     } else {
-                        logger.info("No schemas available to be removed from app");
-                        return Completable.complete();
+                        return Try.success(moduleContext);
                     }
                 })
-                .doOnError(ex -> logger.error("Failed to remove Schema for app", ex))
-                .onErrorComplete()
-                .andThen(Completable.defer(() -> getModuleContext()
-                        .flatMapCompletable(moduleContext ->
-                                Completable.fromAction(() -> WorldviewClientsCache
-                                        .getInstance()
-                                        .removeWvClientsForApp(moduleContext.getAppName()).get())
-                                        .doOnError(ex ->
-                                                logger.error("Failed to remove WVClients for app", ex))
-                                        .doOnComplete(() -> logger.debug("Successfully removed WVClients for app")))
-                        .onErrorComplete()))
-                .andThen(Completable.defer(() -> Completable.fromAction(() -> eventHandlers
-                        .forEach(handler -> {
-                            logger.debug("Unregistering handler: " + handler.toString());
-                            handler.eventBusHandler().unregister();
-                        }))
-                        .doOnComplete(() -> logger.debug("Successfully unregistered event handlers"))
-                        .doOnError(ex -> logger.error("Failed to unregister event handlers", ex)))
-                        .onErrorComplete())
-                .andThen(Completable.defer(() -> Observable.fromIterable(processorList)
-                        .flatMapCompletable(TLEventProcessor::unregister)
-                        .doOnComplete(() -> logger.debug("Successfully unregistered event processors"))
-                        .doOnError(ex -> logger.error("Failed to unregister event processors", ex)))
-                        .onErrorComplete());
+                .flatMap(moduleContext -> WorldviewClientsCache.getInstance()
+                        .removeWvClientsForApp(moduleContext.getAppName()));
+
+        eventHandlers.forEach(handler -> {
+            defaultLogger.debug("Unregistering handler: " + handler.toString());
+            Try.run(() -> handler.eventBusHandler().unregister())
+                    .onSuccess(() -> defaultLogger.debug("Successfully unregistered event handlers"))
+                    .onFailure(ex -> defaultLogger.error("Failed to unregister event handlers", ex));
+        });
+
+        var completableProcessor = processorList.stream()
+                .map(TLEventProcessor::unregister)
+                .collect(Collectors.toList());
+
+        return Completable.merge(completableProcessor)
+                .doOnComplete(() -> defaultLogger.debug("Successfully unregistered event processors"))
+                .doOnError(ex -> defaultLogger.error("Failed to unregister event processors", ex))
+                .onErrorComplete();
     }
 
     @Override
     public void registerConsumers() {
-        getModuleContext()
-                .onErrorResumeNext(ex ->
-                        Single.error(new IllegalStateException("Fail to get Module Context object")))
-                .flatMap(moduleContext -> this.generateInitialSettings()
-                        .andThen(Single.just(moduleContext)))
-                .flatMap(moduleContext -> {
-                    if (getBasePackageForEvents().length() == 0
-                            && (moduleContext.getJar() == null && moduleContext.getDeployedAt() == null)) {
+        if (defaultLogger == null) {
+            defaultLogger = createLogger(vertx, "", "", "", TLApplicationVerticle.class);
+            defaultLogger.setLicensePlate(super.baseLogger.getLicensePlate());
+        }
 
+        getModuleContext()
+                .flatMap(c -> this.generateInitialSettings().map(is -> c))
+                .map(moduleContext -> {
+                    if (getBasePackageForEvents().length() == 0
+                            && (moduleContext.getJar() == null
+                            && moduleContext.getDeployedAt() == null)) {
                         // Local mode doesn't have jar file, so it shouldn't fail
                         if (!isLocal) {
-                            return Single.error(new IllegalStateException("Jar must be configured: jar "
-                                    + "is null and deployedAt is null"));
+                            throw new IllegalStateException("Jar must be configured: jar is null"
+                                   + " and deployedAt is null");
                         }
                     }
-                    return Single.just(moduleContext);
+                    return moduleContext;
                 })
-                .doOnSuccess(moduleContext -> {
+                .onSuccess(moduleContext -> {
                     if (!disableRouting) {
-                        logger.info("Routing is disabled, prefix is: " + moduleContext.getPrefix());
+                        defaultLogger.info("Routing is disabled, prefix is: " + moduleContext.getPrefix());
                     }
                 })
-                .flatMapCompletable(this::createAnnotationProcessorAndRegisterEventsAndAppModules)
+                .map(this::createAnnotationProcessorAndRegisterEventsAndAppModules)
+                .getOrElseGet(Completable::error)
                 .subscribe();
     }
 
     private Completable createAnnotationProcessorAndRegisterEventsAndAppModules(ModuleContext moduleContext) {
         return Single.fromCallable(() -> new AnnotationProcessor(this.getClass().getClassLoader()))
-                .doOnSuccess(annotationProcessor -> logger.debug("Created AnnotationProcessor"))
                 .doOnSuccess(annotationProcessor -> annotationProcessor.setDeployedAt(moduleContext.getDeployedAt()))
-                .doOnError(ex -> logger.error("Failed to create AnnotationProcessor: ", ex))
                 .onErrorResumeNext(ex -> Single.error(new NullPointerException("Failed to create AnnotationProcessor")))
                 // use that annotation processor to register event handlers
                 .flatMap(annotationProcessor -> registerEventHandlers(annotationProcessor, moduleContext))
@@ -343,8 +306,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 .flatMap(annotationProcessor -> registerApplicationModules(annotationProcessor, moduleContext))
                 .ignoreElement()
                 .doOnComplete(() -> {
-                    logger.debug("Total Event Handlers registered: " + eventHandlers.size());
-                    logger.debug("Total Application Modules registered: " + applicationModules.size());
+                    defaultLogger.debug("Total Event Handlers registered: " + eventHandlers.size());
+                    defaultLogger.debug("Total Application Modules registered: " + applicationModules.size());
                 });
     }
 
@@ -362,7 +325,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 .flatMapCompletable(listClasses -> Observable.fromIterable(listClasses)
                         .flatMapSingle(classHandler -> convertToHandlerData(classHandler, moduleContext,
                                 annotationProcessor))
-                        .doOnError(ex -> logger.error("Failed to build event handler data", ex.getCause()))
                         .flatMapCompletable(this::registerEvent)
                         // ignore the error if handlers fail to register
                         .onErrorComplete())
@@ -381,15 +343,12 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 getBasePackageForHandlers(), TLApplicationModule.class)
                 .onErrorReturnItem(Lists.newArrayList())
                 .flatMapCompletable(listClasses -> Observable.fromIterable(listClasses)
-                        .flatMapCompletable(classHandler -> convertToAppModule(classHandler)
-                                .doOnError(ex ->
-                                        logger.error("Failed to build application module data", ex.getCause()))
-                                .doOnSuccess(evt -> logger.info("Application Module found: " + evt))
-                                .flatMapCompletable(ign -> loadSchemasToCacheRepo(moduleContext, classHandler)
-                                        .doOnComplete(() -> logger.info("Finished loading schemas to cache repos"))
-                                        .doOnError(ex -> logger.error("Failed to load schemas to cache", ex)))
-                                // ignore the error if modules fails to register or fail to load schemas, move to next
-                                .onErrorComplete()))
+                        .flatMapCompletable(classHandler ->
+                                convertToAppModule(classHandler)
+                                        .flatMapCompletable(ign -> loadSchemasToCacheRepo(moduleContext, classHandler))
+                                        // ignore the error if modules fails to register or fail to load schemas,
+                                        // move to next
+                                        .onErrorComplete()))
                 .andThen(Single.just(annotationProcessor));
     }
 
@@ -400,11 +359,11 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 .withEventHandlerData(handlerData)
                 .withModuleConfigMap(initialSettings.getModuleConfigMap())
                 .withThreadPool(threadPool)
+                .withLicensePlate(defaultLogger.getLicensePlate())
                 .build()
-                .doOnError(ex -> logger.error("failed to generate TLEventProcessor: ", ex))
                 .doOnSuccess(processor -> processorList.add(processor))
                 .flatMap(processor -> processor.register())
-                .doOnError(ex -> logger.error("failed to register event handler, error: ", ex))
+                .doOnError(ex -> defaultLogger.error("failed to register event handler, error: ", ex))
                 .doOnSuccess(eventBusHandler ->
                         handlerData.setEventBusHandler((MessageConsumer<String>) eventBusHandler))
                 .ignoreElement()
@@ -467,7 +426,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     private Single<EventHandlerData> convertToHandlerData(Class classHandler, ModuleContext moduleContext,
                                                           AnnotationProcessor annotationProcessor) {
 
-        return Single.fromCallable(EventHandlerData::builder)
+        return Single.fromCallable(() -> EventHandlerData.builder(defaultLogger))
                 .flatMap(builder -> createHandler(classHandler, builder)
                         .flatMap(eventHandlerDataBuilder ->
                                 getInputEventFromAnnotation(classHandler, eventHandlerDataBuilder, annotationProcessor))
@@ -506,6 +465,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         String dbName = String.format("%s-%s-db", appName, dataspace);
         return Single.just(WorldviewClientsCache.getInstance())
                 .flatMap(worldviewClientsCache -> worldviewClientsCache.getWvClient(Pair.of(dbName, appName))
+                        .map(db -> ((WorldviewDatabaseImpl) db).withContextLogger(defaultLogger))
                         .map(Single::just)
                         .getOrElseGet(Single::error))
                 .flatMapCompletable(wvclient -> {
@@ -534,8 +494,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                         .map(ModuleSeedData.SeedDataEntry::getData)
                         .filter(StringUtils::isNotEmpty)
                         .map(rawRecord -> rawRecord.replace("\\", ""))
-                        .doOnNext(record -> logger.debug(format("valid record that will write to wv, record is: %s",
-                                record)))
                         .toList());
     }
 
@@ -556,7 +514,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 .map(existingIds -> dataEntries.stream()
                         .filter(entry -> shouldWriteSeed(existingIds, entry))
                         .collect(Collectors.toList()))
-                .doOnSuccess(seedData -> logger.info(format("Saving %d entries to WV", seedData.size())))
+                .doOnSuccess(seedData -> defaultLogger.info(format("Saving %d entries to WV", seedData.size())))
                 .filter(seedData -> seedData.size() > 0)
                 .map(seedData -> wvclient.createWriteBatch().create(seedData, options))
                 .filter(Try::isSuccess)
@@ -564,10 +522,10 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 .flatMap(batch -> Maybe.fromSingle((wvclient.batchWrite(batch, writeContext))))
                 .map(writeResult -> {
                     if (writeResult.isSuccess()) {
-                        logger.info("Successfully batch write seed data records to wv");
+                        defaultLogger.info("Successfully batch write seed data records to wv");
                     } else {
                         String errMsg = "Fail to save seed data records to WV";
-                        logger.error(errMsg, writeResult.getCause());
+                        defaultLogger.error(errMsg, writeResult.getCause());
                     }
                     return "";
                 })
@@ -599,7 +557,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         var entry = Json.decodeValue(json, Map.class).orElse(Maps.newHashMap());
         var id = (String) entry.getOrDefault("id", null);
         if (id != null && ids.contains(id)) {
-            logger.info(format("Seed record [%s] exists in database, Skipping...", id));
+            defaultLogger.info(format("Seed record [%s] exists in database, Skipping...", id));
             return false;
         }
 
@@ -659,7 +617,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     private Completable loadSchemasToCacheRepo(ModuleContext moduleContext, Class<?> classHandler) {
         String appName = moduleContext.getAppName();
         String moduleName = moduleContext.getModuleName();
-        logger.debug("Loading schemas in cache for validation, for app: " + appName + " and module:" + moduleName);
         return listTypesRelationshipsAndEvents(appName, classHandler)
                 .flatMapCompletable(listOfRelationshipsAndEvents ->
                         Observable.fromIterable(listOfRelationshipsAndEvents)
@@ -686,9 +643,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
      * @return Try of String
      */
     private Single<String> retrieveSchema(String fileLocation, Class<?> classHandler) {
-        logger.debug("Loading schema: " + fileLocation + " for module: " + classHandler.getName());
-        return Single.fromCallable(() -> ResourceUtils.loadResource(fileLocation, classHandler))
-                .doOnError(ex -> logger.error("Failed to load schema from: " + fileLocation, ex));
+        return Single.fromCallable(() -> ResourceUtils.loadResource(fileLocation, classHandler));
     }
 
     /**
@@ -701,18 +656,17 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
         Map<String, String> schemasForApp = schemasRepo.getSchemasForApp(appName);
 
-        logger.info(String.format("%s schemas loaded for app:%s from module:%s",
+        defaultLogger.info(String.format("%s schemas loaded for app:%s from module:%s",
                 schemasForApp.size(),
                 appName,
                 moduleName));
 
-        logger.info("The schemas are listed below:");
+        defaultLogger.info("The schemas are listed below:");
         schemasForApp
                 .forEach((eventName, schema) -> {
-                    logger.info("Schema for: " + eventName);
-                    logger.info(schema);
+                    defaultLogger.info("Schema for: " + eventName);
                 });
-        logger.info("Done listing all schemas");
+        defaultLogger.info("Done listing all schemas");
     }
 
 }

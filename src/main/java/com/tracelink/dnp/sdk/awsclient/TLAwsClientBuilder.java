@@ -1,27 +1,24 @@
 package com.tracelink.dnp.sdk.awsclient;
 
+import com.tracelink.dnp.api.context.Context;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.awsclient.models.AwsConfig;
 import com.tracelink.dnp.sdk.awsclient.models.S3Configuration;
 import com.tracelink.dnp.sdk.awsclient.models.TLAwsClientParams;
 import com.tracelink.dnp.sdk.exceptions.InternalException;
-import com.tracelink.dnp.sdk.utils.Utils;
+import io.vertx.reactivex.core.Vertx;
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
 import software.amazon.awssdk.auth.credentials.ProfileCredentialsProvider;
 import software.amazon.awssdk.core.client.config.ClientOverrideConfiguration;
 import software.amazon.awssdk.core.retry.RetryPolicy;
 import software.amazon.awssdk.core.retry.backoff.BackoffStrategy;
 import software.amazon.awssdk.core.retry.conditions.RetryCondition;
-import software.amazon.awssdk.profiles.ProfileFile;
-import software.amazon.awssdk.profiles.ProfileFile.Type;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.regions.providers.AwsRegionProvider;
 
-import java.io.File;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Supplier;
-
-import static org.apache.commons.lang3.StringUtils.isEmpty;
 
 public class TLAwsClientBuilder {
 
@@ -42,12 +39,14 @@ public class TLAwsClientBuilder {
     private Integer baseDelay = null;
     private Integer throttledBaseDelay = null;
     private Integer maxBackoff = null;
+    private ContextLogger contextLogger;
 
     private static DefaultCredentialsProvider defaultCreds() {
         return DefaultCredentialsProvider.builder().build();
     }
 
-    private TLAwsClientBuilder() {
+    private TLAwsClientBuilder(ContextLogger contextLogger) {
+        this.contextLogger = contextLogger;
     }
 
     private static <T> T orElse(T item, T defaultItem) {
@@ -60,10 +59,11 @@ public class TLAwsClientBuilder {
     }
 
     /**
+     * @param contextLogger - Logger to use with aws client
      * @return Create new instance of builder with all defaults set.
      */
-    public static TLAwsClientBuilder standard() {
-        return new TLAwsClientBuilder();
+    public static TLAwsClientBuilder standard(ContextLogger contextLogger) {
+        return new TLAwsClientBuilder(contextLogger);
     }
 
     /**
@@ -79,7 +79,7 @@ public class TLAwsClientBuilder {
 
         TLAwsClientParams params = new TLAwsClientParams();
         params.setAwsCredentialsProvider(DEFAULT_AWS_CREDENTIALS_PROVIDER);
-        final RetryPolicy retryPolicy = TLRetryPolicy.builder()
+        final RetryPolicy retryPolicy = TLRetryPolicy.builder(contextLogger)
                 .withCustomRetryCondition(customRetryCondition)
                 .withCustomBackoffStrategy(customBackoffStrategy)
                 .withBaseDelay(baseDelay)
@@ -100,7 +100,7 @@ public class TLAwsClientBuilder {
                 .orElse(orElse(this.defaultRegion, DEFAULT_REGION))
         );
 
-        TLAwsClient awsManager = new TLAwsClient();
+        TLAwsClient awsManager = new TLAwsClient(contextLogger);
         awsManager.initialize(params);
         return awsManager;
     }

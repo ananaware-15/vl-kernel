@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.database.worldview;
 
 import com.google.common.cache.LoadingCache;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.api.database.Database;
 import com.tracelink.dnp.sdk.cache.TLCache;
@@ -14,7 +15,6 @@ import java.util.concurrent.TimeUnit;
 
 public class WorldviewClientsCache implements TLCache {
 
-    protected final Logger logger = LoggerFactory.getLogger(WorldviewClientsCache.class);
     /**
      * The pair has dbName as left part, appName as right part.
      */
@@ -41,7 +41,9 @@ public class WorldviewClientsCache implements TLCache {
             wvClients = getLoadingCache(100,
                     10,
                     TimeUnit.MINUTES,
-                    pair -> new WorldviewDatabaseImpl(vertx).withDB(pair.getLeft()).withAppName(pair.getRight())
+                    pair -> new WorldviewDatabaseImpl(vertx)
+                            .withDB(pair.getLeft())
+                            .withAppName(pair.getRight())
             );
             initialed = true;
         }

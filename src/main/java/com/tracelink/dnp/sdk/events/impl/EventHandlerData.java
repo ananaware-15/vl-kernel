@@ -6,6 +6,7 @@ import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.AWSClient;
 import com.tracelink.dnp.api.context.Clients;
 import com.tracelink.dnp.api.context.Context;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.HttpCodedException;
 import com.tracelink.dnp.sdk.awsclient.TLAwsClient;
 import com.tracelink.dnp.sdk.context.DefaultClients;
@@ -41,8 +42,8 @@ public class EventHandlerData<T extends TLObject, V extends TLObject> {
         this.handler = builder.handler;
     }
 
-    public static EventHandlerDataBuilder builder() {
-        return new EventHandlerDataBuilder();
+    public static EventHandlerDataBuilder builder(ContextLogger contextLogger) {
+        return new EventHandlerDataBuilder(contextLogger);
     }
 
     public Class handler() {
@@ -83,8 +84,10 @@ public class EventHandlerData<T extends TLObject, V extends TLObject> {
         private TLEventHandlerReactive reactiveInstance = null;
         private String inputEvent;
         private ModuleContext moduleContext;
+        private ContextLogger contextLogger;
 
-        private EventHandlerDataBuilder() {
+        private EventHandlerDataBuilder(ContextLogger contextLogger) {
+            this.contextLogger = contextLogger;
         }
 
         public EventHandlerDataBuilder withHandler(Class handler) {
@@ -105,9 +108,8 @@ public class EventHandlerData<T extends TLObject, V extends TLObject> {
          */
         public EventHandlerDataBuilder withSyncInstance(TLEventHandler syncInstance) throws HttpCodedException {
             this.syncInstance = syncInstance;
-            this.syncInstance.setLogger(new TLLogger(syncInstance.getClass()));
 
-            AWSClient awsClient = new TLAwsClient();
+            AWSClient awsClient = new TLAwsClient(contextLogger);
             Clients clients = DefaultClients.builder()
                     .withEvents(null)
                     .withAWSClient(awsClient)

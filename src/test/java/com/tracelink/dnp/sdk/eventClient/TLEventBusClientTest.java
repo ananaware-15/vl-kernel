@@ -1,6 +1,8 @@
 package com.tracelink.dnp.sdk.eventClient;
 
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.DefaultClients;
+import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.redisclient.api.TLRedisClient;
 import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.PrefixLookupManager;
@@ -45,10 +47,10 @@ public class TLEventBusClientTest extends TestCase {
     private PrefixLookupManager prefixLookupManager;
     private Object asyncWait = new Object();
     private ModuleContext moduleContext;
-    protected final Logger logger = LoggerFactory.getLogger(TLEventBusClientTest.class);
     private static final String SERVERADDR = "localhost";
     private TLRedisClient redisClient;
     private static final int PORT = 8899;
+    private ContextLogger contextLogger;
 
     @BeforeClass
     public static void before() {
@@ -86,6 +88,8 @@ public class TLEventBusClientTest extends TestCase {
         ClusterManager mgr = new HazelcastClusterManager();
         VertxOptions vertxOptions = new VertxOptions().setClusterManager(mgr);
         vertx = Vertx.rxClusteredVertx(vertxOptions).blockingGet();
+        ContextLogger contextLogger =
+                Utils.createLogger(vertx, "", "", "", TLEventBusClientTest.class);
 
         WorldviewClientsCache.getInstance().init(vertx);
         prefixLookupManager = Mockito.mock(PrefixLookupManagerVertex.class);

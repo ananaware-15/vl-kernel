@@ -39,7 +39,6 @@ public class JsonSchemaManager {
     private static final JsonSchemaManager INSTANCE = new JsonSchemaManager();
     private JsonValidator validator = JsonSchemaFactory.byDefault().getValidator();
     private Map<String, JsonNode> topicToHeadersMap;
-    private Logger logger = LoggerFactory.getLogger(JsonSchemaManager.class);
 
     private JsonSchemaManager() {
         this.topicToHeadersMap = Maps.newHashMap();
@@ -70,9 +69,6 @@ public class JsonSchemaManager {
                 }
             } else {
                 String eventName = format("%s/%s.json", EVENTS_KEY, join(topicParts, ":"));
-                logger.debug("Validating event: " + topic);
-                logger.debug("Validating schema: " + eventName);
-                logger.debug("Validating appName: " + appName);
                 if (StringUtils.isEmpty(appName)) {
                     return Try.failure(new IllegalArgumentException("appName cannot be null or empty"));
                 }
@@ -96,14 +92,14 @@ public class JsonSchemaManager {
         return format("{%s}", fields);
     }
 
-    private Completable getErrorsFromReport(ProcessingReport processingReport) {
+    private Try<Void> getErrorsFromReport(ProcessingReport processingReport) {
         String errors = join(toList(processingReport.iterator()).stream()
                 .filter(msg -> msg.getLogLevel() == LogLevel.ERROR || msg.getLogLevel() == LogLevel.FATAL)
                 .map(this::formatMessage)
                 .collect(Collectors.toList()), ",");
 
         String errorMessage = "{\"validation-failed\": [" + errors + "]}";
-        return Completable.error(new ProcessingException(errorMessage));
+        return Try.failure(new ProcessingException(errorMessage));
     }
 
     /**
@@ -113,11 +109,11 @@ public class JsonSchemaManager {
      * @param jsonInput Input Json
      * @return Completable
      */
-    private Completable processValidationReport(ProcessingReport processingReport, String jsonInput) {
-        return Single.just(processingReport)
-                .flatMapCompletable(pr -> {
+    private Try<Void> processValidationReport(ProcessingReport processingReport, String jsonInput) {
+        return Try.ofNullable(processingReport)
+                .flatMap(pr -> {
                     if (pr.isSuccess()) {
-                        return Completable.complete();
+                        return Try.success(null);
                     } else {
                         return getErrorsFromReport(pr);
                     }
@@ -132,12 +128,12 @@ public class JsonSchemaManager {
      * @param jsonInput input json
      * @return Completable
      */
-    private Completable validate(JsonNode schema, String jsonInput) {
+    private Try<Void> validate(JsonNode schema, String jsonInput) {
         return createJSONObject(jsonInput)
-                .flatMap(jsonNode -> Single.fromCallable(() -> validator.validate(schema, jsonNode)))
+                .mapTry(jsonNode -> validator.validate(schema, jsonNode))
                 .filter(Objects::nonNull)
-                .switchIfEmpty(Maybe.error(new NullPointerException("Invalid processing report")))
-                .flatMapCompletable(pr -> this.processValidationReport(pr, jsonInput));
+                .mapException(e -> new NullPointerException("Invalid processing report"))
+                .flatMap(pr -> this.processValidationReport(pr, jsonInput));
     }
 
     /**
@@ -146,8 +142,8 @@ public class JsonSchemaManager {
      * @param jsonInput Input Json
      * @return Single of JsonNode
      */
-    private Single<JsonNode> createJSONObject(String jsonInput) {
-        return Single.fromCallable(() -> JsonLoader.fromString(jsonInput));
+    private Try<JsonNode> createJSONObject(String jsonInput) {
+        return Try.of(() -> JsonLoader.fromString(jsonInput));
     }
 
     /**
@@ -160,21 +156,13 @@ public class JsonSchemaManager {
      * @param topic     The topic of the schema to validate
      * @return Return input string in Success() if valid
      */
-    public Completable validateJson(String appName, String jsonInput, String topic) {
+    public Try<Void> validateJson(String appName, String jsonInput, String topic) {
         if (jsonInput == null || isEmpty(topic)) {
-            return Completable.error(new IllegalArgumentException(
+            return Try.failure(new IllegalArgumentException(
                             "Validation failed for jsonInput. Invalid input arguments."));
         } else {
             return retrieveSchema(appName, topic)
-                    .map(Single::just)
-                    .getOrElseGet(Single::error)
-                    .flatMapCompletable(schema -> validate(schema, jsonInput))
-                    .doOnError(ign -> logger.error("*** Warning: Validation failed for input: "
-                            + new JsonObject(jsonInput).encodePrettily()))
-                    .doOnError(ex -> logger.debug("Validation message: "
-                            + ex.getMessage()))
-                    // disabling event schema validation
-                    .onErrorComplete();
+                    .flatMap(schema -> validate(schema, jsonInput));
         }
 
 

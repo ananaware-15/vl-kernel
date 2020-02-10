@@ -43,7 +43,7 @@ public class TLEventClient implements Events {
     //private JaegerTracer tracer;
     private PrefixLookupManager prefixLookupManager;
     //private CircuitBreaker circuitBreaker;
-    private EventUtils utils = new EventUtils();
+    private EventUtils utils;
     private PropertiesUtils propertiesUtils = new PropertiesUtils();
     private HeadersInternalRequestHeaderV2 header;
 
@@ -59,6 +59,7 @@ public class TLEventClient implements Events {
         //this.tracer = tracer;
         this.prefixLookupManager = prefixLookupManager;
         this.header = header;
+        this.utils = new EventUtils(vertx);
     }
 
     @Override

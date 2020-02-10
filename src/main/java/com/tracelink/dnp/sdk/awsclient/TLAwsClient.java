@@ -5,12 +5,14 @@ import com.tracelink.dnp.api.context.AWSClient;
 import com.tracelink.dnp.api.context.S3Client;
 import com.tracelink.dnp.api.context.S3ClientRx;
 import com.tracelink.dnp.api.context.SQSClient;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.api.context.SQSSubscriber;
 import com.tracelink.dnp.sdk.awsclient.models.S3Configuration;
 import com.tracelink.dnp.sdk.awsclient.models.TLAwsClientParams;
 import com.tracelink.dnp.sdk.awsclient.sqsutils.SQSSubscriberIml;
 import com.tracelink.dnp.sdk.exceptions.InternalException;
+import io.vertx.reactivex.core.Vertx;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
@@ -30,12 +32,13 @@ public class TLAwsClient implements AWSClient {
     private ClientOverrideConfiguration clientConfiguration;
     private Region defaultRegion;
     private S3Configuration s3Configuration;
-    private Logger logger = LoggerFactory.getLogger(TLAwsClient.class);
+    private ContextLogger contextLogger;
 
     /**
      * Constructor initialize values
+     * @param contextLogger Logger to use with the aws client
      */
-    public TLAwsClient() {
+    public TLAwsClient(ContextLogger contextLogger) {
         sqsClientsByRegion = Maps.newHashMap();
         s3ClientsByRegion = Maps.newHashMap();
         s3RxClientsByRegion = Maps.newHashMap();
@@ -43,10 +46,11 @@ public class TLAwsClient implements AWSClient {
         awsCredentialsProvider = null;
         clientConfiguration = null;
         defaultRegion = Region.US_EAST_1;
+        this.contextLogger = contextLogger;
     }
 
-    public static TLAwsClientBuilder builder() {
-        return TLAwsClientBuilder.standard();
+    public static TLAwsClientBuilder builder(ContextLogger contextLogger) {
+        return TLAwsClientBuilder.standard(contextLogger);
     }
 
     /**
@@ -88,7 +92,8 @@ public class TLAwsClient implements AWSClient {
             return s3ClientsByRegion.get(region);
         }
 
-        S3Client s3 = new TLS3ClientImpl(awsCredentialsProvider, clientConfiguration, region, s3Configuration);
+        S3Client s3 = new TLS3ClientImpl(awsCredentialsProvider, clientConfiguration,
+                region, s3Configuration, contextLogger);
         s3ClientsByRegion.put(region, s3);
         return s3;
     }

@@ -15,11 +15,13 @@ import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
+import com.tracelink.wv.common.schema.Schema;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.impl.VertxInternal;
 import io.vertx.core.json.JsonObject;
+import io.vertx.reactivex.RxHelper;
 import io.vertx.reactivex.core.AbstractVerticle;
 import io.vertx.reactivex.core.Context;
 import io.vertx.spi.cluster.hazelcast.HazelcastClusterManager;
@@ -85,8 +87,10 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
                 .onSuccess(c -> baseLogger.info("Loaded config: {}", c));
 
         var threadPoolSize = Integer.parseInt(config.getString("threadPoolSize", "20"));
-        TLThreadHelper.setThreadPoolExecutorService(Executors.newFixedThreadPool(threadPoolSize));
-        threadPool = TLThreadHelper.getThreadPoolExecutorService();
+        threadPool = Executors.newFixedThreadPool(threadPoolSize);
+        TLThreadHelper.setVertxEventLoopScheduler(RxHelper.scheduler(vertx.getDelegate()));
+        TLThreadHelper.setThreadPoolExecutorService(threadPool);
+
         String appName = config.getString("appName");
 
         // create worker scheduler

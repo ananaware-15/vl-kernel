@@ -32,6 +32,7 @@ import com.tracelink.dnp.sdk.models.ApplicationModuleData;
 import com.tracelink.dnp.sdk.models.ApplicationModuleData.ApplicationModuleDataBuilder;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.InitialSettings;
+import com.tracelink.dnp.sdk.utils.TLThreadHelper;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.RxUtils;
@@ -100,6 +101,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 .withClients(clients)
                 .withConfiguration(initialSettings.getModuleConfigMap())
                 .withEventHeaders(initialSettings.getInternalHeader())
+                .withLogger(defaultLogger)
                 .build();
     }
 
@@ -172,9 +174,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
             defaultLogger = createLogger(vertx, "", "", "", TLApplicationVerticle.class);
             defaultLogger.setLicensePlate(super.baseLogger.getLicensePlate());
         }
-
-
         var context = createContext();
+
         if (applicationModules.size() > 0) {
             return context
                     .doOnSuccess(context1 -> startupContext = context1)

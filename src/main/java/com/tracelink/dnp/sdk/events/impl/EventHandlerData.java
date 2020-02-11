@@ -130,7 +130,6 @@ public class EventHandlerData<T extends TLObject, V extends TLObject> {
          */
         public EventHandlerDataBuilder withReactiveInstance(TLEventHandlerReactive reactiveInstance) {
             this.reactiveInstance = reactiveInstance;
-            this.reactiveInstance.setLogger(new TLLogger(reactiveInstance.getClass()));
             return this;
         }
 

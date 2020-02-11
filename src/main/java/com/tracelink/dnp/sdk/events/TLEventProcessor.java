@@ -352,6 +352,8 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
     private Context buildContext(HeadersInternalRequestHeaderV2 headers) {
         ContextLogger logger = createLogger(headers);
         var defaultClients = eventUtils.createClients(headers, wvClients, logger);
+        logger.setLicensePlate(headers.getLicensePlate());
+        defaultLogger.setLicensePlate(headers.getLicensePlate());
         return DefaultContext.builder()
                 .withClients(defaultClients)
                 .withEventHeaders(headers)

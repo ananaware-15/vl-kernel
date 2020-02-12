@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.authzclient.policy;
 import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.Events;
 import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
+import com.tracelink.dnp.sdk.events.impl.EventHandlerData;
 import io.vertx.reactivex.core.Vertx;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -21,12 +22,14 @@ public class TLPolicyLoader {
     private static Context context;
     private static Events eventbus = null;
     private static Map<String, Integer> curPolicyFullNameDataVersionMap = new HashMap<>();
+    private List<EventHandlerData> handlersList;
 
-    private TLPolicyLoader(Context con, Vertx ver, Integer opaClientPort) {
+    private TLPolicyLoader(Context con, Vertx ver, Integer opaClientPort,List<EventHandlerData> handlers) {
         vertx = ver;
         opaClient = new TLOpaClient(opaClientPort, vertx);
         context = con;
         eventbus = context.client().events();
+        this.handlersList = handlers;
     }
 
     /**
@@ -45,10 +48,11 @@ public class TLPolicyLoader {
      * @param context - The context for init
      * @param vertx - The vertx
      * @param opaClientPort - The port number of opa web client
+     * @param data - EventHandler data a instance of handler
      * @return policyLoader instance
      */
-    public static TLPolicyLoader init(Context context, Vertx vertx, Integer opaClientPort) {
-        tlPolicyLoader = new TLPolicyLoader(context, vertx, opaClientPort);
+    public static TLPolicyLoader init(Context context, Vertx vertx, Integer opaClientPort,List<EventHandlerData> data) {
+        tlPolicyLoader = new TLPolicyLoader(context, vertx, opaClientPort,data);
         return tlPolicyLoader;
     }
 
@@ -66,4 +70,9 @@ public class TLPolicyLoader {
                 .filter(fullPolicyName -> fullPolicyName.endsWith(policyName))
                 .collect(Collectors.toList());
     }
+
+    private void startPeriodicLoading(int delay) {
+
+    }
+
 }

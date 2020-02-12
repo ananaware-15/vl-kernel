@@ -1,12 +1,15 @@
 package com.tracelink.dnp.sdk.authzclient.utils;
 
 import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
+import com.tracelink.dnp.sdk.events.impl.EventHandlerData;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Single;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 public class PolicyUtils {
 
@@ -18,11 +21,11 @@ public class PolicyUtils {
     private static final String SYSTEM_POLICY = "system";
     private static final String APPLICATION_POLICY = "application";
     private static final String ANY = "ANY";
-
     /**
      * Constructor
      * @param opa OPA instance
      */
+
     public PolicyUtils(TLOpaClient opa) {
         opaClient = opa;
     }

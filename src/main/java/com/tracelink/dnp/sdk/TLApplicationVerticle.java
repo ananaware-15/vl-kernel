@@ -18,6 +18,7 @@ import com.tracelink.dnp.api.database.request.WriteOptions;
 import com.tracelink.dnp.api.database.result.ReadResult;
 import com.tracelink.dnp.api.database.result.ReadResultEntry;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
+import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.awsclient.TLAwsRegistry;
 import com.tracelink.dnp.sdk.context.DefaultClients;
 import com.tracelink.dnp.sdk.context.DefaultContext;
@@ -51,6 +52,7 @@ import org.apache.commons.lang3.tuple.Pair;
 import java.io.InputStream;
 import java.nio.charset.Charset;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -79,6 +81,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     private Context startupContext;
     private List<TLEventProcessor> processorList = new ArrayList<>();
     private InitialSettings initialSettings;
+
+    private List<String> applicationPolicies = new ArrayList<>();
 
     @Override
     protected String getVerticleName() {
@@ -218,7 +222,17 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                             .flatMapCompletable(applicationModule -> RxUtils.rxBlocking(() ->
                                     applicationModule.onStart(startupContext), threadPool))
                             .doOnError(ex -> logger.error("Failed to start application module", ex)))
-                    .doOnComplete(() -> logger.info("Successfully started all application modules"));
+                    .doOnComplete(() -> {
+                        logger.info("Successfully started all application modules");
+                        if (true) {
+                            TLPolicyLoader
+                                    .init(startupContext,
+                                            vertx,
+                                            8181, eventHandlers);
+//                                      .startPeriodicLoading(initialSettings.getPolicyLoaderIntervalMs());
+                            logger.info("Successfully started periodic policy loading from policy loader");
+                        }
+                    });
         } else {
             return context
                     .ignoreElement()
@@ -347,13 +361,13 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                     logger.debug("Total Application Modules registered: " + applicationModules.size());
                 });
     }
-
     /**
      * Helper method to register event handlers
      *
      * @param annotationProcessor AnnotationProcessor
      * @return Single of AnnotationProcessor
      */
+
     private Single<AnnotationProcessor> registerEventHandlers(AnnotationProcessor annotationProcessor,
                                                               ModuleContext moduleContext) {
         return annotationProcessor.findAnnotatedClasses(moduleContext.getJar(),
@@ -461,7 +475,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 .flatMap(ap -> ap.getAnnotation(handler, TLHandler.class)
                         .map(Single::just)
                         .getOrElseGet(Single::error))
-                .map(annotation -> builder.withInputEvent(annotation.input()));
+                .map(annotation -> builder.withInputEvent(annotation.input()).withPolices(annotation.policies()));
     }
 
     private Single<EventHandlerData> convertToHandlerData(Class classHandler, ModuleContext moduleContext,

@@ -14,6 +14,11 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.utils.TLLogger;
 import io.vertx.reactivex.core.eventbus.MessageConsumer;
 
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 public class EventHandlerData<T extends TLObject, V extends TLObject> {
@@ -29,6 +34,7 @@ public class EventHandlerData<T extends TLObject, V extends TLObject> {
     private EventHandlerData(EventHandlerDataBuilder builder) {
         this.inputEvent = builder.inputEvent;
         this.moduleContext = builder.moduleContext;
+        this.applicationPolicies = builder.applicationPolicies;
         if (Objects.nonNull(builder.syncInstance)) {
             this.syncInstance = builder.syncInstance;
             this.reactiveInstance = null;
@@ -40,6 +46,11 @@ public class EventHandlerData<T extends TLObject, V extends TLObject> {
         }
         this.handler = builder.handler;
     }
+
+    public List<String> getApplicationPolicies() {
+        return applicationPolicies;
+    }
+    private List<String> applicationPolicies = new ArrayList<>();
 
     public static EventHandlerDataBuilder builder() {
         return new EventHandlerDataBuilder();
@@ -84,6 +95,8 @@ public class EventHandlerData<T extends TLObject, V extends TLObject> {
         private String inputEvent;
         private ModuleContext moduleContext;
 
+        private List<String> applicationPolicies = new ArrayList<>();
+
         private EventHandlerDataBuilder() {
         }
 
@@ -96,13 +109,13 @@ public class EventHandlerData<T extends TLObject, V extends TLObject> {
             this.moduleContext = moduleContext;
             return this;
         }
-
         /**
          * set the sync event handler on the builder
          * @param syncInstance the sync instance
          * @return the builder
          * @throws HttpCodedException if an error occurs
          */
+
         public EventHandlerDataBuilder withSyncInstance(TLEventHandler syncInstance) throws HttpCodedException {
             this.syncInstance = syncInstance;
             this.syncInstance.setLogger(new TLLogger(syncInstance.getClass()));
@@ -134,6 +147,11 @@ public class EventHandlerData<T extends TLObject, V extends TLObject> {
 
         public EventHandlerDataBuilder withInputEvent(String inputEvent) {
             this.inputEvent = inputEvent;
+            return this;
+        }
+
+        public EventHandlerDataBuilder withPolices(String[] policies) {
+            this.applicationPolicies.addAll(Arrays.asList(policies));
             return this;
         }
 

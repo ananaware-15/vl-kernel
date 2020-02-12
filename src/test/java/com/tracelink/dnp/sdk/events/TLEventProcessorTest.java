@@ -1114,9 +1114,7 @@ public class TLEventProcessorTest {
         JsonObject headers = new JsonObject(optHeaders.get());
 
         assertTrue("Must have valid headers", optHeaders.isPresent());
-        // TODO once schema validation is ON fix this
-        assertTrue(headers.getBoolean("isErr"));
-        assertTrue(headers.getString("errMsg").contains("Failed to load schema"));
+        assertFalse(headers.getBoolean("isErr"));
         vertx.close();
     }
 

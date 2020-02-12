@@ -28,6 +28,7 @@ import com.tracelink.dnp.sdk.events.impl.HandlerReturn;
 import com.tracelink.dnp.sdk.events.impl.IntermediateRequest;
 import com.tracelink.dnp.sdk.exceptions.HandlerException;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
+import com.tracelink.dnp.sdk.logging.DnpLoggerImpl;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
@@ -130,7 +131,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         this.eventBus = vertx.eventBus();
         this.moduleConfigMap = moduleConfigMap;
         this.defaultLogger = createLogger();
-        this.defaultLogger.setLicensePlate(licensePlate);
+        ((DnpLoggerImpl) this.defaultLogger).setLicensePlate(licensePlate);
         this.eventUtils = new EventUtils(vertx);
     }
 
@@ -352,8 +353,8 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
     private Context buildContext(HeadersInternalRequestHeaderV2 headers) {
         ContextLogger logger = createLogger(headers);
         var defaultClients = eventUtils.createClients(headers, wvClients, logger);
-        logger.setLicensePlate(headers.getLicensePlate());
-        defaultLogger.setLicensePlate(headers.getLicensePlate());
+        ((DnpLoggerImpl) logger).setLicensePlate(headers.getLicensePlate());
+        ((DnpLoggerImpl) defaultLogger).setLicensePlate(headers.getLicensePlate());
         return DefaultContext.builder()
                 .withClients(defaultClients)
                 .withEventHeaders(headers)

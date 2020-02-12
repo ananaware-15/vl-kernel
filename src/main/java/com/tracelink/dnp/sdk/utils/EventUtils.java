@@ -24,6 +24,7 @@ import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRe
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.common.model.tcp.DbConfig;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
@@ -269,8 +270,12 @@ public class EventUtils {
         var dataspace = headers.getDataspace();
         String dbName = String.format("%s-%s-db", appName, dataspace);
         String finalAppName = appName;
-
-        wvClients.getWvClient(Pair.of(dbName, finalAppName))
+        DbConfig dbConfig = DbConfig.builder()
+                .setDbName(dbName)
+                .setAppName(finalAppName)
+                .setDataspace(dataspace)
+                .build();
+        wvClients.getWvClient(dbConfig)
                 .map(db -> ((WorldviewDatabaseImpl) db).withContextLogger(contextLogger))
                 .onSuccess(builder::withDatabase);
 

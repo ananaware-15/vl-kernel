@@ -175,7 +175,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
     public Completable rxStop() {
         // NOTE: the use of defer here since we want to chain completables
         // but wait for the previous one to complete
-        logger.info("Shutting down verticle");
+        baseLogger.info("Shutting down verticle");
         return onStop()
                 // unregister the consumers
                 .andThen(Completable.defer(this::rxUnRegisterConsumers)

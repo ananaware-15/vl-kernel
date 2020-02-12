@@ -86,7 +86,7 @@ public class InitialSettings {
                     .build();
             initialDatabase = WorldviewClientsCache.getInstance()
                     .getWvClient(dbConfig)
-					.map(db -> ((WorldviewDatabaseImpl) db).withContextLogger(contextLogger))
+                    .map(db -> ((WorldviewDatabaseImpl) db).withContextLogger(contextLogger))
                     .getOrElseGet(error -> {
                         contextLogger.error(format("fail to get wv client for %s", dbName), error);
                         return new WorldviewDatabaseImpl(vertx)

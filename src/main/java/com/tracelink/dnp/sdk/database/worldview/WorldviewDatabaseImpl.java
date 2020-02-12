@@ -54,7 +54,7 @@ public class WorldviewDatabaseImpl implements Database {
 
     private String dbName;
 
-	private String dataspace;
+    private String dataspace;
 
     private Vertx vertx;
 
@@ -93,7 +93,7 @@ public class WorldviewDatabaseImpl implements Database {
         return this;
     }
 
-   public WorldviewDatabaseImpl withContextLogger(ContextLogger contextLogger) {
+    public WorldviewDatabaseImpl withContextLogger(ContextLogger contextLogger) {
         this.contextLogger = contextLogger;
         return this;
     }
@@ -132,7 +132,7 @@ public class WorldviewDatabaseImpl implements Database {
     private Single<Try<String>> deleteInternalDb() {
         contextLogger.info("Worldview initialization. DB name is {}.", dbName);
         WorldviewClientRx worldviewClientRx =
-                new WorldviewClientLogicalRxImpl(new CommunicationChannelFactory(vertx));
+                new WorldviewClientLogicalRxImpl(new CommunicationChannelFactory(vertx), contextLogger);
         return worldviewClientRx.deleteDataspace(dataspace)
                 .doOnSuccess(dsName -> WorldviewClientsCache.getInstance().removeWvClientsWithDataspace(dataspace))
                 .map(Try::ofNullable)

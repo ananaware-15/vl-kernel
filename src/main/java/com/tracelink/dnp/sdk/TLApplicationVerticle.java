@@ -28,6 +28,7 @@ import com.tracelink.dnp.sdk.database.worldview.WorldviewDatabaseImpl;
 import com.tracelink.dnp.sdk.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.events.impl.EventHandlerData;
 import com.tracelink.dnp.sdk.events.impl.EventHandlerData.EventHandlerDataBuilder;
+import com.tracelink.dnp.sdk.logging.DnpLoggerImpl;
 import com.tracelink.dnp.sdk.models.ApplicationModuleData;
 import com.tracelink.dnp.sdk.models.ApplicationModuleData.ApplicationModuleDataBuilder;
 import com.tracelink.dnp.sdk.utils.EventUtils;
@@ -173,7 +174,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     protected Completable onStartup() {
         if (defaultLogger == null) {
             defaultLogger = createLogger(vertx, "", "", "", TLApplicationVerticle.class);
-            defaultLogger.setLicensePlate(super.baseLogger.getLicensePlate());
+            ((DnpLoggerImpl) defaultLogger).setLicensePlate(super.baseLogger.getLicensePlate());
         }
         var context = createContext();
 
@@ -271,7 +272,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     public void registerConsumers() {
         if (defaultLogger == null) {
             defaultLogger = createLogger(vertx, "", "", "", TLApplicationVerticle.class);
-            defaultLogger.setLicensePlate(super.baseLogger.getLicensePlate());
+            ((DnpLoggerImpl) defaultLogger).setLicensePlate(super.baseLogger.getLicensePlate());
         }
 
         getModuleContext()
@@ -472,7 +473,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 .build();
         return Single.just(WorldviewClientsCache.getInstance())
                 .flatMap(worldviewClientsCache -> worldviewClientsCache.getWvClient(dbConfig)
-						.map(db -> ((WorldviewDatabaseImpl) db).withContextLogger(defaultLogger))
+                        .map(db -> ((WorldviewDatabaseImpl) db).withContextLogger(defaultLogger))
                         .map(Single::just)
                         .getOrElseGet(Single::error))
                 .flatMapCompletable(wvclient -> {

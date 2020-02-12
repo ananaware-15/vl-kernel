@@ -8,7 +8,7 @@ import com.tracelink.dnp.sdk.cache.TLCache;
 import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
 import io.vertx.reactivex.core.Vertx;
-import org.apache.commons.lang3.tuple.Pair;
+import com.tracelink.wv.common.model.tcp.DbConfig;
 
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
@@ -18,7 +18,7 @@ public class WorldviewClientsCache implements TLCache {
     /**
      * The pair has dbName as left part, appName as right part.
      */
-    private static LoadingCache<Pair<String, String>, Database> wvClients;
+    private static LoadingCache<DbConfig, Database> wvClients;
     private static volatile boolean initialed = false;
     private static WorldviewClientsCache INSTANCE;
 
@@ -41,9 +41,10 @@ public class WorldviewClientsCache implements TLCache {
             wvClients = getLoadingCache(100,
                     10,
                     TimeUnit.MINUTES,
-                    pair -> new WorldviewDatabaseImpl(vertx)
-                            .withDB(pair.getLeft())
-                            .withAppName(pair.getRight())
+                    dbConfig -> new WorldviewDatabaseImpl(vertx)
+                            .withDB(dbConfig.getDbName())
+                            .withAppName(dbConfig.getAppName())
+                            .withDSName(dbConfig.getDataspace())
             );
             initialed = true;
         }
@@ -51,11 +52,11 @@ public class WorldviewClientsCache implements TLCache {
 
     /**
      * Get the WvClient for specific dbName and appName
-     * @param pair         - left is DB name, right is app name
+     * @param dbConfig contains information such as dbName, dsName, and appName
      * @return Try of the client
      */
-    public Try<Database> getWvClient(Pair<String, String> pair) {
-        return Try.of(() -> wvClients.get(pair));
+    public Try<Database> getWvClient(DbConfig dbConfig) {
+        return Try.of(() -> wvClients.get(dbConfig));
     }
 
     /**
@@ -65,9 +66,25 @@ public class WorldviewClientsCache implements TLCache {
      */
     public Try<Void> removeWvClientsForApp(String appName) {
         return Try.run(() -> {
-            Set<Pair<String, String>> keys = wvClients.asMap().keySet();
-            for (Pair<String, String> key : keys) {
-                if (key.getRight().equals(appName)) {
+            Set<DbConfig> keys = wvClients.asMap().keySet();
+            for (DbConfig key : keys) {
+                if (key != null && key.getAppName() != null && key.getAppName().equals(appName)) {
+                    wvClients.invalidate(key);
+                }
+            }
+        });
+    }
+
+    /**
+     * Remove all WvClients with given dataspace name
+     * @param dataspace         - dataspace name
+     * @return Try of void
+     */
+    public Try<Void> removeWvClientsWithDataspace(String dataspace) {
+        return Try.run(() -> {
+            Set<DbConfig> keys = wvClients.asMap().keySet();
+            for (DbConfig key : keys) {
+                if (key != null && key.getDataspace() != null && key.getDataspace().equals(dataspace)) {
                     wvClients.invalidate(key);
                 }
             }
@@ -76,10 +93,10 @@ public class WorldviewClientsCache implements TLCache {
 
     /**
      * Check if the cache contains specific WvClients
-     * @param pair         - left is DB name, right is app name
+     * @param dbConfig contains information such as dbName, dsName, and appName
      * @return Try of TRUE if contains; else Try of FALSE
      */
-    public Try<Boolean> containsWvClient(Pair<String, String> pair) {
-        return Try.ofNullable(wvClients.getIfPresent(pair) == null ? Boolean.FALSE : Boolean.TRUE);
+    public Try<Boolean> containsWvClient(DbConfig dbConfig) {
+        return Try.ofNullable(wvClients.getIfPresent(dbConfig) == null ? Boolean.FALSE : Boolean.TRUE);
     }
 }

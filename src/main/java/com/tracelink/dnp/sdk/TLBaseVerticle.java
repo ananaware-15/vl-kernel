@@ -175,6 +175,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
     public Completable rxStop() {
         // NOTE: the use of defer here since we want to chain completables
         // but wait for the previous one to complete
+        logger.info("Shutting down verticle");
         return onStop()
                 // unregister the consumers
                 .andThen(Completable.defer(this::rxUnRegisterConsumers)
@@ -195,6 +196,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
      */
     private void shutdownInstance() {
         vertx.close();
+        TLThreadHelper.terminate();
         HazelcastClusterManager clusterManager =
                 (HazelcastClusterManager) ((VertxInternal) vertx.getDelegate()).getClusterManager();
         clusterManager.getHazelcastInstance().shutdown();

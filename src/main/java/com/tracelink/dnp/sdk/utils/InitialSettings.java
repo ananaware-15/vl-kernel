@@ -10,11 +10,11 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
 import com.tracelink.dnp.sdk.database.worldview.WorldviewDatabaseImpl;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.wv.common.model.tcp.DbConfig;
 import io.vertx.core.json.JsonObject;
 import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
 import io.vertx.reactivex.core.Vertx;
-import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.Map;
 import java.util.Objects;
@@ -79,9 +79,14 @@ public class InitialSettings {
                 .orElse("");
         if (!Strings.isNullOrEmpty(appName) && !Strings.isNullOrEmpty(initialInternalDataSpace)) {
             String dbName = String.format("%s-%s-db", appName, initialInternalDataSpace);
+            DbConfig dbConfig = DbConfig.DbConfigBuilder.newInstance()
+                    .setAppName(appName)
+                    .setDbName(dbName)
+                    .setDataspace(initialInternalDataSpace)
+                    .build();
             initialDatabase = WorldviewClientsCache.getInstance()
-                    .getWvClient(Pair.of(dbName, appName))
-                    .map(db -> ((WorldviewDatabaseImpl) db).withContextLogger(contextLogger))
+                    .getWvClient(dbConfig)
+					.map(db -> ((WorldviewDatabaseImpl) db).withContextLogger(contextLogger))
                     .getOrElseGet(error -> {
                         contextLogger.error(format("fail to get wv client for %s", dbName), error);
                         return new WorldviewDatabaseImpl(vertx)

@@ -32,7 +32,7 @@ public class MockingWorldview {
         PowerMockito.doReturn(schemaManager).when(wv).getSchemaManager();
         PowerMockito.whenNew(com.tracelink.wv.client.internal.WorldviewDatabaseImpl.class).withAnyArguments().thenReturn(wv);
         vertx = Vertx.vertx();
-        var log = Utils.createLogger(vertx, "", "", "", MockingWorldview.class);
+        var log = Utils.createLogger(vertx, "", "", "", MockingWorldview.class, null);
         database = spy(new WorldviewDatabaseImpl(vertx)
                 .withContextLogger(log)
                 .withDB(DB_NAME));

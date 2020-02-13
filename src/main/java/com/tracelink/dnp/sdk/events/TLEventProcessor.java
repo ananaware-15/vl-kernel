@@ -130,8 +130,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         this.wvClients = WorldviewClientsCache.getInstance();
         this.eventBus = vertx.eventBus();
         this.moduleConfigMap = moduleConfigMap;
-        this.defaultLogger = createLogger();
-        ((DnpLoggerImpl) this.defaultLogger).setLicensePlate(licensePlate);
+        this.defaultLogger = createLogger(licensePlate);
         this.eventUtils = new EventUtils(vertx);
     }
 
@@ -330,11 +329,12 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                 );
     }
 
-    private ContextLogger createLogger() {
-        return Utils.createLogger(vertx, "", "", "", TLEventProcessor.class);
+    private ContextLogger createLogger(String licensePlate) {
+        return Utils.createLogger(vertx, "default", "startup", "prometheus",
+                TLEventProcessor.class, licensePlate);
     }
 
-    private ContextLogger createLogger(String dataspace, String eventName, String ownerId) {
+    private ContextLogger createLogger(String dataspace, String eventName, String ownerId, String licensePlate) {
         String loggerClazz;
         if (nonNull(handler)) {
             loggerClazz = handler.getClass().getSimpleName();
@@ -343,18 +343,18 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         } else {
             loggerClazz = null;
         }
-        return Utils.createLogger(vertx, dataspace, eventName, ownerId, loggerClazz);
+        return Utils.createLogger(vertx, dataspace, eventName, ownerId, loggerClazz, licensePlate);
     }
 
     private ContextLogger createLogger(HeadersInternalRequestHeaderV2 headers) {
-        return createLogger(headers.getDataspace(), headers.getEventName(), headers.getContext().getOwnerId());
+        return createLogger(headers.getDataspace(), headers.getEventName(),
+                headers.getContext().getOwnerId(), headers.getLicensePlate());
     }
 
     private Context buildContext(HeadersInternalRequestHeaderV2 headers) {
         ContextLogger logger = createLogger(headers);
         var defaultClients = eventUtils.createClients(headers, wvClients, logger);
-        ((DnpLoggerImpl) logger).setLicensePlate(headers.getLicensePlate());
-        ((DnpLoggerImpl) defaultLogger).setLicensePlate(headers.getLicensePlate());
+        this.defaultLogger = createLogger(headers.getLicensePlate());
         return DefaultContext.builder()
                 .withClients(defaultClients)
                 .withEventHeaders(headers)

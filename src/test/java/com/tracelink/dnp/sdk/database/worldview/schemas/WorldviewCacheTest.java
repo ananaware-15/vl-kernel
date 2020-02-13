@@ -33,7 +33,7 @@ public class WorldviewCacheTest {
         System.out.println("**** Any warning and errors after this point are expected ***");
         System.out.println("*************************************************************");
 
-        contextLogger = Utils.createLogger(vertx, "", "", "", WorldviewCacheTest.class);
+        contextLogger = Utils.createLogger(vertx, "", "", "", WorldviewCacheTest.class, null);
     }
 
     @After

@@ -94,7 +94,7 @@ public class TLEventProcessorTest {
     @Before
     public void setUp() throws Exception {
         Vertx vertx = Vertx.vertx();
-        contextLogger = Utils.createLogger(vertx, "", "", "", TLEventProcessor.class);
+        contextLogger = Utils.createLogger(vertx, "", "", "", TLEventProcessor.class, null);
     }
 
 
@@ -864,7 +864,7 @@ public class TLEventProcessorTest {
         when(event.headers()).thenReturn(headerMap);
 
         Context handlerContext = DefaultContext.builder()
-                .withLogger(Utils.createLogger(vertx, "test", header.getEventName(), "", getClass()))
+                .withLogger(Utils.createLogger(vertx, "test", header.getEventName(), "", getClass(), null))
                 .withEventHeaders(header).build();
 
         Try<IntermediateRequest<String>> request = Try.of(() -> Json.encode(new HelloRequest("DEMO PAYLOAD")))

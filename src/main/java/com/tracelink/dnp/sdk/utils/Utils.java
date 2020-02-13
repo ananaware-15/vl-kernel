@@ -34,13 +34,15 @@ public class Utils {
      * @param eventName - Event logger is in context for
      * @param ownerId - Owner logger is in context for
      * @param className - Class logger is for
+     * @param licensePlate - License plate to create with logger
      * @return Logger
      */
     public static ContextLogger createLogger(Vertx vertx, String dataspace, String eventName,
-            String ownerId, String className) {
+            String ownerId, String className, String licensePlate) {
         var logBuilder = DnpLoggerFactory.builder(vertx)
                 .withDataspace(dataspace)
                 .withEventName(eventName)
+                .withLicensePlate(licensePlate)
                 .withOwnerId(ownerId);
         var moduleContext = ModuleContext.getModuleContext();
         moduleContext
@@ -60,13 +62,15 @@ public class Utils {
      * @param eventName - Event logger is in context for
      * @param ownerId - Owner logger is in context for
      * @param className - Class logger is for
+     * @param licensePlate - License plate to create with logger
      * @return Logger
      */
     public static ContextLogger createLogger(Vertx vertx, String dataspace, String eventName,
-            String ownerId, Class<?> className) {
+            String ownerId, Class<?> className, String licensePlate) {
         var logBuilder = DnpLoggerFactory.builder(vertx)
                 .withDataspace(dataspace)
                 .withEventName(eventName)
+                .withLicensePlate(licensePlate)
                 .withOwnerId(ownerId);
         var moduleContext = ModuleContext.getModuleContext();
         moduleContext

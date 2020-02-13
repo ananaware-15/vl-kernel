@@ -89,7 +89,7 @@ public class TLEventBusClientTest extends TestCase {
         VertxOptions vertxOptions = new VertxOptions().setClusterManager(mgr);
         vertx = Vertx.rxClusteredVertx(vertxOptions).blockingGet();
         ContextLogger contextLogger =
-                Utils.createLogger(vertx, "", "", "", TLEventBusClientTest.class);
+                Utils.createLogger(vertx, "", "", "", TLEventBusClientTest.class, null);
 
         WorldviewClientsCache.getInstance().init(vertx);
         prefixLookupManager = Mockito.mock(PrefixLookupManagerVertex.class);

@@ -173,8 +173,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     @Override
     protected Completable onStartup() {
         if (defaultLogger == null) {
-            defaultLogger = createLogger(vertx, "", "", "", TLApplicationVerticle.class);
-            ((DnpLoggerImpl) defaultLogger).setLicensePlate(super.baseLogger.getLicensePlate());
+            defaultLogger = createLogger(vertx, "default", "startup", "prometheus",
+                    TLApplicationVerticle.class, super.baseLogger.getLicensePlate());
         }
         var context = createContext();
 
@@ -271,8 +271,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     @Override
     public void registerConsumers() {
         if (defaultLogger == null) {
-            defaultLogger = createLogger(vertx, "", "", "", TLApplicationVerticle.class);
-            ((DnpLoggerImpl) defaultLogger).setLicensePlate(super.baseLogger.getLicensePlate());
+            defaultLogger = createLogger(vertx, "default", "startup", "prometheus",
+                    TLApplicationVerticle.class, super.baseLogger.getLicensePlate());
         }
 
         getModuleContext()

@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.authzclient.policy;
 import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.Events;
 import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.events.impl.EventHandlerData;
 import io.vertx.reactivex.core.Vertx;
 import org.slf4j.Logger;
@@ -23,6 +24,11 @@ public class TLPolicyLoader {
     private static Events eventbus = null;
     private static Map<String, Integer> curPolicyFullNameDataVersionMap = new HashMap<>();
     private List<EventHandlerData> handlersList;
+    private String manifestGovernedByPolicyQuery;
+    private static final String AUTHZ_SERVICE_APPNAME = "authorization-manager";
+    private static final String QUERY_POLICY_REQUEST = "query-policy";
+    private static final String QUERY_POLICY_VERSION = "v1";
+    private static final String EVENT_DIVIDER = ":";
 
     private TLPolicyLoader(Context con, Vertx ver, Integer opaClientPort,List<EventHandlerData> handlers) {
         vertx = ver;
@@ -71,8 +77,26 @@ public class TLPolicyLoader {
                 .collect(Collectors.toList());
     }
 
-    private void startPeriodicLoading(int delay) {
-
+    private void initialPolicyLoading() {
+        for(EventHandlerData handler:  handlersList) {
+            List<ModuleContext.ModuleVerticleConfig> moduleVerticleConfig = handler.getModuleContext().getConfigs();
+            for(ModuleContext.ModuleVerticleConfig config: moduleVerticleConfig) {
+                if(config.getName()!= null && config.getName().equalsIgnoreCase("manifestID")) {
+                    // search for the manifestGovernedByPolicy relationship
+                    loadPoliciesForManifest(config.getValue());
+                }
+            }
+        }
     }
+
+    private void
+    loadPoliciesForManifest(String manifestVersionId) {
+        manifestGovernedByPolicyQuery = String.format("{\"predicates\":[{\"type\":\"PREDICATE\",\"logicalOperator\":"
+                + "\"TRUE\",\"clauses\":[{\"type\":\"TERM\",\"comparisonOperator\":\"EQ\",\"schemaId\":"
+                + "\"authorization-manager:manifestGovernedByPolicy:v1.json\",\"attributeName\":\"indexFromId\"," +
+                "\"constants\":[\"%s\"]}]}],"
+                + "\"maximumResults\":1000,\"pagingInfo\":\"\",\"keyFormat\":\"OBJECT_ID\"}", manifestVersionId);
+    }
+
 
 }

@@ -33,6 +33,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 
 public abstract class TLBaseVerticle extends AbstractVerticle {
@@ -171,14 +172,16 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
     public Completable rxStop() {
         // NOTE: the use of defer here since we want to chain completables
         // but wait for the previous one to complete
+        logger.info("Shutting down verticle");
         return onStop()
                 // unregister the consumers
                 .andThen(Completable.defer(this::rxUnRegisterConsumers)
-                        .doOnComplete(() -> logger.info("Stopped app")))
+                        .doOnComplete(() -> logger.debug("Stopped app")))
                 // close hazelcast instance cleanly
                 .andThen(Completable.defer(() ->
-                        Completable.fromAction(this::shutdownInstance)))
-                .doOnComplete(() -> logger.info("Unregistered member from Hazelcast"))
+                        Completable.fromAction(this::shutdownInstance))
+                    .timeout(10, TimeUnit.SECONDS))
+                .doOnComplete(() -> logger.debug("Unregistered member from Hazelcast"))
                 // we need to close the vertx even if there is an error raised
                 .doOnError(ex -> shutdownInstance())
                 .onErrorComplete();
@@ -190,6 +193,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
      */
     private void shutdownInstance() {
         vertx.close();
+        TLThreadHelper.terminate();
         HazelcastClusterManager clusterManager =
                 (HazelcastClusterManager) ((VertxInternal) vertx.getDelegate()).getClusterManager();
         clusterManager.getHazelcastInstance().shutdown();

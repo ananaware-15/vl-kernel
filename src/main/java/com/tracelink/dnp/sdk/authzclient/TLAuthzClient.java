@@ -9,8 +9,8 @@ import com.tracelink.dnp.sdk.authzclient.policy.TLRxPolicyClientImpl;
 import io.vertx.reactivex.core.Vertx;
 
 public class TLAuthzClient implements AuthzClient {
-
     private PolicyClient policyCilent;
+    private PolicyClient policyClient;
     private RxPolicyClient rxPolicyClient;
     private TLOpaClient opaClient;
     private static final int OPA_CLIENT_PORT = 8181;
@@ -22,6 +22,7 @@ public class TLAuthzClient implements AuthzClient {
      * @param src source method
      * @param jwtAuthzToken authz token from incoming request
      */
+
     public TLAuthzClient(Vertx vertx, String jwtAuthzToken, String src) {
         opaClient = new TLOpaClient(OPA_CLIENT_PORT, vertx);
         String authzToken = decodeAuthzToken(jwtAuthzToken);
@@ -34,6 +35,7 @@ public class TLAuthzClient implements AuthzClient {
      *
      * @return non reactive policy Client
      */
+
     @Override
     public PolicyClient policyClient() {
         return policyCilent;

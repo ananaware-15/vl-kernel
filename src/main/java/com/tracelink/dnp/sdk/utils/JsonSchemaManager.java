@@ -163,18 +163,16 @@ public class JsonSchemaManager {
     public Completable validateJson(String appName, String jsonInput, String topic) {
         if (jsonInput == null || isEmpty(topic)) {
             return Completable.error(new IllegalArgumentException(
-                            "Validation failed for jsonInput. Invalid input arguments."));
+                            "Event Validation failed for jsonInput. Invalid input arguments."));
         } else {
             return retrieveSchema(appName, topic)
                     .map(Single::just)
                     .getOrElseGet(Single::error)
                     .flatMapCompletable(schema -> validate(schema, jsonInput))
-                    .doOnError(ign -> logger.error("*** Warning: Validation failed for input: "
+                    .doOnError(ign -> logger.error("Event Validation failed for input: "
                             + new JsonObject(jsonInput).encodePrettily()))
-                    .doOnError(ex -> logger.debug("Validation message: "
-                            + ex.getMessage()))
-                    // disabling event schema validation
-                    .onErrorComplete();
+                    .doOnError(ex -> logger.error("Validation message: "
+                            + ex.getMessage()));
         }
 
 

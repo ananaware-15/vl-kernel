@@ -2,9 +2,22 @@ package com.tracelink.dnp.sdk.authzclient.policy;
 
 import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.Events;
+import com.tracelink.dnp.api.database.result.Metadata;
+import com.tracelink.dnp.api.database.result.ReadResult;
+import com.tracelink.dnp.api.database.result.ReadResultEntry;
+import com.tracelink.dnp.api.exceptions.HandlerErrorCode;
+import com.tracelink.dnp.api.exceptions.HttpCodedException;
+import com.tracelink.dnp.pojos.authorizationmanager.manifestgovernedbypolicyv1.AuthorizationManagerManifestGovernedByPolicyV1;
+import com.tracelink.dnp.pojos.authorizationmanager.querymanifestgovernedbypolicyresponsev1.AuthorizationManagerQueryManifestGovernedByPolicyResponseV1;
+import com.tracelink.dnp.pojos.authorizationmanager.querymanifestgovernedbypolicyresponsev1.Document;
+import com.tracelink.dnp.pojos.authorizationmanager.querymanifestgovernedbypolicyresponsev1.Payload;
+import com.tracelink.dnp.pojos.authorizationmanager.querymanifestgovernedbypolicyv1.AuthorizationManagerQueryManifestGovernedByPolicyV1;
 import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.events.impl.EventHandlerData;
+import com.tracelink.dnp.utils.functional.Try;
+import io.reactivex.Single;
+import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.Vertx;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -24,18 +37,17 @@ public class TLPolicyLoader {
     private static Events eventbus = null;
     private static Map<String, Integer> curPolicyFullNameDataVersionMap = new HashMap<>();
     private List<EventHandlerData> handlersList;
-    private String manifestGovernedByPolicyQuery;
     private static final String AUTHZ_SERVICE_APPNAME = "authorization-manager";
-    private static final String QUERY_POLICY_REQUEST = "query-policy";
-    private static final String QUERY_POLICY_VERSION = "v1";
-    private static final String EVENT_DIVIDER = ":";
+    private static final String QUERY_MANIFEST_POLICY = "authorization-manager:query-manifestGovernedByPolicy:v1";
+    private static String APPLICATION_ID;
 
     private TLPolicyLoader(Context con, Vertx ver, Integer opaClientPort,List<EventHandlerData> handlers) {
         vertx = ver;
         opaClient = new TLOpaClient(opaClientPort, vertx);
         context = con;
         eventbus = context.client().events();
-        this.handlersList = handlers;
+        handlersList = handlers;
+        APPLICATION_ID = handlers.get(0).getModuleContext().getApplicationId();
     }
 
     /**
@@ -77,26 +89,79 @@ public class TLPolicyLoader {
                 .collect(Collectors.toList());
     }
 
-    private void initialPolicyLoading() {
-        for(EventHandlerData handler:  handlersList) {
-            List<ModuleContext.ModuleVerticleConfig> moduleVerticleConfig = handler.getModuleContext().getConfigs();
-            for(ModuleContext.ModuleVerticleConfig config: moduleVerticleConfig) {
-                if(config.getName()!= null && config.getName().equalsIgnoreCase("manifestID")) {
-                    // search for the manifestGovernedByPolicy relationship
-                    loadPoliciesForManifest(config.getValue());
-                }
-            }
-        }
-    }
-
-    private void
-    loadPoliciesForManifest(String manifestVersionId) {
-        manifestGovernedByPolicyQuery = String.format("{\"predicates\":[{\"type\":\"PREDICATE\",\"logicalOperator\":"
-                + "\"TRUE\",\"clauses\":[{\"type\":\"TERM\",\"comparisonOperator\":\"EQ\",\"schemaId\":"
-                + "\"authorization-manager:manifestGovernedByPolicy:v1.json\",\"attributeName\":\"indexFromId\"," +
-                "\"constants\":[\"%s\"]}]}],"
-                + "\"maximumResults\":1000,\"pagingInfo\":\"\",\"keyFormat\":\"OBJECT_ID\"}", manifestVersionId);
-    }
-
-
+//    private void initialPolicyLoading() {
+//        if(handlersList.size() > 0) {
+//            for (EventHandlerData handler:  handlersList) {
+//                List<String> manifestList = handler.getModuleContext().getManifestIds();
+//                String applicationVersionId =  handler.getModuleContext().getApplicationVersionId();
+//                if(manifestList.size()> 0) {
+//                    for(String manifestId: manifestList) {
+//                        loadPoliciesForManifest(manifestId);
+//                    }
+//                }
+//                else {
+//                    if(applicationVersionId != null && applicationVersionId.length()== 0) {
+//                        loadPoliciesForApplicationVersion(applicationVersionId);
+//                    }
+//                }
+//            }
+//        }
+//    }
+//
+//    private void loadPoliciesForApplicationVersion(String applicationVersionId) {
+//        //TODO
+//    }
+//
+//    private static Single<AuthorizationManagerQueryManifestGovernedByPolicyResponseV1>
+//    manifestPolicyQuery(AuthorizationManagerQueryManifestGovernedByPolicyV1 query) {
+//
+//        return Try.of(()-> context.client().events().sendRx(QUERY_MANIFEST_POLICY, context, query,
+//                AuthorizationManagerQueryManifestGovernedByPolicyResponseV1.class)
+//                .doOnSuccess(res -> {
+//                    if (res.getDocuments() != null) {
+//                        logger.info("Retrieved " + res.getDocuments().size() + "
+//                        policy(s) from authorization-manager");
+//                    }
+//                })
+//                .doOnError(err -> {
+//                    logger.error("Error occurred during retrieving policy(s) from authorization-manager. Error: " +
+//                            err.getMessage());
+//                })
+//                .onErrorResumeNext(err -> Single.error(
+//                        new HttpCodedException(HandlerErrorCode._500_INTERNAL_SERVER_ERROR, err.getMessage()))))
+//                .getOrElseGet(Single::error);
+//    }
+//
+//
+//
+//    private void loadPoliciesForManifest(String manifestVersionId) {
+//        String manifestGovernedByPolicyQuery = String.format("{\"predicates\":[{\"type\":\"PREDICATE\","
+//                + "\"logicalOperator\":"
+//                + "\"TRUE\",\"clauses\":[{\"type\":\"TERM\",\"comparisonOperator\":\"EQ\",\"schemaId\":"
+//                + "\"authorization-manager:manifestGovernedByPolicy:v1.json\",\"attributeName\":\"indexFromId\","
+//                + "\"constants\":[\"%s\"]}]}],"
+//                + "\"maximumResults\":1000,\"pagingInfo\":\"\",\"keyFormat\":\"OBJECT_ID\"}", manifestVersionId);
+//        Try.of(()->Json.decodeValue(manifestGovernedByPolicyQuery,
+//                AuthorizationManagerQueryManifestGovernedByPolicyV1.class))
+//                .map(TLPolicyLoader::manifestPolicyQuery)
+//                .map(queryResults -> queryResults.map(TLPolicyLoader::parseResult));
+//    }
+//
+//
+//
+//
+//    private static AuthorizationManagerQueryManifestGovernedByPolicyResponseV1 parseResult
+//            (AuthorizationManagerQueryManifestGovernedByPolicyResponseV1 response) {
+//
+//        if(response.getDocuments() != null) {
+//
+//        }
+//
+//        return null;
+//
+//    }
+//
+//    private void readPoliciesForApplication(String applicationId) {
+//
+//    }
 }

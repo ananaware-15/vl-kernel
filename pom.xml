@@ -373,6 +373,23 @@
                         <param>headers/headers:external-response-header:v1</param>
                         <param>headers/headers:internal-request-header:v2</param>
                         <param>headers/headers:internal-response-header:v2</param>
+                        <param>schemas/relationships/authorization-manager:manifestGovernedByPolicy:v1</param>
+                        <param>schemas/events/authorization-manager:query-manifestGovernedByPolicy:v1</param>
+                        <param>schemas/events/authorization-manager:query-manifestGovernedByPolicy-response:v1</param>
+
+                        <param>schemas/relationships/authorization-manager:applicationOwnsPolicy:v1</param>
+                        <param>schemas/events/authorization-manager:query-applicationOwnsPolicy:v1</param>
+                        <param>schemas/events/authorization-manager:query-applicationOwnsPolicy-response:v1</param>
+
+                        <param>schemas/relationships/authorization-manager:applicationOwnsPolicy:v1</param>
+                        <param>schemas/events/authorization-manager:query-applicationOwnsPolicy:v1</param>
+                        <param>schemas/events/authorization-manager:query-applicationOwnsPolicy-response:v1</param>
+
+                        <param>schemas/types/authorization-manager:policy:v1</param>
+                        <param>schemas/events/authorization-manager:read-policy:v1</param>
+                        <param>schemas/events/authorization-manager:read-policy-response:v1</param>
+
+
                     </schemas>
                 </configuration>
                 <executions>

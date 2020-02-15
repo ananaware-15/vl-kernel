@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.context;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
 import io.reactivex.Single;
+import io.vertx.core.json.JsonArray;
 import io.vertx.core.json.JsonObject;
 
 import java.util.List;
@@ -20,6 +21,23 @@ public class ModuleContext {
     private String deployedAt;
     private String aws;
     private List<ModuleVerticleConfig> configs;
+    private String applicationVersionId;
+    private List<String> manifestIds;
+    private String applicationId;
+
+    public List<String> getManifestIds() {
+        return manifestIds;
+    }
+
+    public String getApplicationId() {
+        return applicationId;
+    }
+
+    public String getApplicationVersionId() {
+        return applicationVersionId;
+    }
+
+
 
     private ModuleContext(ModuleContextBuilder moduleContextBuilder) {
         this.deploymentName = moduleContextBuilder.deploymentName;
@@ -31,6 +49,9 @@ public class ModuleContext {
         this.deployedAt = moduleContextBuilder.deployedAt;
         this.aws = moduleContextBuilder.aws;
         this.configs = moduleContextBuilder.configs;
+        this.applicationId = moduleContextBuilder.applicationId;
+        this.applicationVersionId = moduleContextBuilder.applicationVersionId;
+        this.manifestIds = moduleContextBuilder.manifestIds;
     }
 
     /**
@@ -40,15 +61,18 @@ public class ModuleContext {
      */
     public static Completable initialize(JsonObject config) {
         return Single.fromCallable(() -> ModuleContext.builder()
-                    .withDeploymentName(config.getString("deploymentName"))
-                    .withProvider(config.getString("provider"))
-                    .withModuleName(config.getString("moduleName"))
-                    .withBuildName(config.getString("buildName"))
-                    .withAppName(config.getString("appName"))
-                    .withJar(config.getString("jar"))
-                    .withDeployedAt(config.getString("deployedAt"))
-                    .withAws(config.getString("aws"))
-                    .build())
+                .withDeploymentName(config.getString("deploymentName"))
+                .withProvider(config.getString("provider"))
+                .withModuleName(config.getString("moduleName"))
+                .withBuildName(config.getString("buildName"))
+                .withAppName(config.getString("appName"))
+                .withJar(config.getString("jar"))
+                .withDeployedAt(config.getString("deployedAt"))
+                .withAws(config.getString("aws"))
+                .withApplicationId(config.getString("applicationId"))
+                .withApplicationVersionId(config.getString("applicationVersionId"))
+                .withManifestIds(config.getJsonArray("manifestId").getList())
+                .build())
                 .doOnSuccess(moduleContext -> INSTANCE = moduleContext)
                 .ignoreElement();
     }
@@ -132,6 +156,9 @@ public class ModuleContext {
         private String deployedAt;
         private String aws;
         private List<ModuleVerticleConfig> configs;
+        private String applicationVersionId;
+        private List<String> manifestIds;
+        private String applicationId;
 
         public ModuleContextBuilder() {
 
@@ -174,6 +201,21 @@ public class ModuleContext {
 
         public ModuleContextBuilder withAws(String aws) {
             this.aws = aws;
+            return this;
+        }
+
+        public ModuleContextBuilder withApplicationId(String applicationId) {
+            this.applicationId = applicationId;
+            return this;
+        }
+
+        public ModuleContextBuilder withApplicationVersionId(String applicationVersionId) {
+            this.applicationVersionId = applicationVersionId;
+            return this;
+        }
+
+        public ModuleContextBuilder withManifestIds(List manifestIds) {
+            this.manifestIds = manifestIds;
             return this;
         }
 

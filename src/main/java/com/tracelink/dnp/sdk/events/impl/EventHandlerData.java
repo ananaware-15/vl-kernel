@@ -50,6 +50,7 @@ public class EventHandlerData<T extends TLObject, V extends TLObject> {
     public List<String> getApplicationPolicies() {
         return applicationPolicies;
     }
+
     private List<String> applicationPolicies = new ArrayList<>();
 
     public static EventHandlerDataBuilder builder() {

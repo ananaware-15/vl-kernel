@@ -256,8 +256,8 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
     private Pair<DeliveryOptions, String> createErrorMessage(Throwable exception, String topic, String replyTopic,
             ContextLogger log) {
         Try<HandlerException> handlerException = Try.fromOptional(Optional.ofNullable(exception))
-                .filter(x -> x instanceof HandlerException)
-                .map(HandlerException.class::cast)
+                .filter(x -> x.getCause() instanceof HandlerException)
+                .map(obj -> (HandlerException) obj.getCause())
                 .onFailure(() -> {
                     log.error("Unknown event handling failure for topic [" + topic + "]",
                             exception);

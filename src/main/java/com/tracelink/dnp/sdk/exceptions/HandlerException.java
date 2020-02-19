@@ -10,7 +10,7 @@ public class HandlerException extends Exception {
     private HandlerReturn handlerReturn;
 
     public HandlerException(HandlerReturn handlerReturn) {
-        super(handlerReturn.getErrorCode());
+        super(handlerReturn.getResponseMsg());
         this.handlerReturn = handlerReturn;
     }
 

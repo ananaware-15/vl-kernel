@@ -22,6 +22,7 @@ import io.vertx.reactivex.core.Vertx;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -39,7 +40,7 @@ public class TLPolicyLoader {
     private List<EventHandlerData> handlersList;
     private static final String AUTHZ_SERVICE_APPNAME = "authorization-manager";
     private static final String QUERY_MANIFEST_POLICY = "authorization-manager:query-manifestGovernedByPolicy:v1";
-    private static String APPLICATION_ID;
+    private static String applicationId;
 
     private TLPolicyLoader(Context con, Vertx ver, Integer opaClientPort,List<EventHandlerData> handlers) {
         vertx = ver;
@@ -47,7 +48,7 @@ public class TLPolicyLoader {
         context = con;
         eventbus = context.client().events();
         handlersList = handlers;
-        APPLICATION_ID = handlers.get(0).getModuleContext().getApplicationId();
+        applicationId = handlers.get(0).getModuleContext().getApplicationId();
     }
 
     /**
@@ -89,7 +90,19 @@ public class TLPolicyLoader {
                 .collect(Collectors.toList());
     }
 
-//    private void initialPolicyLoading() {
+    private void buildAllPoliciesList() {
+        List<String> policyNames = new ArrayList<>();
+        if(handlersList.size() > 0) {
+            for (EventHandlerData handler:  handlersList) {
+                policyNames.addAll(handler.getApplicationPolicies());
+            }
+        }
+//        initialPolicyLoading(policyNames);
+    }
+//
+//    private void initialPolicyLoading(List<String> policies) {
+//        loadPoliciesForApplication(applicationId);
+//
 //        if(handlersList.size() > 0) {
 //            for (EventHandlerData handler:  handlersList) {
 //                List<String> manifestList = handler.getModuleContext().getManifestIds();
@@ -107,7 +120,7 @@ public class TLPolicyLoader {
 //            }
 //        }
 //    }
-//
+////
 //    private void loadPoliciesForApplicationVersion(String applicationVersionId) {
 //        //TODO
 //    }
@@ -134,8 +147,8 @@ public class TLPolicyLoader {
 //
 //
 //
-//    private void loadPoliciesForManifest(String manifestVersionId) {
-//        String manifestGovernedByPolicyQuery = String.format("{\"predicates\":[{\"type\":\"PREDICATE\","
+//    private void loadPoliciesForApplication(String manifestVersionId) {
+//        String appOwnsPolicy = String.format("{\"predicates\":[{\"type\":\"PREDICATE\","
 //                + "\"logicalOperator\":"
 //                + "\"TRUE\",\"clauses\":[{\"type\":\"TERM\",\"comparisonOperator\":\"EQ\",\"schemaId\":"
 //                + "\"authorization-manager:manifestGovernedByPolicy:v1.json\",\"attributeName\":\"indexFromId\","

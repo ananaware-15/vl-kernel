@@ -15,8 +15,9 @@ public class DeployConfigUtil {
 
     /**
      * Parse Deployment configs
-     * @param config    - JsonObject config come from Config Map
-     * @return          - DeploymentConfig
+     *
+     * @param config - JsonObject config come from Config Map
+     * @return - DeploymentConfig
      */
     public static DeploymentConfig parseConfig(JsonObject config) {
 
@@ -42,8 +43,9 @@ public class DeployConfigUtil {
 
     /**
      * Null check for deploymentConfig
-     * @param deploymentConfig  - DeploymentConfig
-     * @return                  - true if not null
+     *
+     * @param deploymentConfig - DeploymentConfig
+     * @return - true if not null
      */
     public static boolean deploymentConfigCheckNull(DeploymentConfig deploymentConfig) {
 
@@ -59,8 +61,9 @@ public class DeployConfigUtil {
 
     /**
      * Null check for ApplicationConfig
+     *
      * @param applicationConfig - ApplicationConfig
-     * @return                  - true if not null
+     * @return - true if not null
      */
     public static boolean appConfigCheckNull(ApplicationConfig applicationConfig) {
 
@@ -76,8 +79,9 @@ public class DeployConfigUtil {
 
     /**
      * Null check for ModuleConfig
-     * @param moduleConfig     - ModuleConfig
-     * @return                 - true if not null
+     *
+     * @param moduleConfig - ModuleConfig
+     * @return - true if not null
      */
     public static boolean moduleConfigCheckNull(ModuleConfig moduleConfig) {
 
@@ -94,8 +98,9 @@ public class DeployConfigUtil {
 
     /**
      * Make up Jar file based on context(if jar file is not given)
-     * @param moduleConfig     - ModuleConfig
-     * @return   ModuleConfig that contains jar file name
+     *
+     * @param moduleConfig - ModuleConfig
+     * @return ModuleConfig that contains jar file name
      */
     public static ModuleConfig getJarForModule(ModuleConfig moduleConfig) {
         String moduleName = moduleConfig.getName();
@@ -110,28 +115,32 @@ public class DeployConfigUtil {
 
     /**
      * Create a list of ModuleContext based on ApplicationConfig
-     * @param applicationConfig     - ApplicationConfig
-     * @return                      - a list of ModuleContext that contains all valid module information
+     *
+     * @param applicationConfig - ApplicationConfig
+     * @return - a list of ModuleContext that contains all valid module information
      */
     public static List<ModuleContext> createModuleContexts(ApplicationConfig applicationConfig) {
 
         List<ModuleContext> moduleContextList =
                 applicationConfig
-                .getModules()
-                .stream()
-                .filter(DeployConfigUtil::moduleConfigCheckNull)
-                .map(DeployConfigUtil::getJarForModule)
-                .map(moduleConfig -> ModuleContext.builder()
-                            .withAppName(applicationConfig.getName())
-                            .withModuleName(moduleConfig.getName())
-                            .withBuildName(moduleConfig.getBuildName())
-                            .withJar(moduleConfig.getJarfile())
-                            .withProvider(moduleConfig.getProvider())
-                            .withAws(moduleConfig.getAws())
-                            .withConfigs(moduleConfig.getConfigs())
-                            .build()
-                )
-                .collect(Collectors.toList());
+                        .getModules()
+                        .stream()
+                        .filter(DeployConfigUtil::moduleConfigCheckNull)
+                        .map(DeployConfigUtil::getJarForModule)
+                        .map(moduleConfig -> ModuleContext.builder()
+                                .withAppName(applicationConfig.getName())
+                                .withApplicationId(applicationConfig.getApplicationId())
+                                .withManifestIds(applicationConfig.getManifestIds())
+                                .withAppversionIds(applicationConfig.getAppversionIds())
+                                .withModuleName(moduleConfig.getName())
+                                .withBuildName(moduleConfig.getBuildName())
+                                .withJar(moduleConfig.getJarfile())
+                                .withProvider(moduleConfig.getProvider())
+                                .withAws(moduleConfig.getAws())
+                                .withConfigs(moduleConfig.getConfigs())
+                                .build()
+                        )
+                        .collect(Collectors.toList());
 
         if (moduleContextList.isEmpty()) {
             LOGGER.warn("moduleContextList is empty, something wrong?");

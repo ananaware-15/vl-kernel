@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.database.worldview.schemas;
 
 import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
+import com.tracelink.wv.common.model.tcp.DbConfig;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.tuple.Pair;
 import org.junit.After;
@@ -21,10 +22,6 @@ public class WorldviewCacheTest {
     final String DB_NAME_1_A = APP_NAME_1 + "-a-db";
     final String DB_NAME_1_B = APP_NAME_1 + "-b-db";
     final String DB_NAME_2_A = APP_NAME_2 + "-a-db";
-    final Pair<String, String> DB_PAIR_1_A = Pair.of(DB_NAME_1_A, APP_NAME_1);
-    final Pair<String, String> DB_PAIR_1_B = Pair.of(DB_NAME_1_B, APP_NAME_1);
-    final Pair<String, String> DB_PAIR_2_A = Pair.of(DB_NAME_2_A, APP_NAME_2);
-    final Pair<String, String> DB_PAIR_1_A_DUP = Pair.of(DB_NAME_1_A, APP_NAME_1);
 
     @Before
     public void before() {
@@ -44,15 +41,19 @@ public class WorldviewCacheTest {
     @Test
     public void getWvClientTest() {
         worldviewClientsCache.init(vertx);
-
+        DbConfig dbConfig = DbConfig.DbConfigBuilder.newInstance()
+                .setDbName(DB_NAME_1_A)
+                .setAppName(APP_NAME_1)
+                .setDataspace("a")
+                .build();
         // The cache doesn't have the DB_PAIR client at begining
-        assertFalse(worldviewClientsCache.containsWvClient(DB_PAIR_1_A).get());
+        assertFalse(worldviewClientsCache.containsWvClient(dbConfig).get());
 
         // Init a client
-        worldviewClientsCache.getWvClient(DB_PAIR_1_A);
+        worldviewClientsCache.getWvClient(dbConfig);
 
         // The cache should have the client
-        assertTrue(worldviewClientsCache.containsWvClient(DB_PAIR_1_A).get());
+        assertTrue(worldviewClientsCache.containsWvClient(dbConfig).get());
 
         return;
     }
@@ -61,74 +62,107 @@ public class WorldviewCacheTest {
     public void removeSingleWvClientForAppTest() {
         worldviewClientsCache.init(vertx);
 
+        DbConfig dbConfig = DbConfig.DbConfigBuilder.newInstance()
+                .setDbName(DB_NAME_1_A)
+                .setAppName(APP_NAME_1)
+                .setDataspace("a")
+                .build();
         // The cache doesn't have the DB_PAIR client at begining
-        assertFalse(worldviewClientsCache.containsWvClient(DB_PAIR_1_A).get());
+        assertFalse(worldviewClientsCache.containsWvClient(dbConfig).get());
 
         // Init a client
-        worldviewClientsCache.getWvClient(DB_PAIR_1_A);
+        worldviewClientsCache.getWvClient(dbConfig);
 
         // The cache should have the client
-        assertTrue(worldviewClientsCache.containsWvClient(DB_PAIR_1_A).get());
+        assertTrue(worldviewClientsCache.containsWvClient(dbConfig).get());
 
         // Remove the client. The cache should not have the client anymore.
         worldviewClientsCache.removeWvClientsForApp(APP_NAME_1);
-        assertFalse(worldviewClientsCache.containsWvClient(DB_PAIR_1_A).get());
+        assertFalse(worldviewClientsCache.containsWvClient(dbConfig).get());
     }
 
     @Test
     public void removeMultipleWvClientsForAppTest() {
         worldviewClientsCache.init(vertx);
 
-        // The cache doesn't have the DB_PAIR client at begining
-        assertFalse(worldviewClientsCache.containsWvClient(DB_PAIR_1_A).get());
+        DbConfig dbConfig = DbConfig.DbConfigBuilder.newInstance()
+                .setDbName(DB_NAME_1_A)
+                .setAppName(APP_NAME_1)
+                .setDataspace("a")
+                .build();
 
+        // The cache doesn't have the DB_PAIR client at begining
+        assertFalse(worldviewClientsCache.containsWvClient(dbConfig).get());
+
+        DbConfig dbConfig1 = DbConfig.DbConfigBuilder.newInstance()
+                .setDbName(DB_NAME_1_B)
+                .setAppName(APP_NAME_1)
+                .setDataspace("a")
+                .build();
+        DbConfig dbConfig2 = DbConfig.DbConfigBuilder.newInstance()
+                .setDbName(DB_NAME_2_A)
+                .setAppName(APP_NAME_2)
+                .setDataspace("a")
+                .build();
         // Init a client
-        worldviewClientsCache.getWvClient(DB_PAIR_1_A);
-        worldviewClientsCache.getWvClient(DB_PAIR_1_B);
-        worldviewClientsCache.getWvClient(DB_PAIR_2_A);
+        worldviewClientsCache.getWvClient(dbConfig);
+        worldviewClientsCache.getWvClient(dbConfig1);
+        worldviewClientsCache.getWvClient(dbConfig2);
 
         // The cache should have the client
-        assertTrue(worldviewClientsCache.containsWvClient(DB_PAIR_1_A).get());
-        assertTrue(worldviewClientsCache.containsWvClient(DB_PAIR_1_B).get());
+        assertTrue(worldviewClientsCache.containsWvClient(dbConfig).get());
+        assertTrue(worldviewClientsCache.containsWvClient(dbConfig1).get());
 
         // Remove the client. The cache should not have the client anymore.
         worldviewClientsCache.removeWvClientsForApp(APP_NAME_1);
-        assertFalse(worldviewClientsCache.containsWvClient(DB_PAIR_1_A).get());
-        assertFalse(worldviewClientsCache.containsWvClient(DB_PAIR_1_B).get());
+        assertFalse(worldviewClientsCache.containsWvClient(dbConfig).get());
+        assertFalse(worldviewClientsCache.containsWvClient(dbConfig1).get());
 
         // Clients for APP_NAME_2 should not be affected
-        assertTrue(worldviewClientsCache.containsWvClient(DB_PAIR_2_A).get());
+        assertTrue(worldviewClientsCache.containsWvClient(dbConfig2).get());
     }
 
     @Test
     public void duplicateKeyTest() {
         worldviewClientsCache.init(vertx);
 
+        DbConfig dbConfig = DbConfig.DbConfigBuilder.newInstance()
+                .setDbName(DB_NAME_1_A)
+                .setAppName(APP_NAME_1)
+                .setDataspace("a")
+                .build();
+        DbConfig dbConfig1 = DbConfig.DbConfigBuilder.newInstance()
+                .setDbName(DB_NAME_1_A)
+                .setAppName(APP_NAME_1)
+                .setDataspace("a")
+                .build();
+
         // The cache doesn't have the DB_PAIR client at begining
-        assertFalse(worldviewClientsCache.containsWvClient(DB_PAIR_1_A).get());
-        assertFalse(worldviewClientsCache.containsWvClient(DB_PAIR_1_A_DUP).get());
+        assertFalse(worldviewClientsCache.containsWvClient(dbConfig).get());
+        assertFalse(worldviewClientsCache.containsWvClient(dbConfig1).get());
+
 
         // Init a client for DB_PAIR_1_A
-        worldviewClientsCache.getWvClient(DB_PAIR_1_A);
+        worldviewClientsCache.getWvClient(dbConfig);
 
         // The cache should have the client
-        assertTrue(worldviewClientsCache.containsWvClient(DB_PAIR_1_A).get());
+        assertTrue(worldviewClientsCache.containsWvClient(dbConfig).get());
 
         // Init a client for DB_PAIR_1_A_DUP
-        worldviewClientsCache.getWvClient(DB_PAIR_1_A_DUP);
+        worldviewClientsCache.getWvClient(dbConfig1);
 
         // The client for DB_PAIR_1_A_DUP should be in the cache
-        assertTrue(worldviewClientsCache.containsWvClient(DB_PAIR_1_A_DUP).get());
+        assertTrue(worldviewClientsCache.containsWvClient(dbConfig1).get());
 
         // The hashCode for these two are same
-        assertEquals(DB_PAIR_1_A.hashCode(), DB_PAIR_1_A_DUP.hashCode());
+        assertEquals(dbConfig.hashCode(), dbConfig1.hashCode());
 
         // The client for DB_PAIR_1_A should be found
-        assertTrue(worldviewClientsCache.containsWvClient(DB_PAIR_1_A).get());
+        assertTrue(worldviewClientsCache.containsWvClient(dbConfig).get());
 
         // Remove the client. The cache should not have the client anymore.
         worldviewClientsCache.removeWvClientsForApp(APP_NAME_1);
-        assertFalse(worldviewClientsCache.containsWvClient(DB_PAIR_1_A).get());
-        assertFalse(worldviewClientsCache.containsWvClient(DB_PAIR_1_A_DUP).get());
+        assertFalse(worldviewClientsCache.containsWvClient(dbConfig).get());
+        assertFalse(worldviewClientsCache.containsWvClient(dbConfig1).get());
     }
 }

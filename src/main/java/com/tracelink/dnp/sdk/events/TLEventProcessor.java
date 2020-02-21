@@ -31,6 +31,7 @@ import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.TypeReferenceWrapper;
 import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.wv.common.model.tcp.DbConfig;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
@@ -38,6 +39,7 @@ import io.reactivex.disposables.Disposable;
 import io.vertx.core.eventbus.DeliveryOptions;
 import io.vertx.core.json.Json;
 import io.vertx.core.json.JsonObject;
+import io.vertx.core.json.jackson.JacksonCodec;
 import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
 import io.vertx.reactivex.core.Vertx;
@@ -349,8 +351,13 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                             var dataspace = headers.getDataspace();
                             String dbName = String.format("%s-%s-db", appName, dataspace);
                             String finalAppName = appName;
+                            DbConfig dbConfig = DbConfig.DbConfigBuilder.newInstance()
+                                    .setAppName(finalAppName)
+                                    .setDbName(dbName)
+                                    .setDataspace(dataspace)
+                                    .build();
                             return wvClients
-                                    .getWvClient(Pair.of(dbName, finalAppName))
+                                    .getWvClient(dbConfig)
                                     .map(worldview -> DefaultClients.builder()
                                             .withEvents(tlEventClient)
                                             .withAWSClient(tlAwsClient)
@@ -547,7 +554,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
     private Single<IntermediateRequest<V>> invokeHandler(
             IntermediateRequest<String> input, String topic) {
 
-        return handleEvent(input, Json.decodeValue(input.payload(), requestClass), topic)
+        return handleEvent(input,  JacksonCodec.decodeValue(input.payload(), requestClass), topic)
                 .doOnError(ign -> logger.error("Failed to handle event [{}][{}]",
                         input.event().headers().get("headerJson"),
                         input.event().body()))

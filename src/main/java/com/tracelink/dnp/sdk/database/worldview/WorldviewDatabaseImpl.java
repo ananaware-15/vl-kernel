@@ -1,6 +1,5 @@
 package com.tracelink.dnp.sdk.database.worldview;
 
-import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.database.Database;
 import com.tracelink.dnp.api.database.context.ReadContext;
@@ -37,6 +36,7 @@ import com.tracelink.wv.client.exception.WvWriteException;
 import com.tracelink.wv.client.impl.logical.WorldviewClientLogicalRxImpl;
 import com.tracelink.wv.client.impl.logical.WorldviewWriteBatchImpl;
 import com.tracelink.wv.client.internal.CommunicationChannelFactory;
+import com.tracelink.wv.common.model.tcp.DbConfig;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.tuple.Pair;
@@ -54,6 +54,8 @@ public class WorldviewDatabaseImpl implements Database {
     private String appName;
 
     private String dbName;
+
+    private String dataspace;
 
     private Logger logger = LoggerFactory.getLogger(WorldviewDatabaseImpl.class);
 
@@ -92,7 +94,18 @@ public class WorldviewDatabaseImpl implements Database {
         return this;
     }
 
-    private synchronized Single<Try<WorldviewDatabase>> createInternalDb() {
+    /**
+     * provide data space name
+     *
+     * @param dataspace data space name
+     * @return a Worldview database
+     */
+    public WorldviewDatabaseImpl withDSName(String dataspace) {
+        this.dataspace = dataspace;
+        return this;
+    }
+
+    private Single<Try<WorldviewDatabase>> createInternalDb() {
         // Do not create if already exists
         if (internalDatabase != null) {
             return Single.just(Try.ofNullable(internalDatabase));
@@ -101,9 +114,23 @@ public class WorldviewDatabaseImpl implements Database {
         logger.info("Worldview initialization. DB name is {}.", dbName);
         WorldviewClientRx worldviewClientRx =
                 new WorldviewClientLogicalRxImpl(new CommunicationChannelFactory(vertx));
-        return worldviewClientRx.getDb(dbName)
+        DbConfig dbConfig = DbConfig.DbConfigBuilder.newInstance()
+                .setDbName(dbName)
+                .setDataspace(dataspace)
+                .build();
+        return worldviewClientRx.createDb(dbConfig)
                 .doOnSuccess(database -> this.internalDatabase = database)
                 .flatMap(database -> this.loadSchema())
+                .map(Try::ofNullable)
+                .onErrorReturn(Try::failure);
+    }
+
+    private Single<Try<String>> deleteInternalDb() {
+        logger.info("Worldview initialization. DB name is {}.", dbName);
+        WorldviewClientRx worldviewClientRx =
+                new WorldviewClientLogicalRxImpl(new CommunicationChannelFactory(vertx));
+        return worldviewClientRx.deleteDataspace(dataspace)
+                .doOnSuccess(dsName -> WorldviewClientsCache.getInstance().removeWvClientsWithDataspace(dataspace))
                 .map(Try::ofNullable)
                 .onErrorReturn(Try::failure);
     }

@@ -190,7 +190,7 @@ public class TLEventProcessorTest {
         assertTrue("Decode headers must succeed", tryResponseHdrs.isSuccess());
         assertEquals("Response topic must match expected", "bar", tryResponseHdrs.get().getEventName());
         assertTrue("Response must be error", tryResponseHdrs.get().getIsErr());
-        assertEquals("Error code must match", HandlerErrorCode._400_BAD_REQUEST.toString(),
+        assertEquals("Error code must match", HandlerErrorCode._500_INTERNAL_SERVER_ERROR.toString(),
                 tryResponseHdrs.get().getErrCode());
         assertEquals("Error message must match", "Handler Failed", tryResponseHdrs.get().getErrMsg());
     }
@@ -1199,7 +1199,7 @@ public class TLEventProcessorTest {
         assertTrue("Decode headers must succeed", tryResponseHdrs.isSuccess());
         assertEquals("Response topic must match expected", "foo:bar-response:v1", tryResponseHdrs.get().getEventName());
         assertTrue("Response must be error", tryResponseHdrs.get().getIsErr());
-        assertEquals("Error code must match", HandlerErrorCode._400_BAD_REQUEST.toString(),
+        assertEquals("Error code must match", HandlerErrorCode._500_INTERNAL_SERVER_ERROR.toString(),
                 tryResponseHdrs.get().getErrCode());
 //        assertEquals("Error message must match", "DEMO", tryResponseHdrs.get().getErrMsg());
     }

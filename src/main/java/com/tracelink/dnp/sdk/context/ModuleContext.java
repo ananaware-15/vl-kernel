@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context;
 
+import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
 import io.reactivex.Scheduler;
 import io.reactivex.Single;

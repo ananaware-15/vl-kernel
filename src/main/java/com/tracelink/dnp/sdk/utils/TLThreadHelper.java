@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.utils;
 
 import io.reactivex.Scheduler;
+import io.reactivex.schedulers.Schedulers;
 
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
@@ -12,6 +13,7 @@ import java.util.function.Supplier;
  */
 public class TLThreadHelper {
     private static Scheduler vertxEventLoopScheduler = null;
+    private static Scheduler threadPoolScheduler = null;
     private static ExecutorService threadPoolExecutorService = null;
 
     /**
@@ -42,6 +44,20 @@ public class TLThreadHelper {
     }
 
     /**
+     * Get Vertx's thread pool loop scheduler
+     * Use the scheduler with Rx's subscribeOn operator
+     *
+     * @return Scheduler
+     */
+    public static synchronized Scheduler getVertxThreadPoolScheduler() {
+        if (threadPoolScheduler == null) {
+            throw new IllegalStateException(
+                        "TLThreadHelper must be configured with a thread pool scheduler " + "prior to use");
+        }
+        return threadPoolScheduler;
+    }
+
+    /**
      * Set Executor Service to execute blocking operations
      *
      * @param executorService ExecutorService
@@ -51,6 +67,7 @@ public class TLThreadHelper {
             throw new IllegalStateException("ExecutorService cannot be null");
         }
         threadPoolExecutorService = executorService;
+        threadPoolScheduler = Schedulers.from(executorService);
     }
 
     /**

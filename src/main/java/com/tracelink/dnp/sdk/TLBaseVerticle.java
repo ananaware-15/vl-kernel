@@ -18,6 +18,7 @@ import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.wv.common.schema.Schema;
 import io.reactivex.Completable;
 import io.reactivex.Single;
+import io.reactivex.plugins.RxJavaPlugins;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.impl.VertxInternal;
 import io.vertx.core.json.JsonObject;
@@ -94,18 +95,10 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         String appName = config.getString("appName");
 
         // create worker scheduler
-//        blockingScheduler = RxHelper.blockingScheduler(workerExecutor);
+        RxJavaPlugins.setComputationSchedulerHandler(scheduler -> TLThreadHelper.getVertxEventLoopScheduler());
+        RxJavaPlugins.setIoSchedulerHandler(scheduler -> TLThreadHelper.getVertxThreadPoolScheduler());
 
         // create event loop scheduler
-//        eventScheduler = new DnpScheduler(vertx.getOrCreateContext().getDelegate(), false);
-//        eventScheduler = new DnpScheduler(vertx.getDelegate(), false);
-//        RxJavaPlugins.setNewThreadSchedulerHandler(scheduler -> eventScheduler);
-//        RxJavaPlugins.setIoSchedulerHandler(scheduler -> eventScheduler);
-//        RxJavaPlugins.setComputationSchedulerHandler(scheduler -> eventScheduler);
-//        RxJavaPlugins.setSingleSchedulerHandler(scheduler -> eventScheduler);
-//        RxJavaPlugins.setSingleSchedulerHandler(scheduler -> eventScheduler);
-//        RxJavaPlugins.setComputationSchedulerHandler(scheduler -> eventScheduler);
-//        RxJavaPlugins.setNewThreadSchedulerHandler(scheduler -> eventScheduler);
         ModuleContext.initialize(config);
 
         if (isLocal && disableRouting) {

@@ -438,7 +438,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
     private Single<String> vertxDeployVerticle(DeploymentData dd) {
         return vertx.rxDeployVerticle(dd.javaDeploymentName(), dd.deploymentOptions())
-                .doOnError(err -> logger.error("Error While Deploying Verticle: ", err))
+                .doOnError(err -> baseLogger.error("Error While Deploying Verticle: ", err))
                 .retryWhen((Flowable<Throwable> flowable) -> flowable.take(3).delay(2000, TimeUnit.MILLISECONDS));
     }
 

@@ -1,6 +1,5 @@
 package com.tracelink.dnp.sdk.context;
 
-import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
 import io.reactivex.Scheduler;
 import io.reactivex.Single;
@@ -8,6 +7,7 @@ import io.reactivex.Single;
 import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.core.WorkerExecutor;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
@@ -19,6 +19,9 @@ public class ModuleContext {
     private String moduleName;
     private String buildName;
     private String appName;
+    private String applicationId;
+    private List<String> manifestIds;
+    private List<String> appversionIds;
     private String jar;
     private String deployedAt;
     private String aws;
@@ -30,6 +33,9 @@ public class ModuleContext {
         this.moduleName = moduleContextBuilder.moduleName;
         this.buildName = moduleContextBuilder.buildName;
         this.appName = moduleContextBuilder.appName;
+        this.applicationId = moduleContextBuilder.applicationId;
+        this.manifestIds = moduleContextBuilder.manifestIds;
+        this.appversionIds = moduleContextBuilder.appversionIds;
         this.jar = moduleContextBuilder.jar;
         this.deployedAt = moduleContextBuilder.deployedAt;
         this.aws = moduleContextBuilder.aws;
@@ -89,6 +95,18 @@ public class ModuleContext {
         return Optional.ofNullable(appName).orElse("");
     }
 
+    public String getApplicationId() {
+        return Optional.ofNullable(applicationId).orElse("");
+    }
+
+    public List<String> getManifestIds() {
+        return Optional.ofNullable(manifestIds).orElse(new ArrayList<>());
+    }
+
+    public List<String> getAppversionIds() {
+        return Optional.ofNullable(appversionIds).orElse(new ArrayList<>());
+    }
+
     public String getJar() {
         return jar;
     }
@@ -129,6 +147,9 @@ public class ModuleContext {
         private String moduleName;
         private String buildName;
         private String appName;
+        private String applicationId;
+        private List<String> manifestIds;
+        private List<String> appversionIds;
         private String jar;
         private String deployedAt;
         private String aws;
@@ -160,6 +181,21 @@ public class ModuleContext {
 
         public ModuleContextBuilder withAppName(String appName) {
             this.appName = appName;
+            return this;
+        }
+
+        public ModuleContextBuilder withApplicationId(String applicationId) {
+            this.applicationId = applicationId;
+            return this;
+        }
+
+        public ModuleContextBuilder withManifestIds(List<String> manifestIds) {
+            this.manifestIds = manifestIds;
+            return this;
+        }
+
+        public ModuleContextBuilder withAppversionIds(List<String> appversionIds) {
+            this.appversionIds = appversionIds;
             return this;
         }
 
@@ -205,6 +241,18 @@ public class ModuleContext {
 
         public String getAppName() {
             return appName;
+        }
+
+        public String getApplicationId() {
+            return applicationId;
+        }
+
+        public List<String> getManifestIds() {
+            return manifestIds;
+        }
+
+        public List<String> getAppversionIds() {
+            return appversionIds;
         }
 
         public String getJar() {

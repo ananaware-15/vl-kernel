@@ -343,6 +343,9 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .put("provider", moduleContext.getProvider())
                 .put("buildName", moduleContext.getBuildName())
                 .put("appName", moduleContext.getAppName())
+                .put("applicationId", moduleContext.getApplicationId())
+                .put("manifestIds", moduleContext.getManifestIds())
+                .put("appversionIds", moduleContext.getAppversionIds())
                 .put("aws", moduleContext.getAws())
                 .put("moduleConfigMap", moduleConfigMap);
 
@@ -424,6 +427,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
     private Single<String> vertxDeployVerticle(DeploymentData dd) {
         return vertx.rxDeployVerticle(dd.javaDeploymentName(), dd.deploymentOptions())
+                .doOnError(err -> logger.error("Error While Deploying Verticle: ", err))
                 .retryWhen((Flowable<Throwable> flowable) -> flowable.take(3).delay(2000, TimeUnit.MILLISECONDS));
     }
 

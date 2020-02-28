@@ -2,13 +2,11 @@ package com.tracelink.dnp.sdk.events;
 
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
-import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.api.TLEventHandler;
 import com.tracelink.dnp.api.TLEventHandlerReactive;
 import com.tracelink.dnp.sdk.events.impl.EventHandlerData;
-import com.tracelink.dnp.sdk.utils.TLLogger;
 import com.tracelink.dnp.sdk.utils.TypeReferenceWrapper;
+import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 
@@ -125,7 +123,6 @@ public class TLEventProcessorBuilder {
                     new TypeReferenceWrapper<>(tlEventProcessor.handlerReactive.getRequestType());
             tlEventProcessor.responseClass =
                     new TypeReferenceWrapper<>(tlEventProcessor.handlerReactive.getReponseType());
-            TLLogger logger = new TLLogger(tlEventProcessor.handlerReactive.getClass());
         } else {
             tlEventProcessor.handler = eventHandlerData.syncInstance();
             tlEventProcessor.useReactive = false;

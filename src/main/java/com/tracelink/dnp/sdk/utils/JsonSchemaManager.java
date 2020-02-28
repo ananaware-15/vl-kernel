@@ -9,6 +9,9 @@ import com.github.fge.jsonschema.core.report.ProcessingReport;
 import com.github.fge.jsonschema.main.JsonSchemaFactory;
 import com.github.fge.jsonschema.main.JsonValidator;
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.api.exceptions.NotFoundException;
+import com.tracelink.dnp.api.exceptions.SchemaValidationException;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -60,10 +63,8 @@ public class JsonSchemaManager {
                             .map(ResourceUtils::loadResource)
                             .mapTry(JsonLoader::fromString)
                             .peek(schema -> topicToHeadersMap.put(topic, schema))
-                            .orElse(() -> {
-                                return Try.failure(new HttpCodedException(HandlerErrorCode._400_BAD_REQUEST,
-                                        "Schema associated with " + topic + " does not exists."));
-                            });
+                            .orElse(() -> Try.failure(new IllegalArgumentException("Schema associated with " + topic
+                                    + " does not exists.")));
                 } else {
                     return Try.success(topicToHeadersMap.get(topic));
                 }
@@ -76,8 +77,7 @@ public class JsonSchemaManager {
                         .mapTry(JsonLoader::fromString);
             }
         } else {
-            return Try.failure(new HttpCodedException(HandlerErrorCode._400_BAD_REQUEST,
-                    "Invalid topic:  " + topic));
+            return Try.failure(new BadRequestException("Invalid topic:  " + topic));
         }
     }
 

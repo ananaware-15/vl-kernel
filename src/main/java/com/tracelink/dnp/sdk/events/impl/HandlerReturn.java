@@ -10,7 +10,8 @@ public class HandlerReturn {
     private final String handlerName;
     private final String responseMsg;
     private final List<Throwable> errors;
-    private final String errorCode;
+    @Deprecated
+    private String errorCode;
     private final boolean failed;
     private final Message<String> event;
 
@@ -45,6 +46,22 @@ public class HandlerReturn {
         this.errors = errors;
         this.responseMsg = responseMsg;
         this.errorCode = errorCode;
+        this.failed = true;
+        this.event = event;
+    }
+
+    /**
+     * Represents the response of an event handler.
+     *
+     * @param handlerName - Name of event handler
+     * @param errors      - List of errors
+     * @param responseMsg - Json response
+     * @param event - Event that contains reply callback
+     */
+    public HandlerReturn(Message<String> event, String handlerName, List<Throwable> errors, String responseMsg) {
+        this.handlerName = handlerName;
+        this.errors = errors;
+        this.responseMsg = responseMsg;
         this.failed = true;
         this.event = event;
     }

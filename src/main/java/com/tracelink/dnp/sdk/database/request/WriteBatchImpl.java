@@ -1,8 +1,8 @@
 package com.tracelink.dnp.sdk.database.request;
 
-import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.api.database.request.WriteBatch;
 import com.tracelink.dnp.api.database.request.WriteOptions;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.client.api.WorldviewWriteBatch;
 import com.tracelink.wv.client.api.WorldviewWriteOptions;
 import com.tracelink.wv.client.impl.logical.WorldviewWriteBatchImpl;

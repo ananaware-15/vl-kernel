@@ -141,7 +141,8 @@ public class WorldviewDatabaseImpl implements Database {
 
     private Single<WorldviewDatabase> loadSchema() {
         if (appName != null) {
-            List<String> schemas = SchemasRepo.getInstance().getListOfTypesAndRelationshipsSchemasForApp(appName);
+            List<String> schemas = SchemasRepo.getInstance(contextLogger)
+                    .getListOfTypesAndRelationshipsSchemasForApp(appName);
             return insertSchema(schemas, new WriteContext.Builder().build())
                     .map(writeResults -> internalDatabase);
         } else {

@@ -1,7 +1,5 @@
 package com.tracelink.dnp.sdk.events;
 
-import com.github.fge.jsonschema.core.exceptions.ProcessingException;
-import com.google.common.base.Strings;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.TLEventHandler;
@@ -17,40 +15,23 @@ import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
-import com.tracelink.dnp.sdk.authzclient.TLAuthzClient;
-import com.tracelink.dnp.sdk.awsclient.TLAwsRegistry;
-import com.tracelink.dnp.sdk.context.DefaultClients;
 import com.tracelink.dnp.sdk.context.DefaultContext;
-import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
-import com.tracelink.dnp.sdk.events.client.TLEventClient;
 import com.tracelink.dnp.sdk.events.impl.HandlerReturn;
 import com.tracelink.dnp.sdk.events.impl.IntermediateRequest;
 import com.tracelink.dnp.sdk.exceptions.HandlerException;
-import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
-import com.tracelink.dnp.sdk.logging.DnpLoggerImpl;
-import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.sdk.utils.EventUtils;
-import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.TypeReferenceWrapper;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.wv.common.model.tcp.DbConfig;
 import io.reactivex.Completable;
-import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.reactivex.disposables.Disposable;
-import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.eventbus.DeliveryOptions;
 import io.vertx.core.json.Json;
-import io.vertx.core.json.JsonObject;
 import io.vertx.core.json.jackson.JacksonCodec;
-import io.vertx.core.logging.Logger;
-import io.vertx.core.logging.LoggerFactory;
-import io.vertx.reactivex.ContextScheduler;
-import io.vertx.reactivex.core.RxHelper;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.EventBus;
 import io.vertx.reactivex.core.eventbus.Message;
@@ -67,7 +48,6 @@ import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.atomic.AtomicReference;
 
-import static com.tracelink.dnp.sdk.context.ModuleContext.getModuleContext;
 import static java.lang.String.format;
 import static java.util.Objects.nonNull;
 import static org.apache.commons.lang3.StringUtils.splitByWholeSeparatorPreserveAllTokens;
@@ -131,7 +111,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         this.eventBus = vertx.eventBus();
         this.moduleConfigMap = moduleConfigMap;
         this.defaultLogger = createLogger(licensePlate);
-        this.eventUtils = new EventUtils(vertx);
+        this.eventUtils = new EventUtils(vertx, defaultLogger);
     }
 
     TLEventProcessor(Vertx vertx, ExecutorService threadPool, String licensePlate) {
@@ -358,6 +338,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         return DefaultContext.builder()
                 .withClients(defaultClients)
                 .withEventHeaders(headers)
+                .withVertx(vertx)
                 .withConfiguration(moduleConfigMap)
                 .withLogger(logger)
                 .build();
@@ -438,7 +419,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                         return Single.error(new NullPointerException("Invalid input received"));
                     }
                 })
-                .flatMap(json -> eventUtils.validateJson(appName, json, topic)
+                .flatMap(json -> eventUtils.validateJson(appName, json, topic, input.handlerContext().log())
                         .mapException(ex -> createError(TRANSPORT_ERROR_CODE_400, ex, input.event(), topic))
                         .map(ignore -> input)
                         .toSingle());

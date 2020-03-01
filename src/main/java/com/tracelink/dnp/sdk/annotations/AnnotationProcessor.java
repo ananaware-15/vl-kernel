@@ -1,11 +1,9 @@
 package com.tracelink.dnp.sdk.annotations;
 
 import com.google.common.collect.Lists;
-import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
-import org.apache.commons.lang3.StringUtils;
 
 import java.io.File;
 import java.io.IOException;

@@ -6,11 +6,6 @@ import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import io.vertx.reactivex.core.Vertx;
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
 
-import java.io.File;
-import java.util.UUID;
-
-import static java.util.Objects.nonNull;
-
 /**
  * @author bsingh
  * @Date 2019-02-13

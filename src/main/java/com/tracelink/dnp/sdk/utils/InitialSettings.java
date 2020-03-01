@@ -9,11 +9,10 @@ import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRe
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
 import com.tracelink.dnp.sdk.database.worldview.WorldviewDatabaseImpl;
+import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import io.vertx.core.json.JsonObject;
-import io.vertx.core.logging.Logger;
-import io.vertx.core.logging.LoggerFactory;
 import io.vertx.reactivex.core.Vertx;
 
 import java.util.Map;
@@ -25,7 +24,7 @@ import static java.lang.String.format;
  * Helper class to store initial settings for when the application comes up
  */
 public class InitialSettings {
-    private static final String INITIAL_LICENSE_PLATE = "initialLicensePlate";
+    private static final String INITIAL_LICENSE_PLATE = new LogLicensePlate(null).get();
     private static final String INITIAL_OUTBOUND_DATASPACE_CONFIG_NAME = "initialOutboundDataSpace";
     private static final String INITIAL_INTERNAL_DATASPACE_CONFIG_NAME = "initialInternalDataSpace";
     private static final String INITIAL_OWNER_CONFIG_NAME = "initialOwner";

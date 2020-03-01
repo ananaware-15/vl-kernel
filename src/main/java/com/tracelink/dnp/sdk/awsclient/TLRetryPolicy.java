@@ -2,7 +2,6 @@ package com.tracelink.dnp.sdk.awsclient;
 
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import io.vertx.reactivex.core.Vertx;
 import software.amazon.awssdk.core.retry.RetryPolicy;
 import software.amazon.awssdk.core.retry.backoff.BackoffStrategy;
 import software.amazon.awssdk.core.retry.conditions.RetryCondition;

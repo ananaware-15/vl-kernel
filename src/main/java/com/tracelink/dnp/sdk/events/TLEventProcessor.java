@@ -52,21 +52,16 @@ import static java.lang.String.format;
 import static java.util.Objects.nonNull;
 import static org.apache.commons.lang3.StringUtils.splitByWholeSeparatorPreserveAllTokens;
 
+@SuppressWarnings("unused")
 public class TLEventProcessor<T extends TLObject, V extends TLObject> {
 
     public static final String TRANSPORT_SUCCESS_CODE_200 = HandlerErrorCode._200_OK.toString();
-    public static final String TRANSPORT_ERROR_CODE_400 = HandlerErrorCode._400_BAD_REQUEST
-            .toString();
-    public static final String TRANSPORT_ERROR_CODE_401 = HandlerErrorCode._401_ACCESS_DENIED
-            .toString();
-    public static final String TRANSPORT_ERROR_CODE_403 = HandlerErrorCode._403_FORBIDDEN
-            .toString();
-    public static final String TRANSPORT_ERROR_CODE_404 = HandlerErrorCode._404_NOT_FOUND
-            .toString();
-    public static final String TRANSPORT_ERROR_CODE_500 = HandlerErrorCode._500_INTERNAL_SERVER_ERROR
-            .toString();
-    public static final String TRANSPORT_ERROR_CODE_501 = HandlerErrorCode._501_NOT_IMPLEMENTED
-            .toString();
+    public static final String TRANSPORT_ERROR_CODE_400 = HandlerErrorCode._400_BAD_REQUEST.toString();
+    public static final String TRANSPORT_ERROR_CODE_401 = HandlerErrorCode._401_ACCESS_DENIED.toString();
+    public static final String TRANSPORT_ERROR_CODE_403 = HandlerErrorCode._403_FORBIDDEN.toString();
+    public static final String TRANSPORT_ERROR_CODE_404 = HandlerErrorCode._404_NOT_FOUND.toString();
+    public static final String TRANSPORT_ERROR_CODE_500 = HandlerErrorCode._500_INTERNAL_SERVER_ERROR.toString();
+    public static final String TRANSPORT_ERROR_CODE_501 = HandlerErrorCode._501_NOT_IMPLEMENTED.toString();
 
     TLEventHandler<T, V> handler;
     TLEventHandlerReactive<T, V> handlerReactive;
@@ -455,9 +450,6 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         return Single.fromCallable(() -> handler.processEvent(input.handlerContext(), request))
                 .flatMap(payload -> buildRequest(input.event(), input.handlerContext(), payload))
                 .onErrorResumeNext(e -> Single.error(handleException(e, input.event(), topic)))
-                .doOnSuccess(ign -> log.debug("Successfully handled non rx event: "
-                        + input.event().address()))
-                .doOnSuccess(iRequest -> log.debug("Created response: " + iRequest.payload()))
                 .blockingGet();
     }
 
@@ -483,20 +475,28 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
     private Single<IntermediateRequest<V>> handleRxEvent(IntermediateRequest<String> input,
                                                          T request) {
         return handlerReactive.processEvent(input.handlerContext(), request)
-                .flatMap(payload -> buildRequest(input.event(), input.handlerContext(), payload))
-                .doOnSuccess(ign -> input.handlerContext().log().debug("Successfully handled rx event: "
-                        + input.event().address()))
-                .doOnSuccess(iRequest -> input.handlerContext().log().debug("Created response: " + iRequest.payload()));
-
+                .flatMap(payload -> buildRequest(input.event(), input.handlerContext(), payload));
     }
 
     private Single<IntermediateRequest<V>> handleEvent(IntermediateRequest<String> input,
                                                        T request, String topic) {
+        ContextLogger logger = input.handlerContext().log();
+        logger.info("handleEvent enter [{}]", topic);
+        logger.debug("handleEvent rx={} [{}] [{}]", useReactive, input.event().address(), request);
+
+        Single<IntermediateRequest<V>> result;
         if (useReactive) {
-            return handleRxEvent(input, request);
+            result = handleRxEvent(input, request);
         } else {
-            return handleBlocking(input, request, topic);
+            result = handleBlocking(input, request, topic);
         }
+
+        return result
+                .doOnSuccess(req -> logger.debug("handleEvent [{}] success [{}]",
+                        input.event().address(), req.payload()))
+                .doOnError(ex -> logger.debug("handleEvent [{}] error [{}]",
+                        input.event().address(), ex.getLocalizedMessage()))
+                .doFinally(() -> logger.info("handleEvent exit [{}]", topic));
     }
 
     private Single<IntermediateRequest<V>> invokeHandler(

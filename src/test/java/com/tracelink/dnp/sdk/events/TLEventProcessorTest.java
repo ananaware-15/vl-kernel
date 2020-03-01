@@ -805,6 +805,7 @@ public class TLEventProcessorTest {
         Context handlerContext = DefaultContext.builder()
                 .withVertx(vertx)
                 .withEventHeaders(header)
+                .withLogger(contextLogger)
                 .build();
 
         String requestPayload = "DEMO PAYLOAD";
@@ -963,6 +964,7 @@ public class TLEventProcessorTest {
         Context handlerContext = DefaultContext.builder()
                 .withVertx(vertx)
                 .withEventHeaders(header)
+                .withLogger(contextLogger)
                 .build();
 
         IntermediateRequest<String> request = Try.of(() -> Json.encode(new HelloRequest("DEMO PAYLOAD")))
@@ -1033,6 +1035,7 @@ public class TLEventProcessorTest {
         Context handlerContext = DefaultContext.builder()
                 .withVertx(vertx)
                 .withEventHeaders(header)
+                .withLogger(contextLogger)
                 .build();
 
         IntermediateRequest<String> request = Try.of(() -> Json.encode(new HelloRequest("DEMO PAYLOAD")))

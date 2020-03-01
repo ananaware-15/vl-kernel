@@ -173,9 +173,9 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         if (defaultLogger == null) {
             defaultLogger = createLogger(vertx, "default", "startup", "prometheus",
                     TLApplicationVerticle.class, super.baseLogger.getLicensePlate());
+            schemasRepo = SchemasRepo.getInstance(defaultLogger);
         }
         var context = createContext();
-        schemasRepo = SchemasRepo.getInstance(defaultLogger);
 
         if (applicationModules.size() > 0) {
             return context
@@ -272,6 +272,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         if (defaultLogger == null) {
             defaultLogger = createLogger(vertx, "default", "startup", "prometheus",
                     TLApplicationVerticle.class, super.baseLogger.getLicensePlate());
+            schemasRepo = SchemasRepo.getInstance(defaultLogger);
         }
 
         getModuleContext()

@@ -87,7 +87,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
             kernelLogger = createLogger(vertx, "default", "kernelLogger", "prometheus",
                         TLKernelVerticle.class, super.baseLogger.getLicensePlate());
         }
-        TLConfigRetriever tlConfigRetriever = new TLConfigRetriever(vertx);
+        TLConfigRetriever tlConfigRetriever = new TLConfigRetriever(vertx, kernelLogger);
         tlConfigRetriever.initialize(this::onConfigChange);
         tlConfigRetriever.rxGetConfig()
                 .doOnSuccess(x -> kernelLogger.info(format("Config retrieved: %s", x.encodePrettily())))
@@ -163,10 +163,12 @@ public class TLKernelVerticle extends TLBaseVerticle {
                         EventSupport eventSupport = new EventSupport();
                         HeadersInternalRequestHeaderV2 headers = eventSupport.createHeaders(eventName);
                         Context context = DefaultContext.builder()
-                                .withEventHeaders(headers)
-                                .build();
+                                    .withEventHeaders(headers)
+                                    .withLogger(kernelLogger)
+                                    .withVertx(vertx)
+                                    .build();
                         TLEventClient tlEventClient = new TLEventClient(vertx,
-                                PrefixLookupRegistry.getPrefixLookupManager(), headers);
+                                PrefixLookupRegistry.getPrefixLookupManager(), headers, kernelLogger);
                         return Try.of(() -> tlEventClient.sendRx(eventName, context, tlmessage, TLObjectMessage.class)
                                 .subscribe(
                                         (rslt) -> {

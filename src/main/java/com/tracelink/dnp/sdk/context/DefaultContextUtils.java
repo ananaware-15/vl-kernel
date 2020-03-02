@@ -85,7 +85,7 @@ public class DefaultContextUtils implements ContextUtils {
     @Override
     public long timer(long delay, Consumer<Context> handler) {
         final var child = new ChildRunnable(handler, configuration, eventHeaders, client, logger, vertx);
-        return vertx.setPeriodic(delay, id -> {
+        return vertx.setTimer(delay, id -> {
             child.run();
         });
     }

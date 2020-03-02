@@ -291,11 +291,11 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                     return moduleContext;
                 })
                 .onSuccess(moduleContext -> {
-                    defaultLogger.info("Module Context Formed For Module: " + moduleContext.getModuleName()
-                            + " applicationName: " + moduleContext.getAppName() + " applicationId: "
-                            + moduleContext.getApplicationId() + " manifestIds: " + moduleContext.getManifestIds()
-                            + " appversionIds: " + moduleContext.getAppversionIds() + " deploymentName: "
-                            + moduleContext.getDeploymentName());
+                    defaultLogger.info(StringUtils.join("Module Context Formed For Module: ",
+                            moduleContext.getModuleName(), " applicationName: ", moduleContext.getAppName(),
+                            " applicationId: ", moduleContext.getApplicationId(), " manifestIds: ",
+                            moduleContext.getManifestIds(), " appversionIds: ", moduleContext.getAppversionIds(),
+                            " deploymentName: ", moduleContext.getDeploymentName()));
                     if (!disableRouting) {
                         defaultLogger.info("Routing is enabled, prefix is: " + moduleContext.getPrefix());
                     }

@@ -480,9 +480,10 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
 
     private Single<IntermediateRequest<V>> handleEvent(IntermediateRequest<String> input,
                                                        T request, String topic) {
+
         ContextLogger logger = input.handlerContext().log();
-        logger.info("handleEvent enter [{}]", topic);
-        logger.debug("handleEvent rx={} [{}] [{}]", useReactive, input.event().address(), request);
+        Map<String, Object> config = input.handlerContext().configuration();
+        logRequest(logger, config, topic, request);
 
         Single<IntermediateRequest<V>> result;
         if (useReactive) {
@@ -492,11 +493,8 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         }
 
         return result
-                .doOnSuccess(req -> logger.debug("handleEvent [{}] success [{}]",
-                        input.event().address(), req.payload()))
-                .doOnError(ex -> logger.debug("handleEvent [{}] error [{}]",
-                        input.event().address(), ex.getLocalizedMessage()))
-                .doFinally(() -> logger.info("handleEvent exit [{}]", topic));
+                .doOnSuccess(req -> logResponse(logger, config, topic, req.payload()))
+                .doOnError(ex -> logResponse(logger, config, topic, ex));
     }
 
     private Single<IntermediateRequest<V>> invokeHandler(
@@ -667,5 +665,21 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         return Single.just(payload);
     }
 
+    private void logRequest(ContextLogger logger, Map<String, Object> config, String topic, T request) {
+        logger.info("handleEvent enter [{}] blocking?={}", topic, !useReactive);
 
+        // TODO as part of TLNK-11635 add context params and log request object
+    }
+
+    private void logResponse(ContextLogger logger, Map<String, Object> config, String topic, V response) {
+        logger.info("handleEvent exit [{}] success", topic);
+
+        // TODO as part of TLNK-11635 add context params and log response object
+    }
+
+    private void logResponse(ContextLogger logger, Map<String, Object> config, String topic, Throwable ex) {
+        logger.info("handleEvent exit [{}] error [{}]", topic, ex.getLocalizedMessage());
+
+        // TODO as part of TLNK-11635 add context params and log response object
+    }
 }

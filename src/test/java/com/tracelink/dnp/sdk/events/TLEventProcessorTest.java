@@ -68,7 +68,6 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
-import static org.mockito.ArgumentMatchers.any;
 import static org.powermock.api.mockito.PowerMockito.mock;
 import static org.powermock.api.mockito.PowerMockito.when;
 
@@ -833,21 +832,19 @@ public class TLEventProcessorTest {
         assertThat(helloResponse.payload().getMessage(), is("Hello:" + requestPayload));
 
         // Check for both info level logs
-        ArgumentCaptor<String> infoMsgCaptor = ArgumentCaptor.forClass(String.class);
-        ArgumentCaptor<String> infoValCaptor = ArgumentCaptor.forClass(String.class);
-        Mockito.verify(contextLogger, Mockito.times(2)).info(infoMsgCaptor.capture(), infoValCaptor.capture());
-        List<String> infoLogs = infoMsgCaptor.getAllValues();
-        assertThat(infoLogs.stream().filter(log -> log.contains("handleEvent enter")).count(), is(1L));
-        assertThat(infoLogs.stream().filter(log -> log.contains("handleEvent exit")).count(), is(1L));
-        assertThat(infoValCaptor.getAllValues().stream().allMatch(log -> log.equals(header.getEventName())), is(true));
-
-        // Check for both debug level logs
-        ArgumentCaptor<String> debugCaptor = ArgumentCaptor.forClass(String.class);
-        Mockito.verify(contextLogger, Mockito.times(1)).debug(debugCaptor.capture(), any(), any(), any());
-        assertThat(debugCaptor.getValue(), containsString("handleEvent rx="));
-
-        Mockito.verify(contextLogger, Mockito.times(1)).debug(debugCaptor.capture(), any(), any());
-        assertThat(debugCaptor.getValue(), containsString("handleEvent [{}] success"));
+        ArgumentCaptor<String> msgCaptor = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<String> strCaptor = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<Object> objCaptor = ArgumentCaptor.forClass(String.class);
+        // 'Before' log
+        Mockito.verify(contextLogger, Mockito.times(2)).info(msgCaptor.capture(), strCaptor.capture(), objCaptor.capture());
+        assertThat(msgCaptor.getAllValues().get(0), containsString("handleEvent enter"));
+        assertThat(strCaptor.getAllValues().get(0), is(header.getEventName()));
+        assertThat(objCaptor.getAllValues().get(0), is(true));
+        // 'After' log
+        Mockito.verify(contextLogger, Mockito.times(1)).info(msgCaptor.capture(), strCaptor.capture());
+        assertThat(msgCaptor.getValue(), containsString("handleEvent exit"));
+        assertThat(msgCaptor.getValue(), containsString("success"));
+        assertThat(strCaptor.getValue(), is(header.getEventName()));
     }
 
     @Test(timeout = TIMEOUT)
@@ -1067,21 +1064,18 @@ public class TLEventProcessorTest {
         vertx.close();
 
         // Check for both info level logs
-        ArgumentCaptor<String> infoMsgCaptor = ArgumentCaptor.forClass(String.class);
-        ArgumentCaptor<String> infoValCaptor = ArgumentCaptor.forClass(String.class);
-        Mockito.verify(contextLogger, Mockito.times(2)).info(infoMsgCaptor.capture(), infoValCaptor.capture());
-        List<String> infoLogs = infoMsgCaptor.getAllValues();
+        ArgumentCaptor<String> msgCaptor = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<String> val1Captor = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<Object> val2Captor = ArgumentCaptor.forClass(String.class);
+        Mockito.verify(contextLogger, Mockito.times(2)).info(msgCaptor.capture(), val1Captor.capture(), val2Captor.capture());
+        List<String> infoLogs = msgCaptor.getAllValues();
         assertThat(infoLogs.stream().filter(log -> log.contains("handleEvent enter")).count(), is(1L));
-        assertThat(infoLogs.stream().filter(log -> log.contains("handleEvent exit")).count(), is(1L));
-        assertThat(infoValCaptor.getAllValues().stream().allMatch(log -> log.equals(header.getEventName())), is(true));
+        assertThat(infoLogs.stream().filter(log -> log.contains("handleEvent exit") && log.contains("error")).count(), is(1L));
+        assertThat(val1Captor.getAllValues().stream().allMatch(msg -> msg.equals(header.getEventName())), is(true));
 
-        // Check for both debug level logs
-        ArgumentCaptor<String> debugCaptor = ArgumentCaptor.forClass(String.class);
-        Mockito.verify(contextLogger, Mockito.times(1)).debug(debugCaptor.capture(), any(), any(), any());
-        assertThat(debugCaptor.getValue(), containsString("handleEvent rx="));
-
-        Mockito.verify(contextLogger, Mockito.times(1)).debug(debugCaptor.capture(), any(), any());
-        assertThat(debugCaptor.getValue(), containsString("handleEvent [{}] error"));
+        List<Object> val2s = val2Captor.getAllValues();
+        assertThat(val2s.get(0), is(false));
+        assertThat(val2s.get(1), is(TLEventHandlerAlwaysThrow.ERROR_MSG));
     }
 
     @Test(timeout = TIMEOUT)
@@ -1294,9 +1288,11 @@ public class TLEventProcessorTest {
     )
     public static class TLEventHandlerAlwaysThrow extends TLEventHandler<HelloRequest, HelloResponse> {
 
+        public static final String ERROR_MSG = "DEMO";
+
         @Override
         public HelloResponse processEvent(Context context, HelloRequest event) throws HttpCodedException {
-            throw new HttpCodedException(HandlerErrorCode._400_BAD_REQUEST, "DEMO");
+            throw new HttpCodedException(HandlerErrorCode._400_BAD_REQUEST, ERROR_MSG);
         }
     }
 

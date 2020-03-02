@@ -147,8 +147,8 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         AtomicReference<String> topic = new AtomicReference<>("");
         AtomicReference<String> replyTopic = new AtomicReference<>("");
         if (annotationInfo.isFailure()) {
-            defaultLogger.error("Error while getting annotation information: ", annotationInfo.getCause());
-            return Try.failure(new InternalServerErrorException("Error while getting annotation information: ",
+            defaultLogger.error("Error while getting annotation information", annotationInfo.getCause());
+            return Try.failure(new InternalServerErrorException("Error while getting annotation information",
                     annotationInfo.getCause()));
         } else {
             annotationInfo.onSuccess(s -> {
@@ -192,7 +192,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
     private Completable processEvent(Message<String> request, String topic, String replyTopic) {
         var extractedRequest = extractHeadersAndBuildContext(request, topic);
         if (extractedRequest.isFailure()) {
-            defaultLogger.error("Error while extracting header information: ", extractedRequest.getCause());
+            defaultLogger.error("Error while extracting header information", extractedRequest.getCause());
             return Completable.error(extractedRequest.getCause());
         }
 
@@ -352,7 +352,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         // Sanitize input and get body
         return Try.ofNullable(event)
                 .map(Message::body)
-                .onFailure(e -> defaultLogger.error("Message has no body for topic: " + topic + " error: ", e))
+                .onFailure(e -> defaultLogger.error("Message has no body for topic: " + topic + " error", e))
                 .mapException(e -> new RuntimeException("Invalid event received: " + event.toString()))
                 .map(payload -> Pair.of(buildContext(headers), payload))
                 .flatMap(pair -> doesTopicMatch(pair, event, topic))

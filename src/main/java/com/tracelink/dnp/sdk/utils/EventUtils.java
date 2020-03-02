@@ -231,8 +231,10 @@ public class EventUtils {
     public Try<HeadersInternalRequestHeaderV2> getHeadersFromEB(Message<String> event) {
         return Try.of(event::headers) // Get headers
                 .mapException(e -> new ProcessingException("Header data missing from event"))
+                .onFailure(e -> defaultLogger.error("Error while getting header data: ", e))
                 .flatMap(headers -> Try.ofNullable(headers.get(VERTX_EVENT_BUS_HEADER_KEY)))
                 .mapException(e -> new ProcessingException("headerJson missing from Header data"))
+                .onFailure(e -> defaultLogger.error("Error while getting headerJson from header: ", e))
                 .flatMap(JsonObject::fromJson)
                 .flatMap(json -> schemaManager.validateJson("", json.toString(),
                         "headers:internal-request-header:v2", defaultLogger)

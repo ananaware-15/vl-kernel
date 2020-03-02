@@ -9,8 +9,10 @@ import com.tracelink.dnp.api.annotation.TLHandler;
 import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.HandlerErrorCode;
 import com.tracelink.dnp.api.exceptions.HttpCodedException;
+import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
@@ -55,13 +57,8 @@ import static org.apache.commons.lang3.StringUtils.splitByWholeSeparatorPreserve
 @SuppressWarnings("unused")
 public class TLEventProcessor<T extends TLObject, V extends TLObject> {
 
-    public static final String TRANSPORT_SUCCESS_CODE_200 = HandlerErrorCode._200_OK.toString();
     public static final String TRANSPORT_ERROR_CODE_400 = HandlerErrorCode._400_BAD_REQUEST.toString();
-    public static final String TRANSPORT_ERROR_CODE_401 = HandlerErrorCode._401_ACCESS_DENIED.toString();
-    public static final String TRANSPORT_ERROR_CODE_403 = HandlerErrorCode._403_FORBIDDEN.toString();
-    public static final String TRANSPORT_ERROR_CODE_404 = HandlerErrorCode._404_NOT_FOUND.toString();
     public static final String TRANSPORT_ERROR_CODE_500 = HandlerErrorCode._500_INTERNAL_SERVER_ERROR.toString();
-    public static final String TRANSPORT_ERROR_CODE_501 = HandlerErrorCode._501_NOT_IMPLEMENTED.toString();
 
     TLEventHandler<T, V> handler;
     TLEventHandlerReactive<T, V> handlerReactive;
@@ -150,7 +147,9 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         AtomicReference<String> topic = new AtomicReference<>("");
         AtomicReference<String> replyTopic = new AtomicReference<>("");
         if (annotationInfo.isFailure()) {
-            return Try.failure(annotationInfo.getCause());
+            defaultLogger.error("Error while getting annotation information", annotationInfo.getCause());
+            return Try.failure(new InternalServerErrorException("Error while getting annotation information",
+                    annotationInfo.getCause()));
         } else {
             annotationInfo.onSuccess(s -> {
                 topic.set(annotationInfo.map(TLHandler::input).orElse(""));
@@ -175,7 +174,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                     .toObservable()
                     .flatMapCompletable(request -> processEvent(request, topic.get(), replyTopic.get()))
                     .subscribe(this::handleOnComplete,
-                            ex -> handleExceptionForConsumer(ex, consumer));
+                            ex -> logExceptionForConsumer(ex, consumer));
             defaultLogger.info(format("Registered event handler [%s]", topic.get()));
             return Try.success(consumer);
         }
@@ -193,6 +192,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
     private Completable processEvent(Message<String> request, String topic, String replyTopic) {
         var extractedRequest = extractHeadersAndBuildContext(request, topic);
         if (extractedRequest.isFailure()) {
+            defaultLogger.error("Error while extracting header information", extractedRequest.getCause());
             return Completable.error(extractedRequest.getCause());
         }
 
@@ -212,8 +212,8 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                 .onErrorResumeNext(ex -> replyOnFailure(extractedRequest.get(), ex, topic, replyTopic));
     }
 
-    private void handleExceptionForConsumer(Throwable ex,
-                                            MessageConsumer<String> consumer) {
+    private void logExceptionForConsumer(Throwable ex,
+                                         MessageConsumer<String> consumer) {
         defaultLogger.error("Something went wrong with handler {"
                 + consumer.address() + "}, Error: ", ex);
     }
@@ -293,12 +293,12 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                             + "Failed to match topic" ;
                     contextPayload.getLeft().log().warn(errMsg);
                     return createError(TRANSPORT_ERROR_CODE_400,
-                            new IllegalArgumentException(errMsg),
+                            new BadRequestException(errMsg),
                             event, topic);
                 })
                 .orElse(
                         createError(TRANSPORT_ERROR_CODE_400,
-                                new IllegalArgumentException(
+                                new BadRequestException(
                                         className + " can not handle event with no type."),
                                 event, topic)
                 );
@@ -352,6 +352,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         // Sanitize input and get body
         return Try.ofNullable(event)
                 .map(Message::body)
+                .onFailure(e -> defaultLogger.error("Message has no body for topic: " + topic + " error", e))
                 .mapException(e -> new RuntimeException("Invalid event received: " + event.toString()))
                 .map(payload -> Pair.of(buildContext(headers), payload))
                 .flatMap(pair -> doesTopicMatch(pair, event, topic))

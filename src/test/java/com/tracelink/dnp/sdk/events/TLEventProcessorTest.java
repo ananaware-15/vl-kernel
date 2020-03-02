@@ -9,6 +9,7 @@ import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.HandlerErrorCode;
 import com.tracelink.dnp.api.exceptions.HttpCodedException;
+import com.tracelink.dnp.api.exceptions.SchemaValidationException;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
@@ -760,9 +761,9 @@ public class TLEventProcessorTest {
 
         iRequest
                 .test()
-                .assertError(ProcessingException.class)
+                .assertError(SchemaValidationException.class)
                 .assertError(e ->
-                        ((ProcessingException) e).getProcessingMessage().getMessage().contains("validation-failed"))
+                        ((SchemaValidationException) e).getMessage().contains("validation-failed"))
                 .dispose();
     }
 

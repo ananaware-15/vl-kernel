@@ -125,6 +125,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     private Try<InitialSettings> generateInitialSettings() {
         return getModuleContext()
                 .map(moduleContext -> new InitialSettings(config, vertx, moduleContext, defaultLogger))
+                .onFailure(err -> defaultLogger.error("Error While generating initial settings for module", err))
                 .onSuccess(is -> initialSettings = is);
     }
 
@@ -290,6 +291,11 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                     return moduleContext;
                 })
                 .onSuccess(moduleContext -> {
+                    defaultLogger.info(StringUtils.join("Module Context Formed For Module: ",
+                            moduleContext.getModuleName(), " applicationName: ", moduleContext.getAppName(),
+                            " applicationId: ", moduleContext.getApplicationId(), " manifestIds: ",
+                            moduleContext.getManifestIds(), " appversionIds: ", moduleContext.getAppversionIds(),
+                            " deploymentName: ", moduleContext.getDeploymentName()));
                     if (!disableRouting) {
                         defaultLogger.info("Routing is enabled, prefix is: " + moduleContext.getPrefix());
                     }

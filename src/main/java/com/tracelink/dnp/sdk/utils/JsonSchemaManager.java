@@ -2,7 +2,6 @@ package com.tracelink.dnp.sdk.utils;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.github.fge.jackson.JsonLoader;
-import com.github.fge.jsonschema.core.exceptions.ProcessingException;
 import com.github.fge.jsonschema.core.report.LogLevel;
 import com.github.fge.jsonschema.core.report.ProcessingMessage;
 import com.github.fge.jsonschema.core.report.ProcessingReport;
@@ -10,8 +9,8 @@ import com.github.fge.jsonschema.main.JsonSchemaFactory;
 import com.github.fge.jsonschema.main.JsonValidator;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.exceptions.HandlerErrorCode;
-import com.tracelink.dnp.api.exceptions.HttpCodedException;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.api.exceptions.SchemaValidationException;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -54,24 +53,21 @@ public class JsonSchemaManager {
                             .map(ResourceUtils::loadResource)
                             .mapTry(JsonLoader::fromString)
                             .peek(schema -> topicToHeadersMap.put(topic, schema))
-                            .orElse(() -> {
-                                return Try.failure(new HttpCodedException(HandlerErrorCode._400_BAD_REQUEST,
-                                        "Schema associated with " + topic + " does not exists."));
-                            });
+                            .orElse(() -> Try.failure(new BadRequestException("Schema associated with " + topic
+                                    + " does not exists.")));
                 } else {
                     return Try.success(topicToHeadersMap.get(topic));
                 }
             } else {
                 String eventName = format("%s/%s.json", EVENTS_KEY, join(topicParts, ":"));
                 if (StringUtils.isEmpty(appName)) {
-                    return Try.failure(new IllegalArgumentException("appName cannot be null or empty"));
+                    return Try.failure(new BadRequestException("appName cannot be null or empty"));
                 }
                 return SchemasRepo.getInstance(contextLogger).getSchemaForEventAndApp(appName, eventName)
                         .mapTry(JsonLoader::fromString);
             }
         } else {
-            return Try.failure(new HttpCodedException(HandlerErrorCode._400_BAD_REQUEST,
-                    "Invalid topic:  " + topic));
+            return Try.failure(new BadRequestException("Invalid topic:  " + topic));
         }
     }
 
@@ -93,7 +89,7 @@ public class JsonSchemaManager {
                 .collect(Collectors.toList()), ",");
 
         String errorMessage = "{\"validation-failed\": [" + errors + "]}";
-        return Try.failure(new ProcessingException(errorMessage));
+        return Try.failure(new SchemaValidationException(errorMessage));
     }
 
     /**
@@ -153,7 +149,9 @@ public class JsonSchemaManager {
      */
     public Try<Void> validateJson(String appName, String jsonInput, String topic, ContextLogger contextLogger) {
         if (jsonInput == null || isEmpty(topic)) {
-            return Try.failure(new IllegalArgumentException(
+            contextLogger.error("Invalid arguments found while trying to validate json, either jsonInput is null "
+                    + "or topic is empty");
+            return Try.failure(new SchemaValidationException(
                             "Validation failed for jsonInput. Invalid input arguments."));
         } else {
             return retrieveSchema(appName, topic, contextLogger)

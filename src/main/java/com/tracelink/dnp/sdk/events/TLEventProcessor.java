@@ -179,7 +179,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                     .toObservable()
                     .flatMapCompletable(request -> processEvent(request, topic.get(), replyTopic.get()))
                     .subscribe(this::handleOnComplete,
-                            ex -> handleExceptionForConsumer(ex, consumer));
+                            ex -> logExceptionForConsumer(ex, consumer));
             defaultLogger.info(format("Registered event handler [%s]", topic.get()));
             return Try.success(consumer);
         }
@@ -217,8 +217,8 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                 .onErrorResumeNext(ex -> replyOnFailure(extractedRequest.get(), ex, topic, replyTopic));
     }
 
-    private void handleExceptionForConsumer(Throwable ex,
-                                            MessageConsumer<String> consumer) {
+    private void logExceptionForConsumer(Throwable ex,
+                                         MessageConsumer<String> consumer) {
         defaultLogger.error("Something went wrong with handler {"
                 + consumer.address() + "}, Error: ", ex);
     }

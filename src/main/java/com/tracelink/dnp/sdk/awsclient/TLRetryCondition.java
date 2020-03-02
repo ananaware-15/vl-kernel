@@ -1,7 +1,6 @@
 package com.tracelink.dnp.sdk.awsclient;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import io.vertx.reactivex.core.Vertx;
 import software.amazon.awssdk.core.exception.SdkException;
 import software.amazon.awssdk.core.retry.RetryPolicyContext;
 import software.amazon.awssdk.core.retry.RetryUtils;
@@ -9,8 +8,6 @@ import software.amazon.awssdk.core.retry.conditions.RetryCondition;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 
 import java.io.IOException;
-
-import static com.tracelink.dnp.sdk.utils.Utils.createLogger;
 
 /**
  * The default implementation of RetryCondition used by the microservices. User could

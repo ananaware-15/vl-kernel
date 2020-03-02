@@ -1,14 +1,11 @@
 package com.tracelink.dnp.sdk.database.worldview;
 
 import com.google.common.cache.LoadingCache;
-import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.api.database.Database;
 import com.tracelink.dnp.sdk.cache.TLCache;
-import io.vertx.core.logging.Logger;
-import io.vertx.core.logging.LoggerFactory;
-import io.vertx.reactivex.core.Vertx;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.common.model.tcp.DbConfig;
+import io.vertx.reactivex.core.Vertx;
 
 import java.util.Set;
 import java.util.concurrent.TimeUnit;

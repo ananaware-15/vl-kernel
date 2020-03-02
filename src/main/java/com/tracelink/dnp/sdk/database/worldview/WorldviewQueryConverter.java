@@ -1,10 +1,10 @@
 package com.tracelink.dnp.sdk.database.worldview;
 
-import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.api.database.query.Predicate;
 import com.tracelink.dnp.api.database.query.Query;
 import com.tracelink.dnp.api.database.query.QueryWithScope;
 import com.tracelink.dnp.api.database.query.Term;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.common.model.query.QueryBuilder;
 import com.tracelink.wv.common.model.query.predicates.And;
 import com.tracelink.wv.common.model.query.predicates.Or;

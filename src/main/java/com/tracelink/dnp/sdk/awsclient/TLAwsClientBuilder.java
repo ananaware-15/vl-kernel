@@ -1,12 +1,10 @@
 package com.tracelink.dnp.sdk.awsclient;
 
-import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.awsclient.models.AwsConfig;
 import com.tracelink.dnp.sdk.awsclient.models.S3Configuration;
 import com.tracelink.dnp.sdk.awsclient.models.TLAwsClientParams;
 import com.tracelink.dnp.sdk.exceptions.InternalException;
-import io.vertx.reactivex.core.Vertx;
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
 import software.amazon.awssdk.auth.credentials.ProfileCredentialsProvider;
 import software.amazon.awssdk.core.client.config.ClientOverrideConfiguration;

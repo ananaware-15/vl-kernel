@@ -21,6 +21,7 @@ import com.tracelink.dnp.sdk.exceptions.HandlerException;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
 import com.tracelink.dnp.sdk.utils.EventUtils;
+import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
 import io.reactivex.Single;
@@ -268,7 +269,7 @@ public class TLEventProcessorTest {
     public void testGetHeadersSuccess() {
         Vertx vertx = mock(Vertx.class);
         TLEventHandlerGood goodHandler = new TLEventHandlerGood();
-        EventUtils eventUtils = new EventUtils(vertx);
+        EventUtils eventUtils = new EventUtils(vertx, contextLogger);
 
         // Create dummy header
         HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2();
@@ -307,7 +308,7 @@ public class TLEventProcessorTest {
     public void testGetHeadersMissingHeaderJsonFailure() throws InterruptedException {
         Vertx vertx = mock(Vertx.class);
         TLEventHandlerGood goodHandler = new TLEventHandlerGood();
-        EventUtils eventUtils = new EventUtils(vertx);
+        EventUtils eventUtils = new EventUtils(vertx, contextLogger);
 
         // Create dummy header
         HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2();
@@ -330,8 +331,8 @@ public class TLEventProcessorTest {
         Message<String> event = mock(Message.class);
         when(event.headers()).thenReturn(headerMap);
 
-        SchemasRepo.getInstance().getSchemasFromResource(TLEventProcessorTest.class)
-                .flatMapCompletable(m -> SchemasRepo.getInstance().putSchemasForApp("foo", m))
+        SchemasRepo.getInstance(contextLogger).getSchemasFromResource(TLEventProcessorTest.class)
+                .flatMapCompletable(m -> SchemasRepo.getInstance(contextLogger).putSchemasForApp("foo", m))
                 .test()
                 .assertNoErrors()
                 .await(5, TimeUnit.SECONDS);
@@ -527,8 +528,8 @@ public class TLEventProcessorTest {
         when(event.headers()).thenReturn(headerMap);
         when(event.body()).thenReturn("DEMO PAYLOAD");
 
-        SchemasRepo.getInstance().getSchemasFromResource(TLEventProcessorTest.class)
-                .flatMapCompletable(m -> SchemasRepo.getInstance().putSchemasForApp("foo", m))
+        SchemasRepo.getInstance(contextLogger).getSchemasFromResource(TLEventProcessorTest.class)
+                .flatMapCompletable(m -> SchemasRepo.getInstance(contextLogger).putSchemasForApp("foo", m))
                 .test()
                 .assertNoErrors()
                 .await(5, TimeUnit.SECONDS);
@@ -583,8 +584,8 @@ public class TLEventProcessorTest {
         when(event.headers()).thenReturn(headerMap);
         when(event.body()).thenReturn("DEMO PAYLOAD");
 
-        SchemasRepo.getInstance().getSchemasFromResource(TLEventProcessorTest.class)
-                .flatMapCompletable(m -> SchemasRepo.getInstance().putSchemasForApp("foo", m))
+        SchemasRepo.getInstance(contextLogger).getSchemasFromResource(TLEventProcessorTest.class)
+                .flatMapCompletable(m -> SchemasRepo.getInstance(contextLogger).putSchemasForApp("foo", m))
                 .test()
                 .assertNoErrors()
                 .await(5, TimeUnit.SECONDS);
@@ -800,7 +801,11 @@ public class TLEventProcessorTest {
         Message<String> event = mock(Message.class);
         when(event.headers()).thenReturn(headerMap);
 
-        Context handlerContext = DefaultContext.builder().withEventHeaders(header).withLogger(contextLogger).build();
+        Context handlerContext = DefaultContext.builder()
+                .withVertx(vertx)
+                .withEventHeaders(header)
+                .withLogger(contextLogger)
+                .build();
 
         String requestPayload = "DEMO PAYLOAD";
         IntermediateRequest<String> request = Try.of(() -> Json.encode(new HelloRequest(requestPayload)))
@@ -877,7 +882,10 @@ public class TLEventProcessorTest {
         Message<String> event = mock(Message.class);
         when(event.headers()).thenReturn(headerMap);
 
-        Context handlerContext = DefaultContext.builder().withEventHeaders(header).withLogger(contextLogger).build();
+        Context handlerContext = DefaultContext.builder()
+                .withVertx(vertx)
+                .withLogger(Utils.createLogger(vertx, "test", header.getEventName(), "", getClass(), null))
+                .withEventHeaders(header).build();
 
         IntermediateRequest<String> request = Try.of(() -> Json.encode(new HelloRequest("DEMO PAYLOAD")))
                 .map(payload -> IntermediateRequest.<String>builder()
@@ -887,8 +895,8 @@ public class TLEventProcessorTest {
                         .build()
                 ).orElseThrow(RuntimeException::new);
 
-        SchemasRepo.getInstance().getSchemasFromResource(TLEventProcessorTest.class)
-                .flatMapCompletable(m -> SchemasRepo.getInstance().putSchemasForApp("foo", m))
+        SchemasRepo.getInstance(contextLogger).getSchemasFromResource(TLEventProcessorTest.class)
+                .flatMapCompletable(m -> SchemasRepo.getInstance(contextLogger).putSchemasForApp("foo", m))
                 .test()
                 .assertNoErrors()
                 .await(5, TimeUnit.SECONDS);
@@ -950,7 +958,11 @@ public class TLEventProcessorTest {
         Message<String> event = mock(Message.class);
         when(event.headers()).thenReturn(headerMap);
 
-        Context handlerContext = DefaultContext.builder().withEventHeaders(header).withLogger(contextLogger).build();
+        Context handlerContext = DefaultContext.builder()
+                .withVertx(vertx)
+                .withEventHeaders(header)
+                .withLogger(contextLogger)
+                .build();
 
         IntermediateRequest<String> request = Try.of(() -> Json.encode(new HelloRequest("DEMO PAYLOAD")))
                 .map(payload -> IntermediateRequest.<String>builder()
@@ -1017,7 +1029,11 @@ public class TLEventProcessorTest {
         Message<String> event = mock(Message.class);
         when(event.headers()).thenReturn(headerMap);
 
-        Context handlerContext = DefaultContext.builder().withEventHeaders(header).withLogger(contextLogger).build();
+        Context handlerContext = DefaultContext.builder()
+                .withVertx(vertx)
+                .withEventHeaders(header)
+                .withLogger(contextLogger)
+                .build();
 
         IntermediateRequest<String> request = Try.of(() -> Json.encode(new HelloRequest("DEMO PAYLOAD")))
                 .map(payload -> IntermediateRequest.<String>builder()
@@ -1103,8 +1119,8 @@ public class TLEventProcessorTest {
 
         assertNotNull("Processor must have been created.", processor);
 
-        SchemasRepo.getInstance().getSchemasFromResource(TLEventProcessorTest.class)
-                .flatMapCompletable(m -> SchemasRepo.getInstance().putSchemasForApp("foo", m))
+        SchemasRepo.getInstance(contextLogger).getSchemasFromResource(TLEventProcessorTest.class)
+                .flatMapCompletable(m -> SchemasRepo.getInstance(contextLogger).putSchemasForApp("foo", m))
                 .test()
                 .assertNoErrors()
                 .await(5, TimeUnit.SECONDS);
@@ -1185,7 +1201,7 @@ public class TLEventProcessorTest {
 
         assertNotNull("Processor must have been created.", processor);
 
-        SchemasRepo.getInstance().getSchemasFromResource(TLEventProcessorTest.class)
+        SchemasRepo.getInstance(contextLogger).getSchemasFromResource(TLEventProcessorTest.class)
                 .test()
                 .assertNoErrors()
                 .await(5, TimeUnit.SECONDS);

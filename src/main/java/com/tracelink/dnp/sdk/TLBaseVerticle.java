@@ -15,11 +15,9 @@ import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
-import com.tracelink.wv.common.schema.Schema;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.reactivex.plugins.RxJavaPlugins;
-import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.impl.VertxInternal;
 import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.RxHelper;
@@ -215,7 +213,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
 
     private Single<PrefixLookupManager> createPrefixLookupManager(String redisAddr, String redisPort) {
         return Single.fromCallable(() -> new PrefixLookupManagerVertex.PrefixLookupManagerVertexBuilder(
-                redisAddr, Integer.parseInt(redisPort), vertx)
+                redisAddr, Integer.parseInt(redisPort), vertx, baseLogger)
                 .build())
                 .flatMap(PrefixLookupManagerVertex::initializeRedisClient);
     }

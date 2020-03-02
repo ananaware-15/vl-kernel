@@ -9,17 +9,12 @@ import com.github.fge.jsonschema.core.report.ProcessingReport;
 import com.github.fge.jsonschema.main.JsonSchemaFactory;
 import com.github.fge.jsonschema.main.JsonValidator;
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.exceptions.HandlerErrorCode;
+import com.tracelink.dnp.api.exceptions.HttpCodedException;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.dnp.api.exceptions.HandlerErrorCode;
-import com.tracelink.dnp.api.exceptions.HttpCodedException;
-import io.reactivex.Completable;
-import io.reactivex.Maybe;
-import io.reactivex.Single;
-import io.vertx.core.json.JsonObject;
-import io.vertx.core.logging.Logger;
-import io.vertx.core.logging.LoggerFactory;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.Map;
@@ -27,7 +22,6 @@ import java.util.Objects;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.TLApplicationVerticle.EVENTS_KEY;
-import static com.tracelink.dnp.sdk.TLApplicationVerticle.SCHEMAS_DIR_EVENTS;
 import static java.lang.String.format;
 import static org.apache.commons.collections4.IteratorUtils.toList;
 import static org.apache.commons.lang3.StringUtils.isEmpty;
@@ -49,7 +43,7 @@ public class JsonSchemaManager {
     }
 
 
-    private Try<JsonNode> retrieveSchema(String appName, String topic) {
+    private Try<JsonNode> retrieveSchema(String appName, String topic, ContextLogger contextLogger) {
         if (topic.contains(":")) {
             String[] topicParts = splitByWholeSeparatorPreserveAllTokens(topic, ":");
             String headers = topicParts[0];
@@ -72,7 +66,7 @@ public class JsonSchemaManager {
                 if (StringUtils.isEmpty(appName)) {
                     return Try.failure(new IllegalArgumentException("appName cannot be null or empty"));
                 }
-                return  SchemasRepo.getInstance().getSchemaForEventAndApp(appName, eventName)
+                return SchemasRepo.getInstance(contextLogger).getSchemaForEventAndApp(appName, eventName)
                         .mapTry(JsonLoader::fromString);
             }
         } else {
@@ -154,14 +148,15 @@ public class JsonSchemaManager {
      * @param appName app name
      * @param jsonInput The JSON string to be validated
      * @param topic     The topic of the schema to validate
+     * @param contextLogger the context logger
      * @return Return input string in Success() if valid
      */
-    public Try<Void> validateJson(String appName, String jsonInput, String topic) {
+    public Try<Void> validateJson(String appName, String jsonInput, String topic, ContextLogger contextLogger) {
         if (jsonInput == null || isEmpty(topic)) {
             return Try.failure(new IllegalArgumentException(
                             "Validation failed for jsonInput. Invalid input arguments."));
         } else {
-            return retrieveSchema(appName, topic)
+            return retrieveSchema(appName, topic, contextLogger)
                     .flatMap(schema -> validate(schema, jsonInput));
         }
 

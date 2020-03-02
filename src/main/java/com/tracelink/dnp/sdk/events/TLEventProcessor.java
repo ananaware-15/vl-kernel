@@ -106,7 +106,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         this.eventBus = vertx.eventBus();
         this.moduleConfigMap = moduleConfigMap;
         this.defaultLogger = createLogger(licensePlate);
-        this.eventUtils = new EventUtils(vertx);
+        this.eventUtils = new EventUtils(vertx, defaultLogger);
     }
 
     TLEventProcessor(Vertx vertx, ExecutorService threadPool, String licensePlate) {
@@ -333,6 +333,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         return DefaultContext.builder()
                 .withClients(defaultClients)
                 .withEventHeaders(headers)
+                .withVertx(vertx)
                 .withConfiguration(moduleConfigMap)
                 .withLogger(logger)
                 .build();
@@ -413,7 +414,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                         return Single.error(new NullPointerException("Invalid input received"));
                     }
                 })
-                .flatMap(json -> eventUtils.validateJson(appName, json, topic)
+                .flatMap(json -> eventUtils.validateJson(appName, json, topic, input.handlerContext().log())
                         .mapException(ex -> createError(TRANSPORT_ERROR_CODE_400, ex, input.event(), topic))
                         .map(ignore -> input)
                         .toSingle());

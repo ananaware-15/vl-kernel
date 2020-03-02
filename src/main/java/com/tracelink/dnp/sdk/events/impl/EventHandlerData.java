@@ -12,7 +12,7 @@ import com.tracelink.dnp.sdk.awsclient.TLAwsClient;
 import com.tracelink.dnp.sdk.context.DefaultClients;
 import com.tracelink.dnp.sdk.context.DefaultContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.utils.TLLogger;
+import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.MessageConsumer;
 
 import java.util.Objects;
@@ -42,8 +42,8 @@ public class EventHandlerData<T extends TLObject, V extends TLObject> {
         this.handler = builder.handler;
     }
 
-    public static EventHandlerDataBuilder builder(ContextLogger contextLogger) {
-        return new EventHandlerDataBuilder(contextLogger);
+    public static EventHandlerDataBuilder builder(Vertx vertx, ContextLogger contextLogger) {
+        return new EventHandlerDataBuilder(vertx, contextLogger);
     }
 
     public Class handler() {
@@ -85,8 +85,10 @@ public class EventHandlerData<T extends TLObject, V extends TLObject> {
         private String inputEvent;
         private ModuleContext moduleContext;
         private ContextLogger contextLogger;
+        private Vertx vertx;
 
-        private EventHandlerDataBuilder(ContextLogger contextLogger) {
+        private EventHandlerDataBuilder(Vertx vertx, ContextLogger contextLogger) {
+            this.vertx = vertx;
             this.contextLogger = contextLogger;
         }
 
@@ -117,6 +119,7 @@ public class EventHandlerData<T extends TLObject, V extends TLObject> {
                     .build();
             Context handlerContext = DefaultContext.builder()
                     .withClients(clients)
+                    .withVertx(vertx)
                     .build();
             this.syncInstance.preRegister(handlerContext);
 

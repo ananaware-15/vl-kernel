@@ -4,6 +4,7 @@ import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.Events;
 import com.tracelink.dnp.api.context.PrefixLookupManager;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.HandlerErrorCode;
 import com.tracelink.dnp.api.exceptions.HttpCodedException;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
@@ -19,8 +20,6 @@ import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Single;
 import io.vertx.core.eventbus.DeliveryOptions;
 import io.vertx.core.json.JsonObject;
-import io.vertx.core.logging.Logger;
-import io.vertx.core.logging.LoggerFactory;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.Message;
 import org.apache.commons.lang3.StringUtils;
@@ -29,7 +28,6 @@ import java.util.Optional;
 
 public class TLEventClient implements Events {
 
-    private Logger logger = LoggerFactory.getLogger(TLEventClient.class);
     private static final String FORWARDING_SERVICE_COMMON_ADDR = "forward-event";
     private static final String EVENT_HEADER_FIELD = "headerJson";
     private static final String HEADER_VERSION_FIELD = "headerVersion";
@@ -46,20 +44,23 @@ public class TLEventClient implements Events {
     private EventUtils utils;
     private PropertiesUtils propertiesUtils = new PropertiesUtils();
     private HeadersInternalRequestHeaderV2 header;
+    private ContextLogger contextLogger;
 
     /**
      * Constructor for TLEventClient
      * @param vertx                 - pass the vertx context
      * @param prefixLookupManager   - pass the prefix lookup manager
      * @param header                - header of incoming request
+     * @param contextLogger         - the context logger to use with the request
      */
     public TLEventClient(Vertx vertx /*, JaegerTracer tracer*/, PrefixLookupManager prefixLookupManager,
-            HeadersInternalRequestHeaderV2 header) {
+            HeadersInternalRequestHeaderV2 header, ContextLogger contextLogger) {
         this.vertx = vertx;
         //this.tracer = tracer;
         this.prefixLookupManager = prefixLookupManager;
         this.header = header;
-        this.utils = new EventUtils(vertx);
+        this.utils = new EventUtils(vertx, contextLogger);
+        this.contextLogger = contextLogger;
     }
 
     @Override
@@ -160,27 +161,27 @@ public class TLEventClient implements Events {
 
     private Single<Message<Object>> sendMsg(VertxEvent event) {
         JsonObject payload = Optional.ofNullable(event.payload()).orElse(new JsonObject());
-        logger.trace("Send message [" + event.topic() + "]");
-        logger.trace("Send payload [" + payload + "]");
-        logger.trace("Send headers [" + event.deliveryOptions().getHeaders() + "]");
+        contextLogger.trace("Send message [" + event.topic() + "]");
+        contextLogger.trace("Send payload [" + payload + "]");
+        contextLogger.trace("Send headers [" + event.deliveryOptions().getHeaders() + "]");
         if (propertiesUtils.disableRouting()) {
             return vertx.eventBus()
                     .rxRequest(event.topic(), io.vertx.core.json.Json.encode(payload), event.deliveryOptions())
-                    .doOnSuccess(ign -> logger.trace("Successfully handled event: " + event.topic()))
-                    .doOnError(e -> logger.error("Failed to handled event: " + event.topic(), e));
+                    .doOnSuccess(ign -> contextLogger.trace("Successfully handled event: " + event.topic()))
+                    .doOnError(e -> contextLogger.error("Failed to handled event: " + event.topic(), e));
         } else {
             // TODO Refactor event client to make it can be used for gateway
             if (event.prefix().startsWith(FORWARDING_SERVICE_COMMON_ADDR)) {
                 return vertx.eventBus()
                         .rxRequest(event.prefix(),  io.vertx.core.json.Json.encode(payload), event.deliveryOptions())
-                        .doOnSuccess(ign -> logger.trace("Successfully handled event: " + event.topic()))
-                        .doOnError(e -> logger.error("Failed to handle event: " + event.topic(), e));
+                        .doOnSuccess(ign -> contextLogger.trace("Successfully handled event: " + event.topic()))
+                        .doOnError(e -> contextLogger.error("Failed to handle event: " + event.topic(), e));
             } else {
                 return vertx.eventBus()
                         .rxRequest(event.prefix() + event.topic(),
                                 io.vertx.core.json.Json.encode(payload), event.deliveryOptions())
-                        .doOnSuccess(ign -> logger.trace("Successfully handled event: " + event.topic()))
-                        .doOnError(e -> logger.error("Failed to handle event: " + event.topic(), e));
+                        .doOnSuccess(ign -> contextLogger.trace("Successfully handled event: " + event.topic()))
+                        .doOnError(e -> contextLogger.error("Failed to handle event: " + event.topic(), e));
             }
         }
     }
@@ -225,9 +226,9 @@ public class TLEventClient implements Events {
                 .flatMap(header -> createHeaderInfo(topic, appName))
                 .flatMap(this::createDeliveryOptions)
                 .flatMap(options -> Single.fromCallable(() -> new VertxEvent(options, payload)))
-                .doOnSuccess(vertxEvent -> logger.debug("Successfully created VertxEvent for:"
+                .doOnSuccess(vertxEvent -> contextLogger.debug("Successfully created VertxEvent for:"
                         + vertxEvent.prefix() + " " + vertxEvent.topic()))
-                .doOnError(ex -> logger.error("Failed to create event: " + ex.getMessage()));
+                .doOnError(ex -> contextLogger.error("Failed to create event: " + ex.getMessage()));
     }
 
     private Single<VertxEvent> createEvent(String topic, String appName, String payload) {
@@ -235,15 +236,15 @@ public class TLEventClient implements Events {
                 .flatMap(header -> createHeaderInfo(topic, appName))
                 .flatMap(this::createDeliveryOptions)
                 .flatMap(options -> Single.fromCallable(() -> new VertxEvent(options, payload)))
-                .doOnSuccess(vertxEvent -> logger.debug("Successfully created VertxEvent for:"
+                .doOnSuccess(vertxEvent -> contextLogger.debug("Successfully created VertxEvent for:"
                         + vertxEvent.prefix() + " " + vertxEvent.topic()))
-                .doOnError(ex -> logger.error("Failed to create event: " + ex.getMessage()));
+                .doOnError(ex -> contextLogger.error("Failed to create event: " + ex.getMessage()));
     }
 
     private Single<HeaderInfo> createHeaderInfo(String topic, String appName) {
         HeadersInternalRequestHeaderV2 eventHeader = utils.createHeaderV2(header, appName, topic);
         String decodedHeder = Json.encode(eventHeader).orElse("");
-        logger.info("Decoded header: " + decodedHeder);
+        contextLogger.info("Decoded header: " + decodedHeder);
         return getPrefix(eventHeader)
                 .map(prefix -> new HeaderInfo(eventHeader.getEventName(),
                         decodedHeder,
@@ -257,14 +258,14 @@ public class TLEventClient implements Events {
         if (propertiesUtils.disableRouting()) {
             return Single.just("");
         } else {
-            logger.info(String.format("Looking up prefix [%s:%s:%s]", headerV2.getContext().getAppName(),
+            contextLogger.info(String.format("Looking up prefix [%s:%s:%s]", headerV2.getContext().getAppName(),
                     headerV2.getContext().getOwnerId(), headerV2.getEventName()));
             return prefixLookupManager
                     .getPrefix(headerV2.getContext().getAppName(),
                             headerV2.getContext().getOwnerId(),
                             headerV2.getEventName())
                     .doOnSuccess(prefix -> {
-                        logger.info(String.format("prefix retrieved: [%s:%s:%s][%s]",
+                        contextLogger.info(String.format("prefix retrieved: [%s:%s:%s][%s]",
                                 headerV2.getContext().getAppName(), headerV2.getContext().getOwnerId(),
                                 headerV2.getEventName(), prefix));
                     });

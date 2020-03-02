@@ -12,6 +12,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.HandlerErrorCode;
 import com.tracelink.dnp.api.exceptions.HttpCodedException;
+import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
@@ -152,7 +153,8 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         AtomicReference<String> replyTopic = new AtomicReference<>("");
         if (annotationInfo.isFailure()) {
             defaultLogger.error("Error while getting annotation information: ", annotationInfo.getCause());
-            return Try.failure(annotationInfo.getCause());
+            return Try.failure(new InternalServerErrorException("Error while getting annotation information: ",
+                    annotationInfo.getCause()));
         } else {
             annotationInfo.onSuccess(s -> {
                 topic.set(annotationInfo.map(TLHandler::input).orElse(""));

@@ -9,6 +9,7 @@ import com.tracelink.dnp.api.annotation.TLHandler;
 import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.HandlerErrorCode;
 import com.tracelink.dnp.api.exceptions.HttpCodedException;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
@@ -150,6 +151,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         AtomicReference<String> topic = new AtomicReference<>("");
         AtomicReference<String> replyTopic = new AtomicReference<>("");
         if (annotationInfo.isFailure()) {
+            defaultLogger.error("Error while getting annotation information: ", annotationInfo.getCause());
             return Try.failure(annotationInfo.getCause());
         } else {
             annotationInfo.onSuccess(s -> {
@@ -193,6 +195,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
     private Completable processEvent(Message<String> request, String topic, String replyTopic) {
         var extractedRequest = extractHeadersAndBuildContext(request, topic);
         if (extractedRequest.isFailure()) {
+            defaultLogger.error("Error while extracting header information: ", extractedRequest.getCause());
             return Completable.error(extractedRequest.getCause());
         }
 
@@ -293,12 +296,12 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                             + "Failed to match topic" ;
                     contextPayload.getLeft().log().warn(errMsg);
                     return createError(TRANSPORT_ERROR_CODE_400,
-                            new IllegalArgumentException(errMsg),
+                            new BadRequestException(errMsg),
                             event, topic);
                 })
                 .orElse(
                         createError(TRANSPORT_ERROR_CODE_400,
-                                new IllegalArgumentException(
+                                new BadRequestException(
                                         className + " can not handle event with no type."),
                                 event, topic)
                 );
@@ -352,6 +355,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         // Sanitize input and get body
         return Try.ofNullable(event)
                 .map(Message::body)
+                .onFailure(e -> defaultLogger.error("Message has no body for topic: " + topic + " error: ", e))
                 .mapException(e -> new RuntimeException("Invalid event received: " + event.toString()))
                 .map(payload -> Pair.of(buildContext(headers), payload))
                 .flatMap(pair -> doesTopicMatch(pair, event, topic))

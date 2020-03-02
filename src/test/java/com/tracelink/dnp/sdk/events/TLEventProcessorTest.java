@@ -364,18 +364,18 @@ public class TLEventProcessorTest {
         // Test private method
         Try<HandlerException> whiteBoxResult =
                 Try.of(() -> Whitebox.invokeMethod(processor, "createError",
+                        HandlerErrorCode._400_BAD_REQUEST.toString(),
                         new IllegalArgumentException("TestException"),
                         event, "foo:bar:v1"));
-        System.out.println(whiteBoxResult);
+
         assertTrue("Private method invocation should succeed", whiteBoxResult.isSuccess());
         HandlerException result = whiteBoxResult.get();
         assertEquals("Returned data type should match",
                 HandlerException.class.getSimpleName(),
                 result.getClass().getSimpleName());
 
-        //TODO Remove this test case as this is no longer valid, error codes will be generated at the sdk level
-//        assertEquals("Error Code Should Match", HandlerErrorCode._400_BAD_REQUEST.toString(),
-//                result.getErrorCode());
+        assertEquals("Error Code Should Match", HandlerErrorCode._400_BAD_REQUEST.toString(),
+                result.getErrorCode());
 
         assertEquals("Should have 1 error", 1, result.getErrors().size());
         assertEquals("Error Message Should Match", "TestException",
@@ -398,9 +398,11 @@ public class TLEventProcessorTest {
 
         Message<String> event = mock(Message.class);
 
+
         // Test private method
         Try<HandlerException> whiteBoxResult =
                 Try.of(() -> Whitebox.invokeMethod(processor, "createError",
+                        (String) null,
                         new IllegalArgumentException("TestException"),
                         event, "foo:bar:v1"));
 
@@ -410,11 +412,10 @@ public class TLEventProcessorTest {
                 HandlerException.class.getSimpleName(),
                 result.getClass().getSimpleName());
 
-        //TODO Remove this assert case as this is no longer valid, error codes will be generated at the sdk level
-//        assertEquals("Error Code Should Match", HandlerErrorCode._500_INTERNAL_SERVER_ERROR.toString(),
-//                result.getErrorCode());
+        assertEquals("Error Code Should Match", HandlerErrorCode._500_INTERNAL_SERVER_ERROR.toString(),
+                result.getErrorCode());
 
-        assertEquals("Should have 1 error", 1, result.getErrors().size());
+        assertEquals("Should have 2 error", 2, result.getErrors().size());
     }
 
     @Test(timeout = TIMEOUT)

@@ -2,10 +2,9 @@ package com.tracelink.dnp.sdk.awsclient;
 
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
-import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.api.context.S3ClientRx;
 import com.tracelink.dnp.api.context.S3Path;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.HandlerErrorCode;
 import com.tracelink.dnp.api.exceptions.HttpCodedException;
 import com.tracelink.dnp.sdk.awsclient.models.DynamicS3;
@@ -14,12 +13,12 @@ import com.tracelink.dnp.sdk.awsclient.models.IS3Category;
 import com.tracelink.dnp.sdk.awsclient.models.S3BucketConfiguration;
 import com.tracelink.dnp.sdk.awsclient.models.S3Configuration;
 import com.tracelink.dnp.sdk.awsclient.models.StaticS3;
+import com.tracelink.dnp.utils.RxUtils;
+import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
 import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.core.async.AsyncRequestBody;
@@ -27,7 +26,6 @@ import software.amazon.awssdk.core.async.AsyncResponseTransformer;
 import software.amazon.awssdk.core.client.config.ClientOverrideConfiguration;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
-import software.amazon.awssdk.services.s3.model.Bucket;
 import software.amazon.awssdk.services.s3.model.CreateBucketRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
@@ -57,7 +55,6 @@ import static org.apache.commons.lang3.StringUtils.join;
 @SuppressWarnings({"unused", "WeakerAccess"})
 public class TLS3ClientRxImpl implements S3ClientRx {
 
-    private Logger logger = LoggerFactory.getLogger(TLS3ClientRxImpl.class);
     private Map<String, S3BucketConfiguration> bucketMap;
     private Map<Class<? extends IS3Category>, List<String>> s3CategoryToBucketMap;
     private Boolean failOnClassNotMapped;
@@ -69,6 +66,7 @@ public class TLS3ClientRxImpl implements S3ClientRx {
     private ClientOverrideConfiguration clientConfiguration;
     private Region region;
     private S3AsyncClient s3AsyncClient;
+    private ContextLogger contextLogger;
 
     private static List<Class<? extends IS3Category>> s3CategoryClasses =
             Lists.newArrayList(DynamicS3.class, StaticS3.class, EphemeralS3.class);
@@ -116,14 +114,17 @@ public class TLS3ClientRxImpl implements S3ClientRx {
      * @param clientConfiguration - Client configuration
      * @param region              - Region which S3 operates
      * @param s3Configuration     - S3 bucket configurations
+     * @param contextLogger       - Context Logger
      */
     public TLS3ClientRxImpl(DefaultCredentialsProvider credentialsProvider,
                             ClientOverrideConfiguration clientConfiguration,
-                            Region region, S3Configuration s3Configuration) {
+                            Region region, S3Configuration s3Configuration,
+                            ContextLogger contextLogger) {
         this.credentialsProvider = credentialsProvider;
         this.clientConfiguration = clientConfiguration;
         this.region = region;
         this.s3Configuration = s3Configuration;
+        this.contextLogger = contextLogger;
 
         this.s3AsyncClient = S3AsyncClient.builder()
                 .credentialsProvider(credentialsProvider)
@@ -132,8 +133,8 @@ public class TLS3ClientRxImpl implements S3ClientRx {
                 .build();
 
         initialize()
-                .onSuccess(item -> logger.info("Initialized s3 client"))
-                .onFailure(e -> logger.error("Failed to initialize s3 instance", e));
+                .onSuccess(item -> contextLogger.info("Initialized s3 client"))
+                .onFailure(e -> contextLogger.error("Failed to initialize s3 instance", e));
     }
 
     @Override
@@ -706,10 +707,10 @@ public class TLS3ClientRxImpl implements S3ClientRx {
             return Try.failure(new Exception("Could not parse buckets for S3 client.", parsedBuckets.getCause()));
         }
 
-        bucketMap.forEach((key, value) -> logger.info("Bucket: " + key + " => " + value));
+        bucketMap.forEach((key, value) -> contextLogger.info("Bucket: " + key + " => " + value));
 
         s3CategoryToBucketMap.forEach((key, value) ->
-                logger.info("Category: " + key.getSimpleName() + ", Bucket: " + join(value, ",")));
+                contextLogger.info("Category: " + key.getSimpleName() + ", Bucket: " + join(value, ",")));
 
         archiveBucket = bucketMap.values().stream()
                 .filter(S3BucketConfiguration::getArchiveBucket)
@@ -718,9 +719,9 @@ public class TLS3ClientRxImpl implements S3ClientRx {
                 .orElse(null);
 
         if (!isEmpty(archiveBucket)) {
-            logger.info("Archiving is configured to use bucket " + archiveBucket);
+            contextLogger.info("Archiving is configured to use bucket " + archiveBucket);
         } else {
-            logger.info("S3 archiving is not configured");
+            contextLogger.info("S3 archiving is not configured");
         }
 
         for (Class<? extends IS3Category> c : s3CategoryClasses) {
@@ -752,8 +753,8 @@ public class TLS3ClientRxImpl implements S3ClientRx {
                 .map(x -> x.getBucketName() + ":" + x.getBucket())
                 .collect(Collectors.toList());
 
-        logger.info("Buckets:[" + join(bucketNameStrings, ", ") + "]");
-        logger.info("Archive Bucket: " + Optional.ofNullable(archiveBucketName).orElse("--"));
+        contextLogger.info("Buckets:[" + join(bucketNameStrings, ", ") + "]");
+        contextLogger.info("Archive Bucket: " + Optional.ofNullable(archiveBucketName).orElse("--"));
 
         return Try.success(null);
     }

@@ -5,16 +5,13 @@ import com.tracelink.dnp.api.context.AWSClient;
 import com.tracelink.dnp.api.context.S3Client;
 import com.tracelink.dnp.api.context.S3ClientRx;
 import com.tracelink.dnp.api.context.SQSClient;
-import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.api.context.SQSSubscriber;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.awsclient.models.S3Configuration;
 import com.tracelink.dnp.sdk.awsclient.models.TLAwsClientParams;
 import com.tracelink.dnp.sdk.awsclient.sqsutils.SQSSubscriberIml;
 import com.tracelink.dnp.sdk.exceptions.InternalException;
-import io.vertx.reactivex.core.Vertx;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import com.tracelink.dnp.utils.functional.Try;
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
 import software.amazon.awssdk.core.client.config.ClientOverrideConfiguration;
 import software.amazon.awssdk.regions.Region;
@@ -125,7 +122,8 @@ public class TLAwsClient implements AWSClient {
             return s3RxClientsByRegion.get(region);
         }
 
-        S3ClientRx s3 = new TLS3ClientRxImpl(awsCredentialsProvider, clientConfiguration, region, s3Configuration);
+        S3ClientRx s3 = new TLS3ClientRxImpl(awsCredentialsProvider, clientConfiguration,
+                region, s3Configuration, contextLogger);
         s3RxClientsByRegion.put(region, s3);
         return s3;
     }
@@ -151,7 +149,7 @@ public class TLAwsClient implements AWSClient {
             return sqsClientsByRegion.get(region);
         }
 
-        SQSClient sqs = new TLSqsClientImpl(awsCredentialsProvider, clientConfiguration, region);
+        SQSClient sqs = new TLSqsClientImpl(awsCredentialsProvider, clientConfiguration, region, contextLogger);
         sqsClientsByRegion.put(region, sqs);
         return sqs;
     }
@@ -167,6 +165,6 @@ public class TLAwsClient implements AWSClient {
      */
     @Override
     public SQSSubscriber sqsSubscriber() {
-        return new SQSSubscriberIml(sqsClient());
+        return new SQSSubscriberIml(sqsClient(), contextLogger);
     }
 }

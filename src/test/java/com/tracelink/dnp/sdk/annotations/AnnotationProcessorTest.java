@@ -5,7 +5,6 @@ import com.tracelink.dnp.sdk.annotations.testCases.testRec.TestEventHandler2;
 import com.tracelink.dnp.sdk.annotations.testCases.testRec.inner.TestEventHandler3;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
-import io.reactivex.observers.TestObserver;
 import io.vertx.reactivex.core.Vertx;
 import junit.framework.TestCase;
 import org.junit.AfterClass;

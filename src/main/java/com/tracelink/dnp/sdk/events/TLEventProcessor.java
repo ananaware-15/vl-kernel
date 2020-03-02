@@ -9,7 +9,6 @@ import com.tracelink.dnp.api.annotation.TLHandler;
 import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.HandlerErrorCode;
 import com.tracelink.dnp.api.exceptions.HttpCodedException;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
@@ -53,12 +52,16 @@ import static java.lang.String.format;
 import static java.util.Objects.nonNull;
 import static org.apache.commons.lang3.StringUtils.splitByWholeSeparatorPreserveAllTokens;
 
+@SuppressWarnings("unused")
 public class TLEventProcessor<T extends TLObject, V extends TLObject> {
 
-    public static final String TRANSPORT_ERROR_CODE_400 = HandlerErrorCode._400_BAD_REQUEST
-            .toString();
-    public static final String TRANSPORT_ERROR_CODE_500 = HandlerErrorCode._500_INTERNAL_SERVER_ERROR
-            .toString();
+    public static final String TRANSPORT_SUCCESS_CODE_200 = HandlerErrorCode._200_OK.toString();
+    public static final String TRANSPORT_ERROR_CODE_400 = HandlerErrorCode._400_BAD_REQUEST.toString();
+    public static final String TRANSPORT_ERROR_CODE_401 = HandlerErrorCode._401_ACCESS_DENIED.toString();
+    public static final String TRANSPORT_ERROR_CODE_403 = HandlerErrorCode._403_FORBIDDEN.toString();
+    public static final String TRANSPORT_ERROR_CODE_404 = HandlerErrorCode._404_NOT_FOUND.toString();
+    public static final String TRANSPORT_ERROR_CODE_500 = HandlerErrorCode._500_INTERNAL_SERVER_ERROR.toString();
+    public static final String TRANSPORT_ERROR_CODE_501 = HandlerErrorCode._501_NOT_IMPLEMENTED.toString();
 
     TLEventHandler<T, V> handler;
     TLEventHandlerReactive<T, V> handlerReactive;
@@ -103,7 +106,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         this.eventBus = vertx.eventBus();
         this.moduleConfigMap = moduleConfigMap;
         this.defaultLogger = createLogger(licensePlate);
-        this.eventUtils = new EventUtils(vertx);
+        this.eventUtils = new EventUtils(vertx, defaultLogger);
     }
 
     TLEventProcessor(Vertx vertx, ExecutorService threadPool, String licensePlate) {
@@ -289,11 +292,13 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                     String errMsg = className + " can not handle the '" + eventTopic + "' event. "
                             + "Failed to match topic" ;
                     contextPayload.getLeft().log().warn(errMsg);
-                    return createError(new BadRequestException(errMsg),
+                    return createError(TRANSPORT_ERROR_CODE_400,
+                            new IllegalArgumentException(errMsg),
                             event, topic);
                 })
                 .orElse(
-                        createError(new IllegalArgumentException(
+                        createError(TRANSPORT_ERROR_CODE_400,
+                                new IllegalArgumentException(
                                         className + " can not handle event with no type."),
                                 event, topic)
                 );
@@ -328,6 +333,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         return DefaultContext.builder()
                 .withClients(defaultClients)
                 .withEventHeaders(headers)
+                .withVertx(vertx)
                 .withConfiguration(moduleConfigMap)
                 .withLogger(logger)
                 .build();
@@ -388,7 +394,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                 .flatMap(payload -> buildRequest(input.event(), Pair.of(input.handlerContext(), payload)).toSingle())
                 .onErrorResumeNext(e -> {
                     log.error("Failed to retrieve large message body");
-                    return Single.error(createError(e, input.event(), topic));
+                    return Single.error(createError(TRANSPORT_ERROR_CODE_500, e, input.event(), topic));
                 });
     }
 
@@ -408,8 +414,8 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                         return Single.error(new NullPointerException("Invalid input received"));
                     }
                 })
-                .flatMap(json -> eventUtils.validateJson(appName, json, topic)
-                        .mapException(ex -> createError(ex, input.event(), topic))
+                .flatMap(json -> eventUtils.validateJson(appName, json, topic, input.handlerContext().log())
+                        .mapException(ex -> createError(TRANSPORT_ERROR_CODE_400, ex, input.event(), topic))
                         .map(ignore -> input)
                         .toSingle());
 
@@ -420,14 +426,14 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         if (exception instanceof HttpCodedException) {
             HttpCodedException hce = (HttpCodedException) exception;
             if (hce.getCause() != null) {
-                return createError(hce.getCause(), event, topic);
+                return createError(hce.getErrorCode(), hce.getCause(), event, topic);
             } else {
                 return createErrorNoStackTrace(hce.getErrorCode(), hce.getErrorMessage(), event, topic);
             }
         } else if (exception instanceof HandlerException) {
             return (HandlerException) exception;
         } else {
-            return createError(exception, event, topic);
+            return createError(TRANSPORT_ERROR_CODE_500, exception, event, topic);
         }
     }
 
@@ -444,9 +450,6 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         return Single.fromCallable(() -> handler.processEvent(input.handlerContext(), request))
                 .flatMap(payload -> buildRequest(input.event(), input.handlerContext(), payload))
                 .onErrorResumeNext(e -> Single.error(handleException(e, input.event(), topic)))
-                .doOnSuccess(ign -> log.debug("Successfully handled non rx event: "
-                        + input.event().address()))
-                .doOnSuccess(iRequest -> log.debug("Created response: " + iRequest.payload()))
                 .blockingGet();
     }
 
@@ -472,20 +475,28 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
     private Single<IntermediateRequest<V>> handleRxEvent(IntermediateRequest<String> input,
                                                          T request) {
         return handlerReactive.processEvent(input.handlerContext(), request)
-                .flatMap(payload -> buildRequest(input.event(), input.handlerContext(), payload))
-                .doOnSuccess(ign -> input.handlerContext().log().debug("Successfully handled rx event: "
-                        + input.event().address()))
-                .doOnSuccess(iRequest -> input.handlerContext().log().debug("Created response: " + iRequest.payload()));
-
+                .flatMap(payload -> buildRequest(input.event(), input.handlerContext(), payload));
     }
 
     private Single<IntermediateRequest<V>> handleEvent(IntermediateRequest<String> input,
                                                        T request, String topic) {
+        ContextLogger logger = input.handlerContext().log();
+        logger.info("handleEvent enter [{}]", topic);
+        logger.debug("handleEvent rx={} [{}] [{}]", useReactive, input.event().address(), request);
+
+        Single<IntermediateRequest<V>> result;
         if (useReactive) {
-            return handleRxEvent(input, request);
+            result = handleRxEvent(input, request);
         } else {
-            return handleBlocking(input, request, topic);
+            result = handleBlocking(input, request, topic);
         }
+
+        return result
+                .doOnSuccess(req -> logger.debug("handleEvent [{}] success [{}]",
+                        input.event().address(), req.payload()))
+                .doOnError(ex -> logger.debug("handleEvent [{}] error [{}]",
+                        input.event().address(), ex.getLocalizedMessage()))
+                .doFinally(() -> logger.info("handleEvent exit [{}]", topic));
     }
 
     private Single<IntermediateRequest<V>> invokeHandler(
@@ -500,23 +511,41 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                 .doOnSuccess(ign -> log.info("Successfully handled event [{}][{}]",
                         input.event().headers().get("headerJson"),
                         input.event().body()))
-                .onErrorResumeNext(err -> Single.error(createError(err, input.event(), topic)));
+                .onErrorResumeNext(err -> {
+                    if (err instanceof HttpCodedException) {
+                        return Single.error(createError((HttpCodedException) err,
+                                input.event(), topic));
+                    } else {
+                        return Single.error(
+                                createError(TRANSPORT_ERROR_CODE_400, err, input.event(), topic));
+                    }
+                });
     }
 
-    private HandlerException createError(@Nonnull Throwable exception,
+    private HandlerException createError(@Nonnull String errorCode,
+                                         @Nonnull Throwable exception,
                                          @Nonnull Message<String> event,
                                          String topic) {
-        HandlerReturn data = createErrorReturn(exception, event, topic)
+        HandlerReturn data = createErrorReturn(errorCode, exception, event, topic)
                 .getOrElseGet(e -> new HandlerReturn(event, topic, Lists.newArrayList(e, exception),
-                        e.getMessage()));
+                        e.getMessage(), TRANSPORT_ERROR_CODE_500));
 
         return new HandlerException(data);
     }
 
-    private Try<HandlerReturn> createErrorReturn(@Nonnull Throwable exception,
+    private HandlerException createError(@Nonnull HttpCodedException exception,
+                                         @Nonnull Message<String> event,
+                                         String topic) {
+        return createError(exception.getErrorCode(), exception, event, topic);
+    }
+
+    private Try<HandlerReturn> createErrorReturn(@Nonnull String errorCode,
+                                                 @Nonnull Throwable exception,
                                                  @Nonnull Message<String> event,
                                                  String topic) {
-        Try<Message<String>> nullCheck = Try.of(() -> exception)
+        Try<Message<String>> nullCheck = Try.of(() -> errorCode)
+                .filter(Objects::nonNull)
+                .mapTry(() -> exception)
                 .filter(Objects::nonNull)
                 .mapTry(() -> event)
                 .filter(Objects::nonNull);
@@ -527,9 +556,8 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         }
 
         return Try.of(() -> new HandlerReturn(event, topic, Lists.newArrayList(exception),
-                exception.getMessage()));
+                exception.getMessage(), errorCode));
     }
-
 
     private Try<HandlerReturn> createErrorReturnNoStack(@Nonnull String errorCode,
                                                         @Nonnull String message,
@@ -555,7 +583,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
     private HandlerException createErrorNoStackTrace(String errorCode, String message,
                                                      Message<String> event, String topic) {
         HandlerReturn data = createErrorReturnNoStack(errorCode, message, event, topic)
-                .getOrElseGet(e -> new  HandlerReturn(event, topic, Lists.newArrayList(e),
+                .getOrElseGet(e -> new HandlerReturn(event, topic, Lists.newArrayList(e),
                         e.getMessage(), TRANSPORT_ERROR_CODE_500));
 
         return new HandlerException(data);

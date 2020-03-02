@@ -2,10 +2,9 @@ package com.tracelink.dnp.sdk.database.worldview.schemas;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
-import com.tracelink.wv.common.model.tcp.DbConfig;
 import com.tracelink.dnp.sdk.utils.Utils;
+import com.tracelink.wv.common.model.tcp.DbConfig;
 import io.vertx.reactivex.core.Vertx;
-import org.apache.commons.lang3.tuple.Pair;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;

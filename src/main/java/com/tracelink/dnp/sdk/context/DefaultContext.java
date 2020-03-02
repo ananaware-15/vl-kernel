@@ -4,7 +4,9 @@ import com.tracelink.dnp.api.context.Clients;
 import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.ContextUtils;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import io.vertx.reactivex.core.Vertx;
 
 import java.util.Map;
 
@@ -14,6 +16,7 @@ public class DefaultContext implements Context {
     EventHeaders eventHeaders;
     Clients client;
     ContextLogger logger;
+    ContextUtils utils;
 
     private DefaultContext() {
     }
@@ -42,23 +45,28 @@ public class DefaultContext implements Context {
         return logger;
     }
 
+    @Override
+    public ContextUtils utils() {
+        return utils;
+    }
 
     public static final class DefaultContextBuilder {
         Map<String, Object> configuration;
-        EventHeaders eventHeaders;
+        DefaultEventHeaders eventHeaders;
         Clients client;
         ContextLogger logger;
+        Vertx vertx;
 
         private DefaultContextBuilder() {
         }
 
-        public DefaultContextBuilder withConfiguration(Map<String, Object> configuration) {
-            this.configuration = configuration;
+        public DefaultContextBuilder withVertx(Vertx vertx) {
+            this.vertx = vertx;
             return this;
         }
 
-        public DefaultContextBuilder withEventHeaders(EventHeaders eventHeaders) {
-            this.eventHeaders = eventHeaders;
+        public DefaultContextBuilder withConfiguration(Map<String, Object> configuration) {
+            this.configuration = configuration;
             return this;
         }
 
@@ -87,6 +95,7 @@ public class DefaultContext implements Context {
             defaultContext.client = this.client;
             defaultContext.configuration = this.configuration;
             defaultContext.logger = this.logger;
+            defaultContext.utils = new DefaultContextUtils(vertx, configuration, eventHeaders, client, logger);
             return defaultContext;
         }
     }

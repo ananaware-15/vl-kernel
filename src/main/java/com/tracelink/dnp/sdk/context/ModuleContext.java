@@ -1,14 +1,11 @@
 package com.tracelink.dnp.sdk.context;
 
 import com.tracelink.dnp.utils.functional.Try;
-import io.vertx.core.json.JsonArray;
 import io.vertx.core.json.JsonObject;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
-import java.util.stream.Collectors;
 
 public class ModuleContext {
 
@@ -43,44 +40,24 @@ public class ModuleContext {
 
     /**
      * Initialize the module context holder
-     *
      * @param config - configuration to load into context
      */
     public static void initialize(JsonObject config) {
-
-        List<String> manifestIds = Try.of(() -> config.getJsonArray("manifestIds"))
-                .filter(Objects::nonNull)
-                .getOrElseGet(err -> new JsonArray())
-                .stream()
-                .map(Object::toString)
-                .collect(Collectors.toList());
-
-        List<String> appversionIds = Try.of(() -> config.getJsonArray("appversionIds"))
-                .filter(Objects::nonNull)
-                .getOrElseGet(err -> new JsonArray())
-                .stream()
-                .map(Object::toString)
-                .collect(Collectors.toList());
-
         Try.of(() -> ModuleContext.builder()
-                .withDeploymentName(config.getString("deploymentName"))
-                .withProvider(config.getString("provider"))
-                .withModuleName(config.getString("moduleName"))
-                .withBuildName(config.getString("buildName"))
-                .withAppName(config.getString("appName"))
-                .withApplicationId(config.getString("applicationId"))
-                .withManifestIds(manifestIds)
-                .withAppversionIds(appversionIds)
-                .withJar(config.getString("jar"))
-                .withDeployedAt(config.getString("deployedAt"))
-                .withAws(config.getString("aws"))
-                .build())
+                    .withDeploymentName(config.getString("deploymentName"))
+                    .withProvider(config.getString("provider"))
+                    .withModuleName(config.getString("moduleName"))
+                    .withBuildName(config.getString("buildName"))
+                    .withAppName(config.getString("appName"))
+                    .withJar(config.getString("jar"))
+                    .withDeployedAt(config.getString("deployedAt"))
+                    .withAws(config.getString("aws"))
+                    .build())
                 .onSuccess(moduleContext -> INSTANCE = moduleContext);
     }
 
     /**
      * Get the module context
-     *
      * @return Module context
      */
     public static Try<ModuleContext> getModuleContext() {

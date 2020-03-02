@@ -1,10 +1,13 @@
 package com.tracelink.dnp.sdk.prefixLookup;
 
 import com.github.fppt.jedismock.RedisServer;
+import com.tracelink.dnp.api.context.PrefixLookupManager;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.eventClient.TLEventBusClientTest;
+import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
+import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.redisclient.api.TLRedisClient;
 import com.tracelink.redisclient.impl.TLRedisClientVertxImpl;
-import com.tracelink.dnp.api.context.PrefixLookupManager;
-import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.Assert;
 import org.junit.BeforeClass;
@@ -17,20 +20,23 @@ public class PrefixLookupTest {
     private static final String SERVERADDR = "localhost";
     private static final int PORT = 8899;
     private static final String REDIS_ROUTERING_HASH = "GLOBAL_ROUTERING_TABLE";
+    private static Vertx vertx;
 
     @BeforeClass
     public static void before() throws Exception{
-
+        vertx = Vertx.vertx();
         RedisServer redisServer = RedisServer.newRedisServer(PORT);
         redisServer.start();
+        ContextLogger contextLogger =
+                Utils.createLogger(vertx, "", "", "", TLEventBusClientTest.class, null);
         prefixLookupManager = new PrefixLookupManagerVertex
-                .PrefixLookupManagerVertexBuilder(SERVERADDR, PORT, Vertx.vertx())
+                .PrefixLookupManagerVertexBuilder(SERVERADDR, PORT, vertx, contextLogger)
                 .build().initializeRedisClient().blockingGet();
 
     }
     @Test
     public void lookupPostiveTest() throws Exception{
-        TLRedisClient redisClient = TLRedisClientVertxImpl.builder(Vertx.vertx())
+        TLRedisClient redisClient = TLRedisClientVertxImpl.builder(vertx)
                 .withHost(SERVERADDR)
                 .withPort(PORT)
                 .withDatabase(1)

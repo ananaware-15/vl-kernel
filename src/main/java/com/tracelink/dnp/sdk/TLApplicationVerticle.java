@@ -28,13 +28,10 @@ import com.tracelink.dnp.sdk.database.worldview.WorldviewDatabaseImpl;
 import com.tracelink.dnp.sdk.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.events.impl.EventHandlerData;
 import com.tracelink.dnp.sdk.events.impl.EventHandlerData.EventHandlerDataBuilder;
-import com.tracelink.dnp.sdk.logging.DnpLoggerImpl;
 import com.tracelink.dnp.sdk.models.ApplicationModuleData;
 import com.tracelink.dnp.sdk.models.ApplicationModuleData.ApplicationModuleDataBuilder;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.InitialSettings;
-import com.tracelink.dnp.sdk.utils.TLThreadHelper;
-import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -76,7 +73,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
     private List<EventHandlerData> eventHandlers = Lists.newArrayList();
     private List<ApplicationModuleData> applicationModules = Lists.newArrayList();
-    private SchemasRepo schemasRepo = SchemasRepo.getInstance();
+    private SchemasRepo schemasRepo;
     private Context startupContext;
     private List<TLEventProcessor> processorList = new ArrayList<>();
     private InitialSettings initialSettings;
@@ -90,7 +87,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
     private Single<Context> createContext() {
         eventUtils = Optional.ofNullable(eventUtils)
-                .orElseGet(() -> new EventUtils(vertx));
+                .orElseGet(() -> new EventUtils(vertx, defaultLogger));
         var clients = eventUtils.createClients(initialSettings.getInternalHeader(),
                         initialSettings.getInitialDatabase(), defaultLogger);
         var context = getDefaultContext(clients);
@@ -104,6 +101,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 .withConfiguration(initialSettings.getModuleConfigMap())
                 .withEventHeaders(initialSettings.getInternalHeader())
                 .withLogger(defaultLogger)
+                .withVertx(vertx)
                 .build();
     }
 
@@ -176,6 +174,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         if (defaultLogger == null) {
             defaultLogger = createLogger(vertx, "default", "startup", "prometheus",
                     TLApplicationVerticle.class, super.baseLogger.getLicensePlate());
+            schemasRepo = SchemasRepo.getInstance(defaultLogger);
         }
         var context = createContext();
 
@@ -274,6 +273,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         if (defaultLogger == null) {
             defaultLogger = createLogger(vertx, "default", "startup", "prometheus",
                     TLApplicationVerticle.class, super.baseLogger.getLicensePlate());
+            schemasRepo = SchemasRepo.getInstance(defaultLogger);
         }
 
         getModuleContext()
@@ -297,7 +297,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                             + " appversionIds: " + moduleContext.getAppversionIds() + " deploymentName: "
                             + moduleContext.getDeploymentName());
                     if (!disableRouting) {
-                        defaultLogger.info("Routing is disabled, prefix is: " + moduleContext.getPrefix());
+                        defaultLogger.info("Routing is enabled, prefix is: " + moduleContext.getPrefix());
                     }
                 })
                 .map(this::createAnnotationProcessorAndRegisterEventsAndAppModules)
@@ -435,7 +435,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     private Single<EventHandlerData> convertToHandlerData(Class classHandler, ModuleContext moduleContext,
                                                           AnnotationProcessor annotationProcessor) {
 
-        return Single.fromCallable(() -> EventHandlerData.builder(defaultLogger))
+        return Single.fromCallable(() -> EventHandlerData.builder(vertx, defaultLogger))
                 .flatMap(builder -> createHandler(classHandler, builder)
                         .flatMap(eventHandlerDataBuilder ->
                                 getInputEventFromAnnotation(classHandler, eventHandlerDataBuilder, annotationProcessor))

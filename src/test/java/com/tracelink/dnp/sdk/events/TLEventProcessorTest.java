@@ -22,12 +22,10 @@ import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
-import com.tracelink.dnp.utils.exceptions.DecodeException;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.reactivex.observers.TestObserver;
-import io.vertx.core.Handler;
 import io.vertx.core.eventbus.DeliveryOptions;
 import io.vertx.core.json.Json;
 import io.vertx.core.json.JsonObject;
@@ -42,6 +40,9 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.ArgumentCaptor;
+import org.mockito.Mock;
+import org.mockito.Mockito;
+import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
@@ -50,7 +51,6 @@ import org.powermock.reflect.Whitebox;
 
 import java.util.Date;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
@@ -58,14 +58,21 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 import static java.lang.String.format;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.nullValue;
+import static org.hamcrest.junit.MatcherAssert.assertThat;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.powermock.api.mockito.PowerMockito.mock;
 import static org.powermock.api.mockito.PowerMockito.when;
 
+@SuppressWarnings({"unchecked", "rawtypes"})
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore( {"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
@@ -74,6 +81,8 @@ public class TLEventProcessorTest {
 
     private static final long TIMEOUT = 10000;
     private ExecutorService threadPool = Executors.newFixedThreadPool(20);
+
+    @Mock
     private ContextLogger contextLogger;
 
     @BeforeClass
@@ -92,9 +101,8 @@ public class TLEventProcessorTest {
     }
 
     @Before
-    public void setUp() throws Exception {
-        Vertx vertx = Vertx.vertx();
-        contextLogger = Utils.createLogger(vertx, "", "", "", TLEventProcessor.class, null);
+    public void setUp() {
+        contextLogger = PowerMockito.mock(ContextLogger.class);
     }
 
 
@@ -165,9 +173,6 @@ public class TLEventProcessorTest {
 
         processor.register();
         Message<String> event = mock(Message.class);
-        //Create the captor that will capture the String passed in input to the mock object
-        ArgumentCaptor<String> argumentCaptor = ArgumentCaptor.forClass(String.class);
-        ArgumentCaptor<DeliveryOptions> deliveryOptionsCapture = ArgumentCaptor.forClass(DeliveryOptions.class);
 
         HandlerReturn handlerReturn = new HandlerReturn(event, "testHandler",
                 Lists.newArrayList(new IllegalArgumentException("TestErr1")),
@@ -265,7 +270,7 @@ public class TLEventProcessorTest {
     public void testGetHeadersSuccess() {
         Vertx vertx = mock(Vertx.class);
         TLEventHandlerGood goodHandler = new TLEventHandlerGood();
-        EventUtils eventUtils = new EventUtils(vertx);
+        EventUtils eventUtils = new EventUtils(vertx, contextLogger);
 
         // Create dummy header
         HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2();
@@ -304,7 +309,7 @@ public class TLEventProcessorTest {
     public void testGetHeadersMissingHeaderJsonFailure() throws InterruptedException {
         Vertx vertx = mock(Vertx.class);
         TLEventHandlerGood goodHandler = new TLEventHandlerGood();
-        EventUtils eventUtils = new EventUtils(vertx);
+        EventUtils eventUtils = new EventUtils(vertx, contextLogger);
 
         // Create dummy header
         HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2();
@@ -327,8 +332,8 @@ public class TLEventProcessorTest {
         Message<String> event = mock(Message.class);
         when(event.headers()).thenReturn(headerMap);
 
-        SchemasRepo.getInstance().getSchemasFromResource(TLEventProcessorTest.class)
-                .flatMapCompletable(m -> SchemasRepo.getInstance().putSchemasForApp("foo", m))
+        SchemasRepo.getInstance(contextLogger).getSchemasFromResource(TLEventProcessorTest.class)
+                .flatMapCompletable(m -> SchemasRepo.getInstance(contextLogger).putSchemasForApp("foo", m))
                 .test()
                 .assertNoErrors()
                 .await(5, TimeUnit.SECONDS);
@@ -523,8 +528,8 @@ public class TLEventProcessorTest {
         when(event.headers()).thenReturn(headerMap);
         when(event.body()).thenReturn("DEMO PAYLOAD");
 
-        SchemasRepo.getInstance().getSchemasFromResource(TLEventProcessorTest.class)
-                .flatMapCompletable(m -> SchemasRepo.getInstance().putSchemasForApp("foo", m))
+        SchemasRepo.getInstance(contextLogger).getSchemasFromResource(TLEventProcessorTest.class)
+                .flatMapCompletable(m -> SchemasRepo.getInstance(contextLogger).putSchemasForApp("foo", m))
                 .test()
                 .assertNoErrors()
                 .await(5, TimeUnit.SECONDS);
@@ -579,8 +584,8 @@ public class TLEventProcessorTest {
         when(event.headers()).thenReturn(headerMap);
         when(event.body()).thenReturn("DEMO PAYLOAD");
 
-        SchemasRepo.getInstance().getSchemasFromResource(TLEventProcessorTest.class)
-                .flatMapCompletable(m -> SchemasRepo.getInstance().putSchemasForApp("foo", m))
+        SchemasRepo.getInstance(contextLogger).getSchemasFromResource(TLEventProcessorTest.class)
+                .flatMapCompletable(m -> SchemasRepo.getInstance(contextLogger).putSchemasForApp("foo", m))
                 .test()
                 .assertNoErrors()
                 .await(5, TimeUnit.SECONDS);
@@ -796,35 +801,52 @@ public class TLEventProcessorTest {
         Message<String> event = mock(Message.class);
         when(event.headers()).thenReturn(headerMap);
 
-        Context handlerContext = DefaultContext.builder().withEventHeaders(header).build();
+        Context handlerContext = DefaultContext.builder()
+                .withVertx(vertx)
+                .withEventHeaders(header)
+                .withLogger(contextLogger)
+                .build();
 
-        Try<IntermediateRequest<String>> request = Try.of(() -> Json.encode(new HelloRequest("DEMO PAYLOAD")))
+        String requestPayload = "DEMO PAYLOAD";
+        IntermediateRequest<String> request = Try.of(() -> Json.encode(new HelloRequest(requestPayload)))
                 .map(payload -> IntermediateRequest.<String>builder()
                         .withEvent(event)
                         .withHandlerContext(handlerContext)
                         .withPayload(payload)
                         .build()
-                );
+                ).orElseThrow(RuntimeException::new);
 
         // Test private method
         Try<Single<IntermediateRequest<HelloResponse>>> whiteBoxResult =
                 Try.of(() -> Whitebox.invokeMethod(processor, "invokeHandler",
-                        request.get(), "foo:bar:v1"));
+                        request, header.getEventName()));
 
         assertTrue("Private method invocation should succeed", whiteBoxResult.isSuccess());
         Single<IntermediateRequest<HelloResponse>> result = whiteBoxResult.get();
         assertNotNull("Handler processing should have succeeded", result);
 
-        result
-                .doOnSuccess(response -> {
-                    assertNotNull("Invoke should have succeeded", response);
-                    assertNotNull("Invoke should have payload", response.payload());
-                    assertEquals("Message should match", "Hello:DEMO PAYLOAD",
-                            response.payload().getMessage());
-                })
-                .test()
-                .assertNoErrors()
-                .dispose();
+        // Check response
+        IntermediateRequest<HelloResponse> helloResponse = result.blockingGet();
+        assertThat(helloResponse, is(not(nullValue())));
+        assertThat(helloResponse.payload(), is(not(nullValue())));
+        assertThat(helloResponse.payload().getMessage(), is("Hello:" + requestPayload));
+
+        // Check for both info level logs
+        ArgumentCaptor<String> infoMsgCaptor = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<String> infoValCaptor = ArgumentCaptor.forClass(String.class);
+        Mockito.verify(contextLogger, Mockito.times(2)).info(infoMsgCaptor.capture(), infoValCaptor.capture());
+        List<String> infoLogs = infoMsgCaptor.getAllValues();
+        assertThat(infoLogs.stream().filter(log -> log.contains("handleEvent enter")).count(), is(1L));
+        assertThat(infoLogs.stream().filter(log -> log.contains("handleEvent exit")).count(), is(1L));
+        assertThat(infoValCaptor.getAllValues().stream().allMatch(log -> log.equals(header.getEventName())), is(true));
+
+        // Check for both debug level logs
+        ArgumentCaptor<String> debugCaptor = ArgumentCaptor.forClass(String.class);
+        Mockito.verify(contextLogger, Mockito.times(1)).debug(debugCaptor.capture(), any(), any(), any());
+        assertThat(debugCaptor.getValue(), containsString("handleEvent rx="));
+
+        Mockito.verify(contextLogger, Mockito.times(1)).debug(debugCaptor.capture(), any(), any());
+        assertThat(debugCaptor.getValue(), containsString("handleEvent [{}] success"));
     }
 
     @Test(timeout = TIMEOUT)
@@ -863,19 +885,20 @@ public class TLEventProcessorTest {
         when(event.headers()).thenReturn(headerMap);
 
         Context handlerContext = DefaultContext.builder()
+                .withVertx(vertx)
                 .withLogger(Utils.createLogger(vertx, "test", header.getEventName(), "", getClass(), null))
                 .withEventHeaders(header).build();
 
-        Try<IntermediateRequest<String>> request = Try.of(() -> Json.encode(new HelloRequest("DEMO PAYLOAD")))
+        IntermediateRequest<String> request = Try.of(() -> Json.encode(new HelloRequest("DEMO PAYLOAD")))
                 .map(payload -> IntermediateRequest.<String>builder()
                         .withEvent(event)
                         .withHandlerContext(handlerContext)
                         .withPayload(payload)
                         .build()
-                );
+                ).orElseThrow(RuntimeException::new);
 
-        SchemasRepo.getInstance().getSchemasFromResource(TLEventProcessorTest.class)
-                .flatMapCompletable(m -> SchemasRepo.getInstance().putSchemasForApp("foo", m))
+        SchemasRepo.getInstance(contextLogger).getSchemasFromResource(TLEventProcessorTest.class)
+                .flatMapCompletable(m -> SchemasRepo.getInstance(contextLogger).putSchemasForApp("foo", m))
                 .test()
                 .assertNoErrors()
                 .await(5, TimeUnit.SECONDS);
@@ -883,7 +906,7 @@ public class TLEventProcessorTest {
         // Test private method
         Try<Single<IntermediateRequest<HelloResponse>>> whiteBoxResult =
                 Try.of(() -> Whitebox.invokeMethod(processor,
-                        "invokeHandler", request.get(), "foo:bar:v1"));
+                        "invokeHandler", request, header.getEventName()));
 
         Single<IntermediateRequest<HelloResponse>> result = whiteBoxResult.get();
         assertNotNull("Handler processing should have succeeded", result);
@@ -937,20 +960,24 @@ public class TLEventProcessorTest {
         Message<String> event = mock(Message.class);
         when(event.headers()).thenReturn(headerMap);
 
-        Context handlerContext = DefaultContext.builder().withEventHeaders(header).build();
+        Context handlerContext = DefaultContext.builder()
+                .withVertx(vertx)
+                .withEventHeaders(header)
+                .withLogger(contextLogger)
+                .build();
 
-        Try<IntermediateRequest<String>> request = Try.of(() -> Json.encode(new HelloRequest("DEMO PAYLOAD")))
+        IntermediateRequest<String> request = Try.of(() -> Json.encode(new HelloRequest("DEMO PAYLOAD")))
                 .map(payload -> IntermediateRequest.<String>builder()
                         .withEvent(event)
                         .withHandlerContext(handlerContext)
                         .withPayload(payload)
                         .build()
-                );
+                ).orElseThrow(RuntimeException::new);
 
         // Test private method
         Try<Single<IntermediateRequest<HelloResponse>>> whiteBoxResult =
                 Try.of(() -> Whitebox.invokeMethod(processor, "invokeHandler",
-                        request.get(), "foo:bar:v1"));
+                        request, header.getEventName()));
 
         Single<IntermediateRequest<HelloResponse>> result = whiteBoxResult.get();
         assertNotNull("Handler processing should have succeeded", result);
@@ -1004,20 +1031,24 @@ public class TLEventProcessorTest {
         Message<String> event = mock(Message.class);
         when(event.headers()).thenReturn(headerMap);
 
-        Context handlerContext = DefaultContext.builder().withEventHeaders(header).build();
+        Context handlerContext = DefaultContext.builder()
+                .withVertx(vertx)
+                .withEventHeaders(header)
+                .withLogger(contextLogger)
+                .build();
 
-        Try<IntermediateRequest<String>> request = Try.of(() -> Json.encode(new HelloRequest("DEMO PAYLOAD")))
+        IntermediateRequest<String> request = Try.of(() -> Json.encode(new HelloRequest("DEMO PAYLOAD")))
                 .map(payload -> IntermediateRequest.<String>builder()
                         .withEvent(event)
                         .withHandlerContext(handlerContext)
                         .withPayload(payload)
                         .build()
-                );
+                ).orElseThrow(RuntimeException::new);
 
         // Test private method
         Try<Single<IntermediateRequest<HelloResponse>>> whiteBoxResult =
                 Try.of(() -> Whitebox.invokeMethod(processor,
-                        "invokeHandler", request.get(), "foo:bar:v1"));
+                        "invokeHandler", request, header.getEventName()));
 
         assertTrue("Private method invocation should succeed", whiteBoxResult.isSuccess());
         Single<IntermediateRequest<HelloResponse>> result = whiteBoxResult.get();
@@ -1033,6 +1064,23 @@ public class TLEventProcessorTest {
                 .test()
                 .dispose();
         vertx.close();
+
+        // Check for both info level logs
+        ArgumentCaptor<String> infoMsgCaptor = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<String> infoValCaptor = ArgumentCaptor.forClass(String.class);
+        Mockito.verify(contextLogger, Mockito.times(2)).info(infoMsgCaptor.capture(), infoValCaptor.capture());
+        List<String> infoLogs = infoMsgCaptor.getAllValues();
+        assertThat(infoLogs.stream().filter(log -> log.contains("handleEvent enter")).count(), is(1L));
+        assertThat(infoLogs.stream().filter(log -> log.contains("handleEvent exit")).count(), is(1L));
+        assertThat(infoValCaptor.getAllValues().stream().allMatch(log -> log.equals(header.getEventName())), is(true));
+
+        // Check for both debug level logs
+        ArgumentCaptor<String> debugCaptor = ArgumentCaptor.forClass(String.class);
+        Mockito.verify(contextLogger, Mockito.times(1)).debug(debugCaptor.capture(), any(), any(), any());
+        assertThat(debugCaptor.getValue(), containsString("handleEvent rx="));
+
+        Mockito.verify(contextLogger, Mockito.times(1)).debug(debugCaptor.capture(), any(), any());
+        assertThat(debugCaptor.getValue(), containsString("handleEvent [{}] error"));
     }
 
     @Test(timeout = TIMEOUT)
@@ -1076,8 +1124,8 @@ public class TLEventProcessorTest {
 
         assertNotNull("Processor must have been created.", processor);
 
-        SchemasRepo.getInstance().getSchemasFromResource(TLEventProcessorTest.class)
-                .flatMapCompletable(m -> SchemasRepo.getInstance().putSchemasForApp("foo", m))
+        SchemasRepo.getInstance(contextLogger).getSchemasFromResource(TLEventProcessorTest.class)
+                .flatMapCompletable(m -> SchemasRepo.getInstance(contextLogger).putSchemasForApp("foo", m))
                 .test()
                 .assertNoErrors()
                 .await(5, TimeUnit.SECONDS);
@@ -1158,7 +1206,7 @@ public class TLEventProcessorTest {
 
         assertNotNull("Processor must have been created.", processor);
 
-        SchemasRepo.getInstance().getSchemasFromResource(TLEventProcessorTest.class)
+        SchemasRepo.getInstance(contextLogger).getSchemasFromResource(TLEventProcessorTest.class)
                 .test()
                 .assertNoErrors()
                 .await(5, TimeUnit.SECONDS);
@@ -1263,6 +1311,4 @@ public class TLEventProcessorTest {
 //            throw new HttpCodedException(HandlerErrorCode._400_BAD_REQUEST, "DEMO");
         }
     }
-
-
 }

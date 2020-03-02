@@ -1,13 +1,12 @@
 package com.tracelink.dnp.sdk.database.worldview.util;
 
+import com.tracelink.dnp.sdk.database.worldview.WorldviewDatabaseImpl;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.dnp.sdk.database.worldview.WorldviewDatabaseImpl;
 import com.tracelink.wv.client.api.WorldviewDatabase;
 import com.tracelink.wv.common.schema.SchemaManager;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
-import org.mockito.Mock;
 import org.powermock.api.mockito.PowerMockito;
 
 import static org.powermock.api.mockito.PowerMockito.spy;

@@ -4,11 +4,10 @@ import com.google.common.base.Strings;
 import com.tracelink.dnp.api.configuration.SQSSubscriberConfiguration;
 import com.tracelink.dnp.api.context.SQSClient;
 import com.tracelink.dnp.api.context.SQSSubscriber;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.utils.TLThreadHelper;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.disposables.Disposable;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import software.amazon.awssdk.services.sqs.model.Message;
 import software.amazon.awssdk.services.sqs.model.ReceiveMessageRequest;
 
@@ -27,7 +26,6 @@ import java.util.function.Function;
 public class SQSSubscriberIml implements SQSSubscriber, Runnable {
 
     private static final int MAX_MSG_ALLOWED_IN_JAVA_QUEUE = 1000;
-    private static Logger logger = LoggerFactory.getLogger(SQSSubscriberIml.class);
     private ConcurrentHashMap<String, Integer> errorCounter;
     private SQSClient sqsClient;
     private Function<Message, Try<Void>> processFunction;
@@ -41,10 +39,12 @@ public class SQSSubscriberIml implements SQSSubscriber, Runnable {
     private SQSSubscriberMetrics metrics;
     private int numberOfMessages;
     private Disposable poller;
+    private ContextLogger contextLogger;
 
 
-    public SQSSubscriberIml(SQSClient sqsClient) {
+    public SQSSubscriberIml(SQSClient sqsClient, ContextLogger contextLogger) {
         this.sqsClient = sqsClient;
+        this.contextLogger = contextLogger;
     }
 
     /**
@@ -127,14 +127,15 @@ public class SQSSubscriberIml implements SQSSubscriber, Runnable {
                     this.retryTimes,
                     this.metrics,
                     this.processFunction,
-                    this.errorCounter)
+                    this.errorCounter,
+                    this.contextLogger)
                              .subscribe();
         }
         poller.dispose();
     }
 
     private ReceiveMessageRequest constructRequestQueue() {
-        logger.debug("Constructing request queue object for: " + requestQueueUrl);
+        contextLogger.debug("Constructing request queue object for: " + requestQueueUrl);
         return ReceiveMessageRequest.builder()
                        .queueUrl(requestQueueUrl)
                        .waitTimeSeconds(sqsPollIntervalSecondInSeconds)

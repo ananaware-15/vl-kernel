@@ -37,9 +37,11 @@ public class EventUtils {
     private static final String VERTX_EVENT_BUS_HEADER_KEY = "headerJson";
     private JsonSchemaManager schemaManager = JsonSchemaManager.getInstance();
     private Vertx vertx;
+    private ContextLogger defaultLogger;
 
-    public EventUtils(Vertx vertx) {
+    public EventUtils(Vertx vertx, ContextLogger defaultLogger) {
         this.vertx = vertx;
+        this.defaultLogger = defaultLogger;
     }
 
     /**
@@ -233,7 +235,7 @@ public class EventUtils {
                 .mapException(e -> new ProcessingException("headerJson missing from Header data"))
                 .flatMap(JsonObject::fromJson)
                 .flatMap(json -> schemaManager.validateJson("", json.toString(),
-                        "headers:internal-request-header:v2")
+                        "headers:internal-request-header:v2", defaultLogger)
                         .map(json::toString))
                 .flatMap(x -> Json.decodeValue(x, HeadersInternalRequestHeaderV2.class));
     }
@@ -248,7 +250,7 @@ public class EventUtils {
     public DefaultClients createClients(HeadersInternalRequestHeaderV2 headers,
             WorldviewClientsCache wvClients, ContextLogger contextLogger) {
         var builder = DefaultClients.builder();
-        Try.of(() -> new TLEventClient(vertx, PrefixLookupRegistry.getPrefixLookupManager(), headers))
+        Try.of(() -> new TLEventClient(vertx, PrefixLookupRegistry.getPrefixLookupManager(), headers, contextLogger))
                 .onSuccess(builder::withEvents);
 
         TLAwsRegistry.getClient(contextLogger)
@@ -283,7 +285,7 @@ public class EventUtils {
     public DefaultClients createClients(HeadersInternalRequestHeaderV2 headers, Database wvDatabase,
             ContextLogger contextLogger) {
         var builder = DefaultClients.builder();
-        Try.of(() -> new TLEventClient(vertx, PrefixLookupRegistry.getPrefixLookupManager(), headers))
+        Try.of(() -> new TLEventClient(vertx, PrefixLookupRegistry.getPrefixLookupManager(), headers, contextLogger))
                 .onSuccess(builder::withEvents);
 
         TLAwsRegistry.getClient(contextLogger)
@@ -294,7 +296,7 @@ public class EventUtils {
                 .build();
     }
 
-    public Try<Void> validateJson(String appName, String json, String topic) {
-        return schemaManager.validateJson(appName, json, topic);
+    public Try<Void> validateJson(String appName, String json, String topic, ContextLogger contextLogger) {
+        return schemaManager.validateJson(appName, json, topic, contextLogger);
     }
 }

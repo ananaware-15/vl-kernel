@@ -7,12 +7,14 @@ import com.tracelink.redisclient.exception.TLRedisClientException;
 import com.tracelink.redisclient.impl.TLRedisClientVertxImpl;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.lang3.StringUtils;
 
 import java.util.List;
 
 public class PrefixLookupManagerVertex implements PrefixLookupManager {
 
     private static final String DELIMITER = ":";
+    private static final String PROMETHEUS = "prometheus";
     private TLRedisClient redisClient;
     private String redisServerAddr;
     private int redisServerPort;
@@ -23,7 +25,8 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager {
 
     /**
      * Contructor for PrefixLookupManagerVertex
-     * @param builder   - PrefixLookupManagerVertexBuilder
+     *
+     * @param builder - PrefixLookupManagerVertexBuilder
      */
     private PrefixLookupManagerVertex(PrefixLookupManagerVertexBuilder builder) {
         this.redisServerAddr = builder.redisServerAddr;
@@ -33,8 +36,9 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager {
     }
 
     /**
-     *  asynchronously create redis client to initialize
-     * @return     - PrefixLookupManager
+     * asynchronously create redis client to initialize
+     *
+     * @return - PrefixLookupManager
      */
     public Single<PrefixLookupManager> initializeRedisClient() {
         contextLogger.info("Creating redis client for " + redisServerAddr + ":" + redisServerPort);
@@ -44,11 +48,11 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager {
                 .withPort(redisServerPort)
                 .build()
                 .rxInit()
-                 .doOnSuccess(client -> {
-                     initialized = true;
-                     redisClient = client;
-                 })
-                 .map(x -> this);
+                .doOnSuccess(client -> {
+                    initialized = true;
+                    redisClient = client;
+                })
+                .map(x -> this);
     }
 
 
@@ -68,13 +72,14 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager {
 
         /**
          * Builder for PrefixLookupManagerVertex
-         * @param redisServerAddr   - redis server address
-         * @param redisServerPort   - redis server port
-         * @param vertx             - vertx
-         * @param contextLogger     - the logger
+         *
+         * @param redisServerAddr - redis server address
+         * @param redisServerPort - redis server port
+         * @param vertx           - vertx
+         * @param contextLogger   - the logger
          */
         public PrefixLookupManagerVertexBuilder(String redisServerAddr, int redisServerPort, Vertx vertx,
-                ContextLogger contextLogger) {
+                                                ContextLogger contextLogger) {
             this.redisServerAddr = redisServerAddr;
             this.redisServerPort = redisServerPort;
             this.vertx = vertx;
@@ -88,23 +93,36 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager {
 
     /**
      * lookup prefix from Redis based on appName, owner and eventName
-     * @param appName       - the application name
-     * @param owner         - the application owner
-     * @param eventName     - the event name
-     * @return  the prefix value based on application name, owner and event name
+     *
+     * @param appName   - the application name
+     * @param owner     - the application owner
+     * @param eventName - the event name
+     * @return the prefix value based on application name, owner and event name
      */
     public Single<String> getPrefix(String appName, String owner, String eventName) {
         if (!initialized) {
             return Single.error(new TLRedisClientException("Prefix Lookup Manager not initialized."));
         }
-        String key = appName + DELIMITER +  owner + DELIMITER + eventName;
-        contextLogger.debug("looking up prefix for key: " + key);
-        return redisClient.rxGetHashFieldValue(REDIS_ROUTERING_HASH, key);
+
+        String key = StringUtils.joinWith(DELIMITER, appName, owner, eventName);
+        contextLogger.debug("looking up prefix for key: {}", key);
+
+        return getPrefix(key)
+                .onErrorResumeNext(throwable ->
+                        getPrefix(StringUtils.joinWith(DELIMITER, appName, PROMETHEUS, eventName)))
+                .doOnError(throwable -> contextLogger.debug("Could not find a prefix for key {}", key));
+    }
+
+    private Single<String> getPrefix(String key) {
+        contextLogger.debug("looking up prefix for key: {}", key);
+        return redisClient.rxGetHashFieldValue(REDIS_ROUTERING_HASH, key)
+                .doOnSuccess(res -> contextLogger.debug("found key {} mapped to {}", key, res));
     }
 
     /**
      * Helper method to return all keys and values for debugging
-     * @return  List of keys and values for REDIS_ROUTERING_HASH
+     *
+     * @return List of keys and values for REDIS_ROUTERING_HASH
      */
     public Single<List<String>> getAllKeysAndValues() {
         if (!initialized) {

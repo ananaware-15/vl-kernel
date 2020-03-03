@@ -103,10 +103,7 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager {
         if (!initialized) {
             return Single.error(new TLRedisClientException("Prefix Lookup Manager not initialized."));
         }
-
         String key = StringUtils.joinWith(DELIMITER, appName, owner, eventName);
-        contextLogger.debug("looking up prefix for key: {}", key);
-
         return getPrefix(key)
                 .onErrorResumeNext(throwable ->
                         getPrefix(StringUtils.joinWith(DELIMITER, appName, PROMETHEUS, eventName)))

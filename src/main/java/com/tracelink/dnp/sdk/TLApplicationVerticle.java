@@ -83,8 +83,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     private List<TLEventProcessor> processorList = new ArrayList<>();
     private InitialSettings initialSettings;
 
-    private List<String> applicationPolicies = new ArrayList<>();
-
     @Override
     protected String getVerticleName() {
         return this.getClass().getName();
@@ -225,19 +223,21 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                             .doOnError(ex -> logger.error("Failed to start application module", ex)))
                     .doOnComplete(() -> {
                         logger.info("Successfully started all application modules");
-                        if (true) {
-                            TLPolicyLoader
-                                    .init(startupContext,
-                                            vertx,
-                                            8181, eventHandlers);
-//                                      .startPeriodicLoading(initialSettings.getPolicyLoaderIntervalMs());
-                            logger.info("Successfully started periodic policy loading from policy loader");
-                        }
-                    });
+                    }).andThen(Completable.defer(this::initializePolicyCLient));
         } else {
             return context
                     .ignoreElement()
                     .doOnComplete(() -> logger.warn("No application modules to start !!"));
+        }
+    }
+
+    private Completable initializePolicyCLient() {
+        if (initialSettings.getEnableAuthz()) {
+            return Single.fromCallable(() -> TLPolicyLoader.init(startupContext, vertx,8181,
+                    eventHandlers.get(0).getModuleContext().getApplicationId()))
+                    .flatMapCompletable(TLPolicyLoader::startPolicyLoading);
+        } else {
+            return Completable.complete();
         }
     }
 
@@ -476,7 +476,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 .flatMap(ap -> ap.getAnnotation(handler, TLHandler.class)
                         .map(Single::just)
                         .getOrElseGet(Single::error))
-                .map(annotation -> builder.withInputEvent(annotation.input()).withPolices(annotation.policies()));
+                .map(annotation -> builder.withInputEvent(annotation.input()));
     }
 
     private Single<EventHandlerData> convertToHandlerData(Class classHandler, ModuleContext moduleContext,

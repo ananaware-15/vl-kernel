@@ -40,7 +40,7 @@ public class PolicyUtils {
          * Constructor
          * @param policyFullName full policy name
          */
-        public PolicyAttrs(String policyFullName) {
+        PolicyAttrs(String policyFullName) {
             String[] policyAttrs = policyFullName.split("\\.");
             type = policyAttrs[0];
             environment = policyAttrs[1];

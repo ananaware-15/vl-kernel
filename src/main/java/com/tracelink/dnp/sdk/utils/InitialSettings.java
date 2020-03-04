@@ -31,6 +31,7 @@ public class InitialSettings {
     private Map<String, Object> moduleConfigMap;
     private String s3bucket;
     private String seedFilePath;
+    private Boolean enableAuthz;
     private String initialInternalDataSpace;
     private String initialOutboundDataSpace;
     private String initialOwner;
@@ -70,6 +71,10 @@ public class InitialSettings {
         initialOwner = Try.ofNullable(moduleConfigMap)
                 .map(moduleConfig -> moduleConfig.get(INITIAL_OWNER_CONFIG_NAME).toString())
                 .orElse("");
+
+        enableAuthz = Boolean.valueOf(moduleConfigMap
+                .getOrDefault("enableAuthz", false).toString());
+
         String appName = Try.ofNullable(moduleContext)
                 .map(ModuleContext::getAppName)
                 .onFailure(ex -> logger.error("Failed to get the application Name: " + ex.getCause().getMessage()))
@@ -118,6 +123,10 @@ public class InitialSettings {
 
     public String getSeedFilePath() {
         return seedFilePath;
+    }
+
+    public Boolean getEnableAuthz() {
+        return enableAuthz;
     }
 
     public String getInitialInternalDataSpace() {

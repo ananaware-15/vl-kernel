@@ -98,6 +98,12 @@ public class TLPolicyLoader {
     }
 
     public Completable startPolicyLoading() {
+        vertx.setPeriodic(5000, ar -> periodicPolling().subscribe());
+        return Completable.complete();
+    }
+
+
+    private Completable periodicPolling() {
         Map<String, Pair<Integer, OpaOperation>> policyOperationMap = new HashMap<>();
 
         String applicationOwnsPolicyQuery = String.format("{\"predicates\":[{\"type\":\"PREDICATE\",\"logicalOperator\":"
@@ -178,26 +184,26 @@ public class TLPolicyLoader {
         String policyStatus = policy.getData().getStatus().value();
         String policyId = policy.getId();
 
-        if(policyStatus.equals("ACTIVE") && policyDataVersionMap.containsKey(policyId)
+        if(policyStatus.equalsIgnoreCase("ACTIVE") && policyDataVersionMap.containsKey(policyId)
                 &&  policyVersion > policyDataVersionMap.get(policyId)) {
 
             opaPolicyOperationMap.put(policy.getId(), Pair.of(policyVersion,OpaOperation.UPDATE));
             policyDataVersionMap.remove(policyId);
         }
         // Inactive and already removed
-        else if(policyStatus.equals("ACTIVE") && policyDataVersionMap.containsKey(policyId)
+        else if(policyStatus.equalsIgnoreCase("ACTIVE") && policyDataVersionMap.containsKey(policyId)
                 && policyVersion == policyDataVersionMap.get(policyId)   ) {
 
             opaPolicyOperationMap.put(policy.getId(), Pair.of(policyVersion,OpaOperation.IGNORE));
         }
 
-        else if(policyStatus.equals("INACTIVE") && policyDataVersionMap.containsKey(policyId)) {
+        else if(policyStatus.equalsIgnoreCase("INACTIVE") && policyDataVersionMap.containsKey(policyId)) {
 
             opaPolicyOperationMap.put(policy.getId(), Pair.of(policyVersion,OpaOperation.DELETE));
             policyDataVersionMap.remove(policyId);
         }
 
-        else if(policyStatus.equals("INACTIVE") && !policyDataVersionMap.containsKey(policy.getId())) {
+        else if(policyStatus.equalsIgnoreCase("INACTIVE") && !policyDataVersionMap.containsKey(policy.getId())) {
 
             opaPolicyOperationMap.put(policy.getId(), Pair.of(policyVersion,OpaOperation.IGNORE));
         }
@@ -240,10 +246,10 @@ public class TLPolicyLoader {
         }
 
         opaOperationMap.forEach((id, value) -> {
-            if (value.getRight().equals(OpaOperation.CREATE)
-                    || value.getRight().equals(OpaOperation.UPDATE)) {
+            if (value.getRight().equals(OpaOperation.CREATE) || value.getRight().equals(OpaOperation.UPDATE)) {
                 createUpdatePolicy(policies.get(id));
-            } else if (value.getRight().equals(OpaOperation.DELETE)) {
+            }
+            else if (value.getRight().equals(OpaOperation.DELETE)) {
                 deletePolicy(policies.get(id));
             } else {
                 logger.debug(String.format("Policy with id: %s get ignored from OPA engine", id));
@@ -278,6 +284,7 @@ public class TLPolicyLoader {
 
 
     private static void deletePolicy(AuthorizationManagerPolicyV1 policy) {
+
         logger.debug("deletePolicy: start delete policy: " + policy.getId());
 
         String packageName = policy.getData().getPolicyType() + "." + policy.getData().getName();

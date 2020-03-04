@@ -340,7 +340,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
     private Single<Context> buildContext(HeadersInternalRequestHeaderV2 headers) {
         // TODO Build Context
         return Single.fromCallable(() -> new TLEventClient(vertx,
-                    PrefixLookupRegistry.getPrefixLookupManager(), headers))
+                PrefixLookupRegistry.getPrefixLookupManager(), headers))
                 .doOnError(ex -> logger.error("Failed to construct TLEventClient: ", ex))
                 .flatMap(tlEventClient -> TLAwsRegistry.getClient()
                         .flatMap(tlAwsClient -> {
@@ -537,11 +537,29 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
      */
     private Single<IntermediateRequest<V>> handleRxEvent(IntermediateRequest<String> input,
                                                          T request) {
-        return handlerReactive.processEvent(input.handlerContext(), request)
-                .flatMap(payload -> buildRequest(input.event(), input.handlerContext(), payload))
-                .doOnSuccess(ign -> logger.debug("Successfully handled rx event: "
-                        + input.event().address()))
-                .doOnSuccess(iRequest -> logger.debug("Created response: " + iRequest.payload()));
+        return input.handlerContext().client()
+                .authzClient().rxPolicyClient().verify("system.thisisnow", input.handlerContext())
+                .flatMap(x -> {
+                            if (x) {
+                                return handlerReactive.processEvent(input.handlerContext(), request)
+                                        .flatMap(payload -> buildRequest(input.event(), input.handlerContext(), payload));
+//                                        .doOnSuccess(ign -> logger.debug("Successfully handled rx event: "
+//                                                + input.event().address()))
+//                                        .doOnSuccess(iRequest -> logger.debug("Created response: " + iRequest.payload()));
+                            } else
+                                return Single.error(new HttpCodedException(HandlerErrorCode._500_INTERNAL_SERVER_ERROR, "test"));
+                        }
+
+                )
+                .doOnError(err -> logger.info("Unauthorized to execute this action"))
+                .doOnSuccess(ign -> logger.debug("Successfully handled non rx event: " + input.event().address()));
+
+        // Original reactive handler code
+//        return handlerReactive.processEvent(input.handlerContext(), request)
+//                .flatMap(payload -> buildRequest(input.event(), input.handlerContext(), payload))
+//                .doOnSuccess(ign -> logger.debug("Successfully handled rx event: "
+//                        + input.event().address()))
+//                .doOnSuccess(iRequest -> logger.debug("Created response: " + iRequest.payload()));
     }
 
     private Single<IntermediateRequest<V>> handleEvent(IntermediateRequest<String> input,

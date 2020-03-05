@@ -500,10 +500,16 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
 
 
     private Single<Boolean> verifyPolicy(IntermediateRequest<String> input) {
-        return input.handlerContext().client()
-                .authzClient().rxPolicyClient().verify(input.handlerContext().eventHeaders().eventTopic(),
-                        input.handlerContext())
-                .doOnError(err -> logger.error("policy validation could not be performed"));
+        Boolean handlerEnforcement = Boolean.valueOf(moduleConfigMap
+                .getOrDefault("enableHandlerEnforcement", false).toString());
+        if (handlerEnforcement) {
+            return input.handlerContext().client()
+                    .authzClient().rxPolicyClient().verify(input.handlerContext().eventHeaders().eventTopic(),
+                            input.handlerContext())
+                    .doOnError(err -> logger.error("policy validation could not be performed"));
+        } else {
+            return Single.just(true);
+        }
     }
 
     /**

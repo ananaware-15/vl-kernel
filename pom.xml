@@ -377,6 +377,10 @@
                         <param>schemas/events/authorization-manager:query-manifestGovernedByPolicy:v1</param>
                         <param>schemas/events/authorization-manager:query-manifestGovernedByPolicy-response:v1</param>
 
+                        <param>schemas/relationships/authorization-manager:applicationVersionGovernedByPolicy:v1</param>
+                        <param>schemas/events/authorization-manager:query-applicationVersionGovernedByPolicy:v1</param>
+                        <param>schemas/events/authorization-manager:query-applicationVersionGovernedByPolicy-response:v1</param>
+
                         <param>schemas/relationships/authorization-manager:applicationOwnsPolicy:v1</param>
                         <param>schemas/events/authorization-manager:query-applicationOwnsPolicy:v1</param>
                         <param>schemas/events/authorization-manager:query-applicationOwnsPolicy-response:v1</param>
@@ -388,6 +392,9 @@
                         <param>schemas/types/authorization-manager:policy:v1</param>
                         <param>schemas/events/authorization-manager:read-policy:v1</param>
                         <param>schemas/events/authorization-manager:read-policy-response:v1</param>
+
+                        <param>schemas/events/authorization-manager:query-policy:v1</param>
+                        <param>schemas/events/authorization-manager:query-policy-response:v1</param>
 
 
                     </schemas>
@@ -401,7 +408,6 @@
                 </executions>
             </plugin>
         </plugins>
-
         <pluginManagement>
             <plugins>
                 <plugin>

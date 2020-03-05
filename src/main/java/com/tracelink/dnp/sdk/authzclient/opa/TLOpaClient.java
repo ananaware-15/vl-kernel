@@ -54,7 +54,7 @@ public class TLOpaClient {
         return Try.of(() -> httpClient
                 .put(portNumber, BASE_URL, VERSION_PREFIX + POLICY_OPERATION + "/" + policyPackageName)
                 .as(BodyCodec.jsonObject())
-                .rxSendBuffer(Buffer.buffer("package "+ policyPackageName+"\n"+policyContent))
+                .rxSendBuffer(Buffer.buffer("package " + policyPackageName + "\n" + policyContent))
                 .map(HttpResponse::body))
                 .getOrElseGet(Single::error);
     }

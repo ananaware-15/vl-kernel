@@ -74,10 +74,10 @@ public class TLPolicyLoader {
      * @param context - The context for init
      * @param vertx - The vertx
      * @param opaClientPort - The port number of opa web client
+     * @param appId - current application id for which policies to be loaded from auth-manager
      * @return policyLoader instance
      */
-    public static TLPolicyLoader init(Context context, Vertx vertx, Integer opaClientPort, String appId)
-    {
+    public static TLPolicyLoader init(Context context, Vertx vertx, Integer opaClientPort, String appId) {
         tlPolicyLoader = new TLPolicyLoader(context, vertx, opaClientPort, appId);
         return tlPolicyLoader;
     }
@@ -110,7 +110,8 @@ public class TLPolicyLoader {
     private Completable periodicPolling() {
         Map<String, Pair<Integer, OpaOperation>> policyOperationMap = new HashMap<>();
 
-        String applicationOwnsPolicyQuery = String.format("{\"predicates\":[{\"type\":\"PREDICATE\",\"logicalOperator\":"
+        String applicationOwnsPolicyQuery = String.format("{\"predicates\":[{\"type\":\"PREDICATE\","
+                + "\"logicalOperator\":"
                 + "\"TRUE\",\"clauses\":[{\"type\":\"TERM\",\"comparisonOperator\":\"EQ\",\"schemaId\":"
                 + "\"authorization-manager:applicationOwnsPolicy:v1.json\",\"attributeName\":\"indexFromId\","
                 + "\"constants\":[\"%s\"]}]}],"
@@ -127,7 +128,7 @@ public class TLPolicyLoader {
 
     private static Single<AuthorizationManagerQueryApplicationOwnsPolicyResponseV1> queryApplicationOwnsPolicies(
             AuthorizationManagerQueryApplicationOwnsPolicyV1 queryRequest) {
-        logger.info("In queryApplicationOwnsPolicies .. ");
+        logger.debug("In queryApplicationOwnsPolicies .. ");
         return Try.of(() ->
                 context.client().events().sendRx(QUERY_APPLICATION_POLICY, context, queryRequest,
                         AuthorizationManagerQueryApplicationOwnsPolicyResponseV1.class)
@@ -146,15 +147,13 @@ public class TLPolicyLoader {
                         ))).getOrElseGet(Single::error);
     }
 
-
-    private static List<String> handleResponse (AuthorizationManagerQueryApplicationOwnsPolicyResponseV1
-                                                        queryResult){
-        logger.info("In handleResponse for querying applicationOwnsPolicy.. ");
+    private static List<String> handleResponse(AuthorizationManagerQueryApplicationOwnsPolicyResponseV1 queryResult) {
+        logger.debug("In handleResponse for querying applicationOwnsPolicy.. ");
         return  getIdList(queryResult.getDocuments());
     }
 
     private static List<String> getIdList(List<Document> documents) {
-        logger.info("In getIdList for querying applicationOwnsPolicy.. ");
+        logger.debug("In getIdList for querying applicationOwnsPolicy.. ");
         return documents.stream()
                 .map(doc -> doc.getPayload().getData().getToId())
                 .collect(Collectors.toList());
@@ -167,7 +166,7 @@ public class TLPolicyLoader {
                 .map(policyId -> new AuthorizationManagerReadPolicyV1().withId(policyId))
                 .flatMapSingle(readRequest -> context.client().events().sendRx(READ_POLICY_ADDR, context, readRequest,
                         AuthorizationManagerReadPolicyResponseV1.class))
-                .doOnError(err -> logger.error("failed to retrieve policy for id: "+ err.getMessage()))
+                .doOnError(err -> logger.error("failed to retrieve policy for id: " + err.getMessage()))
                 .toList();
     }
 
@@ -188,31 +187,24 @@ public class TLPolicyLoader {
         String policyStatus = policy.getData().getStatus().value();
         String policyId = policy.getId();
 
-        if(policyStatus.equalsIgnoreCase("ACTIVE") && policyDataVersionMap.containsKey(policyId)
+        if (policyStatus.equalsIgnoreCase("ACTIVE") && policyDataVersionMap.containsKey(policyId)
                 &&  policyVersion > policyDataVersionMap.get(policyId)) {
 
             opaPolicyOperationMap.put(policy.getId(), Pair.of(policyVersion,OpaOperation.UPDATE));
             policyDataVersionMap.remove(policyId);
-        }
-        // Inactive and already removed
-        else if(policyStatus.equalsIgnoreCase("ACTIVE") && policyDataVersionMap.containsKey(policyId)
-                && policyVersion == policyDataVersionMap.get(policyId)   ) {
-
+        } else if (policyStatus.equalsIgnoreCase("ACTIVE") && policyDataVersionMap.containsKey(policyId)
+                && policyVersion == policyDataVersionMap.get(policyId)) {
+            // Inactive and already removed
             opaPolicyOperationMap.put(policy.getId(), Pair.of(policyVersion,OpaOperation.IGNORE));
-        }
-
-        else if(policyStatus.equalsIgnoreCase("INACTIVE") && policyDataVersionMap.containsKey(policyId)) {
+        } else if (policyStatus.equalsIgnoreCase("INACTIVE") && policyDataVersionMap.containsKey(policyId)) {
 
             opaPolicyOperationMap.put(policy.getId(), Pair.of(policyVersion,OpaOperation.DELETE));
             policyDataVersionMap.remove(policyId);
-        }
-
-        else if(policyStatus.equalsIgnoreCase("INACTIVE") && !policyDataVersionMap.containsKey(policy.getId())) {
+        } else if (policyStatus.equalsIgnoreCase("INACTIVE")
+                && !policyDataVersionMap.containsKey(policy.getId())) {
 
             opaPolicyOperationMap.put(policy.getId(), Pair.of(policyVersion,OpaOperation.IGNORE));
-        }
-
-        else {
+        } else {
             opaPolicyOperationMap.put(policy.getId(), Pair.of(policyVersion,OpaOperation.CREATE));
         }
     }
@@ -240,7 +232,6 @@ public class TLPolicyLoader {
 
     }
 
-
     // OPA Operations
     private static Completable updateOpa(Map<String, AuthorizationManagerPolicyV1> policies,
                                          Map<String,Pair<Integer,OpaOperation>> opaOperationMap) {
@@ -252,8 +243,7 @@ public class TLPolicyLoader {
         opaOperationMap.forEach((id, value) -> {
             if (value.getRight().equals(OpaOperation.CREATE) || value.getRight().equals(OpaOperation.UPDATE)) {
                 createUpdatePolicy(policies.get(id));
-            }
-            else if (value.getRight().equals(OpaOperation.DELETE)) {
+            } else if (value.getRight().equals(OpaOperation.DELETE)) {
                 deletePolicy(policies.get(id));
             } else {
                 logger.debug(String.format("Policy with id: %s get ignored from OPA engine", id));

@@ -501,7 +501,8 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
 
     private Single<Boolean> verifyPolicy(IntermediateRequest<String> input) {
         return input.handlerContext().client()
-                .authzClient().rxPolicyClient().verify("system.thisisnow", input.handlerContext())
+                .authzClient().rxPolicyClient().verify(input.handlerContext().eventHeaders().eventTopic(),
+                        input.handlerContext())
                 .doOnError(err -> logger.error("policy validation could not be performed"));
     }
 
@@ -554,7 +555,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                         .flatMap(payload -> buildRequest(input.event(), input.handlerContext(), payload)))
                 .doOnSuccess(ign -> logger.debug("Successfully handled rx event: " + input.event().address()))
                 .doOnSuccess(iRequest -> logger.debug("Created response: " + iRequest.payload()))
-                .doOnError(err -> logger.info("Failed to apply the policy"+ err.getMessage()));
+                .doOnError(err -> logger.info("Failed to apply the policy" + err.getMessage()));
     }
 
     private Single<IntermediateRequest<V>> handleEvent(IntermediateRequest<String> input,

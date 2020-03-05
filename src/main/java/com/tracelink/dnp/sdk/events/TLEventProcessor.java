@@ -251,7 +251,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                 .withErrMsg(getErrorMessageFromException(handlerException, exception))
                 .withEventName(replyTopic)
                 .withContext(contextV1)
-                .withLicensePlate("")
+                .withLicensePlate(log.getLicensePlate())
                 .withLocalizationCode("");
 
         DeliveryOptions options = new DeliveryOptions();

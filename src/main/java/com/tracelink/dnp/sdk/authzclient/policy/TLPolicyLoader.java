@@ -36,7 +36,6 @@ public class TLPolicyLoader {
     private static TLOpaClient opaClient = null;
     private static Vertx vertx = null;
     private static Context context;
-    private static Map<String, Integer> curPolicyFullNameDataVersionMap = new HashMap<>();
     private static final String QUERY_APPLICATION_POLICY = "authorization-manager:query-applicationOwnsPolicy:v1";
     private static final String READ_POLICY_ADDR = "authorization-manager:read-policy:v1";
     private static String applicationId;

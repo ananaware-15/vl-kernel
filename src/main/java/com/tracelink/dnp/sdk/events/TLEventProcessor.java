@@ -498,6 +498,13 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         }
     }
 
+
+    private Single<Boolean> verifyPolicy(IntermediateRequest<String> input) {
+        return input.handlerContext().client()
+                .authzClient().rxPolicyClient().verify("system.thisisnow", input.handlerContext())
+                .doOnError(err -> logger.error("policy validation could not be performed"));
+    }
+
     /**
      * Helper method to handle event by non reactive event handler
      *
@@ -505,14 +512,17 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
      * @param request Message
      * @return IntermediateRequest
      */
-    private IntermediateRequest<V> handleNonRxEvent(IntermediateRequest<String> input,
-                                                    T request, String topic) {
-        return Single.fromCallable(() -> handler.processEvent(input.handlerContext(), request))
-                .flatMap(payload -> buildRequest(input.event(), input.handlerContext(), payload))
-                .onErrorResumeNext(e -> Single.error(handleException(e, input.event(), topic)))
-                .doOnSuccess(ign -> logger.debug("Successfully handled non rx event: "
-                        + input.event().address()))
-                .doOnSuccess(iRequest -> logger.debug("Created response: " + iRequest.payload()))
+    private IntermediateRequest<V> handleNonRxEvent(IntermediateRequest<String> input, T request, String topic) {
+        return verifyPolicy(input)
+                .filter(val -> val)
+                .switchIfEmpty(Single.error(new HttpCodedException(HandlerErrorCode._500_INTERNAL_SERVER_ERROR,
+                        "Unauthorized to execute the action")))
+                .flatMap(x -> Single.fromCallable(() -> handler.processEvent(input.handlerContext(), request))
+                        .flatMap(payload -> buildRequest(input.event(), input.handlerContext(), payload))
+                        .onErrorResumeNext(e -> Single.error(handleException(e, input.event(), topic)))
+                        .doOnSuccess(ign -> logger.debug("Successfully handled non rx event: "
+                                + input.event().address()))
+                        .doOnSuccess(iRequest -> logger.debug("Created response: " + iRequest.payload())))
                 .blockingGet();
     }
 
@@ -535,31 +545,16 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
      * @param request Message request
      * @return Single of Intermediate Request
      */
-    private Single<IntermediateRequest<V>> handleRxEvent(IntermediateRequest<String> input,
-                                                         T request) {
-        return input.handlerContext().client()
-                .authzClient().rxPolicyClient().verify("system.thisisnow", input.handlerContext())
-                .flatMap(x -> {
-                            if (x) {
-                                return handlerReactive.processEvent(input.handlerContext(), request)
-                                        .flatMap(payload -> buildRequest(input.event(), input.handlerContext(), payload));
-//                                        .doOnSuccess(ign -> logger.debug("Successfully handled rx event: "
-//                                                + input.event().address()))
-//                                        .doOnSuccess(iRequest -> logger.debug("Created response: " + iRequest.payload()));
-                            } else
-                                return Single.error(new HttpCodedException(HandlerErrorCode._500_INTERNAL_SERVER_ERROR, "test"));
-                        }
-
-                )
-                .doOnError(err -> logger.info("Unauthorized to execute this action"))
-                .doOnSuccess(ign -> logger.debug("Successfully handled non rx event: " + input.event().address()));
-
-        // Original reactive handler code
-//        return handlerReactive.processEvent(input.handlerContext(), request)
-//                .flatMap(payload -> buildRequest(input.event(), input.handlerContext(), payload))
-//                .doOnSuccess(ign -> logger.debug("Successfully handled rx event: "
-//                        + input.event().address()))
-//                .doOnSuccess(iRequest -> logger.debug("Created response: " + iRequest.payload()));
+    private Single<IntermediateRequest<V>> handleRxEvent(IntermediateRequest<String> input, T request) {
+        return verifyPolicy(input)
+                .filter(val -> val)
+                .switchIfEmpty(Single.error(new HttpCodedException(HandlerErrorCode._500_INTERNAL_SERVER_ERROR,
+                        "Unauthorized to execute the action")))
+                .flatMap(x -> handlerReactive.processEvent(input.handlerContext(), request)
+                        .flatMap(payload -> buildRequest(input.event(), input.handlerContext(), payload)))
+                .doOnSuccess(ign -> logger.debug("Successfully handled rx event: " + input.event().address()))
+                .doOnSuccess(iRequest -> logger.debug("Created response: " + iRequest.payload()))
+                .doOnError(err -> logger.info("Failed to apply the policy"+ err.getMessage()));
     }
 
     private Single<IntermediateRequest<V>> handleEvent(IntermediateRequest<String> input,

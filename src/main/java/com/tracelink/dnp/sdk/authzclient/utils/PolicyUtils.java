@@ -81,7 +81,7 @@ public class PolicyUtils {
      * @return true means allow, false means deny
      */
     public Single<Boolean> verifySinglePolicy(String policyPackageName, String data) {
-        return opaClient.getDataWithInput(policyPackageName, data)
+        return opaClient.getDataWithInput(policyPackageName + ".allow", data)
                 .map(response -> {
                     if (response.equals(EMPTY_OPA_RESPONSE)) {
                         logger.debug("Policy not found, deny by default");

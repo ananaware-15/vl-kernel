@@ -90,10 +90,14 @@ public class TLPolicyLoader {
     static List<String> searchPolicyEndWith(String policyName) {
         //TODO: this mapping might change during the future impl of policyLoader
         // but there should be a function that supports "searchPolicyEndWith" feature
-        return curPolicyFullNameDataVersionMap
-                .keySet()
+        return currentlyLoadedPolicies
+                .values()
                 .stream()
-                .filter(fullPolicyName -> fullPolicyName.endsWith(policyName))
+                .filter(policyV1 -> {
+                    String fullName = policyV1.getData().getPolicyType() + "." + policyV1.getData().getName();
+                    return fullName.endsWith(policyName);
+                })
+                .map(policyV1 -> policyV1.getData().getPolicyType() + "." + policyV1.getData().getName())
                 .collect(Collectors.toList());
     }
 

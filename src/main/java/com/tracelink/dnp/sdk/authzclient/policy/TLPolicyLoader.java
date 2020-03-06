@@ -42,6 +42,7 @@ public class TLPolicyLoader {
     private static Map<String,AuthorizationManagerPolicyV1> currentlyLoadedPolicies = new HashMap<>();
     private static Map<String,Pair<Integer,OpaOperation>> opaPolicyOperationMap = new HashMap<>();
     private static Map<String,Integer> policyDataVersionMap = new HashMap<>();
+    private static Long loadingInterval;
 
     private enum OpaOperation {
         CREATE,
@@ -50,11 +51,12 @@ public class TLPolicyLoader {
         IGNORE
     }
 
-    private TLPolicyLoader(Context con, Vertx ver, Integer opaClientPort,String appId) {
+    private TLPolicyLoader(Context con, Vertx ver, Integer opaClientPort,String appId, Long interval) {
         vertx = ver;
         opaClient = new TLOpaClient(opaClientPort, vertx);
         context = con;
         applicationId = appId;
+        loadingInterval = interval;
     }
 
     /**
@@ -74,10 +76,11 @@ public class TLPolicyLoader {
      * @param vertx - The vertx
      * @param opaClientPort - The port number of opa web client
      * @param appId - current application id for which policies to be loaded from auth-manager
+     * @param delay time interval between polling calls to authorization-manager for policy updates
      * @return policyLoader instance
      */
-    public static TLPolicyLoader init(Context context, Vertx vertx, Integer opaClientPort, String appId) {
-        tlPolicyLoader = new TLPolicyLoader(context, vertx, opaClientPort, appId);
+    public static TLPolicyLoader init(Context context, Vertx vertx, Integer opaClientPort, String appId, Long delay) {
+        tlPolicyLoader = new TLPolicyLoader(context, vertx, opaClientPort, appId, delay);
         return tlPolicyLoader;
     }
 
@@ -100,12 +103,20 @@ public class TLPolicyLoader {
                 .collect(Collectors.toList());
     }
 
+    /**
+     * invokes the periodic polling and loading of policies for application.
+     * @return completable
+     */
     public Completable startPolicyLoading() {
-        vertx.setPeriodic(5000, ar -> periodicPolling().subscribe());
+        vertx.setPeriodic(loadingInterval, ar -> periodicPolling().subscribe());
         return Completable.complete();
     }
 
-
+    /**
+     * performs querying authorization for application policies, parsing result , fetching policies and building
+     * operations based on the status of the policy
+     * @return completable
+     */
     private Completable periodicPolling() {
         Map<String, Pair<Integer, OpaOperation>> policyOperationMap = new HashMap<>();
 
@@ -125,6 +136,11 @@ public class TLPolicyLoader {
                 .flatMapCompletable(TLPolicyLoader::buildResult);
     }
 
+    /**
+     *
+     * @param queryRequest input query request for the relationship appOwnsPolicy in authorization-manager.
+     * @return response consisting of the query results, containing all linked policy ids to this application.
+     */
     private static Single<AuthorizationManagerQueryApplicationOwnsPolicyResponseV1> queryApplicationOwnsPolicies(
             AuthorizationManagerQueryApplicationOwnsPolicyV1 queryRequest) {
         logger.debug("In queryApplicationOwnsPolicies .. ");
@@ -146,19 +162,23 @@ public class TLPolicyLoader {
                         ))).getOrElseGet(Single::error);
     }
 
+    /**
+     *
+     * @param queryResult handle the result of appOwnsPolicy query and return the list of policy ids.
+     * @return List of all the policies that belongs to the queried application.
+     */
     private static List<String> handleResponse(AuthorizationManagerQueryApplicationOwnsPolicyResponseV1 queryResult) {
-        logger.debug("In handleResponse for querying applicationOwnsPolicy.. ");
-        return  getIdList(queryResult.getDocuments());
-    }
-
-    private static List<String> getIdList(List<Document> documents) {
-        logger.debug("In getIdList for querying applicationOwnsPolicy.. ");
-        return documents.stream()
+        logger.debug("In handleResponse parsing query result to build policy list... ");
+        return queryResult.getDocuments().stream()
                 .map(doc -> doc.getPayload().getData().getToId())
                 .collect(Collectors.toList());
     }
 
-
+    /**
+     * Read the authorization manager for the policies and build the policy object for each policy to be stored in OPA
+     * @param policyIds list of policy ids
+     * @return Single of all policies response
+     */
     private static Single<List<AuthorizationManagerReadPolicyResponseV1>> readPolicies(List<String> policyIds) {
 
         return Observable.fromIterable(policyIds)
@@ -169,6 +189,11 @@ public class TLPolicyLoader {
                 .toList();
     }
 
+    /**
+     * Build a list of currently loaded polices and operationMap for OPA operation to be performed on policy
+     * @param policies list of policies
+     * @return Completable
+     */
     private static Completable buildResult(List<AuthorizationManagerReadPolicyResponseV1> policies) {
         policies.forEach(
                 policy -> {
@@ -180,7 +205,10 @@ public class TLPolicyLoader {
         return Completable.complete();
     }
 
-
+    /**
+     * Based on policy status and version, map an operation to be performed in OPA
+     * @param policy policy
+     */
     private static void buildPolicyOperationMap(AuthorizationManagerReadPolicyResponseV1 policy) {
         int policyVersion = policy.getDataVersion();
         String policyStatus = policy.getData().getStatus().value();
@@ -208,6 +236,11 @@ public class TLPolicyLoader {
         }
     }
 
+    /**
+     *
+     * @param readResult read response of reading a policy
+     * @return Policy object
+     */
     private static AuthorizationManagerPolicyV1 getPolicy(AuthorizationManagerReadPolicyResponseV1 readResult) {
         logger.info("In getPolicy create a policy object from read response... ");
         return new AuthorizationManagerPolicyV1()
@@ -231,7 +264,12 @@ public class TLPolicyLoader {
 
     }
 
-    // OPA Operations
+    /**
+     *
+     * @param policies currently loaded policies map
+     * @param opaOperationMap Map of operation to be performed on loaded policies.
+     * @return Completable
+     */
     private static Completable updateOpa(Map<String, AuthorizationManagerPolicyV1> policies,
                                          Map<String,Pair<Integer,OpaOperation>> opaOperationMap) {
 
@@ -251,7 +289,10 @@ public class TLPolicyLoader {
         return Completable.complete();
     }
 
-
+    /**
+     * Create  the policy if doesn't exist in OPA or update the existing with new content.
+     * @param policy policy object
+     */
     private static void createUpdatePolicy(AuthorizationManagerPolicyV1 policy) {
         logger.debug("createUpdatePolicy: start createUpdate policy: " + policy.getData().getName());
 
@@ -275,7 +316,10 @@ public class TLPolicyLoader {
                 .subscribe();
     }
 
-
+    /**
+     * Delete the policy from OPA.
+     * @param policy policy object
+     */
     private static void deletePolicy(AuthorizationManagerPolicyV1 policy) {
 
         logger.debug("deletePolicy: start delete policy: " + policy.getId());

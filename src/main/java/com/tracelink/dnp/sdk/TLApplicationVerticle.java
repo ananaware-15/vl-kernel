@@ -234,7 +234,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     private Completable initializePolicyCLient() {
         if (initialSettings.getEnableAuthz()) {
             return Single.fromCallable(() -> TLPolicyLoader.init(startupContext, vertx,8181,
-                    eventHandlers.get(0).getModuleContext().getApplicationId()))
+                    eventHandlers.get(0).getModuleContext().getApplicationId(),
+                    initialSettings.getPolicyLoaderIntervalMs()))
                     .flatMapCompletable(TLPolicyLoader::startPolicyLoading);
         } else {
             return Completable.complete();

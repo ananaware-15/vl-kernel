@@ -28,10 +28,14 @@ public class InitialSettings {
     private static final String INITIAL_OUTBOUND_DATASPACE_CONFIG_NAME = "initialOutboundDataSpace";
     private static final String INITIAL_INTERNAL_DATASPACE_CONFIG_NAME = "initialInternalDataSpace";
     private static final String INITIAL_OWNER_CONFIG_NAME = "initialOwner";
+    private static final Long DEFAULT_POLICY_LOADER_INTERVAL_MS = 60 * 1000L;
+    private static final Integer DEFAULT_OPA_CLIENT_PORT = 8181;
     private Map<String, Object> moduleConfigMap;
     private String s3bucket;
     private String seedFilePath;
     private Boolean enableAuthz;
+    private Integer opaClientPort;
+    private Long policyLoaderIntervalMs;
     private String initialInternalDataSpace;
     private String initialOutboundDataSpace;
     private String initialOwner;
@@ -74,6 +78,12 @@ public class InitialSettings {
 
         enableAuthz = Boolean.valueOf(moduleConfigMap
                 .getOrDefault("enableAuthz", false).toString());
+
+        policyLoaderIntervalMs = Long.valueOf(moduleConfigMap.getOrDefault("policyLoaderInterval",
+                DEFAULT_POLICY_LOADER_INTERVAL_MS).toString());
+
+        opaClientPort = Integer.valueOf(moduleConfigMap
+                .getOrDefault("opaClientPort", DEFAULT_OPA_CLIENT_PORT).toString());
 
         String appName = Try.ofNullable(moduleContext)
                 .map(ModuleContext::getAppName)
@@ -127,6 +137,14 @@ public class InitialSettings {
 
     public Boolean getEnableAuthz() {
         return enableAuthz;
+    }
+
+    public Long getPolicyLoaderIntervalMs() {
+        return policyLoaderIntervalMs;
+    }
+
+    public Integer getOpaClientPort() {
+        return opaClientPort;
     }
 
     public String getInitialInternalDataSpace() {

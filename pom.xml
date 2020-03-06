@@ -44,7 +44,7 @@
             java $JAVA_JVM_ARGS \
             -XX:+UseG1GC -Xmx2g -Xms32m -XX:-UseAdaptiveSizePolicy \
             -jar $VERTICLE_HOME/$VERTICLE_FILE \
-            -cp /usr/src/app/config/
+            -cp /usr/src/app/config/ com.tracelink.dnp.sdk.TLLauncher run $VERTICLE_NAME
         </docker.cmd>
 
         <docker.basedir>/</docker.basedir>

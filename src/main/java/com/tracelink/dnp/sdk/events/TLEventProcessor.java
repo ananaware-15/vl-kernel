@@ -503,8 +503,10 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         Boolean handlerEnforcement = Boolean.valueOf(moduleConfigMap
                 .getOrDefault("enableHandlerEnforcement", false).toString());
         if (handlerEnforcement) {
+            String policyName = input.handlerContext().eventHeaders().eventTopic().replace("-",".")
+                    .replace(":",".");
             return input.handlerContext().client()
-                    .authzClient().rxPolicyClient().verify(input.handlerContext().eventHeaders().eventTopic(),
+                    .authzClient().rxPolicyClient().verify(policyName,
                             input.handlerContext())
                     .doOnError(err -> logger.error("policy validation could not be performed"));
         } else {

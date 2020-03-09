@@ -40,7 +40,7 @@ public class TLPolicyLoader {
     private static final String READ_POLICY_ADDR = "authorization-manager:read-policy:v1";
     private static String applicationId;
     private static Map<String,AuthorizationManagerPolicyV1> currentlyLoadedPolicies = new HashMap<>();
-    private static Map<String,Pair<Integer,OpaOperation>> opaPolicyOperationMap = new HashMap<>();
+    private static Map<String,Pair<Integer,OpaOperation>> opaPolicyOperationMap;
     private static Map<String,Integer> policyDataVersionMap = new HashMap<>();
     private static Long loadingInterval;
 
@@ -49,6 +49,11 @@ public class TLPolicyLoader {
         UPDATE,
         DELETE,
         IGNORE
+    }
+
+    enum Status {
+        ACTIVE,
+        INACTIVE
     }
 
     private TLPolicyLoader(Context con, Vertx ver, Integer opaClientPort,String appId, Long interval) {
@@ -118,8 +123,7 @@ public class TLPolicyLoader {
      * @return completable
      */
     private Completable periodicPolling() {
-        Map<String, Pair<Integer, OpaOperation>> policyOperationMap = new HashMap<>();
-
+        opaPolicyOperationMap = new HashMap<>();
         String applicationOwnsPolicyQuery = String.format("{\"predicates\":[{\"type\":\"PREDICATE\","
                 + "\"logicalOperator\":"
                 + "\"TRUE\",\"clauses\":[{\"type\":\"TERM\",\"comparisonOperator\":\"EQ\",\"schemaId\":"
@@ -214,20 +218,21 @@ public class TLPolicyLoader {
         String policyStatus = policy.getData().getStatus().value();
         String policyId = policy.getId();
 
-        if (policyStatus.equalsIgnoreCase("ACTIVE") && policyDataVersionMap.containsKey(policyId)
+        if (policyStatus.equalsIgnoreCase(Status.ACTIVE.toString()) && policyDataVersionMap.containsKey(policyId)
                 &&  policyVersion > policyDataVersionMap.get(policyId)) {
 
             opaPolicyOperationMap.put(policy.getId(), Pair.of(policyVersion,OpaOperation.UPDATE));
             policyDataVersionMap.remove(policyId);
-        } else if (policyStatus.equalsIgnoreCase("ACTIVE") && policyDataVersionMap.containsKey(policyId)
+        } else if (policyStatus.equalsIgnoreCase(Status.ACTIVE.toString()) && policyDataVersionMap.containsKey(policyId)
                 && policyVersion == policyDataVersionMap.get(policyId)) {
-            // Inactive and already removed
+
             opaPolicyOperationMap.put(policy.getId(), Pair.of(policyVersion,OpaOperation.IGNORE));
-        } else if (policyStatus.equalsIgnoreCase("INACTIVE") && policyDataVersionMap.containsKey(policyId)) {
+        } else if (policyStatus.equalsIgnoreCase(Status.INACTIVE.toString())
+                && policyDataVersionMap.containsKey(policyId)) {
 
             opaPolicyOperationMap.put(policy.getId(), Pair.of(policyVersion,OpaOperation.DELETE));
-            policyDataVersionMap.remove(policyId);
-        } else if (policyStatus.equalsIgnoreCase("INACTIVE")
+           // policyDataVersionMap.remove(policyId);
+        } else if (policyStatus.equalsIgnoreCase(Status.INACTIVE.toString())
                 && !policyDataVersionMap.containsKey(policy.getId())) {
 
             opaPolicyOperationMap.put(policy.getId(), Pair.of(policyVersion,OpaOperation.IGNORE));
@@ -274,9 +279,10 @@ public class TLPolicyLoader {
                                          Map<String,Pair<Integer,OpaOperation>> opaOperationMap) {
 
         if (opaOperationMap.size() == 0) {
-            logger.debug("No policies to update");
+            logger.info("No policies to update");
         }
 
+        logger.info("Came to perform operation again with size: " + opaOperationMap.size());
         opaOperationMap.forEach((id, value) -> {
             if (value.getRight().equals(OpaOperation.CREATE) || value.getRight().equals(OpaOperation.UPDATE)) {
                 createUpdatePolicy(policies.get(id));
@@ -290,7 +296,7 @@ public class TLPolicyLoader {
     }
 
     /**
-     * Create  the policy if doesn't exist in OPA or update the existing with new content.
+     * Create if doesn't exist in OPA or update the existing with new content.
      * @param policy policy object
      */
     private static void createUpdatePolicy(AuthorizationManagerPolicyV1 policy) {

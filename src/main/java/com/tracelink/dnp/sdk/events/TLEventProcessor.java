@@ -531,7 +531,9 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                         .onErrorResumeNext(e -> Single.error(handleException(e, input.event(), topic)))
                         .doOnSuccess(ign -> logger.debug("Successfully handled non rx event: "
                                 + input.event().address()))
-                        .doOnSuccess(iRequest -> logger.debug("Created response: " + iRequest.payload())))
+                        .doOnSuccess(iRequest -> logger.debug("Created response: " + iRequest.payload())
+                        )
+                )
                 .blockingGet();
     }
 

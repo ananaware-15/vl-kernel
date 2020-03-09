@@ -79,7 +79,7 @@ public class InitialSettings {
         enableAuthz = Boolean.valueOf(moduleConfigMap
                 .getOrDefault("enableAuthz", false).toString());
 
-        policyLoaderIntervalMs = Long.valueOf(moduleConfigMap.getOrDefault("policyLoaderInterval",
+        policyLoaderIntervalMs = Long.valueOf(moduleConfigMap.getOrDefault("policyLoaderIntervalMs",
                 DEFAULT_POLICY_LOADER_INTERVAL_MS).toString());
 
         opaClientPort = Integer.valueOf(moduleConfigMap

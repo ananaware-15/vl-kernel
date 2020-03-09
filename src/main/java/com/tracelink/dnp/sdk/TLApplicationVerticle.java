@@ -429,7 +429,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 .flatMap(ap -> ap.getAnnotation(handler, TLHandler.class)
                         .map(Single::just)
                         .getOrElseGet(Single::error))
-                .map(annotation -> builder.withInputEvent(annotation.input()));
+                .map(annotation -> builder.withInputEvent(annotation.input()).withOutputEvent(annotation.output()));
     }
 
     private Single<EventHandlerData> convertToHandlerData(Class classHandler, ModuleContext moduleContext,

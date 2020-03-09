@@ -23,12 +23,14 @@ public class EventHandlerData<T extends TLObject, V extends TLObject> {
     private final TLEventHandler syncInstance;
     private final TLEventHandlerReactive reactiveInstance;
     private final String inputEvent;
+    private final String outputEvent;
     private final boolean useReactive;
     private MessageConsumer<String> eventBusHandler;
     private ModuleContext moduleContext;
 
     private EventHandlerData(EventHandlerDataBuilder builder) {
         this.inputEvent = builder.inputEvent;
+        this.outputEvent = builder.outputEvent;
         this.moduleContext = builder.moduleContext;
         if (Objects.nonNull(builder.syncInstance)) {
             this.syncInstance = builder.syncInstance;
@@ -66,6 +68,10 @@ public class EventHandlerData<T extends TLObject, V extends TLObject> {
         return inputEvent;
     }
 
+    public String outputEvent() {
+        return outputEvent;
+    }
+
     public boolean useReactive() {
         return useReactive;
     }
@@ -83,6 +89,7 @@ public class EventHandlerData<T extends TLObject, V extends TLObject> {
         private TLEventHandler syncInstance = null;
         private TLEventHandlerReactive reactiveInstance = null;
         private String inputEvent;
+        private String outputEvent;
         private ModuleContext moduleContext;
         private ContextLogger contextLogger;
         private Vertx vertx;
@@ -138,6 +145,11 @@ public class EventHandlerData<T extends TLObject, V extends TLObject> {
 
         public EventHandlerDataBuilder withInputEvent(String inputEvent) {
             this.inputEvent = inputEvent;
+            return this;
+        }
+
+        public EventHandlerDataBuilder withOutputEvent(String outputEvent) {
+            this.outputEvent = outputEvent;
             return this;
         }
 

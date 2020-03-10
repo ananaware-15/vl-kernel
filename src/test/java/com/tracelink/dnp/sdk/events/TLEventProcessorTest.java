@@ -894,7 +894,6 @@ public class TLEventProcessorTest {
         ContextLogger logger = PowerMockito.mock(ContextLogger.class);
         Context handlerContext = DefaultContext.builder()
                 .withVertx(vertx)
-                //.withLogger(Utils.createLogger(vertx, "test", header.getEventName(), "", getClass(), null))
                 .withLogger(logger)
                 .withEventHeaders(header).build();
 

@@ -2,6 +2,12 @@ package com.tracelink.dnp.sdk.events;
 
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
+import com.jayway.jsonpath.Configuration;
+import com.jayway.jsonpath.DocumentContext;
+import com.jayway.jsonpath.JsonPath;
+import com.jayway.jsonpath.ParseContext;
+import com.jayway.jsonpath.spi.json.JacksonJsonProvider;
+import com.jayway.jsonpath.spi.mapper.JacksonMappingProvider;
 import com.tracelink.dnp.api.TLEventHandler;
 import com.tracelink.dnp.api.TLEventHandlerReactive;
 import com.tracelink.dnp.api.TLObject;
@@ -22,10 +28,12 @@ import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
 import com.tracelink.dnp.sdk.events.impl.HandlerReturn;
 import com.tracelink.dnp.sdk.events.impl.IntermediateRequest;
 import com.tracelink.dnp.sdk.exceptions.HandlerException;
+import com.tracelink.dnp.sdk.logging.ContextKeys;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.TypeReferenceWrapper;
 import com.tracelink.dnp.sdk.utils.Utils;
+import com.tracelink.dnp.utils.ConfigHelper;
 import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
@@ -49,6 +57,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Collectors;
 
 import static java.lang.String.format;
 import static java.util.Objects.nonNull;
@@ -85,6 +94,17 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
     protected final ExecutorService threadPool;
     private Map<String, Object> moduleConfigMap;
     private EventUtils eventUtils;
+
+    private static final ParseContext PARSE_CONTEXT;
+
+    static {
+        Configuration jpConfig = Configuration.builder()
+                .jsonProvider(new JacksonJsonProvider())
+                .mappingProvider(new JacksonMappingProvider())
+                .build();
+
+        PARSE_CONTEXT = JsonPath.using(jpConfig);
+    }
 
     /**
      * Constructor for TLEventProcessor,
@@ -483,8 +503,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                                                        T request, String topic) {
 
         ContextLogger logger = input.handlerContext().log();
-        Map<String, Object> config = input.handlerContext().configuration();
-        logRequest(logger, config, topic, request);
+        logRequest(logger, topic, request);
 
         Single<IntermediateRequest<V>> result;
         if (useReactive) {
@@ -494,19 +513,19 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         }
 
         return result
-                .doOnSuccess(req -> logResponse(logger, config, topic, req.payload()))
-                .doOnError(ex -> logResponse(logger, config, topic, ex));
+                .doOnSuccess(req -> logResponse(logger, topic, req.payload()))
+                .doOnError(ex -> logResponse(logger, topic, ex))
+                .doFinally(() -> clearBusinessContextLog(logger));
     }
 
     private Single<IntermediateRequest<V>> invokeHandler(
             IntermediateRequest<String> input, String topic) {
 
         var log = input.handlerContext().log();
-        return handleEvent(input,  JacksonCodec.decodeValue(input.payload(), requestClass), topic)
+        return handleEvent(input, JacksonCodec.decodeValue(input.payload(), requestClass), topic)
                 .doOnError(ign -> log.error("Failed to handle event [{}][{}]",
                         input.event().headers().get("headerJson"),
                         input.event().body()))
-                .doOnError(ex -> log.error("Failure message: " + ex.getMessage()))
                 .doOnSuccess(ign -> log.info("Successfully handled event [{}][{}]",
                         input.event().headers().get("headerJson"),
                         input.event().body()))
@@ -666,21 +685,47 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         return Single.just(payload);
     }
 
-    private void logRequest(ContextLogger logger, Map<String, Object> config, String topic, T request) {
+    private void logRequest(ContextLogger logger, String topic, T request) {
+        setBusinessContextLog(logger, requestClass, request);
         logger.info("handleEvent enter [{}] blocking?={}", topic, !useReactive);
-
-        // TODO as part of TLNK-11635 add context params and log request object
     }
 
-    private void logResponse(ContextLogger logger, Map<String, Object> config, String topic, V response) {
+    private void logResponse(ContextLogger logger, String topic, V response) {
+        setBusinessContextLog(logger, responseClass, response);
         logger.info("handleEvent exit [{}] success", topic);
-
-        // TODO as part of TLNK-11635 add context params and log response object
     }
 
-    private void logResponse(ContextLogger logger, Map<String, Object> config, String topic, Throwable ex) {
+    private void logResponse(ContextLogger logger, String topic, Throwable ex) {
         logger.info("handleEvent exit [{}] error [{}]", topic, ex.getLocalizedMessage());
+    }
 
-        // TODO as part of TLNK-11635 add context params and log response object
+    private void setBusinessContextLog(ContextLogger logger, TypeReferenceWrapper<?> type, Object payload) {
+        Map<String, Object> logConfig = getLogConfig(type);
+        if (!logConfig.isEmpty()) {
+            DocumentContext context = PARSE_CONTEXT.parse(Json.encode(payload));
+            Map<String, String> businessContext =
+                    logConfig.entrySet()
+                            .stream()
+                            .map(entry -> Pair.of(entry.getKey(), entry.getValue().toString()))
+                            .filter(pair -> StringUtils.isNoneEmpty(pair.getLeft(), pair.getRight()))
+                            .map(pair -> Pair.of(pair.getLeft(),
+                                    Try.of(() -> context.read(pair.getRight())).getOrElseGet(ex -> null)))
+                            .filter(pair -> Objects.nonNull(pair.getRight()))
+                            .collect(Collectors.toMap(Pair::getLeft, pair -> pair.getRight().toString()));
+
+            logger.addContextParam(ContextKeys.BUSINESS_CONTEXT, Json.encode(businessContext));
+        } else {
+            clearBusinessContextLog(logger);
+        }
+    }
+
+    private void clearBusinessContextLog(ContextLogger logger) {
+        logger.removeContextParam(ContextKeys.BUSINESS_CONTEXT);
+    }
+
+    private Map<String, Object> getLogConfig(TypeReferenceWrapper<?> type) {
+        String[] parts = type.getType().getTypeName().split("\\.");
+        String className = parts[parts.length - 1];
+        return ConfigHelper.getMap(moduleConfigMap, "logging", ContextKeys.BUSINESS_CONTEXT, className);
     }
 }

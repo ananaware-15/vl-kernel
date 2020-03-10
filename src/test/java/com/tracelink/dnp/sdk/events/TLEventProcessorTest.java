@@ -19,10 +19,10 @@ import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
 import com.tracelink.dnp.sdk.events.impl.HandlerReturn;
 import com.tracelink.dnp.sdk.events.impl.IntermediateRequest;
 import com.tracelink.dnp.sdk.exceptions.HandlerException;
+import com.tracelink.dnp.sdk.logging.ContextKeys;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
 import com.tracelink.dnp.sdk.utils.EventUtils;
-import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
 import io.reactivex.Single;
@@ -52,6 +52,7 @@ import org.powermock.reflect.Whitebox;
 
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
@@ -69,6 +70,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.powermock.api.mockito.PowerMockito.mock;
 import static org.powermock.api.mockito.PowerMockito.when;
 
@@ -850,12 +852,19 @@ public class TLEventProcessorTest {
 
     @Test(timeout = TIMEOUT)
     public void testInvokeHandlerRxSuccess() throws InterruptedException {
+
+        Map<String, Object> moduleConfig = Map.of("logging",
+                Map.of(ContextKeys.BUSINESS_CONTEXT,
+                        Map.of(HelloRequest.class.getSimpleName(), Map.of("req", "$.message"),
+                                HelloResponse.class.getSimpleName(), Map.of("res", "$.message"))));
+
         Vertx vertx = mock(Vertx.class);
         TLEventHandlerGoodRx goodHandler = new TLEventHandlerGoodRx();
         TLEventProcessor processor = TLEventProcessor.builder()
                 .withVertx(vertx)
                 .withEventHandler(goodHandler)
                 .withThreadPool(threadPool)
+                .withModuleConfigMap(moduleConfig)
                 .build()
                 .blockingGet();
 
@@ -883,9 +892,11 @@ public class TLEventProcessorTest {
         Message<String> event = mock(Message.class);
         when(event.headers()).thenReturn(headerMap);
 
+        ContextLogger logger = PowerMockito.mock(ContextLogger.class);
         Context handlerContext = DefaultContext.builder()
                 .withVertx(vertx)
-                .withLogger(Utils.createLogger(vertx, "test", header.getEventName(), "", getClass(), null))
+                //.withLogger(Utils.createLogger(vertx, "test", header.getEventName(), "", getClass(), null))
+                .withLogger(logger)
                 .withEventHeaders(header).build();
 
         IntermediateRequest<String> request = Try.of(() -> Json.encode(new HelloRequest("DEMO PAYLOAD")))
@@ -920,6 +931,14 @@ public class TLEventProcessorTest {
                 .assertNoErrors()
                 .dispose();
         vertx.close();
+
+        ArgumentCaptor<String> ctxKeyCaptor = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<String> ctxValueCaptor = ArgumentCaptor.forClass(String.class);
+        Mockito.verify(logger, Mockito.times(2)).addContextParam(ctxKeyCaptor.capture(), ctxValueCaptor.capture());
+        assertThat(ctxKeyCaptor.getAllValues().stream().allMatch(key -> key.equals(ContextKeys.BUSINESS_CONTEXT)), is(true));
+        List<String> values = ctxValueCaptor.getAllValues();
+        assertThat(values.get(0), is("{\"req\":\"DEMO PAYLOAD\"}"));
+        assertThat(values.get(1), is("{\"res\":\"Hello:DEMO PAYLOAD\"}"));
     }
 
     @Test(timeout = TIMEOUT)

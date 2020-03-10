@@ -4,7 +4,6 @@ import com.tracelink.dnp.api.context.Clients;
 import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.ContextUtils;
-import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import io.vertx.reactivex.core.Vertx;
 
 import java.util.Map;
@@ -42,9 +41,7 @@ public class DefaultContextUtils implements ContextUtils {
         private final Map<String, Object> configuration;
         private final DefaultEventHeaders eventHeaders;
         private final Clients client;
-        private final ContextLogger logger;
-        private final String originalLicensePlate;
-
+        private final ContextLogger baseLogger;
 
         public ChildRunnable(Consumer<Context> inner, Map<String, Object> configuration,
                 DefaultEventHeaders eventHeaders, Clients client, ContextLogger logger, Vertx vertx) {
@@ -52,17 +49,14 @@ public class DefaultContextUtils implements ContextUtils {
             this.configuration = configuration;
             this.eventHeaders = eventHeaders;
             this.client = client;
-            this.logger = logger;
+            this.baseLogger = logger;
             this.inner = inner;
-            this.originalLicensePlate = logger.getLicensePlate();
         }
 
         @Override
         public void run() {
-            var llp = new LogLicensePlate(originalLicensePlate);
-            var licensePlate = llp.generateChildLicensePlate();
-            eventHeaders.headerV2.setLicensePlate(licensePlate);
-            logger.setLicensePlate(licensePlate);
+            ContextLogger logger = baseLogger.createChildLogger();
+            eventHeaders.headerV2.setLicensePlate(logger.getLicensePlate());
             var context = DefaultContext.builder()
                     .withEventHeaders(eventHeaders.headerV2)
                     .withClients(client)

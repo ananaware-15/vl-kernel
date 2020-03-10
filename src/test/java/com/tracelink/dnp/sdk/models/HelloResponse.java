@@ -2,12 +2,13 @@ package com.tracelink.dnp.sdk.models;
 
 import com.tracelink.dnp.api.TLObject;
 
-import java.util.Random;
+import java.util.Arrays;
+import java.util.List;
 
 public class HelloResponse implements TLObject {
 
     private String message;
-    private int index = new Random().nextInt(100);
+    private List<Hello> hello = Arrays.asList(new Hello(), new Hello(), new Hello());
 
     public HelloResponse() {
     }
@@ -24,11 +25,11 @@ public class HelloResponse implements TLObject {
         this.message = message;
     }
 
-    public int getIndex() {
-        return index;
+    public List<Hello> getHello() {
+        return hello;
     }
 
-    public void setIndex(int index) {
-        this.index = index;
+    public void setHello(List<Hello> hello) {
+        this.hello = hello;
     }
 }

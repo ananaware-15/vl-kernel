@@ -854,8 +854,8 @@ public class TLEventProcessorTest {
 
         Map<String, Object> moduleConfig = Map.of("logging",
                 Map.of(ContextKeys.BUSINESS_CONTEXT,
-                        Map.of(HelloRequest.class.getSimpleName(), Map.of("req", "$.message", "idx", "$.index"),
-                                HelloResponse.class.getSimpleName(), Map.of("res", "$.message", "idx", "$.index"))));
+                        Map.of(HelloRequest.class.getSimpleName(), Map.of("req", "$.message", "hi", "$.hello[*].intValue"),
+                                HelloResponse.class.getSimpleName(), Map.of("res", "$.message", "hi", "$.hello[*].strValue"))));
 
         Vertx vertx = mock(Vertx.class);
         TLEventHandlerGoodRx goodHandler = new TLEventHandlerGoodRx();

@@ -70,7 +70,6 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.powermock.api.mockito.PowerMockito.mock;
 import static org.powermock.api.mockito.PowerMockito.when;
 
@@ -855,8 +854,8 @@ public class TLEventProcessorTest {
 
         Map<String, Object> moduleConfig = Map.of("logging",
                 Map.of(ContextKeys.BUSINESS_CONTEXT,
-                        Map.of(HelloRequest.class.getSimpleName(), Map.of("req", "$.message"),
-                                HelloResponse.class.getSimpleName(), Map.of("res", "$.message"))));
+                        Map.of(HelloRequest.class.getSimpleName(), Map.of("req", "$.message", "idx", "$.index"),
+                                HelloResponse.class.getSimpleName(), Map.of("res", "$.message", "idx", "$.index"))));
 
         Vertx vertx = mock(Vertx.class);
         TLEventHandlerGoodRx goodHandler = new TLEventHandlerGoodRx();
@@ -937,8 +936,8 @@ public class TLEventProcessorTest {
         Mockito.verify(logger, Mockito.times(2)).addContextParam(ctxKeyCaptor.capture(), ctxValueCaptor.capture());
         assertThat(ctxKeyCaptor.getAllValues().stream().allMatch(key -> key.equals(ContextKeys.BUSINESS_CONTEXT)), is(true));
         List<String> values = ctxValueCaptor.getAllValues();
-        assertThat(values.get(0), is("{\"req\":\"DEMO PAYLOAD\"}"));
-        assertThat(values.get(1), is("{\"res\":\"Hello:DEMO PAYLOAD\"}"));
+        assertThat(values.get(0), containsString("\"req:DEMO PAYLOAD\""));
+        assertThat(values.get(1), containsString("\"res:Hello:DEMO PAYLOAD\""));
     }
 
     @Test(timeout = TIMEOUT)

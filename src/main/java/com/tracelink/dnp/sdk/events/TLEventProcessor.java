@@ -51,6 +51,7 @@ import org.apache.commons.lang3.tuple.Pair;
 
 import javax.annotation.Nonnull;
 import java.util.Date;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -703,7 +704,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         Map<String, Object> logConfig = getLogConfig(type);
         if (!logConfig.isEmpty()) {
             DocumentContext context = PARSE_CONTEXT.parse(Json.encode(payload));
-            Map<String, String> businessContext =
+            List<String> businessContext =
                     logConfig.entrySet()
                             .stream()
                             .map(entry -> Pair.of(entry.getKey(), entry.getValue().toString()))
@@ -711,7 +712,8 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                             .map(pair -> Pair.of(pair.getLeft(),
                                     Try.of(() -> context.read(pair.getRight())).getOrElseGet(ex -> null)))
                             .filter(pair -> Objects.nonNull(pair.getRight()))
-                            .collect(Collectors.toMap(Pair::getLeft, pair -> pair.getRight().toString()));
+                            .map(pair -> pair.getLeft() + ":" + pair.getRight())
+                            .collect(Collectors.toList());
 
             logger.addContextParam(ContextKeys.BUSINESS_CONTEXT, Json.encode(businessContext));
         } else {

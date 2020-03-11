@@ -36,7 +36,9 @@ import com.tracelink.wv.client.exception.WvWriteException;
 import com.tracelink.wv.client.impl.logical.WorldviewClientLogicalRxImpl;
 import com.tracelink.wv.client.impl.logical.WorldviewWriteBatchImpl;
 import com.tracelink.wv.client.internal.CommunicationChannelFactory;
+import com.tracelink.wv.client.utils.WorldviewDatabaseUtils;
 import com.tracelink.wv.common.model.tcp.DbConfig;
+import com.tracelink.wv.common.util.DbUtils;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.tuple.Pair;
@@ -46,6 +48,10 @@ import org.slf4j.LoggerFactory;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
+
+import static com.tracelink.wv.client.utils.WorldviewDatabaseUtils.toEffectiveKey;
+import static com.tracelink.wv.client.utils.WorldviewDatabaseUtils.toEffectiveKeys;
 
 public class WorldviewDatabaseImpl implements Database {
 
@@ -364,6 +370,7 @@ public class WorldviewDatabaseImpl implements Database {
 
     @Override
     public Single<Try<ReadResult>> getOne(String key, ReadContext context) {
+        key = toEffectiveKey(key);
         com.tracelink.wv.common.model.context.ReadContext readContext =
                 new com.tracelink.wv.common.model.context.ReadContext();
         Pair<String, com.tracelink.wv.common.model.context.ReadContext> params = Pair.of(key, readContext);
@@ -382,6 +389,7 @@ public class WorldviewDatabaseImpl implements Database {
 
     @Override
     public Single<Try<DeleteResult>> deleteOne(String key, WriteContext context) {
+        key = toEffectiveKey(key);
         com.tracelink.wv.common.model.context.WriteContext writeContext =
                 new com.tracelink.wv.common.model.context.WriteContext();
         Pair<String, com.tracelink.wv.common.model.context.WriteContext> params = Pair.of(key, writeContext);
@@ -424,6 +432,7 @@ public class WorldviewDatabaseImpl implements Database {
 
     @Override
     public Single<Try<DeleteResult>> deleteMany(List<String> keys, WriteContext context) {
+        keys = toEffectiveKeys(keys);
         com.tracelink.wv.common.model.context.WriteContext writeContext =
                 new com.tracelink.wv.common.model.context.WriteContext();
         Pair<List<String>, com.tracelink.wv.common.model.context.WriteContext> params = Pair.of(keys, writeContext);
@@ -444,6 +453,7 @@ public class WorldviewDatabaseImpl implements Database {
 
     @Override
     public Single<Try<ReadResult>> getMany(List<String> keys, ReadContext context) {
+        keys = toEffectiveKeys(keys);
         com.tracelink.wv.common.model.context.ReadContext readContext =
                 new com.tracelink.wv.common.model.context.ReadContext();
         Pair<List<String>, com.tracelink.wv.common.model.context.ReadContext> params = Pair.of(keys, readContext);

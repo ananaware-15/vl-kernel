@@ -122,7 +122,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         this.className = getClass().getSimpleName();
         this.wvClients = WorldviewClientsCache.getInstance();
         this.eventBus = vertx.eventBus();
-        this.moduleConfigMap = moduleConfigMap;
+        this.moduleConfigMap = Map.copyOf(moduleConfigMap);
         this.defaultLogger = createLogger(licensePlate);
         this.eventUtils = new EventUtils(vertx, defaultLogger);
     }

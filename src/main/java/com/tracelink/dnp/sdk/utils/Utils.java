@@ -23,60 +23,53 @@ public class Utils {
     }
 
     /**
-     * Create context logger
-     * @param vertx - vertx instance
-     * @param dataspace - dataspace for the context
-     * @param eventName - Event logger is in context for
-     * @param ownerId - Owner logger is in context for
-     * @param className - Class logger is for
+     * Create context logger.
+     *
+     * @param vertx        - vertx instance
+     * @param dataspace    - dataspace for the context
+     * @param eventName    - Event logger is in context for
+     * @param ownerId      - Owner logger is in context for
+     * @param className    - Class logger is for
      * @param licensePlate - License plate to create with logger
      * @return Logger
      */
     public static ContextLogger createLogger(Vertx vertx, String dataspace, String eventName,
-            String ownerId, String className, String licensePlate) {
-        var logBuilder = DnpLoggerFactory.builder(vertx)
-                .withDataspace(dataspace)
-                .withEventName(eventName)
-                .withLicensePlate(licensePlate)
-                .withOwnerId(ownerId);
-        var moduleContext = ModuleContext.getModuleContext();
-        moduleContext
-                .onSuccess(c -> {
-                    logBuilder.withModuleName(c.getModuleName())
-                            .withApplication(c.getAppName())
-                            .withProviderId(c.getProvider())
-                            .withModuleVersion(c.getBuildName());
-                });
-        return logBuilder.createLogger(className);
+                                             String ownerId, String className, String licensePlate) {
+
+        return createBuilder(vertx, dataspace, eventName, ownerId, licensePlate).createLogger(className);
     }
 
     /**
-     * Create context logger
-     * @param vertx - vertx instance
-     * @param dataspace - dataspace for the context
-     * @param eventName - Event logger is in context for
-     * @param ownerId - Owner logger is in context for
-     * @param className - Class logger is for
+     * Create context logger.
+     *
+     * @param vertx        - vertx instance
+     * @param dataspace    - dataspace for the context
+     * @param eventName    - Event logger is in context for
+     * @param ownerId      - Owner logger is in context for
+     * @param className    - Class logger is for
      * @param licensePlate - License plate to create with logger
      * @return Logger
      */
     public static ContextLogger createLogger(Vertx vertx, String dataspace, String eventName,
-            String ownerId, Class<?> className, String licensePlate) {
+                                             String ownerId, Class<?> className, String licensePlate) {
+
+        return createBuilder(vertx, dataspace, eventName, ownerId, licensePlate).createLogger(className);
+    }
+
+    private static DnpLoggerFactory.Builder createBuilder(Vertx vertx, String dataspace, String eventName,
+                                                          String ownerId, String licensePlate) {
         var logBuilder = DnpLoggerFactory.builder(vertx)
                 .withDataspace(dataspace)
                 .withEventName(eventName)
                 .withLicensePlate(licensePlate)
                 .withOwnerId(ownerId);
-        var moduleContext = ModuleContext.getModuleContext();
-        moduleContext
-                .onSuccess(c -> {
-                    logBuilder.withModuleName(c.getModuleName())
-                            .withApplication(c.getAppName())
-                            .withProviderId(c.getProvider())
-                            .withModuleVersion(c.getBuildName());
-                });
-        return logBuilder.createLogger(className);
+
+        ModuleContext.getModuleContext()
+                .onSuccess(c -> logBuilder.withModuleName(c.getModuleName())
+                        .withApplication(c.getAppName())
+                        .withProviderId(c.getProvider())
+                        .withModuleVersion(c.getBuildName()));
+
+        return logBuilder;
     }
-
-
 }

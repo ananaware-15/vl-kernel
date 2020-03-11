@@ -122,7 +122,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         this.className = getClass().getSimpleName();
         this.wvClients = WorldviewClientsCache.getInstance();
         this.eventBus = vertx.eventBus();
-        this.moduleConfigMap = moduleConfigMap;
+        this.moduleConfigMap = Map.copyOf(moduleConfigMap);
         this.defaultLogger = createLogger(licensePlate);
         this.eventUtils = new EventUtils(vertx, defaultLogger);
     }
@@ -725,9 +725,12 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         logger.removeContextParam(ContextKeys.BUSINESS_CONTEXT);
     }
 
+    /**
+     * Get the class SimpleName without the trailing version marker.
+     */
     private Map<String, Object> getLogConfig(TypeReferenceWrapper<?> type) {
         String[] parts = type.getType().getTypeName().split("\\.");
-        String className = parts[parts.length - 1];
+        String className = parts[parts.length - 1].replaceAll("^(.*)(V\\d)$", "$1");
         return ConfigHelper.getMap(moduleConfigMap, "logging", ContextKeys.BUSINESS_CONTEXT, className);
     }
 }

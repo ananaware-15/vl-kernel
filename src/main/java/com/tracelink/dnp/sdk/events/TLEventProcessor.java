@@ -524,12 +524,6 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
 
         var log = input.handlerContext().log();
         return handleEvent(input, JacksonCodec.decodeValue(input.payload(), requestClass), topic)
-                .doOnError(ign -> log.error("Failed to handle event [{}][{}]",
-                        input.event().headers().get("headerJson"),
-                        input.event().body()))
-                .doOnSuccess(ign -> log.info("Successfully handled event [{}][{}]",
-                        input.event().headers().get("headerJson"),
-                        input.event().body()))
                 .onErrorResumeNext(err -> {
                     if (err instanceof HttpCodedException) {
                         return Single.error(createError((HttpCodedException) err,

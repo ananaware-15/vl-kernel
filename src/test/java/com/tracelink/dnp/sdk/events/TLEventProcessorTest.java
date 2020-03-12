@@ -838,7 +838,7 @@ public class TLEventProcessorTest {
         ArgumentCaptor<String> strCaptor = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<Object> objCaptor = ArgumentCaptor.forClass(String.class);
         // 'Before' log
-        Mockito.verify(contextLogger, Mockito.times(2)).info(msgCaptor.capture(), strCaptor.capture(), objCaptor.capture());
+        Mockito.verify(contextLogger, Mockito.times(1)).info(msgCaptor.capture(), strCaptor.capture(), objCaptor.capture());
         assertThat(msgCaptor.getAllValues().get(0), containsString("handleEvent enter"));
         assertThat(strCaptor.getAllValues().get(0), is(header.getEventName()));
         assertThat(objCaptor.getAllValues().get(0), is(true));

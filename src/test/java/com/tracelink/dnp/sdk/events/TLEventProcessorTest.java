@@ -5,6 +5,7 @@ import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.TLEventHandler;
 import com.tracelink.dnp.api.TLEventHandlerReactive;
 import com.tracelink.dnp.api.annotation.TLHandler;
+import com.tracelink.dnp.api.configuration.BusinessContextConfiguration.Rule;
 import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.HandlerErrorCode;
@@ -854,8 +855,8 @@ public class TLEventProcessorTest {
 
         Map<String, Object> moduleConfig = Map.of("logging",
                 Map.of(ContextKeys.BUSINESS_CONTEXT,
-                        Map.of(HelloRequest.class.getSimpleName(), Map.of("req", "$.message", "hi", "$.hello[*].intValue"),
-                                HelloResponse.class.getSimpleName(), Map.of("res", "$.message", "hi", "$.hello[*].strValue"))));
+                        Map.of(HelloRequest.class.getSimpleName(), List.of(new Rule("req", "$.message"), new Rule("hi", "$.hello[*].intValue")),
+                                HelloResponse.class.getSimpleName(), List.of(new Rule("res", "$.message"), new Rule("hi", "$.hello[*].strValue")))));
 
         Vertx vertx = mock(Vertx.class);
         TLEventHandlerGoodRx goodHandler = new TLEventHandlerGoodRx();

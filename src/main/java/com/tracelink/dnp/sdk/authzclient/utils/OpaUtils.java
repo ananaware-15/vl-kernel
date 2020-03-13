@@ -22,7 +22,7 @@ public class OpaUtils {
         JsonObject fullAuthzInfoJson = new JsonObject();
         fullAuthzInfoJson.put("environment", generateEnvironmentInfo(context));
         fullAuthzInfoJson.put("action", generateActionInfo(context, caller));
-        fullAuthzInfoJson.put("principal", authzToken);
+        fullAuthzInfoJson.put("principal", JsonObject.fromJson(authzToken).get());
         return fullAuthzInfoJson.toString();
     }
 

@@ -6,6 +6,11 @@ import com.tracelink.dnp.api.context.RxPolicyClient;
 import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyClientImpl;
 import com.tracelink.dnp.sdk.authzclient.policy.TLRxPolicyClientImpl;
+import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.Jwt;
+import io.jsonwebtoken.JwtException;
+import io.jsonwebtoken.Jwts;
+import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.core.Vertx;
 
 public class TLAuthzClient implements AuthzClient {
@@ -50,7 +55,14 @@ public class TLAuthzClient implements AuthzClient {
     }
 
     private String decodeAuthzToken(String jwtAuthzToken) {
+        if (jwtAuthzToken.equalsIgnoreCase("Authz")) {
+            return new JsonObject().toString();
+        }
         //TODO: get certificate and decode authz token into plain text
-        return jwtAuthzToken;
+        String[] splitToken = jwtAuthzToken.split("\\.");
+        String unsignedToken = splitToken[0] + "." + splitToken[1] + ".";
+        Jwt<?, ?> jwt = Jwts.parser().parse(unsignedToken);
+        Claims claims = (Claims) jwt.getBody();
+        return JsonObject.mapFrom(claims).toString();
     }
 }

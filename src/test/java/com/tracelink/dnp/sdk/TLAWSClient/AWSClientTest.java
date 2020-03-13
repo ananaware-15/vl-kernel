@@ -105,7 +105,7 @@ public class AWSClientTest extends TestCase {
         headerV1.setCorrelationId("abcc");
 
         HeaderContextV2 contextV1 = new HeaderContextV2();
-        contextV1.setAuthzToken("Autz");
+        contextV1.setAuthzToken("Authz");
         contextV1.setOwnerId(uuid());
         contextV1.setPublisher(uuid());
         contextV1.setTimestamp(new Date().getTime());

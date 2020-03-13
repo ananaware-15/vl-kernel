@@ -16,6 +16,7 @@ import org.apache.commons.lang3.StringUtils;
 
 import java.util.Date;
 import java.util.Locale;
+import java.util.Optional;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 
@@ -32,7 +33,6 @@ public class EventUtils {
      */
     public HeadersInternalRequestHeaderV2 createHeaderV2(EventHeaders existingHeader, String topic) {
         HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2();
-
         HeaderContextV2 contextV2 = new HeaderContextV2();
         // TODO Discussion to be done on handling the AUTHZ Token
         contextV2.withAuthzToken("Authz")
@@ -62,10 +62,9 @@ public class EventUtils {
     public HeadersInternalRequestHeaderV2 createHeaderV2(HeadersInternalRequestHeaderV2 existingHeader,
             String appName, String topic) {
         HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2();
-
         HeaderContextV2 contextV2 = new HeaderContextV2();
         // TODO Discussion to be done on handling the AUTHZ Token
-        contextV2.withAuthzToken("Authz")
+        contextV2.withAuthzToken(Optional.ofNullable(existingHeader.getContext().getAuthzToken()).orElse("Authz"))
                 .withEventId(uuid())
                 .withAppName(appName)
                 .withOwnerId(existingHeader.getContext().getOwnerId())
@@ -88,15 +87,16 @@ public class EventUtils {
      *
      * @param externalHeader - External header to convert
      * @param localizationCode - localizationCode to set in header
+     * @param authzToken - authorization token to set in header
      * @return headers - internal headers
      */
     public HeadersInternalRequestHeaderV2
-            convertHeaderExternalToInternalV1(HeadersExternalRequestHeaderV1 externalHeader, String localizationCode) {
+            convertHeaderExternalToInternalV1(HeadersExternalRequestHeaderV1 externalHeader, String localizationCode,
+                                              String authzToken) {
         HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2();
-
         HeaderContextV2 contextV1 = new HeaderContextV2();
         // TODO Discussion to be done on handling the AUTHZ Token
-        contextV1.withAuthzToken("Authz")
+        contextV1.withAuthzToken(authzToken)
                 .withEventId(uuid())
                 .withOwnerId(externalHeader.getOwnerId())
                 .withAppName(externalHeader.getAppName())

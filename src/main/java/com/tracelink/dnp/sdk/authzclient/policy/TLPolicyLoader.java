@@ -282,7 +282,6 @@ public class TLPolicyLoader {
             logger.info("No policies to update");
         }
 
-        logger.info("Came to perform operation again with size: " + opaOperationMap.size());
         opaOperationMap.forEach((id, value) -> {
             if (value.getRight().equals(OpaOperation.CREATE) || value.getRight().equals(OpaOperation.UPDATE)) {
                 createUpdatePolicy(policies.get(id));
@@ -342,11 +341,11 @@ public class TLPolicyLoader {
                     }
                 })
                 .doOnSuccess(id -> {
-                    policyDataVersionMap.remove(id);
-                    logger.debug("Policy with id: " + packageName + " get removed from OPA engine");
+                    policyDataVersionMap.remove(policy.getId());
+                    logger.debug("Policy with id: " + packageName + " removed from OPA engine");
                 })
-                .doOnError(err -> logger.error("Error occurred during delete policy with id: "
-                        + packageName + " into OPA engine. Error: " + err.getMessage()))
+                .doOnError(err -> logger.error("Error occurred in deleting policy with id: " + packageName
+                        + err.getMessage()))
                 .subscribe();
     }
 }

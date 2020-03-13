@@ -132,7 +132,10 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                 ConfigHelper.getMap(moduleConfigMap, "logging", ContextKeys.BUSINESS_CONTEXT);
 
         businessContextCfg = com.tracelink.dnp.utils.parser.Json.convertValue(businessCtxCfgMap,
-                BusinessContextConfiguration.class).getOrElseGet(ex -> new BusinessContextConfiguration());
+                BusinessContextConfiguration.class).getOrElseGet(ex -> {
+                    defaultLogger.error("Failed to parse logging.businessContext config", ex);
+                    return new BusinessContextConfiguration();
+                });
     }
 
     TLEventProcessor(Vertx vertx, ExecutorService threadPool, String licensePlate) {

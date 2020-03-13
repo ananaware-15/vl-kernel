@@ -33,12 +33,10 @@ import com.tracelink.wv.client.api.WorldviewWriteOptions;
 import com.tracelink.wv.client.exception.WvClientException;
 import com.tracelink.wv.client.exception.WvReadException;
 import com.tracelink.wv.client.exception.WvWriteException;
-import com.tracelink.wv.client.impl.logical.WorldviewClientLogicalRxImpl;
-import com.tracelink.wv.client.impl.logical.WorldviewWriteBatchImpl;
-import com.tracelink.wv.client.internal.CommunicationChannelFactory;
-import com.tracelink.wv.client.utils.WorldviewDatabaseUtils;
+import com.tracelink.wv.client.impl.WorldviewClientLogicalRxImpl;
+import com.tracelink.wv.client.impl.WorldviewWriteBatchImpl;
+import com.tracelink.wv.common.internal.communication.CommunicationChannelFactory;
 import com.tracelink.wv.common.model.tcp.DbConfig;
-import com.tracelink.wv.common.util.DbUtils;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.tuple.Pair;
@@ -48,10 +46,10 @@ import org.slf4j.LoggerFactory;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.stream.Collectors;
 
-import static com.tracelink.wv.client.utils.WorldviewDatabaseUtils.toEffectiveKey;
-import static com.tracelink.wv.client.utils.WorldviewDatabaseUtils.toEffectiveKeys;
+import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveKey;
+import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveKeys;
+
 
 public class WorldviewDatabaseImpl implements Database {
 

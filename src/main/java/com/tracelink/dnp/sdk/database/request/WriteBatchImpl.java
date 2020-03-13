@@ -1,16 +1,16 @@
 package com.tracelink.dnp.sdk.database.request;
 
-import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.api.database.request.WriteBatch;
 import com.tracelink.dnp.api.database.request.WriteOptions;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.client.api.WorldviewWriteBatch;
 import com.tracelink.wv.client.api.WorldviewWriteOptions;
-import com.tracelink.wv.client.impl.logical.WorldviewWriteBatchImpl;
+import com.tracelink.wv.client.impl.WorldviewWriteBatchImpl;
 
 import java.util.List;
 
-import static com.tracelink.wv.client.utils.WorldviewDatabaseUtils.toEffectiveKey;
-import static com.tracelink.wv.client.utils.WorldviewDatabaseUtils.toEffectiveKeys;
+import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveKey;
+import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveKeys;
 
 public class WriteBatchImpl implements WriteBatch {
 

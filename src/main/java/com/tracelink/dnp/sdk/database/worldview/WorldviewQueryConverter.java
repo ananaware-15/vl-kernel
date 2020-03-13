@@ -1,11 +1,10 @@
 package com.tracelink.dnp.sdk.database.worldview;
 
-import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.api.database.query.Predicate;
 import com.tracelink.dnp.api.database.query.Query;
 import com.tracelink.dnp.api.database.query.QueryWithScope;
 import com.tracelink.dnp.api.database.query.Term;
-import com.tracelink.wv.client.utils.WorldviewDatabaseUtils;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.common.model.query.QueryBuilder;
 import com.tracelink.wv.common.model.query.predicates.And;
 import com.tracelink.wv.common.model.query.predicates.Or;
@@ -21,13 +20,12 @@ import com.tracelink.wv.common.model.query.terms.LessThan;
 import com.tracelink.wv.common.model.query.terms.NotEquals;
 import com.tracelink.wv.common.model.query.terms.Open;
 import com.tracelink.wv.common.model.query.terms.OpenClosed;
-import com.tracelink.wv.common.util.DbUtils;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
 
-import static com.tracelink.wv.client.utils.WorldviewDatabaseUtils.toEffectiveSchemaId;
+import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveSchemaId;
 
 public class WorldviewQueryConverter implements QueryBuilder {
 
@@ -188,7 +186,7 @@ public class WorldviewQueryConverter implements QueryBuilder {
                 wvTerm = Try.failure(new UnsupportedOperationException("unsupported comparison operation: "
                         + term.getComparisonOperator()));
         }
-        return wvTerm;
+        return wvTerm.peek(t -> t.setOrigSchemaId(term.getSchemaId()));
     }
 
     private Try<com.tracelink.wv.common.model.query.terms.Term> toEquals(Term term) {

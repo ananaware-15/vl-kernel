@@ -16,6 +16,7 @@ import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.exceptions.HandlerErrorCode;
 import com.tracelink.dnp.api.exceptions.HttpCodedException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
@@ -66,10 +67,7 @@ import static org.apache.commons.lang3.StringUtils.splitByWholeSeparatorPreserve
 
 @SuppressWarnings("unused")
 public class TLEventProcessor<T extends TLObject, V extends TLObject> {
-
-    public static final String TRANSPORT_ERROR_CODE_400 = HandlerErrorCode._400_BAD_REQUEST.toString();
-    public static final String TRANSPORT_ERROR_CODE_500 = HandlerErrorCode._500_INTERNAL_SERVER_ERROR.toString();
-
+    
     TLEventHandler<T, V> handler;
     TLEventHandlerReactive<T, V> handlerReactive;
     boolean useReactive = false;
@@ -252,8 +250,8 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
     private Pair<DeliveryOptions, String> createErrorMessage(Throwable exception, String topic, String replyTopic,
             ContextLogger log) {
         Try<HandlerException> handlerException = Try.fromOptional(Optional.ofNullable(exception))
-                .filter(x -> x.getCause() instanceof HandlerException)
-                .map(obj -> (HandlerException) obj.getCause())
+                .filter(x -> x instanceof HandlerException)
+                .map(HandlerException.class::cast)
                 .onFailure(() -> {
                     log.error("Unknown event handling failure for topic [" + topic + "]",
                             exception);
@@ -265,10 +263,10 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                 .withOwnerId("")
                 .withPublisher("")
                 .withTimestamp(new Date().getTime());
-
         responseHeaderV1.withIsErr(true)
-                .withErrCode(handlerException.map(HandlerException::getErrorCode)
-                        .orElse(TRANSPORT_ERROR_CODE_500))
+                .withErrCode(handlerException
+                        .map(HandlerException::getErrorCode)
+                        .orElse(InternalServerErrorException.class.getSimpleName()))
                 .withErrMsg(getErrorMessageFromException(handlerException, exception))
                 .withEventName(replyTopic)
                 .withContext(contextV1)
@@ -313,14 +311,10 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                     String errMsg = className + " can not handle the '" + eventTopic + "' event. "
                             + "Failed to match topic" ;
                     contextPayload.getLeft().log().warn(errMsg);
-                    return createError(TRANSPORT_ERROR_CODE_400,
-                            new BadRequestException(errMsg),
-                            event, topic);
+                    return createDnpError(new BadRequestException(errMsg), event, topic);
                 })
                 .orElse(
-                        createError(TRANSPORT_ERROR_CODE_400,
-                                new BadRequestException(
-                                        className + " can not handle event with no type."),
+                        createDnpError(new BadRequestException(className + " can not handle event with no type."),
                                 event, topic)
                 );
     }
@@ -416,7 +410,8 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                 .flatMap(payload -> buildRequest(input.event(), Pair.of(input.handlerContext(), payload)).toSingle())
                 .onErrorResumeNext(e -> {
                     log.error("Failed to retrieve large message body");
-                    return Single.error(createError(TRANSPORT_ERROR_CODE_500, e, input.event(), topic));
+                    return Single.error(createDnpError(new InternalServerErrorException(e.getMessage(), e),
+                            input.event(), topic));
                 });
     }
 
@@ -437,7 +432,8 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                     }
                 })
                 .flatMap(json -> eventUtils.validateJson(appName, json, topic, input.handlerContext().log())
-                        .mapException(ex -> createError(TRANSPORT_ERROR_CODE_400, ex, input.event(), topic))
+                        .mapException(ex -> createDnpError(new BadRequestException(ex.getMessage(), ex), input.event(),
+                                topic))
                         .map(ignore -> input)
                         .toSingle());
 
@@ -455,7 +451,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         } else if (exception instanceof HandlerException) {
             return (HandlerException) exception;
         } else {
-            return createError(TRANSPORT_ERROR_CODE_500, exception, event, topic);
+            return createDnpError(new InternalServerErrorException(exception.getMessage(), exception), event, topic);
         }
     }
 
@@ -525,12 +521,16 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         var log = input.handlerContext().log();
         return handleEvent(input, JacksonCodec.decodeValue(input.payload(), requestClass), topic)
                 .onErrorResumeNext(err -> {
+                    // TODO Backward Compatibility for Edison 2 need to remove this in Edison 3,
                     if (err instanceof HttpCodedException) {
                         return Single.error(createError((HttpCodedException) err,
                                 input.event(), topic));
+                    } else if (err instanceof DnpException) {
+                        return Single.error(createDnpError((DnpException) err,
+                                input.event(), topic));
                     } else {
                         return Single.error(
-                                createError(TRANSPORT_ERROR_CODE_400, err, input.event(), topic));
+                                createDnpError(new BadRequestException(err.getMessage(), err), input.event(), topic));
                     }
                 });
     }
@@ -541,15 +541,24 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                                          String topic) {
         HandlerReturn data = createErrorReturn(errorCode, exception, event, topic)
                 .getOrElseGet(e -> new HandlerReturn(event, topic, Lists.newArrayList(e, exception),
-                        e.getMessage(), TRANSPORT_ERROR_CODE_500));
-
+                        e.getMessage(), InternalServerErrorException.class.getSimpleName()));
         return new HandlerException(data);
     }
 
+    // TODO Backward Compatibility for Edison 2 need to remove this in Edison 3,
+    @Deprecated
     private HandlerException createError(@Nonnull HttpCodedException exception,
                                          @Nonnull Message<String> event,
                                          String topic) {
         return createError(exception.getErrorCode(), exception, event, topic);
+    }
+
+    private HandlerException createDnpError(@Nonnull DnpException exception,
+                                         @Nonnull Message<String> event,
+                                         String topic) {
+        // TODO Treating Error Code as the exception name. Need to modify the header Internal v2 schema to have a
+        //  exception name and error code as well, testing it now right noe
+        return createError(exception.getClass().getSimpleName(), exception, event, topic);
     }
 
     private Try<HandlerReturn> createErrorReturn(@Nonnull String errorCode,
@@ -597,7 +606,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                                                      Message<String> event, String topic) {
         HandlerReturn data = createErrorReturnNoStack(errorCode, message, event, topic)
                 .getOrElseGet(e -> new HandlerReturn(event, topic, Lists.newArrayList(e),
-                        e.getMessage(), TRANSPORT_ERROR_CODE_500));
+                        e.getMessage(), InternalServerErrorException.class.getSimpleName()));
 
         return new HandlerException(data);
     }

@@ -7,8 +7,10 @@ import com.tracelink.dnp.api.TLEventHandlerReactive;
 import com.tracelink.dnp.api.annotation.TLHandler;
 import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.HandlerErrorCode;
 import com.tracelink.dnp.api.exceptions.HttpCodedException;
+import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.SchemaValidationException;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
@@ -177,7 +179,7 @@ public class TLEventProcessorTest {
 
         HandlerReturn handlerReturn = new HandlerReturn(event, "testHandler",
                 Lists.newArrayList(new IllegalArgumentException("TestErr1")),
-                "Handler Failed", HandlerErrorCode._400_BAD_REQUEST.toString());
+                "Handler Failed", InternalServerErrorException.class.getSimpleName());
         HandlerException handlerException = new HandlerException(handlerReturn);
 
         // Test private method
@@ -196,7 +198,7 @@ public class TLEventProcessorTest {
         assertTrue("Decode headers must succeed", tryResponseHdrs.isSuccess());
         assertEquals("Response topic must match expected", "bar", tryResponseHdrs.get().getEventName());
         assertTrue("Response must be error", tryResponseHdrs.get().getIsErr());
-        assertEquals("Error code must match", HandlerErrorCode._500_INTERNAL_SERVER_ERROR.toString(),
+        assertEquals("Error code must match", InternalServerErrorException.class.getSimpleName(),
                 tryResponseHdrs.get().getErrCode());
         assertEquals("Error message must match", "Handler Failed", tryResponseHdrs.get().getErrMsg());
     }
@@ -365,7 +367,7 @@ public class TLEventProcessorTest {
         // Test private method
         Try<HandlerException> whiteBoxResult =
                 Try.of(() -> Whitebox.invokeMethod(processor, "createError",
-                        HandlerErrorCode._400_BAD_REQUEST.toString(),
+                        BadRequestException.class.getSimpleName(),
                         new IllegalArgumentException("TestException"),
                         event, "foo:bar:v1"));
 
@@ -375,7 +377,7 @@ public class TLEventProcessorTest {
                 HandlerException.class.getSimpleName(),
                 result.getClass().getSimpleName());
 
-        assertEquals("Error Code Should Match", HandlerErrorCode._400_BAD_REQUEST.toString(),
+        assertEquals("Error Code Should Match", BadRequestException.class.getSimpleName(),
                 result.getErrorCode());
 
         assertEquals("Should have 1 error", 1, result.getErrors().size());
@@ -413,7 +415,7 @@ public class TLEventProcessorTest {
                 HandlerException.class.getSimpleName(),
                 result.getClass().getSimpleName());
 
-        assertEquals("Error Code Should Match", HandlerErrorCode._500_INTERNAL_SERVER_ERROR.toString(),
+        assertEquals("Error Code Should Match", InternalServerErrorException.class.getSimpleName(),
                 result.getErrorCode());
 
         assertEquals("Should have 2 error", 2, result.getErrors().size());
@@ -437,7 +439,7 @@ public class TLEventProcessorTest {
         // Test private method
         Try<HandlerException> whiteBoxResult =
                 Try.of(() -> Whitebox.invokeMethod(processor, "createErrorNoStackTrace",
-                        HandlerErrorCode._400_BAD_REQUEST.toString(),
+                        BadRequestException.class.getSimpleName(),
                         "TestException",
                         event, "foo:bar:v1"));
 
@@ -447,7 +449,7 @@ public class TLEventProcessorTest {
                 HandlerException.class.getSimpleName(),
                 result.getClass().getSimpleName());
 
-        assertEquals("Error Code Should Match", HandlerErrorCode._400_BAD_REQUEST.toString(),
+        assertEquals("Error Code Should Match", BadRequestException.class.getSimpleName(),
                 result.getErrorCode());
 
         assertEquals("Should have 0 error", 0, result.getErrors().size());
@@ -485,7 +487,7 @@ public class TLEventProcessorTest {
                 HandlerException.class.getSimpleName(),
                 result.getClass().getSimpleName());
 
-        assertEquals("Error Code Should Match", HandlerErrorCode._500_INTERNAL_SERVER_ERROR.toString(),
+        assertEquals("Error Code Should Match", InternalServerErrorException.class.getSimpleName(),
                 result.getErrorCode());
 
         assertEquals("Should have 1 error", 1, result.getErrors().size());
@@ -1259,7 +1261,7 @@ public class TLEventProcessorTest {
         assertTrue("Decode headers must succeed", tryResponseHdrs.isSuccess());
         assertEquals("Response topic must match expected", "foo:bar-response:v1", tryResponseHdrs.get().getEventName());
         assertTrue("Response must be error", tryResponseHdrs.get().getIsErr());
-        assertEquals("Error code must match", HandlerErrorCode._500_INTERNAL_SERVER_ERROR.toString(),
+        assertEquals("Error code must match", BadRequestException.class.getSimpleName(),
                 tryResponseHdrs.get().getErrCode());
 //        assertEquals("Error message must match", "DEMO", tryResponseHdrs.get().getErrMsg());
     }

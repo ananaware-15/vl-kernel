@@ -81,6 +81,8 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         config = vertxContext.config();
         loadLocalConfig();
 
+        ModuleContext.initialize(config);
+
         baseLogger = Utils.createLogger(vertx, "default", "startup", "prometheus", TLBaseVerticle.class, null);
         Json.encodePrettily(config)
                 .onSuccess(c -> baseLogger.info("Loaded config: {}", c));
@@ -90,14 +92,9 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         TLThreadHelper.setVertxEventLoopScheduler(RxHelper.scheduler(vertx.getDelegate()));
         TLThreadHelper.setThreadPoolExecutorService(threadPool);
 
-        String appName = config.getString("appName");
-
         // create worker scheduler
         RxJavaPlugins.setComputationSchedulerHandler(scheduler -> TLThreadHelper.getVertxEventLoopScheduler());
         RxJavaPlugins.setIoSchedulerHandler(scheduler -> TLThreadHelper.getVertxThreadPoolScheduler());
-
-        // create event loop scheduler
-        ModuleContext.initialize(config);
 
         if (isLocal && disableRouting) {
             return postBuildLookupMgrStage();

@@ -12,6 +12,7 @@ import com.tracelink.dnp.api.TLEventHandler;
 import com.tracelink.dnp.api.TLEventHandlerReactive;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLHandler;
+import com.tracelink.dnp.api.configuration.BusinessContextConfiguration;
 import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -93,6 +94,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
     protected final ExecutorService threadPool;
     private Map<String, Object> moduleConfigMap;
     private EventUtils eventUtils;
+    private BusinessContextConfiguration businessContextCfg;
 
     private static final ParseContext PARSE_CONTEXT;
 
@@ -123,6 +125,15 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         this.moduleConfigMap = Map.copyOf(moduleConfigMap);
         this.defaultLogger = createLogger(licensePlate);
         this.eventUtils = new EventUtils(vertx, defaultLogger);
+
+        Map<String, Object> businessCtxCfgMap =
+                ConfigHelper.getMap(moduleConfigMap, "logging", ContextKeys.BUSINESS_CONTEXT);
+
+        businessContextCfg = com.tracelink.dnp.utils.parser.Json.convertValue(businessCtxCfgMap,
+                BusinessContextConfiguration.class).getOrElseGet(ex -> {
+                    defaultLogger.error("Failed to parse logging.businessContext config", ex);
+                    return new BusinessContextConfiguration();
+                });
     }
 
     TLEventProcessor(Vertx vertx, ExecutorService threadPool, String licensePlate) {
@@ -704,16 +715,14 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
     }
 
     private void setBusinessContextLog(ContextLogger logger, TypeReferenceWrapper<?> type, Object payload) {
-        Map<String, Object> logConfig = getLogConfig(type);
+        List<BusinessContextConfiguration.Rule> logConfig = getLogConfig(type);
         if (!logConfig.isEmpty()) {
             DocumentContext context = PARSE_CONTEXT.parse(Json.encode(payload));
             List<String> businessContext =
-                    logConfig.entrySet()
-                            .stream()
-                            .map(entry -> Pair.of(entry.getKey(), entry.getValue().toString()))
-                            .filter(pair -> StringUtils.isNoneEmpty(pair.getLeft(), pair.getRight()))
-                            .map(pair -> Pair.of(pair.getLeft(),
-                                    Try.of(() -> context.read(pair.getRight())).getOrElseGet(ex -> null)))
+                    logConfig.stream()
+                            .filter(rule -> StringUtils.isNoneEmpty(rule.getName(), rule.getExpression()))
+                            .map(rule -> Pair.of(rule.getName(),
+                                    Try.of(() -> context.read(rule.getExpression())).getOrElseGet(ex -> null)))
                             .filter(pair -> Objects.nonNull(pair.getRight()))
                             .map(pair -> pair.getLeft() + ":" + pair.getRight())
                             .collect(Collectors.toList());
@@ -731,9 +740,9 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
     /**
      * Get the class SimpleName without the trailing version marker.
      */
-    private Map<String, Object> getLogConfig(TypeReferenceWrapper<?> type) {
+    private List<BusinessContextConfiguration.Rule> getLogConfig(TypeReferenceWrapper<?> type) {
         String[] parts = type.getType().getTypeName().split("\\.");
         String className = parts[parts.length - 1].replaceAll("^(.*)(V\\d)$", "$1");
-        return ConfigHelper.getMap(moduleConfigMap, "logging", ContextKeys.BUSINESS_CONTEXT, className);
+        return businessContextCfg.getOrDefault(className, Lists.newArrayList());
     }
 }

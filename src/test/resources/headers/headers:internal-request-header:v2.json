@@ -33,6 +33,11 @@
       "title": "Dataspace",
       "description": "The dataspace used to identify which dataspace the request belong to"
     },
+    "fromMethod" : {
+      "type": "string",
+      "title": "FromMethod",
+      "description": "The dataspace used to identify which dataspace the request belong to"
+    },
     "isMock": {
       "type": "boolean",
       "title": "Is Mock Message",

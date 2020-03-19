@@ -18,7 +18,6 @@ import com.tracelink.dnp.api.context.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.DnpException;
-import com.tracelink.dnp.api.exceptions.HandlerErrorCode;
 import com.tracelink.dnp.api.exceptions.HttpCodedException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
@@ -275,6 +274,9 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                 .withPublisher("")
                 .withTimestamp(new Date().getTime());
         responseHeaderV1.withIsErr(true)
+                .withExceptionName(handlerException
+                        .map(HandlerException::getExceptionName)
+                        .orElse(InternalServerErrorException.class.getSimpleName()))
                 .withErrCode(handlerException
                         .map(HandlerException::getErrorCode)
                         .orElse(InternalServerErrorException.class.getSimpleName()))
@@ -461,6 +463,9 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
             }
         } else if (exception instanceof HandlerException) {
             return (HandlerException) exception;
+        } else if (exception instanceof DnpException) {
+            DnpException hce = (DnpException) exception;
+            return createDnpError(hce, event, topic);
         } else {
             return createDnpError(new InternalServerErrorException(exception.getMessage(), exception), event, topic);
         }
@@ -491,6 +496,8 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
      */
     private Single<IntermediateRequest<V>> handleBlocking(
             IntermediateRequest<String> input, T request, String topic) {
+        // TODO Fix Error Returned From Blocking Handler, When wrapped in RX-Utils they by default result in a
+        //  completion error
         return RxUtils.rxBlocking(() -> handleNonRxEvent(input, request, topic), threadPool);
     }
 
@@ -533,6 +540,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         return handleEvent(input, JacksonCodec.decodeValue(input.payload(), requestClass), topic)
                 .onErrorResumeNext(err -> {
                     // TODO Backward Compatibility for Edison 2 need to remove this in Edison 3,
+                    System.out.println("err Class : " + err);
                     if (err instanceof HttpCodedException) {
                         return Single.error(createError((HttpCodedException) err,
                                 input.event(), topic));
@@ -546,6 +554,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                 });
     }
 
+    @Deprecated
     private HandlerException createError(@Nonnull String errorCode,
                                          @Nonnull Throwable exception,
                                          @Nonnull Message<String> event,
@@ -567,11 +576,13 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
     private HandlerException createDnpError(@Nonnull DnpException exception,
                                          @Nonnull Message<String> event,
                                          String topic) {
-        // TODO Treating Error Code as the exception name. Need to modify the header Internal v2 schema to have a
-        //  exception name and error code as well, testing it now right noe
-        return createError(exception.getClass().getSimpleName(), exception, event, topic);
+        HandlerReturn data = createDnpErrorReturn(exception, event, topic)
+                .getOrElseGet(e -> new HandlerReturn(event, topic, Lists.newArrayList(e, exception),
+                        e.getMessage(), InternalServerErrorException.class.getSimpleName()));
+        return new HandlerException(data);
     }
 
+    @Deprecated
     private Try<HandlerReturn> createErrorReturn(@Nonnull String errorCode,
                                                  @Nonnull Throwable exception,
                                                  @Nonnull Message<String> event,
@@ -590,6 +601,21 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
 
         return Try.of(() -> new HandlerReturn(event, topic, Lists.newArrayList(exception),
                 exception.getMessage(), errorCode));
+    }
+
+    private Try<HandlerReturn> createDnpErrorReturn(@Nonnull DnpException exception,
+                                                    @Nonnull Message<String> event,
+                                                    String topic) {
+        Try<Message<String>> nullCheck = Try.of(() -> exception)
+                .filter(Objects::nonNull)
+                .mapTry(() -> event)
+                .filter(Objects::nonNull);
+        if (nullCheck.isFailure()) {
+            return Try.failure(new IllegalArgumentException("Failed to generate error message, "
+                    + "cannot have null arguments"));
+        }
+        return Try.of(() -> new HandlerReturn(event, topic, Lists.newArrayList(exception),
+                exception.getMessage(), exception));
     }
 
     private Try<HandlerReturn> createErrorReturnNoStack(@Nonnull String errorCode,

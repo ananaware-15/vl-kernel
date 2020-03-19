@@ -30,6 +30,10 @@ public class HandlerException extends Exception {
         return handlerReturn.getErrorCode();
     }
 
+    public String getExceptionName() {
+        return handlerReturn.getExceptionName();
+    }
+
     public boolean isFailed() {
         return handlerReturn.isFailed();
     }

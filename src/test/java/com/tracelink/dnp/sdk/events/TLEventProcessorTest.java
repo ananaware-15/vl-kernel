@@ -38,6 +38,7 @@ import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.Message;
 import org.apache.commons.lang3.tuple.Pair;
 import org.junit.AfterClass;
+import org.junit.Assert;
 import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
@@ -1262,9 +1263,9 @@ public class TLEventProcessorTest {
         assertTrue("Decode headers must succeed", tryResponseHdrs.isSuccess());
         assertEquals("Response topic must match expected", "foo:bar-response:v1", tryResponseHdrs.get().getEventName());
         assertTrue("Response must be error", tryResponseHdrs.get().getIsErr());
-        assertEquals("Error code must match", BadRequestException.class.getSimpleName(),
-                tryResponseHdrs.get().getErrCode());
-//        assertEquals("Error message must match", "DEMO", tryResponseHdrs.get().getErrMsg());
+        assertEquals("Exception Name must match", BadRequestException.class.getSimpleName(),
+                tryResponseHdrs.get().getExceptionName());
+        Assert.assertTrue(tryResponseHdrs.get().getErrMsg().contains("DEMO"));
     }
 
     public static class TLEventHandlerBad extends TLEventHandler<HelloRequest, HelloResponse> {
@@ -1313,7 +1314,7 @@ public class TLEventProcessorTest {
 
         @Override
         public HelloResponse processEvent(Context context, HelloRequest event) throws HttpCodedException {
-            throw new HttpCodedException(HandlerErrorCode._400_BAD_REQUEST, ERROR_MSG);
+            throw new HttpCodedException(HandlerErrorCode._404_NOT_FOUND, ERROR_MSG);
         }
     }
 

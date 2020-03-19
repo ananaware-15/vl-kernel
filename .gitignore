@@ -1,0 +1,9 @@
+.settings/
+.project
+.idea/
+*.iml
+target/
+/checkstyle.xml
+*.sh
+.DS_Store
+examples/

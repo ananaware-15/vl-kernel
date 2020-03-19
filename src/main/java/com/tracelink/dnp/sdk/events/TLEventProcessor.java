@@ -540,7 +540,6 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         return handleEvent(input, JacksonCodec.decodeValue(input.payload(), requestClass), topic)
                 .onErrorResumeNext(err -> {
                     // TODO Backward Compatibility for Edison 2 need to remove this in Edison 3,
-                    System.out.println("err Class : " + err);
                     if (err instanceof HttpCodedException) {
                         return Single.error(createError((HttpCodedException) err,
                                 input.event(), topic));

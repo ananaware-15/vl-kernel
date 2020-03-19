@@ -364,9 +364,8 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                                             .withDatabase(worldview)
                                             .withAuthzClient(new TLAuthzClient(vertx,
                                                     headers.getContext().getAuthzToken(),
-                                                    Optional.ofNullable(headers.getAdditionalProperties()
-                                                            .get("fromMethod")).orElse(" ").toString()))
-//                                                   headers.getAdditionalProperties().get("fromMethod").toString()))
+                                                    Optional.ofNullable(headers.getFromMethod())
+                                                            .orElse(" ").toString()))
                                             .build())
                                     .map(clients -> DefaultContext.builder()
                                             .withClients(clients)
@@ -566,7 +565,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                         .flatMap(payload -> buildRequest(input.event(), input.handlerContext(), payload)))
                 .doOnSuccess(ign -> logger.debug("Successfully handled rx event: " + input.event().address()))
                 .doOnSuccess(iRequest -> logger.debug("Created response: " + iRequest.payload()))
-                .doOnError(err -> logger.info("Failed to apply the policy: " + err.getMessage()));
+                .doOnError(err -> logger.info("failed to handler event: " + err.getMessage() + err.getCause()));
     }
 
     private Single<IntermediateRequest<V>> handleEvent(IntermediateRequest<String> input,

@@ -179,9 +179,13 @@ public class TLEventProcessorTest {
         processor.register();
         Message<String> event = mock(Message.class);
 
+        /*
+        public HandlerReturn(Message<String> event, String handlerName, List<Throwable> errors,
+                         String responseMsg, DnpException exception) {
+         */
         HandlerReturn handlerReturn = new HandlerReturn(event, "testHandler",
-                Lists.newArrayList(new IllegalArgumentException("TestErr1")),
-                "Handler Failed", InternalServerErrorException.class.getSimpleName());
+                Lists.newArrayList(new BadRequestException("TestErr1")),
+                "Handler Failed", new BadRequestException("TestErr1"));
         HandlerException handlerException = new HandlerException(handlerReturn);
 
         // Test private method
@@ -200,8 +204,8 @@ public class TLEventProcessorTest {
         assertTrue("Decode headers must succeed", tryResponseHdrs.isSuccess());
         assertEquals("Response topic must match expected", "bar", tryResponseHdrs.get().getEventName());
         assertTrue("Response must be error", tryResponseHdrs.get().getIsErr());
-        assertEquals("Error code must match", InternalServerErrorException.class.getSimpleName(),
-                tryResponseHdrs.get().getErrCode());
+        assertEquals("Exception Message must match", BadRequestException.class.getSimpleName(),
+                tryResponseHdrs.get().getExceptionName());
         assertEquals("Error message must match", "Handler Failed", tryResponseHdrs.get().getErrMsg());
     }
 

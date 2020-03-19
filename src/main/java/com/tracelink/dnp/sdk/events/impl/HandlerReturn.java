@@ -1,6 +1,5 @@
 package com.tracelink.dnp.sdk.events.impl;
 
-import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import io.vertx.reactivex.core.eventbus.Message;
 
@@ -16,23 +15,6 @@ public class HandlerReturn {
     private String errorCode;
     private final boolean failed;
     private final Message<String> event;
-
-    /**
-     * Represents the response of an event handler.
-     *
-     * @param handlerName - Name of event handler
-     * @param responseMsg - Json response
-     * @param event - Event that contains reply callback
-     */
-    public HandlerReturn(Message<String> event, String handlerName, String responseMsg) {
-        this.handlerName = handlerName;
-        this.responseMsg = responseMsg;
-        this.errors = Lists.newArrayList();
-        this.errorCode = null;
-        this.exceptionName = null;
-        this.failed = false;
-        this.event = event;
-    }
 
     /**
      * Represents the response of an event handler.

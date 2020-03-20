@@ -1120,6 +1120,7 @@ public class TLEventProcessorTest {
                 .withEventId(eventId)
                 .withOwnerId(UUID.randomUUID().toString())
                 .withPublisher(UUID.randomUUID().toString())
+                .withAppName("foo")
                 .withTimestamp(new Date().getTime());
 
         header.withEventName("foo:bar:v1")
@@ -1202,6 +1203,7 @@ public class TLEventProcessorTest {
                 .withEventId(eventId)
                 .withOwnerId(UUID.randomUUID().toString())
                 .withPublisher(UUID.randomUUID().toString())
+                .withAppName("foo")
                 .withTimestamp(new Date().getTime());
 
         header.withEventName("foo:bar:v1")

@@ -34,9 +34,9 @@ import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.TypeReferenceWrapper;
 import com.tracelink.dnp.sdk.utils.Utils;
-import com.tracelink.dnp.utils.ConfigHelper;
 import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.reactivex.disposables.Disposable;
@@ -54,6 +54,7 @@ import javax.annotation.Nonnull;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
+import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -128,12 +129,14 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         this.defaultLogger = createLogger(licensePlate);
         this.eventUtils = new EventUtils(vertx, defaultLogger);
 
-        Map<String, Object> businessCtxCfgMap =
-                ConfigHelper.getMap(moduleConfigMap, "logging", ContextKeys.BUSINESS_CONTEXT);
-
-        businessContextCfg = com.tracelink.dnp.utils.parser.Json.convertValue(businessCtxCfgMap,
-                BusinessContextConfiguration.class).getOrElseGet(ex -> {
-                    defaultLogger.error("Failed to parse logging.businessContext config", ex);
+        String path = "logging." + ContextKeys.BUSINESS_CONTEXT;
+        businessContextCfg = Try.of(() -> new JsonObject(moduleConfigMap))
+                .map(obj -> obj.at(path, BusinessContextConfiguration.class))
+                .filter(Objects::nonNull)
+                .getOrElseGet(ex -> {
+                    if (!(ex instanceof NoSuchElementException)) {
+                        defaultLogger.error("Failed to parse logging.businessContext config", ex);
+                    }
                     return new BusinessContextConfiguration();
                 });
     }

@@ -1,6 +1,8 @@
 package com.tracelink.dnp.sdk.database.worldview;
 
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.database.worldview.util.MockingWorldview;
+import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.client.result.ReadResult;
 import com.tracelink.wv.client.result.WriteResult;
@@ -58,7 +60,8 @@ public class WorldviewDatabaseLogicalDbTest {
     public void setup() throws Exception {
         mockingWorldview = new MockingWorldview();
         schemaManager = mockingWorldview.wv.getSchemaManager();
-        contextLogger = Utils.createLogger(mockingWorldview.vertx, "", "", "", WorldviewDatabaseLogicalDbTest.class, null);
+        contextLogger = Utils
+                .createLogger(mockingWorldview.vertx, "", "", "", WorldviewDatabaseLogicalDbTest.class, null);
         /**
          * Load the schemas that will be used in these test cases.
          * Customize more load schemas functions for other tests.

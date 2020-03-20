@@ -615,8 +615,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         return Try.of(() -> IOUtils.readLines(resourceStream, Charset.defaultCharset()))
                 .orElse(Lists.newArrayList())
                 .stream()
-                // filter on app name, to make the cache light weight
-                .filter(str -> str.contains(appName))
                 .map(str -> location + "/" + str)
                 .collect(Collectors.toList());
     }

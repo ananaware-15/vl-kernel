@@ -63,7 +63,6 @@ import java.util.stream.Collectors;
 
 import static java.lang.String.format;
 import static java.util.Objects.nonNull;
-import static org.apache.commons.lang3.StringUtils.splitByWholeSeparatorPreserveAllTokens;
 
 @SuppressWarnings("unused")
 public class TLEventProcessor<T extends TLObject, V extends TLObject> {
@@ -438,7 +437,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
      * @return Single of Intermediate Request
      */
     private Single<IntermediateRequest<String>> eventValidation(IntermediateRequest<String> input, String topic) {
-        String appName = splitByWholeSeparatorPreserveAllTokens(topic, ":")[0];
+        String appName = input.handlerContext().eventHeaders().appName();
         return Single.just(Optional.ofNullable(input))
                 .flatMap(t -> {
                     if (t.isPresent()) {

@@ -164,10 +164,11 @@ public class EventUtils {
      * Convert internal header to external header
      *
      * @param internalHeader - Internal header to convert
+     * @param errorCode  - ErrorCode
      * @return headers - external headers
      */
     public HeadersExternalResponseHeaderV1
-            convertHeadersInternalToExternalV1(HeadersInternalResponseHeaderV2 internalHeader) {
+            convertHeadersInternalToExternalV1(HeadersInternalResponseHeaderV2 internalHeader, String errorCode) {
         HeadersExternalResponseHeaderV1 header = new HeadersExternalResponseHeaderV1();
         String genericMessage = "Internal Server Error";
         if (StringUtils.equals(internalHeader.getErrCode(), HandlerErrorCode._500_INTERNAL_SERVER_ERROR
@@ -175,10 +176,15 @@ public class EventUtils {
                 InternalServerErrorException.class.getSimpleName())) {
             internalHeader.setErrMsg(genericMessage);
         }
+        String erCode = Try.of(internalHeader::getErrCode)
+                .filter(StringUtils::isNoneEmpty)
+                .map(x -> internalHeader.getErrCode())
+                .orElse(errorCode);
+
         header.withEventName(internalHeader.getEventName())
                 .withCorrelationId(internalHeader.getCorrelationId())
                 .withDataspace(internalHeader.getDataspace())
-                .withErrCode(internalHeader.getErrCode())
+                .withErrCode(erCode)
                 .withLicensePlate(internalHeader.getLicensePlate())
                 .withIsErr(internalHeader.getIsErr())
                 .withOwnerId(internalHeader.getOwnerId())

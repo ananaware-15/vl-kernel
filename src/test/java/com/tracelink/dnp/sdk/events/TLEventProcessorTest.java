@@ -25,6 +25,7 @@ import com.tracelink.dnp.sdk.exceptions.HandlerException;
 import com.tracelink.dnp.sdk.logging.ContextKeys;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
+import com.tracelink.dnp.sdk.utils.ErrorHandlingUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
@@ -85,6 +86,8 @@ import static org.powermock.api.mockito.PowerMockito.when;
 public class TLEventProcessorTest {
 
     private static final long TIMEOUT = 10000;
+    static ContextLogger logger = PowerMockito.mock(ContextLogger.class);
+    private static ErrorHandlingUtils errorHandlingUtils;
     private ExecutorService threadPool = Executors.newFixedThreadPool(20);
 
     @Mock
@@ -96,6 +99,7 @@ public class TLEventProcessorTest {
         System.out.println(format("**** Begin Test %s", TLEventProcessorTest.class.getSimpleName()));
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
+        errorHandlingUtils = new ErrorHandlingUtils(logger);
     }
 
     @AfterClass
@@ -372,7 +376,7 @@ public class TLEventProcessorTest {
 
         // Test private method
         Try<HandlerException> whiteBoxResult =
-                Try.of(() -> Whitebox.invokeMethod(processor, "createError",
+                Try.of(() -> Whitebox.invokeMethod(errorHandlingUtils, "createError",
                         BadRequestException.class.getSimpleName(),
                         new IllegalArgumentException("TestException"),
                         event, "foo:bar:v1"));
@@ -410,7 +414,7 @@ public class TLEventProcessorTest {
 
         // Test private method
         Try<HandlerException> whiteBoxResult =
-                Try.of(() -> Whitebox.invokeMethod(processor, "createError",
+                Try.of(() -> Whitebox.invokeMethod(errorHandlingUtils, "createError",
                         (String) null,
                         new IllegalArgumentException("TestException"),
                         event, "foo:bar:v1"));
@@ -444,7 +448,7 @@ public class TLEventProcessorTest {
 
         // Test private method
         Try<HandlerException> whiteBoxResult =
-                Try.of(() -> Whitebox.invokeMethod(processor, "createErrorNoStackTrace",
+                Try.of(() -> Whitebox.invokeMethod(errorHandlingUtils, "createErrorNoStackTrace",
                         BadRequestException.class.getSimpleName(),
                         "TestException",
                         event, "foo:bar:v1"));
@@ -482,7 +486,7 @@ public class TLEventProcessorTest {
 
         // Test private method
         Try<HandlerException> whiteBoxResult =
-                Try.of(() -> Whitebox.invokeMethod(processor, "createErrorNoStackTrace",
+                Try.of(() -> Whitebox.invokeMethod(errorHandlingUtils, "createErrorNoStackTrace",
                         (String) null,
                         "TestException",
                         event, "foo:bar:v1"));

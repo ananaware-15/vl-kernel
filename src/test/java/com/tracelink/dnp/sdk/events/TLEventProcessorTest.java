@@ -5,6 +5,7 @@ import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.TLEventHandler;
 import com.tracelink.dnp.api.TLEventHandlerReactive;
 import com.tracelink.dnp.api.annotation.TLHandler;
+import com.tracelink.dnp.api.configuration.BusinessContextConfiguration;
 import com.tracelink.dnp.api.configuration.BusinessContextConfiguration.Rule;
 import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -782,12 +783,21 @@ public class TLEventProcessorTest {
 
     @Test(timeout = TIMEOUT)
     public void testInvokeHandlerSuccess() {
+        BusinessContextConfiguration businessContextConfiguration = new BusinessContextConfiguration();
+        businessContextConfiguration.addRules("HelloRequest", "msg:$.message");
+
+        Map<String, Object> configMap = Map.of(
+                "s3bucket", "my-bucket",
+                "initialOwner", "me",
+                "logging", Map.of(ContextKeys.BUSINESS_CONTEXT, businessContextConfiguration));
+
         Vertx vertx = mock(Vertx.class);
         TLEventHandlerGood goodHandler = new TLEventHandlerGood();
         TLEventProcessor processor = TLEventProcessor.builder()
                 .withVertx(vertx)
                 .withEventHandler(goodHandler)
                 .withThreadPool(threadPool)
+                .withModuleConfigMap(configMap)
                 .build()
                 .blockingGet();
 
@@ -859,6 +869,10 @@ public class TLEventProcessorTest {
         assertThat(msgCaptor.getValue(), containsString("handleEvent exit"));
         assertThat(msgCaptor.getValue(), containsString("success"));
         assertThat(strCaptor.getValue(), is(header.getEventName()));
+        // Business context for HelloRequest (configured at top of test method)
+        Mockito.verify(contextLogger, Mockito.times(1)).addContextParam(msgCaptor.capture(), strCaptor.capture());
+        assertThat(msgCaptor.getValue(), is(ContextKeys.BUSINESS_CONTEXT));
+        assertThat(strCaptor.getValue(), is("[\"msg:DEMO PAYLOAD\"]"));
     }
 
     @Test(timeout = TIMEOUT)

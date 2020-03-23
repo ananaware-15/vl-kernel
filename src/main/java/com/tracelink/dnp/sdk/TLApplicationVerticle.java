@@ -313,6 +313,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 .flatMap(annotationProcessor -> registerEventHandlers(annotationProcessor, moduleContext))
                 // use that annotation processor to register application modules
                 .flatMap(annotationProcessor -> registerApplicationModules(annotationProcessor, moduleContext))
+                .doOnError(err -> defaultLogger.error("Error While registering Annotation Processor: ", err))
                 .ignoreElement()
                 .doOnComplete(() -> {
                     defaultLogger.debug("Total Event Handlers registered: " + eventHandlers.size());

@@ -36,6 +36,7 @@ public class PolicyUtils {
          * Constructor
          * @param policyFullName full policy name
          */
+
         PolicyAttrs(String policyFullName) {
             String[] policyAttrs = policyFullName.split("\\.");
             type = policyAttrs[0];
@@ -54,7 +55,7 @@ public class PolicyUtils {
 
             if (!policyAttrs1.type.equals(policyAttrs2.type)) {
                 return policyAttrs1.type.equals(SYSTEM_POLICY) && policyAttrs2.type.equals(APPLICATION_POLICY) ? 1 : 0;
-            }else {
+            } else {
                 return 0;
             }
         });

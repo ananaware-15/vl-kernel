@@ -40,8 +40,8 @@ public class TLPolicyLoader {
     private static final String READ_POLICY_ADDR = "authorization-manager:read-policy:v1";
     private static String applicationId;
     private static Map<String,AuthorizationManagerPolicyV1> currentlyLoadedPolicies = new HashMap<>();
-    private static Map<String,Pair<Integer,OpaOperation>> opaPolicyOperationMap;
-    private static Map<String,Integer> policyDataVersionMap = new HashMap<>();
+    private static Map<String,Pair<Long,OpaOperation>> opaPolicyOperationMap;
+    private static Map<String,Long> policyDataVersionMap = new HashMap<>();
     private static Long loadingInterval;
 
     private enum OpaOperation {
@@ -214,7 +214,7 @@ public class TLPolicyLoader {
      * @param policy policy
      */
     private static void buildPolicyOperationMap(AuthorizationManagerReadPolicyResponseV1 policy) {
-        int policyVersion = policy.getDataVersion();
+        long policyVersion = policy.getDataVersion();
         String policyStatus = policy.getData().getStatus().value();
         String policyId = policy.getId();
 
@@ -276,7 +276,7 @@ public class TLPolicyLoader {
      * @return Completable
      */
     private static Completable updateOpa(Map<String, AuthorizationManagerPolicyV1> policies,
-                                         Map<String,Pair<Integer,OpaOperation>> opaOperationMap) {
+                                         Map<String,Pair<Long,OpaOperation>> opaOperationMap) {
 
         if (opaOperationMap.size() == 0) {
             logger.info("No policies to update");

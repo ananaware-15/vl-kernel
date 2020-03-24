@@ -277,7 +277,7 @@ public class TLEventClient implements Events {
             String prefix = header.prefix();
             var eventHeaders = io.vertx.reactivex.core.MultiMap.caseInsensitiveMultiMap()
                     .add(EVENT_HEADER_FIELD, json)
-                    .add(HEADER_VERSION_FIELD, Integer.toString(header.headerVersion()));
+                    .add(HEADER_VERSION_FIELD, Long.toString(header.headerVersion()));
             DeliveryOptions options = new DeliveryOptions().setHeaders(eventHeaders.getDelegate());
             return new TopicAndDeliveryOptions(topic, prefix, options);
         });

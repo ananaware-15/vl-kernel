@@ -25,6 +25,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
 
+import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveSchemaId;
+
 public class WorldviewQueryConverter implements QueryBuilder {
 
     private static final WorldviewQueryConverter CONVERTER = new WorldviewQueryConverter();
@@ -168,30 +170,30 @@ public class WorldviewQueryConverter implements QueryBuilder {
                 wvTerm = toIn(term);
                 break;
             case WILDCARD:
-                wvTerm = Try.ofNullable(wildcard(term.getSchemaId(),
+                wvTerm = Try.ofNullable(wildcard(toEffectiveSchemaId(term.getSchemaId()),
                         term.getAttributeName(), (String) term.getConstants()[0]));
                 break;
             case DB_FTS:
-                wvTerm = Try.ofNullable(wvfts(term.getSchemaId(),
+                wvTerm = Try.ofNullable(wvfts(toEffectiveSchemaId(term.getSchemaId()),
                         term.getAttributeName(), (String) term.getConstants()[0]));
                 break;
             case LUCENE_FTS:
                 Term.FtsInfo ftsInfo = term.getFtsInfo();
-                wvTerm = Try.ofNullable(fts(term.getSchemaId(), ftsInfo.getValue(),
+                wvTerm = Try.ofNullable(fts(toEffectiveSchemaId(term.getSchemaId()), ftsInfo.getValue(),
                         ftsInfo.getSortFieldMap(), ftsInfo.getPageIndex()));
                 break;
             default:
                 wvTerm = Try.failure(new UnsupportedOperationException("unsupported comparison operation: "
                         + term.getComparisonOperator()));
         }
-        return wvTerm;
+        return wvTerm.peek(t -> t.setOrigSchemaId(term.getSchemaId()));
     }
 
     private Try<com.tracelink.wv.common.model.query.terms.Term> toEquals(Term term) {
         return Try.of(
                 () -> {
                     Equals wvTerm;
-                    String schemaId = term.getSchemaId();
+                    String schemaId = toEffectiveSchemaId(term.getSchemaId());
                     String attributeName = term.getAttributeName();
                     Object constant = term.getConstants()[0];
                     if (constant instanceof String) {
@@ -216,7 +218,7 @@ public class WorldviewQueryConverter implements QueryBuilder {
         return Try.of(
                 () -> {
                     NotEquals wvTerm;
-                    String schemaId = term.getSchemaId();
+                    String schemaId = toEffectiveSchemaId(term.getSchemaId());
                     String attributeName = term.getAttributeName();
                     Object constant = term.getConstants()[0];
                     if (constant instanceof String) {
@@ -241,7 +243,7 @@ public class WorldviewQueryConverter implements QueryBuilder {
         return Try.of(
                 () -> {
                     GreaterThan wvTerm;
-                    String schemaId = term.getSchemaId();
+                    String schemaId = toEffectiveSchemaId(term.getSchemaId());
                     String attributeName = term.getAttributeName();
                     Object constant = term.getConstants()[0];
                     if (constant instanceof String) {
@@ -266,7 +268,7 @@ public class WorldviewQueryConverter implements QueryBuilder {
         return Try.of(
                 () -> {
                     LessThan wvTerm;
-                    String schemaId = term.getSchemaId();
+                    String schemaId = toEffectiveSchemaId(term.getSchemaId());
                     String attributeName = term.getAttributeName();
                     Object constant = term.getConstants()[0];
                     if (constant instanceof String) {
@@ -291,7 +293,7 @@ public class WorldviewQueryConverter implements QueryBuilder {
         return Try.of(
                 () -> {
                     AtMost wvTerm;
-                    String schemaId = term.getSchemaId();
+                    String schemaId = toEffectiveSchemaId(term.getSchemaId());
                     String attributeName = term.getAttributeName();
                     Object constant = term.getConstants()[0];
                     if (constant instanceof String) {
@@ -316,7 +318,7 @@ public class WorldviewQueryConverter implements QueryBuilder {
         return Try.of(
                 () -> {
                     AtLeast wvTerm;
-                    String schemaId = term.getSchemaId();
+                    String schemaId = toEffectiveSchemaId(term.getSchemaId());
                     String attributeName = term.getAttributeName();
                     Object constant = term.getConstants()[0];
                     if (constant instanceof String) {
@@ -342,7 +344,7 @@ public class WorldviewQueryConverter implements QueryBuilder {
         return Try.of(
                 () -> {
                     Closed wvTerm;
-                    String schemaId = term.getSchemaId();
+                    String schemaId = toEffectiveSchemaId(term.getSchemaId());
                     String attributeName = term.getAttributeName();
                     Object constant1 = term.getConstants()[0];
                     Object constant2 = term.getConstants()[1];
@@ -368,7 +370,7 @@ public class WorldviewQueryConverter implements QueryBuilder {
         return Try.of(
                 () -> {
                     Open wvTerm;
-                    String schemaId = term.getSchemaId();
+                    String schemaId = toEffectiveSchemaId(term.getSchemaId());
                     String attributeName = term.getAttributeName();
                     Object constant1 = term.getConstants()[0];
                     Object constant2 = term.getConstants()[1];
@@ -394,7 +396,7 @@ public class WorldviewQueryConverter implements QueryBuilder {
         return Try.of(
                 () -> {
                     ClosedOpen wvTerm;
-                    String schemaId = term.getSchemaId();
+                    String schemaId = toEffectiveSchemaId(term.getSchemaId());
                     String attributeName = term.getAttributeName();
                     Object constant1 = term.getConstants()[0];
                     Object constant2 = term.getConstants()[1];
@@ -420,7 +422,7 @@ public class WorldviewQueryConverter implements QueryBuilder {
         return Try.of(
                 () -> {
                     OpenClosed wvTerm;
-                    String schemaId = term.getSchemaId();
+                    String schemaId = toEffectiveSchemaId(term.getSchemaId());
                     String attributeName = term.getAttributeName();
                     Object constant1 = term.getConstants()[0];
                     Object constant2 = term.getConstants()[1];
@@ -446,7 +448,7 @@ public class WorldviewQueryConverter implements QueryBuilder {
         return Try.of(
                 () -> {
                     In wvTerm;
-                    String schemaId = term.getSchemaId();
+                    String schemaId = toEffectiveSchemaId(term.getSchemaId());
                     String attributeName = term.getAttributeName();
                     Object constant = term.getConstants()[0];
                     if (constant instanceof String) {

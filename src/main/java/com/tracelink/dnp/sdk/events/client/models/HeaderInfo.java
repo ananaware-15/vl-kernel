@@ -7,7 +7,7 @@ public class HeaderInfo {
     private String appName;
     private String owner;
     private String prefix;
-    private int headerVersion;
+    private long headerVersion;
 
     /**
      *
@@ -18,7 +18,7 @@ public class HeaderInfo {
      * @param owner         - Application owner
      * @param prefix        - The prefix for event bus address
      */
-    public HeaderInfo(String topic, String header, int headerVersion, String appName, String owner, String prefix) {
+    public HeaderInfo(String topic, String header, long headerVersion, String appName, String owner, String prefix) {
         this.topic = topic;
         this.header = header;
         this.headerVersion = headerVersion;
@@ -47,7 +47,7 @@ public class HeaderInfo {
         return header;
     }
 
-    public int headerVersion() {
+    public long headerVersion() {
         return headerVersion;
     }
 

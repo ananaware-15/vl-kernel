@@ -363,9 +363,10 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                                             .withAWSClient(tlAwsClient)
                                             .withDatabase(worldview)
                                             .withAuthzClient(new TLAuthzClient(vertx,
-                                                    headers.getContext().getAuthzToken(),
+                                                    Optional.ofNullable(headers.getContext().getAuthzToken())
+                                                    .orElse(" "),
                                                     Optional.ofNullable(headers.getFromMethod())
-                                                            .orElse("null").toString()))
+                                                            .orElse(" ").toString()))
                                             .build())
                                     .map(clients -> DefaultContext.builder()
                                             .withClients(clients)

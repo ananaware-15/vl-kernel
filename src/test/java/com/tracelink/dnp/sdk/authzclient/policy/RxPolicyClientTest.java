@@ -84,7 +84,7 @@ public class RxPolicyClientTest extends TestCase {
         }
     };
 
-    String authzToken = "";
+    String authzToken = "{\"User\":\"Authz\"}";
 
     private TLRxPolicyClientImpl setupPolicyMock(String systemResult, String applicationResult, String policyName) {
         PowerMockito.mockStatic(LoggerFactory.class);
@@ -101,13 +101,13 @@ public class RxPolicyClientTest extends TestCase {
                 "TestMethod"))
                 .toJson().toString();
         PowerMockito.when(
-                mockOpaClient.getDataWithInput("system.testkubvir.ANY.xde."+ policyName, tlOpaInput))
+                mockOpaClient.getDataWithInput("system."+ policyName + ".allow", tlOpaInput))
                 .thenAnswer((Answer<Single<String>>) invocationOnMock -> {
                     return Single.just(systemResult);
                 });
 
         PowerMockito.when(
-                mockOpaClient.getDataWithInput("application.testkubvir.ANY.xde." + policyName, tlOpaInput))
+                mockOpaClient.getDataWithInput("application." + policyName + ".allow", tlOpaInput))
                 .thenAnswer((Answer<Single<String>>) invocationOnMock -> {
                     return Single.just(applicationResult);
                 });
@@ -119,8 +119,8 @@ public class RxPolicyClientTest extends TestCase {
         );
 
         List<String> mockPolicies = Lists.newArrayList(
-                "system.testkubvir.ANY.xde." + policyName,
-                "application.testkubvir.ANY.xde." + policyName
+                "system." + policyName,
+                "application." + policyName
         );
 
         PowerMockito.mockStatic(TLPolicyLoader.class);
@@ -134,7 +134,7 @@ public class RxPolicyClientTest extends TestCase {
     public void testVerifyWithoutNonExistPolicy() throws HttpCodedException {
         TLPolicyClientImpl policyClient = new TLPolicyClientImpl(
                 new TLOpaClient(8181, Vertx.vertx()),
-                RandomStringUtils.randomAlphabetic(10), "TestMethod"
+                "{\"User\": \"Authz\"}", "TestMethod"
         );
 
         Boolean authzResult = policyClient.verify(RandomStringUtils.randomAlphabetic(10), testingContext);

@@ -32,10 +32,6 @@ public class PolicyUtils {
 
     class PolicyAttrs {
         String type;
-        String environment;
-        String dataspace;
-        String appName;
-
         /**
          * Constructor
          * @param policyFullName full policy name
@@ -43,9 +39,6 @@ public class PolicyUtils {
         PolicyAttrs(String policyFullName) {
             String[] policyAttrs = policyFullName.split("\\.");
             type = policyAttrs[0];
-            environment = policyAttrs[1];
-            dataspace = policyAttrs[2];
-            appName = policyAttrs[3];
         }
     }
 
@@ -61,13 +54,7 @@ public class PolicyUtils {
 
             if (!policyAttrs1.type.equals(policyAttrs2.type)) {
                 return policyAttrs1.type.equals(SYSTEM_POLICY) && policyAttrs2.type.equals(APPLICATION_POLICY) ? 1 : 0;
-            } else if (!policyAttrs1.environment.equals(policyAttrs2.environment)) {
-                return policyAttrs1.environment.equals(ANY) ? -1 : 1;
-            } else if (!policyAttrs1.dataspace.equals(policyAttrs2.dataspace)) {
-                return policyAttrs1.dataspace.equals(ANY) ? -1 : 1;
-            } else if (!policyAttrs1.appName.equals(policyAttrs2.appName)) {
-                return policyAttrs1.appName.equals(ANY) ? -1 : 1;
-            } else {
+            }else {
                 return 0;
             }
         });

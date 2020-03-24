@@ -84,7 +84,7 @@ public class PolicyClientTest extends TestCase {
         }
     };
 
-    String authzToken = "";
+    String authzToken = "{\"User\":\"Authz\"}";
 
     private TLPolicyClientImpl setupPolicyMock(String systemResult, String applicationResult, String policyName) {
         PowerMockito.mockStatic(LoggerFactory.class);
@@ -97,30 +97,32 @@ public class PolicyClientTest extends TestCase {
         PowerMockito.when(System.currentTimeMillis()).thenReturn(1578527278L);
 
         TLOpaClient mockOpaClient = PowerMockito.mock(TLOpaClient.class);
+
         String tlOpaInput = new TLOpaInput(OpaUtils.generateFullAuthorizationInfo(testingContext, authzToken,
                 "TestMethod"))
                 .toJson().toString();
+
         PowerMockito.when(
-                mockOpaClient.getDataWithInput("system.testkubvir.ANY.xde."+ policyName, tlOpaInput))
+                mockOpaClient.getDataWithInput("system."+ policyName + ".allow", tlOpaInput))
                 .thenAnswer((Answer<Single<String>>) invocationOnMock -> {
                     return Single.just(systemResult);
                 });
 
         PowerMockito.when(
-                mockOpaClient.getDataWithInput("application.testkubvir.ANY.xde." + policyName, tlOpaInput))
+                mockOpaClient.getDataWithInput("application." + policyName +".allow", tlOpaInput))
                 .thenAnswer((Answer<Single<String>>) invocationOnMock -> {
                     return Single.just(applicationResult);
                 });
+
+        List<String> mockPolicies = Lists.newArrayList(
+                "system." + policyName,
+                "application." + policyName
+        );
 
         TLPolicyClientImpl policyClient = new TLPolicyClientImpl(
                 mockOpaClient,
                 authzToken,
                 "TestMethod"
-        );
-
-        List<String> mockPolicies = Lists.newArrayList(
-                "system.testkubvir.ANY.xde." + policyName,
-                "application.testkubvir.ANY.xde." + policyName
         );
 
         PowerMockito.mockStatic(TLPolicyLoader.class);
@@ -134,7 +136,7 @@ public class PolicyClientTest extends TestCase {
     public void testVerifyWithoutNonExistPolicy() throws HttpCodedException {
         TLPolicyClientImpl policyClient = new TLPolicyClientImpl(
                 new TLOpaClient(8181, Vertx.vertx()),
-                RandomStringUtils.randomAlphabetic(10), "TestMethod"
+                "{\"User\":\"Authz\"}", "TestMethod"
         );
 
         Boolean authzResult = policyClient.verify(RandomStringUtils.randomAlphabetic(10), testingContext);

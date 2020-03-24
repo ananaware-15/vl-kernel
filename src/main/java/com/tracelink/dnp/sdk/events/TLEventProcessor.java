@@ -365,7 +365,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                                             .withAuthzClient(new TLAuthzClient(vertx,
                                                     headers.getContext().getAuthzToken(),
                                                     Optional.ofNullable(headers.getFromMethod())
-                                                            .orElse(" ").toString()))
+                                                            .orElse("null").toString()))
                                             .build())
                                     .map(clients -> DefaultContext.builder()
                                             .withClients(clients)

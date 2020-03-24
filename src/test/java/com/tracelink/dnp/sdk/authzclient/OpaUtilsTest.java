@@ -4,6 +4,7 @@ import com.tracelink.dnp.api.context.Clients;
 import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.EventHeaders;
 import com.tracelink.dnp.sdk.authzclient.utils.OpaUtils;
+import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import junit.framework.TestCase;
 import org.apache.commons.lang3.RandomStringUtils;
@@ -17,7 +18,7 @@ public class OpaUtilsTest extends TestCase {
 
     @Test
     public void testGenerateFullAuthorizationInfo() {
-        String randomAuthzToken = RandomStringUtils.randomAlphabetic(10);
+        String randomAuthzToken = "{\"User\":\"Authz\"}";
         String randomEventTopic = RandomStringUtils.randomAlphabetic(10);
         String randomAppName = RandomStringUtils.randomAlphabetic(10);
         String randomDataspace = RandomStringUtils.randomAlphabetic(10);
@@ -90,13 +91,13 @@ public class OpaUtilsTest extends TestCase {
                 .getJsonObject("environment").getString("cluster"), randomCluster);
         assertEquals(JsonObject.fromJson(fullAuthzInfo).get()
                 .getJsonObject("environment").getString("environment"), randomEnvironment);
-        assertEquals(JsonObject.fromJson(fullAuthzInfo).get()
-                .getString("principal"), randomAuthzToken);
+        assertEquals(randomAuthzToken, JsonObject.fromJson(fullAuthzInfo).get()
+                .getJsonObject("principal").toString());
     }
 
     @Test
     public void testGenerateFullAuthorizationInfoWithEmptyEnvCluster() {
-        String randomAuthzToken = RandomStringUtils.randomAlphabetic(10);
+        String randomAuthzToken = "{\"User\":\"Authz\"}";
         String randomEventTopic = RandomStringUtils.randomAlphabetic(10);
         String randomAppName = RandomStringUtils.randomAlphabetic(10);
         String randomDataspace = RandomStringUtils.randomAlphabetic(10);
@@ -154,7 +155,7 @@ public class OpaUtilsTest extends TestCase {
 
         String fullAuthzInfo = OpaUtils.generateFullAuthorizationInfo(testingContext,
                 randomAuthzToken, "TestMethod");
-        assertTrue(JsonObject.fromJson(fullAuthzInfo).get() instanceof JsonObject);
+        assertNotNull(JsonObject.fromJson(fullAuthzInfo).get());
         assertNotNull(JsonObject.fromJson(fullAuthzInfo).get());
         assertEquals(JsonObject.fromJson(fullAuthzInfo).get().getJsonObject("action").getString("currentMethod"),
                 randomEventTopic);
@@ -166,7 +167,7 @@ public class OpaUtilsTest extends TestCase {
                 .getJsonObject("environment").getString("cluster"), EMPTY);
         assertEquals(JsonObject.fromJson(fullAuthzInfo).get()
                 .getJsonObject("environment").getString("environment"), EMPTY);
-        assertEquals(JsonObject.fromJson(fullAuthzInfo).get()
-                .getString("principal"), randomAuthzToken);
+        assertEquals(randomAuthzToken, JsonObject.fromJson(fullAuthzInfo).get()
+                .getJsonObject("principal").toString());
     }
 }

@@ -14,26 +14,16 @@ public class PolicyUtilsTest extends TestCase {
     @Test
     public void testSortAvailablePolicies() {
         List<String> policies = Lists.newArrayList(
-                "system.olympus.ANY.xde.aaa",
-                "system.ANY.ANY.ANY.aaa",
-                "system.olympus.ds1.xde.aaa",
-                "application.olympus.ANY.xde.aaa",
-                "application.ANY.ANY.xde.aaa",
-                "application.olympus.ds1.xde.aaa",
-                "application.olympus.ANY.xde.aaa"
+                "system.aaa",
+                "application.aaa"
         );
 
         PolicyUtils policyUtils = new PolicyUtils(new TLOpaClient(8181, Vertx.vertx()));
         policies = policyUtils.sortAvailablePolicies(policies);
 
         List<String> sortedPolicies = Lists.newArrayList(
-                "system.ANY.ANY.ANY.aaa",
-                "system.olympus.ANY.xde.aaa",
-                "system.olympus.ds1.xde.aaa",
-                "application.ANY.ANY.xde.aaa",
-                "application.olympus.ANY.xde.aaa",
-                "application.olympus.ANY.xde.aaa",
-                "application.olympus.ds1.xde.aaa"
+                "system.aaa",
+                "application.aaa"
         );
 
         assertEquals(policies, sortedPolicies);

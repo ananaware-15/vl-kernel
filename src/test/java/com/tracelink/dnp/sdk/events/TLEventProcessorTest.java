@@ -195,7 +195,7 @@ public class TLEventProcessorTest {
 
         // Test private method
         Try<Pair<DeliveryOptions, String>> whiteBoxResult =
-                Try.of(() -> Whitebox.invokeMethod(processor, "createErrorMessage",
+                Try.of(() -> Whitebox.invokeMethod(errorHandlingUtils, "createErrorMessage",
                         handlerException, "foo", "bar", mock(ContextLogger.class)));
 
         assertTrue("Private method invocation should succeed", whiteBoxResult.isSuccess());
@@ -229,7 +229,7 @@ public class TLEventProcessorTest {
 
         // Test private method
         Try<Pair<DeliveryOptions, String>> whiteBoxResult =
-                Try.of(() -> Whitebox.invokeMethod(processor, "createErrorMessage",
+                Try.of(() -> Whitebox.invokeMethod(errorHandlingUtils, "createErrorMessage",
                         new IllegalArgumentException("TestErr1"), "foo:bar:v1", "foo:bar-response:v1", mock(ContextLogger.class)));
 
         assertTrue("Private method invocation should succeed", whiteBoxResult.isSuccess());
@@ -262,7 +262,7 @@ public class TLEventProcessorTest {
 
         // Test private method
         Try<Pair<DeliveryOptions, String>> whiteBoxResult =
-                Try.of(() -> Whitebox.invokeMethod(processor, "createErrorMessage",
+                Try.of(() -> Whitebox.invokeMethod(errorHandlingUtils, "createErrorMessage",
                         (Throwable) null, "foo", "foo", mock(ContextLogger.class)));
 
         assertTrue("Private method invocation should succeed", whiteBoxResult.isSuccess());

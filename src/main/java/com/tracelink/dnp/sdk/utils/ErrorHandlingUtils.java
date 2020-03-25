@@ -5,13 +5,21 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.exceptions.HttpCodedException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.pojos.headers.HeaderContextV2;
+import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
 import com.tracelink.dnp.sdk.events.impl.HandlerReturn;
 import com.tracelink.dnp.sdk.exceptions.HandlerException;
 import com.tracelink.dnp.utils.functional.Try;
+import io.vertx.core.eventbus.DeliveryOptions;
+import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.eventbus.Message;
+import org.apache.commons.lang3.tuple.Pair;
 
 import javax.annotation.Nonnull;
+import java.util.Date;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
 
 public class ErrorHandlingUtils {
     private ContextLogger defaultLogger;
@@ -178,5 +186,74 @@ public class ErrorHandlingUtils {
 
         return new HandlerException(data);
     }
+
+    /**
+     * Helper method to create failure response
+     *
+     * @param exception Exception raised
+     * @param topic request topic
+     * @param replyTopic replyTopic
+     * @param log ContextLogger
+     * @return Pair of DeliveryOptions and Payload
+     */
+    public Pair<DeliveryOptions, String> createErrorMessage(Throwable exception, String topic, String replyTopic,
+                                                             ContextLogger log) {
+        Try<HandlerException> handlerException = Try.fromOptional(Optional.ofNullable(exception))
+                .filter(x -> x instanceof HandlerException || x.getCause() instanceof HandlerException)
+                .map(obj -> {
+                    if (obj instanceof HandlerException) {
+                        return HandlerException.class.cast(obj);
+                    } else {
+                        return (HandlerException) obj.getCause();
+                    }
+                })
+                .onFailure(() -> {
+                    log.error("Unknown event handling failure for topic [" + topic + "]",
+                            exception);
+                });
+        HeadersInternalResponseHeaderV2 responseHeaderV1 = new HeadersInternalResponseHeaderV2();
+        HeaderContextV2 contextV1 = new HeaderContextV2();
+        contextV1.withEventId(UUID.randomUUID().toString())
+                .withOwnerId("")
+                .withPublisher("")
+                .withTimestamp(new Date().getTime());
+        responseHeaderV1.withIsErr(true)
+                .withExceptionName(handlerException
+                        .map(HandlerException::getExceptionName)
+                        .orElse(InternalServerErrorException.class.getSimpleName()))
+                .withErrCode(handlerException
+                        .map(HandlerException::getErrorCode)
+                        .orElse(InternalServerErrorException.class.getSimpleName()))
+                .withErrMsg(getErrorMessageFromException(handlerException, exception))
+                .withEventName(replyTopic)
+                .withContext(contextV1)
+                .withLicensePlate(log.getLicensePlate())
+                .withLocalizationCode("");
+
+        DeliveryOptions options = new DeliveryOptions();
+        options.addHeader("headerJson", Json.encode(responseHeaderV1));
+
+        log.info("Replying with error response {}", Json.encodePrettily(responseHeaderV1));
+        return Pair.of(options, "");
+    }
+
+    /**
+     * Helper method to return error message from exception
+     *
+     * @param handlerException Handler Exception
+     * @param exception        Throwable
+     * @return String
+     */
+    private String getErrorMessageFromException(Try<HandlerException> handlerException,
+                                                Throwable exception) {
+        if (handlerException.isFailure() && exception != null) {
+            return exception.getMessage();
+        } else {
+            return handlerException.map(HandlerException::getResponseMsg)
+                    .recover(Throwable::getMessage)
+                    .orElse("");
+        }
+    }
+
 
 }

@@ -16,10 +16,10 @@ import io.vertx.reactivex.core.eventbus.Message;
 import org.apache.commons.lang3.tuple.Pair;
 
 import javax.annotation.Nonnull;
-import java.util.Date;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.UUID;
+
+import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 
 public class ErrorHandlingUtils {
     private ContextLogger defaultLogger;
@@ -198,7 +198,7 @@ public class ErrorHandlingUtils {
      */
     public Pair<DeliveryOptions, String> createErrorMessage(Throwable exception, String topic, String replyTopic,
                                                              ContextLogger log) {
-        Try<HandlerException> handlerException = Try.fromOptional(Optional.ofNullable(exception))
+        Try<HandlerException> handlerException = Try.ofNullable(exception)
                 .filter(x -> x instanceof HandlerException || x.getCause() instanceof HandlerException)
                 .map(obj -> {
                     if (obj instanceof HandlerException) {
@@ -216,7 +216,7 @@ public class ErrorHandlingUtils {
         contextV1.withEventId(UUID.randomUUID().toString())
                 .withOwnerId("")
                 .withPublisher("")
-                .withTimestamp(new Date().getTime());
+                .withTimestamp(utcNow());
         responseHeaderV1.withIsErr(true)
                 .withExceptionName(handlerException
                         .map(HandlerException::getExceptionName)

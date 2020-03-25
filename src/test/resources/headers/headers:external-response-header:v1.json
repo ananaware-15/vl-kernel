@@ -57,6 +57,11 @@
       "type": "string",
       "title": "Log license plate",
       "description": "The log license plate."
+    },
+    "exceptionName": {
+      "type": "string",
+      "title": "Exception Name",
+      "description": "Exception Name. Values[AccessDeniedException, BadRequestException, ConflictException, ForbiddenException, InternalServerErrorException, NotFoundException, NotUniqueException, OptimisticLockingException, SchemaValidationException, ServiceTemporaryUnavailableException, ValidationException]",
     }
   },
   "required": [

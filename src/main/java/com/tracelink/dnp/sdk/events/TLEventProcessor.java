@@ -254,73 +254,6 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         defaultLogger.debug("Closing EventConsumer");
     }
 
-    /**
-     * Helper method to create failure response
-     *
-     * @param exception Exception raised
-     * @return Pair of DeliveryOptions and Payload
-     */
-    private Pair<DeliveryOptions, String> createErrorMessage(Throwable exception, String topic, String replyTopic,
-            ContextLogger log) {
-        Try<HandlerException> handlerException = Try.fromOptional(Optional.ofNullable(exception))
-                .filter(x -> x instanceof HandlerException || x.getCause() instanceof HandlerException)
-                .map(obj -> {
-                    if (obj instanceof HandlerException) {
-                        return HandlerException.class.cast(obj);
-                    } else {
-                        return (HandlerException) obj.getCause();
-                    }
-                })
-                .onFailure(() -> {
-                    log.error("Unknown event handling failure for topic [" + topic + "]",
-                            exception);
-                });
-        HeadersInternalResponseHeaderV2 responseHeaderV1 = new HeadersInternalResponseHeaderV2();
-        HeaderContextV2 contextV1 = new HeaderContextV2();
-        contextV1.withEventId(UUID.randomUUID().toString())
-                .withOwnerId("")
-                .withPublisher("")
-                .withTimestamp(new Date().getTime());
-        responseHeaderV1.withIsErr(true)
-                .withExceptionName(handlerException
-                        .map(HandlerException::getExceptionName)
-                        .orElse(InternalServerErrorException.class.getSimpleName()))
-                .withErrCode(handlerException
-                        .map(HandlerException::getErrorCode)
-                        .orElse(InternalServerErrorException.class.getSimpleName()))
-                .withErrMsg(getErrorMessageFromException(handlerException, exception))
-                .withEventName(replyTopic)
-                .withContext(contextV1)
-                .withLicensePlate(log.getLicensePlate())
-                .withLocalizationCode("");
-
-        DeliveryOptions options = new DeliveryOptions();
-        options.addHeader("headerJson", Json.encode(responseHeaderV1));
-
-        log.info("Replying with error response {}", Json.encodePrettily(responseHeaderV1));
-        return Pair.of(options, "");
-    }
-
-    /**
-     * Helper method to return error message from exception
-     *
-     * @param handlerException Handler Exception
-     * @param exception        Throwable
-     * @return String
-     */
-    private String getErrorMessageFromException(Try<HandlerException> handlerException,
-                                                Throwable exception) {
-        if (handlerException.isFailure() && exception != null) {
-            return exception.getMessage();
-        } else {
-            return handlerException.map(HandlerException::getResponseMsg)
-                    .recover(Throwable::getMessage)
-                    .orElse("");
-        }
-    }
-
-
-
     private Pair<Context, String> handleMismatchedTopic(Pair<Context, String> contextPayload,
                                                         Message<String> event,
                                                         String topic) throws HandlerException {
@@ -615,7 +548,8 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
      */
     private Completable replyOnFailure(IntermediateRequest<String> input, Throwable replyException,
                                        String topic, String replyTopic) {
-        return Single.just(createErrorMessage(replyException, topic, replyTopic, input.handlerContext().log()))
+        return Single.just(exceptionUtils.createErrorMessage(replyException, topic, replyTopic,
+                input.handlerContext().log()))
                 .flatMapCompletable(msg ->
                         Completable.fromAction(() -> input.event().reply(msg.getRight(), msg.getLeft())))
                 .doOnError(ex ->

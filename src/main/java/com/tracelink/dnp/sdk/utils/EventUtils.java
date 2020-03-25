@@ -185,6 +185,7 @@ public class EventUtils {
                 .withCorrelationId(internalHeader.getCorrelationId())
                 .withDataspace(internalHeader.getDataspace())
                 .withErrCode(erCode)
+                .withExceptionName(internalHeader.getExceptionName())
                 .withLicensePlate(internalHeader.getLicensePlate())
                 .withIsErr(internalHeader.getIsErr())
                 .withOwnerId(internalHeader.getOwnerId())

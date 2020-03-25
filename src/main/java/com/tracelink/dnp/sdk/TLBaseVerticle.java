@@ -87,6 +87,10 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         Json.encodePrettily(config)
                 .onSuccess(c -> baseLogger.info("Loaded config: {}", c));
 
+        baseLogger.info(String.format("Library SDK Version: %s",
+                TLBaseVerticle.class.getPackage().getImplementationVersion())
+        );
+
         var threadPoolSize = Integer.parseInt(config.getString("threadPoolSize", "20"));
         threadPool = Executors.newFixedThreadPool(threadPoolSize);
         TLThreadHelper.setVertxEventLoopScheduler(RxHelper.scheduler(vertx.getDelegate()));

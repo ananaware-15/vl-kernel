@@ -290,6 +290,9 @@
                 <version>3.0.2</version>
                 <configuration>
                     <archive>
+                        <manifest>
+                            <addDefaultImplementationEntries>true</addDefaultImplementationEntries>
+                        </manifest>
                         <manifestEntries>
                             <Version>${project.version}</Version>
                             <BuildNumber>${tracelink.buildnum}</BuildNumber>

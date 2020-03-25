@@ -61,7 +61,7 @@
     "exceptionName": {
       "type": "string",
       "title": "Exception Name",
-      "description": "Exception Name. Values[AccessDeniedException, BadRequestException, ConflictException, ForbiddenException, InternalServerErrorException, NotFoundException, NotUniqueException, OptimisticLockingException, SchemaValidationException, ServiceTemporaryUnavailableException, ValidationException]",
+      "description": "Exception Name. Values[AccessDeniedException, BadRequestException, ConflictException, ForbiddenException, InternalServerErrorException, NotFoundException, NotUniqueException, OptimisticLockingException, SchemaValidationException, ServiceTemporaryUnavailableException, ValidationException]"
     }
   },
   "required": [

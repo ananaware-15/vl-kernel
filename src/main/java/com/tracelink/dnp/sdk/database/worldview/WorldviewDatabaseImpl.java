@@ -121,7 +121,7 @@ public class WorldviewDatabaseImpl implements Database {
 
         contextLogger.info("Worldview initialization. DB name is {}.", dbName);
         WorldviewClientRx worldviewClientRx =
-                new WorldviewClientLogicalRxImpl(new CommunicationChannelFactory(vertx));
+                new WorldviewClientLogicalRxImpl(new CommunicationChannelFactory(vertx), contextLogger);
         DbConfig dbConfig = DbConfig.DbConfigBuilder.newInstance()
                 .setDbName(dbName)
                 .setDataspace(dataspace)
@@ -136,7 +136,7 @@ public class WorldviewDatabaseImpl implements Database {
     private Single<Try<String>> deleteInternalDb() {
         contextLogger.info("Worldview initialization. DB name is {}.", dbName);
         WorldviewClientRx worldviewClientRx =
-                new WorldviewClientLogicalRxImpl(new CommunicationChannelFactory(vertx));
+                new WorldviewClientLogicalRxImpl(new CommunicationChannelFactory(vertx), contextLogger);
         return worldviewClientRx.deleteDataspace(dataspace)
                 .doOnSuccess(dsName -> WorldviewClientsCache.getInstance().removeWvClientsWithDataspace(dataspace))
                 .map(Try::ofNullable)

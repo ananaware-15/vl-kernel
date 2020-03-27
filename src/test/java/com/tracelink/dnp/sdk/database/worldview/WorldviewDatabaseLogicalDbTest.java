@@ -1,11 +1,11 @@
 package com.tracelink.dnp.sdk.database.worldview;
 
-import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.sdk.database.worldview.util.MockingWorldview;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.client.result.ReadResult;
 import com.tracelink.wv.client.result.WriteResult;
 import com.tracelink.wv.client.result.WriteResultEntry;
-import com.tracelink.wv.client.utils.DataWrapper;
+import com.tracelink.wv.common.internal.communication.DataWrapper;
 import com.tracelink.wv.common.model.context.ReadContext;
 import com.tracelink.wv.common.model.context.WriteContext;
 import com.tracelink.wv.common.schema.SchemaManager;

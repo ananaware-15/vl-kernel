@@ -546,7 +546,6 @@ public class TLEventProcessorTest {
 //        Vertx vertx = mock(Vertx.class);   this gives the vertx:delegate as null which fails authz client.
         Vertx vertx = Vertx.vertx();
         WorldviewClientsCache.getInstance().init(vertx);
-        System.out.println("vertx delegate: "+ vertx.getDelegate());
         TLEventHandlerGood goodHandler = new TLEventHandlerGood();
         TLEventProcessor processor = TLEventProcessor.builder()
                 .withVertx(vertx)

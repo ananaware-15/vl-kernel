@@ -335,7 +335,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
         Try<Path> paths = deploymentData.expandJarToTempDirectory();
         ModuleContext moduleContext = deploymentData.moduleContext();
 
-        Map<String, Object> moduleConfigMap = new HashMap<>();
+        Map<String, Object> moduleConfigMap =
+                Optional.ofNullable(moduleContext.getConfigMap()).orElse(Maps.newHashMap());
 
         Optional.ofNullable(moduleContext.getConfigs())
                 .orElseGet(Collections::emptyList)

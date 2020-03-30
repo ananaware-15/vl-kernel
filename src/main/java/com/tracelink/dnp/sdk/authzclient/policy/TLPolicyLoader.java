@@ -159,7 +159,7 @@ public class TLPolicyLoader {
                         })
                         .doOnError(err -> {
                             logger.error("Error occurred retrieving policies from authorization-manager.Error: "
-                                    + err.getMessage());
+                                    + err);
                         })
                         .onErrorResumeNext(err -> Single.error(
                                 new HttpCodedException(HandlerErrorCode._500_INTERNAL_SERVER_ERROR, err.getMessage())
@@ -171,8 +171,9 @@ public class TLPolicyLoader {
      * @param queryResult handle the result of appOwnsPolicy query and return the list of policy ids.
      * @return List of all the policies that belongs to the queried application.
      */
-    private static List<String> handleResponse(AuthorizationManagerQueryApplicationOwnsPolicyResponseV1 queryResult) {
-        logger.debug("In handleResponse parsing query result to build policy list... ");
+    private static List<String> handleResponse(AuthorizationManagerQueryApplicationOwnsPolicyResponseV1
+                                                               queryResult) {
+        logger.info("handleResponse(): start...");
         return queryResult.getDocuments().stream()
                 .map(doc -> doc.getPayload().getData().getToId())
                 .collect(Collectors.toList());
@@ -189,7 +190,7 @@ public class TLPolicyLoader {
                 .map(policyId -> new AuthorizationManagerReadPolicyV1().withId(policyId))
                 .flatMapSingle(readRequest -> context.client().events().sendRx(READ_POLICY_ADDR, context, readRequest,
                         AuthorizationManagerReadPolicyResponseV1.class))
-                .doOnError(err -> logger.error("failed to retrieve policy for id: " + err.getMessage()))
+                .doOnError(err -> logger.error("failed to retrieve policy for id: " + err))
                 .toList();
     }
 
@@ -303,21 +304,12 @@ public class TLPolicyLoader {
 
         String packageName = policy.getData().getPolicyType() + "." + policy.getData().getName();
         opaClient.createUpdatePolicy(packageName, policy.getData().getContent())
-                .map(resp -> {
-                    if (resp.toString().equals(TLOpaClient.EMPTY_OPA_RESPONSE)) {
-                        return packageName;
-                    } else {
-                        return new HttpCodedException(HandlerErrorCode._500_INTERNAL_SERVER_ERROR,
-                                String.format("Failed to store policy %s into OPA. Error %s", packageName,
-                                        resp.toString()));
-                    }
-                })
                 .doOnSuccess(id -> {
                     logger.debug("Policy with id: " + id + " get inserted/updated into OPA engine");
                     policyDataVersionMap.put(policy.getId(), policy.getDataVersion());
                 })
                 .doOnError(err -> logger.error("Error occurred during create/update of policy with id: "
-                        + policy.getId() + " into OPA. Error: " + err.getMessage()))
+                        + policy.getId() + " into OPA. Error: " + err))
                 .subscribe();
     }
 
@@ -331,21 +323,11 @@ public class TLPolicyLoader {
 
         String packageName = policy.getData().getPolicyType() + "." + policy.getData().getName();
         opaClient.deletePolicy(packageName)
-                .map(resp -> {
-                    if (resp.toString().equals(TLOpaClient.EMPTY_OPA_RESPONSE)) {
-                        return packageName;
-                    } else {
-                        return new HttpCodedException(HandlerErrorCode._500_INTERNAL_SERVER_ERROR,
-                                String.format("Failed to delete policy %s from OPA. Error %s", packageName,
-                                        resp.toString()));
-                    }
-                })
                 .doOnSuccess(id -> {
                     policyDataVersionMap.remove(policy.getId());
                     logger.debug("Policy with id: " + packageName + " removed from OPA engine");
                 })
-                .doOnError(err -> logger.error("Error occurred in deleting policy with id: " + packageName
-                        + err.getMessage()))
+                .doOnError(err -> logger.error("Error occurred in deleting policy with id: " + packageName + err))
                 .subscribe();
     }
 }

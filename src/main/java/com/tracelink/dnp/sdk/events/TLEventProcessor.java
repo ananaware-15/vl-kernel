@@ -364,7 +364,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                                             .withDatabase(worldview)
                                             .withAuthzClient(new TLAuthzClient(vertx,
                                                     Optional.ofNullable(headers.getContext().getAuthzToken())
-                                                    .orElse(" "),
+                                                    .orElse("Authz"),
                                                     Optional.ofNullable(headers.getFromMethod())
                                                             .orElse(" ").toString()))
                                             .build())

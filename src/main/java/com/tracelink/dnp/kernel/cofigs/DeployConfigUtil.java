@@ -138,6 +138,7 @@ public class DeployConfigUtil {
                                 .withProvider(moduleConfig.getProvider())
                                 .withAws(moduleConfig.getAws())
                                 .withConfigs(moduleConfig.getConfigs())
+                                .withConfigMap(moduleConfig.getConfigMap())
                                 .build()
                         )
                         .collect(Collectors.toList());

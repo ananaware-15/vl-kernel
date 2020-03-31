@@ -67,7 +67,7 @@ public class Utils {
                                                                 String eventName,
                                                                 String ownerId, Class<?> className,
                                                                 String licensePlate,
-                                                                Map moduleConfigMap) {
+                                                                Map<String, Object> moduleConfigMap) {
         String logging = Json.encode(moduleConfigMap.get(ContextKeys.LOGGING_LEVEL));
         LoggingConfiguration loggingConfiguration = Json.decodeValue(logging, LoggingConfiguration.class);
         return createBuilder(vertx, dataspace, eventName, ownerId, licensePlate).createLogger(className,

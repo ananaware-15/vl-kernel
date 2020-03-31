@@ -68,7 +68,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     public static final String EVENTS_KEY = "events";
     public static final String TYPES_KEY = "types";
     public static final String RELATIONSHIPS_KEY = "relationships";
-    public static final String LOCAL_CONFIG_NAME = "localConfig.json";
     public static final List<String> SCHEMA_DIRS = Lists.newArrayList(SCHEMAS_DIR_TYPES,
             SCHEMAS_DIR_RELATIONSHIPS, SCHEMAS_DIR_EVENTS);
 

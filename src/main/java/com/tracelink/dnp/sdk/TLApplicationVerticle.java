@@ -57,6 +57,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.context.ModuleContext.getModuleContext;
+import static com.tracelink.dnp.sdk.utils.Utils.createApplicationVerticleLogger;
 import static com.tracelink.dnp.sdk.utils.Utils.createLogger;
 import static java.lang.String.format;
 
@@ -121,9 +122,9 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         return Completable.complete();
     }
 
-    private Try<InitialSettings> generateInitialSettings() {
+    private Try<InitialSettings> generateInitialSettings(Map<String, Object> moduleConfigMap) {
         return getModuleContext()
-                .map(moduleContext -> new InitialSettings(config, vertx, moduleContext, defaultLogger))
+                .map(moduleContext -> new InitialSettings(moduleConfigMap , vertx, moduleContext, defaultLogger))
                 .onFailure(err -> defaultLogger.error("Error While generating initial settings for module", err))
                 .onSuccess(is -> initialSettings = is);
     }
@@ -269,14 +270,20 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
     @Override
     public void registerConsumers() {
+        Map<String, Object> moduleConfigMap = Try.ofNullable(config)
+                .map(c -> c.getJsonObject("moduleConfigMap"))
+                .filter(Objects::nonNull)
+                .map(jsonObject -> jsonObject.mapTo(Map.class))
+                .orElse(Maps.newHashMap());
+
         if (defaultLogger == null) {
-            defaultLogger = createLogger(vertx, "default", "startup", "prometheus",
-                    TLApplicationVerticle.class, super.baseLogger.getLicensePlate());
+            defaultLogger = createApplicationVerticleLogger(vertx, "default", "startup", "prometheus",
+                    TLApplicationVerticle.class, super.baseLogger.getLicensePlate(), moduleConfigMap);
             schemasRepo = SchemasRepo.getInstance(defaultLogger);
         }
 
         getModuleContext()
-                .flatMap(c -> this.generateInitialSettings().map(is -> c))
+                .flatMap(c -> this.generateInitialSettings(moduleConfigMap).map(is -> c))
                 .map(moduleContext -> {
                     if (getBasePackageForEvents().length() == 0
                             && (moduleContext.getJar() == null

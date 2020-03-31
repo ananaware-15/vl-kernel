@@ -1,7 +1,6 @@
 package com.tracelink.dnp.sdk.utils;
 
 import com.google.common.base.Strings;
-import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.database.Database;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
@@ -12,11 +11,9 @@ import com.tracelink.dnp.sdk.database.worldview.WorldviewDatabaseImpl;
 import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.common.model.tcp.DbConfig;
-import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.core.Vertx;
 
 import java.util.Map;
-import java.util.Objects;
 
 import static java.lang.String.format;
 
@@ -40,34 +37,30 @@ public class InitialSettings {
     /**
      * Constructor for generating initial settings for application
      *
-     * @param config        JsonObject
+     * @param moduleConfigMap ConfigMap Converted to a Map
      * @param vertx         Vertx
      * @param moduleContext Module Context
      * @param contextLogger Context logger to use
      */
-    public InitialSettings(JsonObject config, Vertx vertx, ModuleContext moduleContext, ContextLogger contextLogger) {
-        moduleConfigMap = Try.ofNullable(config)
-                .map(c -> c.getJsonObject("moduleConfigMap"))
-                .filter(Objects::nonNull)
-                .map(jsonObject -> jsonObject.mapTo(Map.class))
-                .orElse(Maps.newHashMap());
-
+    public InitialSettings(Map<String, Object> moduleConfigMap, Vertx vertx, ModuleContext moduleContext,
+                           ContextLogger contextLogger) {
+        this.moduleConfigMap = moduleConfigMap;
         // Get s3bucket from config map
-        s3bucket = Try.ofNullable(moduleConfigMap.get("s3bucket"))
+        s3bucket = Try.ofNullable(this.moduleConfigMap.get("s3bucket"))
                 .map(Object::toString).orElse("");
         // Get seedFilePath from config map
-        seedFilePath = Try.ofNullable(moduleConfigMap.get("seedFilePath"))
+        seedFilePath = Try.ofNullable(this.moduleConfigMap.get("seedFilePath"))
                 .map(Object::toString).orElse("");
         // Get initialInternalDataSpace from config map
-        initialInternalDataSpace = Try.ofNullable(moduleConfigMap)
+        initialInternalDataSpace = Try.ofNullable(this.moduleConfigMap)
                 .map(moduleConfig -> moduleConfig.get(INITIAL_INTERNAL_DATASPACE_CONFIG_NAME).toString())
                 .orElse("");
         // Get initialOutboundDataSpace from config map
-        initialOutboundDataSpace = Try.ofNullable(moduleConfigMap)
+        initialOutboundDataSpace = Try.ofNullable(this.moduleConfigMap)
                 .map(moduleConfig -> moduleConfig.get(INITIAL_OUTBOUND_DATASPACE_CONFIG_NAME).toString())
                 .orElse("");
         // Get initialOwner from config map
-        initialOwner = Try.ofNullable(moduleConfigMap)
+        initialOwner = Try.ofNullable(this.moduleConfigMap)
                 .map(moduleConfig -> moduleConfig.get(INITIAL_OWNER_CONFIG_NAME).toString())
                 .orElse("");
         String appName = Try.ofNullable(moduleContext)

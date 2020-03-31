@@ -1,10 +1,12 @@
 package com.tracelink.dnp.sdk.context;
 
+import com.google.common.collect.Maps;
 import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.core.json.JsonObject;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 public class ModuleContext {
@@ -22,6 +24,7 @@ public class ModuleContext {
     private String deployedAt;
     private String aws;
     private List<ModuleVerticleConfig> configs;
+    private Map<String, Object> configMap;
 
     private ModuleContext(ModuleContextBuilder moduleContextBuilder) {
         this.deploymentName = moduleContextBuilder.deploymentName;
@@ -36,6 +39,7 @@ public class ModuleContext {
         this.deployedAt = moduleContextBuilder.deployedAt;
         this.aws = moduleContextBuilder.aws;
         this.configs = moduleContextBuilder.configs;
+        this.configMap = moduleContextBuilder.configMap;
     }
 
     /**
@@ -53,6 +57,8 @@ public class ModuleContext {
                     .withJar(config.getString("jar"))
                     .withDeployedAt(config.getString("deployedAt"))
                     .withAws(config.getString("aws"))
+                    .withConfigMap(Optional.ofNullable(config.getJsonObject("moduleConfigMap"))
+                            .map(JsonObject::getMap).orElse(Maps.newHashMap()))
                     .build())
                 .onSuccess(moduleContext -> INSTANCE = moduleContext);
     }
@@ -120,6 +126,10 @@ public class ModuleContext {
         return configs;
     }
 
+    public Map<String, Object> getConfigMap() {
+        return configMap;
+    }
+
     /**
      * Get the prefix for event handlers of the module
      *
@@ -151,6 +161,7 @@ public class ModuleContext {
         private String deployedAt;
         private String aws;
         private List<ModuleVerticleConfig> configs;
+        private Map<String, Object> configMap;
 
         public ModuleContextBuilder() {
 
@@ -216,6 +227,11 @@ public class ModuleContext {
             return this;
         }
 
+        public ModuleContextBuilder withConfigMap(Map<String, Object> configMap) {
+            this.configMap = configMap;
+            return this;
+        }
+
         public ModuleContext build() {
             return new ModuleContext(this);
         }
@@ -266,6 +282,10 @@ public class ModuleContext {
 
         public List<ModuleVerticleConfig> getConfigs() {
             return configs;
+        }
+
+        public Map<String, Object> getConfigMap() {
+            return configMap;
         }
     }
 

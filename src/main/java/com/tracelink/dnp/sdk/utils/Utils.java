@@ -1,10 +1,14 @@
 package com.tracelink.dnp.sdk.utils;
 
+import com.tracelink.dnp.api.configuration.LoggingConfiguration;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
+import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.Vertx;
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
+
+import java.util.Map;
 
 /**
  * @author bsingh
@@ -42,6 +46,7 @@ public class Utils {
     /**
      * Create context logger.
      *
+     *
      * @param vertx        - vertx instance
      * @param dataspace    - dataspace for the context
      * @param eventName    - Event logger is in context for
@@ -50,10 +55,22 @@ public class Utils {
      * @param licensePlate - License plate to create with logger
      * @return Logger
      */
-    public static ContextLogger createLogger(Vertx vertx, String dataspace, String eventName,
+    public static ContextLogger createLogger(Vertx vertx, String dataspace,
+                                             String eventName,
                                              String ownerId, Class<?> className, String licensePlate) {
 
         return createBuilder(vertx, dataspace, eventName, ownerId, licensePlate).createLogger(className);
+    }
+
+    public static ContextLogger createApplicationVerticleLogger(Vertx vertx, String dataspace,
+                                                                String eventName,
+                                                                String ownerId, Class<?> className,
+                                                                String licensePlate,
+                                                                Map moduleConfigMap) {
+        String logging = Json.encode(moduleConfigMap.get("logging"));
+        LoggingConfiguration loggingConfiguration = Json.decodeValue(logging, LoggingConfiguration.class);
+        return createBuilder(vertx, dataspace, eventName, ownerId, licensePlate).createLogger(className,
+                loggingConfiguration);
     }
 
     private static DnpLoggerFactory.Builder createBuilder(Vertx vertx, String dataspace, String eventName,

@@ -1,7 +1,6 @@
 package com.tracelink.dnp.sdk.database.worldview.schemas;
 
 import com.tracelink.dnp.sdk.context.SchemasRepo;
-import com.tracelink.dnp.sdk.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.observers.TestObserver;

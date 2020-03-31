@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.utils;
 import com.tracelink.dnp.api.configuration.LoggingConfiguration;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.logging.ContextKeys;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.Vertx;
@@ -67,7 +68,7 @@ public class Utils {
                                                                 String ownerId, Class<?> className,
                                                                 String licensePlate,
                                                                 Map moduleConfigMap) {
-        String logging = Json.encode(moduleConfigMap.get("logging"));
+        String logging = Json.encode(moduleConfigMap.get(ContextKeys.LOGGING_LEVEL));
         LoggingConfiguration loggingConfiguration = Json.decodeValue(logging, LoggingConfiguration.class);
         return createBuilder(vertx, dataspace, eventName, ownerId, licensePlate).createLogger(className,
                 loggingConfiguration);

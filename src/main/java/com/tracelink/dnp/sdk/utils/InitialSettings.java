@@ -37,7 +37,7 @@ public class InitialSettings {
     /**
      * Constructor for generating initial settings for application
      *
-     * @param moduleConfigMap
+     * @param moduleConfigMap ConfigMap Converted to a Map
      * @param vertx         Vertx
      * @param moduleContext Module Context
      * @param contextLogger Context logger to use

@@ -122,7 +122,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         return Completable.complete();
     }
 
-    private Try<InitialSettings> generateInitialSettings(Map moduleConfigMap) {
+    private Try<InitialSettings> generateInitialSettings(Map<String, Object> moduleConfigMap) {
         return getModuleContext()
                 .map(moduleContext -> new InitialSettings(moduleConfigMap , vertx, moduleContext, defaultLogger))
                 .onFailure(err -> defaultLogger.error("Error While generating initial settings for module", err))

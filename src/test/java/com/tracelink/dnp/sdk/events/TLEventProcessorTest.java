@@ -560,7 +560,6 @@ public class TLEventProcessorTest {
 
     @Test(timeout = TIMEOUT)
     public void testExtractHeadersAndBuildContextFailure() throws Exception {
-//        Vertx vertx = mock(Vertx.class);
         Vertx vertx = Vertx.vertx();
         WorldviewClientsCache.getInstance().init(vertx);
 

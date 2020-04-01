@@ -1,0 +1,57 @@
+package com.tracelink.dnp.sdk.context.worldview.result;
+
+
+
+import com.tracelink.dnp.api.models.worldview.tldb.result.WriteResult;
+import com.tracelink.dnp.api.models.worldview.tldb.result.WriteResultEntry;
+
+import java.util.List;
+import java.util.stream.Collectors;
+
+public class WorldviewWriteResultImpl implements WriteResult {
+
+    private List<WriteResultEntry> documents;
+    private long dbTxId;
+
+    /**
+     * Constructor.
+     * Create an instance of WriteResultEntryImpl from com.tracelink.wv.client.result.WriteResult writeResult.
+     *
+     * @param writeResult a WriteResult to be translated into WriteResultImpl
+     */
+    public WorldviewWriteResultImpl(com.tracelink.wv.client.result.WriteResult writeResult) {
+        this.documents = writeResult
+                // TODO getEntries() should change to getDocuments()
+                    .getEntries()
+                    .stream()
+                    .map(WorldviewWriteResultEntryImpl::new)
+                    .collect(Collectors.toList());
+        this.dbTxId = writeResult.getDbTxId();
+    }
+
+    /**
+     * Constructor.
+     * Create an instance of WriteResultEntryImpl from
+     * com.tracelink.wv.client.result.WorldviewBatchWriteResult batchWriteResult.
+     *
+     * @param batchWriteResult a batchWriteResult to be translated into WriteResultImpl
+     */
+    public WorldviewWriteResultImpl(com.tracelink.wv.client.result.WorldviewBatchWriteResult batchWriteResult) {
+        this.documents = batchWriteResult
+                .getDocuments()
+                .stream()
+                .map(WorldviewWriteResultEntryImpl::new)
+                .collect(Collectors.toList());
+        this.dbTxId = batchWriteResult.getDbTxId();
+    }
+
+    @Override
+    public List<WriteResultEntry> documents() {
+        return documents;
+    }
+
+    @Override
+    public long getDbTxId() {
+        return dbTxId;
+    }
+}

@@ -1,19 +1,22 @@
-package com.tracelink.dnp.sdk.awsclient;
+package com.tracelink.dnp.sdk.awsregistrator;
 
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.api.context.S3ClientRx;
 import com.tracelink.dnp.api.context.S3Path;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.HandlerErrorCode;
 import com.tracelink.dnp.api.exceptions.HttpCodedException;
-import com.tracelink.dnp.sdk.awsclient.models.DynamicS3;
-import com.tracelink.dnp.sdk.awsclient.models.EphemeralS3;
-import com.tracelink.dnp.sdk.awsclient.models.IS3Category;
-import com.tracelink.dnp.sdk.awsclient.models.S3BucketConfiguration;
-import com.tracelink.dnp.sdk.awsclient.models.S3Configuration;
-import com.tracelink.dnp.sdk.awsclient.models.StaticS3;
+import com.tracelink.dnp.sdk.models.s3.DynamicS3;
+import com.tracelink.dnp.sdk.models.s3.EphemeralS3;
+import com.tracelink.dnp.sdk.models.s3.S3BucketType;
+import com.tracelink.dnp.sdk.models.s3.S3BucketConfiguration;
+import com.tracelink.dnp.sdk.models.s3.S3Configuration;
+import com.tracelink.dnp.sdk.models.s3.StaticS3;
+import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Maybe;
+import io.reactivex.Single;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
@@ -21,15 +24,11 @@ import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.core.async.AsyncRequestBody;
 import software.amazon.awssdk.core.async.AsyncResponseTransformer;
 import software.amazon.awssdk.core.client.config.ClientOverrideConfiguration;
-import software.amazon.awssdk.core.sync.RequestBody;
-import software.amazon.awssdk.core.sync.ResponseTransformer;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
-import software.amazon.awssdk.services.s3.S3Client;
-import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
+import software.amazon.awssdk.services.s3.model.CreateBucketRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
-import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
@@ -50,13 +49,14 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import static org.apache.commons.lang3.StringUtils.isEmpty;
+import static org.apache.commons.lang3.StringUtils.join;
 
 
 @SuppressWarnings({"unused", "WeakerAccess"})
-public class TLS3ClientImpl implements com.tracelink.dnp.api.context.S3Client {
+public class TLS3ClientRxImpl implements S3ClientRx {
 
     private Map<String, S3BucketConfiguration> bucketMap;
-    private Map<Class<? extends IS3Category>, List<String>> s3CategoryToBucketMap;
+    private Map<Class<? extends S3BucketType>, List<String>> s3CategoryToBucketMap;
     private Boolean failOnClassNotMapped;
     private String archiveBucket;
     private String archiveBucketName;
@@ -65,17 +65,16 @@ public class TLS3ClientImpl implements com.tracelink.dnp.api.context.S3Client {
     private DefaultCredentialsProvider credentialsProvider;
     private ClientOverrideConfiguration clientConfiguration;
     private Region region;
-    private S3Client s3Client;
     private S3AsyncClient s3AsyncClient;
     private ContextLogger contextLogger;
 
-    private static List<Class<? extends IS3Category>> s3CategoryClasses =
+    private static List<Class<? extends S3BucketType>> s3CategoryClasses =
             Lists.newArrayList(DynamicS3.class, StaticS3.class, EphemeralS3.class);
 
 
     private static String DELIMITER = "/";
 
-    public Map<Class<? extends IS3Category>, List<String>> getS3CategoryToBucketMap() {
+    public Map<Class<? extends S3BucketType>, List<String>> getS3CategoryToBucketMap() {
         return s3CategoryToBucketMap;
     }
 
@@ -97,7 +96,7 @@ public class TLS3ClientImpl implements com.tracelink.dnp.api.context.S3Client {
      * @param category - Bucket category
      * @return Bucket name on success; empty string otherwise
      */
-    public String getBucketByCategory(Class<? extends IS3Category> category) {
+    public String getBucketByCategory(Class<? extends S3BucketType> category) {
         return this.getS3CategoryToBucketMap()
                 .getOrDefault(category, Lists.newArrayList())
                 .stream()
@@ -113,23 +112,19 @@ public class TLS3ClientImpl implements com.tracelink.dnp.api.context.S3Client {
      *
      * @param credentialsProvider - AWS credentials
      * @param clientConfiguration - Client configuration
-     * @param region - Region which S3 operates
-     * @param s3Configuration - S3 bucket configurations
-     * @param contextLogger - contextLogger
+     * @param region              - Region which S3 operates
+     * @param s3Configuration     - S3 bucket configurations
+     * @param contextLogger       - Context Logger
      */
-    public TLS3ClientImpl(DefaultCredentialsProvider credentialsProvider,
-                          ClientOverrideConfiguration clientConfiguration,
-                          Region region, S3Configuration s3Configuration, ContextLogger contextLogger) {
+    public TLS3ClientRxImpl(DefaultCredentialsProvider credentialsProvider,
+                            ClientOverrideConfiguration clientConfiguration,
+                            Region region, S3Configuration s3Configuration,
+                            ContextLogger contextLogger) {
         this.credentialsProvider = credentialsProvider;
         this.clientConfiguration = clientConfiguration;
         this.region = region;
         this.s3Configuration = s3Configuration;
         this.contextLogger = contextLogger;
-        this.s3Client = S3Client.builder()
-                .credentialsProvider(credentialsProvider)
-                .overrideConfiguration(clientConfiguration)
-                .region(region)
-                .build();
 
         this.s3AsyncClient = S3AsyncClient.builder()
                 .credentialsProvider(credentialsProvider)
@@ -137,100 +132,108 @@ public class TLS3ClientImpl implements com.tracelink.dnp.api.context.S3Client {
                 .region(region)
                 .build();
 
-        Try.run(this::initialize)
-                .onFailure(e -> contextLogger.error("Failed to initialize s3 instance", e))
-                .orElseThrow(e -> new RuntimeException("Failed to initialize S3", e));
+        initialize()
+                .onSuccess(item -> contextLogger.info("Initialized s3 client"))
+                .onFailure(e -> contextLogger.error("Failed to initialize s3 instance", e));
     }
 
     @Override
-    public Boolean doesObjectExistByPathAndId(String path, String id) {
+    public Maybe<Boolean> doesObjectExistByPathAndId(String path, String id) {
         return doesObjectExist(genKey(path, id).orElse(""), null);
     }
 
     @Override
-    public Boolean doesObjectExistByPathAndId(String path, String id, String bucket) {
+    public Maybe<Boolean> doesObjectExistByPathAndId(String path, String id, String bucket) {
         return doesObjectExist(genKey(path, id).orElse(""), bucket);
     }
 
     @Override
-    public Boolean doesObjectExistByPathAndId(S3Path s3Path) {
+    public Maybe<Boolean> doesObjectExistByPathAndId(S3Path s3Path) {
         return doesObjectExistByPathAndId(s3Path.getPath(), s3Path.getId(), s3Path.getBucket());
     }
 
     @Override
-    public Boolean doesObjectExist(String key, String bucket) {
+    public Maybe<Boolean> doesObjectExist(String key, String bucket) {
         if (!isEmpty(key)) {
             GetObjectRequest request = GetObjectRequest.builder()
                     .bucket(getBucketOrDefault(bucket))
                     .key(key)
                     .build();
 
-            try {
-                GetObjectResponse response = s3Client.getObject(request).response();
-                return true;
-            } catch (NoSuchKeyException e) {
-                return false;
-            }
+            var getObject = Try.of(() -> s3AsyncClient.getObject(request, AsyncResponseTransformer.toBytes()));
+            return getObject
+                    .map(RxUtils::fromFuture)
+                    .map(Single::toMaybe)
+                    .getOrElseGet(Maybe::error)
+                    .map(item -> true)
+                    .onErrorResumeNext(e -> {
+                        if (e instanceof NoSuchKeyException) {
+                            return Maybe.just(false);
+                        } else {
+                            return Maybe.error(e);
+                        }
+                    });
+
         }
-        return false;
+        return Maybe.just(false);
     }
 
     @Override
-    public Optional<PutObjectResponse> putObjectByPathAndId(String path, String id, byte[] obj, String bucket) {
+    public Maybe<PutObjectResponse> putObjectByPathAndId(String path, String id, byte[] obj, String bucket) {
         return putObject(genKey(path, id).orElse(""), bucket, new ByteArrayInputStream(obj),
                 Integer.toUnsignedLong(obj.length), ServerSideEncryption.AES256, null);
     }
 
     @Override
-    public Optional<PutObjectResponse> putObjectByPathAndId(String path, String id, byte[] obj) {
+    public Maybe<PutObjectResponse> putObjectByPathAndId(String path, String id, byte[] obj) {
         return putObjectByPathAndId(path, id, obj, defaultBucketName);
     }
 
     @Override
-    public Optional<PutObjectResponse> putObjectByPathAndId(S3Path s3Path, byte[] obj) {
+    public Maybe<PutObjectResponse> putObjectByPathAndId(S3Path s3Path, byte[] obj) {
         return putObjectByPathAndId(s3Path.getPath(), s3Path.getId(), obj, s3Path.getBucket());
     }
 
     @Override
-    public Optional<PutObjectResponse> putEnvironmentObject(String path, String id, byte[] obj, String bucket) {
+    public Maybe<PutObjectResponse> putEnvironmentObject(String path, String id, byte[] obj, String bucket) {
         return putObjectByPathAndId(buildEnvironmentPath(path), id, obj, bucket);
     }
 
     @Override
-    public Optional<PutObjectResponse> putEnvironmentObject(String path, String id, byte[] obj) {
+    public Maybe<PutObjectResponse> putEnvironmentObject(String path, String id, byte[] obj) {
         return putEnvironmentObject(path, id, obj, defaultBucketName);
     }
 
     @Override
-    public Optional<PutObjectResponse> putEnvironmentObject(S3Path s3Path, byte[] obj) {
+    public Maybe<PutObjectResponse> putEnvironmentObject(S3Path s3Path, byte[] obj) {
         return putEnvironmentObject(s3Path.getPath(), s3Path.getId(), obj, s3Path.getBucket());
     }
 
     @Override
-    public Optional<PutObjectResponse> putServiceObject(String path, String id, byte[] obj, String bucket) {
+    public Maybe<PutObjectResponse> putServiceObject(String path, String id, byte[] obj, String bucket) {
         return putObjectByPathAndId(buildServicePath(path), id, obj, bucket);
     }
 
     @Override
-    public Optional<PutObjectResponse> putServiceObject(String path, String id, byte[] obj) {
+    public Maybe<PutObjectResponse> putServiceObject(String path, String id, byte[] obj) {
         return putServiceObject(path, id, obj, defaultBucketName);
     }
 
     @Override
-    public Optional<PutObjectResponse> putServiceObject(S3Path s3Path, byte[] obj) {
+    public Maybe<PutObjectResponse> putServiceObject(S3Path s3Path, byte[] obj) {
         return putServiceObject(s3Path.getPath(), s3Path.getId(), obj, s3Path.getBucket());
     }
 
     @Override
-    public Optional<PutObjectResponse> putObject(String key, String bucket, InputStream input,
-                                                 Boolean requestServerSideEncryption) {
+    public Maybe<PutObjectResponse> putObject(String key, String bucket, InputStream input,
+                                              Boolean requestServerSideEncryption) {
         Map<String, String> metadata = Maps.newHashMap();
 
         Try<Long> available = Try.of(input::available)
                 .map(Integer::toUnsignedLong);
 
         if (available.isFailure()) {
-            return Optional.empty();
+            return Maybe.empty();
         }
 
         ServerSideEncryption sse;
@@ -244,88 +247,88 @@ public class TLS3ClientImpl implements com.tracelink.dnp.api.context.S3Client {
     }
 
     @Override
-    public void putObject(String bucketName, String key, byte[] bytes) throws HttpCodedException {
-        Try.of(
-                () -> Maybe.fromFuture(s3AsyncClient.putObject(
-                        builder -> porBuilder(bucketName, key, builder),
+    public Single<PutObjectResponse> putObject(String bucketName, String key, byte[] bytes) {
+        var putObjectRequest = Try.of(() ->
+                s3AsyncClient.putObject(builder -> porBuilder(bucketName, key, builder),
                         AsyncRequestBody.fromBytes(bytes))
-                        .toCompletableFuture())
-                        .blockingGet())
-                .orElseThrow(this::mapException);
+        );
+
+        return putObjectRequest
+                .map(RxUtils::fromFuture)
+                .getOrElseGet(Single::error)
+                .onErrorResumeNext(e -> Single.error(mapException(e)));
     }
 
     @Override
-    public Optional<PutObjectResponse> putObject(String key, String bucket, InputStream input,
-                                                 Long contentLength, ServerSideEncryption sse,
-                                                 String contentEncoding) {
-        Optional<PutObjectResponse> result = Optional.empty();
+    public Maybe<PutObjectResponse> putObject(String key, String bucket, InputStream input,
+                                              Long contentLength, ServerSideEncryption sse,
+                                              String contentEncoding) {
+        Maybe<PutObjectResponse> result = Maybe.empty();
         if (!isEmpty(key)) {
-            Boolean objectExists = doesObjectExist(key, bucket);
-            if (!objectExists) {
-                PutObjectRequest request = PutObjectRequest.builder()
-                        .bucket(getBucketOrDefault(bucket))
-                        .key(key)
-                        .contentLength(contentLength)
-                        .serverSideEncryption(sse)
-                        .contentEncoding(contentEncoding)
-                        .build();
-
-                RequestBody body = RequestBody.fromInputStream(input, contentLength);
-                
-                result = Optional.ofNullable(s3Client.putObject(request, body));
-            }
+            var putObjectRequest =
+                    Try.of(() -> s3AsyncClient.putObject(builder -> builder.bucket(getBucketOrDefault(bucket))
+                                            .key(key)
+                                            .contentLength(contentLength)
+                                            .serverSideEncryption(sse)
+                                            .contentEncoding(contentEncoding),
+                                    AsyncRequestBody.fromBytes(IOUtils.toByteArray(input, contentLength)))
+                    );
+            return putObjectRequest
+                    .map(RxUtils::fromFuture)
+                    .map(Single::toMaybe)
+                    .getOrElseGet(Maybe::error);
         }
         return result;
     }
 
     @Override
-    public Optional<PutObjectResponse> putStringByPathAndId(String path, String id, String bucket, String input) {
+    public Maybe<PutObjectResponse> putStringByPathAndId(String path, String id, String bucket, String input) {
         return putString(genKey(path, id).orElse(""), bucket, input);
     }
 
     @Override
-    public Optional<PutObjectResponse> putStringByPathAndId(String path, String id, String input) {
+    public Maybe<PutObjectResponse> putStringByPathAndId(String path, String id, String input) {
         return putString(genKey(path, id).orElse(""), null, input);
     }
 
     @Override
-    public Optional<PutObjectResponse> putStringByPathAndId(S3Path s3Path, String input) {
+    public Maybe<PutObjectResponse> putStringByPathAndId(S3Path s3Path, String input) {
         return putStringByPathAndId(s3Path.getPath(), s3Path.getId(), s3Path.getBucket(), input);
     }
 
     @Override
-    public Optional<PutObjectResponse> putEnvironmentString(String path, String id, String bucket, String input) {
+    public Maybe<PutObjectResponse> putEnvironmentString(String path, String id, String bucket, String input) {
         return putStringByPathAndId(buildEnvironmentPath(path), id, bucket, input);
     }
 
     @Override
-    public Optional<PutObjectResponse> putEnvironmentString(String path, String id, String input) {
+    public Maybe<PutObjectResponse> putEnvironmentString(String path, String id, String input) {
         return putEnvironmentString(path, id, defaultBucketName, input);
     }
 
     @Override
-    public Optional<PutObjectResponse> putEnvironmentString(S3Path s3Path, String input) {
+    public Maybe<PutObjectResponse> putEnvironmentString(S3Path s3Path, String input) {
         return putEnvironmentString(s3Path.getPath(), s3Path.getId(), s3Path.getBucket(), input);
     }
 
     @Override
-    public Optional<PutObjectResponse> putServiceString(String path, String id, String bucket, String input) {
+    public Maybe<PutObjectResponse> putServiceString(String path, String id, String bucket, String input) {
         return putStringByPathAndId(buildServicePath(path), id, bucket, input);
     }
 
     @Override
-    public Optional<PutObjectResponse> putServiceString(String path, String id, String input) {
+    public Maybe<PutObjectResponse> putServiceString(String path, String id, String input) {
         return putServiceString(path, id, null, input);
     }
 
     @Override
-    public Optional<PutObjectResponse> putServiceString(S3Path s3Path, String input) {
+    public Maybe<PutObjectResponse> putServiceString(S3Path s3Path, String input) {
         return putServiceString(s3Path.getPath(), s3Path.getId(), s3Path.getBucket(), input);
     }
 
     @Override
-    public Optional<PutObjectResponse> putString(String key, String bucket, String input) {
-        Optional<PutObjectResponse> retVal = Optional.empty();
+    public Maybe<PutObjectResponse> putString(String key, String bucket, String input) {
+        Maybe<PutObjectResponse> retVal = Maybe.empty();
         if (!StringUtils.isEmpty(input)) {
             InputStream inputStream = new ByteArrayInputStream(input.getBytes(Charset.forName("UTF-8")));
             Long length = Integer.toUnsignedLong(input.getBytes(Charset.forName("UTF-8")).length);
@@ -336,122 +339,130 @@ public class TLS3ClientImpl implements com.tracelink.dnp.api.context.S3Client {
     }
 
     @Override
-    public Optional<PutObjectResponse> putString(String key, String input) {
+    public Maybe<PutObjectResponse> putString(String key, String input) {
         return putString(key, null, input);
     }
 
     @Override
-    public Optional<ResponseBytes> getObjectOpt(String key, String bucket) {
-        Optional<ResponseBytes> retVal = Optional.empty();
+    public Maybe<ResponseBytes<GetObjectResponse>> getObjectOpt(String key, String bucket) {
+        Maybe<ResponseBytes<GetObjectResponse>> retVal = Maybe.empty();
         if (!isEmpty(key)) {
             GetObjectRequest request = GetObjectRequest.builder()
                     .bucket(getBucketOrDefault(bucket))
                     .key(key)
                     .build();
 
-            retVal = Optional.ofNullable(s3Client.getObject(request, ResponseTransformer.toBytes()));
+            var getObject = Try.of(() -> s3AsyncClient.getObject(request, AsyncResponseTransformer.toBytes()));
+            return getObject
+                    .map(RxUtils::fromFuture)
+                    .map(Single::toMaybe)
+                    .getOrElseGet(Maybe::error)
+                    .onErrorResumeNext(e -> {
+                        return Maybe.error(mapException(e));
+                    });
         }
         return retVal;
     }
 
     @Override
-    public Optional<ResponseBytes> getObject(String key) {
+    public Maybe<ResponseBytes<GetObjectResponse>> getObject(String key) {
         return getObjectOpt(key, null);
     }
 
     @Override
-    public byte[] getObject(String bucketName, String key) throws HttpCodedException {
-        return Try.of(
-                () -> Maybe.fromFuture(s3AsyncClient.getObject(
-                        builder -> gorBuilder(bucketName, key, builder),
-                        AsyncResponseTransformer.toBytes())
-                        .toCompletableFuture())
-                        .blockingGet())
-                .orElseThrow(this::mapException)
-                .asByteArray();
+    public Maybe<byte[]> getObject(String bucketName, String key) {
+        if (!isEmpty(key)) {
+            return Single.fromCallable(() -> GetObjectRequest.builder()
+                    .bucket(bucketName)
+                    .key(key)
+                    .build())
+                .flatMap(request -> Single.fromCallable(() -> s3AsyncClient.getObject(request,
+                        AsyncResponseTransformer.toBytes())))
+                .flatMap(RxUtils::fromFuture)
+                .onErrorResumeNext(ex -> Single.error(mapException(ex)))
+                .map(ResponseBytes::asByteArray)
+                .toMaybe();
+        } else {
+            return Maybe.empty();
+        }
     }
 
     @Override
-    public Optional<ResponseBytes> getObjectByPathAndId(String path, String id, String bucket) {
+    public Maybe<ResponseBytes<GetObjectResponse>> getObjectByPathAndId(String path, String id, String bucket) {
         return getObjectOpt(genKey(path, id).orElse(""), bucket);
     }
 
     @Override
-    public Optional<ResponseBytes> getObjectByPathAndId(String path, String id) {
+    public Maybe<ResponseBytes<GetObjectResponse>> getObjectByPathAndId(String path, String id) {
         return getObjectOpt(genKey(path, id).orElse(""), null);
     }
 
     @Override
-    public Optional<ResponseBytes> getObjectByPathAndId(S3Path s3Path) {
+    public Maybe<ResponseBytes<GetObjectResponse>> getObjectByPathAndId(S3Path s3Path) {
         return getObjectByPathAndId(s3Path.getPath(), s3Path.getId(), s3Path.getBucket());
     }
 
     @Override
-    public Optional<ResponseBytes> getEnvironmentObject(String path, String id, String bucket) {
+    public Maybe<ResponseBytes<GetObjectResponse>> getEnvironmentObject(String path, String id, String bucket) {
         return getObjectByPathAndId(buildEnvironmentPath(path), id, bucket);
     }
 
     @Override
-    public Optional<ResponseBytes> getEnvironmentObject(String path, String id) {
+    public Maybe<ResponseBytes<GetObjectResponse>> getEnvironmentObject(String path, String id) {
         return getEnvironmentObject(path, id, null);
     }
 
     @Override
-    public Optional<ResponseBytes> getEnvironmentObject(S3Path s3Path) {
+    public Maybe<ResponseBytes<GetObjectResponse>> getEnvironmentObject(S3Path s3Path) {
         return getEnvironmentObject(s3Path.getPath(), s3Path.getId(), s3Path.getBucket());
     }
 
     @Override
-    public Optional<ResponseBytes> getServiceObject(String path, String id, String bucket) {
+    public Maybe<ResponseBytes<GetObjectResponse>> getServiceObject(String path, String id, String bucket) {
         return getObjectByPathAndId(buildServicePath(path), id, bucket);
     }
 
     @Override
-    public Optional<ResponseBytes> getServiceObject(String path, String id) {
+    public Maybe<ResponseBytes<GetObjectResponse>> getServiceObject(String path, String id) {
         return getServiceObject(path, id, null);
     }
 
     @Override
-    public Optional<ResponseBytes> getServiceObject(S3Path s3Path) {
+    public Maybe<ResponseBytes<GetObjectResponse>> getServiceObject(S3Path s3Path) {
         return getServiceObject(s3Path.getPath(), s3Path.getId(), s3Path.getBucket());
     }
 
     @Override
-    public Optional<String> getString(String key, String bucket) {
-        Optional<String> retVal = Optional.empty();
-        Boolean exists = doesObjectExist(key, bucket);
-        if (exists) {
-            retVal = Try.fromOptional(getObjectOpt(key, bucket))
-                    .map(res -> res.asInputStream())
-                    .mapTry(is -> IOUtils.toString(is, Charset.defaultCharset()))
-                    .map(Optional::ofNullable)
-                    .orElse(Optional.empty());
-        }
-        return retVal;
+    public Maybe<String> getString(String key, String bucket) {
+        return doesObjectExist(key, bucket)
+                .filter(exists -> exists)
+                .flatMap(exists -> getObjectOpt(key, bucket))
+                .map(res -> res.asInputStream())
+                .map(is -> IOUtils.toString(is, Charset.defaultCharset()));
     }
 
     @Override
-    public Optional<String> getString(String key)  {
+    public Maybe<String> getString(String key) {
         return getString(key, null);
     }
 
     @Override
-    public Optional<String> getStringByPathAndId(String path, String id, String bucket) {
+    public Maybe<String> getStringByPathAndId(String path, String id, String bucket) {
         return getString(genKey(path, id).orElse(""), bucket);
     }
 
     @Override
-    public Optional<String> getStringByPathAndId(String path, String id)  {
+    public Maybe<String> getStringByPathAndId(String path, String id) {
         return getString(genKey(path, id).orElse(""), null);
     }
 
     @Override
-    public Optional<String> getStringByPathAndId(S3Path s3Path) {
+    public Maybe<String> getStringByPathAndId(S3Path s3Path) {
         return getStringByPathAndId(s3Path.getPath(), s3Path.getId(), s3Path.getBucket());
     }
 
     @Override
-    public Optional<String> getEnvironmentString(String path, String id, String bucket) {
+    public Maybe<String> getEnvironmentString(String path, String id, String bucket) {
         if (StringUtils.isEmpty(s3Configuration.getEnvironment())) {
             throw new IllegalArgumentException("S3 Environment not configured");
         }
@@ -461,75 +472,73 @@ public class TLS3ClientImpl implements com.tracelink.dnp.api.context.S3Client {
     }
 
     @Override
-    public Optional<String> getEnvironmentString(String path, String id) {
+    public Maybe<String> getEnvironmentString(String path, String id) {
         return getEnvironmentString(path, id, null);
     }
 
     @Override
-    public Optional<String> getEnvironmentString(S3Path s3Path) {
+    public Maybe<String> getEnvironmentString(S3Path s3Path) {
         return getEnvironmentString(s3Path.getPath(), s3Path.getId(), s3Path.getBucket());
     }
 
     @Override
-    public Optional<String> getServiceString(String path, String id, String bucket) {
+    public Maybe<String> getServiceString(String path, String id, String bucket) {
         return getStringByPathAndId(buildServicePath(path), id, bucket);
     }
 
     @Override
-    public Optional<String> getServiceString(String path, String id) {
+    public Maybe<String> getServiceString(String path, String id) {
         return getServiceString(path, id, null);
     }
 
     @Override
-    public Optional<String> getServiceString(S3Path s3Path) {
+    public Maybe<String> getServiceString(S3Path s3Path) {
         return getServiceString(s3Path.getPath(), s3Path.getId(), s3Path.getBucket());
     }
 
     @Override
-    public Optional<InputStream> getInputStream(String key, String bucket) {
-        Optional<InputStream> retVal = Optional.empty();
-        Boolean exists = doesObjectExist(key, bucket);
-        if (exists) {
-            retVal = getObjectOpt(key, bucket).map(obj -> obj.asInputStream());
-        }
-        return retVal;
+    public Maybe<InputStream> getInputStream(String key, String bucket) {
+        return doesObjectExist(key, bucket)
+                .filter(exists -> exists)
+                .flatMap(exists -> getObjectOpt(key, bucket))
+                .map(obj -> obj.asInputStream());
     }
 
     @Override
-    public Optional<InputStream> getInputStream(String key) {
+    public Maybe<InputStream> getInputStream(String key) {
         return getInputStream(key, null);
     }
 
     @Override
-    public Optional<InputStream> getInputStreamByPathAndId(String path, String id, String bucket) {
+    public Maybe<InputStream> getInputStreamByPathAndId(String path, String id, String bucket) {
         return getInputStream(genKey(path, id).orElse(""), bucket);
     }
 
     @Override
-    public Optional<InputStream> getInputStreamByPathAndId(String path, String id) {
+    public Maybe<InputStream> getInputStreamByPathAndId(String path, String id) {
         return getInputStream(genKey(path, id).orElse(""), null);
     }
 
     @Override
-    public Optional<PutObjectResponse> updateObjectByPathAndId(String path, String id, byte[] obj, String bucket) {
+    public Maybe<PutObjectResponse> updateObjectByPathAndId(String path, String id, byte[] obj, String bucket) {
         InputStream inputStream = new ByteArrayInputStream(obj);
         return updateObject(genKey(path, id).orElse(""), bucket, inputStream,
                 Integer.toUnsignedLong(obj.length), ServerSideEncryption.AES256, null);
     }
 
     @Override
-    public Optional<PutObjectResponse> updateObjectByPathAndId(String path, String id, byte[] obj) {
-        return putObjectByPathAndId(path, id, obj, null);
+    public Maybe<PutObjectResponse> updateObjectByPathAndId(String path, String id, byte[] obj) {
+        return updateObjectByPathAndId(path, id, obj, null);
     }
 
     @Override
-    public Optional<PutObjectResponse> updateObject(String key, String bucket,
-                                                    InputStream input, Boolean requestServerSideEncryption) {
+    public Maybe<PutObjectResponse> updateObject(String key, String bucket,
+                                                 InputStream input, Boolean requestServerSideEncryption) {
         Try<Long> available = Try.of(input::available)
                 .map(Integer::toUnsignedLong);
 
         if (available.isFailure()) {
-            return Optional.empty();
+            return Maybe.empty();
         }
 
         String contentType = "application/octet-stream";
@@ -542,22 +551,21 @@ public class TLS3ClientImpl implements com.tracelink.dnp.api.context.S3Client {
     }
 
     @Override
-    public Optional<PutObjectResponse> updateObject(String key, String bucket, InputStream input,
-                                                    Long contentLength, ServerSideEncryption sse,
-                                                    String contentType) {
-        Optional<PutObjectResponse> result = Optional.empty();
+    public Maybe<PutObjectResponse> updateObject(String key, String bucket, InputStream input,
+                                                 Long contentLength, ServerSideEncryption sse,
+                                                 String contentType) {
+        Maybe<PutObjectResponse> result = Maybe.empty();
         if (!isEmpty(key)) {
-            Boolean objectExists = doesObjectExist(key, bucket);
-            if (objectExists) {
-                result = putObject(key, bucket, input, contentLength, sse, contentType);
-            }
+            return doesObjectExist(key, bucket)
+                    .filter(exists -> exists)
+                    .flatMap(exists -> putObject(key, bucket, input, contentLength, sse, contentType));
         }
         return result;
     }
 
     @Override
-    public Optional<PutObjectResponse> updateString(String key, String bucket, String input) {
-        Optional<PutObjectResponse> retVal = Optional.empty();
+    public Maybe<PutObjectResponse> updateString(String key, String bucket, String input) {
+        Maybe<PutObjectResponse> retVal = Maybe.empty();
         if (input != null) {
             InputStream inputStream = new ByteArrayInputStream(input.getBytes(Charset.forName("UTF-8")));
             Long contentLength = Integer.toUnsignedLong(input.getBytes(Charset.forName("UTF-8")).length);
@@ -567,92 +575,113 @@ public class TLS3ClientImpl implements com.tracelink.dnp.api.context.S3Client {
     }
 
     @Override
-    public Optional<PutObjectResponse> updateStringByPathAndId(String path, String id, String bucket, String input) {
+    public Maybe<PutObjectResponse> updateStringByPathAndId(String path, String id, String bucket, String input) {
         return updateString(genKey(path, id).orElse(""), bucket, input);
     }
 
     @Override
-    public Optional<PutObjectResponse> updateStringByPathAndId(String path, String id, String input) {
+    public Maybe<PutObjectResponse> updateStringByPathAndId(String path, String id, String input) {
         return updateString(genKey(path, id).orElse(""), null, input);
     }
 
     @Override
-    public Optional<PutObjectResponse> updateStringByPathAndId(S3Path s3Path, String input) {
+    public Maybe<PutObjectResponse> updateStringByPathAndId(S3Path s3Path, String input) {
         return updateStringByPathAndId(s3Path.getPath(), s3Path.getId(), s3Path.getBucket(), input);
     }
 
     @Override
-    public Optional<ListObjectsV2Response> listObjects(String path, String bucket) {
-        Optional<ListObjectsV2Response> retVal = Optional.empty();
+    public Maybe<ListObjectsV2Response> listObjects(String path, String bucket) {
+        Maybe<ListObjectsV2Response> retVal = Maybe.empty();
         if (!isEmpty(path)) {
-            ListObjectsV2Request request = ListObjectsV2Request.builder()
-                    .bucket(getBucketOrDefault(bucket))
-                    .prefix(path)
-                    .delimiter(null)
-                    .maxKeys(1000)
-                    .build();
 
-            retVal = Optional.ofNullable(s3Client.listObjectsV2(request));
+            var listObj = Try.of(() ->
+                    s3AsyncClient.listObjectsV2(builder ->
+                            builder.bucket(getBucketOrDefault(bucket))
+                                    .prefix(path)
+                                    .delimiter(null)
+                                    .maxKeys(1000))
+            );
+            return listObj
+                    .map(RxUtils::fromFuture)
+                    .map(Single::toMaybe)
+                    .getOrElseGet(Maybe::error)
+                    .onErrorResumeNext(e -> {
+                        return Maybe.error(mapException(e));
+                    });
         }
         return retVal;
     }
 
     @Override
-    public Optional<ListObjectsV2Response> listObjects(String path) {
+    public Maybe<ListObjectsV2Response> listObjects(String path) {
         return listObjects(path, null);
     }
 
     @Override
-    public Optional<ListObjectsV2Response> listNextBatchOfObjects(String path,
-                                                                  ListObjectsV2Response objectListing) {
-        Optional<ListObjectsV2Response> retVal = Optional.empty();
+    public Maybe<ListObjectsV2Response> listNextBatchOfObjects(String path,
+                                                               ListObjectsV2Response objectListing) {
+        Maybe<ListObjectsV2Response> retVal = Maybe.empty();
         if (objectListing != null) {
-            ListObjectsV2Request request = ListObjectsV2Request.builder()
-                    .bucket(getDefaultBucketName())
-                    .prefix(path)
-                    .continuationToken(objectListing.nextContinuationToken())
-                    .delimiter(null)
-                    .maxKeys(1000)
-                    .build();
-
-            retVal = Optional.ofNullable(s3Client.listObjectsV2(request));
+            var listObj = Try.of(() ->
+                    s3AsyncClient.listObjectsV2(builder ->
+                            builder.bucket(getDefaultBucketName())
+                                    .prefix(path)
+                                    .continuationToken(objectListing.nextContinuationToken())
+                                    .delimiter(null)
+                                    .maxKeys(1000))
+            );
+            return listObj
+                    .map(RxUtils::fromFuture)
+                    .map(Single::toMaybe)
+                    .getOrElseGet(Maybe::error)
+                    .onErrorResumeNext(e -> {
+                        return Maybe.error(mapException(e));
+                    });
         }
-
         return retVal;
     }
 
     @Override
-    public Boolean delObjectByPathAndId(String path, String id, String bucket) {
+    public Maybe<Boolean> delObjectByPathAndId(String path, String id, String bucket) {
         return delObject(genKey(path, id).orElse(""), bucket);
     }
 
     @Override
-    public Boolean delObjectByPathAndId(String path, String id) {
+    public Maybe<Boolean> delObjectByPathAndId(String path, String id) {
         return delObject(genKey(path, id).orElse(""), null);
     }
 
     @Override
-    public Boolean delObjectByPathAndId(S3Path s3Path) {
+    public Maybe<Boolean> delObjectByPathAndId(S3Path s3Path) {
         return delObjectByPathAndId(s3Path.getPath(), s3Path.getId(), s3Path.getBucket());
     }
 
     @Override
-    public Boolean delObject(String key) {
+    public Maybe<Boolean> delObject(String key) {
         return delObject(key, null);
     }
 
     @Override
-    public Boolean delObject(String key, String bucket) {
-        Boolean retVal = false;
+    public Maybe<Boolean> delObject(String key, String bucket) {
+        Maybe<Boolean> retVal = Maybe.empty();
         if (!isEmpty(key)) {
-            Boolean objectExist = doesObjectExist(key, bucket);
-            if (objectExist) {
-                DeleteObjectRequest request = DeleteObjectRequest.builder()
-                        .bucket(getBucketOrDefault(bucket))
-                        .key(key)
-                        .build();
-                retVal = Try.run(() -> s3Client.deleteObject(request)).isSuccess();
-            }
+            return doesObjectExist(key, bucket)
+                    .filter(exists -> exists)
+                    .map(exists -> {
+                        var deleteObj = Try.of(() ->
+                                s3AsyncClient.deleteObject(builder ->
+                                        builder.bucket(getBucketOrDefault(bucket)).key(key))
+                        );
+
+                        return deleteObj.map(RxUtils::fromFuture)
+                                .map(Single::toMaybe)
+                                .getOrElseGet(Maybe::error)
+                                .onErrorResumeNext(e -> {
+                                    return Maybe.error(mapException(e));
+                                });
+                    })
+                    .map(obj -> true)
+                    .onErrorReturnItem(false);
         }
         return retVal;
     }
@@ -670,22 +699,34 @@ public class TLS3ClientImpl implements com.tracelink.dnp.api.context.S3Client {
         }
     }
 
-    private void initialize() throws Exception {
+    private Try<Void> initialize() {
 
-        Try.run(() -> parseBuckets(s3Configuration))
-                .orElseThrow(e -> new Exception("Could not parse buckets for S3 client.", e));
+        var parsedBuckets = Try.run(() -> parseBuckets(s3Configuration));
+
+        if (parsedBuckets.isFailure()) {
+            return Try.failure(new Exception("Could not parse buckets for S3 client.", parsedBuckets.getCause()));
+        }
 
         bucketMap.forEach((key, value) -> contextLogger.info("Bucket: " + key + " => " + value));
 
+        s3CategoryToBucketMap.forEach((key, value) ->
+                contextLogger.info("Category: " + key.getSimpleName() + ", Bucket: " + join(value, ",")));
+
         archiveBucket = bucketMap.values().stream()
                 .filter(S3BucketConfiguration::getArchiveBucket)
-                .map(S3BucketConfiguration::getBucketName)
+                .map(S3BucketConfiguration::getBucketType)
                 .findAny()
                 .orElse(null);
 
-        for (Class<? extends IS3Category> c : s3CategoryClasses) {
+        if (!isEmpty(archiveBucket)) {
+            contextLogger.info("Archiving is configured to use bucket " + archiveBucket);
+        } else {
+            contextLogger.info("S3 archiving is not configured");
+        }
+
+        for (Class<? extends S3BucketType> c : s3CategoryClasses) {
             if (!s3CategoryToBucketMap.containsKey(c)) {
-                throw new Exception("S3CategoryToBucketMap must define a mapping for " + c);
+                return Try.failure(new Exception("S3CategoryToBucketMap must define a mapping for " + c));
             }
         }
 
@@ -693,7 +734,7 @@ public class TLS3ClientImpl implements com.tracelink.dnp.api.context.S3Client {
                 .flatMap(List::stream)
                 .collect(Collectors.toList())) {
             if (!bucketMap.containsKey(bucketName)) {
-                throw new Exception("Unknown bucket: " + bucketName);
+                return Try.failure(new Exception("Unknown bucket: " + bucketName));
             }
         }
 
@@ -709,9 +750,29 @@ public class TLS3ClientImpl implements com.tracelink.dnp.api.context.S3Client {
                 .orElse(null);
 
         List<String> bucketNameStrings = bucketMap.values().stream()
-                .map(x -> x.getBucketName() + ":" + x.getBucket())
+                .map(x -> x.getBucketType() + ":" + x.getBucket())
                 .collect(Collectors.toList());
 
+        contextLogger.info("Buckets:[" + join(bucketNameStrings, ", ") + "]");
+        contextLogger.info("Archive Bucket: " + Optional.ofNullable(archiveBucketName).orElse("--"));
+
+        return Try.success(null);
+    }
+
+    private Maybe<String> createBucket(String name) {
+        CreateBucketRequest request = CreateBucketRequest.builder()
+                .bucket(name)
+                .build();
+        var createBucket = Try.of(() -> s3AsyncClient.createBucket(request));
+
+        return createBucket
+                .map(RxUtils::fromFuture)
+                .map(Single::toMaybe)
+                .getOrElseGet(Maybe::error)
+                .onErrorResumeNext(e -> {
+                    return Maybe.error(mapException(e));
+                })
+                .map(obj -> name);
     }
 
     private void parseBuckets(S3Configuration s3Configuration) throws Exception {
@@ -741,7 +802,7 @@ public class TLS3ClientImpl implements com.tracelink.dnp.api.context.S3Client {
         }
 
         bucketMap = s3Configuration.getConfiguredBuckets().stream()
-                .collect(Collectors.toMap(S3BucketConfiguration::getBucketName, Function.identity()));
+                .collect(Collectors.toMap(S3BucketConfiguration::getBucketType, Function.identity()));
         s3CategoryToBucketMap = getBucketNamesForS3CategoryMap();
         failOnClassNotMapped = s3Configuration.getFailOnClassNotMapped();
     }
@@ -758,9 +819,9 @@ public class TLS3ClientImpl implements com.tracelink.dnp.api.context.S3Client {
         return retVal;
     }
 
-    private Map<Class<? extends IS3Category>, List<String>> getBucketNamesForS3CategoryMap() {
-        if (!s3Configuration.getS3Category2BucketMap().isEmpty()) {
-            return s3Configuration.getS3Category2BucketMap();
+    private Map<Class<? extends S3BucketType>, List<String>> getBucketNamesForS3CategoryMap() {
+        if (!s3Configuration.getS3Type2BucketMap().isEmpty()) {
+            return s3Configuration.getS3Type2BucketMap();
         } else {
             //    val mapping = s3Category2BucketMappings.map(m => {
             //      val clazz: Class[_ <: IS3Category] =
@@ -771,23 +832,23 @@ public class TLS3ClientImpl implements com.tracelink.dnp.api.context.S3Client {
 
             // TODO: Would like to convert to remove the mutable hashmap, but need to figure out
             //  how to get hte above to compile
-            Map<Class<? extends IS3Category>, List<String>> mapping = Maps.newHashMap();
+            Map<Class<? extends S3BucketType>, List<String>> mapping = Maps.newHashMap();
 
-            s3Configuration.getS3Category2BucketMappings().forEach(m -> {
+            s3Configuration.getS3Type2BucketMappings().forEach(m -> {
 
-                Try<Class<? extends IS3Category>> clazzTry = Try.of(() -> TLS3ClientImpl.s3CategoryClasses.stream()
+                Try<Class<? extends S3BucketType>> clazzTry = Try.of(() -> TLS3ClientRxImpl.s3CategoryClasses.stream()
                         .filter(is3Category -> (Objects.equals(Optional.ofNullable(is3Category)
                                 .map(Class::getSimpleName)
-                                .orElse(""), m.getS3Category())))
+                                .orElse(""), m.getS3Type())))
                         .findFirst().orElseThrow(() -> new Exception("s3Category class not found "
-                                + m.getS3Category())));
+                                + m.getS3Type())));
 
                 clazzTry.onSuccess(clazz -> {
                     mapping.put(clazz, m.getBucketList());
                 });
             });
 
-            s3Configuration.setS3Category2BucketMap(mapping);
+            s3Configuration.setS3Type2BucketMap(mapping);
             return mapping;
         }
     }
@@ -844,6 +905,7 @@ public class TLS3ClientImpl implements com.tracelink.dnp.api.context.S3Client {
 
     /**
      * Parse an s3:// path into bucket, relative path, and object id.
+     *
      * @param s3Path - path to parse
      * @return S3Path containing parsed path
      * @throws S3Exception - Exception when path of incorrect uri
@@ -877,11 +939,6 @@ public class TLS3ClientImpl implements com.tracelink.dnp.api.context.S3Client {
 
     private HttpCodedException mapException(Throwable error) {
         return new HttpCodedException(HandlerErrorCode._500_INTERNAL_SERVER_ERROR, error);
-    }
-
-    @Override
-    public S3Client getS3Client() {
-        return this.s3Client;
     }
 
     @Override

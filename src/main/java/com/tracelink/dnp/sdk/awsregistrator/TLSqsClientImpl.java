@@ -1,4 +1,4 @@
-package com.tracelink.dnp.sdk.awsclient;
+package com.tracelink.dnp.sdk.awsregistrator;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.Lists;

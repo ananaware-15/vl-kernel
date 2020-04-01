@@ -1,4 +1,4 @@
-package com.tracelink.dnp.sdk.awsclient.sqsutils;
+package com.tracelink.dnp.sdk.awsregistrator.sqsutils;
 
 import com.tracelink.dnp.api.context.SQSClient;
 import com.tracelink.dnp.api.context.logging.ContextLogger;

@@ -1,10 +1,11 @@
-package com.tracelink.dnp.sdk.awsclient;
+package com.tracelink.dnp.sdk.awsregistrator;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.sdk.awsclient.models.AwsConfig;
+import com.tracelink.dnp.sdk.awsregistrator.models.AwsConfig;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Yaml;
+import io.reactivex.*;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 
@@ -21,13 +22,24 @@ public class TLAwsRegistry {
      * @param contextLogger Logger to use with registry
      * @return TLAWsclient
      */
-    public static Try<TLAwsClient> getClient(ContextLogger contextLogger) {
+    public static Try<TLAwsConfiguration> getConfig(ContextLogger contextLogger) {
         if (awsConfig == null) {
             registerAwsConfig()
                     .onSuccess(config -> awsConfig = config);
         }
 
-        return Try.of(() -> TLAwsClient.builder(contextLogger)
+        return Try.of(() -> TLAwsConfiguration.builder(contextLogger)
+                .withAwsConfig(awsConfig)
+                .build());
+    }
+
+    public static Single<TLAwsConfiguration> getConfigRx(ContextLogger contextLogger) {
+        if (awsConfig == null) {
+            registerAwsConfig()
+                    .onSuccess(config -> awsConfig = config);
+        }
+
+        return Single.fromCallable(() -> TLAwsConfiguration.builder(contextLogger)
                 .withAwsConfig(awsConfig)
                 .build());
     }

@@ -8,7 +8,7 @@ import com.tracelink.dnp.api.context.Clients;
 import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.HttpCodedException;
-import com.tracelink.dnp.sdk.awsclient.TLAwsClient;
+import com.tracelink.dnp.sdk.awsregistrator.TLAwsConfiguration;
 import com.tracelink.dnp.sdk.context.DefaultClients;
 import com.tracelink.dnp.sdk.context.DefaultContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -118,7 +118,7 @@ public class EventHandlerData<T extends TLObject, V extends TLObject> {
         public EventHandlerDataBuilder withSyncInstance(TLEventHandler syncInstance) throws HttpCodedException {
             this.syncInstance = syncInstance;
 
-            AWSClient awsClient = new TLAwsClient(contextLogger);
+            AWSClient awsClient = new TLAwsConfiguration(contextLogger);
             Clients clients = DefaultClients.builder()
                     .withEvents(null)
                     .withAWSClient(awsClient)

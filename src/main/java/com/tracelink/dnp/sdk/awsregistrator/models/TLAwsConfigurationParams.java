@@ -1,10 +1,11 @@
-package com.tracelink.dnp.sdk.awsclient.models;
+package com.tracelink.dnp.sdk.awsregistrator.models;
 
+import com.tracelink.dnp.sdk.models.s3.*;
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
 import software.amazon.awssdk.core.client.config.ClientOverrideConfiguration;
 import software.amazon.awssdk.regions.Region;
 
-public class TLAwsClientParams {
+public class TLAwsConfigurationParams {
 
     private DefaultCredentialsProvider awsCredentialsProvider;
     private ClientOverrideConfiguration clientConfiguration;

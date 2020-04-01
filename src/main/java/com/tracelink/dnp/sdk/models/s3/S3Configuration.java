@@ -1,4 +1,4 @@
-package com.tracelink.dnp.sdk.awsclient.models;
+package com.tracelink.dnp.sdk.models.s3;
 
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
@@ -27,10 +27,10 @@ public class S3Configuration {
     private List<S3BucketConfiguration> configuredBuckets = Lists.newArrayList();
 
     @JsonProperty
-    private List<S3Category2BucketMapping> s3Category2BucketMappings = Lists.newArrayList();
+    private List<S3Type2BucketMapping> s3Type2BucketMappings = Lists.newArrayList();
 
     @JsonIgnore
-    private Map<Class<? extends IS3Category>, List<String>> s3Category2BucketMap = Maps.newHashMap();
+    private Map<Class<? extends S3BucketType>, List<String>> s3Type2BucketMap = Maps.newHashMap();
 
     public S3Configuration() {
     }
@@ -40,14 +40,14 @@ public class S3Configuration {
      *
      * @param failOnClassNotMapped - Should fail on cpass not mapped
      * @param configuredBuckets - List of configured buckets
-     * @param s3Category2BucketMappings - Category to bucket mappings
+     * @param s3Type2BucketMappings - Category to bucket mappings
      */
     public S3Configuration(Boolean failOnClassNotMapped,
                            List<S3BucketConfiguration> configuredBuckets,
-                           List<S3Category2BucketMapping> s3Category2BucketMappings) {
+                           List<S3Type2BucketMapping> s3Type2BucketMappings) {
         this.failOnClassNotMapped = failOnClassNotMapped;
         this.configuredBuckets = configuredBuckets;
-        this.s3Category2BucketMappings = s3Category2BucketMappings;
+        this.s3Type2BucketMappings = s3Type2BucketMappings;
     }
 
     /**
@@ -55,18 +55,18 @@ public class S3Configuration {
      *
      * @param failOnClassNotMapped - Should fail on cpass not mapped
      * @param configuredBuckets - List of configured buckets
-     * @param s3Category2BucketMappings - Category to bucket mappings
+     * @param s3Type2BucketMappings - Category to bucket mappings
      * @param environment - Current environment name
      * @param serviceName - Current service name
      */
     public S3Configuration(Boolean failOnClassNotMapped,
                            List<S3BucketConfiguration> configuredBuckets,
-                           List<S3Category2BucketMapping> s3Category2BucketMappings,
+                           List<S3Type2BucketMapping> s3Type2BucketMappings,
                            String environment,
                            String serviceName) {
         this.failOnClassNotMapped = failOnClassNotMapped;
         this.configuredBuckets = configuredBuckets;
-        this.s3Category2BucketMappings = s3Category2BucketMappings;
+        this.s3Type2BucketMappings = s3Type2BucketMappings;
         setEnvironment(environment);
         setServiceName(serviceName);
     }
@@ -87,20 +87,20 @@ public class S3Configuration {
         this.configuredBuckets = configuredBuckets;
     }
 
-    public List<S3Category2BucketMapping> getS3Category2BucketMappings() {
-        return s3Category2BucketMappings;
+    public List<S3Type2BucketMapping> getS3Type2BucketMappings() {
+        return s3Type2BucketMappings;
     }
 
-    public void setS3Category2BucketMappings(List<S3Category2BucketMapping> s3Category2BucketMappings) {
-        this.s3Category2BucketMappings = s3Category2BucketMappings;
+    public void setS3Type2BucketMappings(List<S3Type2BucketMapping> s3Type2BucketMappings) {
+        this.s3Type2BucketMappings = s3Type2BucketMappings;
     }
 
-    public Map<Class<? extends IS3Category>, List<String>> getS3Category2BucketMap() {
-        return s3Category2BucketMap;
+    public Map<Class<? extends S3BucketType>, List<String>> getS3Type2BucketMap() {
+        return s3Type2BucketMap;
     }
 
-    public void setS3Category2BucketMap(Map<Class<? extends IS3Category>, List<String>> s3Category2BucketMap) {
-        this.s3Category2BucketMap = s3Category2BucketMap;
+    public void setS3Type2BucketMap(Map<Class<? extends S3BucketType>, List<String>> s3Category2BucketMap) {
+        this.s3Type2BucketMap = s3Category2BucketMap;
     }
 
     public String getEnvironment() {

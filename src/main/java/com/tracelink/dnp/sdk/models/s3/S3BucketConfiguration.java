@@ -1,4 +1,4 @@
-package com.tracelink.dnp.sdk.awsclient.models;
+package com.tracelink.dnp.sdk.models.s3;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
@@ -10,7 +10,7 @@ public class S3BucketConfiguration {
     private String bucket = "";
 
     @JsonProperty
-    private String bucketName = "";
+    private String bucketType = "";
 
     @JsonProperty
     private Boolean clientSideEncryption = false;
@@ -31,16 +31,16 @@ public class S3BucketConfiguration {
      * S3 Bucket configuration object.
      *
      * @param bucket - Bucket name
-     * @param bucketName - Bucket category
+     * @param bucketType - Bucket category
      * @param clientSideEncryption - hasClientSideEncryption
      * @param serverSideEncryption - hasServerSideEncryption
      * @param defaultBucket - Is default bucket
      * @param archiveBucket - Is archive bucket
      */
-    public S3BucketConfiguration(String bucket, String bucketName, Boolean clientSideEncryption,
+    public S3BucketConfiguration(String bucket, String bucketType, Boolean clientSideEncryption,
                                  Boolean serverSideEncryption, Boolean defaultBucket, Boolean archiveBucket) {
         this.bucket = bucket;
-        this.bucketName = bucketName;
+        this.bucketType = bucketType;
         this.clientSideEncryption = clientSideEncryption;
         this.serverSideEncryption = serverSideEncryption;
         this.defaultBucket = defaultBucket;
@@ -49,7 +49,7 @@ public class S3BucketConfiguration {
 
     @Override
     public String toString() {
-        return "bucketName: " + bucketName + ", bucket: " + bucket + ", clientSideEncryption: "
+        return "bucketName: " + bucketType + ", bucket: " + bucket + ", clientSideEncryption: "
                 + Optional.of(clientSideEncryption).orElse(false) + ", serverSideEncryption: "
                 + Optional.of(serverSideEncryption).orElse(false) + ", defaultBucket: "
                 + Optional.of(defaultBucket).orElse(false);
@@ -63,12 +63,12 @@ public class S3BucketConfiguration {
         this.bucket = bucket;
     }
 
-    public String getBucketName() {
-        return bucketName;
+    public String getBucketType() {
+        return bucketType;
     }
 
-    public void setBucketName(String bucketName) {
-        this.bucketName = bucketName;
+    public void setBucketType(String bucketType) {
+        this.bucketType = bucketType;
     }
 
     public Boolean getClientSideEncryption() {

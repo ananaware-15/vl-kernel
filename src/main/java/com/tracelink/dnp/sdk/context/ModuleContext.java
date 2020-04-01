@@ -53,6 +53,7 @@ public class ModuleContext {
                     .withModuleName(config.getString("moduleName"))
                     .withBuildName(config.getString("buildName"))
                     .withAppName(config.getString("appName"))
+                    .withApplicationId(config.getString("applicationId"))
                     .withJar(config.getString("jar"))
                     .withDeployedAt(config.getString("deployedAt"))
                     .withAws(config.getString("aws"))

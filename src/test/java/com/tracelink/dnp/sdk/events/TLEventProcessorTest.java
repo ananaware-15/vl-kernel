@@ -506,7 +506,6 @@ public class TLEventProcessorTest {
 
     @Test(timeout = TIMEOUT)
     public void testExtractHeadersAndBuildContextSuccess() throws Exception {
-//        Vertx vertx = mock(Vertx.class);   this gives the vertx:delegate as null which fails authz client.
         Vertx vertx = Vertx.vertx();
         WorldviewClientsCache.getInstance().init(vertx);
         TLEventHandlerGood goodHandler = new TLEventHandlerGood();
@@ -561,7 +560,8 @@ public class TLEventProcessorTest {
 
     @Test(timeout = TIMEOUT)
     public void testExtractHeadersAndBuildContextFailure() throws Exception {
-        Vertx vertx = mock(Vertx.class);
+//        Vertx vertx = mock(Vertx.class);
+        Vertx vertx = Vertx.vertx();
         WorldviewClientsCache.getInstance().init(vertx);
 
         TLEventHandlerGood goodHandler = new TLEventHandlerGood();

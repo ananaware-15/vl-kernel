@@ -48,18 +48,4 @@ public class TLOpaInputTest extends TestCase {
         assertEquals(inputJson.getJsonObject("input").getJsonObject("authorization")
                 .getJsonObject("environment").getLong("currentTime"), curTime);
     }
-
-    @Test
-    public void testToJsonFormatWithOnlyExtraData() {
-        String randomKey = RandomStringUtils.randomAlphanumeric(10);
-        String randomVal = RandomStringUtils.randomAlphanumeric(10);
-        JsonObject extraData = new JsonObject(Map.of(randomKey, randomVal));
-        TLOpaInput input = new TLOpaInput(extraData);
-        JsonObject inputJson = input.toJson();
-        assertNotNull(inputJson.getJsonObject("input"));
-        assertNull(inputJson.getJsonObject("input").getJsonObject("authorization"));
-        assertNotNull(inputJson.getJsonObject("input").getJsonObject("data"));
-
-        assertEquals(inputJson.getJsonObject("input").getJsonObject("data").getString(randomKey), randomVal);
-    }
 }

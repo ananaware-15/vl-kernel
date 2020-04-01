@@ -19,6 +19,7 @@ import com.tracelink.dnp.api.database.request.WriteOptions;
 import com.tracelink.dnp.api.database.result.ReadResult;
 import com.tracelink.dnp.api.database.result.ReadResultEntry;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
+import com.tracelink.dnp.sdk.authzclient.opa.OpaConfigurationConstants;
 import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.awsclient.TLAwsRegistry;
 import com.tracelink.dnp.sdk.context.DefaultClients;
@@ -82,7 +83,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     private InitialSettings initialSettings;
     private EventUtils eventUtils;
     private ContextLogger defaultLogger;
-    private static final int OPA_CLIENT_PORT = 8181;
 
     @Override
     protected String getVerticleName() {
@@ -205,7 +205,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
     private Completable initializePolicyCLient() {
         if (initialSettings.getEnableAuthz()) {
-            return Single.fromCallable(() -> TLPolicyLoader.init(startupContext, vertx, OPA_CLIENT_PORT,
+            return Single.fromCallable(() -> TLPolicyLoader.init(startupContext, vertx,
+                    OpaConfigurationConstants.OPA_CLIENT_PORT,
                     eventHandlers.get(0).getModuleContext().getApplicationId(),
                     initialSettings.getPolicyLoaderIntervalMs(),defaultLogger))
                     .flatMapCompletable(TLPolicyLoader::startPolicyLoading);

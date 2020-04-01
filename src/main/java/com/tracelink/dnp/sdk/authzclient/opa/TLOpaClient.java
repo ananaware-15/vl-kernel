@@ -8,17 +8,14 @@ import io.vertx.reactivex.core.buffer.Buffer;
 import io.vertx.reactivex.ext.web.client.HttpResponse;
 import io.vertx.reactivex.ext.web.client.WebClient;
 import io.vertx.reactivex.ext.web.codec.BodyCodec;
+
 public class TLOpaClient {
 
     private WebClient httpClient;
     private Integer portNumber;
-    private static final String BASE_URL = "localhost";
     private static final String VERSION_PREFIX = "/v1";
     private static final String POLICY_OPERATION = "/policies";
     private static final String DATA_OPERATION = "/data";
-    private static final Integer OK = 200;
-    private static final Integer NO_CONTENT = 204;
-    public static final String EMPTY_OPA_RESPONSE = "{}";
 
     /**
      * OPA engine client constructor
@@ -48,7 +45,8 @@ public class TLOpaClient {
      */
     public Single<JsonObject> createUpdatePolicy(String policyPackageName, String policyContent) {
         return Try.of(() -> httpClient
-                .put(portNumber, BASE_URL, VERSION_PREFIX + POLICY_OPERATION + "/" + policyPackageName)
+                .put(portNumber, OpaConfigurationConstants.BASE_URL,
+                        VERSION_PREFIX + POLICY_OPERATION + "/" + policyPackageName)
                 .as(BodyCodec.jsonObject())
                 .rxSendBuffer(Buffer.buffer("package " + policyPackageName + "\n" + policyContent))
                 .map(HttpResponse::body))
@@ -66,7 +64,8 @@ public class TLOpaClient {
      */
     public Single<JsonObject> deletePolicy(String policyPackageName) {
         return Try.of(() -> httpClient
-                .delete(portNumber, BASE_URL, VERSION_PREFIX + POLICY_OPERATION + "/" + policyPackageName)
+                .delete(portNumber, OpaConfigurationConstants.BASE_URL,
+                        VERSION_PREFIX + POLICY_OPERATION + "/" + policyPackageName)
                 .as(BodyCodec.jsonObject())
                 .rxSend()
                 .map(HttpResponse::body))
@@ -86,8 +85,9 @@ public class TLOpaClient {
      */
     public Single<String> getDataWithInput(String dataPath, String input) {
         return Try.of(() -> httpClient
-                .post(portNumber, BASE_URL, VERSION_PREFIX + DATA_OPERATION + "/"
-                        + dataPath.replaceAll("\\.", "/"))
+                .post(portNumber, OpaConfigurationConstants.BASE_URL,
+                        VERSION_PREFIX + DATA_OPERATION + "/"
+                                + dataPath.replaceAll("\\.", "/"))
                 .as(BodyCodec.string())
                 .rxSendBuffer(Buffer.buffer(input))
                 .map(HttpResponse::body))
@@ -95,10 +95,10 @@ public class TLOpaClient {
     }
 
     private boolean checkOkSuccess(HttpResponse<JsonObject> response) {
-        return response.getDelegate().statusCode() == OK;
+        return response.getDelegate().statusCode() == OpaConfigurationConstants.HttpResponseCode.OK.getCode();
     }
 
     private boolean checkNoContentSuccess(HttpResponse<JsonObject> response) {
-        return response.getDelegate().statusCode() == NO_CONTENT;
+        return response.getDelegate().statusCode() == OpaConfigurationConstants.HttpResponseCode.NO_CONTENT.getCode();
     }
 }

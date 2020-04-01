@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.authzclient.policy;
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.RxPolicyClient;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.authzclient.opa.TLOpaInput;
 import com.tracelink.dnp.sdk.authzclient.utils.OpaUtils;
@@ -10,15 +11,12 @@ import com.tracelink.dnp.sdk.authzclient.utils.PolicyUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Observable;
 import io.reactivex.Single;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import java.util.List;
 
 public class TLRxPolicyClientImpl implements RxPolicyClient {
 
-    private Logger logger = LoggerFactory.getLogger(TLRxPolicyClientImpl.class);
     private PolicyUtils policyUtils;
-
+    private ContextLogger defaultLogger;
     private String authzToken;
 
     private String fromMethod = null;
@@ -28,11 +26,13 @@ public class TLRxPolicyClientImpl implements RxPolicyClient {
      * @param opaClient opa client
      * @param authzToken authz token
      * @param src source method
+     * @param logger logger
      */
-    public TLRxPolicyClientImpl(TLOpaClient opaClient, String authzToken, String src) {
+    public TLRxPolicyClientImpl(TLOpaClient opaClient, String authzToken, String src,ContextLogger logger) {
         this.fromMethod = src;
-        this.policyUtils = new PolicyUtils(opaClient);
+        this.policyUtils = new PolicyUtils(opaClient,logger);
         this.authzToken = authzToken;
+        this.defaultLogger = logger;
     }
 
     @Override
@@ -42,10 +42,12 @@ public class TLRxPolicyClientImpl implements RxPolicyClient {
                 .flatMap(opaInputJson -> verifyMultiplePolicies(opaInputJson, policyName));
     }
 
+    //TODO leaving it here until removed from api contract, not to be provided as functionality
     @Override
     public Single<Boolean> verify(String policyName, JsonObject data) {
-        return Single.fromCallable(() -> new TLOpaInput(data))
-                .flatMap(opaInputJson -> verifyMultiplePolicies(opaInputJson, policyName));
+        return Single.just(false);
+//        return Single.fromCallable(() -> new TLOpaInput(data))
+//                .flatMap(opaInputJson -> verifyMultiplePolicies(opaInputJson, policyName));
     }
 
     @Override
@@ -56,16 +58,17 @@ public class TLRxPolicyClientImpl implements RxPolicyClient {
     }
 
     private Single<Boolean> verifyMultiplePolicies(TLOpaInput opaInputJson, String policyName) {
+        defaultLogger.info("Rx-verifyMultiplePolicies(): start ... ");
         List<String> availablePolicies
                 = policyUtils.sortAvailablePolicies(TLPolicyLoader.searchPolicyEndWith(policyName));
 
         if (availablePolicies.size() == 0) {
-            logger.debug("No policy found with policy name: " + policyName);
+            defaultLogger.info("No policy found with policy name: " + policyName);
             return Single.just(false);
         }
 
         return Observable.fromIterable(genMultiCalls(availablePolicies, opaInputJson))
-                .concatMapEager(singleCall -> processSingleCall(singleCall))
+                .concatMapEager(this::processSingleCall)
                 .all(result -> result);
     }
 

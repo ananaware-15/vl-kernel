@@ -41,8 +41,6 @@ public class OpaUtils {
     private static JsonObject generateActionInfo(Context context, String caller) {
         JsonObject actionJson = new JsonObject();
         actionJson.put("currentMethod", context.eventHeaders().eventTopic());
-        //TODO: fromMethod will be a new attr in header and this can be done after we change
-        // the header schema
         actionJson.put("fromMethod", caller);
         return actionJson;
     }

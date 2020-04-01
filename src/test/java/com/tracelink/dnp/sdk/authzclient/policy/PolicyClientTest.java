@@ -4,6 +4,8 @@ import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.Clients;
 import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.EventHeaders;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.ContextUtils;
 import com.tracelink.dnp.api.exceptions.HttpCodedException;
 import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.authzclient.opa.TLOpaInput;
@@ -82,21 +84,28 @@ public class PolicyClientTest extends TestCase {
         public Clients client() {
             return null;
         }
+
+        @Override
+        public ContextLogger log() {
+            return null;
+        }
+
+        @Override
+        public ContextUtils utils() {
+            return null;
+        }
     };
 
     String authzToken = "{\"User\":\"Authz\"}";
+    ContextLogger logger  = PowerMockito.mock(ContextLogger.class);
 
     private TLPolicyClientImpl setupPolicyMock(String systemResult, String applicationResult, String policyName) {
         PowerMockito.mockStatic(LoggerFactory.class);
-        Logger logger = PowerMockito.mock(Logger.class);
-        PowerMockito.when(LoggerFactory.getLogger(TLOpaInput.class)).thenReturn(logger);
-        PowerMockito.when(LoggerFactory.getLogger(TLPolicyClientImpl.class)).thenReturn(logger);
-        PowerMockito.when(LoggerFactory.getLogger(PolicyUtils.class)).thenReturn(logger);
-
         PowerMockito.mockStatic(System.class);
         PowerMockito.when(System.currentTimeMillis()).thenReturn(1578527278L);
 
         TLOpaClient mockOpaClient = PowerMockito.mock(TLOpaClient.class);
+
 
         String tlOpaInput = new TLOpaInput(OpaUtils.generateFullAuthorizationInfo(testingContext, authzToken,
                 "TestMethod"))
@@ -122,7 +131,7 @@ public class PolicyClientTest extends TestCase {
         TLPolicyClientImpl policyClient = new TLPolicyClientImpl(
                 mockOpaClient,
                 authzToken,
-                "TestMethod"
+                "TestMethod",logger
         );
 
         PowerMockito.mockStatic(TLPolicyLoader.class);
@@ -136,7 +145,7 @@ public class PolicyClientTest extends TestCase {
     public void testVerifyWithoutNonExistPolicy() throws HttpCodedException {
         TLPolicyClientImpl policyClient = new TLPolicyClientImpl(
                 new TLOpaClient(8181, Vertx.vertx()),
-                "{\"User\":\"Authz\"}", "TestMethod"
+                "{\"User\":\"Authz\"}", "TestMethod",logger
         );
 
         Boolean authzResult = policyClient.verify(RandomStringUtils.randomAlphabetic(10), testingContext);

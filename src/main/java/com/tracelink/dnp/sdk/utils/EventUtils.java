@@ -299,7 +299,7 @@ public class EventUtils {
 
         return builder.withAuthzClient(new TLAuthzClient(vertx,Optional.ofNullable(headers.getContext().getAuthzToken())
                 .orElse("Authz"),Optional.ofNullable(headers.getFromMethod())
-                .orElse(" ").toString())).build();
+                .orElse(" ").toString(),defaultLogger)).build();
     }
 
     /**
@@ -322,7 +322,7 @@ public class EventUtils {
         return builder.withDatabase(wvDatabase)
                 .withAuthzClient(new TLAuthzClient(vertx,Optional.ofNullable(headers.getContext().getAuthzToken())
                         .orElse("Authz"),Optional.ofNullable(headers.getFromMethod())
-                        .orElse(" ").toString()))
+                        .orElse(" ").toString(),defaultLogger))
                 .build();
     }
 

@@ -3,6 +3,8 @@ package com.tracelink.dnp.sdk.authzclient;
 import com.tracelink.dnp.api.context.Clients;
 import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.EventHeaders;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.ContextUtils;
 import com.tracelink.dnp.sdk.authzclient.utils.OpaUtils;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -73,6 +75,16 @@ public class OpaUtilsTest extends TestCase {
 
             @Override
             public Clients client() {
+                return null;
+            }
+
+            @Override
+            public ContextLogger log() {
+                return null;
+            }
+
+            @Override
+            public ContextUtils utils() {
                 return null;
             }
         };
@@ -149,6 +161,16 @@ public class OpaUtilsTest extends TestCase {
 
             @Override
             public Clients client() {
+                return null;
+            }
+
+            @Override
+            public ContextLogger log() {
+                return null;
+            }
+
+            @Override
+            public ContextUtils utils() {
                 return null;
             }
         };

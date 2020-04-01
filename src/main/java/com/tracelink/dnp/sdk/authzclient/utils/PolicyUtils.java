@@ -1,32 +1,28 @@
 package com.tracelink.dnp.sdk.authzclient.utils;
 
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
-import com.tracelink.dnp.sdk.events.impl.EventHandlerData;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Single;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 public class PolicyUtils {
 
     private TLOpaClient opaClient;
-
-    private Logger logger = LoggerFactory.getLogger(PolicyUtils.class);
     private static final String EMPTY_OPA_RESPONSE = "{}";
     private static final String OPA_RESPONSE_KEY = "result";
     private static final String SYSTEM_POLICY = "system";
     private static final String APPLICATION_POLICY = "application";
-    private static final String ANY = "ANY";
+    private ContextLogger defaultLogger;
     /**
      * Constructor
      * @param opa OPA instance
+     * @param logger logger instance
      */
 
-    public PolicyUtils(TLOpaClient opa) {
+    public PolicyUtils(TLOpaClient opa,ContextLogger logger) {
+        this.defaultLogger = logger;
         opaClient = opa;
     }
 
@@ -72,11 +68,11 @@ public class PolicyUtils {
         return opaClient.getDataWithInput(policyPackageName + ".allow", data)
                 .map(response -> {
                     if (response.equals(EMPTY_OPA_RESPONSE)) {
-                        logger.debug("Policy not found, deny by default");
+                        defaultLogger.debug("Policy not found, deny by default");
                         return false;
                     } else {
                         //result will be in the format of: {"result":true}
-                        logger.debug("Policy verification result of " + policyPackageName + ": " + response);
+                        defaultLogger.debug("Policy verification result of " + policyPackageName + ": " + response);
                         return JsonObject.fromJson(response)
                                 .map(res -> res.getBoolean(OPA_RESPONSE_KEY))
                                 .orElse(false);

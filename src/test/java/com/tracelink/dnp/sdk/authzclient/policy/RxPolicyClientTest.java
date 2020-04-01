@@ -104,9 +104,12 @@ public class RxPolicyClientTest extends TestCase {
         PowerMockito.when(System.currentTimeMillis()).thenReturn(1578527278L);
 
         TLOpaClient mockOpaClient = PowerMockito.mock(TLOpaClient.class);
-        String tlOpaInput = new TLOpaInput(OpaUtils.generateFullAuthorizationInfo(testingContext, authzToken,
-                "TestMethod"))
-                .toJson().toString();
+//        String tlOpaInput = new TLOpaInput(OpaUtils.generateFullAuthorizationInfo(testingContext, authzToken,
+//                "TestMethod"))
+//                .toJson().toString();
+
+        String tlOpaInput = "";
+
         PowerMockito.when(
                 mockOpaClient.getDataWithInput("system."+ policyName + ".allow", tlOpaInput))
                 .thenAnswer((Answer<Single<String>>) invocationOnMock -> {

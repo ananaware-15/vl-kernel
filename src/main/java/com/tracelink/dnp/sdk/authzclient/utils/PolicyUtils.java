@@ -45,6 +45,7 @@ public class PolicyUtils {
      * @return list of sorted policies
      */
     public List<String> sortAvailablePolicies(List<String> unsortedPolicies) {
+        defaultLogger.info("unsorted policies size .." + unsortedPolicies.size());
         unsortedPolicies.sort((p1, p2) -> {
             PolicyAttrs policyAttrs1 = new PolicyAttrs(p1);
             PolicyAttrs policyAttrs2 = new PolicyAttrs(p2);
@@ -65,6 +66,8 @@ public class PolicyUtils {
      * @return true means allow, false means deny
      */
     public Single<Boolean> verifySinglePolicy(String policyPackageName, String data) {
+        defaultLogger.info("verifySinglePolicy(): start ...");
+        defaultLogger.info("data" + data.length());
         return opaClient.getDataWithInput(policyPackageName + ".allow", data)
                 .map(response -> {
                     if (response.equals(EMPTY_OPA_RESPONSE)) {

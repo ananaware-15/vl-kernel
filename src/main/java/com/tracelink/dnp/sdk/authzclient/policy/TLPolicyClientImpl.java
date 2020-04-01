@@ -26,7 +26,7 @@ public class TLPolicyClientImpl implements PolicyClient {
      *
      * @param opaClient opa client
      * @param authzToken authz token
-     * @param src src method
+     * @param src source method
      * @param logger logger
      */
     public TLPolicyClientImpl(TLOpaClient opaClient, String authzToken, String src, ContextLogger logger) {
@@ -47,8 +47,6 @@ public class TLPolicyClientImpl implements PolicyClient {
     @Override
     public Boolean verify(String policyName, JsonObject data) throws HttpCodedException {
         return false;
-//        TLOpaInput opaInputJson = new TLOpaInput(data);
-//        return verifyMultiplePolicies(opaInputJson, policyName);
     }
 
     @Override
@@ -62,6 +60,8 @@ public class TLPolicyClientImpl implements PolicyClient {
         defaultLogger.info("NonRx- verifyMultiplePolicies(): start ... ");
         List<String> availablePolicies
                 = policyUtils.sortAvailablePolicies(TLPolicyLoader.searchPolicyEndWith(policyName));
+
+        defaultLogger.info("Available policies : " + availablePolicies.size());
 
         if (availablePolicies.size() == 0) {
             defaultLogger.info("No policy found with policy name: " + policyName);
@@ -79,21 +79,6 @@ public class TLPolicyClientImpl implements PolicyClient {
                 return false;
             }
         }
-
-//        Iterator<String> policyIterator = availablePolicies.iterator();
-//        while (policyIterator.hasNext()) {
-//            String curPolicy = policyIterator.next();
-//            Boolean curVerificationRes = Try.of(() -> policyUtils
-//                    .verifySinglePolicy(curPolicy, opaInputJson.toJson().toString())
-//                    .doOnError(err -> defaultLogger.error("failed to verify policy "+ err))
-//                    .blockingGet())
-//                    .orElseThrow(ex ->
-//                            new HttpCodedException(HandlerErrorCode._500_INTERNAL_SERVER_ERROR, ex.getMessage()));
-//            if (!curVerificationRes) {
-//                return false;
-//            }
-//        }
-
         return true;
     }
 }

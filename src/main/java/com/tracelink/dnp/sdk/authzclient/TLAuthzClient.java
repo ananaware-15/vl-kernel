@@ -21,7 +21,6 @@ public class TLAuthzClient implements AuthzClient {
     private PolicyClient policyClient;
     private RxPolicyClient rxPolicyClient;
     private TLOpaClient opaClient;
-    //    private static final int OPA_CLIENT_PORT = 8181;
     private ContextLogger defaultLogger;
 
     /**
@@ -61,14 +60,16 @@ public class TLAuthzClient implements AuthzClient {
     }
 
     private String validateAndDecodeToken(String jwtAuthzToken) {
+        defaultLogger.info("validateAndDecodeToken(): start ..");
         if (jwtAuthzToken.equalsIgnoreCase("Authz")) {
             return new JsonObject().toString();
         }
         //TODO: get certificate and decode authz token into plain text
-        Claims claims;
+        Claims claims = Jwts.claims();
         try {
             claims = Jwts.parser().parseClaimsJws(jwtAuthzToken).getBody();
         } catch (ExpiredJwtException e) {
+            defaultLogger.error("issued at token" + claims.getIssuedAt() + "expiry time: " + claims.getExpiration());
             throw new UnauthorizedException("Authorization token expired");
         } catch (JwtException | ClassCastException e) {
             throw new UnauthorizedException("Invalid Token");

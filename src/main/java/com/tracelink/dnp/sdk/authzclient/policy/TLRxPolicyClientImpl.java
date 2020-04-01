@@ -37,8 +37,8 @@ public class TLRxPolicyClientImpl implements RxPolicyClient {
 
     @Override
     public Single<Boolean> verify(String policyName, Context context) {
-        return Single.fromCallable(() -> new TLOpaInput(OpaUtils.generateFullAuthorizationInfo(context,
-                authzToken, fromMethod)))
+        return Single.fromCallable(() -> new TLOpaInput(OpaUtils.generateFullAuthorizationInfo(context, authzToken,
+                fromMethod)))
                 .flatMap(opaInputJson -> verifyMultiplePolicies(opaInputJson, policyName));
     }
 
@@ -46,8 +46,6 @@ public class TLRxPolicyClientImpl implements RxPolicyClient {
     @Override
     public Single<Boolean> verify(String policyName, JsonObject data) {
         return Single.just(false);
-//        return Single.fromCallable(() -> new TLOpaInput(data))
-//                .flatMap(opaInputJson -> verifyMultiplePolicies(opaInputJson, policyName));
     }
 
     @Override
@@ -59,8 +57,15 @@ public class TLRxPolicyClientImpl implements RxPolicyClient {
 
     private Single<Boolean> verifyMultiplePolicies(TLOpaInput opaInputJson, String policyName) {
         defaultLogger.info("Rx-verifyMultiplePolicies(): start ... ");
+
+        if (opaInputJson == null) {
+            return Single.just(false);
+        }
+
         List<String> availablePolicies
                 = policyUtils.sortAvailablePolicies(TLPolicyLoader.searchPolicyEndWith(policyName));
+
+        defaultLogger.info("Available policies : " + availablePolicies.size());
 
         if (availablePolicies.size() == 0) {
             defaultLogger.info("No policy found with policy name: " + policyName);

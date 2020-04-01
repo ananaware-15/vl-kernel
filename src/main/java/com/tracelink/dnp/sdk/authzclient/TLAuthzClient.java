@@ -31,11 +31,11 @@ public class TLAuthzClient implements AuthzClient {
      * @param logger logger
      */
     public TLAuthzClient(Vertx vertx, String jwtAuthzToken, String src, ContextLogger logger) {
+        this.defaultLogger = logger;
         opaClient = new TLOpaClient(OpaConfigurationConstants.OPA_CLIENT_PORT, vertx);
         String authzToken = validateAndDecodeToken(jwtAuthzToken);
         policyClient = new TLPolicyClientImpl(opaClient, authzToken, src,logger);
         rxPolicyClient = new TLRxPolicyClientImpl(opaClient, authzToken, src,logger);
-        defaultLogger = logger;
     }
 
     /**

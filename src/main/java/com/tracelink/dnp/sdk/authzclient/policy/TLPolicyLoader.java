@@ -65,12 +65,12 @@ public class TLPolicyLoader {
 
     private TLPolicyLoader(Context con, Vertx ver, Integer opaClientPort,String appId, Long interval,
                            ContextLogger logger) {
+        defaultLogger = logger;
         vertx = ver;
         opaClient = new TLOpaClient(opaClientPort, vertx);
         context = con;
         applicationId = appId;
         loadingInterval = interval;
-        defaultLogger = logger;
     }
 
     /**

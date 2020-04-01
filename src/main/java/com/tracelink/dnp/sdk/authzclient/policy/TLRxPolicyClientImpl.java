@@ -29,10 +29,10 @@ public class TLRxPolicyClientImpl implements RxPolicyClient {
      * @param logger logger
      */
     public TLRxPolicyClientImpl(TLOpaClient opaClient, String authzToken, String src,ContextLogger logger) {
+        this.defaultLogger = logger;
         this.fromMethod = src;
         this.policyUtils = new PolicyUtils(opaClient,logger);
         this.authzToken = authzToken;
-        this.defaultLogger = logger;
     }
 
     @Override

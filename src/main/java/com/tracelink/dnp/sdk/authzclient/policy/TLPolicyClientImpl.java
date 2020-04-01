@@ -30,10 +30,10 @@ public class TLPolicyClientImpl implements PolicyClient {
      * @param logger logger
      */
     public TLPolicyClientImpl(TLOpaClient opaClient, String authzToken, String src, ContextLogger logger) {
+        this.defaultLogger = logger;
         this.fromMethod = src;
         this.policyUtils = new PolicyUtils(opaClient,logger);
         this.authzToken = authzToken;
-        this.defaultLogger = logger;
     }
 
     @Override

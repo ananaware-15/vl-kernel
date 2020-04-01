@@ -5,6 +5,7 @@ import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.HandlerErrorCode;
 import com.tracelink.dnp.api.exceptions.HttpCodedException;
+import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.pojos.authorizationmanager.policyv1.AuthorizationManagerPolicyV1;
 import com.tracelink.dnp.pojos.authorizationmanager.policyv1.Data;
 import com.tracelink.dnp.pojos.authorizationmanager.queryapplicationownspolicyresponsev1.AuthorizationManagerQueryApplicationOwnsPolicyResponseV1;
@@ -154,8 +155,7 @@ public class TLPolicyLoader {
                         .doOnError(err -> {
                             defaultLogger.error("Error querying policies from authorization-manager." + err);
                         })
-                        .onErrorResumeNext(err -> Single.error(
-                                new HttpCodedException(HandlerErrorCode._500_INTERNAL_SERVER_ERROR, err.getMessage())
+                        .onErrorResumeNext(err -> Single.error(new InternalServerErrorException(err.getMessage())
                         ))).getOrElseGet(Single::error);
     }
 
@@ -184,7 +184,7 @@ public class TLPolicyLoader {
                     .flatMapSingle(readRequest -> context.client().events()
                             .sendRx(READ_POLICY_ADDR, context, readRequest,
                                     AuthorizationManagerReadPolicyResponseV1.class))
-                    .doOnError(err -> defaultLogger.error("failed to read policy from authz: " + err))
+                    .doOnError(err -> defaultLogger.error("failed to read policy from authz: " , err))
                     .toList();
         }
         return Single.just(new ArrayList<>());

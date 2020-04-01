@@ -16,6 +16,7 @@ import com.tracelink.dnp.api.configuration.BusinessContextConfiguration;
 import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.exceptions.HttpCodedException;
@@ -115,7 +116,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
      */
 
     TLEventProcessor(Vertx vertx, ExecutorService threadPool,
-            Map<String, Object> moduleConfigMap, String licensePlate) {
+                     Map<String, Object> moduleConfigMap, String licensePlate) {
         this.vertx = vertx;
         this.threadPool = threadPool;
         this.className = getClass().getSimpleName();
@@ -269,7 +270,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                 })
                 .orElse(
                         exceptionUtils.createDnpError(new BadRequestException(className + " can not handle event with"
-                                        + " no type."), event, topic)
+                                + " no type."), event, topic)
                 );
     }
 
@@ -329,7 +330,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
     }
 
     private Try<IntermediateRequest<String>> buildRequest(Message<String> event,
-            Pair<Context, String> contextPayload) {
+                                                          Pair<Context, String> contextPayload) {
         return Try.of(() -> IntermediateRequest.<String>builder()
                 .withEvent(event)
                 .withHandlerContext(contextPayload.getLeft())
@@ -413,6 +414,21 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         }
     }
 
+    private Single<Boolean> verifyPolicy(IntermediateRequest<String> input) {
+        Boolean handlerEnforcement = Boolean.valueOf(moduleConfigMap
+                .getOrDefault("enableHandlerEnforcement", false).toString());
+        if (handlerEnforcement) {
+            String policyName = input.handlerContext().eventHeaders().eventTopic().replace("-",".")
+                    .replace(":",".");
+            return input.handlerContext().client()
+                    .authzClient().rxPolicyClient().verify(policyName,
+                            input.handlerContext())
+                    .doOnError(err -> defaultLogger.error("policy validation could not be performed" + err));
+        } else {
+            return Single.just(true);
+        }
+    }
+
     /**
      * Helper method to handle event by non reactive event handler
      *
@@ -423,10 +439,12 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
     private IntermediateRequest<V> handleNonRxEvent(IntermediateRequest<String> input,
                                                     T request, String topic) {
         var log = input.handlerContext().log();
-        return Single.fromCallable(() -> handler.processEvent(input.handlerContext(), request))
+        return verifyPolicy(input)
+                .filter(val -> val)
+                .switchIfEmpty(Single.error(new AccessDeniedException("Unauthorized to execute the action")))
+                .flatMap(x -> Single.fromCallable(() -> handler.processEvent(input.handlerContext(), request))
                 .flatMap(payload -> buildRequest(input.event(), input.handlerContext(), payload))
-                .onErrorResumeNext(e -> Single.error(handleException(e, input.event(), topic)))
-                .blockingGet();
+                .onErrorResumeNext(e -> Single.error(handleException(e, input.event(), topic)))).blockingGet();
     }
 
     /**
@@ -450,10 +468,12 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
      * @param request Message request
      * @return Single of Intermediate Request
      */
-    private Single<IntermediateRequest<V>> handleRxEvent(IntermediateRequest<String> input,
-                                                         T request) {
-        return handlerReactive.processEvent(input.handlerContext(), request)
-                .flatMap(payload -> buildRequest(input.event(), input.handlerContext(), payload));
+    private Single<IntermediateRequest<V>> handleRxEvent(IntermediateRequest<String> input, T request) {
+        return verifyPolicy(input)
+                .filter(val -> val)
+                .switchIfEmpty(Single.error(new AccessDeniedException("Unauthorized to execute the action")))
+                .flatMap(x -> handlerReactive.processEvent(input.handlerContext(), request)
+                .flatMap(payload -> buildRequest(input.event(), input.handlerContext(), payload)));
     }
 
     private Single<IntermediateRequest<V>> handleEvent(IntermediateRequest<String> input,
@@ -490,7 +510,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                                 input.event(), topic));
                     } else {
                         return Single.error(exceptionUtils.createDnpError(new BadRequestException(err.getMessage(),
-                                        err), input.event(), topic));
+                                err), input.event(), topic));
                     }
                 });
     }

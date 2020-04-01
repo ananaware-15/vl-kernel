@@ -30,6 +30,8 @@ import io.vertx.reactivex.core.eventbus.Message;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.Date;
+import java.util.Locale;
+import java.util.Optional;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 
@@ -54,7 +56,6 @@ public class EventUtils {
      */
     public HeadersInternalRequestHeaderV2 createHeaderV2(EventHeaders existingHeader, String topic) {
         HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2();
-
         HeaderContextV2 contextV2 = new HeaderContextV2();
         // TODO Discussion to be done on handling the AUTHZ Token
         contextV2.withAuthzToken("Authz")
@@ -68,6 +69,7 @@ public class EventUtils {
                 .withContext(contextV2)
                 .withLicensePlate(existingHeader.licensePlate())
                 .withLocalizationCode(existingHeader.localizationCode())
+                .withFromMethod(existingHeader.eventTopic())
                 .withIsMock(false);
 
         return header;
@@ -84,10 +86,9 @@ public class EventUtils {
     public HeadersInternalRequestHeaderV2 createHeaderV2(HeadersInternalRequestHeaderV2 existingHeader,
                                                          String appName, String topic) {
         HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2();
-
         HeaderContextV2 contextV2 = new HeaderContextV2();
         // TODO Discussion to be done on handling the AUTHZ Token
-        contextV2.withAuthzToken("Authz")
+        contextV2.withAuthzToken(Optional.ofNullable(existingHeader.getContext().getAuthzToken()).orElse("Authz"))
                 .withEventId(uuid())
                 .withAppName(appName)
                 .withOwnerId(existingHeader.getContext().getOwnerId())
@@ -99,6 +100,7 @@ public class EventUtils {
                 .withContext(contextV2)
                 .withLicensePlate(existingHeader.getLicensePlate())
                 .withLocalizationCode(existingHeader.getLocalizationCode())
+                .withFromMethod(existingHeader.getEventName())
                 .withIsMock(false);
 
         return header;
@@ -110,16 +112,16 @@ public class EventUtils {
      * @param externalHeader   - External header to convert
      * @param localizationCode - localizationCode to set in header
      * @param licensePlate     - License plate for request
+     * @param authzToken       - authorization token for request
      * @return headers - internal headers
      */
     public HeadersInternalRequestHeaderV2
             convertHeaderExternalToInternalV1(HeadersExternalRequestHeaderV1 externalHeader,
-                                              String localizationCode, String licensePlate) {
+                                              String localizationCode, String licensePlate, String authzToken) {
         HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2();
-
         HeaderContextV2 contextV1 = new HeaderContextV2();
         // TODO Discussion to be done on handling the AUTHZ Token
-        contextV1.withAuthzToken("Authz")
+        contextV1.withAuthzToken(Optional.ofNullable(authzToken).orElse("Authz"))
                 .withEventId(uuid())
                 .withOwnerId(externalHeader.getOwnerId())
                 .withAppName(externalHeader.getAppName())
@@ -131,6 +133,7 @@ public class EventUtils {
                 .withContext(contextV1)
                 .withLicensePlate(licensePlate)
                 .withLocalizationCode(localizationCode)
+                .withFromMethod("HttpGateway")
                 .withIsMock(false);
 
         return header;
@@ -294,7 +297,9 @@ public class EventUtils {
                 .map(db -> ((WorldviewDatabaseImpl) db).withContextLogger(contextLogger))
                 .onSuccess(builder::withDatabase);
 
-        return builder.withAuthzClient(new TLAuthzClient()).build();
+        return builder.withAuthzClient(new TLAuthzClient(vertx,Optional.ofNullable(headers.getContext().getAuthzToken())
+                .orElse("Authz"),Optional.ofNullable(headers.getFromMethod())
+                .orElse(" ").toString(),defaultLogger)).build();
     }
 
     /**
@@ -315,7 +320,9 @@ public class EventUtils {
                 .onSuccess(builder::withAWSClient);
 
         return builder.withDatabase(wvDatabase)
-                .withAuthzClient(new TLAuthzClient())
+                .withAuthzClient(new TLAuthzClient(vertx,Optional.ofNullable(headers.getContext().getAuthzToken())
+                        .orElse("Authz"),Optional.ofNullable(headers.getFromMethod())
+                        .orElse(" ").toString(),defaultLogger))
                 .build();
     }
 

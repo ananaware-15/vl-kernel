@@ -119,7 +119,7 @@ public class TLEventBusClientTest extends TestCase {
         headerV1.setDataspace("default");
 
         HeaderContextV2 contextV1 = new HeaderContextV2();
-        contextV1.setAuthzToken("Autz");
+        contextV1.setAuthzToken("Authz");
         contextV1.setOwnerId(uuid());
         contextV1.setAppName("demo");
         contextV1.setPublisher(uuid());

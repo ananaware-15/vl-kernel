@@ -19,6 +19,10 @@ import com.tracelink.dnp.api.database.request.WriteOptions;
 import com.tracelink.dnp.api.database.result.ReadResult;
 import com.tracelink.dnp.api.database.result.ReadResultEntry;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
+import com.tracelink.dnp.sdk.authzclient.opa.OpaConfigurationConstants;
+import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
+import com.tracelink.dnp.sdk.awsclient.TLAwsRegistry;
+import com.tracelink.dnp.sdk.context.DefaultClients;
 import com.tracelink.dnp.sdk.context.DefaultContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.ModuleSeedData;
@@ -49,6 +53,7 @@ import org.apache.commons.lang3.tuple.Pair;
 import java.io.InputStream;
 import java.nio.charset.Charset;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -57,6 +62,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.context.ModuleContext.getModuleContext;
+import static com.tracelink.dnp.sdk.utils.Utils.createApplicationVerticleLogger;
 import static com.tracelink.dnp.sdk.utils.Utils.createLogger;
 import static java.lang.String.format;
 
@@ -88,7 +94,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         eventUtils = Optional.ofNullable(eventUtils)
                 .orElseGet(() -> new EventUtils(vertx, defaultLogger));
         var clients = eventUtils.createClients(initialSettings.getInternalHeader(),
-                        initialSettings.getInitialDatabase(), defaultLogger);
+                initialSettings.getInitialDatabase(), defaultLogger);
         var context = getDefaultContext(clients);
         return loadSeedDataWithRetry(clients.awsClient())
                 .toSingle(() -> context);
@@ -121,9 +127,9 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         return Completable.complete();
     }
 
-    private Try<InitialSettings> generateInitialSettings() {
+    private Try<InitialSettings> generateInitialSettings(Map<String, Object> moduleConfigMap) {
         return getModuleContext()
-                .map(moduleContext -> new InitialSettings(config, vertx, moduleContext, defaultLogger))
+                .map(moduleContext -> new InitialSettings(moduleConfigMap , vertx, moduleContext, defaultLogger))
                 .onFailure(err -> defaultLogger.error("Error While generating initial settings for module", err))
                 .onSuccess(is -> initialSettings = is);
     }
@@ -185,15 +191,28 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                             .doOnNext(applicationModuleData -> defaultLogger.info("Starting {}:",
                                     applicationModuleData.toString()))
                             .map(ApplicationModuleData::applicationModule)
-                            .flatMapCompletable(applicationModule ->
-                                    RxUtils.rxBlocking(() -> applicationModule.onStart(startupContext), threadPool)
-                            )
+                            .flatMapCompletable(applicationModule -> RxUtils.rxBlocking(() ->
+                                    applicationModule.onStart(startupContext), threadPool))
                             .doOnError(ex -> defaultLogger.error("Failed to start application module", ex)))
-                    .doOnComplete(() -> defaultLogger.info("Successfully started all application modules"));
+                    .doOnComplete(() -> {
+                        defaultLogger.info("Successfully started all application modules");
+                    }).andThen(Completable.defer(this::initializePolicyCLient));
         } else {
             return context
                     .ignoreElement()
                     .doOnComplete(() -> defaultLogger.warn("No application modules to start !!"));
+        }
+    }
+
+    private Completable initializePolicyCLient() {
+        if (initialSettings.getEnableAuthz()) {
+            return Single.fromCallable(() -> TLPolicyLoader.init(startupContext, vertx,
+                    OpaConfigurationConstants.OPA_CLIENT_PORT,
+                    eventHandlers.get(0).getModuleContext().getApplicationId(),
+                    initialSettings.getPolicyLoaderIntervalMs(),defaultLogger))
+                    .flatMapCompletable(TLPolicyLoader::startPolicyLoading);
+        } else {
+            return Completable.complete();
         }
     }
 
@@ -269,14 +288,20 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
     @Override
     public void registerConsumers() {
+        Map<String, Object> moduleConfigMap = Try.ofNullable(config)
+                .map(c -> c.getJsonObject("moduleConfigMap"))
+                .filter(Objects::nonNull)
+                .map(jsonObject -> jsonObject.mapTo(Map.class))
+                .orElse(Maps.newHashMap());
+
         if (defaultLogger == null) {
-            defaultLogger = createLogger(vertx, "default", "startup", "prometheus",
-                    TLApplicationVerticle.class, super.baseLogger.getLicensePlate());
+            defaultLogger = createApplicationVerticleLogger(vertx, "default", "startup", "prometheus",
+                    TLApplicationVerticle.class, super.baseLogger.getLicensePlate(), moduleConfigMap);
             schemasRepo = SchemasRepo.getInstance(defaultLogger);
         }
 
         getModuleContext()
-                .flatMap(c -> this.generateInitialSettings().map(is -> c))
+                .flatMap(c -> this.generateInitialSettings(moduleConfigMap).map(is -> c))
                 .map(moduleContext -> {
                     if (getBasePackageForEvents().length() == 0
                             && (moduleContext.getJar() == null
@@ -284,7 +309,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                         // Local mode doesn't have jar file, so it shouldn't fail
                         if (!isLocal) {
                             throw new IllegalStateException("Jar must be configured: jar is null"
-                                   + " and deployedAt is null");
+                                    + " and deployedAt is null");
                         }
                     }
                     return moduleContext;
@@ -319,13 +344,13 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                     defaultLogger.debug("Total Application Modules registered: " + applicationModules.size());
                 });
     }
-
     /**
      * Helper method to register event handlers
      *
      * @param annotationProcessor AnnotationProcessor
      * @return Single of AnnotationProcessor
      */
+
     private Single<AnnotationProcessor> registerEventHandlers(AnnotationProcessor annotationProcessor,
                                                               ModuleContext moduleContext) {
         return annotationProcessor.findAnnotatedClasses(moduleContext.getJar(),

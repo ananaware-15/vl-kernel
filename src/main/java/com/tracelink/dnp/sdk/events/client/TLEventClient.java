@@ -273,7 +273,6 @@ public class TLEventClient implements Events {
     }
 
     private Single<TopicAndDeliveryOptions> createDeliveryOptions(HeaderInfo header) {
-
         return Single.fromCallable(() -> {
             String topic = header.topic();
             String json = header.header();

@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.authzclient.policy;
 
 import com.google.common.collect.Lists;
+import com.hazelcast.internal.cluster.impl.operations.TriggerMemberListPublishOp;
 import com.tracelink.dnp.api.context.Clients;
 import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.EventHeaders;
@@ -18,6 +19,7 @@ import org.apache.commons.lang3.RandomStringUtils;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.BDDMockito;
+import org.mockito.Mockito;
 import org.mockito.stubbing.Answer;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PrepareForTest;
@@ -25,6 +27,7 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
@@ -104,11 +107,10 @@ public class RxPolicyClientTest extends TestCase {
         PowerMockito.when(System.currentTimeMillis()).thenReturn(1578527278L);
 
         TLOpaClient mockOpaClient = PowerMockito.mock(TLOpaClient.class);
-//        String tlOpaInput = new TLOpaInput(OpaUtils.generateFullAuthorizationInfo(testingContext, authzToken,
-//                "TestMethod"))
-//                .toJson().toString();
+        String tlOpaInput = new TLOpaInput(OpaUtils.generateFullAuthorizationInfo(testingContext, authzToken,
+                "TestMethod"))
+                .toJson().toString();
 
-        String tlOpaInput = "";
 
         PowerMockito.when(
                 mockOpaClient.getDataWithInput("system."+ policyName + ".allow", tlOpaInput))
@@ -142,6 +144,10 @@ public class RxPolicyClientTest extends TestCase {
 
     @Test
     public void testVerifyWithoutNonExistPolicy() throws HttpCodedException {
+
+        TLPolicyLoader loader = TLPolicyLoader.init(testingContext, Vertx.vertx(),
+                8181, "testId", 12L, logger);
+
         TLPolicyClientImpl policyClient = new TLPolicyClientImpl(
                 new TLOpaClient(8181, Vertx.vertx()),
                 "{\"User\": \"Authz\"}", "TestMethod",logger

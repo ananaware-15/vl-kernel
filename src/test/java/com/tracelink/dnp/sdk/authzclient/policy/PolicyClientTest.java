@@ -143,6 +143,9 @@ public class PolicyClientTest extends TestCase {
 
     @Test
     public void testVerifyWithoutNonExistPolicy() throws HttpCodedException {
+        TLPolicyLoader loader = TLPolicyLoader.init(testingContext, Vertx.vertx(),
+                8181, "testId", 12L, logger);
+
         TLPolicyClientImpl policyClient = new TLPolicyClientImpl(
                 new TLOpaClient(8181, Vertx.vertx()),
                 "{\"User\":\"Authz\"}", "TestMethod",logger
@@ -165,6 +168,7 @@ public class PolicyClientTest extends TestCase {
 
     @Test
     public void testVerifyWithPolicyWithSystemDeny() throws HttpCodedException {
+
         String randomPolicyName = RandomStringUtils.randomAlphabetic(10);
         Boolean authzResult = setupPolicyMock(
                 "{\"result\": false}",

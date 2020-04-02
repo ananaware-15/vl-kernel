@@ -139,6 +139,39 @@ public class EventUtils {
         return header;
     }
 
+
+    /**
+     * Convert external header to internal header
+     *
+     * @param externalHeader   - External header to convert
+     * @param localizationCode - localizationCode to set in header
+     * @param licensePlate     - License plate for request
+     * @return headers - internal headers
+     */
+    public HeadersInternalRequestHeaderV2
+    convertHeaderExternalToInternalV1(HeadersExternalRequestHeaderV1 externalHeader,
+                                      String localizationCode, String licensePlate) {
+        HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2();
+        HeaderContextV2 contextV1 = new HeaderContextV2();
+        // TODO Discussion to be done on handling the AUTHZ Token
+        contextV1.withAuthzToken("Authz")
+                .withEventId(uuid())
+                .withOwnerId(externalHeader.getOwnerId())
+                .withAppName(externalHeader.getAppName())
+                .withPublisher(uuid())
+                .withTimestamp(new Date().getTime());
+
+        header.withEventName(externalHeader.getEventName())
+                .withDataspace(externalHeader.getDataspace())
+                .withContext(contextV1)
+                .withLicensePlate(licensePlate)
+                .withLocalizationCode(localizationCode)
+                .withFromMethod("HttpGateway")
+                .withIsMock(false);
+
+        return header;
+    }
+
     /**
      * Convert internal header to external header
      *

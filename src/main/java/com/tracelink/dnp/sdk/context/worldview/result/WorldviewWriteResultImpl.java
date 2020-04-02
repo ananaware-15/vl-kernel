@@ -2,7 +2,8 @@ package com.tracelink.dnp.sdk.context.worldview.result;
 
 
 
-import com.tracelink.dnp.api.context.worldview.tldb.result.*;
+import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
+import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResultEntry;
 
 import java.util.List;
 import java.util.stream.Collectors;
@@ -20,8 +21,7 @@ public class WorldviewWriteResultImpl implements WriteResult {
      */
     public WorldviewWriteResultImpl(com.tracelink.wv.client.result.WriteResult writeResult) {
         this.documents = writeResult
-                // TODO getEntries() should change to getDocuments()
-                    .getEntries()
+                    .getDocuments()
                     .stream()
                     .map(WorldviewWriteResultEntryImpl::new)
                     .collect(Collectors.toList());

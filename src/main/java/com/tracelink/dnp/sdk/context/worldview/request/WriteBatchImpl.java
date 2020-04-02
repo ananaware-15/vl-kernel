@@ -1,10 +1,11 @@
 package com.tracelink.dnp.sdk.context.worldview.request;
 
-import com.tracelink.dnp.api.context.worldview.tldb.request.*;
-import com.tracelink.dnp.utils.functional.*;
+import com.tracelink.dnp.api.context.worldview.tldb.request.WriteBatch;
+import com.tracelink.dnp.api.context.worldview.tldb.request.WriteOptions;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.client.api.WorldviewWriteBatch;
 import com.tracelink.wv.client.api.WorldviewWriteOptions;
-import com.tracelink.wv.client.impl.*;
+import com.tracelink.wv.client.impl.WorldviewWriteBatchImpl;
 
 import java.util.List;
 

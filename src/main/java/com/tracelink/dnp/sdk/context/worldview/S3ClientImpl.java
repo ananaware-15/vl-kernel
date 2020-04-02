@@ -2,10 +2,11 @@ package com.tracelink.dnp.sdk.context.worldview;
 
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
-import com.tracelink.dnp.api.context.logging.*;
-import com.tracelink.dnp.api.context.worldview.tldb.*;
-import com.tracelink.dnp.api.exceptions.*;
-import com.tracelink.dnp.sdk.awsregistrator.*;
+
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
+import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.sdk.awsregistrator.TLAwsRegistry;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.sdk.models.s3.DynamicS3;
 import com.tracelink.dnp.sdk.models.s3.EphemeralS3;
@@ -17,7 +18,8 @@ import io.reactivex.Maybe;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
-import software.amazon.awssdk.core.*;
+import software.amazon.awssdk.core.BytesWrapper;
+import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.core.async.AsyncRequestBody;
 import software.amazon.awssdk.core.async.AsyncResponseTransformer;
 import software.amazon.awssdk.core.client.config.ClientOverrideConfiguration;
@@ -26,11 +28,21 @@ import software.amazon.awssdk.core.sync.ResponseTransformer;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.S3Client;
-import software.amazon.awssdk.services.s3.model.*;
+import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
+import software.amazon.awssdk.services.s3.model.GetObjectRequest;
+import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
+import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
+import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
+import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
+import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
+import software.amazon.awssdk.services.s3.model.PutObjectRequest;
+import software.amazon.awssdk.services.s3.model.PutObjectResponse;
+import software.amazon.awssdk.services.s3.model.ServerSideEncryption;
 
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
-import java.nio.charset.*;
+import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -38,7 +50,7 @@ import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-import static com.tracelink.dnp.sdk.context.ModuleContext.*;
+import static com.tracelink.dnp.sdk.context.ModuleContext.getModuleContext;
 import static org.apache.commons.lang3.StringUtils.isEmpty;
 import static org.apache.commons.lang3.StringUtils.join;
 
@@ -102,16 +114,6 @@ public class S3ClientImpl implements com.tracelink.dnp.api.context.worldview.S3C
         }
     }
 
-    public String generateKey(S3TypeEnum s3TypeEnum, String keyRelative) {
-
-        return String.join(DELIMITER,
-                s3TypeEnum.toString().toLowerCase(),
-                TLAwsRegistry.getConfig(contextLogger).get().getDataspace(),
-                getModuleContext().get().getAppName(),
-                keyRelative
-        );
-    }
-
     /**
      * Get the bucket for the given type.
      *
@@ -130,12 +132,31 @@ public class S3ClientImpl implements com.tracelink.dnp.api.context.worldview.S3C
     }
 
     /**
+     * Generates Full S3 Path/Key
+     * @param s3TypeEnum Bucket Compartment Type
+     * @param keyRelative Suffix
+     * @return String representation of S3 key path
+     */
+    public String generateKey(S3TypeEnum s3TypeEnum, String keyRelative) {
+
+        return String.join(DELIMITER,
+                s3TypeEnum.toString().toLowerCase(),
+                TLAwsRegistry.getConfig(contextLogger).get().getDataspace(),
+                getModuleContext().get().getAppName(),
+                keyRelative
+        );
+    }
+
+
+
+    /**
      * S3 Client.
      *
      * @param credentialsProvider - AWS credentials
      * @param clientConfiguration - Client configuration
      * @param region - Region which S3 operates
      * @param s3Configuration - S3 bucket configurations
+     * @param contextLogger - Shared ContextLogger
      */
     public S3ClientImpl(DefaultCredentialsProvider credentialsProvider,
                         ClientOverrideConfiguration clientConfiguration,
@@ -219,7 +240,7 @@ public class S3ClientImpl implements com.tracelink.dnp.api.context.worldview.S3C
 
         // Get SSE
         ServerSideEncryption sse;
-        if(bucketMap.get(bucket).getServerSideEncryption()) {
+        if (bucketMap.get(bucket).getServerSideEncryption()) {
             sse = ServerSideEncryption.AES256;
         } else {
             sse = null;
@@ -313,7 +334,7 @@ public class S3ClientImpl implements com.tracelink.dnp.api.context.worldview.S3C
         Boolean exists = doesObjectExist(bucket, fullKey);
         if (exists) {
             retVal = getObject(bucket, fullKey)
-                    .map(res -> res.asInputStream())
+                    .map(BytesWrapper::asInputStream)
                     .mapTry(is -> IOUtils.toString(is, Charset.defaultCharset()))
                     .orElse(Try.ofNullable(null));
         }
@@ -382,6 +403,7 @@ public class S3ClientImpl implements com.tracelink.dnp.api.context.worldview.S3C
 
     /**
      * {@inheritDoc}
+     * @return Try {@link ListObjectsV2Response}
      */
     @Override
     public Try<ListObjectsV2Response> listObjects(S3TypeEnum s3TypeEnum, String keyRelative) {
@@ -403,9 +425,8 @@ public class S3ClientImpl implements com.tracelink.dnp.api.context.worldview.S3C
      * {@inheritDoc}
      */
     @Override
-    public Try<ListObjectsV2Response> listNextBatchOfObjects(S3TypeEnum s3TypeEnum, String keyRelative,
-                                                                  String continuationToken)
-    {
+    public Try<ListObjectsV2Response> listNextBatchOfObjects(
+            S3TypeEnum s3TypeEnum, String keyRelative, String continuationToken) {
         Try<ListObjectsV2Response> retVal = Try.ofNullable(null);
         if (continuationToken != null) {
             ListObjectsV2Request request = ListObjectsV2Request.builder()

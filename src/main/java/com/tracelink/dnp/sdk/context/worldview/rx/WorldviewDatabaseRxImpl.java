@@ -1,12 +1,17 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.google.common.collect.Maps;
-import com.tracelink.dnp.api.context.logging.*;
-import com.tracelink.dnp.api.context.worldview.rx.*;
-import com.tracelink.dnp.api.context.worldview.tldb.context.*;
-import com.tracelink.dnp.api.context.worldview.tldb.query.*;
-import com.tracelink.dnp.api.context.worldview.tldb.request.*;
-import com.tracelink.dnp.api.context.worldview.tldb.result.*;
+
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
+import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
+import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
+import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
+import com.tracelink.dnp.api.context.worldview.tldb.request.WriteBatch;
+import com.tracelink.dnp.api.context.worldview.tldb.result.BatchWriteResult;
+import com.tracelink.dnp.api.context.worldview.tldb.result.DeleteResult;
+import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
+import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
@@ -32,8 +37,10 @@ import com.tracelink.wv.client.api.WorldviewWriteOptions;
 import com.tracelink.wv.client.exception.WvClientException;
 import com.tracelink.wv.client.exception.WvReadException;
 import com.tracelink.wv.client.exception.WvWriteException;
-import com.tracelink.wv.client.impl.*;
-import com.tracelink.wv.common.internal.communication.*;
+
+import com.tracelink.wv.client.impl.WorldviewClientLogicalRxImpl;
+import com.tracelink.wv.client.impl.WorldviewWriteBatchImpl;
+import com.tracelink.wv.common.internal.communication.CommunicationChannelFactory;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
@@ -134,7 +141,8 @@ public class WorldviewDatabaseRxImpl implements TLDBClientRx {
     private Single<WorldviewDatabase> loadSchema() {
         if (appName != null) {
             contextLogger.info("loading schemas of app {} to db {}", appName, dbName);
-            List<String> schemas = SchemasRepo.getInstance(contextLogger).getListOfTypesAndRelationshipsSchemasForApp(appName);
+            List<String> schemas =
+                    SchemasRepo.getInstance(contextLogger).getListOfTypesAndRelationshipsSchemasForApp(appName);
             return insertSchema(schemas, new WriteContext.Builder().build())
                     .map(writeResults -> internalDatabase)
                     .doOnError(e -> contextLogger.error("error on loading schema.", e));
@@ -235,8 +243,10 @@ public class WorldviewDatabaseRxImpl implements TLDBClientRx {
         }
     }
 
-    private Single<Try<BatchWriteResult>> batchWriteWithDb(WorldviewDatabase db,
-                           Pair<WorldviewWriteBatch, com.tracelink.wv.common.model.context.WriteContext> params) {
+    private Single<Try<BatchWriteResult>> batchWriteWithDb(
+            WorldviewDatabase db,
+            Pair<WorldviewWriteBatch,
+                    com.tracelink.wv.common.model.context.WriteContext> params) {
         return db.saveMany(params.getLeft(), params.getRight())
                 .map(res -> res.map(WorldviewBatchWriteResultImpl::new)
                         .map(r -> (BatchWriteResult) r)

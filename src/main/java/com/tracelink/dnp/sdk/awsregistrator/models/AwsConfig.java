@@ -1,7 +1,7 @@
 package com.tracelink.dnp.sdk.awsregistrator.models;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
-import com.tracelink.dnp.sdk.models.s3.*;
+import com.tracelink.dnp.sdk.models.s3.S3Configuration;
 import software.amazon.awssdk.regions.Region;
 
 import java.util.Locale;

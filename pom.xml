@@ -25,7 +25,6 @@
         For debug use: "-Ddocker.entrypoint=/busybox/sh -c"
         -->
         <docker.entryPoint></docker.entryPoint>
-
         <!--
         For debug use: "-Ddocker.cmd=java -agentlib:jdwp=transport=dt_socket,server=y,address=8000,suspend=n -jar $VERTICLE_FILE -cluster -cp /cluster/"
         -Xms14g -Xmn3g -Xmx14g -XX:MetaspaceSize=64m -XX:MaxMetaspaceSize=64m -XX:CompressedClassSpaceSize=12m -XX:-UseAdaptiveSizePolicy
@@ -47,14 +46,12 @@
             -jar $VERTICLE_HOME/$VERTICLE_FILE \
             -cp /usr/src/app/config/ com.tracelink.dnp.sdk.TLLauncher run $VERTICLE_NAME
         </docker.cmd>
-
         <docker.basedir>/</docker.basedir>
         <docker.verticle.name>${main.verticle}</docker.verticle.name>
         <docker.verticle.home>/usr/verticles</docker.verticle.home>
         <docker.helmclient>/usr/local/bin</docker.helmclient>
         <docker.verticle.file>${shadedServerJarName}-fat.jar</docker.verticle.file>
         <docker.container.port>8080</docker.container.port>
-
         <lib-dnp-javasdk.version>2.1.0-integration-2.1.0-SNAPSHOT</lib-dnp-javasdk.version>
     </properties>
 
@@ -83,7 +80,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
-            <version>2.0.1</version>
+            <version>2.1.0-integration-2.1.0-SNAPSHOT</version>
         </dependency>
         <dependency>
             <groupId>com.tracelink</groupId>

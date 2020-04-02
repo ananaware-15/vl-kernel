@@ -21,7 +21,7 @@ import com.tracelink.dnp.api.database.result.ReadResultEntry;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.authzclient.opa.OpaConfigurationConstants;
 import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
-import com.tracelink.dnp.sdk.awsclient.TLAwsRegistry;
+import com.tracelink.dnp.sdk.awsregistrator.TLAwsRegistry;
 import com.tracelink.dnp.sdk.context.DefaultClients;
 import com.tracelink.dnp.sdk.context.DefaultContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;

@@ -5,8 +5,6 @@ import com.tracelink.dnp.api.context.worldview.TLDBClient;
 import com.tracelink.dnp.sdk.cache.TLCache;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.common.model.tcp.DbConfig;
-import io.vertx.core.logging.Logger;
-import io.vertx.core.logging.LoggerFactory;
 import io.vertx.reactivex.core.Vertx;
 
 import java.util.Set;
@@ -14,7 +12,7 @@ import java.util.concurrent.TimeUnit;
 
 public class WorldviewClientsCache implements TLCache {
 
-    protected final Logger logger = LoggerFactory.getLogger(WorldviewClientsCache.class);
+
     /**
      * The pair has dbName as left part, appName as right part.
      */

@@ -2,7 +2,11 @@ package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.*;
-import com.tracelink.dnp.api.context.rx.worldview.TLDBClientRx;
+import com.tracelink.dnp.api.context.worldview.rx.*;
+import com.tracelink.dnp.api.context.worldview.tldb.context.*;
+import com.tracelink.dnp.api.context.worldview.tldb.query.*;
+import com.tracelink.dnp.api.context.worldview.tldb.request.*;
+import com.tracelink.dnp.api.context.worldview.tldb.result.*;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
@@ -12,14 +16,6 @@ import com.tracelink.dnp.api.exceptions.OptimisticLockingException;
 import com.tracelink.dnp.api.exceptions.SchemaValidationException;
 import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.api.exceptions.ValidationException;
-import com.tracelink.dnp.api.models.worldview.tldb.context.ReadContext;
-import com.tracelink.dnp.api.models.worldview.tldb.context.WriteContext;
-import com.tracelink.dnp.api.models.worldview.tldb.query.Query;
-import com.tracelink.dnp.api.models.worldview.tldb.request.WriteBatch;
-import com.tracelink.dnp.api.models.worldview.tldb.result.BatchWriteResult;
-import com.tracelink.dnp.api.models.worldview.tldb.result.DeleteResult;
-import com.tracelink.dnp.api.models.worldview.tldb.result.ReadResult;
-import com.tracelink.dnp.api.models.worldview.tldb.result.WriteResult;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.worldview.WorldviewClientsCache;
 import com.tracelink.dnp.sdk.context.worldview.WorldviewQueryConverter;
@@ -36,15 +32,12 @@ import com.tracelink.wv.client.api.WorldviewWriteOptions;
 import com.tracelink.wv.client.exception.WvClientException;
 import com.tracelink.wv.client.exception.WvReadException;
 import com.tracelink.wv.client.exception.WvWriteException;
-import com.tracelink.wv.client.impl.logical.WorldviewClientLogicalRxImpl;
-import com.tracelink.wv.client.impl.logical.WorldviewWriteBatchImpl;
-import com.tracelink.wv.client.internal.CommunicationChannelFactory;
+import com.tracelink.wv.client.impl.*;
+import com.tracelink.wv.common.internal.communication.*;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.tuple.Pair;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import java.util.List;
 import java.util.Map;
@@ -116,7 +109,7 @@ public class WorldviewDatabaseRxImpl implements TLDBClientRx {
 
         contextLogger.info("Worldview initialization. DB name is {}.", dbName);
         WorldviewClientRx worldviewClientRx =
-                new WorldviewClientLogicalRxImpl(new CommunicationChannelFactory(vertx));
+                new WorldviewClientLogicalRxImpl(new CommunicationChannelFactory(vertx), contextLogger);
         DbConfig dbConfig = DbConfig.DbConfigBuilder.newInstance()
                 .setDbName(dbName)
                 .setDataspace(dataspace)
@@ -131,7 +124,7 @@ public class WorldviewDatabaseRxImpl implements TLDBClientRx {
     private Single<Try<String>> deleteInternalDb() {
         contextLogger.info("Worldview initialization. DB name is {}.", dbName);
         WorldviewClientRx worldviewClientRx =
-                new WorldviewClientLogicalRxImpl(new CommunicationChannelFactory(vertx));
+                new WorldviewClientLogicalRxImpl(new CommunicationChannelFactory(vertx), contextLogger);
         return worldviewClientRx.deleteDataspace(dataspace)
                 .doOnSuccess(dsName -> WorldviewClientsCache.getInstance().removeWvClientsWithDataspace(dataspace))
                 .map(Try::ofNullable)

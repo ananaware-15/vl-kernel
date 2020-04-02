@@ -278,7 +278,7 @@ public class EventUtils {
         Try.of(() -> new TLEventClient(vertx, PrefixLookupRegistry.getPrefixLookupManager(), headers, contextLogger))
                 .onSuccess(builder::withEvents);
 
-        TLAwsRegistry.getClient(contextLogger)
+        TLAwsRegistry.getConfig(contextLogger)
                 .onSuccess(builder::withAWSClient);
 
         String appName = headers.getContext().getAppName();

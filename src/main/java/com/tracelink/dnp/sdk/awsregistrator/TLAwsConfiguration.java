@@ -2,8 +2,8 @@ package com.tracelink.dnp.sdk.awsregistrator;
 
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.rx.worldview.*;
 import com.tracelink.dnp.api.context.worldview.*;
+import com.tracelink.dnp.api.context.worldview.rx.*;
 import com.tracelink.dnp.sdk.context.worldview.*;
 import com.tracelink.dnp.sdk.context.worldview.rx.*;
 import com.tracelink.dnp.sdk.models.s3.S3Configuration;

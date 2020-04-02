@@ -1,6 +1,6 @@
 package com.tracelink.dnp.sdk.context.worldview.result;
 
-import com.tracelink.dnp.api.models.worldview.tldb.result.Facet;
+import com.tracelink.dnp.api.context.worldview.tldb.result.*;
 import com.tracelink.wv.client.result.FacetedResult;
 
 import java.util.ArrayList;

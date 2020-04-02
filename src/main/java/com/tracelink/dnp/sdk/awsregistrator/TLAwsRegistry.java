@@ -33,17 +33,6 @@ public class TLAwsRegistry {
                 .build());
     }
 
-    public static Single<TLAwsConfiguration> getConfigRx(ContextLogger contextLogger) {
-        if (awsConfig == null) {
-            registerAwsConfig()
-                    .onSuccess(config -> awsConfig = config);
-        }
-
-        return Single.fromCallable(() -> TLAwsConfiguration.builder(contextLogger)
-                .withAwsConfig(awsConfig)
-                .build());
-    }
-
     private static Try<AwsConfig> registerAwsConfig() {
         return getModuleContext()
                 .map(ModuleContext::getAws)

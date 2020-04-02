@@ -1,11 +1,6 @@
 package com.tracelink.dnp.sdk.context.worldview;
 
-
-import com.tracelink.dnp.api.models.worldview.tldb.query.Query;
-import com.tracelink.dnp.api.models.worldview.tldb.query.QueryWithScope;
-import com.tracelink.dnp.api.models.worldview.tldb.query.Predicate;
-import com.tracelink.dnp.api.models.worldview.tldb.query.SortFieldOrder;
-import com.tracelink.dnp.api.models.worldview.tldb.query.Term;
+import com.tracelink.dnp.api.context.worldview.tldb.query.*;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.common.model.query.QueryBuilder;
 import com.tracelink.wv.common.model.query.predicates.And;

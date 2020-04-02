@@ -1,7 +1,7 @@
 package com.tracelink.dnp.sdk.context.worldview.result;
 
 
-import com.tracelink.dnp.api.models.worldview.tldb.result.DeleteResult;
+import com.tracelink.dnp.api.context.worldview.tldb.result.*;
 
 import java.util.List;
 

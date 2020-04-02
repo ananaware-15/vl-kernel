@@ -1,13 +1,9 @@
 package com.tracelink.dnp.sdk.context.worldview.result;
 
 
+import com.tracelink.dnp.api.context.worldview.tldb.result.*;
 
-import com.tracelink.dnp.api.models.worldview.tldb.result.Facet;
-import com.tracelink.dnp.api.models.worldview.tldb.result.ReadResult;
-import com.tracelink.dnp.api.models.worldview.tldb.result.ReadResultEntry;
-
-import java.util.ArrayList;
-import java.util.List;
+import java.util.*;
 import java.util.stream.Collectors;
 
 public class WorldviewReadResultImpl implements ReadResult {

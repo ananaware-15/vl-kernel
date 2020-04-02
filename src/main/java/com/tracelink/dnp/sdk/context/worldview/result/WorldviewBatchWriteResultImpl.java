@@ -1,8 +1,7 @@
 package com.tracelink.dnp.sdk.context.worldview.result;
 
 
-import com.tracelink.dnp.api.models.worldview.tldb.result.BatchWriteResult;
-import com.tracelink.dnp.api.models.worldview.tldb.result.WriteResultEntry;
+import com.tracelink.dnp.api.context.worldview.tldb.result.*;
 import com.tracelink.wv.client.result.WorldviewBatchWriteResult;
 
 import java.util.List;

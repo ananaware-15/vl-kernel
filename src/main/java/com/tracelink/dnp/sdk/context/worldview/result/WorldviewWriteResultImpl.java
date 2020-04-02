@@ -2,8 +2,7 @@ package com.tracelink.dnp.sdk.context.worldview.result;
 
 
 
-import com.tracelink.dnp.api.models.worldview.tldb.result.WriteResult;
-import com.tracelink.dnp.api.models.worldview.tldb.result.WriteResultEntry;
+import com.tracelink.dnp.api.context.worldview.tldb.result.*;
 
 import java.util.List;
 import java.util.stream.Collectors;

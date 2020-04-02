@@ -3,8 +3,8 @@ package com.tracelink.dnp.sdk.context.worldview;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.*;
+import com.tracelink.dnp.api.context.worldview.tldb.*;
 import com.tracelink.dnp.api.exceptions.*;
-import com.tracelink.dnp.api.models.worldview.enums.*;
 import com.tracelink.dnp.sdk.awsregistrator.*;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.sdk.models.s3.DynamicS3;
@@ -17,7 +17,7 @@ import io.reactivex.Maybe;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
-import software.amazon.awssdk.core.ResponseBytes;
+import software.amazon.awssdk.core.*;
 import software.amazon.awssdk.core.async.AsyncRequestBody;
 import software.amazon.awssdk.core.async.AsyncResponseTransformer;
 import software.amazon.awssdk.core.client.config.ClientOverrideConfiguration;
@@ -206,14 +206,14 @@ public class S3ClientImpl implements com.tracelink.dnp.api.context.worldview.S3C
      * @param inputStream payload
      * @return {@code Optional<PutObjectResponse> } Optional.empty() means object does not exist
      */
-    private Optional<PutObjectResponse> putObject(
+    private Try<PutObjectResponse> putObject(
             String bucket, String fullKey, InputStream inputStream, String contentEncoding) {
 
         Try<Long> available = Try.of(inputStream::available)
                 .map(Integer::toUnsignedLong);
 
         if (available.isFailure()) {
-            return Optional.empty();
+            return Try.ofNullable(null);
         }
         Long contentLength = available.get();
 
@@ -225,7 +225,7 @@ public class S3ClientImpl implements com.tracelink.dnp.api.context.worldview.S3C
             sse = null;
         }
 
-        Optional<PutObjectResponse> result = Optional.empty();
+        Try<PutObjectResponse> result = Try.ofNullable(null);
         if (!isEmpty(fullKey)) {
             Boolean objectExists = doesObjectExist(bucket, fullKey);
             if (!objectExists) {
@@ -239,7 +239,7 @@ public class S3ClientImpl implements com.tracelink.dnp.api.context.worldview.S3C
 
                 RequestBody body = RequestBody.fromInputStream(inputStream, contentLength);
 
-                result = Optional.ofNullable(s3Client.putObject(request, body));
+                result = Try.ofNullable(s3Client.putObject(request, body));
             }
         }
         return result;
@@ -249,7 +249,7 @@ public class S3ClientImpl implements com.tracelink.dnp.api.context.worldview.S3C
      * {@inheritDoc}
      */
     @Override
-    public Optional<PutObjectResponse> putObject(S3TypeEnum s3TypeEnum, String keyRelative, InputStream inputStream) {
+    public Try<PutObjectResponse> putObject(S3TypeEnum s3TypeEnum, String keyRelative, InputStream inputStream) {
         return putObject(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative), inputStream,
                 "application/octet-stream");
     }
@@ -258,9 +258,9 @@ public class S3ClientImpl implements com.tracelink.dnp.api.context.worldview.S3C
      * {@inheritDoc}
      */
     @Override
-    public Optional<PutObjectResponse> putString(S3TypeEnum s3TypeEnum, String keyRelative, String input) {
+    public Try<PutObjectResponse> putString(S3TypeEnum s3TypeEnum, String keyRelative, String input) {
 
-        Optional<PutObjectResponse> retVal = Optional.empty();
+        Try<PutObjectResponse> retVal = Try.ofNullable(null);
 
         if (!StringUtils.isEmpty(input)) {
             InputStream inputStream = new ByteArrayInputStream(input.getBytes(StandardCharsets.UTF_8));
@@ -279,15 +279,15 @@ public class S3ClientImpl implements com.tracelink.dnp.api.context.worldview.S3C
      * @return {@code Optional<ResponseBytes> } Optional.empty() means object does not exist
      */
     @SuppressWarnings("rawtypes")
-    private Optional<ResponseBytes> getObject(String bucket, String fullKey) {
-        Optional<ResponseBytes> retVal = Optional.empty();
+    private Try<ResponseBytes> getObject(String bucket, String fullKey) {
+        Try<ResponseBytes> retVal = Try.ofNullable(null);
         if (!isEmpty(fullKey)) {
             GetObjectRequest request = GetObjectRequest.builder()
                     .bucket(bucket)
                     .key(fullKey)
                     .build();
 
-            retVal = Optional.ofNullable(s3Client.getObject(request, ResponseTransformer.toBytes()));
+            retVal = Try.ofNullable(s3Client.getObject(request, ResponseTransformer.toBytes()));
         }
         return retVal;
     }
@@ -297,7 +297,7 @@ public class S3ClientImpl implements com.tracelink.dnp.api.context.worldview.S3C
      */
     @SuppressWarnings("rawtypes")
     @Override
-    public Optional<ResponseBytes> getObject(S3TypeEnum s3TypeEnum, String keyRelative) {
+    public Try<ResponseBytes> getObject(S3TypeEnum s3TypeEnum, String keyRelative) {
         return getObject(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative));
     }
 
@@ -305,18 +305,17 @@ public class S3ClientImpl implements com.tracelink.dnp.api.context.worldview.S3C
      * {@inheritDoc}
      */
     @Override
-    public Optional<String> getString(S3TypeEnum s3TypeEnum, String keyRelative) {
+    public Try<String> getString(S3TypeEnum s3TypeEnum, String keyRelative) {
         String bucket = getBucketByType(s3TypeEnum);
         String fullKey = generateKey(s3TypeEnum, keyRelative);
 
-        Optional<String> retVal = Optional.empty();
+        Try<String> retVal = Try.ofNullable(null);
         Boolean exists = doesObjectExist(bucket, fullKey);
         if (exists) {
-            retVal = Try.fromOptional(getObject(bucket, fullKey))
+            retVal = getObject(bucket, fullKey)
                     .map(res -> res.asInputStream())
                     .mapTry(is -> IOUtils.toString(is, Charset.defaultCharset()))
-                    .map(Optional::ofNullable)
-                    .orElse(Optional.empty());
+                    .orElse(Try.ofNullable(null));
         }
         return retVal;
     }
@@ -325,14 +324,14 @@ public class S3ClientImpl implements com.tracelink.dnp.api.context.worldview.S3C
      * {@inheritDoc}
      */
     @Override
-    public Optional<InputStream> getInputStream(S3TypeEnum s3TypeEnum, String keyRelative) {
+    public Try<InputStream> getInputStream(S3TypeEnum s3TypeEnum, String keyRelative) {
         String bucket = getBucketByType(s3TypeEnum);
         String fullKey = generateKey(s3TypeEnum, keyRelative);
 
-        Optional<InputStream> retVal = Optional.empty();
+        Try<InputStream> retVal = Try.ofNullable(null);
         Boolean exists = doesObjectExist(bucket, fullKey);
         if (exists) {
-            retVal = getObject(bucket, fullKey).map(obj -> obj.asInputStream());
+            retVal = getObject(bucket, fullKey).map(BytesWrapper::asInputStream);
         }
         return retVal;
     }
@@ -345,9 +344,9 @@ public class S3ClientImpl implements com.tracelink.dnp.api.context.worldview.S3C
      * @param inputStream payload
      * @return {@code Optional<PutObjectResponse> } Optional.empty() means object does not exist
      */
-    private Optional<PutObjectResponse> updateObject(
+    private Try<PutObjectResponse> updateObject(
             String bucket, String fullKey, InputStream inputStream, String contentEncoding) {
-        Optional<PutObjectResponse> result = Optional.empty();
+        Try<PutObjectResponse> result = Try.ofNullable(null);
         if (!isEmpty(fullKey)) {
             Boolean objectExists = doesObjectExist(bucket, fullKey);
             if (objectExists) {
@@ -361,7 +360,7 @@ public class S3ClientImpl implements com.tracelink.dnp.api.context.worldview.S3C
      * {@inheritDoc}
      */
     @Override
-    public Optional<PutObjectResponse> updateObject(
+    public Try<PutObjectResponse> updateObject(
             S3TypeEnum s3TypeEnum, String keyRelative, InputStream inputStream) {
         return updateObject(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative), inputStream,
                 "application/octet-stream");
@@ -371,8 +370,8 @@ public class S3ClientImpl implements com.tracelink.dnp.api.context.worldview.S3C
      * {@inheritDoc}
      */
     @Override
-    public Optional<PutObjectResponse> updateString(S3TypeEnum s3TypeEnum, String keyRelative, String input) {
-        Optional<PutObjectResponse> retVal = Optional.empty();
+    public Try<PutObjectResponse> updateString(S3TypeEnum s3TypeEnum, String keyRelative, String input) {
+        Try<PutObjectResponse> retVal = Try.ofNullable(null);
         if (input != null) {
             InputStream inputStream = new ByteArrayInputStream(input.getBytes(StandardCharsets.UTF_8));
             retVal = updateObject(
@@ -385,8 +384,8 @@ public class S3ClientImpl implements com.tracelink.dnp.api.context.worldview.S3C
      * {@inheritDoc}
      */
     @Override
-    public Optional<ListObjectsV2Response> listObjects(S3TypeEnum s3TypeEnum, String keyRelative) {
-        Optional<ListObjectsV2Response> retVal = Optional.empty();
+    public Try<ListObjectsV2Response> listObjects(S3TypeEnum s3TypeEnum, String keyRelative) {
+        Try<ListObjectsV2Response> retVal = Try.ofNullable(null);
         if (!isEmpty(keyRelative)) {
             ListObjectsV2Request request = ListObjectsV2Request.builder()
                     .bucket(getBucketByType(s3TypeEnum))
@@ -395,7 +394,7 @@ public class S3ClientImpl implements com.tracelink.dnp.api.context.worldview.S3C
                     .maxKeys(1000)
                     .build();
 
-            retVal = Optional.ofNullable(s3Client.listObjectsV2(request));
+            retVal = Try.ofNullable(s3Client.listObjectsV2(request));
         }
         return retVal;
     }
@@ -404,10 +403,10 @@ public class S3ClientImpl implements com.tracelink.dnp.api.context.worldview.S3C
      * {@inheritDoc}
      */
     @Override
-    public Optional<ListObjectsV2Response> listNextBatchOfObjects(S3TypeEnum s3TypeEnum, String keyRelative,
+    public Try<ListObjectsV2Response> listNextBatchOfObjects(S3TypeEnum s3TypeEnum, String keyRelative,
                                                                   String continuationToken)
     {
-        Optional<ListObjectsV2Response> retVal = Optional.empty();
+        Try<ListObjectsV2Response> retVal = Try.ofNullable(null);
         if (continuationToken != null) {
             ListObjectsV2Request request = ListObjectsV2Request.builder()
                     .bucket(getBucketByType(s3TypeEnum))
@@ -417,7 +416,7 @@ public class S3ClientImpl implements com.tracelink.dnp.api.context.worldview.S3C
                     .maxKeys(1000)
                     .build();
 
-            retVal = Optional.ofNullable(s3Client.listObjectsV2(request));
+            retVal = Try.ofNullable(s3Client.listObjectsV2(request));
         }
 
         return retVal;

@@ -14,7 +14,7 @@ import com.tracelink.dnp.pojos.headers.externalresponseheaderv1.HeadersExternalR
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
 import com.tracelink.dnp.sdk.authzclient.TLAuthzClient;
-import com.tracelink.dnp.sdk.awsregistrator.TLAwsRegistry;
+import com.tracelink.dnp.sdk.awsclient.TLAwsRegistry;
 import com.tracelink.dnp.sdk.context.DefaultClients;
 import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
 import com.tracelink.dnp.sdk.database.worldview.WorldviewDatabaseImpl;
@@ -30,7 +30,6 @@ import io.vertx.reactivex.core.eventbus.Message;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.Date;
-import java.util.Locale;
 import java.util.Optional;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
@@ -311,7 +310,7 @@ public class EventUtils {
         Try.of(() -> new TLEventClient(vertx, PrefixLookupRegistry.getPrefixLookupManager(), headers, contextLogger))
                 .onSuccess(builder::withEvents);
 
-        TLAwsRegistry.getConfig(contextLogger)
+        TLAwsRegistry.getClient(contextLogger)
                 .onSuccess(builder::withAWSClient);
 
         String appName = headers.getContext().getAppName();

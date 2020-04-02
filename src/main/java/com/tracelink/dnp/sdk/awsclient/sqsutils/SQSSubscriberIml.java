@@ -1,4 +1,4 @@
-package com.tracelink.dnp.sdk.awsregistrator.sqsutils;
+package com.tracelink.dnp.sdk.awsclient.sqsutils;
 
 import com.google.common.base.Strings;
 import com.tracelink.dnp.api.configuration.SQSSubscriberConfiguration;

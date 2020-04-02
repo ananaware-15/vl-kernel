@@ -1,4 +1,4 @@
-package com.tracelink.dnp.sdk.awsregistrator;
+package com.tracelink.dnp.sdk.awsclient;
 
 import software.amazon.awssdk.core.retry.RetryPolicyContext;
 import software.amazon.awssdk.core.retry.RetryUtils;

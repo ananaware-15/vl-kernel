@@ -2,8 +2,8 @@ package com.tracelink.dnp.sdk.TLAWSClient;
 
 import com.tracelink.dnp.api.context.SQSClient;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.sdk.awsregistrator.sqsutils.SQSSubscriberIml;
-import com.tracelink.dnp.sdk.awsregistrator.sqsutils.SqsRequestQueuePollingTask;
+import com.tracelink.dnp.sdk.awsclient.sqsutils.SQSSubscriberIml;
+import com.tracelink.dnp.sdk.awsclient.sqsutils.SqsRequestQueuePollingTask;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.reactivex.core.Vertx;

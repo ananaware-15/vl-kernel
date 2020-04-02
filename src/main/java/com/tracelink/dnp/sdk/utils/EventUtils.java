@@ -149,7 +149,7 @@ public class EventUtils {
      * @return headers - internal headers
      */
     public HeadersInternalRequestHeaderV2
-    convertHeaderExternalToInternalV1(HeadersExternalRequestHeaderV1 externalHeader,
+                    convertHeaderExternalToInternalV1(HeadersExternalRequestHeaderV1 externalHeader,
                                       String localizationCode, String licensePlate) {
         HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2();
         HeaderContextV2 contextV1 = new HeaderContextV2();

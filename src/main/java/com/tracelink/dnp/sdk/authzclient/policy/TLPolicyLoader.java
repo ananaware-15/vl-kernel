@@ -46,8 +46,10 @@ public class TLPolicyLoader {
     private static final String READ_POLICY_ADDR = "authorization-manager:read-policy:v1";
     private static String applicationId;
     private static Map<String,AuthorizationManagerPolicyV1> currentlyLoadedPolicies = new HashMap<>();
-    private static Map<String,Pair<Long,OpaOperation>> opaPolicyOperationMap;
-    private static Map<String,Long> policyDataVersionMap = new HashMap<>();
+//    private static Map<String,Pair<Long,OpaOperation>> opaPolicyOperationMap;
+//    private static Map<String,Long> policyDataVersionMap = new HashMap<>();
+    private static Map<String, Pair<Integer, OpaOperation>> opaPolicyOperationMap;
+    private static Map<String, Integer> policyDataVersionMap = new HashMap<>();
     private static Long loadingInterval;
     private static ContextLogger defaultLogger;
     private static final String QUERY_SCHEMA_ID = "authorization-manager:applicationOwnsPolicy:v1.json";
@@ -152,9 +154,8 @@ public class TLPolicyLoader {
                                 defaultLogger.info("Fetched " + res.getDocuments().size() + " policies");
                             }
                         })
-                        .doOnError(err -> {
-                            defaultLogger.error("Error querying policies from authorization-manager." + err);
-                        })
+                        .doOnError(err ->
+                                defaultLogger.error("Error querying policies from authorization-manager." + err))
                         .onErrorResumeNext(err -> Single.error(new InternalServerErrorException(err.getMessage())
                         ))).getOrElseGet(Single::error);
     }
@@ -215,7 +216,8 @@ public class TLPolicyLoader {
      */
     private static void buildPolicyOperationMap(AuthorizationManagerReadPolicyResponseV1 policy) {
         Assert.notNull(policy);
-        long policyVersion = policy.getDataVersion();
+//        long policyVersion = policy.getDataVersion();
+        int policyVersion = policy.getDataVersion();
         String policyStatus = policy.getData().getStatus().value();
         String policyId = policy.getId();
         defaultLogger.debug(" buildPolicyOperationMap processing policy: " + policyId);
@@ -277,7 +279,7 @@ public class TLPolicyLoader {
      * @return Completable
      */
     private static Completable updateOpa(Map<String, AuthorizationManagerPolicyV1> policies,
-                                         Map<String,Pair<Long,OpaOperation>> opaOperationMap) {
+                                         Map<String,Pair<Integer,OpaOperation>> opaOperationMap) {
 
         if (opaOperationMap.size() == 0) {
             defaultLogger.info("No policies to update");

@@ -1,13 +1,12 @@
 package com.tracelink.dnp.sdk;
 
 import com.google.common.base.Strings;
+import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
 import com.tracelink.dnp.sdk.events.client.TLEventClient;
-import com.tracelink.dnp.sdk.events.impl.EventHandlerData;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
@@ -18,9 +17,6 @@ import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Completable;
-import io.reactivex.CompletableObserver;
-import io.reactivex.Maybe;
-import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.reactivex.plugins.RxJavaPlugins;
 import io.vertx.core.impl.VertxInternal;
@@ -30,8 +26,8 @@ import io.vertx.reactivex.core.AbstractVerticle;
 import io.vertx.reactivex.core.Context;
 import io.vertx.spi.cluster.hazelcast.HazelcastClusterManager;
 
-import java.beans.EventHandler;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -89,7 +85,15 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
 
         ModuleContext.initialize(config);
 
-        baseLogger = Utils.createLogger(vertx, "default", "startup", "prometheus", TLBaseVerticle.class, null);
+        Map<String, Object> moduleConfigMap = Try.ofNullable(config)
+                .map(c -> c.getJsonObject("moduleConfigMap"))
+                .filter(Objects::nonNull)
+                .map(jsonObject -> jsonObject.mapTo(Map.class))
+                .orElse(Maps.newHashMap());
+
+        baseLogger = Utils
+                .createStartUpLogger(vertx, "default", "startup", "prometheus",
+                        TLBaseVerticle.class, null, moduleConfigMap);
         Json.encodePrettily(config)
                 .onSuccess(c -> baseLogger.info("Loaded config: {}", c));
 

@@ -75,11 +75,11 @@ public class Utils {
      * @param moduleConfigMap - Map decoded from configMap
      * @return Logger
      */
-    public static ContextLogger createApplicationVerticleLogger(Vertx vertx, String dataspace,
-                                                                String eventName,
-                                                                String ownerId, Class<?> className,
-                                                                String licensePlate,
-                                                                Map<String, Object> moduleConfigMap) {
+    public static ContextLogger createStartUpLogger(Vertx vertx, String dataspace,
+                                                    String eventName,
+                                                    String ownerId, Class<?> className,
+                                                    String licensePlate,
+                                                    Map<String, Object> moduleConfigMap) {
         LoggingConfiguration loggingConfiguration =
                 Optional.ofNullable((new JsonObject(moduleConfigMap))
                         .at(ContextKeys.LOGGING_LEVEL, LoggingConfiguration.class))

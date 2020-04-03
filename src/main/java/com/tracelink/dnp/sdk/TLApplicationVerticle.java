@@ -59,7 +59,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.context.ModuleContext.getModuleContext;
-import static com.tracelink.dnp.sdk.utils.Utils.createApplicationVerticleLogger;
 import static com.tracelink.dnp.sdk.utils.Utils.createLogger;
 import static java.lang.String.format;
 
@@ -292,8 +291,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 .orElse(Maps.newHashMap());
 
         if (defaultLogger == null) {
-            defaultLogger = createApplicationVerticleLogger(vertx, "default", "startup", "prometheus",
-                    TLApplicationVerticle.class, super.baseLogger.getLicensePlate(), moduleConfigMap);
+            defaultLogger = createLogger(vertx, "default", "startup", "prometheus",
+                    TLApplicationVerticle.class, super.baseLogger.getLicensePlate());
             schemasRepo = SchemasRepo.getInstance(defaultLogger);
         }
 

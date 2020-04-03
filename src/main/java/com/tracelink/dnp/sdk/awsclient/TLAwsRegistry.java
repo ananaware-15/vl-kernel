@@ -10,7 +10,6 @@ import com.tracelink.dnp.sdk.awsclient.models.AwsConfig;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Yaml;
-import io.reactivex.Single;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 
@@ -29,18 +28,22 @@ public class TLAwsRegistry {
      */
     public static Try<TLAwsClient> getClient(ContextLogger contextLogger) {
         if (awsConfig == null) {
-            registerAwsConfig()
+            registerAwsConfig(contextLogger)
                     .onSuccess(config -> awsConfig = config);
         }
 
-        return Try.of(() -> TLAwsClient.builder().withAwsConfig(awsConfig).build());
+        return Try.of(() -> TLAwsClient.builder().withAwsConfig(awsConfig).build())
+                .onSuccess(tlAwsClient -> contextLogger.info("Instantiated TLAwsClient"))
+                .onFailure(throwable -> contextLogger.error("Failed to instantiate TLAwsClient"));
     }
 
-    private static Try<AwsConfig> registerAwsConfig() {
+    private static Try<AwsConfig> registerAwsConfig(ContextLogger contextLogger) {
         return getModuleContext()
                 .map(ModuleContext::getAws)
                 .filter(StringUtils::isNotEmpty)
-                .recoverWith(e -> getDefaultAwsConfig())
+                .recoverWith(throwable -> getDefaultAwsConfig())
+                .onSuccess(config -> contextLogger.info("TLAwsClient configuration: " + config))
+                .onFailure(throwable -> contextLogger.error("Failed to get TLAwsClient Configuration"))
                 .flatMap(config -> Yaml.decodeValue(config, AwsConfig.class));
     }
 

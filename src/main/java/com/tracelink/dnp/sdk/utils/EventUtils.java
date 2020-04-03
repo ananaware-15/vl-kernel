@@ -219,7 +219,7 @@ public class EventUtils {
         header.withEventName(internalHeader.getEventName())
                 .withCorrelationId(internalHeader.getCorrelationId())
                 .withDataspace(internalHeader.getDataspace())
-                .withErrCode(erCode)
+                .withErrCode(erCode.isBlank() ? HandlerErrorCode._200_OK.toString() : erCode)
                 .withExceptionName(internalHeader.getExceptionName())
                 .withLicensePlate(internalHeader.getLicensePlate())
                 .withIsErr(internalHeader.getIsErr())

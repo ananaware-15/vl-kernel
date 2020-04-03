@@ -137,6 +137,10 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                     }
                     return new BusinessContextConfiguration();
                 });
+
+        // TODO Remove temporary logging
+        defaultLogger.info("businessContextCfg: {}", Json.encode(businessContextCfg));
+        // TODO -- End
     }
 
     TLEventProcessor(Vertx vertx, ExecutorService threadPool, String licensePlate) {
@@ -604,11 +608,20 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
     }
 
     private void setBusinessContextLog(ContextLogger logger, TypeReferenceWrapper<?> type, Object payload) {
-        List<BusinessContextConfiguration.Rule> logConfig = getLogConfig(type);
-        if (!logConfig.isEmpty()) {
+        List<BusinessContextConfiguration.Rule> rules = getLogConfig(type);
+
+        // TODO Remove temporary logging
+        logger.info("-- rules type:{}, name:{}, rules ({}):{}",
+                type.getType().getTypeName(),
+                getTypeClassName(type),
+                rules.size(),
+                rules.stream().map(r -> r.getName() + ":" + r.getExpression()).collect(Collectors.toList()));
+        // TODO -- End
+
+        if (!rules.isEmpty()) {
             DocumentContext context = PARSE_CONTEXT.parse(Json.encode(payload));
             List<String> businessContext =
-                    logConfig.stream()
+                    rules.stream()
                             .filter(rule -> StringUtils.isNoneEmpty(rule.getName(), rule.getExpression()))
                             .map(rule -> Pair.of(rule.getName(),
                                     Try.of(() -> context.read(rule.getExpression())).getOrElseGet(ex -> null)))
@@ -616,6 +629,9 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                             .map(pair -> pair.getLeft() + ":" + pair.getRight())
                             .collect(Collectors.toList());
 
+            // TODO Remove temporary logging
+            logger.info("-- bc:{}", businessContext);
+            // TODO -- End
             logger.addContextParam(ContextKeys.BUSINESS_CONTEXT, Json.encode(businessContext));
         } else {
             clearBusinessContextLog(logger);
@@ -623,6 +639,9 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
     }
 
     private void clearBusinessContextLog(ContextLogger logger) {
+        // TODO Remove temporary logging
+        logger.info("-- bc:*DONE*");
+        // TODO -- End
         logger.removeContextParam(ContextKeys.BUSINESS_CONTEXT);
     }
 
@@ -630,8 +649,12 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
      * Get the class SimpleName without the trailing version marker.
      */
     private List<BusinessContextConfiguration.Rule> getLogConfig(TypeReferenceWrapper<?> type) {
-        String[] parts = type.getType().getTypeName().split("\\.");
-        String className = parts[parts.length - 1].replaceAll("^(.*)(V\\d)$", "$1");
+        String className = getTypeClassName(type);
         return businessContextCfg.getOrDefault(className, Lists.newArrayList());
+    }
+
+    private static String getTypeClassName(TypeReferenceWrapper<?> type) {
+        String[] parts = type.getType().getTypeName().split("\\.");
+        return parts[parts.length - 1].replaceAll("^(.*)(V\\d)$", "$1");
     }
 }

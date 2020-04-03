@@ -5,7 +5,6 @@ import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.TLEventHandler;
 import com.tracelink.dnp.api.TLEventHandlerReactive;
 import com.tracelink.dnp.api.annotation.TLHandler;
-import com.tracelink.dnp.api.configuration.BusinessContextConfiguration;
 import com.tracelink.dnp.api.configuration.BusinessContextConfiguration.Rule;
 import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -782,13 +781,17 @@ public class TLEventProcessorTest {
 
     @Test(timeout = TIMEOUT)
     public void testInvokeHandlerSuccess() {
-        BusinessContextConfiguration businessContextConfiguration = new BusinessContextConfiguration();
-        businessContextConfiguration.addRules("HelloRequest", "msg:$.message");
-
-        Map<String, Object> configMap = Map.of(
-                "s3bucket", "my-bucket",
-                "initialOwner", "me",
-                "logging", Map.of(ContextKeys.BUSINESS_CONTEXT, businessContextConfiguration));
+        String configJson = "{"
+                + "\"s3bucket\":\"my-bucket\","
+                + "\"logging\":{"
+                + "  \"businessContext\":{"
+                + "    \"HelloRequest\":["
+                + "      {\"name\":\"msg\",\"expression\":\"$.message\"}"
+                + "    ]"
+                + "  }"
+                + "}," +
+                "\"initialOwner\":\"me\"}";
+        JsonObject configObj = new JsonObject(configJson);
 
         Vertx vertx = mock(Vertx.class);
         TLEventHandlerGood goodHandler = new TLEventHandlerGood();
@@ -796,7 +799,7 @@ public class TLEventProcessorTest {
                 .withVertx(vertx)
                 .withEventHandler(goodHandler)
                 .withThreadPool(threadPool)
-                .withModuleConfigMap(configMap)
+                .withModuleConfigMap(configObj.getMap())
                 .build()
                 .blockingGet();
 

@@ -1,25 +1,32 @@
-package com.tracelink.dnp.sdk.awsregistrator;
+package com.tracelink.dnp.sdk.awsclient;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.sdk.awsregistrator.models.AwsConfig;
-import com.tracelink.dnp.sdk.models.s3.S3Configuration;
-import com.tracelink.dnp.sdk.awsregistrator.models.TLAwsConfigurationParams;
+import com.tracelink.dnp.sdk.awsclient.models.AwsConfig;
+import com.tracelink.dnp.sdk.awsclient.models.TLAwsClientParams;
 import com.tracelink.dnp.sdk.exceptions.InternalException;
+import com.tracelink.dnp.sdk.models.s3.S3Configuration;
+import com.tracelink.dnp.sdk.utils.Utils;
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
 import software.amazon.awssdk.auth.credentials.ProfileCredentialsProvider;
 import software.amazon.awssdk.core.client.config.ClientOverrideConfiguration;
 import software.amazon.awssdk.core.retry.RetryPolicy;
 import software.amazon.awssdk.core.retry.backoff.BackoffStrategy;
 import software.amazon.awssdk.core.retry.conditions.RetryCondition;
+import software.amazon.awssdk.profiles.ProfileFile;
+import software.amazon.awssdk.profiles.ProfileFile.Type;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.regions.providers.AwsRegionProvider;
 
+import java.io.File;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Supplier;
 
-public class TLAwsConfigurationBuilder {
+import static org.apache.commons.lang3.StringUtils.isEmpty;
 
+public class TLAwsClientBuilder {
+
+    private ContextLogger contextLogger;
     private static final int DEFAULT_MAX_ERROR_RETRY = 10;
     private static final int DEFAULT_CONNECTION_TIMEOUT = 10000;
     private static final DefaultCredentialsProvider DEFAULT_AWS_CREDENTIALS_PROVIDER = defaultCreds();
@@ -37,14 +44,12 @@ public class TLAwsConfigurationBuilder {
     private Integer baseDelay = null;
     private Integer throttledBaseDelay = null;
     private Integer maxBackoff = null;
-    private ContextLogger contextLogger;
 
     private static DefaultCredentialsProvider defaultCreds() {
         return DefaultCredentialsProvider.builder().build();
     }
 
-    private TLAwsConfigurationBuilder(ContextLogger contextLogger) {
-        this.contextLogger = contextLogger;
+    private TLAwsClientBuilder() {
     }
 
     private static <T> T orElse(T item, T defaultItem) {
@@ -57,11 +62,10 @@ public class TLAwsConfigurationBuilder {
     }
 
     /**
-     * @param contextLogger - Logger to use with aws client
      * @return Create new instance of builder with all defaults set.
      */
-    public static TLAwsConfigurationBuilder standard(ContextLogger contextLogger) {
-        return new TLAwsConfigurationBuilder(contextLogger);
+    public static TLAwsClientBuilder standard() {
+        return new TLAwsClientBuilder();
     }
 
     /**
@@ -70,12 +74,12 @@ public class TLAwsConfigurationBuilder {
      * @return New AWS Manager
      * @throws InternalException - Fails if s3configuration is null
      */
-    public final TLAwsConfiguration build() throws InternalException {
+    public final TLAwsClient build() throws InternalException {
         if (s3Configuration == null) {
             throw new InternalException("Cannot build AwsManager without a S3 configuration");
         }
 
-        TLAwsConfigurationParams params = new TLAwsConfigurationParams();
+        TLAwsClientParams params = new TLAwsClientParams();
         params.setAwsCredentialsProvider(DEFAULT_AWS_CREDENTIALS_PROVIDER);
         final RetryPolicy retryPolicy = TLRetryPolicy.builder(contextLogger)
                 .withCustomRetryCondition(customRetryCondition)
@@ -98,7 +102,7 @@ public class TLAwsConfigurationBuilder {
                 .orElse(orElse(this.defaultRegion, DEFAULT_REGION))
         );
 
-        TLAwsConfiguration awsManager = new TLAwsConfiguration(contextLogger);
+        TLAwsClient awsManager = new TLAwsClient();
         awsManager.initialize(params);
         return awsManager;
     }
@@ -111,7 +115,7 @@ public class TLAwsConfigurationBuilder {
         this.awsCredentialsProvider = awsCredentialsProvider;
     }
 
-    public TLAwsConfigurationBuilder withAwsCredentialsProvider(ProfileCredentialsProvider awsCredentialsProvider) {
+    public TLAwsClientBuilder withAwsCredentialsProvider(ProfileCredentialsProvider awsCredentialsProvider) {
         setAwsCredentialsProvider(awsCredentialsProvider);
         return this;
     }
@@ -124,7 +128,7 @@ public class TLAwsConfigurationBuilder {
         this.awsRegionProvider = awsRegionProvider;
     }
 
-    public TLAwsConfigurationBuilder withAwsRegionProvider(AwsRegionProvider awsRegionProvider) {
+    public TLAwsClientBuilder withAwsRegionProvider(AwsRegionProvider awsRegionProvider) {
         setAwsRegionProvider(awsRegionProvider);
         return this;
     }
@@ -137,7 +141,7 @@ public class TLAwsConfigurationBuilder {
         this.defaultRegion = defaultRegion;
     }
 
-    public TLAwsConfigurationBuilder withDefaultRegion(Region defaultRegion) {
+    public TLAwsClientBuilder withDefaultRegion(Region defaultRegion) {
         setDefaultRegion(defaultRegion);
         return this;
     }
@@ -150,7 +154,7 @@ public class TLAwsConfigurationBuilder {
         this.s3Configuration = s3Configuration;
     }
 
-    public TLAwsConfigurationBuilder withS3Configuration(S3Configuration s3Configuration) {
+    public TLAwsClientBuilder withS3Configuration(S3Configuration s3Configuration) {
         setS3Configuration(s3Configuration);
         return this;
     }
@@ -163,7 +167,7 @@ public class TLAwsConfigurationBuilder {
         this.maxErrorRetry = maxErrorRetry;
     }
 
-    public TLAwsConfigurationBuilder withMaxErrorRetry(Integer maxErrorRetry) {
+    public TLAwsClientBuilder withMaxErrorRetry(Integer maxErrorRetry) {
         setMaxErrorRetry(maxErrorRetry);
         return this;
     }
@@ -176,7 +180,7 @@ public class TLAwsConfigurationBuilder {
         this.connectionTimeout = connectionTimeout;
     }
 
-    public TLAwsConfigurationBuilder withConnectionTimeout(Integer connectionTimeout) {
+    public TLAwsClientBuilder withConnectionTimeout(Integer connectionTimeout) {
         setConnectionTimeout(connectionTimeout);
         return this;
     }
@@ -189,7 +193,7 @@ public class TLAwsConfigurationBuilder {
         this.customClientOverrideConfiguration = customClientOverrideConfiguration;
     }
 
-    public TLAwsConfigurationBuilder withCustomClientOverrideConfiguration(ClientOverrideConfiguration
+    public TLAwsClientBuilder withCustomClientOverrideConfiguration(ClientOverrideConfiguration
                                                                             customClientOverrideConfiguration) {
         setCustomClientOverrideConfiguration(customClientOverrideConfiguration);
         return this;
@@ -203,7 +207,7 @@ public class TLAwsConfigurationBuilder {
         this.customRetryCondition = customRetryCondition;
     }
 
-    public TLAwsConfigurationBuilder withCustomRetryCondition(RetryCondition customRetryCondition) {
+    public TLAwsClientBuilder withCustomRetryCondition(RetryCondition customRetryCondition) {
         setCustomRetryCondition(customRetryCondition);
         return this;
     }
@@ -216,7 +220,7 @@ public class TLAwsConfigurationBuilder {
         this.customBackoffStrategy = customBackoffStrategy;
     }
 
-    public TLAwsConfigurationBuilder withCustomBackoffStrategy(BackoffStrategy customBackoffStrategy) {
+    public TLAwsClientBuilder withCustomBackoffStrategy(BackoffStrategy customBackoffStrategy) {
         setCustomBackoffStrategy(customBackoffStrategy);
         return this;
     }
@@ -229,7 +233,7 @@ public class TLAwsConfigurationBuilder {
         this.baseDelay = baseDelay;
     }
 
-    public TLAwsConfigurationBuilder withBaseDelay(Integer baseDelay) {
+    public TLAwsClientBuilder withBaseDelay(Integer baseDelay) {
         setBaseDelay(baseDelay);
         return this;
     }
@@ -242,7 +246,7 @@ public class TLAwsConfigurationBuilder {
         this.throttledBaseDelay = throttledBaseDelay;
     }
 
-    public TLAwsConfigurationBuilder withThrottledBaseDelay(Integer throttledBaseDelay) {
+    public TLAwsClientBuilder withThrottledBaseDelay(Integer throttledBaseDelay) {
         setThrottledBaseDelay(throttledBaseDelay);
         return this;
     }
@@ -255,7 +259,7 @@ public class TLAwsConfigurationBuilder {
         this.maxBackoff = maxBackoff;
     }
 
-    public TLAwsConfigurationBuilder withMaxBackoff(Integer maxBackoff) {
+    public TLAwsClientBuilder withMaxBackoff(Integer maxBackoff) {
         setMaxBackoff(maxBackoff);
         return this;
     }
@@ -276,7 +280,7 @@ public class TLAwsConfigurationBuilder {
         setMaxBackoff(awsConfig.getMaxBackoff());
     }
 
-    public TLAwsConfigurationBuilder withAwsConfig(AwsConfig awsConfig) {
+    public TLAwsClientBuilder withAwsConfig(AwsConfig awsConfig) {
         setAwsConfig(awsConfig);
         return this;
     }

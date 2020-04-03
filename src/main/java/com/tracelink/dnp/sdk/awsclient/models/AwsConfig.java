@@ -1,4 +1,4 @@
-package com.tracelink.dnp.sdk.awsregistrator.models;
+package com.tracelink.dnp.sdk.awsclient.models;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.tracelink.dnp.sdk.models.s3.S3Configuration;

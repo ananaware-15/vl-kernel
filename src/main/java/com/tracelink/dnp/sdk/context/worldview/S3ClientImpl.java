@@ -6,7 +6,6 @@ import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
-import com.tracelink.dnp.sdk.awsregistrator.TLAwsRegistry;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.sdk.models.s3.DynamicS3;
 import com.tracelink.dnp.sdk.models.s3.EphemeralS3;
@@ -141,7 +140,8 @@ public class S3ClientImpl implements com.tracelink.dnp.api.context.worldview.S3C
 
         return String.join(DELIMITER,
                 s3TypeEnum.toString().toLowerCase(),
-                TLAwsRegistry.getConfig(contextLogger).get().getDataspace(),
+// TODO
+//                TLAwsRegistry.getConfig(contextLogger).get().getDataspace(),
                 getModuleContext().get().getAppName(),
                 keyRelative
         );

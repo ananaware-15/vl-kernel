@@ -7,7 +7,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
-import com.tracelink.dnp.sdk.awsregistrator.TLAwsRegistry;
+import com.tracelink.dnp.sdk.awsclient.TLAwsRegistry;
 import com.tracelink.dnp.sdk.models.s3.DynamicS3;
 import com.tracelink.dnp.sdk.models.s3.EphemeralS3;
 import com.tracelink.dnp.sdk.models.s3.S3BucketConfiguration;
@@ -143,7 +143,8 @@ public class S3ClientRxImpl implements S3ClientRx {
 
         return String.join(DELIMITER,
                 s3TypeEnum.toString().toLowerCase(),
-                TLAwsRegistry.getConfig(contextLogger).get().getDataspace(),
+// TODO fix this
+//                TLAwsRegistry.getClient(contextLogger).get().getDataspace(),
                 getModuleContext().get().getAppName(),
                 keyRelative
         );

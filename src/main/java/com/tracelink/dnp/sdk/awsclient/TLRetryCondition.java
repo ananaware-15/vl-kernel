@@ -1,4 +1,4 @@
-package com.tracelink.dnp.sdk.awsregistrator;
+package com.tracelink.dnp.sdk.awsclient;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import software.amazon.awssdk.core.exception.SdkException;

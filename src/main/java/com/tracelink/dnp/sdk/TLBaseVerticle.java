@@ -85,9 +85,6 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
 
         ModuleContext.initialize(config);
 
-        Json.encodePrettily(config)
-                .onSuccess(c -> baseLogger.info("Loaded config: {}", c));
-
         Map<String, Object> moduleConfigMap = Try.ofNullable(config)
                 .map(c -> c.getJsonObject("moduleConfigMap"))
                 .filter(Objects::nonNull)
@@ -101,6 +98,9 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         baseLogger.info(String.format("Library SDK Version: %s",
                 TLBaseVerticle.class.getPackage().getImplementationVersion())
         );
+
+        Json.encodePrettily(config)
+                .onSuccess(c -> baseLogger.info("Loaded config: {}", c));
 
         var threadPoolSize = Integer.parseInt(config.getString("threadPoolSize", "20"));
         threadPool = Executors.newFixedThreadPool(threadPoolSize);

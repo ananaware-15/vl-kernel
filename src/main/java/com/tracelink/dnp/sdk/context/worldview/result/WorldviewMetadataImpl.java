@@ -31,7 +31,7 @@ public class WorldviewMetadataImpl implements Metadata {
     }
 
     @Override
-    public int getSchemaVersion() {
+    public long getSchemaVersion() {
         return schemaVersion;
     }
 
@@ -41,7 +41,7 @@ public class WorldviewMetadataImpl implements Metadata {
     }
 
     @Override
-    public int getDataVersion() {
+    public long getDataVersion() {
         return dataVersion;
     }
 

@@ -85,6 +85,9 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
 
         ModuleContext.initialize(config);
 
+        Json.encodePrettily(config)
+                .onSuccess(c -> baseLogger.info("Loaded config: {}", c));
+
         Map<String, Object> moduleConfigMap = Try.ofNullable(config)
                 .map(c -> c.getJsonObject("moduleConfigMap"))
                 .filter(Objects::nonNull)
@@ -94,8 +97,6 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         baseLogger = Utils
                 .createStartUpLogger(vertx, "default", "startup", "prometheus",
                         TLBaseVerticle.class, null, moduleConfigMap);
-        Json.encodePrettily(config)
-                .onSuccess(c -> baseLogger.info("Loaded config: {}", c));
 
         baseLogger.info(String.format("Library SDK Version: %s",
                 TLBaseVerticle.class.getPackage().getImplementationVersion())

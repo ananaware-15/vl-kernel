@@ -479,20 +479,13 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
     private Single<IntermediateRequest<V>> handleEvent(IntermediateRequest<String> input,
                                                        T request, String topic) {
 
-        ContextLogger logger = input.handlerContext().log();
-        logRequest(logger, topic, request);
-
-        Single<IntermediateRequest<V>> result;
-        if (useReactive) {
-            result = handleRxEvent(input, request);
-        } else {
-            result = handleBlocking(input, request, topic);
-        }
-
-        return result
-                .doOnSuccess(req -> logResponse(logger, topic, req.payload()))
-                .doOnError(ex -> logResponse(logger, topic, ex))
-                .doFinally(() -> clearBusinessContextLog(logger));
+        return Single.just(input)
+                .doOnSuccess(in -> logRequest(in.handlerContext().log(), topic, request))
+                .flatMap(in -> useReactive
+                        ? handleRxEvent(in, request)
+                        : handleBlocking(in, request, topic))
+                .doOnSuccess(req -> logResponse(input.handlerContext().log(), topic, req.payload()))
+                .doOnError(ex -> logResponse(input.handlerContext().log(), topic, ex));
     }
 
     private Single<IntermediateRequest<V>> invokeHandler(
@@ -602,10 +595,12 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
     private void logResponse(ContextLogger logger, String topic, V response) {
         setBusinessContextLog(logger, responseClass, response);
         logger.info("handleEvent exit [{}] success", topic);
+        clearBusinessContextLog(logger);
     }
 
     private void logResponse(ContextLogger logger, String topic, Throwable ex) {
         logger.info("handleEvent exit [{}] error [{}]", topic, ex.getLocalizedMessage());
+        clearBusinessContextLog(logger);
     }
 
     private void setBusinessContextLog(ContextLogger logger, TypeReferenceWrapper<?> type, Object payload) {

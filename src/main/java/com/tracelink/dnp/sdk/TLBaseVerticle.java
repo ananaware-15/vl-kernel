@@ -98,6 +98,11 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         baseLogger.info(String.format("Library SDK Version: %s",
                 TLBaseVerticle.class.getPackage().getImplementationVersion())
         );
+        // TODO REMOVE THiS STATEMENT DEBUGGING RIGHT NOW
+        baseLogger.info("IS DEBUG ENABLED {}, IS INFO ENABLED {}, IS ERROR ENABLED {}, IS WARN ENABLED {},"
+                        + " IS TRACE ENABLED {} ", baseLogger.isDebugEnabled(), baseLogger.isInfoEnabled(),
+                baseLogger.isErrorEnabled(), baseLogger.isWarnEnabled(), baseLogger.isTraceEnabled());
+        // TODO REMOVE ABOVE STATEMENT
 
         Json.encodePrettily(config)
                 .onSuccess(c -> baseLogger.info("Loaded config: {}", c));
@@ -186,7 +191,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
                 // close hazelcast instance cleanly
                 .andThen(Completable.defer(() ->
                         Completable.fromAction(this::shutdownInstance))
-                    .timeout(10, TimeUnit.SECONDS))
+                        .timeout(10, TimeUnit.SECONDS))
                 .doOnComplete(() -> baseLogger.info("Unregistered member from Hazelcast"))
                 // we need to close the vertx even if there is an error raised
                 .doOnError(ex -> shutdownInstance())

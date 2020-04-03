@@ -18,7 +18,7 @@ import java.nio.charset.Charset;
 
 import static com.tracelink.dnp.sdk.context.ModuleContext.getModuleContext;
 
-public class TLAwsRegistry implements AWSClient {
+public class TLAwsRegistry {
 
     private static AwsConfig awsConfig = null;
 
@@ -53,25 +53,5 @@ public class TLAwsRegistry implements AWSClient {
                     return result;
                 })
                 .recover(e -> "");
-    }
-
-    @Override
-    public S3Client s3Client() {
-        return null;
-    }
-
-    @Override
-    public SQSClient sqsClient() {
-        return null;
-    }
-
-    @Override
-    public S3ClientRx s3ClientRx() {
-        return null;
-    }
-
-    @Override
-    public SQSSubscriber sqsSubscriber() {
-        return null;
     }
 }

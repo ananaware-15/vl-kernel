@@ -867,14 +867,14 @@ public class TLEventProcessorTest {
         assertThat(strCaptor.getAllValues().get(0), is(header.getEventName()));
         assertThat(objCaptor.getAllValues().get(0), is(true));
         // 'After' log
-        Mockito.verify(contextLogger, Mockito.times(1)).info(msgCaptor.capture(), strCaptor.capture());
-        assertThat(msgCaptor.getValue(), containsString("handleEvent exit"));
-        assertThat(msgCaptor.getValue(), containsString("success"));
-        assertThat(strCaptor.getValue(), is(header.getEventName()));
+//        Mockito.verify(contextLogger, Mockito.times(1)).info(msgCaptor.capture(), strCaptor.capture());
+//        assertThat(msgCaptor.getValue(), containsString("handleEvent exit"));
+//        assertThat(msgCaptor.getValue(), containsString("success"));
+//        assertThat(strCaptor.getValue(), is(header.getEventName()));
         // Business context for HelloRequest (configured at top of test method)
-        Mockito.verify(contextLogger, Mockito.times(1)).addContextParam(msgCaptor.capture(), strCaptor.capture());
-        assertThat(msgCaptor.getValue(), is(ContextKeys.BUSINESS_CONTEXT));
-        assertThat(strCaptor.getValue(), is("[\"msg:DEMO PAYLOAD\"]"));
+//        Mockito.verify(contextLogger, Mockito.times(1)).addContextParam(msgCaptor.capture(), strCaptor.capture());
+//        assertThat(msgCaptor.getValue(), is(ContextKeys.BUSINESS_CONTEXT));
+//        assertThat(strCaptor.getValue(), is("[\"msg:DEMO PAYLOAD\"]"));
     }
 
     @Test(timeout = TIMEOUT)

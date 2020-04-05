@@ -5,12 +5,11 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.logging.ContextKeys;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
-import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.dnp.utils.parser.Json;
 import io.vertx.reactivex.core.Vertx;
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
 
-import java.util.Map;
-import java.util.Optional;
+import static com.tracelink.dnp.sdk.context.ModuleContext.getModuleContext;
 
 /**
  * @author bsingh
@@ -66,26 +65,26 @@ public class Utils {
     /**
      * Create context logger for applicationVerticle On Startup.
      *
-     * @param vertx           - vertx instance
-     * @param dataspace       - dataspace for the context
-     * @param eventName       - Event logger is in context for
-     * @param ownerId         - Owner logger is in context for
-     * @param className       - Class logger is for
-     * @param licensePlate    - License plate to create with logger
-     * @param moduleConfigMap - Map decoded from configMap
+     * @param vertx        - vertx instance
+     * @param dataspace    - dataspace for the context
+     * @param eventName    - Event logger is in context for
+     * @param ownerId      - Owner logger is in context for
+     * @param className    - Class logger is for
+     * @param licensePlate - License plate to create with logger
      * @return Logger
      */
     public static ContextLogger createStartUpLogger(Vertx vertx, String dataspace,
                                                     String eventName,
                                                     String ownerId, Class<?> className,
-                                                    String licensePlate,
-                                                    Map<String, Object> moduleConfigMap) {
-        LoggingConfiguration loggingConfiguration =
-                Optional.ofNullable((new JsonObject(moduleConfigMap))
-                        .at(ContextKeys.LOGGING_LEVEL, LoggingConfiguration.class))
-                        .orElse(new LoggingConfiguration());
-        return createBuilder(vertx, dataspace, eventName, ownerId, licensePlate)
-                .createLoggerWithLevelOnStartup(className, loggingConfiguration);
+                                                    String licensePlate) {
+        return getModuleContext()
+                .map(ModuleContext::getConfigMap)
+                .flatMap(moduleConfigMap -> Json.encode(moduleConfigMap.get(ContextKeys.LOGGING_CONFIGURATION))
+                        .flatMap(configStr -> Json.decodeValue(configStr, LoggingConfiguration.class)))
+                .map(loggingConfiguration -> createBuilder(vertx, dataspace, eventName, ownerId, licensePlate)
+                        .createLoggerWithLevelOnStartup(className, loggingConfiguration))
+                .getOrElseGet(x -> createBuilder(vertx, dataspace, eventName, ownerId, licensePlate)
+                        .createLogger(className));
     }
 
     private static DnpLoggerFactory.Builder createBuilder(Vertx vertx, String dataspace, String eventName,
@@ -96,7 +95,7 @@ public class Utils {
                 .withLicensePlate(licensePlate)
                 .withOwnerId(ownerId);
 
-        ModuleContext.getModuleContext()
+        getModuleContext()
                 .onSuccess(c -> logBuilder.withModuleName(c.getModuleName())
                         .withApplication(c.getAppName())
                         .withProviderId(c.getProvider())

@@ -1,10 +1,7 @@
 package com.tracelink.dnp.sdk.authzclient.policy;
 
-import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.exceptions.HandlerErrorCode;
-import com.tracelink.dnp.api.exceptions.HttpCodedException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.pojos.authorizationmanager.policyv1.AuthorizationManagerPolicyV1;
 import com.tracelink.dnp.pojos.authorizationmanager.policyv1.Data;
@@ -16,25 +13,18 @@ import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.authzclient.utils.AuthQueryUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
-import com.tracelink.wv.common.model.query.Query;
-import com.tracelink.wv.common.model.query.predicates.Predicate;
-import com.tracelink.wv.common.model.query.terms.Term;
 import io.jsonwebtoken.lang.Assert;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.tuple.Pair;
-import org.apache.lucene.search.BooleanQuery;
 
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
-
-import static com.tracelink.dnp.api.database.query.Filters.equal;
-import static com.tracelink.dnp.api.database.query.Filters.query;
 
 public class TLPolicyLoader {
 
@@ -305,7 +295,7 @@ public class TLPolicyLoader {
         opaClient.createUpdatePolicy(packageName, policy.getData().getContent())
                 .doOnSuccess(id -> {
                     defaultLogger.debug("Policy with id: " + id + " get inserted/updated into OPA engine");
-                    policyDataVersionMap.put(policy.getId(), policy.getDataVersion());
+                    policyDataVersionMap.put(policy.getId(), Long.valueOf(policy.getDataVersion()));
                 })
                 .doOnError(err -> defaultLogger.error("Error inserting policy : " + policy.getId() + " into OPA "
                         + err))

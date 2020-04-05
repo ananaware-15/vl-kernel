@@ -5,7 +5,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.logging.ContextKeys;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
-import com.tracelink.dnp.utils.parser.Json;
+import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.core.Vertx;
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
 
@@ -79,8 +79,9 @@ public class Utils {
                                                     String licensePlate) {
         return getModuleContext()
                 .map(ModuleContext::getConfigMap)
-                .flatMap(moduleConfigMap -> Json.encode(moduleConfigMap.get(ContextKeys.LOGGING_CONFIGURATION))
-                        .flatMap(configStr -> Json.decodeValue(configStr, LoggingConfiguration.class)))
+                .map(x -> new JsonObject(x)
+                        .getJsonObject(ContextKeys.LOGGING_CONFIGURATION))
+                .map(entries -> entries.mapTo(LoggingConfiguration.class))
                 .map(loggingConfiguration -> createBuilder(vertx, dataspace, eventName, ownerId, licensePlate)
                         .createLoggerWithLevelOnStartup(className, loggingConfiguration))
                 .getOrElseGet(x -> createBuilder(vertx, dataspace, eventName, ownerId, licensePlate)

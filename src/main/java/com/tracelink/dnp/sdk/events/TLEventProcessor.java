@@ -128,7 +128,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         this.exceptionUtils = new ErrorHandlingUtils(defaultLogger);
 
         String path = "logging." + ContextKeys.BUSINESS_CONTEXT;
-        businessContextCfg = Try.of(() -> new JsonObject(this.moduleConfigMap))
+        businessContextCfg = JsonObject.fromJson(Json.encode(moduleConfigMap))
                 .map(obj -> obj.at(path, BusinessContextConfiguration.class))
                 .filter(Objects::nonNull)
                 .getOrElseGet(ex -> {
@@ -139,7 +139,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                 });
 
         // TODO Remove temporary logging
-        defaultLogger.info("moduleConfigMap: {}", Json.encode(this.moduleConfigMap));
+        defaultLogger.info("moduleConfigMap: {}", Json.encode(moduleConfigMap));
         defaultLogger.info("businessContextCfg: {}", Json.encode(businessContextCfg));
         // TODO -- End
     }

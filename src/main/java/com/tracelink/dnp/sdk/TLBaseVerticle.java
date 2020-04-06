@@ -84,9 +84,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         ModuleContext.initialize(config);
 
         baseLogger = Utils.createLogger(vertx, "default", "startup", "prometheus", TLBaseVerticle.class, null);
-
-        Json.encodePrettily(config)
-                .onSuccess(c -> baseLogger.info("Loaded config: {}", c));
+        baseLogger.info("Loaded config: {}", config.toString());
 
         baseLogger.info(String.format("Library SDK Version: %s",
                 TLBaseVerticle.class.getPackage().getImplementationVersion())

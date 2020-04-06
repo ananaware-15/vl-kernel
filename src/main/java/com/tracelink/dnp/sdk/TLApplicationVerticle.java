@@ -59,7 +59,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.context.ModuleContext.getModuleContext;
-import static com.tracelink.dnp.sdk.utils.Utils.createLogger;
+import static com.tracelink.dnp.sdk.utils.Utils.createStartUpLogger;
 import static java.lang.String.format;
 
 public class TLApplicationVerticle extends TLBaseVerticle {
@@ -125,7 +125,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
     private Try<InitialSettings> generateInitialSettings(Map<String, Object> moduleConfigMap) {
         return getModuleContext()
-                .map(moduleContext -> new InitialSettings(moduleConfigMap , vertx, moduleContext, defaultLogger))
+                .map(moduleContext -> new InitialSettings(moduleConfigMap, vertx, moduleContext, defaultLogger))
                 .onFailure(err -> defaultLogger.error("Error While generating initial settings for module", err))
                 .onSuccess(is -> initialSettings = is);
     }
@@ -172,11 +172,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
      */
     @Override
     protected Completable onStartup() {
-        if (defaultLogger == null) {
-            defaultLogger = createLogger(vertx, "default", "startup", "prometheus",
-                    TLApplicationVerticle.class, super.baseLogger.getLicensePlate());
-            schemasRepo = SchemasRepo.getInstance(defaultLogger);
-        }
         var context = createContext();
 
         if (applicationModules.size() > 0) {
@@ -205,7 +200,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
             return Single.fromCallable(() -> TLPolicyLoader.init(startupContext, vertx,
                     OpaConfigurationConstants.OPA_CLIENT_PORT,
                     eventHandlers.get(0).getModuleContext().getApplicationId(),
-                    initialSettings.getPolicyLoaderIntervalMs(),defaultLogger))
+                    initialSettings.getPolicyLoaderIntervalMs(), defaultLogger))
                     .flatMapCompletable(TLPolicyLoader::startPolicyLoading);
         } else {
             return Completable.complete();
@@ -284,20 +279,15 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
     @Override
     public void registerConsumers() {
-        Map<String, Object> moduleConfigMap = Try.ofNullable(config)
-                .map(c -> c.getJsonObject("moduleConfigMap"))
-                .filter(Objects::nonNull)
-                .map(jsonObject -> jsonObject.mapTo(Map.class))
-                .orElse(Maps.newHashMap());
 
-        if (defaultLogger == null) {
-            defaultLogger = createLogger(vertx, "default", "startup", "prometheus",
-                    TLApplicationVerticle.class, super.baseLogger.getLicensePlate());
-            schemasRepo = SchemasRepo.getInstance(defaultLogger);
-        }
-
+        defaultLogger = createStartUpLogger(vertx, "default", "startup", "prometheus",
+                TLApplicationVerticle.class, super.baseLogger.getLicensePlate());
+        defaultLogger.error("IS DEBUG ENABLED {}, IS INFO ENABLED {}, IS ERROR ENABLED {}, IS WARN ENABLED {},"
+                        + " IS TRACE ENABLED {} ", baseLogger.isDebugEnabled(), baseLogger.isInfoEnabled(),
+                baseLogger.isErrorEnabled(), baseLogger.isWarnEnabled(), baseLogger.isTraceEnabled());
+        schemasRepo = SchemasRepo.getInstance(defaultLogger);
         getModuleContext()
-                .flatMap(c -> this.generateInitialSettings(moduleConfigMap).map(is -> c))
+                .flatMap(c -> this.generateInitialSettings(c.getConfigMap()).map(is -> c))
                 .map(moduleContext -> {
                     if (getBasePackageForEvents().length() == 0
                             && (moduleContext.getJar() == null
@@ -340,6 +330,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                     defaultLogger.debug("Total Application Modules registered: " + applicationModules.size());
                 });
     }
+
     /**
      * Helper method to register event handlers
      *

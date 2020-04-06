@@ -2,6 +2,8 @@ package com.tracelink.dnp.sdk.context;
 
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.Json;
+import com.tracelink.dnp.utils.parser.TypeReferences;
 import io.vertx.core.json.JsonObject;
 
 import java.util.ArrayList;
@@ -58,8 +60,10 @@ public class ModuleContext {
                     .withJar(config.getString("jar"))
                     .withDeployedAt(config.getString("deployedAt"))
                     .withAws(config.getString("aws"))
-                    .withConfigMap(Optional.ofNullable(config.getJsonObject("moduleConfigMap"))
-                            .map(JsonObject::getMap).orElse(Maps.newHashMap()))
+                    .withConfigMap(Try.ofNullable(config.getJsonObject("moduleConfigMap"))
+                            .map(JsonObject::encode)
+                            .flatMap(json -> Json.decodeValue(json, TypeReferences.MAP_STRING_OBJECT))
+                            .orElse(Maps.newHashMap()))
                     .build())
                 .onSuccess(moduleContext -> INSTANCE = moduleContext);
     }

@@ -86,6 +86,16 @@
             <groupId>com.tracelink</groupId>
             <artifactId>lib-dnp-javasdk</artifactId>
             <version>${lib-dnp-javasdk.version}</version>
+            <exclusions>
+                <exclusion>
+                    <groupId>com.tracelink</groupId>
+                    <artifactId>api-dnp-java</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>com.tracelink</groupId>
+                    <artifactId>lib-utils</artifactId>
+                </exclusion>
+            </exclusions>
         </dependency>
         <dependency>
             <groupId>com.puppycrawl.tools</groupId>

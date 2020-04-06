@@ -297,7 +297,7 @@ public class TLPolicyLoader {
         opaClient.createUpdatePolicy(packageName, policy.getData().getContent())
                 .doOnSuccess(id -> {
                     defaultLogger.debug("Policy with id: " + id + " get inserted/updated into OPA engine");
-                    policyDataVersionMap.put(policy.getId(), Long.valueOf(policy.getDataVersion()));
+                    policyDataVersionMap.put(policy.getId(), policy.getDataVersion());
                 })
                 .doOnError(err -> defaultLogger.error("Error inserting policy : " + policy.getId() + " into OPA "
                         + err))

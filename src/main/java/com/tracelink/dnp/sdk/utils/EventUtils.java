@@ -1,38 +1,60 @@
 package com.tracelink.dnp.sdk.utils;
 
-import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.dnp.api.context.Context;
+import com.github.fge.jsonschema.core.exceptions.ProcessingException;
+import com.google.common.base.Strings;
 import com.tracelink.dnp.api.context.EventHeaders;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.database.Database;
 import com.tracelink.dnp.api.exceptions.HandlerErrorCode;
 import com.tracelink.dnp.api.exceptions.HttpCodedException;
+import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.externalrequestheaderv1.HeadersExternalRequestHeaderV1;
 import com.tracelink.dnp.pojos.headers.externalresponseheaderv1.HeadersExternalResponseHeaderV1;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
+import com.tracelink.dnp.sdk.authzclient.TLAuthzClient;
+import com.tracelink.dnp.sdk.awsclient.TLAwsRegistry;
+import com.tracelink.dnp.sdk.context.DefaultClients;
+import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
+import com.tracelink.dnp.sdk.database.worldview.WorldviewDatabaseImpl;
+import com.tracelink.dnp.sdk.events.client.TLEventClient;
+import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
+import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.Json;
+import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.common.model.tcp.DbConfig;
 import io.reactivex.Single;
-import io.vertx.core.json.JsonObject;
+import io.vertx.reactivex.core.Vertx;
+import io.vertx.reactivex.core.eventbus.Message;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.Date;
-import java.util.Locale;
+import java.util.Optional;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 
 public class EventUtils {
 
-    public EventUtils() {
+    private static final String VERTX_EVENT_BUS_HEADER_KEY = "headerJson";
+    private JsonSchemaManager schemaManager = JsonSchemaManager.getInstance();
+    private Vertx vertx;
+    private ContextLogger defaultLogger;
+
+    public EventUtils(Vertx vertx, ContextLogger defaultLogger) {
+        this.vertx = vertx;
+        this.defaultLogger = defaultLogger;
     }
 
     /**
      * Function for creating the headers
-     * @param topic - existing topic
+     *
+     * @param topic          - existing topic
      * @param existingHeader - existing header to build new header from
      * @return Internal header
      */
     public HeadersInternalRequestHeaderV2 createHeaderV2(EventHeaders existingHeader, String topic) {
         HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2();
-
         HeaderContextV2 contextV2 = new HeaderContextV2();
         // TODO Discussion to be done on handling the AUTHZ Token
         contextV2.withAuthzToken("Authz")
@@ -46,6 +68,7 @@ public class EventUtils {
                 .withContext(contextV2)
                 .withLicensePlate(existingHeader.licensePlate())
                 .withLocalizationCode(existingHeader.localizationCode())
+                .withFromMethod(existingHeader.eventTopic())
                 .withIsMock(false);
 
         return header;
@@ -53,18 +76,18 @@ public class EventUtils {
 
     /**
      * Function for creating the headers
-     * @param topic - existing topic
-     * @param appName - Name of app to send message
+     *
+     * @param topic          - existing topic
+     * @param appName        - Name of app to send message
      * @param existingHeader - existing header to build new header from
      * @return Internal header
      */
     public HeadersInternalRequestHeaderV2 createHeaderV2(HeadersInternalRequestHeaderV2 existingHeader,
-            String appName, String topic) {
+                                                         String appName, String topic) {
         HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2();
-
         HeaderContextV2 contextV2 = new HeaderContextV2();
         // TODO Discussion to be done on handling the AUTHZ Token
-        contextV2.withAuthzToken("Authz")
+        contextV2.withAuthzToken(Optional.ofNullable(existingHeader.getContext().getAuthzToken()).orElse("Authz"))
                 .withEventId(uuid())
                 .withAppName(appName)
                 .withOwnerId(existingHeader.getContext().getOwnerId())
@@ -76,6 +99,7 @@ public class EventUtils {
                 .withContext(contextV2)
                 .withLicensePlate(existingHeader.getLicensePlate())
                 .withLocalizationCode(existingHeader.getLocalizationCode())
+                .withFromMethod(existingHeader.getEventName())
                 .withIsMock(false);
 
         return header;
@@ -84,14 +108,49 @@ public class EventUtils {
     /**
      * Convert external header to internal header
      *
-     * @param externalHeader - External header to convert
+     * @param externalHeader   - External header to convert
      * @param localizationCode - localizationCode to set in header
+     * @param licensePlate     - License plate for request
+     * @param authzToken       - authorization token for request
      * @return headers - internal headers
      */
     public HeadersInternalRequestHeaderV2
-            convertHeaderExternalToInternalV1(HeadersExternalRequestHeaderV1 externalHeader, String localizationCode) {
+            convertHeaderExternalToInternalV1(HeadersExternalRequestHeaderV1 externalHeader,
+                                              String localizationCode, String licensePlate, String authzToken) {
         HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2();
+        HeaderContextV2 contextV1 = new HeaderContextV2();
+        // TODO Discussion to be done on handling the AUTHZ Token
+        contextV1.withAuthzToken(Optional.ofNullable(authzToken).orElse("Authz"))
+                .withEventId(uuid())
+                .withOwnerId(externalHeader.getOwnerId())
+                .withAppName(externalHeader.getAppName())
+                .withPublisher(uuid())
+                .withTimestamp(new Date().getTime());
 
+        header.withEventName(externalHeader.getEventName())
+                .withDataspace(externalHeader.getDataspace())
+                .withContext(contextV1)
+                .withLicensePlate(licensePlate)
+                .withLocalizationCode(localizationCode)
+                .withFromMethod("HttpGateway")
+                .withIsMock(false);
+
+        return header;
+    }
+
+
+    /**
+     * Convert external header to internal header
+     *
+     * @param externalHeader   - External header to convert
+     * @param localizationCode - localizationCode to set in header
+     * @param licensePlate     - License plate for request
+     * @return headers - internal headers
+     */
+    public HeadersInternalRequestHeaderV2
+                    convertHeaderExternalToInternalV1(HeadersExternalRequestHeaderV1 externalHeader,
+                                      String localizationCode, String licensePlate) {
+        HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2();
         HeaderContextV2 contextV1 = new HeaderContextV2();
         // TODO Discussion to be done on handling the AUTHZ Token
         contextV1.withAuthzToken("Authz")
@@ -104,8 +163,9 @@ public class EventUtils {
         header.withEventName(externalHeader.getEventName())
                 .withDataspace(externalHeader.getDataspace())
                 .withContext(contextV1)
-                .withLicensePlate(uuid())
+                .withLicensePlate(licensePlate)
                 .withLocalizationCode(localizationCode)
+                .withFromMethod("HttpGateway")
                 .withIsMock(false);
 
         return header;
@@ -113,14 +173,15 @@ public class EventUtils {
 
     /**
      * Convert internal header to external header
-     * @param internalHeader    - the internal header to convert
-     * @return                  - external header wrapped by Try
+     *
+     * @param internalHeader - the internal header to convert
+     * @return - external header wrapped by Try
      */
     public Single<HeadersExternalRequestHeaderV1>
-                convertHeaderInternalToExternalV1(HeadersInternalRequestHeaderV2 internalHeader) {
+            convertHeaderInternalToExternalV1(HeadersInternalRequestHeaderV2 internalHeader) {
         HeadersExternalRequestHeaderV1 externalHeader = new HeadersExternalRequestHeaderV1();
 
-        HeaderContextV2 contextV1 =  internalHeader.getContext();
+        HeaderContextV2 contextV1 = internalHeader.getContext();
 
         return getAppName(internalHeader)
                 .map(appName -> externalHeader
@@ -138,16 +199,29 @@ public class EventUtils {
      * Convert internal header to external header
      *
      * @param internalHeader - Internal header to convert
+     * @param errorCode  - ErrorCode
      * @return headers - external headers
      */
     public HeadersExternalResponseHeaderV1
-            convertHeadersInternalToExternalV1(HeadersInternalResponseHeaderV2 internalHeader) {
+            convertHeadersInternalToExternalV1(HeadersInternalResponseHeaderV2 internalHeader, String errorCode) {
         HeadersExternalResponseHeaderV1 header = new HeadersExternalResponseHeaderV1();
+        String genericMessage = "Internal Server Error";
+        if (StringUtils.equals(internalHeader.getErrCode(), HandlerErrorCode._500_INTERNAL_SERVER_ERROR
+                .toString()) || StringUtils.equals(internalHeader.getExceptionName(),
+                InternalServerErrorException.class.getSimpleName())) {
+            internalHeader.setErrMsg(genericMessage);
+        }
+        String erCode = Try.of(internalHeader::getErrCode)
+                .filter(StringUtils::isNoneEmpty)
+                .map(x -> internalHeader.getErrCode())
+                .orElse(errorCode);
 
         header.withEventName(internalHeader.getEventName())
                 .withCorrelationId(internalHeader.getCorrelationId())
                 .withDataspace(internalHeader.getDataspace())
-                .withErrCode(internalHeader.getErrCode())
+                .withErrCode(erCode.isBlank() ? HandlerErrorCode._200_OK.toString() : erCode)
+                .withExceptionName(internalHeader.getExceptionName())
+                .withLicensePlate(internalHeader.getLicensePlate())
                 .withIsErr(internalHeader.getIsErr())
                 .withOwnerId(internalHeader.getOwnerId())
                 .withErrMsg(internalHeader.getErrMsg());
@@ -158,7 +232,7 @@ public class EventUtils {
     /**
      * Create Error response header
      *
-     * @param code - Error code
+     * @param code     - Error code
      * @param errorMsg - Error message
      * @return headers - external headers
      */
@@ -178,19 +252,21 @@ public class EventUtils {
     /**
      * Create Error response header
      *
-     * @param code - Error code
+     * @param code     - Error code
      * @param errorMsg - Error message
      * @return headers - external headers
      */
     public JsonObject createErrorHeaderV1Json(int code, String errorMsg) {
         var hdr = createErrorHeaderV1(code, errorMsg);
-        return JsonObject.mapFrom(hdr);
+        return JsonObject.mapFrom(hdr)
+                .orElseThrow(e -> new NullPointerException("Failed to map from error header to JsonObject"));
     }
 
     /**
      * get AppName from internal header
-     * @param internalHeader    - internal header
-     * @return                  - appName wrapped by Try
+     *
+     * @param internalHeader - internal header
+     * @return - appName wrapped by Try
      */
     public Single<String> getAppName(HeadersInternalRequestHeaderV2 internalHeader) {
         return Single.just(internalHeader.getContext())
@@ -198,5 +274,91 @@ public class EventUtils {
                 .onErrorResumeNext(event -> Single.just(internalHeader.getEventName().split(":")[0]))
                 .onErrorResumeNext(err -> Single.error(new HttpCodedException(HandlerErrorCode._404_NOT_FOUND,
                         "Invalid topic, doesn't include appName")));
+    }
+
+    /**
+     * Get headers from event bus event
+     *
+     * @param event - event bus message
+     * @return Try of internal header format
+     */
+    public Try<HeadersInternalRequestHeaderV2> getHeadersFromEB(Message<String> event) {
+        return Try.of(event::headers) // Get headers
+                .mapException(e -> new ProcessingException("Header data missing from event"))
+                .onFailure(e -> defaultLogger.error("Error while getting header data: ", e))
+                .flatMap(headers -> Try.ofNullable(headers.get(VERTX_EVENT_BUS_HEADER_KEY)))
+                .mapException(e -> new ProcessingException("headerJson missing from Header data"))
+                .onFailure(e -> defaultLogger.error("Error while getting headerJson from header: ", e))
+                .flatMap(JsonObject::fromJson)
+                .flatMap(json -> schemaManager.validateJson("", json.toString(),
+                        "headers:internal-request-header:v2", defaultLogger)
+                        .map(json::toString))
+                .flatMap(x -> Json.decodeValue(x, HeadersInternalRequestHeaderV2.class));
+    }
+
+    /**
+     * Create clients from internal headers
+     *
+     * @param headers       - internal headers
+     * @param wvClients     - wv client pool cache
+     * @param contextLogger - logger
+     * @return Clients for context
+     */
+    public DefaultClients createClients(HeadersInternalRequestHeaderV2 headers,
+                                        WorldviewClientsCache wvClients, ContextLogger contextLogger) {
+        var builder = DefaultClients.builder();
+        Try.of(() -> new TLEventClient(vertx, PrefixLookupRegistry.getPrefixLookupManager(), headers, contextLogger))
+                .onSuccess(builder::withEvents);
+
+        TLAwsRegistry.getClient(contextLogger)
+                .onSuccess(builder::withAWSClient);
+
+        String appName = headers.getContext().getAppName();
+        if (Strings.isNullOrEmpty(appName)) {
+            appName = StringUtils.substringBefore(headers.getEventName(), ":");
+        }
+        var dataspace = headers.getDataspace();
+        String dbName = String.format("%s-%s-db", appName, dataspace);
+        String finalAppName = appName;
+        DbConfig dbConfig = DbConfig.builder()
+                .setDbName(dbName)
+                .setAppName(finalAppName)
+                .setDataspace(dataspace)
+                .build();
+        wvClients.getWvClient(dbConfig)
+                .map(db -> ((WorldviewDatabaseImpl) db).withContextLogger(contextLogger))
+                .onSuccess(builder::withDatabase);
+
+        return builder.withAuthzClient(new TLAuthzClient(vertx,Optional.ofNullable(headers.getContext().getAuthzToken())
+                .orElse("Authz"),Optional.ofNullable(headers.getFromMethod())
+                .orElse(" ").toString(),defaultLogger)).build();
+    }
+
+    /**
+     * Create clients from internal headers
+     *
+     * @param headers       - internal headers
+     * @param wvDatabase    - wv existing database
+     * @param contextLogger - logger
+     * @return Clients for context
+     */
+    public DefaultClients createClients(HeadersInternalRequestHeaderV2 headers, Database wvDatabase,
+                                        ContextLogger contextLogger) {
+        var builder = DefaultClients.builder();
+        Try.of(() -> new TLEventClient(vertx, PrefixLookupRegistry.getPrefixLookupManager(), headers, contextLogger))
+                .onSuccess(builder::withEvents);
+
+        TLAwsRegistry.getClient(contextLogger)
+                .onSuccess(builder::withAWSClient);
+
+        return builder.withDatabase(wvDatabase)
+                .withAuthzClient(new TLAuthzClient(vertx,Optional.ofNullable(headers.getContext().getAuthzToken())
+                        .orElse("Authz"),Optional.ofNullable(headers.getFromMethod())
+                        .orElse(" ").toString(),defaultLogger))
+                .build();
+    }
+
+    public Try<Void> validateJson(String appName, String json, String topic, ContextLogger contextLogger) {
+        return schemaManager.validateJson(appName, json, topic, contextLogger);
     }
 }

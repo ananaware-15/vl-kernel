@@ -1,12 +1,8 @@
 package com.tracelink.dnp.sdk;
 
-import io.jaegertracing.Configuration;
-import io.jaegertracing.internal.samplers.ConstSampler;
-import io.opentracing.Tracer;
 import io.vertx.core.Launcher;
 import io.vertx.core.VertxOptions;
 import io.vertx.ext.dropwizard.DropwizardMetricsOptions;
-import io.vertx.tracing.opentracing.OpenTracingOptions;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.Optional;

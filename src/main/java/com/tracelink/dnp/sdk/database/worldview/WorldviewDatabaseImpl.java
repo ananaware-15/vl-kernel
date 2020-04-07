@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.database.worldview;
 
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.database.Database;
 import com.tracelink.dnp.api.database.context.ReadContext;
 import com.tracelink.dnp.api.database.context.WriteContext;
@@ -40,8 +41,6 @@ import com.tracelink.wv.common.model.tcp.DbConfig;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.tuple.Pair;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import java.util.List;
 import java.util.Map;
@@ -61,11 +60,11 @@ public class WorldviewDatabaseImpl implements Database {
 
     private String dataspace;
 
-    private Logger logger = LoggerFactory.getLogger(WorldviewDatabaseImpl.class);
-
     private Vertx vertx;
 
     private Map<String, String> topicToSchemaMap = Maps.newHashMap();
+
+    private ContextLogger contextLogger;
 
     /**
      * Constructor for DefaultDatabase
@@ -98,6 +97,11 @@ public class WorldviewDatabaseImpl implements Database {
         return this;
     }
 
+    public WorldviewDatabaseImpl withContextLogger(ContextLogger contextLogger) {
+        this.contextLogger = contextLogger;
+        return this;
+    }
+
     /**
      * provide data space name
      *
@@ -115,9 +119,9 @@ public class WorldviewDatabaseImpl implements Database {
             return Single.just(Try.ofNullable(internalDatabase));
         }
 
-        logger.info("Worldview initialization. DB name is {}.", dbName);
+        contextLogger.info("Worldview initialization. DB name is {}.", dbName);
         WorldviewClientRx worldviewClientRx =
-                new WorldviewClientLogicalRxImpl(new CommunicationChannelFactory(vertx));
+                new WorldviewClientLogicalRxImpl(new CommunicationChannelFactory(vertx), contextLogger);
         DbConfig dbConfig = DbConfig.DbConfigBuilder.newInstance()
                 .setDbName(dbName)
                 .setDataspace(dataspace)
@@ -130,9 +134,9 @@ public class WorldviewDatabaseImpl implements Database {
     }
 
     private Single<Try<String>> deleteInternalDb() {
-        logger.info("Worldview initialization. DB name is {}.", dbName);
+        contextLogger.info("Worldview initialization. DB name is {}.", dbName);
         WorldviewClientRx worldviewClientRx =
-                new WorldviewClientLogicalRxImpl(new CommunicationChannelFactory(vertx));
+                new WorldviewClientLogicalRxImpl(new CommunicationChannelFactory(vertx), contextLogger);
         return worldviewClientRx.deleteDataspace(dataspace)
                 .doOnSuccess(dsName -> WorldviewClientsCache.getInstance().removeWvClientsWithDataspace(dataspace))
                 .map(Try::ofNullable)
@@ -141,13 +145,12 @@ public class WorldviewDatabaseImpl implements Database {
 
     private Single<WorldviewDatabase> loadSchema() {
         if (appName != null) {
-            logger.info("loading schemas of app {} to db {}", appName, dbName);
-            List<String> schemas = SchemasRepo.getInstance().getListOfTypesAndRelationshipsSchemasForApp(appName);
+            List<String> schemas = SchemasRepo.getInstance(contextLogger)
+                    .getListOfTypesAndRelationshipsSchemasForApp(appName);
             return insertSchema(schemas, new WriteContext.Builder().build())
-                    .map(writeResults -> internalDatabase)
-                    .doOnError(e -> logger.error("error on loading schema.", e));
+                    .map(writeResults -> internalDatabase);
         } else {
-            logger.warn("appName is not assigned for {}, will ignore schema loading.", dbName);
+            contextLogger.warn("appName is not assigned for {}, will ignore schema loading.", dbName);
             return Single.just(internalDatabase);
         }
     }

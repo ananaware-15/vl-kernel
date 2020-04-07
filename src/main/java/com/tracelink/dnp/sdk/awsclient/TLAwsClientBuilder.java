@@ -1,9 +1,10 @@
 package com.tracelink.dnp.sdk.awsclient;
 
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.awsclient.models.AwsConfig;
-import com.tracelink.dnp.sdk.awsclient.models.S3Configuration;
 import com.tracelink.dnp.sdk.awsclient.models.TLAwsClientParams;
 import com.tracelink.dnp.sdk.exceptions.InternalException;
+import com.tracelink.dnp.sdk.models.s3.S3Configuration;
 import com.tracelink.dnp.sdk.utils.Utils;
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
 import software.amazon.awssdk.auth.credentials.ProfileCredentialsProvider;
@@ -25,6 +26,7 @@ import static org.apache.commons.lang3.StringUtils.isEmpty;
 
 public class TLAwsClientBuilder {
 
+    private ContextLogger contextLogger;
     private static final int DEFAULT_MAX_ERROR_RETRY = 10;
     private static final int DEFAULT_CONNECTION_TIMEOUT = 10000;
     private static final DefaultCredentialsProvider DEFAULT_AWS_CREDENTIALS_PROVIDER = defaultCreds();
@@ -79,7 +81,7 @@ public class TLAwsClientBuilder {
 
         TLAwsClientParams params = new TLAwsClientParams();
         params.setAwsCredentialsProvider(DEFAULT_AWS_CREDENTIALS_PROVIDER);
-        final RetryPolicy retryPolicy = TLRetryPolicy.builder()
+        final RetryPolicy retryPolicy = TLRetryPolicy.builder(contextLogger)
                 .withCustomRetryCondition(customRetryCondition)
                 .withCustomBackoffStrategy(customBackoffStrategy)
                 .withBaseDelay(baseDelay)

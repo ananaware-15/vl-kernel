@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.TLAWSClient;
 
 import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.PrefixLookupManager;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.HttpCodedException;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
@@ -12,19 +13,23 @@ import com.tracelink.dnp.sdk.context.DefaultContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.events.client.TLEventClient;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
+import com.tracelink.dnp.sdk.utils.Utils;
 import io.reactivex.Single;
 import io.vertx.core.DeploymentOptions;
 import io.vertx.core.VertxOptions;
 import io.vertx.core.json.JsonObject;
-import io.vertx.core.logging.Logger;
-import io.vertx.core.logging.LoggerFactory;
 import io.vertx.core.spi.cluster.ClusterManager;
 import io.vertx.ext.unit.TestContext;
 import io.vertx.ext.unit.junit.VertxUnitRunner;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.spi.cluster.hazelcast.HazelcastClusterManager;
 import junit.framework.TestCase;
-import org.junit.*;
+import org.junit.After;
+import org.junit.AfterClass;
+import org.junit.Before;
+import org.junit.BeforeClass;
+import org.junit.Ignore;
+import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.Mockito;
 
@@ -41,9 +46,9 @@ public class AWSClientTest extends TestCase {
     private Vertx vertx;
     private PrefixLookupManager prefixLookupManager;
     private Object asyncWait = new Object();
-    protected final Logger logger = LoggerFactory.getLogger(AWSClientTest.class);
     private ModuleContext moduleContext;
     private TLEventClient eventClient;
+    private ContextLogger contextLogger;
 
     @BeforeClass
     public static void before() {
@@ -65,7 +70,7 @@ public class AWSClientTest extends TestCase {
         ClusterManager mgr = new HazelcastClusterManager();
         VertxOptions vertxOptions = new VertxOptions().setClusterManager(mgr);
         vertx = Vertx.rxClusteredVertx(vertxOptions).blockingGet();
-
+        contextLogger = Utils.createLogger(vertx, "", "", "", AWSClientTest.class, null);
         moduleContext = ModuleContext.builder()
                 .withDeploymentName("dep1")
                 .withProvider("tracelink")
@@ -105,7 +110,7 @@ public class AWSClientTest extends TestCase {
         headerV1.setCorrelationId("abcc");
 
         HeaderContextV2 contextV1 = new HeaderContextV2();
-        contextV1.setAuthzToken("Autz");
+        contextV1.setAuthzToken("Authz");
         contextV1.setOwnerId(uuid());
         contextV1.setPublisher(uuid());
         contextV1.setTimestamp(new Date().getTime());
@@ -115,7 +120,7 @@ public class AWSClientTest extends TestCase {
 
     private Context setContext(String eventName) {
         HeadersInternalRequestHeaderV2 headers = getHeaders(eventName);
-        var eventClient = new TLEventClient(vertx, prefixLookupManager, headers);
+        var eventClient = new TLEventClient(vertx, prefixLookupManager, headers, contextLogger);
         var defaultClients = DefaultClients.builder()
                 .withEvents(eventClient)
                 .withAWSClient(null)
@@ -123,6 +128,7 @@ public class AWSClientTest extends TestCase {
                 .build();
         Context handlerContext = DefaultContext.builder()
                 .withClients(defaultClients)
+                .withVertx(vertx)
                 .withEventHeaders(headers).build();
         return handlerContext;
     }

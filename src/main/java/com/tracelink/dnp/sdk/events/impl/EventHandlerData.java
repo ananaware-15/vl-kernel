@@ -6,12 +6,13 @@ import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.AWSClient;
 import com.tracelink.dnp.api.context.Clients;
 import com.tracelink.dnp.api.context.Context;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.HttpCodedException;
 import com.tracelink.dnp.sdk.awsclient.TLAwsClient;
 import com.tracelink.dnp.sdk.context.DefaultClients;
 import com.tracelink.dnp.sdk.context.DefaultContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.utils.TLLogger;
+import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.MessageConsumer;
 
 import java.util.Objects;
@@ -22,12 +23,14 @@ public class EventHandlerData<T extends TLObject, V extends TLObject> {
     private final TLEventHandler syncInstance;
     private final TLEventHandlerReactive reactiveInstance;
     private final String inputEvent;
+    private final String outputEvent;
     private final boolean useReactive;
     private MessageConsumer<String> eventBusHandler;
     private ModuleContext moduleContext;
 
     private EventHandlerData(EventHandlerDataBuilder builder) {
         this.inputEvent = builder.inputEvent;
+        this.outputEvent = builder.outputEvent;
         this.moduleContext = builder.moduleContext;
         if (Objects.nonNull(builder.syncInstance)) {
             this.syncInstance = builder.syncInstance;
@@ -41,8 +44,8 @@ public class EventHandlerData<T extends TLObject, V extends TLObject> {
         this.handler = builder.handler;
     }
 
-    public static EventHandlerDataBuilder builder() {
-        return new EventHandlerDataBuilder();
+    public static EventHandlerDataBuilder builder(Vertx vertx, ContextLogger contextLogger) {
+        return new EventHandlerDataBuilder(vertx, contextLogger);
     }
 
     public Class handler() {
@@ -65,6 +68,10 @@ public class EventHandlerData<T extends TLObject, V extends TLObject> {
         return inputEvent;
     }
 
+    public String outputEvent() {
+        return outputEvent;
+    }
+
     public boolean useReactive() {
         return useReactive;
     }
@@ -82,9 +89,14 @@ public class EventHandlerData<T extends TLObject, V extends TLObject> {
         private TLEventHandler syncInstance = null;
         private TLEventHandlerReactive reactiveInstance = null;
         private String inputEvent;
+        private String outputEvent;
         private ModuleContext moduleContext;
+        private ContextLogger contextLogger;
+        private Vertx vertx;
 
-        private EventHandlerDataBuilder() {
+        private EventHandlerDataBuilder(Vertx vertx, ContextLogger contextLogger) {
+            this.vertx = vertx;
+            this.contextLogger = contextLogger;
         }
 
         public EventHandlerDataBuilder withHandler(Class handler) {
@@ -105,7 +117,6 @@ public class EventHandlerData<T extends TLObject, V extends TLObject> {
          */
         public EventHandlerDataBuilder withSyncInstance(TLEventHandler syncInstance) throws HttpCodedException {
             this.syncInstance = syncInstance;
-            this.syncInstance.setLogger(new TLLogger(syncInstance.getClass()));
 
             AWSClient awsClient = new TLAwsClient();
             Clients clients = DefaultClients.builder()
@@ -115,6 +126,7 @@ public class EventHandlerData<T extends TLObject, V extends TLObject> {
                     .build();
             Context handlerContext = DefaultContext.builder()
                     .withClients(clients)
+                    .withVertx(vertx)
                     .build();
             this.syncInstance.preRegister(handlerContext);
 
@@ -128,12 +140,16 @@ public class EventHandlerData<T extends TLObject, V extends TLObject> {
          */
         public EventHandlerDataBuilder withReactiveInstance(TLEventHandlerReactive reactiveInstance) {
             this.reactiveInstance = reactiveInstance;
-            this.reactiveInstance.setLogger(new TLLogger(reactiveInstance.getClass()));
             return this;
         }
 
         public EventHandlerDataBuilder withInputEvent(String inputEvent) {
             this.inputEvent = inputEvent;
+            return this;
+        }
+
+        public EventHandlerDataBuilder withOutputEvent(String outputEvent) {
+            this.outputEvent = outputEvent;
             return this;
         }
 

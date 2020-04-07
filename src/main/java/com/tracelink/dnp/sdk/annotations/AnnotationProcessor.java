@@ -4,9 +4,6 @@ import com.google.common.collect.Lists;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
-import io.vertx.core.logging.Logger;
-import io.vertx.core.logging.LoggerFactory;
-import org.apache.commons.lang3.StringUtils;
 
 import java.io.File;
 import java.io.IOException;
@@ -31,7 +28,6 @@ public class  AnnotationProcessor {
     private String deployedAt;
     private String basePackageName = "";
     private ClassLoader classLoader;
-    private Logger logger = LoggerFactory.getLogger(AnnotationProcessor.class);
 
     /**
      * Set to a value if we unzipped a jar
@@ -90,10 +86,6 @@ public class  AnnotationProcessor {
                                                     Predicate<? super Class> predicate,
                                                     String jarName) {
 
-        logger.info("Finding annotated classes in jar .... ");
-        if (!StringUtils.isEmpty(startingPackage)) {
-            logger.info("Filtering for package: " + startingPackage);
-        }
         String packageName = startingPackage.replace('.', '/');
 
 
@@ -252,7 +244,6 @@ public class  AnnotationProcessor {
             classLoader.loadClass(cleanupPackageName(packageName));
             return true;
         } catch (Throwable e) {
-            logger.warn("Error loading:" + packageName + ", " + e.getMessage());
             return false;
         }
     }

@@ -1,12 +1,12 @@
 package com.tracelink.dnp.sdk.TLAWSClient;
 
-import com.tracelink.dnp.api.TLThreadHelper;
 import com.tracelink.dnp.api.context.SQSClient;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.awsclient.sqsutils.SQSSubscriberIml;
 import com.tracelink.dnp.sdk.awsclient.sqsutils.SqsRequestQueuePollingTask;
+import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
-import io.vertx.core.logging.Logger;
-import io.vertx.core.logging.LoggerFactory;
+import io.vertx.reactivex.core.Vertx;
 import org.junit.AfterClass;
 import org.junit.BeforeClass;
 import org.junit.Test;
@@ -22,7 +22,6 @@ import software.amazon.awssdk.services.sqs.model.ReceiveMessageRequest;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.Executors;
 import java.util.function.Function;
 
 import static java.lang.String.format;
@@ -45,7 +44,7 @@ public class SqsClientTest {
     private static SQSSubscriberIml.SQSSubscriberMetrics metrics;
     private static ConcurrentHashMap<String, Integer> errorCounter;
     private static SQSClient sqsClient;
-    protected final Logger logger = LoggerFactory.getLogger(SqsRequestQueuePollingTask.class);
+    private static ContextLogger contextLogger;
 
 
     @BeforeClass
@@ -54,7 +53,7 @@ public class SqsClientTest {
         System.out.println(format("**** Begin Test %s", SqsRequestQueuePollingTask.class.getSimpleName()));
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
-        TLThreadHelper.setThreadPoolExecutorService(Executors.newFixedThreadPool(10));
+        contextLogger = Utils.createLogger(Vertx.vertx(), "", "", "", AWSClientTest.class, null);
         function = mock(Function.class);
         voidOb = mock(Void.class);
         request = ReceiveMessageRequest.builder()
@@ -96,7 +95,7 @@ public class SqsClientTest {
                 .thenReturn(listOfMessages);
 
 
-        SqsRequestQueuePollingTask.pollAndProcess(request, sqsClient, 0, metrics, function, errorCounter)
+        SqsRequestQueuePollingTask.pollAndProcess(request, sqsClient, 0, metrics, function, errorCounter, contextLogger)
                 .doOnComplete(() -> assertEquals( metrics.msgPolled.get(), NO_OF_MESSAGES))
                 .doOnComplete(() -> assertEquals( metrics.msgDeleted.get(), NO_OF_MESSAGES))
                 .blockingGet();
@@ -120,7 +119,7 @@ public class SqsClientTest {
                 .thenThrow(new RuntimeException("No connection to AWS"));
 
 
-        SqsRequestQueuePollingTask.pollAndProcess(request, sqsClient, 0, metrics, function, errorCounter)
+        SqsRequestQueuePollingTask.pollAndProcess(request, sqsClient, 0, metrics, function, errorCounter, contextLogger)
                 .doOnComplete(() -> assertEquals( metrics.msgPolled.get(), 0))
                 .test()
                 .assertNoErrors();
@@ -135,7 +134,7 @@ public class SqsClientTest {
                 .thenReturn(listOfMessages);
 
 
-        SqsRequestQueuePollingTask.pollAndProcess(request, sqsClient, 0, metrics, function, errorCounter)
+        SqsRequestQueuePollingTask.pollAndProcess(request, sqsClient, 0, metrics, function, errorCounter, contextLogger)
                 .doOnComplete(() -> assertEquals( metrics.msgPolled.get(), 0))
                 .test()
                 .assertNoErrors();
@@ -160,7 +159,7 @@ public class SqsClientTest {
         when(function.apply(any()))
                 .thenReturn(Try.failure(new RuntimeException("Faild to process msg")));
 
-        SqsRequestQueuePollingTask.pollAndProcess(request, sqsClient, 1, metrics, function, errorCounter)
+        SqsRequestQueuePollingTask.pollAndProcess(request, sqsClient, 1, metrics, function, errorCounter, contextLogger)
                 .doOnComplete(() -> assertEquals( metrics.msgPolled.get(), NO_OF_MESSAGES))
                 .doOnComplete(() -> assertEquals( metrics.msgDeleted.get(), NO_OF_MESSAGES))
                 .blockingGet();

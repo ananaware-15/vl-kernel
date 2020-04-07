@@ -1,6 +1,8 @@
 package com.tracelink.dnp.sdk.database.worldview;
 
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.database.worldview.util.MockingWorldview;
+import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.client.result.ReadResult;
 import com.tracelink.wv.client.result.WriteResult;
@@ -10,8 +12,6 @@ import com.tracelink.wv.common.model.context.ReadContext;
 import com.tracelink.wv.common.model.context.WriteContext;
 import com.tracelink.wv.common.schema.SchemaManager;
 import io.reactivex.Single;
-import io.vertx.core.logging.Logger;
-import io.vertx.core.logging.LoggerFactory;
 import org.apache.commons.lang3.tuple.Pair;
 import org.junit.After;
 import org.junit.Before;
@@ -52,26 +52,28 @@ import static org.powermock.api.mockito.PowerMockito.when;
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 public class WorldviewDatabaseLogicalDbTest {
 
-    private static final Logger logger = LoggerFactory.getLogger(WorldviewDatabaseLogicalDbTest.class);
     private MockingWorldview mockingWorldview;
     private SchemaManager schemaManager;
+    private ContextLogger contextLogger;
 
     @Before
     public void setup() throws Exception {
         mockingWorldview = new MockingWorldview();
         schemaManager = mockingWorldview.wv.getSchemaManager();
+        contextLogger = Utils
+                .createLogger(mockingWorldview.vertx, "", "", "", WorldviewDatabaseLogicalDbTest.class, null);
         /**
          * Load the schemas that will be used in these test cases.
          * Customize more load schemas functions for other tests.
          */
         loadDogSchemas(schemaManager);
-        logger.info("************************ TEST STARTS ************************");
+        contextLogger.info("************************ TEST STARTS ************************");
     }
 
     @After
     public void tearDown() {
         mockingWorldview.vertx.close();
-        logger.info("************************ TEST ENDS ************************");
+        contextLogger.info("************************ TEST ENDS ************************");
     }
 
     /**
@@ -88,7 +90,7 @@ public class WorldviewDatabaseLogicalDbTest {
 
     private void insertOne(
             Pair<String, DataWrapper> pair, com.tracelink.dnp.api.database.context.WriteContext apiContext) throws Exception {
-        logger.info("**************** Testing insertOne ...... ****************");
+        contextLogger.info("**************** Testing insertOne ...... ****************");
         Single<Try<WriteResult>> result = mockInsertOneWriteResult(pair.getRight());
         when(mockingWorldview.wv.insertOne(eq(pair.getLeft()), any(WriteContext.class))).thenReturn(result);
         mockingWorldview.mockGetDbInstance();
@@ -124,7 +126,7 @@ public class WorldviewDatabaseLogicalDbTest {
 
     private void insertMany(
             Pair<List<String>, List<DataWrapper>> pair, com.tracelink.dnp.api.database.context.WriteContext apiContext) throws Exception {
-        logger.info("**************** Testing insertMany ...... ****************");
+        contextLogger.info("**************** Testing insertMany ...... ****************");
         Single<Try<WriteResult>> result = mockInsertManyWriteResult(pair.getRight());
         when(mockingWorldview.wv.insertMany(eq(pair.getLeft()), any(WriteContext.class))).thenReturn(result);
         mockingWorldview.mockGetDbInstance();
@@ -161,7 +163,7 @@ public class WorldviewDatabaseLogicalDbTest {
 
     private void getOne(
             Pair<String, String> pair, com.tracelink.dnp.api.database.context.ReadContext apiContext) throws Exception {
-        logger.info("**************** Testing getOne ...... ****************");
+        contextLogger.info("**************** Testing getOne ...... ****************");
         Single<Try<ReadResult>> result = mockGetOneReadResult(pair.getRight());
         when(mockingWorldview.wv.getOne(eq(pair.getLeft()), any(ReadContext.class))).thenReturn(result);
         mockingWorldview.mockGetDbInstance();
@@ -192,7 +194,7 @@ public class WorldviewDatabaseLogicalDbTest {
 
     private void getMany(
             Pair<List<String>, List<String>> pair, com.tracelink.dnp.api.database.context.ReadContext apiContext) throws Exception {
-        logger.info("**************** Testing getMany ...... ****************");
+        contextLogger.info("**************** Testing getMany ...... ****************");
         Single<Try<ReadResult>> result = mockGetManyWriteResult(pair.getRight());
         when(mockingWorldview.wv.getMany(eq(pair.getLeft()), any(ReadContext.class))).thenReturn(result);
         mockingWorldview.mockGetDbInstance();

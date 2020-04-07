@@ -5,9 +5,10 @@ import com.tracelink.dnp.api.context.AWSClient;
 import com.tracelink.dnp.api.context.S3Client;
 import com.tracelink.dnp.api.context.S3ClientRx;
 import com.tracelink.dnp.api.context.SQSClient;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.models.s3.S3Configuration;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.api.context.SQSSubscriber;
-import com.tracelink.dnp.sdk.awsclient.models.S3Configuration;
 import com.tracelink.dnp.sdk.awsclient.models.TLAwsClientParams;
 import com.tracelink.dnp.sdk.awsclient.sqsutils.SQSSubscriberIml;
 import com.tracelink.dnp.sdk.exceptions.InternalException;
@@ -30,7 +31,7 @@ public class TLAwsClient implements AWSClient {
     private ClientOverrideConfiguration clientConfiguration;
     private Region defaultRegion;
     private S3Configuration s3Configuration;
-    private Logger logger = LoggerFactory.getLogger(TLAwsClient.class);
+    private ContextLogger contextLogger;
 
     /**
      * Constructor initialize values
@@ -88,7 +89,8 @@ public class TLAwsClient implements AWSClient {
             return s3ClientsByRegion.get(region);
         }
 
-        S3Client s3 = new TLS3ClientImpl(awsCredentialsProvider, clientConfiguration, region, s3Configuration);
+        S3Client s3 = new TLS3ClientImpl(
+                awsCredentialsProvider, clientConfiguration, region, s3Configuration, contextLogger);
         s3ClientsByRegion.put(region, s3);
         return s3;
     }
@@ -120,7 +122,8 @@ public class TLAwsClient implements AWSClient {
             return s3RxClientsByRegion.get(region);
         }
 
-        S3ClientRx s3 = new TLS3ClientRxImpl(awsCredentialsProvider, clientConfiguration, region, s3Configuration);
+        S3ClientRx s3 = new TLS3ClientRxImpl(
+                awsCredentialsProvider, clientConfiguration, region, s3Configuration, contextLogger);
         s3RxClientsByRegion.put(region, s3);
         return s3;
     }
@@ -146,7 +149,7 @@ public class TLAwsClient implements AWSClient {
             return sqsClientsByRegion.get(region);
         }
 
-        SQSClient sqs = new TLSqsClientImpl(awsCredentialsProvider, clientConfiguration, region);
+        SQSClient sqs = new TLSqsClientImpl(awsCredentialsProvider, clientConfiguration, region, contextLogger);
         sqsClientsByRegion.put(region, sqs);
         return sqs;
     }
@@ -162,6 +165,6 @@ public class TLAwsClient implements AWSClient {
      */
     @Override
     public SQSSubscriber sqsSubscriber() {
-        return new SQSSubscriberIml(sqsClient());
+        return new SQSSubscriberIml(sqsClient(), contextLogger);
     }
 }

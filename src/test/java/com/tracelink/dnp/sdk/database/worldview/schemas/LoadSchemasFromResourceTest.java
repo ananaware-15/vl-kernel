@@ -1,8 +1,10 @@
 package com.tracelink.dnp.sdk.database.worldview.schemas;
 
 import com.tracelink.dnp.sdk.context.SchemasRepo;
+import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.observers.TestObserver;
+import io.vertx.reactivex.core.Vertx;
 import org.junit.AfterClass;
 import org.junit.Assert;
 import org.junit.BeforeClass;
@@ -14,7 +16,7 @@ import java.util.Map;
 
 public class LoadSchemasFromResourceTest {
 
-    SchemasRepo schemasRepo = SchemasRepo.getInstance();
+    private static SchemasRepo schemasRepo;
     final String APPNAME1 = "app1";
     final String APPNAME2 = "app2";
     final String APPNAME3 = "app3";
@@ -27,6 +29,8 @@ public class LoadSchemasFromResourceTest {
         System.out.println(String.format("**** Begin Test %s", LoadSchemasFromResourceTest.class.getSimpleName()));
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
+        var contextLogger = Utils.createLogger(Vertx.vertx(), "", "", "", LoadSchemasFromResourceTest.class, null);
+        schemasRepo = SchemasRepo.getInstance(contextLogger);
     }
 
     @AfterClass
@@ -140,9 +144,7 @@ public class LoadSchemasFromResourceTest {
         test.dispose();
 
         // remove schemas
-        TestObserver<Void> test1 = schemasRepo.removeSchemasForApp(APPNAME5)
-                .doOnComplete(() -> Assert.assertTrue(schemasRepo.getSchemasForApp(APPNAME5).isEmpty()))
-                .test();
-        test1.dispose();
+        schemasRepo.removeSchemasForApp(APPNAME5)
+                .onSuccess(() -> Assert.assertTrue(schemasRepo.getSchemasForApp(APPNAME5).isEmpty()));
     }
 }

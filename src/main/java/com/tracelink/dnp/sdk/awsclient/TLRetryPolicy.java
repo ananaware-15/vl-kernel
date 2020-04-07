@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.awsclient;
 
 
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import software.amazon.awssdk.core.retry.RetryPolicy;
 import software.amazon.awssdk.core.retry.backoff.BackoffStrategy;
 import software.amazon.awssdk.core.retry.conditions.RetryCondition;
@@ -12,17 +13,17 @@ import static java.time.temporal.ChronoUnit.MILLIS;
 
 public class TLRetryPolicy {
 
-    private static final RetryCondition MS_RETRY_CONDITION = new TLRetryCondition();
-
-    private static final BackoffStrategy MS_BACKOFF_STRATEGY = new TLBackoffStrategy();
 
     private static final int DEFAULT_MAX_ERROR_RETRY = 10;
 
-    public static MsRetryPolicyBuilder builder() {
-        return new MsRetryPolicyBuilder();
+    public static MsRetryPolicyBuilder builder(ContextLogger contextLogger) {
+        return new MsRetryPolicyBuilder(contextLogger);
     }
 
     public static class MsRetryPolicyBuilder {
+
+        private final RetryCondition tlRetryCondition;
+        private final BackoffStrategy tlBackoffStrategy;
 
         private RetryCondition customRetryCondition = null;
         private BackoffStrategy customBackoffStrategy = null;
@@ -31,8 +32,9 @@ public class TLRetryPolicy {
         private Duration throttledBaseDelay = null;
         private Duration maxBackoff = null;
 
-        private MsRetryPolicyBuilder() {
-
+        private MsRetryPolicyBuilder(ContextLogger contextLogger) {
+            tlRetryCondition = new TLRetryCondition(contextLogger);
+            tlBackoffStrategy = new TLBackoffStrategy();
         }
 
         /**
@@ -40,7 +42,7 @@ public class TLRetryPolicy {
          * @return RetryPolicy
          */
         public RetryPolicy build() {
-            RetryCondition buildRetryCondition = Optional.ofNullable(customRetryCondition).orElse(MS_RETRY_CONDITION);
+            RetryCondition buildRetryCondition = Optional.ofNullable(customRetryCondition).orElse(tlRetryCondition);
             int buildMaxError = Optional.ofNullable(maxError).orElse(DEFAULT_MAX_ERROR_RETRY);
             Duration buildBaseDelay = Optional.ofNullable(baseDelay)
                     .orElse(TLBackoffStrategy.TL_DEFAULT_BASE_DELAY);

@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.context;
 
 import com.google.common.cache.Cache;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.HandlerErrorCode;
 import com.tracelink.dnp.api.exceptions.HttpCodedException;
 import com.tracelink.dnp.sdk.cache.TLCache;
@@ -8,8 +9,6 @@ import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
-import io.vertx.core.logging.Logger;
-import io.vertx.core.logging.LoggerFactory;
 
 import javax.annotation.Nonnull;
 import java.nio.file.Files;
@@ -23,21 +22,29 @@ import java.util.Optional;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.TLApplicationVerticle.RELATIONSHIPS_KEY;
-import static com.tracelink.dnp.sdk.TLApplicationVerticle.SCHEMAS_DIR_RELATIONSHIPS;
-import static com.tracelink.dnp.sdk.TLApplicationVerticle.SCHEMAS_DIR_TYPES;
 import static com.tracelink.dnp.sdk.TLApplicationVerticle.TYPES_KEY;
 
 public class SchemasRepo implements TLCache {
 
     private static Cache<String, Map<String, String>> schemasCache;
-    protected final Logger logger = LoggerFactory.getLogger(SchemasRepo.class);
+    private ContextLogger contextLogger;
+    private static SchemasRepo INSTANCE = null;
 
-    private SchemasRepo() {
+    private SchemasRepo(ContextLogger contextLogger) {
         schemasCache = getNoExpireCache();
+        this.contextLogger = contextLogger;
     }
 
-    public static SchemasRepo getInstance() {
-        return SchemasRepoHolder.INSTANCE;
+    /**
+     * Get the singleton instance
+     * @param contextLogger - The logger to use with the schema repo instance
+     * @return schemaRepo
+     */
+    public static SchemasRepo getInstance(ContextLogger contextLogger) {
+        if (INSTANCE == null) {
+            INSTANCE = new SchemasRepo(contextLogger);
+        }
+        return INSTANCE;
     }
 
     /**
@@ -47,8 +54,19 @@ public class SchemasRepo implements TLCache {
      */
     public Single<Map<String, String>> getSchemasFromResource() {
 
-        return Single.just(getClass().getClassLoader().getResource("schemas"))
-                .doOnError(ex -> logger.error("Failed to load directory", ex))
+        return getSchemasFromResource(getClass());
+    }
+
+    /**
+     * get schemas from resource schema folder
+     *
+     * @param clazz - Clazz to use classloader
+     * @return - all schemas as a set of string
+     */
+    public Single<Map<String, String>> getSchemasFromResource(Class<?> clazz) {
+
+        return Single.just(clazz.getClassLoader().getResource("schemas"))
+                .doOnError(ex -> contextLogger.error("Failed to load directory", ex))
                 .map(resourceURL -> resourceURL.toURI())
                 .map(uri -> Paths.get(uri))
                 .flatMap(dirPath -> getSchemasFromDirPath(dirPath));
@@ -61,7 +79,7 @@ public class SchemasRepo implements TLCache {
      * @return - all schemas as a set of string
      */
     public Single<Map<String, String>> getSchemasFromDirPath(@Nonnull Path dirPath) {
-        logger.debug("Loading schemas from: " + dirPath.toString());
+        contextLogger.debug("Loading schemas from: " + dirPath.toString());
         List<Path> listOfFiles = Try.of(() -> Files.walk(dirPath)
                 .collect(Collectors.toList()))
                 .getOrElseGet(ex -> new ArrayList<>());
@@ -74,7 +92,7 @@ public class SchemasRepo implements TLCache {
                     int length = locationArray.length;
                     return locationArray[length - 2] + "/" + locationArray[length - 1];
                 }, this::readContentAsStringFromPath)
-                .doOnError(ex -> logger.error("Failed to get schemas from path: "
+                .doOnError(ex -> contextLogger.error("Failed to get schemas from path: "
                         + dirPath.toString()));
     }
 
@@ -88,7 +106,7 @@ public class SchemasRepo implements TLCache {
         return Try.of(() -> new String(Files.readAllBytes(path)))
                 .getOrElseGet(error -> {
                     String errMsg = String.format("fail to read content as string from the schema %s", path);
-                    logger.error(errMsg, error);
+                    contextLogger.error(errMsg, error);
                     return "";
                 });
     }
@@ -154,10 +172,10 @@ public class SchemasRepo implements TLCache {
      * remove the schemas from the cache for an app
      *
      * @param appName - appName
-     * @return - Completable
+     * @return - Try with success indication
      */
-    public Completable removeSchemasForApp(String appName) {
-        return Completable.fromAction(() -> schemasCache.invalidate(appName));
+    public Try<Void> removeSchemasForApp(String appName) {
+        return Try.run(() -> schemasCache.invalidate(appName));
     }
 
     /**
@@ -174,7 +192,7 @@ public class SchemasRepo implements TLCache {
                 .orElse(() -> {
                     String msg = String.format("Failed to load schema for event: "
                             + "%s and application: %s", eventName, appName);
-                    logger.error(msg);
+                    contextLogger.error(msg);
                     return Try.failure(
                             new HttpCodedException(HandlerErrorCode._400_BAD_REQUEST, msg));
                 });
@@ -201,12 +219,8 @@ public class SchemasRepo implements TLCache {
                     schemasForApp.putAll(mapOfEventAndSchema);
                     schemasCache.put(appName, schemasForApp);
                 })
-                .doOnError(ex -> logger.error("Failed to load schemas in memory", ex))
+                .doOnError(ex -> contextLogger.error("Failed to load schemas in memory", ex))
                 .ignoreElement()
                 .onErrorComplete();
-    }
-
-    private static class SchemasRepoHolder {
-        public static final SchemasRepo INSTANCE = new SchemasRepo();
     }
 }

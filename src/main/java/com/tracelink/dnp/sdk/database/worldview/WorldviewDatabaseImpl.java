@@ -40,6 +40,7 @@ import com.tracelink.wv.common.internal.communication.CommunicationChannelFactor
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.lang3.RandomStringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.List;
@@ -48,7 +49,6 @@ import java.util.Optional;
 
 import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveKey;
 import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveKeys;
-
 
 public class WorldviewDatabaseImpl implements Database {
 
@@ -363,7 +363,7 @@ public class WorldviewDatabaseImpl implements Database {
     @Override
     public Single<Try<WriteResult>> insertOne(String json, WriteContext context) {
         com.tracelink.wv.common.model.context.WriteContext writeContext =
-                new com.tracelink.wv.common.model.context.WriteContext();
+                new com.tracelink.wv.common.model.context.WriteContext(generateRandomLicensePlate());
         Pair<String, com.tracelink.wv.common.model.context.WriteContext> params = Pair.of(json, writeContext);
         return getDbInstance()
                 .flatMap(worldviewDatabase -> chainAsync(worldviewDatabase, params, this::insertOneWithDb));
@@ -373,7 +373,7 @@ public class WorldviewDatabaseImpl implements Database {
     public Single<Try<ReadResult>> getOne(String key, ReadContext context) {
         key = toEffectiveKey(key);
         com.tracelink.wv.common.model.context.ReadContext readContext =
-                new com.tracelink.wv.common.model.context.ReadContext();
+                new com.tracelink.wv.common.model.context.ReadContext(generateRandomLicensePlate());
         Pair<String, com.tracelink.wv.common.model.context.ReadContext> params = Pair.of(key, readContext);
         return getDbInstance()
                 .flatMap(worldviewDatabase -> chainAsync(worldviewDatabase, params, this::getOneWithDb));
@@ -382,7 +382,7 @@ public class WorldviewDatabaseImpl implements Database {
     @Override
     public Single<Try<WriteResult>> saveOne(String json, WriteContext context) {
         com.tracelink.wv.common.model.context.WriteContext writeContext =
-                new com.tracelink.wv.common.model.context.WriteContext();
+                new com.tracelink.wv.common.model.context.WriteContext(generateRandomLicensePlate());
         Pair<String, com.tracelink.wv.common.model.context.WriteContext> params = Pair.of(json, writeContext);
         return getDbInstance()
                 .flatMap(worldviewDatabase -> chainAsync(worldviewDatabase, params, this::saveOneWithDb));
@@ -392,7 +392,7 @@ public class WorldviewDatabaseImpl implements Database {
     public Single<Try<DeleteResult>> deleteOne(String key, WriteContext context) {
         key = toEffectiveKey(key);
         com.tracelink.wv.common.model.context.WriteContext writeContext =
-                new com.tracelink.wv.common.model.context.WriteContext();
+                new com.tracelink.wv.common.model.context.WriteContext(generateRandomLicensePlate());
         Pair<String, com.tracelink.wv.common.model.context.WriteContext> params = Pair.of(key, writeContext);
         return getDbInstance()
                 .flatMap(worldviewDatabase -> chainAsync(worldviewDatabase, params, this::deleteOneWithDb));
@@ -401,7 +401,7 @@ public class WorldviewDatabaseImpl implements Database {
     @Override
     public Single<Try<WriteResult>> insertMany(List<String> jsons, WriteContext context) {
         com.tracelink.wv.common.model.context.WriteContext writeContext =
-                new com.tracelink.wv.common.model.context.WriteContext();
+                new com.tracelink.wv.common.model.context.WriteContext(generateRandomLicensePlate());
         Pair<List<String>, com.tracelink.wv.common.model.context.WriteContext> params = Pair.of(jsons, writeContext);
         return getDbInstance()
                 .flatMap(worldviewDatabase -> chainAsync(worldviewDatabase, params, this::insertManyWithDb));
@@ -416,7 +416,7 @@ public class WorldviewDatabaseImpl implements Database {
      */
     public Single<Try<WriteResult>> insertSchema(List<String> schemas, WriteContext context) {
         com.tracelink.wv.common.model.context.WriteContext writeContext =
-                new com.tracelink.wv.common.model.context.WriteContext();
+                new com.tracelink.wv.common.model.context.WriteContext(generateRandomLicensePlate());
         Pair<List<String>, com.tracelink.wv.common.model.context.WriteContext> params = Pair.of(schemas, writeContext);
         // internalDatabase must be ready before this call
         return insertSchemaWithDb(internalDatabase, params);
@@ -425,7 +425,7 @@ public class WorldviewDatabaseImpl implements Database {
     @Override
     public Single<Try<WriteResult>> saveMany(List<String> jsons, WriteContext context) {
         com.tracelink.wv.common.model.context.WriteContext writeContext =
-                new com.tracelink.wv.common.model.context.WriteContext();
+                new com.tracelink.wv.common.model.context.WriteContext(generateRandomLicensePlate());
         Pair<List<String>, com.tracelink.wv.common.model.context.WriteContext> params = Pair.of(jsons, writeContext);
         return getDbInstance()
                 .flatMap(worldviewDatabase -> chainAsync(worldviewDatabase, params, this::saveManyWithDb));
@@ -435,7 +435,7 @@ public class WorldviewDatabaseImpl implements Database {
     public Single<Try<DeleteResult>> deleteMany(List<String> keys, WriteContext context) {
         keys = toEffectiveKeys(keys);
         com.tracelink.wv.common.model.context.WriteContext writeContext =
-                new com.tracelink.wv.common.model.context.WriteContext();
+                new com.tracelink.wv.common.model.context.WriteContext(generateRandomLicensePlate());
         Pair<List<String>, com.tracelink.wv.common.model.context.WriteContext> params = Pair.of(keys, writeContext);
         return getDbInstance()
                 .flatMap(worldviewDatabase -> chainAsync(worldviewDatabase, params, this::deleteManyWithDb));
@@ -444,7 +444,7 @@ public class WorldviewDatabaseImpl implements Database {
     @Override
     public Single<Try<BatchWriteResult>> batchWrite(WriteBatch batch, WriteContext context) {
         com.tracelink.wv.common.model.context.WriteContext writeContext =
-                new com.tracelink.wv.common.model.context.WriteContext();
+                new com.tracelink.wv.common.model.context.WriteContext(generateRandomLicensePlate());
         WorldviewWriteBatch wvBatch = ((WriteBatchImpl) batch).toWorldviewWriteBatch();
         Pair<WorldviewWriteBatch, com.tracelink.wv.common.model.context.WriteContext> params =
                 Pair.of(wvBatch, writeContext);
@@ -456,7 +456,7 @@ public class WorldviewDatabaseImpl implements Database {
     public Single<Try<ReadResult>> getMany(List<String> keys, ReadContext context) {
         keys = toEffectiveKeys(keys);
         com.tracelink.wv.common.model.context.ReadContext readContext =
-                new com.tracelink.wv.common.model.context.ReadContext();
+                new com.tracelink.wv.common.model.context.ReadContext(generateRandomLicensePlate());
         Pair<List<String>, com.tracelink.wv.common.model.context.ReadContext> params = Pair.of(keys, readContext);
         return getDbInstance()
                 .flatMap(worldviewDatabase -> chainAsync(worldviewDatabase, params, this::getManyWithDb));
@@ -465,7 +465,7 @@ public class WorldviewDatabaseImpl implements Database {
     @Override
     public Single<Try<ReadResult>> scan(String lastScanKey, int pageSize, ReadContext context) {
         com.tracelink.wv.common.model.context.ReadContext readContext =
-                new com.tracelink.wv.common.model.context.ReadContext();
+                new com.tracelink.wv.common.model.context.ReadContext(generateRandomLicensePlate());
         Pair<Pair<String, Integer>, com.tracelink.wv.common.model.context.ReadContext> params =
                 Pair.of(Pair.of(lastScanKey, pageSize), readContext);
         return getDbInstance()
@@ -476,7 +476,7 @@ public class WorldviewDatabaseImpl implements Database {
     public Single<Try<ReadResult>> query(Query query, ReadContext context) {
         // TODO: use thread pool
         com.tracelink.wv.common.model.context.ReadContext readContext =
-                new com.tracelink.wv.common.model.context.ReadContext();
+                new com.tracelink.wv.common.model.context.ReadContext(generateRandomLicensePlate());
         readContext.setKeyOnly(context.isKeyOnly());
 
         return WorldviewQueryConverter.toWorldviewQueryWithScope(query)
@@ -491,6 +491,18 @@ public class WorldviewDatabaseImpl implements Database {
     @Override
     public WriteBatch createWriteBatch() {
         return new WriteBatchImpl();
+    }
+
+    /**
+     * Generate a random LP. Used when a request is generated internally, or a request from endpoint,
+     * in which cases the request itself does not contain a LP.
+     *
+     * This method is using same way to generate LP as lib-logging
+     * If it is necessary to keep LP format same, please check lib-logging and keep up with it.
+     * @return a random string as LP
+     */
+    public static String generateRandomLicensePlate() {
+        return RandomStringUtils.randomAlphanumeric(6);
     }
 
 }

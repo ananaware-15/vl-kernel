@@ -42,6 +42,7 @@ import com.tracelink.wv.client.exception.WvWriteException;
 import com.tracelink.wv.client.impl.WorldviewClientLogicalRxImpl;
 import com.tracelink.wv.client.impl.WorldviewWriteBatchImpl;
 import com.tracelink.wv.common.internal.communication.CommunicationChannelFactory;
+import com.tracelink.wv.common.model.misc.ConsistencyMode;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
@@ -373,6 +374,25 @@ public class WorldviewDatabaseImpl implements TLDBClient {
     public Try<ReadResult> getOne(String key, ReadContext context) {
         com.tracelink.wv.common.model.context.ReadContext readContext =
                 new com.tracelink.wv.common.model.context.ReadContext(context.getContextLogger());
+        readContext.setConsistencyMode(ConsistencyMode.EVENTUAL);
+
+        Pair<String, com.tracelink.wv.common.model.context.ReadContext> params = Pair.of(key, readContext);
+        return getDbInstance(context)
+                .flatMap(worldviewDatabase -> chainAsync(worldviewDatabase, params, this::getOneWithDb))
+                .blockingGet();
+    }
+
+    @Override
+    public Try<ReadResult> getOneAfterTransaction(String key, long dbTxId, ReadContext readContext) {
+        return Try.failure(new BadRequestException("getOneAfterTransaction is unsupported."));
+    }
+
+    @Override
+    public Try<ReadResult> getOneLatest(String key, ReadContext context) {
+        com.tracelink.wv.common.model.context.ReadContext readContext =
+                new com.tracelink.wv.common.model.context.ReadContext(context.getContextLogger());
+        readContext.setConsistencyMode(ConsistencyMode.LATEST);
+
         Pair<String, com.tracelink.wv.common.model.context.ReadContext> params = Pair.of(key, readContext);
         return getDbInstance(context)
                 .flatMap(worldviewDatabase -> chainAsync(worldviewDatabase, params, this::getOneWithDb))
@@ -462,6 +482,8 @@ public class WorldviewDatabaseImpl implements TLDBClient {
     public Try<ReadResult> getMany(List<String> keys, ReadContext context) {
         com.tracelink.wv.common.model.context.ReadContext readContext =
                 new com.tracelink.wv.common.model.context.ReadContext(context.getContextLogger());
+        readContext.setConsistencyMode(ConsistencyMode.EVENTUAL);
+
         Pair<List<String>, com.tracelink.wv.common.model.context.ReadContext> params = Pair.of(keys, readContext);
         return getDbInstance(context)
                 .flatMap(worldviewDatabase -> chainAsync(worldviewDatabase, params, this::getManyWithDb))
@@ -469,9 +491,45 @@ public class WorldviewDatabaseImpl implements TLDBClient {
     }
 
     @Override
+    public Try<ReadResult> getManyAfterTransaction(List<String> keys, long dbTxId, ReadContext readContext) {
+        return Try.failure(new BadRequestException("getManyAfterTransaction is unsupported."));
+    }
+
+    @Override
+    public Try<ReadResult> getManyLatest(List<String> keys, ReadContext context) {
+        com.tracelink.wv.common.model.context.ReadContext readContext =
+                new com.tracelink.wv.common.model.context.ReadContext(context.getContextLogger());
+        readContext.setConsistencyMode(ConsistencyMode.LATEST);
+
+        Pair<List<String>, com.tracelink.wv.common.model.context.ReadContext> params = Pair.of(keys, readContext);
+        return getDbInstance(context)
+                .flatMap(worldviewDatabase -> chainAsync(worldviewDatabase, params, this::getManyWithDb))
+                .blockingGet();    }
+
+    @Override
     public Try<ReadResult> scan(String lastScanKey, int pageSize, ReadContext context) {
         com.tracelink.wv.common.model.context.ReadContext readContext =
                 new com.tracelink.wv.common.model.context.ReadContext(context.getContextLogger());
+        readContext.setConsistencyMode(ConsistencyMode.EVENTUAL);
+
+        Pair<Pair<String, Integer>, com.tracelink.wv.common.model.context.ReadContext> params =
+                Pair.of(Pair.of(lastScanKey, pageSize), readContext);
+        return getDbInstance(context)
+                .flatMap(worldviewDatabase -> chainAsync(worldviewDatabase, params, this::scanWithDb))
+                .blockingGet();
+    }
+
+    @Override
+    public Try<ReadResult> scanAfterTransaction(String lastScanKey, int pageSize, int dbTxId, ReadContext readContext) {
+        return Try.failure(new BadRequestException("scanAfterTransaction is unsupported."));
+    }
+
+    @Override
+    public Try<ReadResult> scanLatest(String lastScanKey, int pageSize, ReadContext context) {
+        com.tracelink.wv.common.model.context.ReadContext readContext =
+                new com.tracelink.wv.common.model.context.ReadContext(context.getContextLogger());
+        readContext.setConsistencyMode(ConsistencyMode.LATEST);
+
         Pair<Pair<String, Integer>, com.tracelink.wv.common.model.context.ReadContext> params =
                 Pair.of(Pair.of(lastScanKey, pageSize), readContext);
         return getDbInstance(context)
@@ -485,6 +543,29 @@ public class WorldviewDatabaseImpl implements TLDBClient {
         com.tracelink.wv.common.model.context.ReadContext readContext =
                 new com.tracelink.wv.common.model.context.ReadContext(context.getContextLogger());
         readContext.setKeyOnly(context.isKeyOnly());
+        readContext.setConsistencyMode(ConsistencyMode.EVENTUAL);
+
+        return WorldviewQueryConverter.toWorldviewQueryWithScope(query)
+                .map(qws -> Pair.of(qws, readContext))
+                .mapException(e -> new ValidationException("Bad query content.", e))
+                .map(
+                        params -> getDbInstance(context)
+                                .flatMap(worldviewDatabase -> chainAsync(worldviewDatabase, params, this::queryWithDb)))
+                .getOrElseGet(e -> Single.just(Try.failure(e)))
+                .blockingGet();
+    }
+
+    @Override
+    public Try<ReadResult> queryAfterTransaction(Query query, long dbTxId, ReadContext readContext) {
+        return Try.failure(new BadRequestException("queryAfterTransaction is unsupported."));
+    }
+
+    @Override
+    public Try<ReadResult> queryLatest(Query query, ReadContext context) {
+        com.tracelink.wv.common.model.context.ReadContext readContext =
+                new com.tracelink.wv.common.model.context.ReadContext(context.getContextLogger());
+        readContext.setKeyOnly(context.isKeyOnly());
+        readContext.setConsistencyMode(ConsistencyMode.LATEST);
 
         return WorldviewQueryConverter.toWorldviewQueryWithScope(query)
                 .map(qws -> Pair.of(qws, readContext))

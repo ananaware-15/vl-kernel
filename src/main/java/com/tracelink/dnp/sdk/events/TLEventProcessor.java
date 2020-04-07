@@ -128,7 +128,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         this.exceptionUtils = new ErrorHandlingUtils(defaultLogger);
 
         String path = "logging." + ContextKeys.BUSINESS_CONTEXT;
-        businessContextCfg = JsonObject.fromJson(Json.encode(moduleConfigMap))
+        businessContextCfg = Try.of(() -> new JsonObject(moduleConfigMap))
                 .map(obj -> obj.at(path, BusinessContextConfiguration.class))
                 .filter(Objects::nonNull)
                 .getOrElseGet(ex -> {

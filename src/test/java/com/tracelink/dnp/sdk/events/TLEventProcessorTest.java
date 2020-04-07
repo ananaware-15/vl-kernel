@@ -17,8 +17,10 @@ import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
 import com.tracelink.dnp.sdk.context.DefaultContext;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
+import com.tracelink.dnp.sdk.events.impl.EventHandlerData;
 import com.tracelink.dnp.sdk.events.impl.HandlerReturn;
 import com.tracelink.dnp.sdk.events.impl.IntermediateRequest;
 import com.tracelink.dnp.sdk.exceptions.HandlerException;
@@ -58,6 +60,7 @@ import org.powermock.reflect.Whitebox;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
@@ -121,7 +124,7 @@ public class TLEventProcessorTest {
         TLEventHandlerBad badHandler = new TLEventHandlerBad();
         TLEventProcessor processor = TLEventProcessor.builder()
                 .withVertx(vertx)
-                .withEventHandler(badHandler)
+                .withEventHandlerData(createEventHandlerData(badHandler))
                 .withThreadPool(threadPool)
                 .build()
                 .blockingGet();
@@ -148,7 +151,7 @@ public class TLEventProcessorTest {
         TLEventHandlerGood goodHandler = new TLEventHandlerGood();
         TLEventProcessor processor = TLEventProcessor.builder()
                 .withVertx(vertx)
-                .withEventHandler(goodHandler)
+                .withEventHandlerData(createEventHandlerData(goodHandler))
                 .withThreadPool(threadPool)
                 .build()
                 .blockingGet();
@@ -173,7 +176,7 @@ public class TLEventProcessorTest {
         TLEventHandlerGood goodHandler = new TLEventHandlerGood();
         TLEventProcessor processor = TLEventProcessor.builder()
                 .withVertx(vertx)
-                .withEventHandler(goodHandler)
+                .withEventHandlerData(createEventHandlerData(goodHandler))
                 .withThreadPool(threadPool)
                 .build()
                 .blockingGet();
@@ -219,7 +222,7 @@ public class TLEventProcessorTest {
         TLEventHandlerGood goodHandler = new TLEventHandlerGood();
         TLEventProcessor processor = TLEventProcessor.builder()
                 .withVertx(vertx)
-                .withEventHandler(goodHandler)
+                .withEventHandlerData(createEventHandlerData(goodHandler))
                 .withThreadPool(threadPool)
                 .build()
                 .blockingGet();
@@ -252,7 +255,7 @@ public class TLEventProcessorTest {
         TLEventHandlerGood goodHandler = new TLEventHandlerGood();
         TLEventProcessor processor = TLEventProcessor.builder()
                 .withVertx(vertx)
-                .withEventHandler(goodHandler)
+                .withEventHandlerData(createEventHandlerData(goodHandler))
                 .withThreadPool(threadPool)
                 .build()
                 .blockingGet();
@@ -365,7 +368,7 @@ public class TLEventProcessorTest {
         TLEventHandlerGood goodHandler = new TLEventHandlerGood();
         TLEventProcessor processor = TLEventProcessor.builder()
                 .withVertx(vertx)
-                .withEventHandler(goodHandler)
+                .withEventHandlerData(createEventHandlerData(goodHandler))
                 .withThreadPool(threadPool)
                 .build()
                 .blockingGet();
@@ -402,7 +405,7 @@ public class TLEventProcessorTest {
         TLEventHandlerGood goodHandler = new TLEventHandlerGood();
         TLEventProcessor processor = TLEventProcessor.builder()
                 .withVertx(vertx)
-                .withEventHandler(goodHandler)
+                .withEventHandlerData(createEventHandlerData(goodHandler))
                 .withThreadPool(threadPool)
                 .build()
                 .blockingGet();
@@ -412,10 +415,10 @@ public class TLEventProcessorTest {
         Message<String> event = mock(Message.class);
 
 
-        // Test private method
+        // Code below should be removed when the deprecated method of ErrorHandlingUtils.createError is removed
         Try<HandlerException> whiteBoxResult =
                 Try.of(() -> Whitebox.invokeMethod(errorHandlingUtils, "createError",
-                        (String) null,
+                         "",
                         new IllegalArgumentException("TestException"),
                         event, "foo:bar:v1"));
 
@@ -437,7 +440,7 @@ public class TLEventProcessorTest {
         TLEventHandlerGood goodHandler = new TLEventHandlerGood();
         TLEventProcessor processor = TLEventProcessor.builder()
                 .withVertx(vertx)
-                .withEventHandler(goodHandler)
+                .withEventHandlerData(createEventHandlerData(goodHandler))
                 .withThreadPool(threadPool)
                 .build()
                 .blockingGet();
@@ -474,7 +477,7 @@ public class TLEventProcessorTest {
         TLEventHandlerGood goodHandler = new TLEventHandlerGood();
         TLEventProcessor processor = TLEventProcessor.builder()
                 .withVertx(vertx)
-                .withEventHandler(goodHandler)
+                .withEventHandlerData(createEventHandlerData(goodHandler))
                 .withThreadPool(threadPool)
                 .build()
                 .blockingGet();
@@ -484,10 +487,10 @@ public class TLEventProcessorTest {
         Message<String> event = mock(Message.class);
 
 
-        // Test private method
+        // Code below should be removed when the deprecated method of ErrorHandlingUtils.createErrorNoStackTrace is removed
         Try<HandlerException> whiteBoxResult =
                 Try.of(() -> Whitebox.invokeMethod(errorHandlingUtils, "createErrorNoStackTrace",
-                        (String) null,
+                        "",
                         "TestException",
                         event, "foo:bar:v1"));
 
@@ -510,7 +513,7 @@ public class TLEventProcessorTest {
         TLEventHandlerGood goodHandler = new TLEventHandlerGood();
         TLEventProcessor processor = TLEventProcessor.builder()
                 .withVertx(vertx)
-                .withEventHandler(goodHandler)
+                .withEventHandlerData(createEventHandlerData(goodHandler))
                 .withThreadPool(threadPool)
                 .build()
                 .blockingGet();
@@ -565,7 +568,7 @@ public class TLEventProcessorTest {
         TLEventHandlerGood goodHandler = new TLEventHandlerGood();
         TLEventProcessor processor = TLEventProcessor.builder()
                 .withVertx(vertx)
-                .withEventHandler(goodHandler)
+                .withEventHandlerData(createEventHandlerData(goodHandler))
                 .withThreadPool(threadPool)
                 .build()
                 .blockingGet();
@@ -623,7 +626,7 @@ public class TLEventProcessorTest {
         TLEventHandlerGood goodHandler = new TLEventHandlerGood();
         TLEventProcessor processor = TLEventProcessor.builder()
                 .withVertx(vertx)
-                .withEventHandler(goodHandler)
+                .withEventHandlerData(createEventHandlerData(goodHandler))
                 .withThreadPool(threadPool)
                 .build()
                 .blockingGet();
@@ -672,7 +675,7 @@ public class TLEventProcessorTest {
         TLEventHandlerGood goodHandler = new TLEventHandlerGood();
         TLEventProcessor processor = TLEventProcessor.builder()
                 .withVertx(vertx)
-                .withEventHandler(goodHandler)
+                .withEventHandlerData(createEventHandlerData(goodHandler))
                 .withThreadPool(threadPool)
                 .build()
                 .blockingGet();
@@ -727,7 +730,7 @@ public class TLEventProcessorTest {
         TLEventHandlerGood goodHandler = new TLEventHandlerGood();
         TLEventProcessor processor = TLEventProcessor.builder()
                 .withVertx(vertx)
-                .withEventHandler(goodHandler)
+                .withEventHandlerData(createEventHandlerData(goodHandler))
                 .withThreadPool(threadPool)
                 .build()
                 .blockingGet();
@@ -797,7 +800,7 @@ public class TLEventProcessorTest {
         TLEventHandlerGood goodHandler = new TLEventHandlerGood();
         TLEventProcessor processor = TLEventProcessor.builder()
                 .withVertx(vertx)
-                .withEventHandler(goodHandler)
+                .withEventHandlerData(createEventHandlerData(goodHandler))
                 .withThreadPool(threadPool)
                 .withModuleConfigMap(configObj.getMap())
                 .build()
@@ -889,7 +892,7 @@ public class TLEventProcessorTest {
         TLEventHandlerGoodRx goodHandler = new TLEventHandlerGoodRx();
         TLEventProcessor processor = TLEventProcessor.builder()
                 .withVertx(vertx)
-                .withEventHandler(goodHandler)
+                .withEventHandlerData(createEventHandlerData(goodHandler))
                 .withThreadPool(threadPool)
                 .withModuleConfigMap(moduleConfig)
                 .build()
@@ -973,7 +976,7 @@ public class TLEventProcessorTest {
         TLEventHandlerAlwaysThrow goodHandler = new TLEventHandlerAlwaysThrow();
         TLEventProcessor processor = TLEventProcessor.builder()
                 .withVertx(vertx)
-                .withEventHandler(goodHandler)
+                .withEventHandlerData(createEventHandlerData(goodHandler))
                 .withThreadPool(threadPool)
                 .build()
                 .blockingGet();
@@ -1044,7 +1047,7 @@ public class TLEventProcessorTest {
         TLEventHandlerRxAlwaysThrow goodHandler = new TLEventHandlerRxAlwaysThrow();
         TLEventProcessor processor = TLEventProcessor.builder()
                 .withVertx(vertx)
-                .withEventHandler(goodHandler)
+                .withEventHandlerData(createEventHandlerData(goodHandler))
                 .withThreadPool(threadPool)
                 .build()
                 .blockingGet();
@@ -1131,7 +1134,7 @@ public class TLEventProcessorTest {
         TLEventHandlerGood goodHandler = new TLEventHandlerGood();
         TLEventProcessor processor = TLEventProcessor.builder()
                 .withVertx(vertx)
-                .withEventHandler(goodHandler)
+                .withEventHandlerData(createEventHandlerData(goodHandler))
                 .withThreadPool(threadPool)
                 .build()
                 .blockingGet();
@@ -1214,7 +1217,7 @@ public class TLEventProcessorTest {
         TLEventHandlerAlwaysThrow badHandler = new TLEventHandlerAlwaysThrow();
         TLEventProcessor processor = TLEventProcessor.builder()
                 .withVertx(vertx)
-                .withEventHandler(badHandler)
+                .withEventHandlerData(createEventHandlerData(badHandler))
                 .withThreadPool(threadPool)
                 .build()
                 .blockingGet();
@@ -1292,6 +1295,40 @@ public class TLEventProcessorTest {
         assertEquals("Exception Name must match", BadRequestException.class.getSimpleName(),
                 tryResponseHdrs.get().getExceptionName());
         Assert.assertTrue(tryResponseHdrs.get().getErrMsg().contains("DEMO"));
+    }
+
+    private EventHandlerData<HelloRequest, HelloResponse> createEventHandlerData(
+            TLEventHandler<HelloRequest, HelloResponse> handler) {
+        return createEventHandlerData(handler, null);
+    }
+
+    private EventHandlerData<HelloRequest, HelloResponse> createEventHandlerData(
+            TLEventHandlerReactive<HelloRequest, HelloResponse> handlerReactive) {
+        return createEventHandlerData(null, handlerReactive);
+    }
+
+    private EventHandlerData<HelloRequest, HelloResponse> createEventHandlerData(
+            TLEventHandler<HelloRequest, HelloResponse> handler,
+            TLEventHandlerReactive<HelloRequest, HelloResponse> handlerReactive) {
+
+        ModuleContext moduleContext = mock(ModuleContext.class);
+        when(moduleContext.getPrefix()).thenReturn("");
+
+        return Try.of(() -> {
+            var builder = EventHandlerData.builder(Vertx.vertx(), contextLogger)
+                    .withInputEvent(HelloRequest.class.getName())
+                    .withOutputEvent(HelloResponse.class.getName())
+                    .withModuleContext(moduleContext);
+            if (Objects.nonNull(handler)) {
+                builder.withSyncInstance(handler);
+            }
+            if (Objects.nonNull(handlerReactive)) {
+                builder.withReactiveInstance(handlerReactive);
+            }
+            return builder.build();
+        })
+                .onFailure(Throwable::printStackTrace)
+                .orElse((EventHandlerData) null);
     }
 
     public static class TLEventHandlerBad extends TLEventHandler<HelloRequest, HelloResponse> {

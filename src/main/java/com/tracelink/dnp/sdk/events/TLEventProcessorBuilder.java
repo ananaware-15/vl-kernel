@@ -1,9 +1,6 @@
 package com.tracelink.dnp.sdk.events;
 
-import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
-import com.tracelink.dnp.api.TLEventHandler;
-import com.tracelink.dnp.api.TLEventHandlerReactive;
 import com.tracelink.dnp.sdk.events.impl.EventHandlerData;
 import com.tracelink.dnp.sdk.utils.TypeReferenceWrapper;
 import com.tracelink.dnp.utils.functional.Try;
@@ -16,13 +13,11 @@ import java.util.concurrent.ExecutorService;
 
 public class TLEventProcessorBuilder {
 
-    Vertx vertx;
-    EventHandlerData eventHandlerData;
-    TLEventHandler eventHandler;
-    TLEventHandlerReactive eventHandlerReactive;
-    ExecutorService threadPool;
-    Map<String, Object> moduleConfiguration;
-    String licensePlate;
+    private Vertx vertx;
+    private EventHandlerData eventHandlerData;
+    private ExecutorService threadPool;
+    private Map<String, Object> moduleConfiguration;
+    private String licensePlate;
 
     TLEventProcessorBuilder() {
     }
@@ -42,16 +37,6 @@ public class TLEventProcessorBuilder {
         return this;
     }
 
-    public TLEventProcessorBuilder withEventHandler(TLEventHandler eventHandler) {
-        this.eventHandler = eventHandler;
-        return this;
-    }
-
-    public TLEventProcessorBuilder withEventHandler(TLEventHandlerReactive eventHandlerReactive) {
-        this.eventHandlerReactive = eventHandlerReactive;
-        return this;
-    }
-
     public TLEventProcessorBuilder withThreadPool(ExecutorService threadPool) {
         this.threadPool = threadPool;
         return this;
@@ -64,6 +49,7 @@ public class TLEventProcessorBuilder {
 
     /**
      * Builds the event processor.
+     *
      * @return A Try with the TLEventProcessor if the build succeeds.
      */
     public Single<TLEventProcessor> build() {
@@ -85,32 +71,13 @@ public class TLEventProcessorBuilder {
             moduleConfiguration = Maps.newHashMap();
         }
 
-        if (!checkOneAndOnlyOneNotNull(eventHandlerData, eventHandler, eventHandlerReactive)) {
-            return Try.failure(new IllegalArgumentException("Can only define handler in one way!"));
+        if (Objects.isNull(eventHandlerData)) {
+            return Try.failure(new IllegalArgumentException("eventHandlerData cannot be null!"));
         }
 
         var tlEventProcessor = new TLEventProcessor<>(vertx, threadPool, moduleConfiguration, licensePlate);
 
-        if (eventHandlerData != null) {
-            return Try.of(() -> initProcessorFromEventHandlerData(tlEventProcessor));
-        }
-
-        if (eventHandler != null) {
-            return Try.of(() -> initProcessorFromEventHandler(tlEventProcessor));
-        }
-
-        if (eventHandlerReactive != null) {
-            return Try.of(() -> initProcessorFromEventHandlerReactive(tlEventProcessor));
-        }
-
-        return Try.failure(new IllegalArgumentException("Failed to construct processor"));
-    }
-
-    private boolean checkOneAndOnlyOneNotNull(Object... args) {
-        return Lists.newArrayList(args)
-                .stream()
-                .filter(Objects::nonNull)
-                .count() == 1;
+        return Try.of(() -> initProcessorFromEventHandlerData(tlEventProcessor));
     }
 
     @SuppressWarnings("unchecked")
@@ -129,28 +96,6 @@ public class TLEventProcessorBuilder {
             tlEventProcessor.requestClass = new TypeReferenceWrapper<>(tlEventProcessor.handler.getRequestType());
             tlEventProcessor.responseClass = new TypeReferenceWrapper<>(tlEventProcessor.handler.getReponseType());
         }
-
-        return tlEventProcessor;
-    }
-
-    @SuppressWarnings("unchecked")
-    private TLEventProcessor initProcessorFromEventHandler(TLEventProcessor tlEventProcessor) {
-        tlEventProcessor.prefix = "";
-        tlEventProcessor.handler = eventHandler;
-        tlEventProcessor.requestClass = new TypeReferenceWrapper<>(eventHandler.getRequestType());
-        tlEventProcessor.responseClass = new TypeReferenceWrapper<>(eventHandler.getReponseType());
-        tlEventProcessor.useReactive = false;
-
-        return tlEventProcessor;
-    }
-
-    @SuppressWarnings("unchecked")
-    private TLEventProcessor initProcessorFromEventHandlerReactive(TLEventProcessor tlEventProcessor) {
-        tlEventProcessor.prefix = "";
-        tlEventProcessor.handlerReactive = eventHandlerReactive;
-        tlEventProcessor.requestClass = new TypeReferenceWrapper<>(eventHandlerReactive.getRequestType());
-        tlEventProcessor.responseClass = new TypeReferenceWrapper<>(eventHandlerReactive.getReponseType());
-        tlEventProcessor.useReactive = true;
 
         return tlEventProcessor;
     }

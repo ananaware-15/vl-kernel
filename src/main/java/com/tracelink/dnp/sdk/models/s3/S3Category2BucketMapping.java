@@ -6,7 +6,7 @@ import org.apache.commons.lang3.StringUtils;
 
 import java.util.List;
 
-public class S3Type2BucketMapping {
+public class S3Category2BucketMapping {
 
     @JsonProperty
     private String s3Type = "";
@@ -14,10 +14,10 @@ public class S3Type2BucketMapping {
     @JsonProperty
     private List<String> bucketList = Lists.newArrayList();
 
-    public S3Type2BucketMapping() {
+    public S3Category2BucketMapping() {
     }
 
-    public S3Type2BucketMapping(String s3Type, List<String> bucketList) {
+    public S3Category2BucketMapping(String s3Type, List<String> bucketList) {
         this.s3Type = s3Type;
         this.bucketList = bucketList;
     }

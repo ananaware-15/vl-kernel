@@ -13,6 +13,7 @@ import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.core.eventbus.DeliveryOptions;
 import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.eventbus.Message;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
 import javax.annotation.Nonnull;
@@ -98,7 +99,7 @@ public class ErrorHandlingUtils {
                                                 @Nonnull Message<String> event,
                                                 String topic) {
         Try<Message<String>> nullCheck = Try.of(() -> errorCode)
-                .filter(Objects::nonNull)
+                .filter(StringUtils::isNotEmpty)
                 .mapTry(() -> exception)
                 .filter(Objects::nonNull)
                 .mapTry(() -> event)
@@ -151,7 +152,7 @@ public class ErrorHandlingUtils {
                                                        @Nonnull Message<String> event,
                                                        String topic) {
         Try<String> nullCheck = Try.of(() -> errorCode)
-                .filter(Objects::nonNull)
+                .filter(StringUtils::isNotEmpty)
                 .mapTry(() -> event)
                 .filter(Objects::nonNull)
                 .mapTry(e -> message)

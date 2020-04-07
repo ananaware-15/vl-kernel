@@ -1,10 +1,7 @@
 package com.tracelink.dnp.sdk.authzclient.policy;
 
-import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.exceptions.HandlerErrorCode;
-import com.tracelink.dnp.api.exceptions.HttpCodedException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.pojos.authorizationmanager.policyv1.AuthorizationManagerPolicyV1;
 import com.tracelink.dnp.pojos.authorizationmanager.policyv1.Data;
@@ -16,25 +13,18 @@ import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.authzclient.utils.AuthQueryUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
-import com.tracelink.wv.common.model.query.Query;
-import com.tracelink.wv.common.model.query.predicates.Predicate;
-import com.tracelink.wv.common.model.query.terms.Term;
 import io.jsonwebtoken.lang.Assert;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.tuple.Pair;
-import org.apache.lucene.search.BooleanQuery;
 
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
-
-import static com.tracelink.dnp.api.database.query.Filters.equal;
-import static com.tracelink.dnp.api.database.query.Filters.query;
 
 public class TLPolicyLoader {
 
@@ -46,8 +36,10 @@ public class TLPolicyLoader {
     private static final String READ_POLICY_ADDR = "authorization-manager:read-policy:v1";
     private static String applicationId;
     private static Map<String,AuthorizationManagerPolicyV1> currentlyLoadedPolicies = new HashMap<>();
-    private static Map<String,Pair<Long,OpaOperation>> opaPolicyOperationMap;
-    private static Map<String,Long> policyDataVersionMap = new HashMap<>();
+//    private static Map<String,Pair<Long,OpaOperation>> opaPolicyOperationMap;
+//    private static Map<String,Long> policyDataVersionMap = new HashMap<>();
+    private static Map<String, Pair<Integer, OpaOperation>> opaPolicyOperationMap;
+    private static Map<String, Integer> policyDataVersionMap = new HashMap<>();
     private static Long loadingInterval;
     private static ContextLogger defaultLogger;
     private static final String QUERY_SCHEMA_ID = "authorization-manager:applicationOwnsPolicy:v1.json";
@@ -152,9 +144,8 @@ public class TLPolicyLoader {
                                 defaultLogger.info("Fetched " + res.getDocuments().size() + " policies");
                             }
                         })
-                        .doOnError(err -> {
-                            defaultLogger.error("Error querying policies from authorization-manager." + err);
-                        })
+                        .doOnError(err ->
+                                defaultLogger.error("Error querying policies from authorization-manager." + err))
                         .onErrorResumeNext(err -> Single.error(new InternalServerErrorException(err.getMessage())
                         ))).getOrElseGet(Single::error);
     }
@@ -215,7 +206,8 @@ public class TLPolicyLoader {
      */
     private static void buildPolicyOperationMap(AuthorizationManagerReadPolicyResponseV1 policy) {
         Assert.notNull(policy);
-        long policyVersion = policy.getDataVersion();
+//        long policyVersion = policy.getDataVersion();
+        int policyVersion = policy.getDataVersion();
         String policyStatus = policy.getData().getStatus().value();
         String policyId = policy.getId();
         defaultLogger.debug(" buildPolicyOperationMap processing policy: " + policyId);
@@ -277,7 +269,7 @@ public class TLPolicyLoader {
      * @return Completable
      */
     private static Completable updateOpa(Map<String, AuthorizationManagerPolicyV1> policies,
-                                         Map<String,Pair<Long,OpaOperation>> opaOperationMap) {
+                                         Map<String,Pair<Integer,OpaOperation>> opaOperationMap) {
 
         if (opaOperationMap.size() == 0) {
             defaultLogger.info("No policies to update");

@@ -6,12 +6,12 @@ import com.tracelink.dnp.api.context.S3Path;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.HandlerErrorCode;
 import com.tracelink.dnp.api.exceptions.HttpCodedException;
-import com.tracelink.dnp.sdk.models.s3.DynamicS3;
-import com.tracelink.dnp.sdk.models.s3.EphemeralS3;
-import com.tracelink.dnp.sdk.models.s3.S3BucketType;
+import com.tracelink.dnp.sdk.models.s3.DynamicIS3;
+import com.tracelink.dnp.sdk.models.s3.EphemeralIS3;
+import com.tracelink.dnp.sdk.models.s3.IS3Category;
 import com.tracelink.dnp.sdk.models.s3.S3BucketConfiguration;
 import com.tracelink.dnp.sdk.models.s3.S3Configuration;
-import com.tracelink.dnp.sdk.models.s3.StaticS3;
+import com.tracelink.dnp.sdk.models.s3.StaticIS3;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Maybe;
 import org.apache.commons.io.IOUtils;
@@ -57,7 +57,7 @@ import static org.apache.commons.lang3.StringUtils.isEmpty;
 public class TLS3ClientImpl implements com.tracelink.dnp.api.context.S3Client {
 
     private Map<String, S3BucketConfiguration> bucketMap;
-    private Map<Class<? extends S3BucketType>, List<String>> s3CategoryToBucketMap;
+    private Map<Class<? extends IS3Category>, List<String>> s3CategoryToBucketMap;
     private Boolean failOnClassNotMapped;
     private String archiveBucket;
     private String archiveBucketName;
@@ -70,13 +70,13 @@ public class TLS3ClientImpl implements com.tracelink.dnp.api.context.S3Client {
     private S3AsyncClient s3AsyncClient;
     private ContextLogger contextLogger;
 
-    private static List<Class<? extends S3BucketType>> s3CategoryClasses =
-            Lists.newArrayList(DynamicS3.class, StaticS3.class, EphemeralS3.class);
+    private static List<Class<? extends IS3Category>> s3CategoryClasses =
+            Lists.newArrayList(DynamicIS3.class, StaticIS3.class, EphemeralIS3.class);
 
 
     private static String DELIMITER = "/";
 
-    public Map<Class<? extends S3BucketType>, List<String>> getS3CategoryToBucketMap() {
+    public Map<Class<? extends IS3Category>, List<String>> getS3CategoryToBucketMap() {
         return s3CategoryToBucketMap;
     }
 
@@ -98,7 +98,7 @@ public class TLS3ClientImpl implements com.tracelink.dnp.api.context.S3Client {
      * @param category - Bucket category
      * @return Bucket name on success; empty string otherwise
      */
-    public String getBucketByCategory(Class<? extends S3BucketType> category) {
+    public String getBucketByCategory(Class<? extends IS3Category> category) {
         return this.getS3CategoryToBucketMap()
                 .getOrDefault(category, Lists.newArrayList())
                 .stream()
@@ -680,11 +680,11 @@ public class TLS3ClientImpl implements com.tracelink.dnp.api.context.S3Client {
 
         archiveBucket = bucketMap.values().stream()
                 .filter(S3BucketConfiguration::getArchiveBucket)
-                .map(S3BucketConfiguration::getBucketType)
+                .map(S3BucketConfiguration::getBucketName)
                 .findAny()
                 .orElse(null);
 
-        for (Class<? extends S3BucketType> c : s3CategoryClasses) {
+        for (Class<? extends IS3Category> c : s3CategoryClasses) {
             if (!s3CategoryToBucketMap.containsKey(c)) {
                 throw new Exception("S3CategoryToBucketMap must define a mapping for " + c);
             }
@@ -710,7 +710,7 @@ public class TLS3ClientImpl implements com.tracelink.dnp.api.context.S3Client {
                 .orElse(null);
 
         List<String> bucketNameStrings = bucketMap.values().stream()
-                .map(x -> x.getBucketType() + ":" + x.getBucket())
+                .map(x -> x.getBucketName() + ":" + x.getBucket())
                 .collect(Collectors.toList());
 
     }
@@ -742,7 +742,7 @@ public class TLS3ClientImpl implements com.tracelink.dnp.api.context.S3Client {
         }
 
         bucketMap = s3Configuration.getConfiguredBuckets().stream()
-                .collect(Collectors.toMap(S3BucketConfiguration::getBucketType, Function.identity()));
+                .collect(Collectors.toMap(S3BucketConfiguration::getBucketName, Function.identity()));
         s3CategoryToBucketMap = getBucketNamesForS3CategoryMap();
         failOnClassNotMapped = s3Configuration.getFailOnClassNotMapped();
     }
@@ -759,9 +759,9 @@ public class TLS3ClientImpl implements com.tracelink.dnp.api.context.S3Client {
         return retVal;
     }
 
-    private Map<Class<? extends S3BucketType>, List<String>> getBucketNamesForS3CategoryMap() {
-        if (!s3Configuration.getS3Type2BucketMap().isEmpty()) {
-            return s3Configuration.getS3Type2BucketMap();
+    private Map<Class<? extends IS3Category>, List<String>> getBucketNamesForS3CategoryMap() {
+        if (!s3Configuration.getS3Category2BucketMap().isEmpty()) {
+            return s3Configuration.getS3Category2BucketMap();
         } else {
             //    val mapping = s3Category2BucketMappings.map(m => {
             //      val clazz: Class[_ <: IS3Category] =
@@ -772,23 +772,23 @@ public class TLS3ClientImpl implements com.tracelink.dnp.api.context.S3Client {
 
             // TODO: Would like to convert to remove the mutable hashmap, but need to figure out
             //  how to get hte above to compile
-            Map<Class<? extends S3BucketType>, List<String>> mapping = Maps.newHashMap();
+            Map<Class<? extends IS3Category>, List<String>> mapping = Maps.newHashMap();
 
-            s3Configuration.getS3Type2BucketMappings().forEach(m -> {
+            s3Configuration.getS3Category2BucketMappings().forEach(m -> {
 
-                Try<Class<? extends S3BucketType>> clazzTry = Try.of(() -> TLS3ClientImpl.s3CategoryClasses.stream()
+                Try<Class<? extends IS3Category>> clazzTry = Try.of(() -> TLS3ClientImpl.s3CategoryClasses.stream()
                         .filter(is3Category -> (Objects.equals(Optional.ofNullable(is3Category)
                                 .map(Class::getSimpleName)
-                                .orElse(""), m.getS3Type())))
+                                .orElse(""), m.getS3Category())))
                         .findFirst().orElseThrow(() -> new Exception("s3Category class not found "
-                                + m.getS3Type())));
+                                + m.getS3Category())));
 
                 clazzTry.onSuccess(clazz -> {
                     mapping.put(clazz, m.getBucketList());
                 });
             });
 
-            s3Configuration.setS3Type2BucketMap(mapping);
+            s3Configuration.setS3Category2BucketMap(mapping);
             return mapping;
         }
     }

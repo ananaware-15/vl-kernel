@@ -840,9 +840,9 @@ public class TLS3ClientRxImpl implements S3ClientRx {
                 Try<Class<? extends IS3Category>> clazzTry = Try.of(() -> TLS3ClientRxImpl.s3CategoryClasses.stream()
                         .filter(is3Category -> (Objects.equals(Optional.ofNullable(is3Category)
                                 .map(Class::getSimpleName)
-                                .orElse(""), m.getS3Type())))
+                                .orElse(""), m.getS3Category())))
                         .findFirst().orElseThrow(() -> new Exception("s3Category class not found "
-                                + m.getS3Type())));
+                                + m.getS3Category())));
 
                 clazzTry.onSuccess(clazz -> {
                     mapping.put(clazz, m.getBucketList());

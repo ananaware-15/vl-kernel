@@ -577,9 +577,9 @@ public class S3ClientRxImpl implements S3ClientRx {
                 Try<Class<? extends IS3Category>> clazzTry = Try.of(() -> S3ClientRxImpl.s3BucketTypeClasses.stream()
                         .filter(is3Category -> (Objects.equals(Optional.ofNullable(is3Category)
                                 .map(Class::getSimpleName)
-                                .orElse(""), m.getS3Type())))
+                                .orElse(""), m.getS3Category())))
                         .findFirst().orElseThrow(() -> new Exception("s3Type class not found "
-                                + m.getS3Type())));
+                                + m.getS3Category())));
 
                 clazzTry.onSuccess(clazz -> mapping.put(clazz, m.getBucketList()));
             });

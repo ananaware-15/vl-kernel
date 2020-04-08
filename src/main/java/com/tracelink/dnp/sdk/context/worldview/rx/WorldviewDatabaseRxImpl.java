@@ -52,6 +52,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveKey;
+import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveKeys;
+
 public class WorldviewDatabaseRxImpl implements TLDBClientRx {
 
     private WorldviewDatabase internalDatabase;
@@ -373,6 +376,7 @@ public class WorldviewDatabaseRxImpl implements TLDBClientRx {
 
     @Override
     public Single<ReadResult> getOne(String key, ReadContext context) {
+        key = toEffectiveKey(key);
         com.tracelink.wv.common.model.context.ReadContext readContext =
                 new com.tracelink.wv.common.model.context.ReadContext(context.getContextLogger());
         readContext.setConsistencyMode(ConsistencyMode.EVENTUAL);
@@ -390,6 +394,7 @@ public class WorldviewDatabaseRxImpl implements TLDBClientRx {
 
     @Override
     public Single<ReadResult> getOneLatest(String key, ReadContext context) {
+        key = toEffectiveKey(key);
         com.tracelink.wv.common.model.context.ReadContext readContext =
                 new com.tracelink.wv.common.model.context.ReadContext(context.getContextLogger());
         readContext.setConsistencyMode(ConsistencyMode.LATEST);
@@ -481,6 +486,7 @@ public class WorldviewDatabaseRxImpl implements TLDBClientRx {
 
     @Override
     public Single<ReadResult> getMany(List<String> keys, ReadContext context) {
+        keys = toEffectiveKeys(keys);
         com.tracelink.wv.common.model.context.ReadContext readContext =
                 new com.tracelink.wv.common.model.context.ReadContext(context.getContextLogger());
         readContext.setConsistencyMode(ConsistencyMode.EVENTUAL);
@@ -498,6 +504,7 @@ public class WorldviewDatabaseRxImpl implements TLDBClientRx {
 
     @Override
     public Single<ReadResult> getManyLatest(List<String> keys, ReadContext context) {
+        keys = toEffectiveKeys(keys);
         com.tracelink.wv.common.model.context.ReadContext readContext =
                 new com.tracelink.wv.common.model.context.ReadContext(context.getContextLogger());
         readContext.setConsistencyMode(ConsistencyMode.LATEST);
@@ -505,7 +512,8 @@ public class WorldviewDatabaseRxImpl implements TLDBClientRx {
         Pair<List<String>, com.tracelink.wv.common.model.context.ReadContext> params = Pair.of(keys, readContext);
         return getDbInstance(context)
                 .flatMap(worldviewDatabase -> chainAsync(worldviewDatabase, params, this::getManyWithDb))
-                .map(Try::get);    }
+                .map(Try::get);
+    }
 
     @Override
     public Single<ReadResult> scan(String lastScanKey, int pageSize, ReadContext context) {
@@ -558,7 +566,7 @@ public class WorldviewDatabaseRxImpl implements TLDBClientRx {
     }
 
     @Override
-    public Single<ReadResult> queryAfterTransaction(Query query, long l, ReadContext readContext) {
+    public Single<ReadResult> queryAfterTransaction(Query query, long dbTxId, ReadContext readContext) {
         return Single.error(new BadRequestException("queryAfterTransaction is unsupported."));
     }
 

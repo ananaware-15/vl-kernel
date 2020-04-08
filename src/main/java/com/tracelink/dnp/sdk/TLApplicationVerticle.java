@@ -72,13 +72,13 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     public static final List<String> SCHEMA_DIRS = Lists.newArrayList(SCHEMAS_DIR_TYPES,
             SCHEMAS_DIR_RELATIONSHIPS, SCHEMAS_DIR_EVENTS);
 
+    private DbConfig dbConfig;
     private List<EventHandlerData> eventHandlers = Lists.newArrayList();
     private List<ApplicationModuleData> applicationModules = Lists.newArrayList();
     private SchemasRepo schemasRepo;
     private Context startupContext;
     private List<TLEventProcessor> processorList = new ArrayList<>();
     private InitialSettings initialSettings;
-    private EventUtils eventUtils;
     private ContextLogger defaultLogger;
 
     @Override
@@ -86,14 +86,41 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         return this.getClass().getName();
     }
 
+    /**
+     * Method to fetch records to be written to wv from seed data
+     *
+     * @param moduleSeedData ModuleSeedData
+     * @return Single of List of string
+     */
+    private static Single<List<String>> getValidDataEntryFromSeedData(ModuleSeedData moduleSeedData) {
+        return Single.just(moduleSeedData)
+                .onErrorResumeNext(ign -> Single.error(new NullPointerException("Found null Seed Data")))
+                .flatMap(moduleSeedD -> Observable.fromIterable(moduleSeedD.getSeedData())
+                        .map(ModuleSeedData.SeedDataEntry::getData)
+                        .filter(StringUtils::isNotEmpty)
+                        .map(rawRecord -> rawRecord.replace("\\", ""))
+                        .toList());
+    }
+
+    protected String getBasePackageForEvents() {
+        return "";
+    }
+
+    protected String getBasePackageForHandlers() {
+        return "";
+    }
+
     private Single<Context> createContext() {
-        eventUtils = Optional.ofNullable(eventUtils)
-                .orElseGet(() -> new EventUtils(vertx, defaultLogger));
-        var clients = eventUtils.createClients(initialSettings.getInternalHeader(),
-                initialSettings.getInitialDatabase(), defaultLogger);
-        var context = getDefaultContext(clients);
-        return loadSeedDataWithRetry(clients.awsClient())
-                .toSingle(() -> context);
+        EventUtils eventUtils = new EventUtils(vertx, defaultLogger);
+        return Try.of(WorldviewClientsCache::getInstance)
+                .flatMap(worldviewClientsCache -> worldviewClientsCache.getWvClient(dbConfig))
+                .toSingle()
+                .flatMap(db -> {
+                    var clients = eventUtils.createClients(initialSettings.getInternalHeader(), db, defaultLogger);
+                    var context = getDefaultContext(clients);
+                    return loadSeedDataWithRetry(clients.awsClient())
+                            .toSingle(() -> context);
+                });
     }
 
     private Context getDefaultContext(Clients clients) {
@@ -466,14 +493,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 .doOnSuccess(data -> applicationModules.add(data));
     }
 
-    protected String getBasePackageForEvents() {
-        return "";
-    }
-
-    protected String getBasePackageForHandlers() {
-        return "";
-    }
-
     /**
      * Save seed data to WV
      *
@@ -484,7 +503,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         String appName = config.getString("appName");
         String dataspace = moduleSeedData.getDataspace();
         String dbName = String.format("%s-%s-db", appName, dataspace);
-        DbConfig dbConfig = DbConfig.DbConfigBuilder.newInstance()
+        this.dbConfig = DbConfig.DbConfigBuilder.newInstance()
                 .setAppName(appName)
                 .setDbName(dbName)
                 .setDataspace(dataspace)
@@ -496,8 +515,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                         .getOrElseGet(Single::error))
                 .flatMapCompletable(wvclient -> {
                     // If have seed data to load, make that wv client
-                    // can be accessible from Application Module to use the seed data
-                    initialSettings.setInitialDatabase(wvclient);
+                    // can be accessible from Application Module to use the seed dat
                     return getValidDataEntryFromSeedData(moduleSeedData)
                             .flatMapCompletable(dataEntries -> {
                                 WriteContext writeContext = WriteContext.builder().build();
@@ -505,22 +523,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                                 return saveRecordsToWv(wvclient, dataEntries, writeContext);
                             });
                 });
-    }
-
-    /**
-     * Method to fetch records to be written to wv from seed data
-     *
-     * @param moduleSeedData ModuleSeedData
-     * @return Single of List of string
-     */
-    private Single<List<String>> getValidDataEntryFromSeedData(ModuleSeedData moduleSeedData) {
-        return Single.just(moduleSeedData)
-                .onErrorResumeNext(ign -> Single.error(new NullPointerException("Found null Seed Data")))
-                .flatMap(moduleSeedD -> Observable.fromIterable(moduleSeedD.getSeedData())
-                        .map(ModuleSeedData.SeedDataEntry::getData)
-                        .filter(StringUtils::isNotEmpty)
-                        .map(rawRecord -> rawRecord.replace("\\", ""))
-                        .toList());
     }
 
     /**
@@ -538,7 +540,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
         return getExistingRecords(wvclient, dataEntries)
                 .map(existingIds -> dataEntries.stream()
-                        .filter(entry -> shouldWriteSeed(existingIds, entry))
+                        .filter(entry -> shouldWriteSeed(existingIds, entry,defaultLogger))
                         .collect(Collectors.toList()))
                 .doOnSuccess(seedData -> defaultLogger.info(format("Saving %d entries to WV", seedData.size())))
                 .filter(seedData -> seedData.size() > 0)
@@ -563,7 +565,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 .map(entry -> Json.decodeValue(entry, Map.class))
                 .filter(Try::isSuccess)
                 .map(Try::get)
-                .map(this::getPrimaryKey)
+                .map(TLApplicationVerticle::getPrimaryKey)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toList());
         return wvclient.getMany(seedIds, ReadContext.builder().setKeyOnly(true).build())
@@ -579,18 +581,18 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 );
     }
 
-    private Boolean shouldWriteSeed(List<String> ids, String json) {
+    private static boolean shouldWriteSeed(List<String> ids, String json, ContextLogger logger) {
         var entry = Json.decodeValue(json, Map.class).orElse(Maps.newHashMap());
         var id = (String) entry.getOrDefault("id", null);
         if (id != null && ids.contains(id)) {
-            defaultLogger.info(format("Seed record [%s] exists in database, Skipping...", id));
+            logger.info(format("Seed record [%s] exists in database, Skipping...", id));
             return false;
         }
 
         return true;
     }
 
-    private String getPrimaryKey(Map<String, Object> entry) {
+    private static String getPrimaryKey(Map<String, Object> entry) {
         var id = (String) entry.getOrDefault("id", null);
         var schemaId = (String) entry.getOrDefault("schemaId", null);
         if (id != null && schemaId != null) {
@@ -607,13 +609,13 @@ public class TLApplicationVerticle extends TLBaseVerticle {
      * @param classHandler module class
      * @return List of String
      */
-    private Single<List<String>> listTypesRelationshipsAndEvents(String appName, Class<?> classHandler) {
+    private static Single<List<String>> listTypesRelationshipsAndEvents(String appName, Class<?> classHandler) {
         return Observable.fromIterable(SCHEMA_DIRS)
                 // filter out empty and null directory locations
                 .filter(StringUtils::isNotEmpty)
                 .flatMapIterable(location -> {
                     InputStream resourceStream = classHandler.getResourceAsStream(location);
-                    List<String> listOfSchemas = listSchemaDir(resourceStream, location, appName);
+                    List<String> listOfSchemas = listSchemaDir(resourceStream, location);
                     // close resource stream to prevent leak
                     if (Objects.nonNull(resourceStream)) {
                         resourceStream.close();
@@ -623,7 +625,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 .toList();
     }
 
-    private List<String> listSchemaDir(InputStream resourceStream, String location, String appName) {
+    private static List<String> listSchemaDir(InputStream resourceStream, String location) {
         return Try.of(() -> IOUtils.readLines(resourceStream, Charset.defaultCharset()))
                 .orElse(Lists.newArrayList())
                 .stream()
@@ -655,7 +657,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                                         }))
                                 .toMap(Pair::getLeft, Pair::getRight)
                                 .flatMapCompletable(mapOfTypesAndSchema ->
-                                        schemasRepo.appendSchemasForApp(appName, mapOfTypesAndSchema)))
+                                        SchemasRepo.getInstance(defaultLogger)
+                                                .appendSchemasForApp(appName, mapOfTypesAndSchema)))
                 .doOnComplete(() -> loadSchemasLogs(appName, moduleName));
     }
 
@@ -666,7 +669,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
      * @param classHandler Module class to load the schema from
      * @return Try of String
      */
-    private Single<String> retrieveSchema(String fileLocation, Class<?> classHandler) {
+    private static Single<String> retrieveSchema(String fileLocation, Class<?> classHandler) {
         return Single.fromCallable(() -> ResourceUtils.loadResource(fileLocation, classHandler));
     }
 
@@ -678,7 +681,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
      */
     private void loadSchemasLogs(String appName, String moduleName) {
 
-        Map<String, String> schemasForApp = schemasRepo.getSchemasForApp(appName);
+        Map<String, String> schemasForApp = SchemasRepo.getInstance(defaultLogger).getSchemasForApp(appName);
 
         defaultLogger.info(String.format("%s schemas loaded for app:%s from module:%s",
                 schemasForApp.size(),

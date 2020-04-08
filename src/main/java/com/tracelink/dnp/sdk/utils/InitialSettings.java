@@ -2,7 +2,6 @@ package com.tracelink.dnp.sdk.utils;
 
 import com.google.common.base.Strings;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.database.Database;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -36,16 +35,15 @@ public class InitialSettings {
     private String initialInternalDataSpace;
     private String initialOutboundDataSpace;
     private String initialOwner;
-    private Database initialDatabase;
     private HeadersInternalRequestHeaderV2 internalHeader;
 
     /**
      * Constructor for generating initial settings for application
      *
      * @param moduleConfigMap ConfigMap Converted to a Map
-     * @param vertx         Vertx
-     * @param moduleContext Module Context
-     * @param contextLogger Context logger to use
+     * @param vertx           Vertx
+     * @param moduleContext   Module Context
+     * @param contextLogger   Context logger to use
      */
     public InitialSettings(Map<String, Object> moduleConfigMap, Vertx vertx, ModuleContext moduleContext,
                            ContextLogger contextLogger) {
@@ -84,25 +82,6 @@ public class InitialSettings {
                         contextLogger.error("Failed to get the application Name: " + ex.getCause().getMessage())
                 )
                 .orElse("");
-        if (!Strings.isNullOrEmpty(appName) && !Strings.isNullOrEmpty(initialInternalDataSpace)) {
-            String dbName = String.format("%s-%s-db", appName, initialInternalDataSpace);
-            DbConfig dbConfig = DbConfig.DbConfigBuilder.newInstance()
-                    .setAppName(appName)
-                    .setDbName(dbName)
-                    .setDataspace(initialInternalDataSpace)
-                    .build();
-            initialDatabase = WorldviewClientsCache.getInstance()
-                    .getWvClient(dbConfig)
-                    .map(db -> ((WorldviewDatabaseImpl) db).withContextLogger(contextLogger))
-                    .getOrElseGet(error -> {
-                        contextLogger.error(format("fail to get wv client for %s", dbName), error);
-                        return new WorldviewDatabaseImpl(vertx)
-                                .withContextLogger(contextLogger);
-                    });
-        } else {
-            initialDatabase = new WorldviewDatabaseImpl(vertx)
-                .withContextLogger(contextLogger);
-        }
         internalHeader = buildInitialInternalHeader();
     }
 
@@ -155,15 +134,6 @@ public class InitialSettings {
 
     public String getInitialOwner() {
         return initialOwner;
-    }
-
-    public Database getInitialDatabase() {
-        return initialDatabase;
-    }
-
-    public InitialSettings setInitialDatabase(Database wvclient) {
-        this.initialDatabase = wvclient;
-        return this;
     }
 
     public HeadersInternalRequestHeaderV2 getInternalHeader() {

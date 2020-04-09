@@ -37,6 +37,7 @@ import com.tracelink.wv.client.exception.WvWriteException;
 import com.tracelink.wv.client.impl.WorldviewClientLogicalRxImpl;
 import com.tracelink.wv.client.impl.WorldviewWriteBatchImpl;
 import com.tracelink.wv.common.internal.communication.CommunicationChannelFactory;
+import com.tracelink.wv.common.model.misc.ConsistencyMode;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
@@ -374,6 +375,8 @@ public class WorldviewDatabaseImpl implements Database {
         key = toEffectiveKey(key);
         com.tracelink.wv.common.model.context.ReadContext readContext =
                 new com.tracelink.wv.common.model.context.ReadContext(generateRandomLicensePlate());
+        readContext.setConsistencyMode(ConsistencyMode.LATEST);
+
         Pair<String, com.tracelink.wv.common.model.context.ReadContext> params = Pair.of(key, readContext);
         return getDbInstance()
                 .flatMap(worldviewDatabase -> chainAsync(worldviewDatabase, params, this::getOneWithDb));
@@ -457,6 +460,8 @@ public class WorldviewDatabaseImpl implements Database {
         keys = toEffectiveKeys(keys);
         com.tracelink.wv.common.model.context.ReadContext readContext =
                 new com.tracelink.wv.common.model.context.ReadContext(generateRandomLicensePlate());
+        readContext.setConsistencyMode(ConsistencyMode.LATEST);
+
         Pair<List<String>, com.tracelink.wv.common.model.context.ReadContext> params = Pair.of(keys, readContext);
         return getDbInstance()
                 .flatMap(worldviewDatabase -> chainAsync(worldviewDatabase, params, this::getManyWithDb));
@@ -466,6 +471,8 @@ public class WorldviewDatabaseImpl implements Database {
     public Single<Try<ReadResult>> scan(String lastScanKey, int pageSize, ReadContext context) {
         com.tracelink.wv.common.model.context.ReadContext readContext =
                 new com.tracelink.wv.common.model.context.ReadContext(generateRandomLicensePlate());
+        readContext.setConsistencyMode(ConsistencyMode.LATEST);
+
         Pair<Pair<String, Integer>, com.tracelink.wv.common.model.context.ReadContext> params =
                 Pair.of(Pair.of(lastScanKey, pageSize), readContext);
         return getDbInstance()
@@ -478,6 +485,7 @@ public class WorldviewDatabaseImpl implements Database {
         com.tracelink.wv.common.model.context.ReadContext readContext =
                 new com.tracelink.wv.common.model.context.ReadContext(generateRandomLicensePlate());
         readContext.setKeyOnly(context.isKeyOnly());
+        readContext.setConsistencyMode(ConsistencyMode.LATEST);
 
         return WorldviewQueryConverter.toWorldviewQueryWithScope(query)
                 .map(qws -> Pair.of(qws, readContext))

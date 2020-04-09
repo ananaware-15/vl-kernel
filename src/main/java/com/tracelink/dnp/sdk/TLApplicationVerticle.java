@@ -103,11 +103,11 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 .subscribe();
     }
 
-    String getBasePackageForEvents() {
+    protected String getBasePackageForEvents() {
         return "";
     }
 
-    String getBasePackageForHandlers() {
+    protected String getBasePackageForHandlers() {
         return "";
     }
 

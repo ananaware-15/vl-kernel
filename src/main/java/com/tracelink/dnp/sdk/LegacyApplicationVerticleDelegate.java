@@ -288,11 +288,7 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
                 // use that annotation processor to register application modules
                 .flatMap(processor -> registerApplicationModules(processor, moduleContext))
                 .doOnError(err -> defaultLogger.error("Error While registering Annotation Processor: ", err))
-                .ignoreElement()
-                .doOnComplete(() -> {
-                    defaultLogger.debug("Total Event Handlers registered: " + eventHandlers.size());
-                    defaultLogger.debug("Total Application Modules registered: " + applicationModules.size());
-                });
+                .ignoreElement();
     }
 
     /**
@@ -313,6 +309,7 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
                         .flatMapCompletable(this::registerEvent)
                         // ignore the error if handlers fail to register
                         .onErrorComplete())
+                .doOnComplete(() -> defaultLogger.debug("Total Event Handlers registered: " + eventHandlers.size()))
                 .andThen(Single.just(annotationProcessor));
     }
 
@@ -335,6 +332,8 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
                                         // ignore the error if modules fails to register or fail to load schemas,
                                         // move to next
                                         .onErrorComplete()))
+                .doOnComplete(() ->
+                        defaultLogger.debug("Total Application Modules registered: " + applicationModules.size()))
                 .andThen(Single.just(annotationProcessor));
     }
 
@@ -417,11 +416,11 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
 
         return Single.fromCallable(() -> EventHandlerData.builder(getVertex(), defaultLogger))
                 .flatMap(builder -> createHandler(classHandler, builder)
-                        .flatMap(eventHandlerDataBuilder ->
+                        .flatMap(dataBuilder ->
                                 getInputEventFromAnnotation(classHandler,
-                                        eventHandlerDataBuilder, annotationProcessor))
-                        .map(b -> b.withModuleContext(moduleContext))
-                        .map(b -> b.withHandler(classHandler))
+                                        dataBuilder, annotationProcessor))
+                        .map(dataBuilder -> dataBuilder.withModuleContext(moduleContext))
+                        .map(dataBuilder -> dataBuilder.withHandler(classHandler))
                         .flatMap(eventHandlerDataBuilder -> Single.fromCallable(eventHandlerDataBuilder::build))
                         .doOnSuccess(data -> eventHandlers.add(data)));
     }

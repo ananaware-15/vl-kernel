@@ -82,6 +82,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
 
     private final String className;
     private ContextLogger defaultLogger;
+    private MessageConsumer<String> messageConsumer;
     private Disposable consumerDisposable;
     private String prefix;
 
@@ -129,8 +130,8 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
      *
      * @return Single of MessageConsumer
      */
-    public Single<MessageConsumer<String>> register() {
-        return registerTry().map(Single::just).getOrElseGet(Single::error);
+    public Completable register() {
+        return registerTry().toSingle().ignoreElement();
     }
 
     /**
@@ -139,7 +140,10 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
      * @return Completable
      */
     public Completable unregister() {
-        return Completable.fromAction(() -> this.consumerDisposable.dispose());
+        return Completable.fromAction(() -> {
+            this.consumerDisposable.dispose();
+            this.messageConsumer.unregister();
+        });
     }
 
     protected abstract String getLoggerName();
@@ -171,14 +175,14 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                         address = topic;
                     }
 
-                    consumer = eventBus.consumer(address);
-                    consumerDisposable = consumer
+                    messageConsumer = eventBus.consumer(address);
+                    consumerDisposable = messageConsumer
                             .toObservable()
                             .flatMapCompletable(request -> processEvent(request, topic, replyTopic))
-                            .subscribe(this::handleOnComplete, ex -> logExceptionForConsumer(ex, consumer));
+                            .subscribe(this::handleOnComplete, ex -> logExceptionForConsumer(ex, messageConsumer));
                     defaultLogger.info("Registered event handler [{}]", topic);
 
-                    return consumer;
+                    return messageConsumer;
                 })
                 .recoverWith(ex -> {
                     String msg = "Error while getting annotation information";
@@ -263,8 +267,8 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     }
 
     protected Try<DnpIntermediateRequest<V>> buildRequest(Message<String> event,
-                                                               TLContext context,
-                                                               V payload) {
+                                                          TLContext context,
+                                                          V payload) {
         return Try.of(() -> DnpIntermediateRequest.<V>builder()
                 .withEvent(event)
                 .withHandlerContext(context)

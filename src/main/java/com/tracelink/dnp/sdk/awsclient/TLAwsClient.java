@@ -34,6 +34,7 @@ public class TLAwsClient implements AWSClient {
 
     /**
      * Constructor initialize values
+     * @param contextLogger {@link ContextLogger}
      */
     public TLAwsClient(ContextLogger contextLogger) {
         sqsClientsByRegion = Maps.newHashMap();

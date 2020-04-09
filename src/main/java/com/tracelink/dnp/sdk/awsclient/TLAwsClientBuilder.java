@@ -21,7 +21,7 @@ import java.util.function.Supplier;
 
 public class TLAwsClientBuilder {
 
-    private ContextLogger contextLogger;
+    private static ContextLogger contextLogger;
     private static final int DEFAULT_MAX_ERROR_RETRY = 10;
     private static final int DEFAULT_CONNECTION_TIMEOUT = 10000;
     private static final DefaultCredentialsProvider DEFAULT_AWS_CREDENTIALS_PROVIDER = defaultCreds();
@@ -57,9 +57,11 @@ public class TLAwsClientBuilder {
     }
 
     /**
+     * @param contextLogger {@link ContextLogger}
      * @return Create new instance of builder with all defaults set.
      */
-    public static TLAwsClientBuilder standard() {
+    public static TLAwsClientBuilder standard(ContextLogger contextLogger) {
+        TLAwsClientBuilder.contextLogger = contextLogger;
         return new TLAwsClientBuilder();
     }
 

@@ -16,7 +16,6 @@ import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
 import software.amazon.awssdk.core.client.config.ClientOverrideConfiguration;
 import software.amazon.awssdk.regions.Region;
 
-import javax.naming.Context;
 import java.util.Map;
 
 public class TLAwsClient implements AWSClient {
@@ -30,7 +29,7 @@ public class TLAwsClient implements AWSClient {
     private ClientOverrideConfiguration clientConfiguration;
     private Region defaultRegion;
     private S3Configuration s3Configuration;
-    private ContextLogger contextLogger;
+    private static ContextLogger contextLogger;
 
     /**
      * Constructor initialize values
@@ -48,7 +47,7 @@ public class TLAwsClient implements AWSClient {
     }
 
     public static TLAwsClientBuilder builder() {
-        return TLAwsClientBuilder.standard();
+        return TLAwsClientBuilder.standard(contextLogger);
     }
 
     /**

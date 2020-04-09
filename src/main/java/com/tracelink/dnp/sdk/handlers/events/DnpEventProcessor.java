@@ -55,11 +55,13 @@ public class DnpEventProcessor<T extends TLObject, V extends TLObject>
     }
 
     @Override
-    protected TLContext buildContext(JsonObject moduleConfig,
-                                     HeadersInternalRequestHeaderV2 headers,
-                                     ContextLogger logger) {
-        // TODO
-        return DnpContextImpl.builder().build();
+    protected TLContext buildContext(HeadersInternalRequestHeaderV2 headers, ContextLogger logger) {
+        return DnpContextImpl.builder()
+                .withVertx(vertx)
+                .withConfig(moduleConfig)
+                .withLogger(logger)
+                .withEventHeaders(headers)
+                .build();
     }
 
     @Override

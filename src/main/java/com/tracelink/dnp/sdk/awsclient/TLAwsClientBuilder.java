@@ -98,7 +98,7 @@ public class TLAwsClientBuilder {
         );
 
         TLAwsClient awsManager = new TLAwsClient(contextLogger);
-        awsManager.initialize(params);
+        awsManager.initialize(params, contextLogger);
         return awsManager;
     }
 
@@ -256,6 +256,19 @@ public class TLAwsClientBuilder {
 
     public TLAwsClientBuilder withMaxBackoff(Integer maxBackoff) {
         setMaxBackoff(maxBackoff);
+        return this;
+    }
+
+    public void setContextLogger(ContextLogger contextLogger) {
+        this.contextLogger = contextLogger;
+    }
+
+    public ContextLogger getContextLogger() {
+        return contextLogger;
+    }
+
+    public TLAwsClientBuilder withContextLogger(ContextLogger contextLogger) {
+        setContextLogger(contextLogger);
         return this;
     }
 

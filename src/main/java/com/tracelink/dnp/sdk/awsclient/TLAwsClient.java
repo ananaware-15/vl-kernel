@@ -43,7 +43,6 @@ public class TLAwsClient implements AWSClient {
         awsCredentialsProvider = null;
         clientConfiguration = null;
         defaultRegion = Region.US_EAST_1;
-        this.contextLogger = contextLogger;
     }
 
 
@@ -56,12 +55,12 @@ public class TLAwsClient implements AWSClient {
      *
      * @param initializationParams - Initialize manager with proper settings. Called from builder.
      */
-    void initialize(TLAwsClientParams initializationParams) {
+    void initialize(TLAwsClientParams initializationParams, ContextLogger contextLogger) {
         this.awsCredentialsProvider = initializationParams.getAwsCredentialsProvider();
         this.defaultRegion = initializationParams.getDefaultRegion();
         this.clientConfiguration = initializationParams.getClientConfiguration();
         this.s3Configuration = initializationParams.getS3Configuration();
-
+        this.contextLogger = contextLogger;
 
     }
 

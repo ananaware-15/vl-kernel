@@ -98,7 +98,7 @@ public class TLAwsClientBuilder {
         );
 
         TLAwsClient awsManager = new TLAwsClient(contextLogger);
-        awsManager.initialize(params);
+        awsManager.initialize(params, contextLogger);
         return awsManager;
     }
 

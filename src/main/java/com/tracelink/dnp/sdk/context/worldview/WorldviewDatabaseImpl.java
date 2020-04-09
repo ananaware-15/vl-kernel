@@ -124,8 +124,8 @@ public class WorldviewDatabaseImpl implements TLDBClient {
                                 .setDataspace(dataspace)
                                 .build();
                         contextLogger.info("Worldview initialization. DB name is {}.", dbName);
-                        WorldviewDatabase db = worldviewClientRx.createDb(dbConfig).blockingGet();
-                        this.internalDatabase = db;
+                        // please be careful with blockingGet(), this is a special case to use it here.
+                        this.internalDatabase = worldviewClientRx.createDb(dbConfig).blockingGet();
                         this.loadSchema(context);
                     }
                     return internalDatabase;

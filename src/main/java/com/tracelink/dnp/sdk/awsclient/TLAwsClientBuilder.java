@@ -5,24 +5,19 @@ import com.tracelink.dnp.sdk.awsclient.models.AwsConfig;
 import com.tracelink.dnp.sdk.awsclient.models.TLAwsClientParams;
 import com.tracelink.dnp.sdk.exceptions.InternalException;
 import com.tracelink.dnp.sdk.models.s3.S3Configuration;
-import com.tracelink.dnp.sdk.utils.Utils;
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
 import software.amazon.awssdk.auth.credentials.ProfileCredentialsProvider;
 import software.amazon.awssdk.core.client.config.ClientOverrideConfiguration;
 import software.amazon.awssdk.core.retry.RetryPolicy;
 import software.amazon.awssdk.core.retry.backoff.BackoffStrategy;
 import software.amazon.awssdk.core.retry.conditions.RetryCondition;
-import software.amazon.awssdk.profiles.ProfileFile;
-import software.amazon.awssdk.profiles.ProfileFile.Type;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.regions.providers.AwsRegionProvider;
 
-import java.io.File;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Supplier;
 
-import static org.apache.commons.lang3.StringUtils.isEmpty;
 
 public class TLAwsClientBuilder {
 
@@ -102,7 +97,7 @@ public class TLAwsClientBuilder {
                 .orElse(orElse(this.defaultRegion, DEFAULT_REGION))
         );
 
-        TLAwsClient awsManager = new TLAwsClient();
+        TLAwsClient awsManager = new TLAwsClient(contextLogger);
         awsManager.initialize(params);
         return awsManager;
     }

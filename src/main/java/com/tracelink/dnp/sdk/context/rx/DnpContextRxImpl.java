@@ -9,7 +9,7 @@ import com.tracelink.dnp.api.context.timer.rx.TimerClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 
-public class DefaultDnpContextRx implements DnpContextRx {
+public class DnpContextRxImpl implements DnpContextRx {
 
     @Override
     public TransportClientRx transport() {

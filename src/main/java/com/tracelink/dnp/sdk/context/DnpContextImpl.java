@@ -1,0 +1,124 @@
+package com.tracelink.dnp.sdk.context;
+
+import com.tracelink.dnp.api.context.DnpContext;
+import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
+import com.tracelink.dnp.api.context.headers.Headers;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.policy.PolicyClient;
+import com.tracelink.dnp.api.context.timer.TimerClient;
+import com.tracelink.dnp.api.context.transport.TransportClient;
+import com.tracelink.dnp.api.context.worldview.WorldviewClient;
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.sdk.context.configuration.ConfigurationClientImpl;
+import com.tracelink.dnp.sdk.context.headers.HeadersImpl;
+import com.tracelink.dnp.sdk.context.timer.TimerClientImpl;
+import com.tracelink.dnp.utils.parser.JsonObject;
+import io.vertx.reactivex.core.Vertx;
+
+public class DnpContextImpl implements DnpContext {
+
+    private final TransportClient transportClient;
+    private final ConfigurationClient configurationClient;
+    private final PolicyClient policyClient;
+    private final TimerClient timerClient;
+    private final WorldviewClient worldviewClient;
+    private final ContextLogger logger;
+    private final Headers headers;
+
+    private DnpContextImpl(DnpContextBuilder builder) {
+        this.transportClient = null;    // TODO
+        this.configurationClient = new ConfigurationClientImpl(builder.config);
+        this.policyClient = null;       // TODO
+        this.timerClient = new TimerClientImpl(builder.vertx, builder.logger, builder);
+        this.worldviewClient = null;    // TODO
+        this.logger = builder.logger;
+        this.headers = new HeadersImpl(builder.eventHeaders);
+    }
+
+    @Override
+    public TransportClient transport() {
+        return transportClient;
+    }
+
+    @Override
+    public ConfigurationClient configuration() {
+        return configurationClient;
+    }
+
+    @Override
+    public PolicyClient policy() {
+        return policyClient;
+    }
+
+    @Override
+    public TimerClient timer() {
+        return timerClient;
+    }
+
+    @Override
+    public WorldviewClient worldview() {
+        return worldviewClient;
+    }
+
+    @Override
+    public ContextLogger log() {
+        return logger;
+    }
+
+    @Override
+    public Headers headers() {
+        return headers;
+    }
+
+    public static DnpContextBuilder builder() {
+        return new DnpContextBuilder();
+    }
+
+    public static final class DnpContextBuilder {
+
+        private Vertx vertx;
+        private JsonObject config;
+        private ContextLogger logger;
+        private HeadersInternalRequestHeaderV2 eventHeaders;
+
+        private DnpContextBuilder() {
+        }
+
+        /**
+         * Make a copy of the builder.
+         *
+         * @return Builder copy
+         */
+        public DnpContextBuilder copy() {
+            return new DnpContextBuilder()
+                    .withVertx(vertx)
+                    .withConfig(config)
+                    .withLogger(logger)
+                    .withEventHeaders(eventHeaders);
+        }
+
+        public DnpContextBuilder withVertx(Vertx vertx) {
+            this.vertx = vertx;
+            return this;
+        }
+
+        public DnpContextBuilder withConfig(JsonObject config) {
+            this.config = config;
+            return this;
+        }
+
+        public DnpContextBuilder withLogger(ContextLogger logger) {
+            this.logger = logger;
+            return this;
+        }
+
+        public DnpContextBuilder withEventHeaders(HeadersInternalRequestHeaderV2 eventHeaders) {
+            this.eventHeaders = eventHeaders;
+            return this;
+        }
+
+        public DnpContext build() {
+            return new DnpContextImpl(this);
+        }
+    }
+}

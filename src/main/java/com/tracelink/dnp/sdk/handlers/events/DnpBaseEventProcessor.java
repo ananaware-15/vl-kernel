@@ -235,14 +235,12 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                 .flatMap(pair -> buildRequest(pair, event));
     }
 
-    protected abstract TLContext buildContext(JsonObject moduleConfig,
-                                              HeadersInternalRequestHeaderV2 headers,
-                                              ContextLogger logger);
+    protected abstract TLContext buildContext(HeadersInternalRequestHeaderV2 headers, ContextLogger logger);
 
     private TLContext buildContext(HeadersInternalRequestHeaderV2 headers) {
         ContextLogger logger = createLogger(headers);
         this.defaultLogger = createLogger(headers.getLicensePlate());
-        return buildContext(moduleConfig, headers, logger);
+        return buildContext(headers, logger);
     }
 
     private Try<Pair<TLContext, String>> doesTopicMatch(Pair<TLContext, String> contextPayload,

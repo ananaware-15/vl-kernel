@@ -6,12 +6,12 @@ import com.tracelink.dnp.api.context.S3Path;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.HandlerErrorCode;
 import com.tracelink.dnp.api.exceptions.HttpCodedException;
-import com.tracelink.dnp.sdk.models.s3.DynamicIS3;
-import com.tracelink.dnp.sdk.models.s3.EphemeralIS3;
+import com.tracelink.dnp.sdk.models.s3.DynamicS3;
+import com.tracelink.dnp.sdk.models.s3.EphemeralS3;
 import com.tracelink.dnp.sdk.models.s3.IS3Category;
 import com.tracelink.dnp.sdk.models.s3.S3BucketConfiguration;
 import com.tracelink.dnp.sdk.models.s3.S3Configuration;
-import com.tracelink.dnp.sdk.models.s3.StaticIS3;
+import com.tracelink.dnp.sdk.models.s3.StaticS3;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Maybe;
 import org.apache.commons.io.IOUtils;
@@ -71,7 +71,7 @@ public class TLS3ClientImpl implements com.tracelink.dnp.api.context.S3Client {
     private ContextLogger contextLogger;
 
     private static List<Class<? extends IS3Category>> s3CategoryClasses =
-            Lists.newArrayList(DynamicIS3.class, StaticIS3.class, EphemeralIS3.class);
+            Lists.newArrayList(DynamicS3.class, StaticS3.class, EphemeralS3.class);
 
 
     private static String DELIMITER = "/";

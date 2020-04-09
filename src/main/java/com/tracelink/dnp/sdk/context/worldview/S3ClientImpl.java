@@ -7,12 +7,12 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.dnp.sdk.models.s3.DynamicIS3;
-import com.tracelink.dnp.sdk.models.s3.EphemeralIS3;
+import com.tracelink.dnp.sdk.models.s3.DynamicS3;
+import com.tracelink.dnp.sdk.models.s3.EphemeralS3;
 import com.tracelink.dnp.sdk.models.s3.IS3Category;
 import com.tracelink.dnp.sdk.models.s3.S3BucketConfiguration;
 import com.tracelink.dnp.sdk.models.s3.S3Configuration;
-import com.tracelink.dnp.sdk.models.s3.StaticIS3;
+import com.tracelink.dnp.sdk.models.s3.StaticS3;
 import io.reactivex.Maybe;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -76,7 +76,7 @@ public class S3ClientImpl implements com.tracelink.dnp.api.context.worldview.S3C
 
 
     private static List<Class<? extends IS3Category>> s3BucketTypeClasses =
-            Lists.newArrayList(DynamicIS3.class, StaticIS3.class, EphemeralIS3.class);
+            Lists.newArrayList(DynamicS3.class, StaticS3.class, EphemeralS3.class);
 
     public Map<Class<? extends IS3Category>, List<String>> getS3TypeToBucketMap() {
         return s3TypeToBucketMap;
@@ -102,14 +102,14 @@ public class S3ClientImpl implements com.tracelink.dnp.api.context.worldview.S3C
     public String getBucketByType(S3TypeEnum s3TypeEnum) {
         switch (s3TypeEnum) {
             case EPHEMERAL:
-                return getBucketByType(EphemeralIS3.class);
+                return getBucketByType(EphemeralS3.class);
             case STATIC:
-                return getBucketByType(StaticIS3.class);
+                return getBucketByType(StaticS3.class);
 
             case DYNAMIC:
             default:
                 // For now we'll return the Dynamic type for default.
-                return getBucketByType(DynamicIS3.class);
+                return getBucketByType(DynamicS3.class);
         }
     }
 

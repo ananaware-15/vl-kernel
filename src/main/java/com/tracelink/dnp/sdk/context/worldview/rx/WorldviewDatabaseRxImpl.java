@@ -51,6 +51,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveKey;
+import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveKeys;
+
 public class WorldviewDatabaseRxImpl implements TLDBClientRx {
 
     private WorldviewDatabase internalDatabase;
@@ -372,12 +375,24 @@ public class WorldviewDatabaseRxImpl implements TLDBClientRx {
 
     @Override
     public Single<ReadResult> getOne(String key, ReadContext context) {
+        key = toEffectiveKey(key);
         com.tracelink.wv.common.model.context.ReadContext readContext =
                 new com.tracelink.wv.common.model.context.ReadContext();
         Pair<String, com.tracelink.wv.common.model.context.ReadContext> params = Pair.of(key, readContext);
         return getDbInstance(context)
                 .flatMap(worldviewDatabase -> chainAsync(worldviewDatabase, params, this::getOneWithDb))
                 .map(Try::get);
+    }
+
+    @Override
+    public Single<ReadResult> getOneAfterTransaction(String key, long dbTxId, ReadContext readContext) {
+        return Single.error(new BadRequestException("getOneAfterTransaction is unsupported."));
+    }
+
+    @Override
+    public Single<ReadResult> getOneLatest(String key, ReadContext context) {
+        // TODO: update the implementation after integrate with TLDB 4.5.0
+        return getOne(key, context);
     }
 
     @Override
@@ -461,12 +476,24 @@ public class WorldviewDatabaseRxImpl implements TLDBClientRx {
 
     @Override
     public Single<ReadResult> getMany(List<String> keys, ReadContext context) {
+        keys = toEffectiveKeys(keys);
         com.tracelink.wv.common.model.context.ReadContext readContext =
                 new com.tracelink.wv.common.model.context.ReadContext();
         Pair<List<String>, com.tracelink.wv.common.model.context.ReadContext> params = Pair.of(keys, readContext);
         return getDbInstance(context)
                 .flatMap(worldviewDatabase -> chainAsync(worldviewDatabase, params, this::getManyWithDb))
                 .map(Try::get);
+    }
+
+    @Override
+    public Single<ReadResult> getManyAfterTransaction(List<String> keys, long dbTxId, ReadContext readContext) {
+        return Single.error(new BadRequestException("getManyAfterTransaction is unsupported."));
+    }
+
+    @Override
+    public Single<ReadResult> getManyLatest(List<String> keys, ReadContext context) {
+        // TODO: update the implementation after integrate with TLDB 4.5.0
+        return getMany(keys, context);
     }
 
     @Override
@@ -478,6 +505,18 @@ public class WorldviewDatabaseRxImpl implements TLDBClientRx {
         return getDbInstance(context)
                 .flatMap(worldviewDatabase -> chainAsync(worldviewDatabase, params, this::scanWithDb))
                 .map(Try::get);
+    }
+
+    @Override
+    public Single<ReadResult> scanAfterTransaction(String lastScanKey, int pageSize,
+                                                   int dbTxId, ReadContext readContext) {
+        return Single.error(new BadRequestException("scanAfterTransaction is unsupported."));
+    }
+
+    @Override
+    public Single<ReadResult> scanLatest(String lastScanKey, int pageSize, ReadContext context) {
+        // TODO: update the implementation after integrate with TLDB 4.5.0
+        return scan(lastScanKey, pageSize, context);
     }
 
     @Override
@@ -495,6 +534,17 @@ public class WorldviewDatabaseRxImpl implements TLDBClientRx {
                                 .flatMap(worldviewDatabase -> chainAsync(worldviewDatabase, params, this::queryWithDb)))
                 .getOrElseGet(e -> Single.just(Try.failure(e)))
                 .map(Try::get);
+    }
+
+    @Override
+    public Single<ReadResult> queryAfterTransaction(Query query, long dbTxId, ReadContext readContext) {
+        return Single.error(new BadRequestException("queryAfterTransaction is unsupported."));
+    }
+
+    @Override
+    public Single<ReadResult> queryLatest(Query query, ReadContext context) {
+        // TODO: update the implementation after integrate with TLDB 4.5.0
+        return query(query, context);
     }
 
     @Override

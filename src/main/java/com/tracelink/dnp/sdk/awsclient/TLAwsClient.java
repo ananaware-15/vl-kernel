@@ -29,7 +29,7 @@ public class TLAwsClient implements AWSClient {
     private ClientOverrideConfiguration clientConfiguration;
     private Region defaultRegion;
     private S3Configuration s3Configuration;
-    private static ContextLogger contextLogger;
+    private ContextLogger contextLogger;
 
     /**
      * Constructor initialize values
@@ -46,8 +46,9 @@ public class TLAwsClient implements AWSClient {
         this.contextLogger = contextLogger;
     }
 
+
     public static TLAwsClientBuilder builder() {
-        return TLAwsClientBuilder.standard(contextLogger);
+        return TLAwsClientBuilder.standard();
     }
 
     /**

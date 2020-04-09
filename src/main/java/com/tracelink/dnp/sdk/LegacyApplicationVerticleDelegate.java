@@ -57,7 +57,6 @@ import static com.tracelink.dnp.sdk.context.ModuleContext.getModuleContext;
 import static java.lang.String.format;
 
 final class LegacyApplicationVerticleDelegate extends InternalDelegate {
-    private DbConfig dbConfig;
     private List<EventHandlerData> eventHandlers = Lists.newArrayList();
     private List<ApplicationModuleData> applicationModules = Lists.newArrayList();
     private Context startupContext;
@@ -69,8 +68,9 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
 
     private Single<Context> createContext() {
         EventUtils eventUtils = new EventUtils(getVertex(), defaultLogger);
-        return Try.of(WorldviewClientsCache::getInstance)
-                .flatMap(worldviewClientsCache -> worldviewClientsCache.getWvClient(dbConfig))
+        return getModuleContext()
+                .map(moduleContext -> getDatabase(moduleContext.getAppName(),
+                        initialSettings.getInitialInternalDataSpace()))
                 .toSingle()
                 .flatMap(db -> {
                     var clients = eventUtils.createClients(initialSettings.getInternalHeader(), db, defaultLogger);
@@ -88,6 +88,28 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
                 .withLogger(defaultLogger)
                 .withVertx(getVertex())
                 .build();
+    }
+
+    private Database getDatabase(String appName, String dataspace) {
+        if (!Strings.isNullOrEmpty(appName) && !Strings.isNullOrEmpty(dataspace)) {
+            String dbName = String.format("%s-%s-db", appName, dataspace);
+            DbConfig dbConfig = DbConfig.DbConfigBuilder.newInstance()
+                    .setAppName(appName)
+                    .setDbName(dbName)
+                    .setDataspace(dataspace)
+                    .build();
+            return WorldviewClientsCache.getInstance()
+                    .getWvClient(dbConfig)
+                    .map(db -> ((WorldviewDatabaseImpl) db).withContextLogger(defaultLogger))
+                    .getOrElseGet(error -> {
+                        defaultLogger.error(format("fail to get wv client for %s", dbName), error);
+                        return new WorldviewDatabaseImpl(getVertex())
+                                .withContextLogger(defaultLogger);
+                    });
+        } else {
+            return new WorldviewDatabaseImpl(getVertex())
+                    .withContextLogger(defaultLogger);
+        }
     }
 
     private Completable loadSeedDataWithRetry(AWSClient awsClient) {
@@ -422,17 +444,7 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
     private Completable saveModuleSaveDataToWv(ModuleSeedData moduleSeedData) {
         String appName = parent.config.getString("appName");
         String dataspace = moduleSeedData.getDataspace();
-        String dbName = String.format("%s-%s-db", appName, dataspace);
-        this.dbConfig = DbConfig.DbConfigBuilder.newInstance()
-                .setAppName(appName)
-                .setDbName(dbName)
-                .setDataspace(dataspace)
-                .build();
-        return Single.just(WorldviewClientsCache.getInstance())
-                .flatMap(worldviewClientsCache -> worldviewClientsCache.getWvClient(dbConfig)
-                        .map(db -> ((WorldviewDatabaseImpl) db).withContextLogger(defaultLogger))
-                        .map(Single::just)
-                        .getOrElseGet(Single::error))
+        return Single.fromCallable(() -> getDatabase(appName, dataspace))
                 .flatMapCompletable(wvclient -> {
                     // If have seed data to load, make that wv client
                     // can be accessible from Application Module to use the seed dat

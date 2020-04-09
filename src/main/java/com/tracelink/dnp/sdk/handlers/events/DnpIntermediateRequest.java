@@ -14,15 +14,15 @@ class DnpIntermediateRequest<T> {
         this.payload = payload;
     }
 
-    public Message<String> getEvent() {
+    public Message<String> event() {
         return event;
     }
 
-    public TLContext getContext() {
+    public TLContext context() {
         return context;
     }
 
-    public T getPayload() {
+    public T payload() {
         return payload;
     }
 

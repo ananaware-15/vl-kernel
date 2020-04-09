@@ -1,6 +1,8 @@
 package com.tracelink.dnp.sdk.handlers.events;
 
+import com.google.common.collect.Lists;
 import com.jayway.jsonpath.Configuration;
+import com.jayway.jsonpath.DocumentContext;
 import com.jayway.jsonpath.JsonPath;
 import com.jayway.jsonpath.ParseContext;
 import com.jayway.jsonpath.spi.json.JacksonJsonProvider;
@@ -12,8 +14,12 @@ import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.api.exceptions.DnpException;
+import com.tracelink.dnp.api.exceptions.HttpCodedException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
 import com.tracelink.dnp.sdk.exceptions.HandlerException;
@@ -28,6 +34,9 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.reactivex.disposables.Disposable;
+import io.vertx.core.eventbus.DeliveryOptions;
+import io.vertx.core.json.Json;
+import io.vertx.core.json.jackson.JacksonCodec;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.EventBus;
 import io.vertx.reactivex.core.eventbus.Message;
@@ -35,10 +44,15 @@ import io.vertx.reactivex.core.eventbus.MessageConsumer;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
+import java.util.Date;
+import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ExecutorService;
+import java.util.stream.Collectors;
+
+import static com.tracelink.dnp.utils.DnpUtils.uuid;
 
 public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObject> {
 
@@ -55,12 +69,12 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
 
     protected final ExecutorService threadPool;
     protected final Vertx vertx;
+    protected final JsonObject moduleConfig;
     protected TypeReferenceWrapper<T> requestClass;
     protected TypeReferenceWrapper<V> responseClass;
 
     private final EventBus eventBus;
     private final WorldviewClientsCache wvClients;
-    private final JsonObject moduleConfig;
     private final EventUtils eventUtils;
     private final ErrorHandlingUtils exceptionUtils;
     private final BusinessContextConfiguration businessContextCfg;
@@ -94,7 +108,6 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                     }
                     return new BusinessContextConfiguration();
                 });
-
     }
 
     DnpBaseEventProcessor<T, V> withPrefix(String prefix) {
@@ -190,15 +203,19 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     }
 
     private Completable processEvent(Message<String> request, String topic, String replyTopic) {
-        var extractedRequest = extractHeadersAndBuildContext(request, topic);
+        Try<DnpIntermediateRequest<String>> extractedRequest = extractHeadersAndBuildContext(request, topic);
         if (extractedRequest.isFailure()) {
             defaultLogger.error("Error while extracting header information", extractedRequest.getCause());
             return Completable.error(extractedRequest.getCause());
         }
 
-        // TODO rest of the stuff
-
-        return Completable.complete();
+        return extractedRequest
+                .toSingle()
+                .flatMap(im -> resolveS3PayloadIfNeeded(im, topic))
+                .flatMap(im -> eventValidation(im, topic))
+                .flatMap(im -> invokeHandler(im, topic))
+                .flatMapCompletable(im -> replyOnSuccess(im, replyTopic))
+                .onErrorResumeNext(ex -> replyOnFailure(extractedRequest.get(), ex, topic, replyTopic));
     }
 
     private Try<DnpIntermediateRequest<String>> extractHeadersAndBuildContext(Message<String> event, String topic) {
@@ -247,6 +264,16 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                 .build());
     }
 
+    protected Try<DnpIntermediateRequest<V>> buildRequest(Message<String> event,
+                                                               TLContext context,
+                                                               V payload) {
+        return Try.of(() -> DnpIntermediateRequest.<V>builder()
+                .withEvent(event)
+                .withHandlerContext(context)
+                .withPayload(payload)
+                .build());
+    }
+
     private Pair<TLContext, String> handleMismatchedTopic(Pair<TLContext, String> contextPayload,
                                                           Message<String> event,
                                                           String topic) throws HandlerException {
@@ -263,5 +290,195 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                     contextPayload.getLeft().log().warn(errMsg);
                     return exceptionUtils.createDnpError(new BadRequestException(errMsg), event, topic);
                 });
+    }
+
+    private Single<DnpIntermediateRequest<String>> resolveS3PayloadIfNeeded(DnpIntermediateRequest<String> input,
+                                                                            String topic) {
+        var log = input.context().log();
+        return retrieveBodyFromS3IfNecessary(input.context(), input.payload())
+                .flatMap(payload -> buildRequest(Pair.of(input.context(), payload), input.event()).toSingle())
+                .onErrorResumeNext(ex -> {
+                    String msg = "Failed to retrieve large message body";
+                    log.error(msg, ex);
+                    return Single.error(exceptionUtils.createDnpError(
+                            new InternalServerErrorException(msg, ex), input.event(), topic));
+                });
+    }
+
+    private Single<String> retrieveBodyFromS3IfNecessary(TLContext context, String payload) {
+        // return messageHelper.retrieveBodyFromS3IfNecessary(jsonMessage, requestClazz);
+        return Single.just(payload);
+    }
+
+    private Single<DnpIntermediateRequest<String>> eventValidation(DnpIntermediateRequest<String> input, String topic) {
+        String appName = Optional.ofNullable(input.context().headers().event())
+                .map(EventHeaders::appName)
+                .orElse("??");
+
+        return eventUtils.validateJson(appName, input.payload(), topic, input.context().log())
+                .mapException(ex -> exceptionUtils.createDnpError(
+                        new BadRequestException(ex.getMessage()), input.event(), topic))
+                .map(x -> input)
+                .toSingle();
+    }
+
+    private Single<DnpIntermediateRequest<V>> invokeHandler(DnpIntermediateRequest<String> input, String topic) {
+
+        return handleEventBase(input, JacksonCodec.decodeValue(input.payload(), requestClass), topic)
+                .onErrorResumeNext(err -> {
+                    // TODO Backward Compatibility for Edison 2 need to remove this in Edison 3,
+                    if (err instanceof HttpCodedException) {
+                        return Single.error(exceptionUtils.createError((HttpCodedException) err,
+                                input.event(), topic));
+                    } else if (err instanceof DnpException) {
+                        return Single.error(exceptionUtils.createDnpError((DnpException) err,
+                                input.event(), topic));
+                    } else {
+                        return Single.error(exceptionUtils.createDnpError(new BadRequestException(err.getMessage(),
+                                err), input.event(), topic));
+                    }
+                });
+    }
+
+    private Single<DnpIntermediateRequest<V>> handleEventBase(DnpIntermediateRequest<String> input,
+                                                              T request,
+                                                              String topic) {
+
+        return Single.just(input)
+                .doOnSuccess(in -> logRequest(in.context().log(), topic, request))
+                .flatMap(in -> handleEvent(in, request, topic))
+                .doOnSuccess(req -> logResponse(input.context().log(), topic, req.payload()))
+                .doOnError(ex -> logResponse(input.context().log(), topic, ex));
+    }
+
+    protected abstract Single<DnpIntermediateRequest<V>> handleEvent(DnpIntermediateRequest<String> input,
+                                                                     T request,
+                                                                     String topic);
+
+    protected HandlerException handleException(Throwable exception, Message<String> event, String topic) {
+        if (exception instanceof HttpCodedException) {
+            HttpCodedException hce = (HttpCodedException) exception;
+            if (hce.getCause() != null) {
+                return exceptionUtils.createError(hce.getErrorCode(), hce.getCause(), event, topic);
+            } else {
+                return exceptionUtils.createErrorNoStackTrace(hce.getErrorCode(), hce.getErrorMessage(), event, topic);
+            }
+        } else if (exception instanceof HandlerException) {
+            return (HandlerException) exception;
+        } else if (exception instanceof DnpException) {
+            DnpException hce = (DnpException) exception;
+            return exceptionUtils.createDnpError(hce, event, topic);
+        } else {
+            return exceptionUtils.createDnpError(new InternalServerErrorException(exception.getMessage(), exception),
+                    event, topic);
+        }
+    }
+
+    /**
+     * Helper method to call when the EventProcessor has a successful response
+     * This method replies the response on the event bus
+     *
+     * @param input IntermediateRequest
+     * @return Completable
+     */
+    private Completable replyOnSuccess(DnpIntermediateRequest<V> input, String replyTopic) {
+        return Single.just(createSuccessMessage(input, replyTopic))
+                .flatMapCompletable(msg ->
+                        Completable.fromAction(() -> input.event().reply(msg.getRight(), msg.getLeft())))
+                .doOnError(ex -> input.context().log().error(
+                        "Failed to reply for topic: " + input.event().address(), ex))
+                .onErrorComplete();
+    }
+
+    private Pair<DeliveryOptions, String> createSuccessMessage(DnpIntermediateRequest<V> input, String replyTopic) {
+        EventHeaders eventHeaders = input.context().headers().event();
+        HeadersInternalResponseHeaderV2 responseHeaderV1 = new HeadersInternalResponseHeaderV2();
+        HeaderContextV2 contextV1 = new HeaderContextV2();
+        contextV1.withEventId(uuid())
+                .withOwnerId(eventHeaders.ownerId())
+                .withPublisher(eventHeaders.publisher())
+                .withTimestamp(new Date().getTime());
+
+        responseHeaderV1.withIsErr(false)
+                .withEventName(replyTopic)
+                .withContext(contextV1)
+                .withLicensePlate(eventHeaders.licensePlate())
+                .withLocalizationCode(eventHeaders.localizationCode())
+                .withOwnerId(eventHeaders.ownerId());
+
+        DeliveryOptions options = new DeliveryOptions();
+        options.addHeader("headerJson", Json.encode(responseHeaderV1));
+
+        return Pair.of(options, Json.encode(input.payload()));
+    }
+
+    /**
+     * Helper method to call when the EventProcessor has a failure response
+     * This method replies the response on the event bus
+     *
+     * @param input          IntermediateRequest
+     * @param replyException Exception
+     * @return Completable
+     */
+    private Completable replyOnFailure(DnpIntermediateRequest<String> input, Throwable replyException,
+                                       String topic, String replyTopic) {
+        return Single.just(exceptionUtils.createErrorMessage(replyException, topic, replyTopic, input.context().log()))
+                .flatMapCompletable(msg ->
+                        Completable.fromAction(() -> input.event().reply(msg.getRight(), msg.getLeft())))
+                .doOnError(ex -> input.context().log().error(
+                        "Failed to reply for topic: " + input.event().address(), ex))
+                .onErrorComplete();
+    }
+
+    private void logRequest(ContextLogger logger, String topic, T request) {
+        setBusinessContextLog(logger, requestClass, request);
+        logger.info("handleEvent enter [{}] blocking?={}", topic, (this instanceof DnpEventProcessor));
+    }
+
+    private void logResponse(ContextLogger logger, String topic, V response) {
+        setBusinessContextLog(logger, responseClass, response);
+        logger.info("handleEvent exit [{}] success", topic);
+        clearBusinessContextLog(logger);
+    }
+
+    private void logResponse(ContextLogger logger, String topic, Throwable ex) {
+        logger.info("handleEvent exit [{}] error [{}]", topic, ex.getLocalizedMessage());
+        clearBusinessContextLog(logger);
+    }
+
+    private void setBusinessContextLog(ContextLogger logger, TypeReferenceWrapper<?> type, Object payload) {
+        List<BusinessContextConfiguration.Rule> rules = getLogConfig(type);
+        if (!rules.isEmpty()) {
+            DocumentContext context = PARSE_CONTEXT.parse(Json.encode(payload));
+            List<String> businessContext =
+                    rules.stream()
+                            .filter(rule -> StringUtils.isNoneEmpty(rule.getName(), rule.getExpression()))
+                            .map(rule -> Pair.of(rule.getName(),
+                                    Try.of(() -> context.read(rule.getExpression())).getOrElseGet(ex -> null)))
+                            .filter(pair -> Objects.nonNull(pair.getRight()))
+                            .map(pair -> pair.getLeft() + ":" + pair.getRight())
+                            .collect(Collectors.toList());
+
+            logger.addContextParam(ContextKeys.BUSINESS_CONTEXT, Json.encode(businessContext));
+        } else {
+            clearBusinessContextLog(logger);
+        }
+    }
+
+    private void clearBusinessContextLog(ContextLogger logger) {
+        logger.removeContextParam(ContextKeys.BUSINESS_CONTEXT);
+    }
+
+    /**
+     * Get the class SimpleName without the trailing version marker.
+     */
+    private List<BusinessContextConfiguration.Rule> getLogConfig(TypeReferenceWrapper<?> type) {
+        String className = getTypeClassName(type);
+        return businessContextCfg.getOrDefault(className, Lists.newArrayList());
+    }
+
+    private static String getTypeClassName(TypeReferenceWrapper<?> type) {
+        String[] parts = type.getType().getTypeName().split("\\.");
+        return parts[parts.length - 1].replaceAll("^(.*)(V\\d)$", "$1");
     }
 }

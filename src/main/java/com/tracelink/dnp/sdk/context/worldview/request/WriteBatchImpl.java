@@ -9,6 +9,9 @@ import com.tracelink.wv.client.impl.WorldviewWriteBatchImpl;
 
 import java.util.List;
 
+import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveKey;
+import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveKeys;
+
 public class WriteBatchImpl implements WriteBatch {
     private static final WorldviewWriteOptions DEFAULT_WV_OPTION = new WorldviewWriteOptions();
     private WorldviewWriteBatch batch;
@@ -91,24 +94,28 @@ public class WriteBatchImpl implements WriteBatch {
 
     @Override
     public Try<WriteBatch> delete(String key) {
+        key = toEffectiveKey(key);
         return batch.delete(key, DEFAULT_WV_OPTION)
                 .map(wvBatch -> this);
     }
 
     @Override
     public Try<WriteBatch> delete(String key, WriteOptions writeOptions) {
+        key = toEffectiveKey(key);
         return batch.delete(key, toWorldviewWriteOptions(writeOptions))
                 .map(wvBatch -> this);
     }
 
     @Override
     public Try<WriteBatch> delete(List<String> list) {
+        list = toEffectiveKeys(list);
         return batch.delete(list, DEFAULT_WV_OPTION)
                 .map(wvBatch -> this);
     }
 
     @Override
     public Try<WriteBatch> delete(List<String> list, WriteOptions writeOptions) {
+        list = toEffectiveKeys(list);
         return batch.delete(list, toWorldviewWriteOptions(writeOptions))
                 .map(wvBatch -> this);
     }

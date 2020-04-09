@@ -51,6 +51,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveKey;
+import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveKeys;
+
 public class WorldviewDatabaseImpl implements TLDBClient {
 
     private WorldviewDatabase internalDatabase;
@@ -371,12 +374,24 @@ public class WorldviewDatabaseImpl implements TLDBClient {
 
     @Override
     public Try<ReadResult> getOne(String key, ReadContext context) {
+        key = toEffectiveKey(key);
         com.tracelink.wv.common.model.context.ReadContext readContext =
                 new com.tracelink.wv.common.model.context.ReadContext();
         Pair<String, com.tracelink.wv.common.model.context.ReadContext> params = Pair.of(key, readContext);
         return getDbInstance(context)
                 .flatMap(worldviewDatabase -> chainAsync(worldviewDatabase, params, this::getOneWithDb))
                 .blockingGet();
+    }
+
+    @Override
+    public Try<ReadResult> getOneAfterTransaction(String key, long dbTxId, ReadContext readContext) {
+        return Try.failure(new BadRequestException("getOneAfterTransaction is unsupported."));
+    }
+
+    @Override
+    public Try<ReadResult> getOneLatest(String key, ReadContext context) {
+        // TODO: update the implementation after integrate with TLDB 4.5.0
+        return getOne(key, context);
     }
 
     @Override
@@ -460,12 +475,24 @@ public class WorldviewDatabaseImpl implements TLDBClient {
 
     @Override
     public Try<ReadResult> getMany(List<String> keys, ReadContext context) {
+        keys = toEffectiveKeys(keys);
         com.tracelink.wv.common.model.context.ReadContext readContext =
                 new com.tracelink.wv.common.model.context.ReadContext();
         Pair<List<String>, com.tracelink.wv.common.model.context.ReadContext> params = Pair.of(keys, readContext);
         return getDbInstance(context)
                 .flatMap(worldviewDatabase -> chainAsync(worldviewDatabase, params, this::getManyWithDb))
                 .blockingGet();
+    }
+
+    @Override
+    public Try<ReadResult> getManyAfterTransaction(List<String> keys, long dbTxId, ReadContext readContext) {
+        return Try.failure(new BadRequestException("getManyAfterTransaction is unsupported."));
+    }
+
+    @Override
+    public Try<ReadResult> getManyLatest(List<String> keys, ReadContext context) {
+        // TODO: update the implementation after integrate with TLDB 4.5.0
+        return getMany(keys, context);
     }
 
     @Override
@@ -477,6 +504,17 @@ public class WorldviewDatabaseImpl implements TLDBClient {
         return getDbInstance(context)
                 .flatMap(worldviewDatabase -> chainAsync(worldviewDatabase, params, this::scanWithDb))
                 .blockingGet();
+    }
+
+    @Override
+    public Try<ReadResult> scanAfterTransaction(String lastScanKey, int pageSize, int dbTxId, ReadContext readContext) {
+        return Try.failure(new BadRequestException("scanAfterTransaction is unsupported."));
+    }
+
+    @Override
+    public Try<ReadResult> scanLatest(String lastScanKey, int pageSize, ReadContext context) {
+        // TODO: update the implementation after integrate with TLDB 4.5.0
+        return scan(lastScanKey, pageSize, context);
     }
 
     @Override
@@ -494,6 +532,17 @@ public class WorldviewDatabaseImpl implements TLDBClient {
                                 .flatMap(worldviewDatabase -> chainAsync(worldviewDatabase, params, this::queryWithDb)))
                 .getOrElseGet(e -> Single.just(Try.failure(e)))
                 .blockingGet();
+    }
+
+    @Override
+    public Try<ReadResult> queryAfterTransaction(Query query, long dbTxId, ReadContext readContext) {
+        return Try.failure(new BadRequestException("queryAfterTransaction is unsupported."));
+    }
+
+    @Override
+    public Try<ReadResult> queryLatest(Query query, ReadContext context) {
+        // TODO: update the implementation after integrate with TLDB 4.5.0
+        return query(query, context);
     }
 
     @Override

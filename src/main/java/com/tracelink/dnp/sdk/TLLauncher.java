@@ -24,6 +24,14 @@ public class TLLauncher extends Launcher {
 
 
         // IGNITE CODE. - UNDER CONSTRUCTION
+        /*
+            Deliberately in one place for testing. This can be teased out into separate configuration sections
+            as necessary.
+
+            NOTE: There is also a way we can load initial ignite configuration via an XML file.
+            I don't really have a strong opinion towards either.
+            - XML file is less flexible, but less code/less to maintain.
+         */
         ZookeeperDiscoverySpi discoverySpi = new ZookeeperDiscoverySpi();
         discoverySpi
                 .setZkConnectionString("127.0.0.1:2181")

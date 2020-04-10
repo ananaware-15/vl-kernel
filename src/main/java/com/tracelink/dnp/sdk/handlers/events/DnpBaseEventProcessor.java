@@ -79,24 +79,27 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     private final ErrorHandlingUtils exceptionUtils;
     private final BusinessContextConfiguration businessContextCfg;
     private final PropertiesUtils propertiesUtils = new PropertiesUtils();
+    private final String prefix;
 
     private final String className;
     private ContextLogger defaultLogger;
     private MessageConsumer<String> messageConsumer;
     private Disposable consumerDisposable;
-    private String prefix;
 
     DnpBaseEventProcessor(Vertx vertx,
                           ExecutorService threadPool,
                           JsonObject moduleConfig,
-                          String licensePlate) {
+                          String licensePlate,
+                          String prefix) {
         this.vertx = vertx;
         this.threadPool = threadPool;
+        this.moduleConfig = JsonObject.of(moduleConfig.getMap());
+        this.defaultLogger = createLogger(licensePlate);
+        this.prefix = prefix;
+
         this.className = getClass().getSimpleName();
         this.wvClients = WorldviewClientsCache.getInstance();
         this.eventBus = vertx.eventBus();
-        this.moduleConfig = JsonObject.of(moduleConfig.getMap());
-        this.defaultLogger = createLogger(licensePlate);
         this.eventUtils = new EventUtils(vertx, defaultLogger);
         this.exceptionUtils = new ErrorHandlingUtils(defaultLogger);
 
@@ -109,11 +112,6 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                     }
                     return new BusinessContextConfiguration();
                 });
-    }
-
-    DnpBaseEventProcessor<T, V> withPrefix(String prefix) {
-        this.prefix = prefix;
-        return this;
     }
 
     /**
@@ -165,7 +163,6 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                     String replyTopic = annotationInfo.output();
 
                     String addressFQN = prefix + topic;
-                    final MessageConsumer<String> consumer;
                     final String address;
                     if (!propertiesUtils.disableRouting()) {
                         defaultLogger.info("prefix is {}, topic is {}, the FQN is {}", prefix, topic, addressFQN);

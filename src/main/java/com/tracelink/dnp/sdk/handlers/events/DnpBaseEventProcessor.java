@@ -72,6 +72,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     protected final JsonObject moduleConfig;
     protected TypeReferenceWrapper<T> requestClass;
     protected TypeReferenceWrapper<V> responseClass;
+    protected ContextLogger defaultLogger;
 
     private final EventBus eventBus;
     private final WorldviewClientsCache wvClients;
@@ -82,7 +83,6 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     private final String prefix;
 
     private final String className;
-    private ContextLogger defaultLogger;
     private MessageConsumer<String> messageConsumer;
     private Disposable consumerDisposable;
 
@@ -126,9 +126,11 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     /**
      * Register events with the event bus.
      *
-     * @return Single of MessageConsumer
+     * @return Completable
      */
-    public Completable register() {
+    public abstract Completable register();
+
+    protected Completable baseRegister() {
         return registerTry().toSingle().ignoreElement();
     }
 
@@ -137,7 +139,9 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
      *
      * @return Completable
      */
-    public Completable unregister() {
+    public abstract Completable unregister();
+
+    protected Completable baseUnregister() {
         return Completable.fromAction(() -> {
             this.consumerDisposable.dispose();
             this.messageConsumer.unregister();

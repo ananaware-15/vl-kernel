@@ -125,6 +125,8 @@ public class WorldviewDatabaseImpl implements TLDBClient {
                                 .build();
                         contextLogger.info("Worldview initialization. DB name is {}.", dbName);
                         // please be careful with blockingGet(), this is a special case to use it here.
+                        // this may be a temporary solution to make sure only 1 thread run create db
+                        // TODO find solution to replace blockingGet
                         this.internalDatabase = worldviewClientRx.createDb(dbConfig).blockingGet();
                         this.loadSchema(context);
                     }

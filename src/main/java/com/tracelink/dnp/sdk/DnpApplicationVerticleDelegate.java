@@ -1,7 +1,11 @@
 package com.tracelink.dnp.sdk;
 
 import com.google.common.collect.Lists;
+import com.tracelink.dnp.api.annotation.TLApplicationModule;
+import com.tracelink.dnp.api.annotation.TLHandler;
 import com.tracelink.dnp.api.context.DnpContext;
+import com.tracelink.dnp.api.handlers.events.DnpEventHandler;
+import com.tracelink.dnp.api.module.DnpApplicationModule;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.TLApplicationVerticle.InternalDelegate;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
@@ -9,12 +13,15 @@ import com.tracelink.dnp.sdk.context.DnpContextImpl;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.handlers.events.DnpBaseEventProcessor;
+import com.tracelink.dnp.sdk.handlers.events.DnpEventProcessor;
+import com.tracelink.dnp.sdk.handlers.events.DnpEventProcessorBuilder;
 import com.tracelink.dnp.sdk.module.DnpApplicationModuleHolder;
 import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
+import io.reactivex.Single;
 import org.apache.commons.collections4.CollectionUtils;
 
 import java.util.List;
@@ -25,7 +32,7 @@ import static com.tracelink.dnp.sdk.context.ModuleContext.getModuleContext;
 final class DnpApplicationVerticleDelegate extends InternalDelegate {
     private DnpContext startupContext;
     private List<DnpApplicationModuleHolder> appModuleHolders = Lists.newArrayList();
-    private List<DnpBaseEventProcessor> eventProcessors = Lists.newArrayList();
+    private List<DnpEventProcessor> eventProcessors = Lists.newArrayList();
 
     DnpApplicationVerticleDelegate(TLApplicationVerticle parent) {
         super(parent);
@@ -33,7 +40,77 @@ final class DnpApplicationVerticleDelegate extends InternalDelegate {
 
     @Override
     Completable registerEventsAndAppModules(ModuleContext moduleContext, AnnotationProcessor annotationProcessor) {
-        return null;
+        return Single.just(annotationProcessor)
+                .doOnSuccess(processor -> processor.setDeployedAt(moduleContext.getDeployedAt()))
+                .onErrorResumeNext(ex ->
+                        Single.error(new NullPointerException("Failed to create AnnotationProcessor")))
+                // use that annotation processor to register event handlers
+                .flatMap(processor -> registerEventHandlers(processor, moduleContext))
+                // use that annotation processor to register application modules
+                .flatMap(processor -> registerApplicationModules(processor, moduleContext))
+                .doOnError(err -> defaultLogger.error("Error While registering Annotation Processor: ", err))
+                .ignoreElement();
+    }
+
+    private Single<AnnotationProcessor> registerEventHandlers(AnnotationProcessor annotationProcessor,
+                                                              ModuleContext moduleContext) {
+        return annotationProcessor.findAnnotatedClasses(moduleContext.getJar(),
+                parent.getBasePackageForEvents(), TLHandler.class)
+                .onErrorReturnItem(Lists.newArrayList())
+                .flatMapCompletable(listClasses -> Observable.fromIterable(listClasses)
+                        .flatMapCompletable(classHandler -> createProcessor(classHandler, moduleContext)
+
+                                // ignore the error if handlers fail to register
+                                .onErrorComplete()))
+                .doOnComplete(() -> defaultLogger.debug("Total Event Handlers registered: " + eventProcessors.size()))
+                .andThen(Single.just(annotationProcessor));
+    }
+
+    private Completable createProcessor(Class clazz, ModuleContext moduleContext) {
+        return Single.fromCallable(() -> clazz.getDeclaredConstructor().newInstance())
+                .map(DnpEventHandler.class::cast)
+                .doOnError(ex -> defaultLogger.error(
+                        "The class " + clazz.getSimpleName() + " is not a valid event handler", ex))
+                .flatMap(handler ->
+                        new DnpEventProcessorBuilder()
+                                .withEventHandler(handler)
+                                .withVertx(getVertex())
+                                .withModuleConfig(JsonObject.of(moduleContext.getConfigMap()))
+                                .withThreadPool(parent.threadPool)
+                                .withLicensePlate(defaultLogger.getLicensePlate())
+                                .build())
+                .doOnSuccess(eventProcessors::add)
+                .flatMapCompletable(DnpEventProcessor::register)
+                .doOnError(ex -> defaultLogger.error("failed to register event handler, error: ", ex))
+                // ignore error if handler fails to register, we want to keep proceeding
+                .onErrorComplete();
+    }
+
+    private Single<AnnotationProcessor> registerApplicationModules(AnnotationProcessor annotationProcessor,
+                                                                   ModuleContext moduleContext) {
+        return annotationProcessor.findAnnotatedClasses(moduleContext.getJar(),
+                parent.getBasePackageForHandlers(), TLApplicationModule.class)
+                .onErrorReturnItem(Lists.newArrayList())
+                .flatMapCompletable(listClasses -> Observable.fromIterable(listClasses)
+                        .flatMapCompletable(classHandler ->
+                                createModule(classHandler)
+                                        .andThen(loadSchemasToCacheRepo(moduleContext, classHandler, defaultLogger))
+                                        // ignore the error if modules fails to register or fail to load schemas,
+                                        // move to next
+                                        .onErrorComplete()))
+                .doOnComplete(() ->
+                        defaultLogger.debug("Total Application Modules registered: " + appModuleHolders.size()))
+                .andThen(Single.just(annotationProcessor));
+    }
+
+    private Completable createModule(Class clazz) {
+        return Single.fromCallable(() -> clazz.getDeclaredConstructor().newInstance())
+                .map(DnpApplicationModule.class::cast)
+                .doOnError(ex -> defaultLogger.error(
+                        "The class " + clazz.getSimpleName() + " is not a valid application module", ex))
+                .map(module -> DnpApplicationModuleHolder.builder().withApplicationModule(module).build())
+                .doOnSuccess(appModuleHolders::add)
+                .ignoreElement();
     }
 
     @Override
@@ -46,6 +123,8 @@ final class DnpApplicationVerticleDelegate extends InternalDelegate {
                         .withEventHeaders(new HeadersInternalRequestHeaderV2())
                         .build())
                 .toSingle();
+
+        //TODO initialize the s3client and loadSeedData
 
         if (CollectionUtils.isEmpty(appModuleHolders)) {
             return initContextResult.ignoreElement()
@@ -62,7 +141,6 @@ final class DnpApplicationVerticleDelegate extends InternalDelegate {
                         .doOnError(ex -> defaultLogger.error("Failed to start application module", ex)))
                 .doOnComplete(() -> defaultLogger.info("Successfully started all application modules"))
                 .andThen(Completable.defer(this::initializePolicyCLient));
-
     }
 
     private Completable initializePolicyCLient() {

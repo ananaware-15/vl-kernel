@@ -1,7 +1,6 @@
 package com.tracelink.dnp.sdk.handlers.events;
 
 import com.google.common.collect.Lists;
-import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.handlers.events.DnpEventHandler;
@@ -19,13 +18,13 @@ import java.util.Objects;
 import java.util.concurrent.ExecutorService;
 
 @SuppressWarnings("rawtypes")
-public class DnpEventProcessorBuilder<T extends TLObject, V extends TLObject> {
+public class DnpEventProcessorBuilder {
 
     private Vertx vertx;
     private ExecutorService threadPool;
     private JsonObject config;
     private String licensePlate;
-    private DnpEventHandler<T, V> eventHandler;
+    private DnpEventHandler eventHandler;
 
     public DnpEventProcessorBuilder withVertx(Vertx vertx) {
         this.vertx = vertx;
@@ -47,7 +46,7 @@ public class DnpEventProcessorBuilder<T extends TLObject, V extends TLObject> {
         return this;
     }
 
-    public DnpEventProcessorBuilder withEventHandler(DnpEventHandler<T, V> eventHandler) {
+    public DnpEventProcessorBuilder withEventHandler(DnpEventHandler eventHandler) {
         this.eventHandler = eventHandler;
         return this;
     }
@@ -57,7 +56,7 @@ public class DnpEventProcessorBuilder<T extends TLObject, V extends TLObject> {
      *
      * @return DNP event processor
      */
-    public Single<DnpEventProcessor<T, V>> build() {
+    public Single<DnpEventProcessor> build() {
         return preflightCheck()
                 .flatMap(x -> buildContext())
                 .flatMap(eventHandler::preRegister)
@@ -100,7 +99,7 @@ public class DnpEventProcessorBuilder<T extends TLObject, V extends TLObject> {
         });
     }
 
-    private Try<DnpEventProcessor<T, V>> buildProcessor() {
+    private Try<DnpEventProcessor> buildProcessor() {
         return ModuleContext.getModuleContext()
                 .map(ctx -> new DnpEventProcessor<>(vertx, threadPool, config, licensePlate,
                         ctx.getPrefix(), eventHandler));

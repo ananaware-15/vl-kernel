@@ -1,12 +1,8 @@
 package com.tracelink.dnp.sdk.handlers.events;
 
 import com.google.common.collect.Lists;
-import com.tracelink.dnp.api.context.DnpContext;
-import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.handlers.events.DnpEventHandler;
-import com.tracelink.dnp.sdk.context.DnpContextImpl;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Single;
@@ -58,8 +54,6 @@ public class DnpEventProcessorBuilder {
      */
     public Single<DnpEventProcessor> build() {
         return preflightCheck()
-                .flatMap(x -> buildContext())
-                .flatMap(eventHandler::preRegister)
                 .flatMap(x -> buildProcessor())
                 .toSingle();
     }
@@ -86,16 +80,6 @@ public class DnpEventProcessorBuilder {
 
                 throw new IllegalArgumentException("Builder missing required components: " + missing);
             }
-        });
-    }
-
-    private Try<DnpContext> buildContext() {
-        return Try.of(() -> {
-            ContextLogger logger = Utils.createLogger(vertx, "default", "preRegister",
-                    eventHandler.getClass().getSimpleName(), eventHandler.getClass(), licensePlate);
-
-            return DnpContextImpl.builder().withEventHeaders(null).withLogger(logger)
-                    .withConfig(config).withVertx(vertx).build();
         });
     }
 

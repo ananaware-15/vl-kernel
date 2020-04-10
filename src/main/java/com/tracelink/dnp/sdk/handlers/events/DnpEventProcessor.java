@@ -11,9 +11,11 @@ import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRe
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.context.DnpContextImpl;
 import com.tracelink.dnp.sdk.utils.TypeReferenceWrapper;
+import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 
@@ -38,6 +40,32 @@ public class DnpEventProcessor<T extends TLObject, V extends TLObject>
         this.handler = handler;
         this.requestClass = new TypeReferenceWrapper<>(handler.getRequestType());
         this.responseClass = new TypeReferenceWrapper<>(handler.getResponseType());
+    }
+
+    /**
+     * Register events with the event bus.
+     *
+     * @return Completable
+     */
+    @Override
+    public Completable register() {
+        return createRegUnregLogger("preRegister")
+                .flatMap(this::createRegUnregContext)
+                .flatMap(handler::preRegister)
+                .toSingle().ignoreElement().andThen(super.baseRegister());
+    }
+
+    /**
+     * Unregister with the event bus.
+     *
+     * @return Completable
+     */
+    @Override
+    public Completable unregister() {
+        return createRegUnregLogger("preDestroy")
+                .flatMap(this::createRegUnregContext)
+                .flatMap(handler::preDestroy)
+                .toSingle().ignoreElement().andThen(super.baseUnregister());
     }
 
     @Override
@@ -102,5 +130,15 @@ public class DnpEventProcessor<T extends TLObject, V extends TLObject>
         } else {
             return Single.just(true);
         }
+    }
+
+    private Try<ContextLogger> createRegUnregLogger(String name) {
+        return Try.of(() -> Utils.createLogger(vertx, "default", name,
+                handler.getClass().getSimpleName(), handler.getClass(), defaultLogger.getLicensePlate()));
+    }
+
+    private Try<DnpContext> createRegUnregContext(ContextLogger logger) {
+        return Try.of(() -> DnpContextImpl.builder().withEventHeaders(null).withLogger(logger)
+                .withConfig(moduleConfig).withVertx(vertx).build());
     }
 }

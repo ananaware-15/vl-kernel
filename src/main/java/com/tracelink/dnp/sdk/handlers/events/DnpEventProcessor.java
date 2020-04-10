@@ -27,21 +27,17 @@ public class DnpEventProcessor<T extends TLObject, V extends TLObject>
 
     private DnpEventHandler<T, V> handler;
 
-    DnpEventProcessor(Vertx vertx, ExecutorService threadPool, JsonObject moduleConfig, String licensePlate) {
-        super(vertx, threadPool, moduleConfig, licensePlate);
-    }
+    DnpEventProcessor(Vertx vertx,
+                      ExecutorService threadPool,
+                      JsonObject moduleConfig,
+                      String licensePlate,
+                      String prefix,
+                      DnpEventHandler<T, V> handler) {
+        super(vertx, threadPool, moduleConfig, licensePlate, prefix);
 
-    /**
-     * Set event handler.
-     *
-     * @param handler Synchronous event handler
-     * @return This object, for chaining
-     */
-    public DnpEventProcessor<T, V> withHandler(DnpEventHandler<T, V> handler) {
         this.handler = handler;
         this.requestClass = new TypeReferenceWrapper<>(handler.getRequestType());
         this.responseClass = new TypeReferenceWrapper<>(handler.getResponseType());
-        return this;
     }
 
     @Override

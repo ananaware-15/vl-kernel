@@ -1,6 +1,6 @@
 package com.tracelink.dnp.sdk.context.rx;
 
-import com.tracelink.dnp.api.context.configuration.rx.ConfigurationClientRx;
+import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.policy.rx.PolicyClientRx;
@@ -12,12 +12,17 @@ import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 public class DnpContextRxImpl implements DnpContextRx {
 
     @Override
-    public TransportClientRx transport() {
+    public ConfigurationClient configuration() {
         return null;
     }
 
     @Override
-    public ConfigurationClientRx configuration() {
+    public Headers headers() {
+        return null;
+    }
+
+    @Override
+    public ContextLogger log() {
         return null;
     }
 
@@ -32,17 +37,12 @@ public class DnpContextRxImpl implements DnpContextRx {
     }
 
     @Override
+    public TransportClientRx transport() {
+        return null;
+    }
+
+    @Override
     public WorldviewClientRx worldview() {
-        return null;
-    }
-
-    @Override
-    public ContextLogger log() {
-        return null;
-    }
-
-    @Override
-    public Headers headers() {
         return null;
     }
 }

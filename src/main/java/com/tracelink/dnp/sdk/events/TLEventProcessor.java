@@ -137,11 +137,6 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                     }
                     return new BusinessContextConfiguration();
                 });
-
-        // TODO Remove temporary logging
-        defaultLogger.info("moduleConfigMap: {}", Json.encode(moduleConfigMap));
-        defaultLogger.info("businessContextCfg: {}", Json.encode(businessContextCfg));
-        // TODO -- End
     }
 
     TLEventProcessor(Vertx vertx, ExecutorService threadPool, String licensePlate) {
@@ -610,15 +605,6 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
 
     private void setBusinessContextLog(ContextLogger logger, TypeReferenceWrapper<?> type, Object payload) {
         List<BusinessContextConfiguration.Rule> rules = getLogConfig(type);
-
-        // TODO Remove temporary logging
-        logger.info("-- rules type:{}, name:{}, rules ({}):{}",
-                type.getType().getTypeName(),
-                getTypeClassName(type),
-                rules.size(),
-                rules.stream().map(r -> r.getName() + ":" + r.getExpression()).collect(Collectors.toList()));
-        // TODO -- End
-
         if (!rules.isEmpty()) {
             DocumentContext context = PARSE_CONTEXT.parse(Json.encode(payload));
             List<String> businessContext =
@@ -630,9 +616,6 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                             .map(pair -> pair.getLeft() + ":" + pair.getRight())
                             .collect(Collectors.toList());
 
-            // TODO Remove temporary logging
-            logger.info("-- bc:{}", businessContext);
-            // TODO -- End
             logger.addContextParam(ContextKeys.BUSINESS_CONTEXT, Json.encode(businessContext));
         } else {
             clearBusinessContextLog(logger);
@@ -640,9 +623,6 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
     }
 
     private void clearBusinessContextLog(ContextLogger logger) {
-        // TODO Remove temporary logging
-        logger.info("-- bc:*DONE*");
-        // TODO -- End
         logger.removeContextParam(ContextKeys.BUSINESS_CONTEXT);
     }
 

@@ -6,33 +6,33 @@ import org.apache.commons.lang3.StringUtils;
 
 import java.util.List;
 
-public class S3Type2BucketMapping {
+public class S3Category2BucketMapping {
 
     @JsonProperty
-    private String s3Type = "";
+    private String s3Category = "";
 
     @JsonProperty
     private List<String> bucketList = Lists.newArrayList();
 
-    public S3Type2BucketMapping() {
+    public S3Category2BucketMapping() {
     }
 
-    public S3Type2BucketMapping(String s3Type, List<String> bucketList) {
-        this.s3Type = s3Type;
+    public S3Category2BucketMapping(String s3Category, List<String> bucketList) {
+        this.s3Category = s3Category;
         this.bucketList = bucketList;
     }
 
     @Override
     public String toString() {
-        return "s3Category: " + s3Type + ", bucketList: " + StringUtils.join(bucketList, ", ");
+        return "s3Category: " + s3Category + ", bucketList: " + StringUtils.join(bucketList, ", ");
     }
 
-    public String getS3Type() {
-        return s3Type;
+    public String getS3Category() {
+        return s3Category;
     }
 
-    public void setS3Type(String s3Type) {
-        this.s3Type = s3Type;
+    public void setS3Category(String s3Category) {
+        this.s3Category = s3Category;
     }
 
     public List<String> getBucketList() {

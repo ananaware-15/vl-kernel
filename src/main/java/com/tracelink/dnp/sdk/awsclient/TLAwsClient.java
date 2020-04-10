@@ -12,8 +12,6 @@ import com.tracelink.dnp.api.context.SQSSubscriber;
 import com.tracelink.dnp.sdk.awsclient.models.TLAwsClientParams;
 import com.tracelink.dnp.sdk.awsclient.sqsutils.SQSSubscriberIml;
 import com.tracelink.dnp.sdk.exceptions.InternalException;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
 import software.amazon.awssdk.core.client.config.ClientOverrideConfiguration;
 import software.amazon.awssdk.regions.Region;
@@ -35,8 +33,9 @@ public class TLAwsClient implements AWSClient {
 
     /**
      * Constructor initialize values
+     * @param contextLogger {@link ContextLogger}
      */
-    public TLAwsClient() {
+    public TLAwsClient(ContextLogger contextLogger) {
         sqsClientsByRegion = Maps.newHashMap();
         s3ClientsByRegion = Maps.newHashMap();
         s3RxClientsByRegion = Maps.newHashMap();
@@ -45,6 +44,7 @@ public class TLAwsClient implements AWSClient {
         clientConfiguration = null;
         defaultRegion = Region.US_EAST_1;
     }
+
 
     public static TLAwsClientBuilder builder() {
         return TLAwsClientBuilder.standard();
@@ -55,11 +55,13 @@ public class TLAwsClient implements AWSClient {
      *
      * @param initializationParams - Initialize manager with proper settings. Called from builder.
      */
-    void initialize(TLAwsClientParams initializationParams) {
+    void initialize(TLAwsClientParams initializationParams, ContextLogger contextLogger) {
         this.awsCredentialsProvider = initializationParams.getAwsCredentialsProvider();
         this.defaultRegion = initializationParams.getDefaultRegion();
         this.clientConfiguration = initializationParams.getClientConfiguration();
         this.s3Configuration = initializationParams.getS3Configuration();
+        this.contextLogger = contextLogger;
+
     }
 
     /**

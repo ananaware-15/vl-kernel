@@ -10,7 +10,6 @@ import com.tracelink.dnp.sdk.awsclient.models.AwsConfig;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Yaml;
-import io.reactivex.Single;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 
@@ -18,7 +17,7 @@ import java.nio.charset.Charset;
 
 import static com.tracelink.dnp.sdk.context.ModuleContext.getModuleContext;
 
-public class TLAwsRegistry implements AWSClient {
+public class TLAwsRegistry {
 
     private static AwsConfig awsConfig = null;
 
@@ -29,18 +28,22 @@ public class TLAwsRegistry implements AWSClient {
      */
     public static Try<TLAwsClient> getClient(ContextLogger contextLogger) {
         if (awsConfig == null) {
-            registerAwsConfig()
+            registerAwsConfig(contextLogger)
                     .onSuccess(config -> awsConfig = config);
         }
 
-        return Try.of(() -> TLAwsClient.builder().withAwsConfig(awsConfig).build());
+        return Try.of(() -> TLAwsClient.builder().withAwsConfig(awsConfig).withContextLogger(contextLogger).build())
+                .onSuccess(tlAwsClient -> contextLogger.info("Instantiated TLAwsClient"))
+                .onFailure(throwable -> contextLogger.error("Failed to instantiate TLAwsClient"));
     }
 
-    private static Try<AwsConfig> registerAwsConfig() {
+    private static Try<AwsConfig> registerAwsConfig(ContextLogger contextLogger) {
         return getModuleContext()
                 .map(ModuleContext::getAws)
                 .filter(StringUtils::isNotEmpty)
-                .recoverWith(e -> getDefaultAwsConfig())
+                .recoverWith(throwable -> getDefaultAwsConfig())
+                .onSuccess(config -> contextLogger.info("TLAwsClient configuration: " + config))
+                .onFailure(throwable -> contextLogger.error("Failed to get TLAwsClient Configuration"))
                 .flatMap(config -> Yaml.decodeValue(config, AwsConfig.class));
     }
 
@@ -53,25 +56,5 @@ public class TLAwsRegistry implements AWSClient {
                     return result;
                 })
                 .recover(e -> "");
-    }
-
-    @Override
-    public S3Client s3Client() {
-        return null;
-    }
-
-    @Override
-    public SQSClient sqsClient() {
-        return null;
-    }
-
-    @Override
-    public S3ClientRx s3ClientRx() {
-        return null;
-    }
-
-    @Override
-    public SQSSubscriber sqsSubscriber() {
-        return null;
     }
 }

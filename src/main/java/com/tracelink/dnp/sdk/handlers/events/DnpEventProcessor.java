@@ -11,7 +11,6 @@ import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRe
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.context.DnpContextImpl;
 import com.tracelink.dnp.sdk.utils.TypeReferenceWrapper;
-import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -48,9 +47,8 @@ public class DnpEventProcessor<T extends TLObject, V extends TLObject>
      * @return Completable
      */
     @Override
-    public Completable register() {
-        return createRegUnregLogger("preRegister")
-                .flatMap(this::createRegUnregContext)
+    public Completable register(TLContext context) {
+        return Try.of(() -> (DnpContext) context)
                 .flatMap(handler::preRegister)
                 .toSingle().ignoreElement().andThen(super.baseRegister());
     }
@@ -61,9 +59,8 @@ public class DnpEventProcessor<T extends TLObject, V extends TLObject>
      * @return Completable
      */
     @Override
-    public Completable unregister() {
-        return createRegUnregLogger("preDestroy")
-                .flatMap(this::createRegUnregContext)
+    public Completable unregister(TLContext context) {
+        return Try.of(() -> (DnpContext) context)
                 .flatMap(handler::preDestroy)
                 .toSingle().ignoreElement().andThen(super.baseUnregister());
     }
@@ -122,7 +119,7 @@ public class DnpEventProcessor<T extends TLObject, V extends TLObject>
 
         if (handlerEnforcement) {
             String topic = input.context().headers().event().eventTopic();
-            String policyName = topic.replace("-",".").replace(":",".");
+            String policyName = topic.replace("-", ".").replace(":", ".");
             return getContext(input.context())
                     .mapTry(ctx -> ctx.policy().verify(policyName, ctx))
                     .onFailure(ex -> input.context().log().error("Policy validation could not be performed", ex))
@@ -130,15 +127,5 @@ public class DnpEventProcessor<T extends TLObject, V extends TLObject>
         } else {
             return Single.just(true);
         }
-    }
-
-    private Try<ContextLogger> createRegUnregLogger(String name) {
-        return Try.of(() -> Utils.createLogger(vertx, "default", name,
-                handler.getClass().getSimpleName(), handler.getClass(), defaultLogger.getLicensePlate()));
-    }
-
-    private Try<DnpContext> createRegUnregContext(ContextLogger logger) {
-        return Try.of(() -> DnpContextImpl.builder().withEventHeaders(null).withLogger(logger)
-                .withConfig(moduleConfig).withVertx(vertx).build());
     }
 }

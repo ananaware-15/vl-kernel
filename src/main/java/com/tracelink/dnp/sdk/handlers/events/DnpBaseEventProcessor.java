@@ -128,7 +128,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
      *
      * @return Completable
      */
-    public abstract Completable register();
+    public abstract Completable register(TLContext context);
 
     protected Completable baseRegister() {
         return registerTry().toSingle().ignoreElement();
@@ -139,7 +139,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
      *
      * @return Completable
      */
-    public abstract Completable unregister();
+    public abstract Completable unregister(TLContext context);
 
     protected Completable baseUnregister() {
         return Completable.fromAction(() -> {

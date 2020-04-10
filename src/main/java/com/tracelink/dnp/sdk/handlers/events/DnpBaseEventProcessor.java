@@ -126,6 +126,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     /**
      * Register events with the event bus.
      *
+     * @param context the context
      * @return Completable
      */
     public abstract Completable register(TLContext context);
@@ -137,6 +138,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     /**
      * Unregister with the event bus.
      *
+     * @param context the context
      * @return Completable
      */
     public abstract Completable unregister(TLContext context);

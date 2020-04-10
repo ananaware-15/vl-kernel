@@ -39,10 +39,11 @@ final class DnpApplicationVerticleDelegate extends InternalDelegate {
 
     @Override
     Completable registerEventsAndAppModules(ModuleContext moduleContext, AnnotationProcessor annotationProcessor) {
+        JsonObject configMapAsJsonObject = JsonObject.of(moduleContext.getConfigMap());
         var initContextResult = getModuleContext()
                 .peek(ctx -> startupContext = DnpContextImpl.builder()
                         .withVertx(getVertex())
-                        .withConfig(JsonObject.of(ctx.getConfigMap()))
+                        .withConfig(configMapAsJsonObject)
                         .withLogger(defaultLogger)
                         .withEventHeaders(new HeadersInternalRequestHeaderV2())
                         .build())
@@ -52,26 +53,30 @@ final class DnpApplicationVerticleDelegate extends InternalDelegate {
                 .doOnSuccess(processor -> processor.setDeployedAt(moduleContext.getDeployedAt()))
                 .onErrorResumeNext(ex ->
                         Single.error(new NullPointerException("Failed to create AnnotationProcessor")))
-                .flatMap(processor -> registerEventHandlers(processor, moduleContext))
+                .flatMap(processor -> registerEventHandlers(processor, moduleContext, configMapAsJsonObject))
                 .flatMap(processor -> registerApplicationModules(processor, moduleContext))
                 .doOnError(err -> defaultLogger.error("Error While registering Annotation Processor: ", err))
                 .ignoreElement();
     }
 
     private Single<AnnotationProcessor> registerEventHandlers(AnnotationProcessor annotationProcessor,
-                                                              ModuleContext moduleContext) {
+                                                              ModuleContext moduleContext,
+                                                              JsonObject configMapAsJsonObject) {
         return annotationProcessor.findAnnotatedClasses(moduleContext.getJar(),
                 parent.getBasePackageForEvents(), TLHandler.class)
                 .onErrorReturnItem(Lists.newArrayList())
                 .flatMapCompletable(listClasses -> Observable.fromIterable(listClasses)
-                        .flatMapCompletable(classHandler -> createAndRegisterProcessor(classHandler, moduleContext)
-                                // ignore the error if handlers fail to register
-                                .onErrorComplete()))
-                .doOnComplete(() -> defaultLogger.debug("Total Event Handlers registered: " + eventProcessors.size()))
+                        .flatMapCompletable(classHandler ->
+                                createAndRegisterProcessor(classHandler, moduleContext, configMapAsJsonObject)
+                                        // ignore the error if handlers fail to register
+                                        .onErrorComplete()))
+                .doOnComplete(() -> defaultLogger.debug("Total Event Handlers registered: {}", eventProcessors.size()))
                 .andThen(Single.just(annotationProcessor));
     }
 
-    private Completable createAndRegisterProcessor(Class clazz, ModuleContext moduleContext) {
+    private Completable createAndRegisterProcessor(Class clazz,
+                                                   ModuleContext moduleContext,
+                                                   JsonObject configMapAsJsonObject) {
         return Single.fromCallable(() -> clazz.getDeclaredConstructor().newInstance())
                 .map(DnpEventHandler.class::cast)
                 .doOnError(ex -> defaultLogger.error(
@@ -80,7 +85,7 @@ final class DnpApplicationVerticleDelegate extends InternalDelegate {
                         new DnpEventProcessorBuilder()
                                 .withEventHandler(handler)
                                 .withVertx(getVertex())
-                                .withModuleConfig(JsonObject.of(moduleContext.getConfigMap()))
+                                .withModuleConfig(configMapAsJsonObject)
                                 .withThreadPool(parent.threadPool)
                                 .withLicensePlate(defaultLogger.getLicensePlate())
                                 .build())
@@ -123,7 +128,6 @@ final class DnpApplicationVerticleDelegate extends InternalDelegate {
         var initResult = Completable.fromAction(() -> {
             //TODO initialize the s3client and loadSeedData
         });
-
 
         if (CollectionUtils.isEmpty(appModuleHolders)) {
             return initResult.doOnComplete(() -> defaultLogger.warn("No application modules to start !!"));

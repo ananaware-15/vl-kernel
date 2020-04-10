@@ -17,6 +17,7 @@
         <tracelink.buildnum>SNAPSHOT</tracelink.buildnum>
         <buildNumber>local</buildNumber>
         <jaeger.version>1.1.0</jaeger.version>
+        <ignite.version>2.7.6</ignite.version>
         <!--<schema.location>/repos/prometheus/data-schemas</schema.location>-->
         <!-- Only for debug, won't take effect unless force Plugin to load schema from local-->
         <schema.location>Your-Local-Path</schema.location>
@@ -120,7 +121,7 @@
 
         <dependency>
             <groupId>io.vertx</groupId>
-            <artifactId>vertx-hazelcast</artifactId>
+            <artifactId>vertx-ignite</artifactId>
         </dependency>
 
         <dependency>
@@ -198,6 +199,37 @@
             <groupId>com.tracelink</groupId>
             <artifactId>lib-redis</artifactId>
             <version>2.1.2</version>
+        </dependency>
+
+        <dependency>
+            <groupId>org.apache.ignite</groupId>
+            <artifactId>ignite-core</artifactId>
+            <version>${ignite.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.ignite</groupId>
+            <artifactId>ignite-spring</artifactId>
+            <version>${ignite.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.ignite</groupId>
+            <artifactId>ignite-slf4j</artifactId>
+            <version>${ignite.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.ignite</groupId>
+            <artifactId>ignite-slf4j</artifactId>
+            <version>${ignite.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.ignite</groupId>
+            <artifactId>ignite-indexing</artifactId>
+            <version>${ignite.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.ignite</groupId>
+            <artifactId>ignite-zookeeper</artifactId>
+            <version>${ignite.version}</version>
         </dependency>
 
 

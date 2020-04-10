@@ -2,8 +2,12 @@ package com.tracelink.dnp.sdk;
 
 import io.vertx.core.Launcher;
 import io.vertx.core.VertxOptions;
+import io.vertx.core.eventbus.EventBusOptions;
 import io.vertx.ext.dropwizard.DropwizardMetricsOptions;
+import io.vertx.spi.cluster.ignite.IgniteClusterManager;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.ignite.configuration.IgniteConfiguration;
+import org.apache.ignite.spi.discovery.zk.ZookeeperDiscoverySpi;
 
 import java.util.Optional;
 
@@ -19,32 +23,31 @@ public class TLLauncher extends Launcher {
                 .orElse(false);
 
 
-//        Configuration.SamplerConfiguration samplerConfig = Configuration.SamplerConfiguration.fromEnv()
-//                .withType(ConstSampler.TYPE)
-//                .withParam(1);
-//
-//        Configuration.ReporterConfiguration reporterConfig = Configuration.ReporterConfiguration.fromEnv()
-//                .withLogSpans(true);
-//
-//        Configuration config = Configuration.fromEnv()
-//                .withSampler(samplerConfig)
-//                .withReporter(reporterConfig);
-//
-//        Tracer tracer = config.getTracer();
-//        options.setTracingOptions(
-//                new OpenTracingOptions(tracer).setEnabled(true)
-//        );
+        // IGNITE CODE. - UNDER CONSTRUCTION
+        ZookeeperDiscoverySpi discoverySpi = new ZookeeperDiscoverySpi();
+        discoverySpi
+                .setZkConnectionString("127.0.0.1:2181")
+                .setSessionTimeout(30_000)
+                .setZkRootPath("/data")
+                .setJoinTimeout(10_000);
+
+        IgniteConfiguration igniteConfiguration = new IgniteConfiguration();
+        igniteConfiguration
+                .setDiscoverySpi(discoverySpi);
+
 
         if (isLocal) {
-            options.setClustered(true)
-                    .setClusterHost("127.0.0.1")
-                    .setClusterPublicHost("127.0.0.1")
+            options
+                    .setEventBusOptions(new EventBusOptions().setClustered(true)
+                            .setClusterPublicHost("127.0.0.1")
+                    ).setClusterManager(new IgniteClusterManager(igniteConfiguration))
                     .setMetricsOptions(new DropwizardMetricsOptions()
                             .setJmxEnabled(true)
                             .setRegistryName("default")
                             .setEnabled(true));
         } else {
-            options.setClustered(true)
+            options.setEventBusOptions(new EventBusOptions().setClustered(true))
+                    .setClusterManager(new IgniteClusterManager(igniteConfiguration))
                     .setMetricsOptions(new DropwizardMetricsOptions()
                             .setJmxEnabled(true)
                             .setRegistryName("default")

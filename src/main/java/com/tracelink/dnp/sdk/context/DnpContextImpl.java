@@ -17,32 +17,37 @@ import io.vertx.reactivex.core.Vertx;
 
 public class DnpContextImpl implements DnpContext {
 
-    private final TransportClient transportClient;
     private final ConfigurationClient configurationClient;
+    private final Headers headers;
+    private final ContextLogger logger;
     private final PolicyClient policyClient;
     private final TimerClient timerClient;
+    private final TransportClient transportClient;
     private final WorldviewClient worldviewClient;
-    private final ContextLogger logger;
-    private final Headers headers;
 
     private DnpContextImpl(DnpContextBuilder builder) {
-        this.transportClient = null;    // TODO
         this.configurationClient = new ConfigurationClientImpl(builder.config);
+        this.headers = new HeadersImpl(builder.eventHeaders);
+        this.logger = builder.logger;
         this.policyClient = null;       // TODO
         this.timerClient = new TimerClientImpl(builder.vertx, builder.logger, builder);
+        this.transportClient = null;    // TODO
         this.worldviewClient = null;    // TODO
-        this.logger = builder.logger;
-        this.headers = new HeadersImpl(builder.eventHeaders);
-    }
-
-    @Override
-    public TransportClient transport() {
-        return transportClient;
     }
 
     @Override
     public ConfigurationClient configuration() {
         return configurationClient;
+    }
+
+    @Override
+    public Headers headers() {
+        return headers;
+    }
+
+    @Override
+    public ContextLogger log() {
+        return logger;
     }
 
     @Override
@@ -56,18 +61,13 @@ public class DnpContextImpl implements DnpContext {
     }
 
     @Override
+    public TransportClient transport() {
+        return transportClient;
+    }
+
+    @Override
     public WorldviewClient worldview() {
         return worldviewClient;
-    }
-
-    @Override
-    public ContextLogger log() {
-        return logger;
-    }
-
-    @Override
-    public Headers headers() {
-        return headers;
     }
 
     public static DnpContextBuilder builder() {

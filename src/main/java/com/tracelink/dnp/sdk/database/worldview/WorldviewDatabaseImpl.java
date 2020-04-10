@@ -39,6 +39,7 @@ import com.tracelink.wv.client.impl.WorldviewWriteBatchImpl;
 import com.tracelink.wv.common.internal.communication.CommunicationChannelFactory;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.tuple.Pair;
 
@@ -114,23 +115,27 @@ public class WorldviewDatabaseImpl implements Database {
     }
 
     private Single<Try<WorldviewDatabase>> createInternalDb() {
-        // Do not create if already exists
-        if (internalDatabase != null) {
-            return Single.just(Try.ofNullable(internalDatabase));
-        }
-
-        contextLogger.info("Worldview initialization. DB name is {}.", dbName);
-        WorldviewClientRx worldviewClientRx =
-                new WorldviewClientLogicalRxImpl(new CommunicationChannelFactory(vertx), contextLogger);
-        DbConfig dbConfig = DbConfig.DbConfigBuilder.newInstance()
-                .setDbName(dbName)
-                .setDataspace(dataspace)
-                .build();
-        return worldviewClientRx.createDb(dbConfig)
-                .doOnSuccess(database -> this.internalDatabase = database)
-                .flatMap(database -> this.loadSchema())
+        return Single.just(Try.ofNullable(internalDatabase))
+                .map(ob -> {
+                    if (internalDatabase == null) {
+                        WorldviewClientRx worldviewClientRx =
+                                new WorldviewClientLogicalRxImpl(new CommunicationChannelFactory(vertx), contextLogger);
+                        DbConfig dbConfig = DbConfig.DbConfigBuilder.newInstance()
+                                .setDbName(dbName)
+                                .setDataspace(dataspace)
+                                .build();
+                        contextLogger.info("Worldview initialization. DB name is {}.", dbName);
+                        // please be careful with blockingGet(), this is a special case to use it here.
+                        // this may be a temporary solution to make sure only 1 thread run create db
+                        // TODO find solution to replace blockingGet
+                        this.internalDatabase = worldviewClientRx.createDb(dbConfig).blockingGet();
+                        this.loadSchema();
+                    }
+                    return internalDatabase;
+                })
                 .map(Try::ofNullable)
-                .onErrorReturn(Try::failure);
+                .onErrorReturn(Try::failure)
+                .subscribeOn(Schedulers.single());
     }
 
     private Single<Try<String>> deleteInternalDb() {

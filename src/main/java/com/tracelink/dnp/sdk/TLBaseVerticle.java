@@ -35,7 +35,6 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
 
     public static final String LOCAL_CONFIG_NAME = "localConfig.json";
 
-    protected TLEventClient tlEventClient;
     protected String namespace;
     protected JsonObject config;
     protected boolean isLocal;

@@ -223,7 +223,6 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
                     .doOnError(ex -> defaultLogger.error("Failed to stop application modules: ", ex))
                     .doOnComplete(() -> defaultLogger.info("Successfully stopped all application modules"));
         }
-        // shutdown the thread pool executor
         return Completable.complete()
                 .doOnComplete(() -> defaultLogger.info("No application modules found to stop"));
     }

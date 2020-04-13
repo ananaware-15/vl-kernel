@@ -23,10 +23,12 @@ import java.util.UUID;
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 
 public class ErrorHandlingUtils {
-    private ContextLogger defaultLogger;
 
+    public ErrorHandlingUtils() {
+    }
+
+    @Deprecated
     public ErrorHandlingUtils(ContextLogger defaultLogger) {
-        this.defaultLogger = defaultLogger;
     }
 
     /**
@@ -198,20 +200,18 @@ public class ErrorHandlingUtils {
      * @return Pair of DeliveryOptions and Payload
      */
     public Pair<DeliveryOptions, String> createErrorMessage(Throwable exception, String topic, String replyTopic,
-                                                             ContextLogger log) {
+                                                            ContextLogger log) {
         Try<HandlerException> handlerException = Try.ofNullable(exception)
                 .filter(x -> x instanceof HandlerException || x.getCause() instanceof HandlerException)
                 .map(obj -> {
                     if (obj instanceof HandlerException) {
-                        return HandlerException.class.cast(obj);
+                        return (HandlerException) obj;
                     } else {
                         return (HandlerException) obj.getCause();
                     }
                 })
-                .onFailure(() -> {
-                    log.error("Unknown event handling failure for topic [" + topic + "]",
-                            exception);
-                });
+                .onFailure(() -> log.error("Unknown event handling failure for topic [" + topic + "]", exception));
+
         HeadersInternalResponseHeaderV2 responseHeaderV1 = new HeadersInternalResponseHeaderV2();
         HeaderContextV2 contextV1 = new HeaderContextV2();
         contextV1.withEventId(UUID.randomUUID().toString())

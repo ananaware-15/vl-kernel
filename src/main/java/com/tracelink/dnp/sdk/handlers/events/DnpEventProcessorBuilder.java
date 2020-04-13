@@ -85,7 +85,7 @@ public class DnpEventProcessorBuilder {
 
     private Try<DnpEventProcessor> buildProcessor() {
         return ModuleContext.getModuleContext()
-                .map(ctx -> new DnpEventProcessor<>(vertx, threadPool, config, licensePlate,
+                .map(ctx -> new DnpEventProcessor(vertx, threadPool, config, licensePlate,
                         ctx.getPrefix(), eventHandler));
     }
 }

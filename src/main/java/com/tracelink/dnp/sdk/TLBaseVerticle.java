@@ -181,7 +181,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         TLThreadHelper.terminate();
         // When a module is deployed locally with sdk
         // When Deployed in the cluster  shutdown will get  triggered in vl-kernel
-        if(isLocal) {
+        if (isLocal) {
             // https://github.com/vert-x3/vertx-hazelcast/issues/69
             HazelcastClusterManager clusterManager =
                     (HazelcastClusterManager) ((VertxInternal) vertx.getDelegate()).getClusterManager();

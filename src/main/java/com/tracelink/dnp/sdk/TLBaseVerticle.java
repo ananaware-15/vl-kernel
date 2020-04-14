@@ -191,6 +191,8 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
             //isLocalMemberSafe -> returns true, which means that all backups of partitions currently owned by this
             // local member are in sync at the time the method is called.
             if (partitionService.isLocalMemberSafe() && partitionService.isClusterSafe()) {
+                // Possible might be race conditions if member failures occur in the cluster after the safety
+                // condition check passes,
                 clusterManager.getHazelcastInstance().getLifecycleService().terminate();
             }
         }

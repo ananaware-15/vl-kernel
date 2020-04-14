@@ -125,11 +125,15 @@ public class WorldviewDatabaseImpl implements Database {
                                 .setDbName(dbName)
                                 .setDataspace(dataspace)
                                 .build();
+                        com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext tldbContext =
+                                new com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext();
+                        com.tracelink.wv.common.model.context.WriteContext writeContext =
+                                new com.tracelink.wv.common.model.context.WriteContext(tldbContext.getContextLogger());
                         contextLogger.info("Worldview initialization. DB name is {}.", dbName);
                         // please be careful with blockingGet(), this is a special case to use it here.
                         // this may be a temporary solution to make sure only 1 thread run create db
                         // TODO find solution to replace blockingGet
-                        this.internalDatabase = worldviewClientRx.createDb(dbConfig).blockingGet();
+                        this.internalDatabase = worldviewClientRx.createDb(dbConfig, writeContext).blockingGet();
                         this.loadSchema();
                     }
                     return internalDatabase;
@@ -143,7 +147,11 @@ public class WorldviewDatabaseImpl implements Database {
         contextLogger.info("Worldview initialization. DB name is {}.", dbName);
         WorldviewClientRx worldviewClientRx =
                 new WorldviewClientLogicalRxImpl(new CommunicationChannelFactory(vertx), contextLogger);
-        return worldviewClientRx.deleteDataspace(dataspace)
+        com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext tldbContext =
+                new com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext();
+        com.tracelink.wv.common.model.context.WriteContext writeContext =
+                new com.tracelink.wv.common.model.context.WriteContext(tldbContext.getContextLogger());
+        return worldviewClientRx.deleteDataspace(dataspace, writeContext)
                 .doOnSuccess(dsName -> WorldviewClientsCache.getInstance().removeWvClientsWithDataspace(dataspace))
                 .map(Try::ofNullable)
                 .onErrorReturn(Try::failure);

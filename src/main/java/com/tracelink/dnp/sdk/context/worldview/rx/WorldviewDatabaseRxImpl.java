@@ -124,11 +124,13 @@ public class WorldviewDatabaseRxImpl implements TLDBClientRx {
                                 .setDbName(dbName)
                                 .setDataspace(dataspace)
                                 .build();
+                        com.tracelink.wv.common.model.context.WriteContext writeContext =
+                                new com.tracelink.wv.common.model.context.WriteContext(context.getContextLogger());
                         contextLogger.info("Worldview initialization. DB name is {}.", dbName);
                         // please be careful with blockingGet(), this is a special case to use it here.
                         // this may be a temporary solution to make sure only 1 thread run create db
                         // TODO find solution to replace blockingGet
-                        this.internalDatabase = worldviewClientRx.createDb(dbConfig).blockingGet();
+                        this.internalDatabase = worldviewClientRx.createDb(dbConfig, writeContext).blockingGet();
                         this.loadSchema(context);
                     }
                     return internalDatabase;
@@ -138,11 +140,13 @@ public class WorldviewDatabaseRxImpl implements TLDBClientRx {
                 .subscribeOn(Schedulers.single());
     }
 
-    private Single<Try<String>> deleteInternalDb() {
+    private Single<Try<String>> deleteInternalDb(TLDBContext context) {
         contextLogger.info("Worldview initialization. DB name is {}.", dbName);
         WorldviewClientRx worldviewClientRx =
                 new WorldviewClientLogicalRxImpl(new CommunicationChannelFactory(vertx), contextLogger);
-        return worldviewClientRx.deleteDataspace(dataspace)
+        com.tracelink.wv.common.model.context.WriteContext writeContext =
+                new com.tracelink.wv.common.model.context.WriteContext(context.getContextLogger());
+        return worldviewClientRx.deleteDataspace(dataspace, writeContext)
                 .doOnSuccess(dsName -> WorldviewClientsCache.getInstance().removeWvClientsWithDataspace(dataspace))
                 .map(Try::ofNullable)
                 .onErrorReturn(Try::failure);

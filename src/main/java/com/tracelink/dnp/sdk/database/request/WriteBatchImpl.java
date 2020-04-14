@@ -12,6 +12,7 @@ import java.util.List;
 import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveKey;
 import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveKeys;
 
+@Deprecated
 public class WriteBatchImpl implements WriteBatch {
 
     private static final WorldviewWriteOptions DEFAULT_WV_OPTION = new WorldviewWriteOptions();

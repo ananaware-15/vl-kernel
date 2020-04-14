@@ -64,6 +64,7 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
 
     LegacyApplicationVerticleDelegate(TLApplicationVerticle parent) {
         super(parent);
+        WorldviewClientsCache.getInstance().init(getVertex());
     }
 
     private Single<Context> createContext() {

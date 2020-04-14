@@ -4,8 +4,6 @@ import com.google.common.base.Strings;
 import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
-import com.tracelink.dnp.sdk.events.client.TLEventClient;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
@@ -109,11 +107,8 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
     private Completable postBuildLookupMgrStage() {
         // NOTE: the use of defer here, since we want to chain completables
         // but wait for the previous one to complete
-        return this.initializeWorldViewClient()
-                .andThen(Completable.defer(() ->
-                        RxUtils.rxBlocking(this::registerConsumers, threadPool)
-                                .doOnComplete(() -> baseLogger.info("Completed registering of consumers")))
-                )
+        return RxUtils.rxBlocking(this::registerConsumers, threadPool)
+                .doOnComplete(() -> baseLogger.info("Completed registering of consumers"))
                 .andThen(Completable.defer(this::onStartup));
 
         // TODO Setup Healthservice
@@ -131,10 +126,6 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         // TODO Check Route Map
 
         // TODO Register Consumers
-    }
-
-    private Completable initializeWorldViewClient() {
-        return Completable.fromAction(() -> WorldviewClientsCache.getInstance().init(vertx));
     }
 
     private void loadLocalConfig() {

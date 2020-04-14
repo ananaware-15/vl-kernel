@@ -50,7 +50,7 @@ public class DnpEventProcessor<T extends TLObject, V extends TLObject>
     public Completable register(TLContext context) {
         return getContext(context)
                 .flatMap(handler::preRegister)
-                .toSingle().ignoreElement().andThen(super.baseRegister());
+                .toMaybe().ignoreElement().andThen(super.baseRegister());
     }
 
     /**
@@ -62,7 +62,7 @@ public class DnpEventProcessor<T extends TLObject, V extends TLObject>
     public Completable unregister(TLContext context) {
         return getContext(context)
                 .flatMap(handler::preDestroy)
-                .toSingle().ignoreElement().andThen(super.baseUnregister());
+                .toMaybe().ignoreElement().andThen(super.baseUnregister());
     }
 
     @Override

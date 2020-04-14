@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk;
 
 import com.google.common.base.Strings;
+import com.hazelcast.core.PartitionService;
 import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -178,9 +179,21 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
     private void shutdownInstance() {
         vertx.close();
         TLThreadHelper.terminate();
-        HazelcastClusterManager clusterManager =
-                (HazelcastClusterManager) ((VertxInternal) vertx.getDelegate()).getClusterManager();
-        clusterManager.getHazelcastInstance().shutdown();
+        // When a module is deployed locally with sdk
+        // When Deployed in the execute will triggered with vl-kernel
+        if(isLocal) {
+            // https://github.com/vert-x3/vertx-hazelcast/issues/69
+            HazelcastClusterManager clusterManager =
+                    (HazelcastClusterManager) ((VertxInternal) vertx.getDelegate()).getClusterManager();
+            PartitionService partitionService = clusterManager.getHazelcastInstance().getPartitionService();
+            // isClusterSafe -> isClusterSafe() returns true, which means that there are no partitions being migrated
+            // and all backups are in sync at the time the method is called.
+            //isLocalMemberSafe -> returns true, which means that all backups of partitions currently owned by this
+            // local member are in sync at the time the method is called.
+            if (partitionService.isLocalMemberSafe() && partitionService.isClusterSafe()) {
+                clusterManager.getHazelcastInstance().getLifecycleService().terminate();
+            }
+        }
     }
 
     protected Single<PrefixLookupManager> registerPrefixLookupManager() {

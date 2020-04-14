@@ -42,12 +42,16 @@ final class DnpApplicationVerticleDelegate extends InternalDelegate {
     @Override
     Completable registerEventsAndAppModules(ModuleContext moduleContext, AnnotationProcessor annotationProcessor) {
         JsonObject configMapAsJsonObject = JsonObject.of(moduleContext.getConfigMap());
+        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2()
+                .withDataspace(configMapAsJsonObject.getString("initialInternalDataSpace"));
+        headers.getContext().setAppName(moduleContext.getAppName());
+
         var initContextResult = getModuleContext()
                 .peek(ctx -> startupContext = DnpContextImpl.builder()
                         .withVertx(getVertex())
                         .withConfig(configMapAsJsonObject)
                         .withLogger(defaultLogger)
-                        .withEventHeaders(new HeadersInternalRequestHeaderV2())
+                        .withEventHeaders(headers)
                         .build())
                 .toSingle();
 
@@ -69,7 +73,7 @@ final class DnpApplicationVerticleDelegate extends InternalDelegate {
                 .onErrorReturnItem(Lists.newArrayList())
                 .flatMapCompletable(listClasses -> Observable.fromIterable(listClasses)
                         .flatMapCompletable(classHandler ->
-                                createAndRegisterProcessor(classHandler, moduleContext, configMapAsJsonObject)
+                                createAndRegisterProcessor(classHandler, configMapAsJsonObject)
                                         // ignore the error if handlers fail to register
                                         .onErrorComplete()))
                 .doOnComplete(() -> defaultLogger.debug("Total Event Handlers registered: {}", eventProcessors.size()))
@@ -77,7 +81,6 @@ final class DnpApplicationVerticleDelegate extends InternalDelegate {
     }
 
     private Completable createAndRegisterProcessor(Class clazz,
-                                                   ModuleContext moduleContext,
                                                    JsonObject configMapAsJsonObject) {
         return Single.fromCallable(() -> clazz.getDeclaredConstructor().newInstance())
                 .map(DnpEventHandler.class::cast)

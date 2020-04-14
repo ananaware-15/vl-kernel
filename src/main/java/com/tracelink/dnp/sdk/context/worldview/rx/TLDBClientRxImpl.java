@@ -142,7 +142,7 @@ public class TLDBClientRxImpl implements TLDBClientRx {
         WorldviewClientRx worldviewClientRx =
                 new WorldviewClientLogicalRxImpl(new CommunicationChannelFactory(vertx), contextLogger);
         return worldviewClientRx.deleteDataspace(dataspace)
-                .doOnSuccess(dsName -> TLDBClientsCache.getInstance().removeClientsWithDataspace(dataspace))
+                .doOnSuccess(dsName -> TLDBClientsRxCache.getInstance().removeClientsWithDataspace(dataspace))
                 .map(Try::ofNullable)
                 .onErrorReturn(Try::failure);
     }

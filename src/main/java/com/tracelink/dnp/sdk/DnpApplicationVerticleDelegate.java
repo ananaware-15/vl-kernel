@@ -185,13 +185,19 @@ final class DnpApplicationVerticleDelegate extends InternalDelegate {
          */
 
         getModuleContext()
-                .onSuccess(ign -> defaultLogger.info("Shutting down app, releasing resources ... "))
+                .onSuccess(mdCtx -> defaultLogger.info("Shutting down app {}, releasing resources ... ",
+                        mdCtx.getAppName()))
                 //removing schemas
                 .peek(mdCtx ->
                         Try.run(() -> SchemasRepo.getInstance(defaultLogger).removeSchemasForApp(mdCtx.getAppName())))
+                .onSuccess(mdCtx -> defaultLogger.info("Application {} successfully removed schemas ... ",
+                        mdCtx.getAppName()))
                 //removing tldb client from cache
                 .peek(moduleContext ->
-                        WorldviewClientsCache.getInstance().removeWvClientsForApp(moduleContext.getAppName()));
+                        WorldviewClientsCache.getInstance().removeWvClientsForApp(moduleContext.getAppName()))
+                .onSuccess(mdCtx ->
+                        defaultLogger.info("Application {} successfully removed tldb client from cache ... ",
+                                mdCtx.getAppName()));
 
         var unregisterProcessorsCompletable = eventProcessors.stream()
                 .peek(eventProcessor -> defaultLogger.debug("Unregistering handler: " + eventProcessor.toString()))

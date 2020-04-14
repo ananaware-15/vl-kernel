@@ -21,7 +21,7 @@ import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRe
 import com.tracelink.dnp.sdk.context.configuration.ConfigurationClientImpl;
 import com.tracelink.dnp.sdk.context.headers.HeadersImpl;
 import com.tracelink.dnp.sdk.context.timer.TimerClientImpl;
-import com.tracelink.dnp.sdk.context.worldview.WorldviewClientsCache;
+import com.tracelink.dnp.sdk.context.worldview.TLDBClientsCache;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import io.vertx.reactivex.core.Vertx;
@@ -94,7 +94,7 @@ public class DnpContextImpl implements DnpContext {
                 String appName = headers.event().appName();
                 String dataspace = headers.event().dataSpace();
                 String dbName = String.format("%s-%s-db", appName, dataspace);
-                return WorldviewClientsCache.getInstance().getWvClient(DbConfig.builder()
+                return TLDBClientsCache.getInstance().getClient(DbConfig.builder()
                         .setDbName(dbName)
                         .setAppName(appName)
                         .setDataspace(dataspace)

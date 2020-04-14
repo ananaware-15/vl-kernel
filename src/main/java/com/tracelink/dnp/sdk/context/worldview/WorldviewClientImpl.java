@@ -137,5 +137,10 @@ public class WorldviewClientImpl implements WorldviewClient {
             return this;
         }
 
+        public WorldviewClient build() {
+            return new WorldviewClientImpl(this);
+        }
+
+
     }
 }

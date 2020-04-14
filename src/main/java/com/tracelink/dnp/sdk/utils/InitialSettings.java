@@ -57,14 +57,18 @@ public class InitialSettings {
                 .map(moduleConfig -> moduleConfig.get(INITIAL_OWNER_CONFIG_NAME).toString())
                 .orElse("");
 
-        enableAuthz = Boolean.valueOf(moduleConfigMap
-                .getOrDefault("enableAuthz", false).toString());
+        enableAuthz = Try.ofNullable(this.moduleConfigMap)
+                .map(moduleConfig -> Boolean.valueOf(moduleConfig.getOrDefault("enableAuthz",false)
+                        .toString())).orElse(false);
 
-        policyLoaderIntervalMs = Long.valueOf(moduleConfigMap.getOrDefault("policyLoaderIntervalMs",
-                DEFAULT_POLICY_LOADER_INTERVAL_MS).toString());
+        policyLoaderIntervalMs = Try.ofNullable(this.moduleConfigMap)
+                .map(moduleConfig -> Long.valueOf(moduleConfig.getOrDefault("policyLoaderIntervalMs",
+                        DEFAULT_POLICY_LOADER_INTERVAL_MS)
+                        .toString())).orElse(60000L);
 
-        opaClientPort = Integer.valueOf(moduleConfigMap
-                .getOrDefault("opaClientPort", DEFAULT_OPA_CLIENT_PORT).toString());
+        opaClientPort = Try.ofNullable(this.moduleConfigMap)
+                .map(moduleConfig -> Integer.valueOf(moduleConfig.getOrDefault("opaClientPort",
+                        DEFAULT_OPA_CLIENT_PORT).toString())).orElse(8181);
 
         String appName = Try.ofNullable(moduleContext)
                 .map(ModuleContext::getAppName)

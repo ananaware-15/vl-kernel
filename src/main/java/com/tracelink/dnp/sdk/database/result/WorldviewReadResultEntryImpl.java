@@ -5,6 +5,7 @@ import com.tracelink.dnp.api.database.result.ReadResultEntry;
 
 import java.util.Optional;
 
+@Deprecated
 public class WorldviewReadResultEntryImpl implements ReadResultEntry {
 
     private String primaryKey;

@@ -7,12 +7,16 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.policy.PolicyClient;
 import com.tracelink.dnp.api.context.timer.TimerClient;
 import com.tracelink.dnp.api.context.transport.TransportClient;
+import com.tracelink.dnp.api.context.worldview.TLDBClient;
 import com.tracelink.dnp.api.context.worldview.WorldviewClient;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.context.configuration.ConfigurationClientImpl;
 import com.tracelink.dnp.sdk.context.headers.HeadersImpl;
 import com.tracelink.dnp.sdk.context.timer.TimerClientImpl;
+import com.tracelink.dnp.sdk.context.worldview.TLDBClientsCache;
+import com.tracelink.dnp.sdk.context.worldview.WorldviewClientImpl;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.common.model.tcp.DbConfig;
 import io.vertx.reactivex.core.Vertx;
 
 public class DnpContextImpl implements DnpContext {
@@ -32,7 +36,25 @@ public class DnpContextImpl implements DnpContext {
         this.policyClient = null;       // TODO
         this.timerClient = new TimerClientImpl(builder.vertx, builder.logger, builder);
         this.transportClient = null;    // TODO
-        this.worldviewClient = null;    // TODO
+        this.worldviewClient = initWorldview();
+    }
+
+    private WorldviewClient initWorldview() {
+        return WorldviewClientImpl.builder()
+                .withTLDB(getTldb())
+                .build();
+    }
+
+    private TLDBClient getTldb() {
+        String appName = headers.event().appName();
+        String dataspace = headers.event().dataSpace();
+        String dbName = String.format("%s-%s-db", appName, dataspace);
+        return TLDBClientsCache.getInstance().getClient(DbConfig.builder()
+                .setDbName(dbName)
+                .setAppName(appName)
+                .setDataspace(dataspace)
+                .build())
+                .get();
     }
 
     @Override

@@ -28,9 +28,9 @@ import java.util.stream.Collectors;
 
 import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveSchemaId;
 
-public class WorldviewQueryConverter implements QueryBuilder {
+public class TLDBQueryConverter implements QueryBuilder {
 
-    private static final WorldviewQueryConverter CONVERTER = new WorldviewQueryConverter();
+    private static final TLDBQueryConverter CONVERTER = new TLDBQueryConverter();
 
     /**
      * Convert query in dnp-api to Worldview QueryWithScope

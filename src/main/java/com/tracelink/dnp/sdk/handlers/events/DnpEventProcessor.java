@@ -42,6 +42,10 @@ public class DnpEventProcessor<T extends TLObject, V extends TLObject>
         this.responseClass = new TypeReferenceWrapper<>(handler.getResponseType());
     }
 
+    public static DnpEventProcessorBuilder builder() {
+        return new DnpEventProcessorBuilder();
+    }
+
     /**
      * Register events with the event bus.
      *
@@ -52,7 +56,7 @@ public class DnpEventProcessor<T extends TLObject, V extends TLObject>
         return createRegUnregLogger("preRegister")
                 .flatMap(this::createRegUnregContext)
                 .flatMap(handler::preRegister)
-                .toSingle().ignoreElement().andThen(super.baseRegister());
+                .toMaybe().ignoreElement().andThen(super.baseRegister());
     }
 
     /**
@@ -65,7 +69,7 @@ public class DnpEventProcessor<T extends TLObject, V extends TLObject>
         return createRegUnregLogger("preDestroy")
                 .flatMap(this::createRegUnregContext)
                 .flatMap(handler::preDestroy)
-                .toSingle().ignoreElement().andThen(super.baseUnregister());
+                .toMaybe().ignoreElement().andThen(super.baseUnregister());
     }
 
     @Override

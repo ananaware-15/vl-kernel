@@ -101,7 +101,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
         this.wvClients = WorldviewClientsCache.getInstance();
         this.eventBus = vertx.eventBus();
         this.eventUtils = new EventUtils(vertx, defaultLogger);
-        this.exceptionUtils = new ErrorHandlingUtils(defaultLogger);
+        this.exceptionUtils = new ErrorHandlingUtils();
 
         String path = "logging." + ContextKeys.BUSINESS_CONTEXT;
         businessContextCfg = Try.of(() -> moduleConfig.at(path, BusinessContextConfiguration.class))

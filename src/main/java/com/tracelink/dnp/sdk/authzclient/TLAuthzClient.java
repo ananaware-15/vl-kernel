@@ -8,10 +8,10 @@ import com.tracelink.dnp.sdk.authzclient.opa.OpaConfigurationConstants;
 import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyClientImpl;
 import com.tracelink.dnp.sdk.authzclient.policy.TLRxPolicyClientImpl;
-import com.tracelink.dnp.sdk.exceptions.InternalException;
 import com.tracelink.dnp.sdk.exceptions.UnauthorizedException;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.ExpiredJwtException;
+import io.jsonwebtoken.Jwt;
 import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
 import io.vertx.core.json.JsonObject;
@@ -64,16 +64,21 @@ public class TLAuthzClient implements AuthzClient {
         if (jwtAuthzToken.equalsIgnoreCase("Authz")) {
             return new JsonObject().toString();
         }
-        //TODO: get certificate and decode authz token into plain text
-        Claims claims = Jwts.claims();
-        try {
-            claims = Jwts.parser().parseClaimsJws(jwtAuthzToken).getBody();
-        } catch (ExpiredJwtException e) {
-            defaultLogger.error("issued at token" + claims.getIssuedAt() + "expiry time: " + claims.getExpiration());
-            throw new UnauthorizedException("Authorization token expired");
-        } catch (JwtException | ClassCastException e) {
-            throw new UnauthorizedException("Invalid Token");
-        }
+        //TODO: get public key and decode authz token into plain text
+//        Claims claims = Jwts.claims();
+//        try {
+//            claims = Jwts.parser().setSigningKey(key).parseClaimsJws(jwtAuthzToken).getBody();
+//        } catch (ExpiredJwtException e) {
+//            defaultLogger.error("issued at " + claims.getIssuedAt() + "expiry time: " + claims.getExpiration());
+//            throw new UnauthorizedException("Authorization token expired");
+//        } catch (JwtException | ClassCastException e) {
+//            throw new UnauthorizedException("Invalid Token");
+//        }
+        // work around
+        String[] splitToken = jwtAuthzToken.split("\\.");
+        String unsignedToken = splitToken[0] + "." + splitToken[1] + ".";
+        Jwt<?, ?> jwt = Jwts.parser().parse(unsignedToken);
+        Claims claims = (Claims) jwt.getBody();
         return JsonObject.mapFrom(claims).toString();
     }
 }

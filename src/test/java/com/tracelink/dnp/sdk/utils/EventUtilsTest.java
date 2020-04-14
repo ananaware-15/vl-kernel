@@ -1,34 +1,55 @@
 package com.tracelink.dnp.sdk.utils;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.externalresponseheaderv1.HeadersExternalResponseHeaderV1;
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
+import com.tracelink.dnp.sdk.context.SchemasRepo;
+import io.vertx.core.json.Json;
+import io.vertx.reactivex.core.MultiMap;
 import io.vertx.reactivex.core.Vertx;
+import io.vertx.reactivex.core.eventbus.Message;
+import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.Mock;
+import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
-import static org.junit.Assert.*;
-import static org.powermock.api.mockito.PowerMockito.mock;
+import java.util.Date;
+import java.util.concurrent.TimeUnit;
 
-@SuppressWarnings({"unchecked", "rawtypes"})
+import static com.tracelink.dnp.utils.DnpUtils.uuid;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.is;
+import static org.junit.Assert.assertThat;
+
+@SuppressWarnings("unchecked")
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
-@PowerMockIgnore( {"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
-@PrepareForTest( {})
+@PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
+@PrepareForTest({})
 public class EventUtilsTest {
 
     @Mock
     private ContextLogger contextLogger;
 
+    @Mock
+    private Vertx vertx;
+
+    @Before
+    public void beforeEach() {
+        contextLogger = PowerMockito.mock(ContextLogger.class);
+        vertx = PowerMockito.mock(Vertx.class);
+    }
+
     @Test
-    public void convertHeadersInternalToExternalV1SuccessEmptyErr() {
-        Vertx vertx = mock(Vertx.class);
+    public void testConvertHeadersInternalToExternalV1SuccessEmptyErr() {
         EventUtils eventUtils = new EventUtils(vertx, contextLogger);
 
         HeadersInternalResponseHeaderV2 internalHeader = new HeadersInternalResponseHeaderV2()
@@ -37,12 +58,11 @@ public class EventUtilsTest {
                 .withErrCode("");
         String code = "";
         HeadersExternalResponseHeaderV1 extHeader = eventUtils.convertHeadersInternalToExternalV1(internalHeader, code);
-        assertEquals("Get Headers should fail", "200_OK",extHeader.getErrCode());
+        assertThat(extHeader.getErrCode(), is("200_OK"));
     }
 
     @Test
-    public void convertHeadersInternalToExternalV1SuccessNullErr() {
-        Vertx vertx = mock(Vertx.class);
+    public void testConvertHeadersInternalToExternalV1SuccessNullErr() {
         EventUtils eventUtils = new EventUtils(vertx, contextLogger);
 
         HeadersInternalResponseHeaderV2 internalHeader = new HeadersInternalResponseHeaderV2()
@@ -51,6 +71,77 @@ public class EventUtilsTest {
                 .withErrCode(null);
         String code = "";
         HeadersExternalResponseHeaderV1 extHeader = eventUtils.convertHeadersInternalToExternalV1(internalHeader, code);
-        assertEquals("Get Headers should fail", "200_OK",extHeader.getErrCode());
+        assertThat(extHeader.getErrCode(), is("200_OK"));
+    }
+
+    @Test
+    public void testGetHeadersFromEBSuccess() {
+        EventUtils eventUtils = new EventUtils(vertx, contextLogger);
+
+        // Create dummy header
+        HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2();
+        HeaderContextV2 contextV1 = new HeaderContextV2();
+
+        String eventId = uuid();
+        contextV1.withAuthzToken("Authz")
+                .withEventId(eventId)
+                .withOwnerId(uuid())
+                .withPublisher(uuid())
+                .withTimestamp(new Date().getTime());
+
+        String topic = "demo:hello-request:v1";
+        header.withEventName(topic)
+                .withLicensePlate("XXYY")
+                .withContext(contextV1);
+
+        String headerStr = Json.encode(header);
+        MultiMap headerMap = MultiMap.caseInsensitiveMultiMap();
+        headerMap.add("headerJson", headerStr);
+
+        Message<String> event = PowerMockito.mock(Message.class);
+        PowerMockito.when(event.headers()).thenReturn(headerMap);
+
+        var resultTry = eventUtils.getHeadersFromEB(event);
+        assertThat(resultTry.isSuccess(), is(true));
+
+        var result = resultTry.get();
+        assertThat(result.getEventName(), is(topic));
+        assertThat(result.getContext().getEventId(), is(eventId));
+    }
+
+    @Test
+    public void testGetHeadersMissingHeaderJsonFailure() throws InterruptedException {
+
+        // Create dummy header
+        HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2();
+        HeaderContextV2 contextV1 = new HeaderContextV2();
+
+        String eventId = uuid();
+        contextV1.withAuthzToken("Authz")
+                .withEventId(eventId)
+                .withOwnerId(uuid())
+                .withPublisher(uuid())
+                .withTimestamp(new Date().getTime());
+
+        header.withEventName("demo:hello-request:v1")
+                .withContext(contextV1);
+
+        String headerStr = Json.encode(header);
+        MultiMap headerMap = MultiMap.caseInsensitiveMultiMap();
+        headerMap.add("incorrectFieldName", headerStr);
+
+        Message<String> event = PowerMockito.mock(Message.class);
+        PowerMockito.when(event.headers()).thenReturn(headerMap);
+
+        SchemasRepo.getInstance(contextLogger).getSchemasFromResource(getClass())
+                .flatMapCompletable(m -> SchemasRepo.getInstance(contextLogger).putSchemasForApp("foo", m))
+                .test()
+                .assertNoErrors()
+                .await(5, TimeUnit.SECONDS);
+
+        EventUtils eventUtils = new EventUtils(vertx, contextLogger);
+        var resultTry = eventUtils.getHeadersFromEB(event);
+        assertThat(resultTry.isSuccess(), is(false));
+        assertThat(resultTry.getCause().getMessage(), containsString("headerJson missing from Header data"));
     }
 }

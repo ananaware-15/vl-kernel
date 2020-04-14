@@ -17,7 +17,7 @@ public class WorldviewClientsCache implements TLCache {
      * The pair has dbName as left part, appName as right part.
      */
     private static LoadingCache<DbConfig, TLDBClient> wvClients;
-    private static volatile boolean initialed = false;
+    private static volatile boolean initialized = false;
     private static WorldviewClientsCache INSTANCE;
 
     private WorldviewClientsCache() {}
@@ -35,7 +35,7 @@ public class WorldviewClientsCache implements TLCache {
      * @param vertx         - vertx
      */
     public synchronized void init(Vertx vertx) {
-        if (!initialed) {
+        if (!initialized) {
             wvClients = getLoadingCache(100,
                     10,
                     TimeUnit.MINUTES,
@@ -44,7 +44,7 @@ public class WorldviewClientsCache implements TLCache {
                             .withAppName(dbConfig.getAppName())
                             .withDSName(dbConfig.getDataspace())
             );
-            initialed = true;
+            initialized = true;
         }
     }
 

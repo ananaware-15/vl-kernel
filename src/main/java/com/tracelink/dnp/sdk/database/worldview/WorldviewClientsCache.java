@@ -11,7 +11,7 @@ import org.slf4j.LoggerFactory;
 
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
-
+@Deprecated
 public class WorldviewClientsCache implements TLCache {
 
     /**

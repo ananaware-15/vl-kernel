@@ -12,7 +12,7 @@ import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.context.DnpContextImpl;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
-import com.tracelink.dnp.sdk.context.worldview.WorldviewClientsCache;
+import com.tracelink.dnp.sdk.context.worldview.TLDBClientsCache;
 import com.tracelink.dnp.sdk.handlers.events.DnpEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.DnpEventProcessorBuilder;
 import com.tracelink.dnp.sdk.module.DnpApplicationModuleHolder;
@@ -36,7 +36,7 @@ final class DnpApplicationVerticleDelegate extends InternalDelegate {
 
     DnpApplicationVerticleDelegate(TLApplicationVerticle parent) {
         super(parent);
-        WorldviewClientsCache.getInstance().init(getVertex());
+        TLDBClientsCache.getInstance().init(getVertex());
     }
 
     @Override
@@ -197,7 +197,7 @@ final class DnpApplicationVerticleDelegate extends InternalDelegate {
                         mdCtx.getAppName()))
                 //removing tldb client from cache
                 .peek(moduleContext ->
-                        WorldviewClientsCache.getInstance().removeWvClientsForApp(moduleContext.getAppName()))
+                        TLDBClientsCache.getInstance().removeClientsForApp(moduleContext.getAppName()))
                 .onSuccess(mdCtx ->
                         defaultLogger.info("Application {} successfully removed tldb client from cache ... ",
                                 mdCtx.getAppName()));

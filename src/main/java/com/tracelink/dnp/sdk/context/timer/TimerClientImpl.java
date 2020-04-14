@@ -17,13 +17,11 @@ public class TimerClientImpl implements TimerClient {
     /**
      * Construct new TimerClientImpl.
      *
-     * @param vertx   - VertX instance
-     * @param logger  - Logger instance
      * @param builder - Context builder
      */
-    public TimerClientImpl(Vertx vertx, ContextLogger logger, DnpContextImpl.DnpContextBuilder builder) {
-        this.vertx = vertx;
-        this.logger = logger;
+    public TimerClientImpl(DnpContextImpl.DnpContextBuilder builder) {
+        this.vertx = builder.getVertx();
+        this.logger = builder.getLogger();
         this.builder = builder;
     }
 

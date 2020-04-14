@@ -14,6 +14,7 @@ import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
+import io.vertx.core.json.Json;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -161,8 +162,14 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                             + " IS TRACE ENABLED {} ", baseLogger.isDebugEnabled(), baseLogger.isInfoEnabled(),
                     baseLogger.isErrorEnabled(), baseLogger.isWarnEnabled(), baseLogger.isTraceEnabled());
             return getModuleContext()
-                    .map(mctx -> {
-                        initialSettings = new InitialSettings(mctx.getConfigMap(), getVertex(), mctx, defaultLogger);
+                    .mapTry(mctx -> {
+                        initialSettings = new InitialSettings(mctx.getConfigMap(), mctx);
+                        if (Objects.isNull(initialSettings.getInternalHeader())) {
+                            defaultLogger.error("Failed to create internal header, "
+                                    + "missing required configuration settings.  Config={}",
+                                    Json.encode(mctx.getConfigMap()));
+                            throw new IllegalArgumentException("Failed to create internal header");
+                        }
                         return mctx;
                     })
                     .onFailure(err -> defaultLogger.error("Error While generating initial settings for module", err))

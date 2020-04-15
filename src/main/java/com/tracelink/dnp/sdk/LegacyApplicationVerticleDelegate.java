@@ -10,8 +10,6 @@ import com.tracelink.dnp.api.context.Clients;
 import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.sdk.TLApplicationVerticle.InternalDelegate;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
-import com.tracelink.dnp.sdk.authzclient.opa.OpaConfigurationConstants;
-import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.context.DefaultContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
@@ -39,7 +37,7 @@ import static com.tracelink.dnp.sdk.context.ModuleContext.getModuleContext;
 final class LegacyApplicationVerticleDelegate extends InternalDelegate {
     private List<EventHandlerData> eventHandlers = Lists.newArrayList();
     private List<ApplicationModuleData> applicationModules = Lists.newArrayList();
-    private Context startupContext;
+    Context startupContext;
     private List<TLEventProcessor> processorList = new ArrayList<>();
 
     LegacyApplicationVerticleDelegate(TLApplicationVerticle parent) {
@@ -50,11 +48,8 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
     private Single<Context> createContext() {
         EventUtils eventUtils = new EventUtils(getVertex(), defaultLogger);
         return getModuleContext()
-                .map(moduleContext -> VerticleHelper.getDatabase(
-                        moduleContext.getAppName(),
-                        initialSettings.getInitialInternalDataSpace(),
-                        getVertex(),
-                        defaultLogger))
+                .map(moduleContext -> new VerticleHelper(defaultLogger, getVertex(), initialSettings)
+                        .getDatabase(moduleContext.getAppName()))
                 .toSingle()
                 .map(db -> {
                     var clients = eventUtils.createClients(initialSettings.getInternalHeader(), db, defaultLogger);
@@ -92,25 +87,11 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
                             .flatMapCompletable(applicationModule -> RxUtils.rxBlocking(() ->
                                     applicationModule.onStart(startupContext), parent.threadPool))
                             .doOnError(ex -> defaultLogger.error("Failed to start application module", ex)))
-                    .doOnComplete(() -> {
-                        defaultLogger.info("Successfully started all application modules");
-                    }).andThen(Completable.defer(this::initializePolicyCLient));
+                    .doOnComplete(() -> defaultLogger.info("Successfully started all application modules"));
         } else {
             return context
                     .ignoreElement()
                     .doOnComplete(() -> defaultLogger.warn("No application modules to start !!"));
-        }
-    }
-
-    private Completable initializePolicyCLient() {
-        if (initialSettings.getEnableAuthz()) {
-            return Single.fromCallable(() -> TLPolicyLoader.init(startupContext, getVertex(),
-                    OpaConfigurationConstants.OPA_CLIENT_PORT,
-                    eventHandlers.get(0).getModuleContext().getApplicationId(),
-                    initialSettings.getPolicyLoaderIntervalMs(), defaultLogger))
-                    .flatMapCompletable(TLPolicyLoader::startPolicyLoading);
-        } else {
-            return Completable.complete();
         }
     }
 
@@ -264,14 +245,6 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
     }
 
     private Single<EventHandlerDataBuilder> createHandler(Class handler, EventHandlerDataBuilder builder) {
-
-//          TODO: This does not propagate the exception
-//        final Try<Object> instance = Try.of(() -> handler.getDeclaredConstructor().newInstance())
-//                .orElse( () -> { throw new IllegalArgumentException("The class "
-//                        + handler.getSimpleName()
-//                        + " is not a valid event handler");
-//                });
-//
         return Single.fromCallable(() -> handler.getDeclaredConstructor().newInstance())
                 .onErrorResumeNext(ex -> Single.error(new IllegalArgumentException("The class "
                         + handler.getSimpleName() + " is not a valid event handler")))

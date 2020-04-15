@@ -2,7 +2,9 @@ package com.tracelink.dnp.sdk.handlers.events;
 
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.handlers.events.DnpEventHandler;
+import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.handlers.events.rx.DnpEventProcessorRx;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Single;
@@ -10,8 +12,9 @@ import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.ObjectUtils;
 
 import java.util.List;
-import java.util.Objects;
 import java.util.concurrent.ExecutorService;
+
+import static java.util.Objects.isNull;
 
 @SuppressWarnings("rawtypes")
 public class DnpEventProcessorBuilder {
@@ -21,6 +24,7 @@ public class DnpEventProcessorBuilder {
     private JsonObject config;
     private String licensePlate;
     private DnpEventHandler eventHandler;
+    private DnpEventHandlerRx eventHandlerRx;
 
     public DnpEventProcessorBuilder withVertx(Vertx vertx) {
         this.vertx = vertx;
@@ -47,6 +51,11 @@ public class DnpEventProcessorBuilder {
         return this;
     }
 
+    public DnpEventProcessorBuilder withEventHandlerRx(DnpEventHandlerRx eventHandlerRx) {
+        this.eventHandlerRx = eventHandlerRx;
+        return this;
+    }
+
     /**
      * Build the DNP event processor.
      *
@@ -54,31 +63,62 @@ public class DnpEventProcessorBuilder {
      */
     public Single<DnpEventProcessor> build() {
         return preflightCheck()
+                .flatMap(x -> preflightCheckHandler())
                 .flatMap(x -> buildProcessor())
+                .toSingle();
+    }
+
+    /**
+     * Build the DNP RX event processor.
+     *
+     * @return DNP event processor
+     */
+    public Single<DnpEventProcessorRx> buildRx() {
+        return preflightCheck()
+                .flatMap(x -> preflightCheckHandlerRx())
+                .flatMap(x -> buildProcessorRx())
                 .toSingle();
     }
 
     private Try<Void> preflightCheck() {
         return Try.run(() -> {
-            if (!ObjectUtils.allNotNull(vertx, threadPool, config, licensePlate, eventHandler)) {
+            if (!ObjectUtils.allNotNull(vertx, threadPool, config, licensePlate)
+                    || (isNull(eventHandler) && isNull(eventHandlerRx))) {
+
                 List<String> missing = Lists.newArrayList();
-                if (Objects.isNull(vertx)) {
+                if (isNull(vertx)) {
                     missing.add("vertx");
                 }
-                if (Objects.isNull(threadPool)) {
+                if (isNull(threadPool)) {
                     missing.add("threadPool");
                 }
-                if (Objects.isNull(config)) {
+                if (isNull(config)) {
                     missing.add("config");
                 }
-                if (Objects.isNull(licensePlate)) {
+                if (isNull(licensePlate)) {
                     missing.add("licensePlate");
                 }
-                if (Objects.isNull(eventHandler)) {
-                    missing.add("eventHandler");
+                if (isNull(eventHandler) && isNull(eventHandlerRx)) {
+                    missing.add("eventHandler/eventHandlerRx");
                 }
 
                 throw new IllegalArgumentException("Builder missing required components: " + missing);
+            }
+        });
+    }
+
+    private Try<Void> preflightCheckHandler() {
+        return Try.run(() -> {
+            if (isNull(eventHandler)) {
+                throw new IllegalArgumentException("Builder missing required components: [eventHandler]");
+            }
+        });
+    }
+
+    private Try<Void> preflightCheckHandlerRx() {
+        return Try.run(() -> {
+            if (isNull(eventHandlerRx)) {
+                throw new IllegalArgumentException("Builder missing required components: [eventHandlerRx]");
             }
         });
     }
@@ -87,5 +127,11 @@ public class DnpEventProcessorBuilder {
         return ModuleContext.getModuleContext()
                 .map(ctx -> new DnpEventProcessor(vertx, threadPool, config, licensePlate,
                         ctx.getPrefix(), eventHandler));
+    }
+
+    private Try<DnpEventProcessorRx> buildProcessorRx() {
+        return ModuleContext.getModuleContext()
+                .map(ctx -> new DnpEventProcessorRx(vertx, threadPool, config, licensePlate,
+                        ctx.getPrefix(), eventHandlerRx));
     }
 }

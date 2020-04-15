@@ -21,7 +21,6 @@ import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
-import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
 import com.tracelink.dnp.sdk.exceptions.HandlerException;
 import com.tracelink.dnp.sdk.logging.ContextKeys;
 import com.tracelink.dnp.sdk.utils.ErrorHandlingUtils;
@@ -75,7 +74,6 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     protected ContextLogger defaultLogger;
 
     private final EventBus eventBus;
-    private final WorldviewClientsCache wvClients;
     private final EventUtils eventUtils;
     private final ErrorHandlingUtils exceptionUtils;
     private final BusinessContextConfiguration businessContextCfg;
@@ -86,7 +84,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     private MessageConsumer<String> messageConsumer;
     private Disposable consumerDisposable;
 
-    DnpBaseEventProcessor(Vertx vertx,
+    protected DnpBaseEventProcessor(Vertx vertx,
                           ExecutorService threadPool,
                           JsonObject moduleConfig,
                           String licensePlate,
@@ -98,7 +96,6 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
         this.prefix = prefix;
 
         this.className = getClass().getSimpleName();
-        this.wvClients = WorldviewClientsCache.getInstance();
         this.eventBus = vertx.eventBus();
         this.eventUtils = new EventUtils(vertx, defaultLogger);
         this.exceptionUtils = new ErrorHandlingUtils();

@@ -134,7 +134,7 @@ public class DnpEventProcessor<T extends TLObject, V extends TLObject>
             String topic = input.context().headers().event().eventTopic();
             String policyName = topic.replace("-", ".").replace(":", ".");
             return getContext(input.context())
-                    .mapTry(ctx -> ctx.policy().verify(policyName, ctx))
+                    .flatMap(ctx -> ctx.policy().verify(policyName, ctx))
                     .onFailure(ex ->
                             input.context().log().error("Policy verify failed [" + policyName + "]", ex))
                     .toSingle();

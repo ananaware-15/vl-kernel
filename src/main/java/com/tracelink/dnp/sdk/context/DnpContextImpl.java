@@ -5,6 +5,7 @@ import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.policy.PolicyClient;
+import com.tracelink.dnp.api.context.secret.SecretClient;
 import com.tracelink.dnp.api.context.timer.TimerClient;
 import com.tracelink.dnp.api.context.transport.TransportClient;
 import com.tracelink.dnp.api.context.worldview.TLDBClient;
@@ -23,6 +24,7 @@ public class DnpContextImpl implements DnpContext {
     private final ContextLogger logger;
     private final PolicyClient policyClient;
     private final TimerClient timerClient;
+    private final SecretClient secretClient;
     private final TransportClient transportClient;
     private final WorldviewClient worldviewClient;
 
@@ -32,6 +34,7 @@ public class DnpContextImpl implements DnpContext {
         this.logger = builder.getLogger();
         this.policyClient = null;       // TODO
         this.timerClient = new TimerClientImpl(builder);
+        this.secretClient = builder.secretClient;
         this.transportClient = null;    // TODO
         this.worldviewClient = initWorldview();
     }
@@ -80,6 +83,11 @@ public class DnpContextImpl implements DnpContext {
     }
 
     @Override
+    public SecretClient secret() {
+        return secretClient;
+    }
+
+    @Override
     public TransportClient transport() {
         return transportClient;
     }
@@ -94,6 +102,7 @@ public class DnpContextImpl implements DnpContext {
     }
 
     public static final class DnpContextBuilder extends DnpContextBuilderBase<DnpContextBuilder> {
+        private SecretClient secretClient;
 
         private DnpContextBuilder() {
         }
@@ -109,6 +118,11 @@ public class DnpContextImpl implements DnpContext {
                     .withEventHeaders(getEventHeaders())
                     .withLogger(getLogger())
                     .withVertx(getVertx());
+        }
+
+        public DnpContextBuilder withSecretClient(SecretClient secretClient) {
+            this.secretClient = secretClient;
+            return this;
         }
 
         public DnpContext build() {

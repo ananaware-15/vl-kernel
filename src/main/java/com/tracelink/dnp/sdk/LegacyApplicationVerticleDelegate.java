@@ -50,11 +50,8 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
     private Single<Context> createContext() {
         EventUtils eventUtils = new EventUtils(getVertex(), defaultLogger);
         return getModuleContext()
-                .map(moduleContext -> VerticleHelper.getDatabase(
-                        moduleContext.getAppName(),
-                        initialSettings.getInitialInternalDataSpace(),
-                        getVertex(),
-                        defaultLogger))
+                .map(moduleContext -> new VerticleHelper(defaultLogger, getVertex(), initialSettings)
+                        .getDatabase(moduleContext.getAppName()))
                 .toSingle()
                 .map(db -> {
                     var clients = eventUtils.createClients(initialSettings.getInternalHeader(), db, defaultLogger);
@@ -104,10 +101,14 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
 
     private Completable initializePolicyCLient() {
         if (initialSettings.getEnableAuthz()) {
-            return Single.fromCallable(() -> TLPolicyLoader.init(startupContext, getVertex(),
-                    OpaConfigurationConstants.OPA_CLIENT_PORT,
-                    eventHandlers.get(0).getModuleContext().getApplicationId(),
-                    initialSettings.getPolicyLoaderIntervalMs(), defaultLogger))
+            return ModuleContext.getModuleContext()
+                    .map(ModuleContext::getApplicationId)
+                    .toSingle()
+                    .map(appId -> TLPolicyLoader.init(startupContext, getVertex(),
+                            OpaConfigurationConstants.OPA_CLIENT_PORT,
+                            appId,
+                            initialSettings.getPolicyLoaderIntervalMs(),
+                            defaultLogger))
                     .flatMapCompletable(TLPolicyLoader::startPolicyLoading);
         } else {
             return Completable.complete();

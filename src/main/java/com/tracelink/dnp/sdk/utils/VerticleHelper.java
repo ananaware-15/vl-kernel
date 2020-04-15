@@ -1,6 +1,5 @@
 package com.tracelink.dnp.sdk.utils;
 
-import com.google.common.base.Strings;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.AWSClient;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -23,6 +22,7 @@ import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.List;
@@ -52,31 +52,29 @@ public class VerticleHelper {
 
 
     /**
-     * @param appName   the application name
-     * @param dataspace the dataSpace
-     * @param vertx     the vertex
-     * @param logger    the logger
+     * @param appName the application name
      * @return an instance of the database
      */
-    public static Database getDatabase(String appName, String dataspace, Vertx vertx, ContextLogger logger) {
-        if (!Strings.isNullOrEmpty(appName) && !Strings.isNullOrEmpty(dataspace)) {
-            String dbName = String.format("%s-%s-db", appName, dataspace);
+    public Database getDatabase(String appName) {
+        String dataSpace = initialSettings.getInitialInternalDataSpace();
+        if (StringUtils.isAnyEmpty(appName, dataSpace)) {
+            return new WorldviewDatabaseImpl(vertx)
+                    .withContextLogger(defaultLogger);
+        } else {
+            String dbName = String.format("%s-%s-db", appName, dataSpace);
             DbConfig dbConfig = DbConfig.DbConfigBuilder.newInstance()
                     .setAppName(appName)
                     .setDbName(dbName)
-                    .setDataspace(dataspace)
+                    .setDataspace(dataSpace)
                     .build();
             return WorldviewClientsCache.getInstance()
                     .getWvClient(dbConfig)
-                    .map(db -> ((WorldviewDatabaseImpl) db).withContextLogger(logger))
+                    .map(db -> ((WorldviewDatabaseImpl) db).withContextLogger(defaultLogger))
                     .getOrElseGet(error -> {
-                        logger.error(format("fail to get wv client for %s", dbName), error);
+                        defaultLogger.error(format("fail to get wv client for %s", dbName), error);
                         return new WorldviewDatabaseImpl(vertx)
-                                .withContextLogger(logger);
+                                .withContextLogger(defaultLogger);
                     });
-        } else {
-            return new WorldviewDatabaseImpl(vertx)
-                    .withContextLogger(logger);
         }
     }
 
@@ -88,18 +86,17 @@ public class VerticleHelper {
     public Completable loadSeedDataWithRetry() {
         // load seed data
         // also works for local mode if have valid local config
-        if (!Strings.isNullOrEmpty(initialSettings.getS3bucket())
-                && !Strings.isNullOrEmpty(initialSettings.getSeedFilePath())) {
+        if (StringUtils.isAnyEmpty(initialSettings.getS3bucket(), initialSettings.getSeedFilePath())) {
+            defaultLogger.warn("no seed file to load, just go ahead...");
+            return Completable.complete();
+        } else {
             // Will retry if any error happens during loading seed file
             return TLAwsRegistry.getClient(defaultLogger).toSingle()
                     .flatMapCompletable(awsClient ->
                             loadSeedData(awsClient)
                                     .onErrorResumeNext(error -> Completable.timer(3000, TimeUnit.MILLISECONDS)
                                             .andThen(loadSeedData(awsClient))));
-        } else {
-            defaultLogger.warn("no seed file to load, just go ahead...");
         }
-        return Completable.complete();
     }
 
     /**
@@ -114,7 +111,7 @@ public class VerticleHelper {
                 || StringUtils.isEmpty(initialSettings.getSeedFilePath())) {
             // log an error if there is no seed info
             return Completable.error(
-                    new IllegalArgumentException("no valid seed data to load, data or dataspace is empty?"))
+                    new IllegalArgumentException("No valid seed data to load, data or dataspace is empty"))
                     .onErrorComplete();
         }
 
@@ -125,11 +122,10 @@ public class VerticleHelper {
                 .flatMap(seedData -> Json.decodeValue(seedData, ModuleSeedData.class)
                         .map(Maybe::just)
                         .getOrElseGet(Maybe::error))
-                .filter(moduleSeedData -> !Strings.isNullOrEmpty(moduleSeedData.getDataspace()))
-                .filter(moduleSeedData -> moduleSeedData.getSeedData() != null
-                        && !moduleSeedData.getSeedData().isEmpty())
+                .filter(moduleSeedData -> StringUtils.isNotEmpty(moduleSeedData.getDataspace()))
+                .filter(moduleSeedData -> CollectionUtils.isNotEmpty(moduleSeedData.getSeedData()))
                 .switchIfEmpty(Single.error(
-                        new IllegalArgumentException("no valid seed data to load, data or dataspace is empty?")))
+                        new IllegalArgumentException("No valid seed data to load, data or dataspace is empty")))
                 .flatMapCompletable(this::saveModuleSaveDataToWv)
                 .doOnError(ex -> defaultLogger.error("Failed to load seed data: ", ex))
                 .doOnComplete(() -> defaultLogger.debug("Successfully loaded the seed data"))
@@ -147,7 +143,7 @@ public class VerticleHelper {
         return ModuleContext.getModuleContext()
                 .map(ModuleContext::getAppName)
                 .toSingle()
-                .map(appName -> getDatabase(appName, moduleSeedData.getDataspace(), vertx, defaultLogger))
+                .map(this::getDatabase)
                 .flatMapCompletable(wvclient -> {
                     // If have seed data to load, make that wv client
                     // can be accessible from Application Module to use the seed dat

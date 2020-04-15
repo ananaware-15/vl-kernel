@@ -4,6 +4,7 @@ import com.tracelink.dnp.api.context.AWSClient;
 import com.tracelink.dnp.api.context.AuthzClient;
 import com.tracelink.dnp.api.context.Clients;
 import com.tracelink.dnp.api.context.Events;
+import com.tracelink.dnp.api.context.SecretClient;
 import com.tracelink.dnp.api.database.Database;
 
 public class DefaultClients implements Clients {
@@ -12,6 +13,7 @@ public class DefaultClients implements Clients {
     private Database database;
     private AWSClient awsClient;
     private AuthzClient authzClient;
+    private SecretClient secretClient;
 
     private DefaultClients(){}
 
@@ -35,6 +37,11 @@ public class DefaultClients implements Clients {
         return authzClient;
     }
 
+    @Override
+    public SecretClient secretClient() {
+        return secretClient;
+    }
+
     public static DefaultClientsBuilder builder() {
         return new DefaultClientsBuilder();
     }
@@ -44,6 +51,7 @@ public class DefaultClients implements Clients {
         private Database database;
         private AWSClient awsClient;
         private AuthzClient authzClient;
+        private SecretClient secretClient;
 
         private DefaultClientsBuilder() {
         }
@@ -68,6 +76,11 @@ public class DefaultClients implements Clients {
             return this;
         }
 
+        public DefaultClientsBuilder withSecretClient(SecretClient secretClient) {
+            this.secretClient = secretClient;
+            return this;
+        }
+
         /**
          * Creates a default context from information given by builder methods
          * @return Default context
@@ -78,6 +91,7 @@ public class DefaultClients implements Clients {
             defaultClients.database = this.database;
             defaultClients.awsClient = this.awsClient;
             defaultClients.authzClient = this.authzClient;
+            defaultClients.secretClient = this.secretClient;
             return defaultClients;
         }
     }

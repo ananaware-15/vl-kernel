@@ -20,6 +20,8 @@ import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
 import com.tracelink.dnp.sdk.database.worldview.WorldviewDatabaseImpl;
 import com.tracelink.dnp.sdk.events.client.TLEventClient;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
+import com.tracelink.dnp.sdk.smclient.SMClientManger;
+import com.tracelink.dnp.sm.TLSMClient;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -328,6 +330,8 @@ public class EventUtils {
         wvClients.getWvClient(dbConfig)
                 .map(db -> ((WorldviewDatabaseImpl) db).withContextLogger(contextLogger))
                 .onSuccess(builder::withDatabase);
+
+        builder.withSecretClient(SMClientManger.getSecretClient());
 
         return builder.withAuthzClient(new TLAuthzClient(vertx,Optional.ofNullable(headers.getContext().getAuthzToken())
                 .orElse("Authz"),Optional.ofNullable(headers.getFromMethod())

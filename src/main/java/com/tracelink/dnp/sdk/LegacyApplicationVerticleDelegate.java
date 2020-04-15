@@ -12,6 +12,7 @@ import com.tracelink.dnp.api.context.AWSClient;
 import com.tracelink.dnp.api.context.Clients;
 import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.secret.rx.SecretClientRx;
 import com.tracelink.dnp.api.database.Database;
 import com.tracelink.dnp.api.database.context.ReadContext;
 import com.tracelink.dnp.api.database.context.WriteContext;
@@ -22,6 +23,7 @@ import com.tracelink.dnp.sdk.TLApplicationVerticle.InternalDelegate;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.authzclient.opa.OpaConfigurationConstants;
 import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
+import com.tracelink.dnp.sdk.context.DefaultClients;
 import com.tracelink.dnp.sdk.context.DefaultContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.ModuleSeedData;
@@ -33,7 +35,9 @@ import com.tracelink.dnp.sdk.events.impl.EventHandlerData;
 import com.tracelink.dnp.sdk.events.impl.EventHandlerData.EventHandlerDataBuilder;
 import com.tracelink.dnp.sdk.models.ApplicationModuleData;
 import com.tracelink.dnp.sdk.models.ApplicationModuleData.ApplicationModuleDataBuilder;
+import com.tracelink.dnp.sdk.smclient.SMClientManger;
 import com.tracelink.dnp.sdk.utils.EventUtils;
+import com.tracelink.dnp.sm.VaultClient;
 import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
@@ -177,6 +181,7 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
         if (applicationModules.size() > 0) {
             return context
                     .doOnSuccess(context1 -> startupContext = context1)
+                    .map(startupContext -> initialSecretClientRx(startupContext))
                     .flatMapCompletable(startupContext -> Observable.fromIterable(applicationModules)
                             .switchIfEmpty(Observable.empty())
                             .doOnNext(applicationModuleData -> defaultLogger.info("Starting {}:",
@@ -193,6 +198,28 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
                     .ignoreElement()
                     .doOnComplete(() -> defaultLogger.warn("No application modules to start !!"));
         }
+    }
+
+    private Context initialSecretClientRx(Context ctx) {
+        var builder = DefaultClients.builder();
+        var clients = ctx.client();
+        String appName = Optional.ofNullable(ctx.configuration().get("applicationName"))
+                .map(p -> p.toString()).orElse(null);
+        SecretClientRx secretClientRx = null;
+        if (!"environment-manager".equalsIgnoreCase(appName)) {
+            // Env-Mgr will skip this step and use a different interface
+            // because the init process here is supported by a running EM
+            secretClientRx = new VaultClient(ctx);
+            SMClientManger.setSecretClientRx(secretClientRx);
+        }
+
+        return getDefaultContext(builder
+            .withAuthzClient(clients.authzClient())
+            .withAWSClient(clients.awsClient())
+            .withDatabase(clients.database())
+            .withEvents(clients.events())
+            .withSecretClientRx(secretClientRx)
+            .build());
     }
 
     private Completable initializePolicyCLient() {

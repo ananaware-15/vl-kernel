@@ -12,7 +12,7 @@ import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.context.DnpContextImpl;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
-import com.tracelink.dnp.sdk.context.worldview.WorldviewClientsCache;
+import com.tracelink.dnp.sdk.context.worldview.TLDBClientsCache;
 import com.tracelink.dnp.sdk.handlers.events.DnpEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.DnpEventProcessorBuilder;
 import com.tracelink.dnp.sdk.module.DnpApplicationModuleHolder;
@@ -36,18 +36,22 @@ final class DnpApplicationVerticleDelegate extends InternalDelegate {
 
     DnpApplicationVerticleDelegate(TLApplicationVerticle parent) {
         super(parent);
-        WorldviewClientsCache.getInstance().init(getVertex());
+        TLDBClientsCache.getInstance().init(getVertex());
     }
 
     @Override
     Completable registerEventsAndAppModules(ModuleContext moduleContext, AnnotationProcessor annotationProcessor) {
         JsonObject configMapAsJsonObject = JsonObject.of(moduleContext.getConfigMap());
+        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2()
+                .withDataspace(configMapAsJsonObject.getString("initialInternalDataSpace"));
+        headers.getContext().setAppName(moduleContext.getAppName());
+
         var initContextResult = getModuleContext()
                 .peek(ctx -> startupContext = DnpContextImpl.builder()
                         .withVertx(getVertex())
                         .withConfig(configMapAsJsonObject)
                         .withLogger(defaultLogger)
-                        .withEventHeaders(new HeadersInternalRequestHeaderV2())
+                        .withEventHeaders(headers)
                         .build())
                 .toSingle();
 
@@ -69,7 +73,7 @@ final class DnpApplicationVerticleDelegate extends InternalDelegate {
                 .onErrorReturnItem(Lists.newArrayList())
                 .flatMapCompletable(listClasses -> Observable.fromIterable(listClasses)
                         .flatMapCompletable(classHandler ->
-                                createAndRegisterProcessor(classHandler, moduleContext, configMapAsJsonObject)
+                                createAndRegisterProcessor(classHandler, configMapAsJsonObject)
                                         // ignore the error if handlers fail to register
                                         .onErrorComplete()))
                 .doOnComplete(() -> defaultLogger.debug("Total Event Handlers registered: {}", eventProcessors.size()))
@@ -77,7 +81,6 @@ final class DnpApplicationVerticleDelegate extends InternalDelegate {
     }
 
     private Completable createAndRegisterProcessor(Class clazz,
-                                                   ModuleContext moduleContext,
                                                    JsonObject configMapAsJsonObject) {
         return Single.fromCallable(() -> clazz.getDeclaredConstructor().newInstance())
                 .map(DnpEventHandler.class::cast)
@@ -185,13 +188,19 @@ final class DnpApplicationVerticleDelegate extends InternalDelegate {
          */
 
         getModuleContext()
-                .onSuccess(ign -> defaultLogger.info("Shutting down app, releasing resources ... "))
+                .onSuccess(mdCtx -> defaultLogger.info("Shutting down app {}, releasing resources ... ",
+                        mdCtx.getAppName()))
                 //removing schemas
                 .peek(mdCtx ->
                         Try.run(() -> SchemasRepo.getInstance(defaultLogger).removeSchemasForApp(mdCtx.getAppName())))
+                .onSuccess(mdCtx -> defaultLogger.info("Application {} successfully removed schemas ... ",
+                        mdCtx.getAppName()))
                 //removing tldb client from cache
                 .peek(moduleContext ->
-                        WorldviewClientsCache.getInstance().removeWvClientsForApp(moduleContext.getAppName()));
+                        TLDBClientsCache.getInstance().removeClientsForApp(moduleContext.getAppName()))
+                .onSuccess(mdCtx ->
+                        defaultLogger.info("Application {} successfully removed tldb client from cache ... ",
+                                mdCtx.getAppName()));
 
         var unregisterProcessorsCompletable = eventProcessors.stream()
                 .peek(eventProcessor -> defaultLogger.debug("Unregistering handler: " + eventProcessor.toString()))

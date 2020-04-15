@@ -6,6 +6,8 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.handlers.events.DnpEventHandler;
 import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
+import com.tracelink.dnp.sdk.authzclient.opa.OpaConfigurationConstants;
+import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.utils.InitialSettings;
@@ -43,6 +45,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                     "/schemas/events"));
 
     private InternalDelegate internalDelegate;
+    private LegacyApplicationVerticleDelegate legacyDelegate;
 
     @Override
     protected String getVerticleName() {
@@ -56,7 +59,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
      */
     @Override
     protected Completable onStartup() {
-        return internalDelegate.onStartup();
+        return internalDelegate.onStartup()
+                .andThen(Completable.defer(this::initializePolicyClient));
     }
 
     /**
@@ -81,6 +85,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
     @Override
     public void registerConsumers() {
+        legacyDelegate = new LegacyApplicationVerticleDelegate(this);
         AnnotationProcessor annotationProcessor = new AnnotationProcessor(this.getClass().getClassLoader());
         getModuleContext()
                 .toSingle()
@@ -97,9 +102,9 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                         }
                     }
 
-                    return new LegacyApplicationVerticleDelegate(this);
+                    return legacyDelegate;
                 })
-                .onErrorReturnItem(new LegacyApplicationVerticleDelegate(this))
+                .onErrorReturnItem(legacyDelegate)
                 .doOnSuccess(helper -> internalDelegate = helper)
                 .flatMapCompletable(delegate -> delegate.registerConsumers(annotationProcessor))
                 .andThen(new VerticleHelper(internalDelegate.defaultLogger,
@@ -115,6 +120,26 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
     protected String getBasePackageForHandlers() {
         return "";
+    }
+
+    /**
+     * Note that at the moment only the legacy delegate can initialize the PolicyLoader
+     * since it relies on the legacy context
+     */
+    private Completable initializePolicyClient() {
+        if (legacyDelegate.initialSettings.getEnableAuthz()) {
+            return ModuleContext.getModuleContext()
+                    .map(ModuleContext::getApplicationId)
+                    .toSingle()
+                    .map(appId -> TLPolicyLoader.init(legacyDelegate.startupContext, legacyDelegate.getVertex(),
+                            OpaConfigurationConstants.OPA_CLIENT_PORT,
+                            appId,
+                            legacyDelegate.initialSettings.getPolicyLoaderIntervalMs(),
+                            legacyDelegate.defaultLogger))
+                    .flatMapCompletable(TLPolicyLoader::startPolicyLoading);
+        } else {
+            return Completable.complete();
+        }
     }
 
     abstract static class InternalDelegate {

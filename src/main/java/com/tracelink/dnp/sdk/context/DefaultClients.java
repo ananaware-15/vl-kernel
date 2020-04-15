@@ -4,7 +4,7 @@ import com.tracelink.dnp.api.context.AWSClient;
 import com.tracelink.dnp.api.context.AuthzClient;
 import com.tracelink.dnp.api.context.Clients;
 import com.tracelink.dnp.api.context.Events;
-import com.tracelink.dnp.api.context.SecretClient;
+import com.tracelink.dnp.api.context.secret.rx.SecretClientRx;
 import com.tracelink.dnp.api.database.Database;
 
 public class DefaultClients implements Clients {
@@ -13,7 +13,7 @@ public class DefaultClients implements Clients {
     private Database database;
     private AWSClient awsClient;
     private AuthzClient authzClient;
-    private SecretClient secretClient;
+    private SecretClientRx secretClientRx;
 
     private DefaultClients(){}
 
@@ -38,8 +38,8 @@ public class DefaultClients implements Clients {
     }
 
     @Override
-    public SecretClient secretClient() {
-        return secretClient;
+    public SecretClientRx secretClient() {
+        return secretClientRx;
     }
 
     public static DefaultClientsBuilder builder() {
@@ -51,7 +51,7 @@ public class DefaultClients implements Clients {
         private Database database;
         private AWSClient awsClient;
         private AuthzClient authzClient;
-        private SecretClient secretClient;
+        private SecretClientRx secretClientRx;
 
         private DefaultClientsBuilder() {
         }
@@ -76,8 +76,8 @@ public class DefaultClients implements Clients {
             return this;
         }
 
-        public DefaultClientsBuilder withSecretClient(SecretClient secretClient) {
-            this.secretClient = secretClient;
+        public DefaultClientsBuilder withSecretClientRx(SecretClientRx secretClient) {
+            this.secretClientRx = secretClient;
             return this;
         }
 
@@ -91,7 +91,7 @@ public class DefaultClients implements Clients {
             defaultClients.database = this.database;
             defaultClients.awsClient = this.awsClient;
             defaultClients.authzClient = this.authzClient;
-            defaultClients.secretClient = this.secretClient;
+            defaultClients.secretClientRx = this.secretClientRx;
             return defaultClients;
         }
     }

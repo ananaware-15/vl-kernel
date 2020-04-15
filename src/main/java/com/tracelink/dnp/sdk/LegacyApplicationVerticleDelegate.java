@@ -12,7 +12,7 @@ import com.tracelink.dnp.api.context.AWSClient;
 import com.tracelink.dnp.api.context.Clients;
 import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.SecretClient;
+import com.tracelink.dnp.api.context.secret.rx.SecretClientRx;
 import com.tracelink.dnp.api.database.Database;
 import com.tracelink.dnp.api.database.context.ReadContext;
 import com.tracelink.dnp.api.database.context.WriteContext;
@@ -181,7 +181,7 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
         if (applicationModules.size() > 0) {
             return context
                     .doOnSuccess(context1 -> startupContext = context1)
-                    .map(startupContext -> initialSecretClient(startupContext))
+                    .map(startupContext -> initialSecretClientRx(startupContext))
                     .flatMapCompletable(startupContext -> Observable.fromIterable(applicationModules)
                             .switchIfEmpty(Observable.empty())
                             .doOnNext(applicationModuleData -> defaultLogger.info("Starting {}:",
@@ -200,15 +200,17 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
         }
     }
 
-    private Context initialSecretClient(Context ctx) {
+    private Context initialSecretClientRx(Context ctx) {
         var builder = DefaultClients.builder();
         var clients = ctx.client();
         String appName = Optional.ofNullable(ctx.configuration().get("applicationName"))
                 .map(p -> p.toString()).orElse(null);
-        SecretClient secretClient = null;
+        SecretClientRx secretClientRx = null;
         if (!"environment-manager".equalsIgnoreCase(appName)) {
-            secretClient = new VaultClient(ctx);
-            SMClientManger.setSecretClient(secretClient);
+            // Env-Mgr will skip this step and use a different interface
+            // because the init process here is supported by a running EM
+            secretClientRx = new VaultClient(ctx);
+            SMClientManger.setSecretClientRx(secretClientRx);
         }
 
         return getDefaultContext(builder
@@ -216,7 +218,7 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
             .withAWSClient(clients.awsClient())
             .withDatabase(clients.database())
             .withEvents(clients.events())
-            .withSecretClient(secretClient)
+            .withSecretClientRx(secretClientRx)
             .build());
     }
 

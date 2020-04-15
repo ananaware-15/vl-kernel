@@ -1,15 +1,15 @@
 package com.tracelink.dnp.sdk.smclient;
 
-import com.tracelink.dnp.api.context.SecretClient;
+import com.tracelink.dnp.api.context.secret.rx.SecretClientRx;
 
 public class SMClientManger {
-    private static SecretClient secretClient = null;
+    private static SecretClientRx secretClientRx = null;
 
-    public static SecretClient getSecretClient() {
-        return secretClient;
+    public static SecretClientRx getSecretClientRx() {
+        return secretClientRx;
     }
 
-    public static void setSecretClient(SecretClient secretClient) {
-        SMClientManger.secretClient = secretClient;
+    public static void setSecretClientRx(SecretClientRx secretClientRx) {
+        SMClientManger.secretClientRx = secretClientRx;
     }
 }

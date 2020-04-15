@@ -9,6 +9,7 @@ import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.utils.InitialSettings;
+import com.tracelink.dnp.sdk.utils.VerticleHelper;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
@@ -101,6 +102,10 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 .onErrorReturnItem(new LegacyApplicationVerticleDelegate(this))
                 .doOnSuccess(helper -> internalDelegate = helper)
                 .flatMapCompletable(delegate -> delegate.registerConsumers(annotationProcessor))
+                .andThen(new VerticleHelper(internalDelegate.defaultLogger,
+                        internalDelegate.getVertex(),
+                        internalDelegate.initialSettings)
+                        .loadSeedDataWithRetry())
                 .subscribe();
     }
 
@@ -166,7 +171,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                         initialSettings = new InitialSettings(mctx.getConfigMap(), mctx);
                         if (Objects.isNull(initialSettings.getInternalHeader())) {
                             defaultLogger.error("Failed to create internal header, "
-                                    + "missing required configuration settings.  Config={}",
+                                            + "missing required configuration settings.  Config={}",
                                     Json.encode(mctx.getConfigMap()));
                             throw new IllegalArgumentException("Failed to create internal header");
                         }
@@ -195,8 +200,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                             defaultLogger.info("Routing is enabled, prefix is: " + moduleContext.getPrefix());
                         }
                     })
-                    .map(moduleContext -> this.registerEventsAndAppModules(moduleContext, annotationProcessor))
-                    .getOrElseGet(Completable::error);
+                    .toSingle()
+                    .flatMapCompletable(moduleCtx -> this.registerEventsAndAppModules(moduleCtx, annotationProcessor));
         }
 
         /**

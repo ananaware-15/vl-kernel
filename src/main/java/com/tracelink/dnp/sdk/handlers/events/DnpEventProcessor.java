@@ -24,7 +24,8 @@ import static java.util.Objects.nonNull;
 
 @SuppressWarnings("UnstableApiUsage")
 public class DnpEventProcessor<T extends TLObject, V extends TLObject>
-        extends DnpBaseEventProcessor<T, V> {
+        extends DnpBaseEventProcessor<T, V>
+        implements TLEventProcessor {
 
     private final DnpEventHandler<T, V> handler;
 
@@ -38,12 +39,12 @@ public class DnpEventProcessor<T extends TLObject, V extends TLObject>
      * @param prefix       - Prefix
      * @param handler      - Event handler
      */
-    DnpEventProcessor(Vertx vertx,
-                      ExecutorService threadPool,
-                      JsonObject moduleConfig,
-                      String licensePlate,
-                      String prefix,
-                      DnpEventHandler<T, V> handler) {
+    public DnpEventProcessor(Vertx vertx,
+                             ExecutorService threadPool,
+                             JsonObject moduleConfig,
+                             String licensePlate,
+                             String prefix,
+                             DnpEventHandler<T, V> handler) {
         super(vertx, threadPool, moduleConfig, licensePlate, prefix);
 
         this.handler = handler;
@@ -56,8 +57,9 @@ public class DnpEventProcessor<T extends TLObject, V extends TLObject>
     }
 
     /**
-     * Register events with the event bus.
+     * Register with the event bus.
      *
+     * @param context - TL Context
      * @return Completable
      */
     @Override
@@ -68,8 +70,9 @@ public class DnpEventProcessor<T extends TLObject, V extends TLObject>
     }
 
     /**
-     * Unregister with the event bus.
+     * Unregister from the event bus.
      *
+     * @param context - TL Context
      * @return Completable
      */
     @Override

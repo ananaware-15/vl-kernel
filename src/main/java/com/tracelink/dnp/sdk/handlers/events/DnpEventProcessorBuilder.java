@@ -26,6 +26,42 @@ public class DnpEventProcessorBuilder {
     private DnpEventHandler eventHandler;
     private DnpEventHandlerRx eventHandlerRx;
 
+    /**
+     * Construct a new builder for the given event handler.
+     *
+     * @param eventHandler - Event handler
+     * @return DnpEventProcessorBuilder
+     */
+    public static DnpEventProcessorBuilder forHandler(DnpEventHandler eventHandler) {
+        return new DnpEventProcessorBuilder().withEventHandler(eventHandler);
+    }
+
+    /**
+     * Construct a new builder for the given event handler.
+     *
+     * @param eventHandler - Event handler
+     * @return DnpEventProcessorBuilder
+     */
+    public static DnpEventProcessorBuilder forHandler(DnpEventHandlerRx eventHandler) {
+        return new DnpEventProcessorBuilder().withEventHandler(eventHandler);
+    }
+
+    /**
+     * Construct a new builder for the given event handler.
+     *
+     * @param eventHandler - Event handler of unknown type
+     * @return DnpEventProcessorBuilder
+     */
+    public static DnpEventProcessorBuilder forHandler(Object eventHandler) {
+        if (eventHandler instanceof DnpEventHandler) {
+            return forHandler((DnpEventHandler) eventHandler);
+        } else if (eventHandler instanceof DnpEventHandlerRx) {
+            return forHandler((DnpEventHandlerRx) eventHandler);
+        } else {
+            throw new IllegalArgumentException("Invalid handler type: " + eventHandler.getClass().getName());
+        }
+    }
+
     public DnpEventProcessorBuilder withVertx(Vertx vertx) {
         this.vertx = vertx;
         return this;
@@ -51,7 +87,7 @@ public class DnpEventProcessorBuilder {
         return this;
     }
 
-    public DnpEventProcessorBuilder withEventHandlerRx(DnpEventHandlerRx eventHandlerRx) {
+    public DnpEventProcessorBuilder withEventHandler(DnpEventHandlerRx eventHandlerRx) {
         this.eventHandlerRx = eventHandlerRx;
         return this;
     }
@@ -61,7 +97,7 @@ public class DnpEventProcessorBuilder {
      *
      * @return DNP event processor
      */
-    public Single<DnpEventProcessor> build() {
+    public Single<DnpEventProcessor> buildNonRx() {
         return preflightCheck()
                 .flatMap(x -> preflightCheckHandler())
                 .flatMap(x -> buildProcessor())
@@ -77,6 +113,17 @@ public class DnpEventProcessorBuilder {
         return preflightCheck()
                 .flatMap(x -> preflightCheckHandlerRx())
                 .flatMap(x -> buildProcessorRx())
+                .toSingle();
+    }
+
+    /**
+     * Build either RX or non-RX event processor, depending on how configured.
+     *
+     * @return Event processor
+     */
+    public Single<? extends TLEventProcessor> build() {
+        return preflightCheck()
+                .flatMap(x -> isNull(eventHandler) ? buildProcessorRx() : buildProcessor())
                 .toSingle();
     }
 

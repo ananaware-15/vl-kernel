@@ -22,6 +22,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicReference;
 
+import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
@@ -57,7 +58,7 @@ public class DnpEventProcessorBuilderTest {
                 .withVertx(null)
                 .withThreadPool(threadPool)
                 .withModuleConfig(new JsonObject())
-                .build()
+                .buildNonRx()
                 .test()
                 .assertError(ex -> ex instanceof IllegalArgumentException
                         && ex.getMessage().contains("vertx")
@@ -65,16 +66,15 @@ public class DnpEventProcessorBuilderTest {
     }
 
     @Test
-    public void testSuccess() {
+    public void testSuccessSync() {
         AtomicReference<DnpEventProcessor> processorRef = new AtomicReference<>();
 
-        new DnpEventProcessorBuilder()
+        DnpEventProcessorBuilder.forHandler(new MyDnpEventHandler())
                 .withVertx(vertx)
                 .withThreadPool(threadPool)
                 .withModuleConfig(new JsonObject())
                 .withLicensePlate("12345")
-                .withEventHandler(new MyDnpEventHandler())
-                .build()
+                .buildNonRx()
                 .doOnSuccess(processorRef::set)
                 .test()
                 .assertNoErrors();
@@ -88,12 +88,11 @@ public class DnpEventProcessorBuilderTest {
     public void testSuccessRx() {
         AtomicReference<DnpEventProcessorRx> processorRef = new AtomicReference<>();
 
-        new DnpEventProcessorBuilder()
+        DnpEventProcessorBuilder.forHandler(new MyDnpEventHandlerRx())
                 .withVertx(vertx)
                 .withThreadPool(threadPool)
                 .withModuleConfig(new JsonObject())
                 .withLicensePlate("12345")
-                .withEventHandlerRx(new MyDnpEventHandlerRx())
                 .buildRx()
                 .doOnSuccess(processorRef::set)
                 .test()
@@ -101,6 +100,47 @@ public class DnpEventProcessorBuilderTest {
 
         DnpEventProcessorRx processor = processorRef.get();
         assertThat(processor, is(not(nullValue())));
+        assertThat(processor.getPrefix(), is("dep1:tracelink:module-unit-test:build1:app1:"));
+    }
+
+    @Test
+    public void testSuccessGeneric() {
+        AtomicReference<TLEventProcessor> processorRef = new AtomicReference<>();
+
+        DnpEventProcessorBuilder.forHandler(new MyDnpEventHandlerRx())
+                .withVertx(vertx)
+                .withThreadPool(threadPool)
+                .withModuleConfig(new JsonObject())
+                .withLicensePlate("12345")
+                .build()
+                .doOnSuccess(processorRef::set)
+                .test()
+                .assertNoErrors();
+
+        TLEventProcessor processor = processorRef.get();
+        assertThat(processor, is(not(nullValue())));
+        assertThat(processor, is(instanceOf(DnpEventProcessorRx.class)));
+        assertThat(processor.getPrefix(), is("dep1:tracelink:module-unit-test:build1:app1:"));
+    }
+
+    @Test
+    public void testSuccessUnknown() {
+        AtomicReference<TLEventProcessor> processorRef = new AtomicReference<>();
+        Object handler = new MyDnpEventHandlerRx();
+
+        DnpEventProcessorBuilder.forHandler(handler)
+                .withVertx(vertx)
+                .withThreadPool(threadPool)
+                .withModuleConfig(new JsonObject())
+                .withLicensePlate("12345")
+                .build()
+                .doOnSuccess(processorRef::set)
+                .test()
+                .assertNoErrors();
+
+        TLEventProcessor processor = processorRef.get();
+        assertThat(processor, is(not(nullValue())));
+        assertThat(processor, is(instanceOf(DnpEventProcessorRx.class)));
         assertThat(processor.getPrefix(), is("dep1:tracelink:module-unit-test:build1:app1:"));
     }
 

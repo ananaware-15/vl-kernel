@@ -12,6 +12,7 @@ import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.handlers.events.DnpBaseEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.DnpIntermediateRequest;
+import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.utils.TypeReferenceWrapper;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -23,8 +24,10 @@ import java.util.concurrent.ExecutorService;
 
 import static java.util.Objects.nonNull;
 
+@SuppressWarnings("UnstableApiUsage")
 public class DnpEventProcessorRx<T extends TLObject, V extends TLObject>
-        extends DnpBaseEventProcessor<T, V> {
+        extends DnpBaseEventProcessor<T, V>
+        implements TLEventProcessor {
 
     private final DnpEventHandlerRx<T, V> handler;
 
@@ -39,11 +42,11 @@ public class DnpEventProcessorRx<T extends TLObject, V extends TLObject>
      * @param handler      - Event handler
      */
     public DnpEventProcessorRx(Vertx vertx,
-                        ExecutorService threadPool,
-                        JsonObject moduleConfig,
-                        String licensePlate,
-                        String prefix,
-                        DnpEventHandlerRx<T, V> handler) {
+                               ExecutorService threadPool,
+                               JsonObject moduleConfig,
+                               String licensePlate,
+                               String prefix,
+                               DnpEventHandlerRx<T, V> handler) {
         super(vertx, threadPool, moduleConfig, licensePlate, prefix);
 
         this.handler = handler;
@@ -52,8 +55,9 @@ public class DnpEventProcessorRx<T extends TLObject, V extends TLObject>
     }
 
     /**
-     * Register events with the event bus.
+     * Register with the event bus.
      *
+     * @param context - TL Context
      * @return Completable
      */
     @Override
@@ -64,8 +68,9 @@ public class DnpEventProcessorRx<T extends TLObject, V extends TLObject>
     }
 
     /**
-     * Unregister with the event bus.
+     * Unregister from the event bus.
      *
+     * @param context - TL Context
      * @return Completable
      */
     @Override

@@ -3,7 +3,7 @@ package com.tracelink.dnp.sdk.context.timer.rx;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.timer.rx.TimerClientRx;
-import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
+import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import io.vertx.reactivex.core.Vertx;
 
 import java.util.function.Consumer;
@@ -12,14 +12,14 @@ public class TimerClientRxImpl implements TimerClientRx {
 
     private final Vertx vertx;
     private final ContextLogger logger;
-    private final DnpContextRxImpl.DnpContextRxBuilder builder;
+    private final DnpContextBuilder builder;
 
     /**
      * Construct new TimerClientRxImpl.
      *
      * @param builder - Context builder
      */
-    public TimerClientRxImpl(DnpContextRxImpl.DnpContextRxBuilder builder) {
+    public TimerClientRxImpl(DnpContextBuilder builder) {
         this.vertx = builder.getVertx();
         this.logger = builder.getLogger();
         this.builder = builder;
@@ -45,11 +45,10 @@ public class TimerClientRxImpl implements TimerClientRx {
     static class ChildRunnable implements Runnable {
 
         private final ContextLogger logger;
-        private final DnpContextRxImpl.DnpContextRxBuilder builder;
+        private final DnpContextBuilder builder;
         private final Consumer<DnpContextRx> handler;
 
-        ChildRunnable(ContextLogger logger, DnpContextRxImpl.DnpContextRxBuilder builder,
-                      Consumer<DnpContextRx> handler) {
+        ChildRunnable(ContextLogger logger, DnpContextBuilder builder, Consumer<DnpContextRx> handler) {
             this.logger = logger;
             this.builder = builder;
             this.handler = handler;
@@ -57,7 +56,7 @@ public class TimerClientRxImpl implements TimerClientRx {
 
         @Override
         public void run() {
-            DnpContextRx context = builder.withLogger(logger.createChildLogger()).build();
+            DnpContextRx context = builder.withLogger(logger.createChildLogger()).buildRx();
             handler.accept(context);
         }
     }

@@ -1,12 +1,16 @@
 package com.tracelink.dnp.sdk.handlers.events;
 
 import com.tracelink.dnp.api.context.DnpContext;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.handlers.events.DnpEventHandler;
+import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.handlers.events.rx.DnpEventProcessorRx;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.EventBus;
 import org.junit.Before;
@@ -14,6 +18,7 @@ import org.junit.Test;
 import org.mockito.Mock;
 import org.powermock.api.mockito.PowerMockito;
 
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -22,7 +27,10 @@ import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.Assert.assertThat;
 
+@SuppressWarnings("rawtypes")
 public class DnpEventProcessorBuilderTest {
+
+    private static final ExecutorService threadPool = Executors.newFixedThreadPool(1);
 
     @Mock
     private Vertx vertx;
@@ -47,7 +55,7 @@ public class DnpEventProcessorBuilderTest {
     public void testMissing() {
         new DnpEventProcessorBuilder()
                 .withVertx(null)
-                .withThreadPool(Executors.newFixedThreadPool(1))
+                .withThreadPool(threadPool)
                 .withModuleConfig(new JsonObject())
                 .build()
                 .test()
@@ -62,7 +70,7 @@ public class DnpEventProcessorBuilderTest {
 
         new DnpEventProcessorBuilder()
                 .withVertx(vertx)
-                .withThreadPool(Executors.newFixedThreadPool(1))
+                .withThreadPool(threadPool)
                 .withModuleConfig(new JsonObject())
                 .withLicensePlate("12345")
                 .withEventHandler(new MyDnpEventHandler())
@@ -76,12 +84,41 @@ public class DnpEventProcessorBuilderTest {
         assertThat(processor.getPrefix(), is("dep1:tracelink:module-unit-test:build1:app1:"));
     }
 
+    @Test
+    public void testSuccessRx() {
+        AtomicReference<DnpEventProcessorRx> processorRef = new AtomicReference<>();
+
+        new DnpEventProcessorBuilder()
+                .withVertx(vertx)
+                .withThreadPool(threadPool)
+                .withModuleConfig(new JsonObject())
+                .withLicensePlate("12345")
+                .withEventHandlerRx(new MyDnpEventHandlerRx())
+                .buildRx()
+                .doOnSuccess(processorRef::set)
+                .test()
+                .assertNoErrors();
+
+        DnpEventProcessorRx processor = processorRef.get();
+        assertThat(processor, is(not(nullValue())));
+        assertThat(processor.getPrefix(), is("dep1:tracelink:module-unit-test:build1:app1:"));
+    }
+
     private static class MyDnpEventHandler
             extends DnpEventHandler<HelloRequest, HelloResponse> {
 
         @Override
         public Try<HelloResponse> processEvent(DnpContext context, HelloRequest event) {
-            return null;
+            return Try.success(new HelloResponse("Hi"));
+        }
+    }
+
+    private static class MyDnpEventHandlerRx
+            extends DnpEventHandlerRx<HelloRequest, HelloResponse> {
+
+        @Override
+        public Single<HelloResponse> processEvent(DnpContextRx context, HelloRequest event) {
+            return Single.just(new HelloResponse("Hi"));
         }
     }
 }

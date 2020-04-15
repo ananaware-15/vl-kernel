@@ -26,8 +26,18 @@ import static java.util.Objects.nonNull;
 public class DnpEventProcessor<T extends TLObject, V extends TLObject>
         extends DnpBaseEventProcessor<T, V> {
 
-    private DnpEventHandler<T, V> handler;
+    private final DnpEventHandler<T, V> handler;
 
+    /**
+     * Construct DnpEventProcessor.
+     *
+     * @param vertx        - VertX instance
+     * @param threadPool   - Executor thread pool
+     * @param moduleConfig - Module configuration
+     * @param licensePlate - License plate
+     * @param prefix       - Prefix
+     * @param handler      - Event handler
+     */
     DnpEventProcessor(Vertx vertx,
                       ExecutorService threadPool,
                       JsonObject moduleConfig,
@@ -100,8 +110,7 @@ public class DnpEventProcessor<T extends TLObject, V extends TLObject>
 
     private Try<DnpContext> getContext(TLContext context) {
         return Try.of(() -> (DnpContext) context)
-                .onFailure(ex ->
-                        context.log().error("DnpEventProcessor failed to convert TLContext to DnpContext", ex));
+                .onFailure(ex -> context.log().error("Failed to convert TLContext to DnpContext", ex));
     }
 
     private DnpIntermediateRequest<V> handleNonRxEvent(DnpIntermediateRequest<String> input,
@@ -126,7 +135,8 @@ public class DnpEventProcessor<T extends TLObject, V extends TLObject>
             String policyName = topic.replace("-", ".").replace(":", ".");
             return getContext(input.context())
                     .mapTry(ctx -> ctx.policy().verify(policyName, ctx))
-                    .onFailure(ex -> input.context().log().error("Policy validation could not be performed", ex))
+                    .onFailure(ex ->
+                            input.context().log().error("Policy verify failed [" + policyName + "]", ex))
                     .toSingle();
         } else {
             return Single.just(true);

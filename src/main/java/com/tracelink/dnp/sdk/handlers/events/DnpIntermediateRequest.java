@@ -3,7 +3,7 @@ package com.tracelink.dnp.sdk.handlers.events;
 import com.tracelink.dnp.api.context.TLContext;
 import io.vertx.reactivex.core.eventbus.Message;
 
-class DnpIntermediateRequest<T> {
+public class DnpIntermediateRequest<T> {
     private final Message<String> event;
     private final TLContext context;
     private final T payload;

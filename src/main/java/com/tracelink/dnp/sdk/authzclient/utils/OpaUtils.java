@@ -10,6 +10,7 @@ public class OpaUtils {
     private static final String ENVIRONMENT = "environment";
     private static final String CLUSTER = "cluster";
     private static final String EMPTY = "empty";
+    private static final String APPLICATION_ID = "applicationId";
 
     /**
      * Generate full authorization info from context and current environment, application info
@@ -35,7 +36,7 @@ public class OpaUtils {
         envJson.put("applicationName", context.eventHeaders().appName());
         envJson.put("dataspace", context.eventHeaders().dataspace());
         envJson.put("currentTimeMillis", System.currentTimeMillis());
-        envJson.put("applicationId", Optional.ofNullable(context.configuration().get(CLUSTER))
+        envJson.put("applicationId", Optional.ofNullable(context.configuration().get(APPLICATION_ID))
                 .orElse(EMPTY).toString());
         return envJson;
     }

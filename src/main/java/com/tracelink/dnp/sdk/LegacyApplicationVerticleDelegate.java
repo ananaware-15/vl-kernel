@@ -112,18 +112,18 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
         String appName = Optional.ofNullable(ctx.configuration().get("applicationName"))
                 .map(p -> p.toString()).orElse(null);
 
-        boolean enableSM = Optional.ofNullable(ctx.configuration().get("enableSMClient"))
+        boolean enableSMClient = Optional.ofNullable(ctx.configuration().get("enableSMClient"))
                 .map(p -> BooleanUtils.toBoolean(p.toString())).orElse(false);
 
         SecretClientRx secretClientRx = null;
-        if (enableSM && !"environment-manager".equalsIgnoreCase(appName)) {
+        if (enableSMClient && !"environment-manager".equalsIgnoreCase(appName)) {
             // Env-Mgr will skip this step and use a different interface
             // because the init process here is supported by a running EM
             secretClientRx = new VaultClient(ctx);
             SMClientManger.setSecretClientRx(secretClientRx);
         } else {
             defaultLogger.warn("skip init smClientRx, "
-                    + "appliactionName: " + appName + " enableSMClient: " + enableSM);
+                    + "appliactionName: " + appName + " enableSMClient: " + enableSMClient);
             return ctx;
         }
 

@@ -30,21 +30,23 @@ public class ProcessorTestHelper {
         defaultVertx = vertx;
     }
 
-    static DnpEventProcessor buildProcessor(DnpEventHandler<HelloRequest, HelloResponse> handler) {
+    public static DnpEventProcessor buildProcessor(DnpEventHandler<HelloRequest, HelloResponse> handler) {
         return buildProcessor(handler, defaultConfig);
     }
 
-    static DnpEventProcessor buildProcessor(DnpEventHandler<HelloRequest, HelloResponse> handler, Vertx vertx) {
+    public static DnpEventProcessor buildProcessor(DnpEventHandler<HelloRequest, HelloResponse> handler,
+                                                   Vertx vertx) {
         return buildProcessor(handler, vertx, defaultConfig);
     }
 
-    static DnpEventProcessor buildProcessor(DnpEventHandler<HelloRequest, HelloResponse> handler, JsonObject config) {
+    public static DnpEventProcessor buildProcessor(DnpEventHandler<HelloRequest, HelloResponse> handler,
+                                                   JsonObject config) {
         return buildProcessor(handler, defaultVertx, config);
     }
 
-    static DnpEventProcessor buildProcessor(DnpEventHandler<HelloRequest, HelloResponse> handler,
-                                            Vertx vertx,
-                                            JsonObject config) {
+    public static DnpEventProcessor buildProcessor(DnpEventHandler<HelloRequest, HelloResponse> handler,
+                                                   Vertx vertx,
+                                                   JsonObject config) {
         return DnpEventProcessor.builder()
                 .withVertx(vertx)
                 .withThreadPool(threadPool)

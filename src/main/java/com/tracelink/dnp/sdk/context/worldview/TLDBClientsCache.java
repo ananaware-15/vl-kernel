@@ -10,91 +10,93 @@ import io.vertx.reactivex.core.Vertx;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
-public class WorldviewClientsCache implements TLCache {
+public class TLDBClientsCache implements TLCache {
 
 
     /**
      * The pair has dbName as left part, appName as right part.
      */
-    private static LoadingCache<DbConfig, TLDBClient> wvClients;
-    private static volatile boolean initialed = false;
-    private static WorldviewClientsCache INSTANCE;
+    private static LoadingCache<DbConfig, TLDBClient> tldbClients;
+    private static volatile boolean initialized = false;
+    private static TLDBClientsCache INSTANCE;
 
-    private WorldviewClientsCache() {}
 
-    private static class WorldviewClientsCacheHolder {
-        public static final WorldviewClientsCache INSTANCE = new WorldviewClientsCache();
+    private TLDBClientsCache() {}
+
+    private static class TLDBClientsCacheContainer {
+        public static final TLDBClientsCache INSTANCE = new TLDBClientsCache();
     }
 
-    public static WorldviewClientsCache getInstance() {
-        return WorldviewClientsCacheHolder.INSTANCE;
+    public static TLDBClientsCache getInstance() {
+        return TLDBClientsCacheContainer.INSTANCE;
     }
 
     /**
-     * Initial a loading cache for wv clients
+     * Initialize a loading cache for TLDB clients
      * @param vertx         - vertx
      */
     public synchronized void init(Vertx vertx) {
-        if (!initialed) {
-            wvClients = getLoadingCache(100,
+        if (!initialized) {
+            tldbClients = getLoadingCache(100,
                     10,
                     TimeUnit.MINUTES,
-                    dbConfig -> new WorldviewDatabaseImpl(vertx)
+                    dbConfig -> new TLDBClientImpl(vertx)
+                            // TODO handle null
                             .withDB(dbConfig.getDbName())
                             .withAppName(dbConfig.getAppName())
                             .withDSName(dbConfig.getDataspace())
             );
-            initialed = true;
+            initialized = true;
         }
     }
 
     /**
-     * Get the WvClient for specific dbName and appName
+     * Get the TLDBClient for specific dbName and appName
      * @param dbConfig contains information such as dbName, dsName, and appName
      * @return Try of the client
      */
-    public Try<TLDBClient> getWvClient(DbConfig dbConfig) {
-        return Try.of(() -> wvClients.get(dbConfig));
+    public Try<TLDBClient> getClient(DbConfig dbConfig) {
+        return Try.of(() -> tldbClients.get(dbConfig));
     }
 
     /**
-     * Remove all WvClients with appName being the given String appName
+     * Remove all TLDBClients with appName being the given String appName
      * @param appName         - appName
      * @return Try of void
      */
-    public Try<Void> removeWvClientsForApp(String appName) {
+    public Try<Void> removeClientsForApp(String appName) {
         return Try.run(() -> {
-            Set<DbConfig> keys = wvClients.asMap().keySet();
+            Set<DbConfig> keys = tldbClients.asMap().keySet();
             for (DbConfig key : keys) {
                 if (key != null && key.getAppName() != null && key.getAppName().equals(appName)) {
-                    wvClients.invalidate(key);
+                    tldbClients.invalidate(key);
                 }
             }
         });
     }
 
     /**
-     * Remove all WvClients with given dataspace name
+     * Remove all TLDBClients with given dataspace name
      * @param dataspace         - dataspace name
      * @return Try of void
      */
-    public Try<Void> removeWvClientsWithDataspace(String dataspace) {
+    public Try<Void> removeClientsWithDataspace(String dataspace) {
         return Try.run(() -> {
-            Set<DbConfig> keys = wvClients.asMap().keySet();
+            Set<DbConfig> keys = tldbClients.asMap().keySet();
             for (DbConfig key : keys) {
                 if (key != null && key.getDataspace() != null && key.getDataspace().equals(dataspace)) {
-                    wvClients.invalidate(key);
+                    tldbClients.invalidate(key);
                 }
             }
         });
     }
 
     /**
-     * Check if the cache contains specific WvClients
+     * Check if the cache contains specific TLDBClients
      * @param dbConfig contains information such as dbName, dsName, and appName
      * @return Try of TRUE if contains; else Try of FALSE
      */
-    public Try<Boolean> containsWvClient(DbConfig dbConfig) {
-        return Try.ofNullable(wvClients.getIfPresent(dbConfig) == null ? Boolean.FALSE : Boolean.TRUE);
+    public Try<Boolean> containsClient(DbConfig dbConfig) {
+        return Try.ofNullable(tldbClients.getIfPresent(dbConfig) == null ? Boolean.FALSE : Boolean.TRUE);
     }
 }

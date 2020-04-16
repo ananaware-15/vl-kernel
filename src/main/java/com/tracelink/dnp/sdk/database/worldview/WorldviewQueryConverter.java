@@ -27,6 +27,7 @@ import java.util.stream.Collectors;
 
 import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveSchemaId;
 
+@Deprecated
 public class WorldviewQueryConverter implements QueryBuilder {
 
     private static final WorldviewQueryConverter CONVERTER = new WorldviewQueryConverter();

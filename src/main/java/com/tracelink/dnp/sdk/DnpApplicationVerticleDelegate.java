@@ -51,8 +51,8 @@ final class DnpApplicationVerticleDelegate extends InternalDelegate {
                         .withVertx(getVertex())
                         .withConfig(configMapAsJsonObject)
                         .withLogger(defaultLogger)
-                        .withEventHeaders(headers)
-                        .build())
+                        .withHeader(headers)
+                        .buildNonRx())
                 .toSingle();
 
         return initContextResult.map(nothing -> annotationProcessor)

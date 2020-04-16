@@ -9,7 +9,7 @@ import com.tracelink.dnp.api.context.secret.rx.SecretClientRx;
 import com.tracelink.dnp.api.context.timer.rx.TimerClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
-import com.tracelink.dnp.sdk.context.DnpContextBuilderBase;
+import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.configuration.ConfigurationClientImpl;
 import com.tracelink.dnp.sdk.context.headers.HeadersImpl;
 import com.tracelink.dnp.sdk.context.timer.rx.TimerClientRxImpl;
@@ -21,14 +21,21 @@ public class DnpContextRxImpl implements DnpContextRx {
     private final ContextLogger logger;
     private final PolicyClientRx policyClient;
     private final TimerClientRx timerClient;
+    private final SecretClientRx secretClient;
     private final TransportClientRx transportClient;
     private final WorldviewClientRx worldviewClient;
 
-    private DnpContextRxImpl(DnpContextRxBuilder builder) {
+    /**
+     * Construct new DnpContextRxImpl.
+     *
+     * @param builder - Builder to use for construction
+     */
+    public DnpContextRxImpl(DnpContextBuilder builder) {
         this.configurationClient = new ConfigurationClientImpl(builder.getConfig());
-        this.headers = new HeadersImpl(builder.getEventHeaders());
+        this.headers = new HeadersImpl(builder.getHeader());
         this.logger = builder.getLogger();
         this.policyClient = null;       // TODO
+        this.secretClient = null;       // TODO
         this.timerClient = new TimerClientRxImpl(builder);
         this.transportClient = null;    // TODO
         this.worldviewClient = null;    // TODO
@@ -55,6 +62,11 @@ public class DnpContextRxImpl implements DnpContextRx {
     }
 
     @Override
+    public SecretClientRx secret() {
+        return secretClient;
+    }
+
+    @Override
     public TimerClientRx timer() {
         return timerClient;
     }
@@ -67,37 +79,5 @@ public class DnpContextRxImpl implements DnpContextRx {
     @Override
     public WorldviewClientRx worldview() {
         return worldviewClient;
-    }
-
-    public static DnpContextRxBuilder builder() {
-        return new DnpContextRxBuilder();
-    }
-
-    public static final class DnpContextRxBuilder extends DnpContextBuilderBase<DnpContextRxBuilder> {
-
-        private DnpContextRxBuilder() {
-        }
-
-        /**
-         * Make a copy of the builder.
-         *
-         * @return Builder copy
-         */
-        public DnpContextRxBuilder copy() {
-            return new DnpContextRxBuilder()
-                    .withConfig(getConfig())
-                    .withEventHeaders(getEventHeaders())
-                    .withLogger(getLogger())
-                    .withVertx(getVertx());
-        }
-
-        public DnpContextRx build() {
-            return new DnpContextRxImpl(this);
-        }
-    }
-
-    @Override
-    public SecretClientRx secret() {
-        return null;
     }
 }

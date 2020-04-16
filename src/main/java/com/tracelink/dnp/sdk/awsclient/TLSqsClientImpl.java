@@ -35,6 +35,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+@Deprecated
 public class TLSqsClientImpl implements SQSClient {
 
     private DefaultCredentialsProvider credentialsProvider;
@@ -175,7 +176,8 @@ public class TLSqsClientImpl implements SQSClient {
     }
 
     /**
-     * Creates a new standard or FIFO queue or returns the URL of an existing queue. You can pass one or more attributes
+     * Creates a new getDefaultConfiguration or FIFO queue or returns the URL of an existing queue.
+     * You can pass one or more attributes
      * in the request.
      *
      * @param createQueueRequest Request object containing queue options

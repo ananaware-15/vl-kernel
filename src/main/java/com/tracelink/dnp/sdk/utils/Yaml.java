@@ -43,7 +43,7 @@ public class Yaml {
     public static ObjectMapper prettyMapper = new ObjectMapper(new YAMLFactory());
 
     static {
-        // Non-standard JSON but we allow C style comments in our YAML
+        // Non-getDefaultConfiguration JSON but we allow C style comments in our YAML
         mapper.configure(JsonParser.Feature.ALLOW_COMMENTS, true);
 
         prettyMapper.configure(JsonParser.Feature.ALLOW_COMMENTS, true);

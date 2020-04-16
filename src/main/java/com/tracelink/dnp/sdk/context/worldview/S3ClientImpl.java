@@ -6,6 +6,8 @@ import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
+import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.sdk.models.s3.DynamicS3;
 import com.tracelink.dnp.sdk.models.s3.EphemeralS3;
@@ -16,15 +18,12 @@ import com.tracelink.dnp.sdk.models.s3.StaticS3;
 import io.reactivex.Maybe;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
-import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
 import software.amazon.awssdk.core.BytesWrapper;
 import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.core.async.AsyncRequestBody;
 import software.amazon.awssdk.core.async.AsyncResponseTransformer;
-import software.amazon.awssdk.core.client.config.ClientOverrideConfiguration;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.core.sync.ResponseTransformer;
-import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
@@ -57,26 +56,44 @@ import static org.apache.commons.lang3.StringUtils.join;
 @SuppressWarnings({"unused", "WeakerAccess"})
 public class S3ClientImpl implements com.tracelink.dnp.api.context.worldview.S3Client {
 
-    private ContextLogger contextLogger;
+    private final ContextLogger contextLogger;
+
     private Map<String, S3BucketConfiguration> bucketMap;
     private Map<Class<? extends IS3Category>, List<String>> s3TypeToBucketMap;
     private String defaultBucketName;
     private S3Configuration s3Configuration;
-    private S3Client s3Client;
-    private S3AsyncClient s3AsyncClient;
-
-    // Potentially local vars
-    private Boolean failOnClassNotMapped;
-    private String archiveBucket;
-    private String archiveBucketName;
-    private DefaultCredentialsProvider credentialsProvider;
-    private ClientOverrideConfiguration clientConfiguration;
-    private Region region;
-    private static String DELIMITER = "/";
+    private final S3Client s3Client;
+    private final S3AsyncClient s3AsyncClient;
 
 
-    private static List<Class<? extends IS3Category>> s3BucketTypeClasses =
+    private static final List<Class<? extends IS3Category>> s3BucketTypeClasses =
             Lists.newArrayList(DynamicS3.class, StaticS3.class, EphemeralS3.class);
+
+    /**
+     * S3 Client.
+     *
+     * @param contextLogger - {@link ContextLogger}
+     */
+    public S3ClientImpl(ContextLogger contextLogger) {
+        AwsClientConfiguration clientConfig = AwsClientConfigRegistry.getConfig(contextLogger).get();
+
+        this.contextLogger = contextLogger;
+        this.s3Client = S3Client.builder()
+                .credentialsProvider(clientConfig.getCredentialsProvider())
+                .overrideConfiguration(clientConfig.getClientOverrides())
+                .region(clientConfig.getRegion())
+                .build();
+
+        this.s3AsyncClient = S3AsyncClient.builder()
+                .credentialsProvider(clientConfig.getCredentialsProvider())
+                .overrideConfiguration(clientConfig.getClientOverrides())
+                .region(clientConfig.getRegion())
+                .build();
+
+        Try.run(this::initialize)
+                .onFailure(e -> contextLogger.error("Failed to initialize s3 instance", e))
+                .orElseThrow(e -> new RuntimeException("Failed to initialize S3", e));
+    }
 
     public Map<Class<? extends IS3Category>, List<String>> getS3TypeToBucketMap() {
         return s3TypeToBucketMap;
@@ -108,7 +125,6 @@ public class S3ClientImpl implements com.tracelink.dnp.api.context.worldview.S3C
 
             case DYNAMIC:
             default:
-                // For now we'll return the Dynamic type for default.
                 return getBucketByType(DynamicS3.class);
         }
     }
@@ -138,50 +154,16 @@ public class S3ClientImpl implements com.tracelink.dnp.api.context.worldview.S3C
      */
     public String generateKey(S3TypeEnum s3TypeEnum, String keyRelative) {
 
+        String DELIMITER = "/";
         return String.join(DELIMITER,
                 s3TypeEnum.toString().toLowerCase(),
-// TODO
+// TODO need a way to get Dataspace
 //                TLAwsRegistry.getConfig(contextLogger).get().getDataspace(),
                 getModuleContext().get().getAppName(),
                 keyRelative
         );
     }
 
-
-
-    /**
-     * S3 Client.
-     *
-     * @param credentialsProvider - AWS credentials
-     * @param clientConfiguration - Client configuration
-     * @param region - Region which S3 operates
-     * @param s3Configuration - S3 bucket configurations
-     * @param contextLogger - Shared ContextLogger
-     */
-    public S3ClientImpl(DefaultCredentialsProvider credentialsProvider,
-                        ClientOverrideConfiguration clientConfiguration,
-                        Region region, S3Configuration s3Configuration, ContextLogger contextLogger) {
-        this.credentialsProvider = credentialsProvider;
-        this.clientConfiguration = clientConfiguration;
-        this.region = region;
-        this.s3Configuration = s3Configuration;
-        this.contextLogger = contextLogger;
-        this.s3Client = S3Client.builder()
-                .credentialsProvider(credentialsProvider)
-                .overrideConfiguration(clientConfiguration)
-                .region(region)
-                .build();
-
-        this.s3AsyncClient = S3AsyncClient.builder()
-                .credentialsProvider(credentialsProvider)
-                .overrideConfiguration(clientConfiguration)
-                .region(region)
-                .build();
-
-        Try.run(this::initialize)
-                .onFailure(e -> contextLogger.error("Failed to initialize s3 instance", e))
-                .orElseThrow(e -> new RuntimeException("Failed to initialize S3", e));
-    }
 
     /**
      * Internal implementation to check if object exists.
@@ -475,7 +457,7 @@ public class S3ClientImpl implements com.tracelink.dnp.api.context.worldview.S3C
         s3TypeToBucketMap.forEach((key, value) ->
                 contextLogger.info("Category: " + key.getSimpleName() + ", Bucket: " + join(value, ",")));
 
-        archiveBucket = bucketMap.values().stream()
+        String archiveBucket = bucketMap.values().stream()
                 .filter(S3BucketConfiguration::getArchiveBucket)
                 .map(S3BucketConfiguration::getBucketName)
                 .findAny()
@@ -506,7 +488,7 @@ public class S3ClientImpl implements com.tracelink.dnp.api.context.worldview.S3C
                 .findAny()
                 .map(S3BucketConfiguration::getBucket).orElse("");
 
-        archiveBucketName = bucketMap.values().stream()
+        String archiveBucketName = bucketMap.values().stream()
                 .filter(S3BucketConfiguration::getArchiveBucket)
                 .findAny()
                 .map(S3BucketConfiguration::getBucket)
@@ -550,7 +532,7 @@ public class S3ClientImpl implements com.tracelink.dnp.api.context.worldview.S3C
         bucketMap = s3Configuration.getConfiguredBuckets().stream()
                 .collect(Collectors.toMap(S3BucketConfiguration::getBucketName, Function.identity()));
         s3TypeToBucketMap =  getBucketNamesForS3TypeMap();
-        failOnClassNotMapped = s3Configuration.getFailOnClassNotMapped();
+        Boolean failOnClassNotMapped = s3Configuration.getFailOnClassNotMapped();
     }
 
     private Map<Class<? extends IS3Category>, List<String>>  getBucketNamesForS3TypeMap() {

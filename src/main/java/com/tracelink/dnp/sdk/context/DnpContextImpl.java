@@ -102,11 +102,6 @@ public class DnpContextImpl implements DnpContext {
         return worldviewClient;
     }
 
-    @Override
-    public SecretClient secret() {
-        return null;
-    }
-
     public static DnpContextBuilder builder() {
         return DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.NON_RX);
     }

@@ -8,13 +8,11 @@ import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRe
 import com.tracelink.dnp.sdk.TLApplicationVerticle.InternalDelegate;
 import com.tracelink.dnp.sdk.context.DnpContextImpl;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.worldview.TLDBClientsCache;
 import com.tracelink.dnp.sdk.handlers.events.DnpEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
 import com.tracelink.dnp.sdk.module.DnpApplicationModuleHolder;
 import com.tracelink.dnp.utils.RxUtils;
-import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
@@ -88,7 +86,7 @@ final class DnpApplicationVerticleDelegate extends InternalDelegate {
                                 .buildNonRx())
                 .doOnSuccess(eventProcessors::add)
                 .flatMapCompletable(processor -> processor.register(startupContext))
-                .doOnError(ex -> defaultLogger.error("failed to register event handler, error: ", ex))
+                .doOnError(ex -> defaultLogger.error("failed to register Dnp event handler, error: ", ex))
                 // ignore error if handler fails to register, we want to keep proceeding
                 .onErrorComplete();
     }
@@ -118,37 +116,19 @@ final class DnpApplicationVerticleDelegate extends InternalDelegate {
 
     @Override
     Completable onStartup() {
-        var initResult = Completable.fromAction(() -> {
-            //TODO initialize the s3client and loadSeedData
-        });
-
         if (CollectionUtils.isEmpty(appModuleHolders)) {
-            return initResult.doOnComplete(() -> defaultLogger.warn("No application modules to start !!"));
-        }
-
-        return initResult.andThen(
-                Observable.fromIterable(appModuleHolders)
-                        .switchIfEmpty(Observable.empty())
-                        .doOnNext(moduleManager -> defaultLogger.info("Starting {}:", moduleManager.toString()))
-                        .map(DnpApplicationModuleHolder::getApplicationModule)
-                        .flatMapCompletable(module ->
-                                RxUtils.rxBlocking(() -> module.onStart(startupContext), parent.threadPool))
-                        .doOnError(ex -> defaultLogger.error("Failed to start application module", ex)))
-                .doOnComplete(() -> defaultLogger.info("Successfully started all application modules"))
-                .andThen(Completable.defer(this::initializePolicyCLient));
-    }
-
-    private Completable initializePolicyCLient() {
-        if (initialSettings.getEnableAuthz()) {
-            return Completable.complete();//TODO add policy check here when the policy client is available
-//            return Single.fromCallable(() -> TLPolicyLoader.init(startupContext, getVertex(),
-//                    OpaConfigurationConstants.OPA_CLIENT_PORT,
-//                    eventHandlers.get(0).getModuleContext().getApplicationId(),
-//                    initialSettings.getPolicyLoaderIntervalMs(), defaultLogger))
-//                    .flatMapCompletable(TLPolicyLoader::startPolicyLoading);
-        } else {
+            defaultLogger.info("No Dnp application modules found to start");
             return Completable.complete();
         }
+
+        return Observable.fromIterable(appModuleHolders)
+                .switchIfEmpty(Observable.empty())
+                .doOnNext(moduleManager -> defaultLogger.info("Starting {}:", moduleManager.toString()))
+                .map(DnpApplicationModuleHolder::getApplicationModule)
+                .flatMapCompletable(module ->
+                        RxUtils.rxBlocking(() -> module.onStart(startupContext), parent.threadPool))
+                .doOnError(ex -> defaultLogger.error("Failed to start Dnp application module", ex))
+                .doOnComplete(() -> defaultLogger.info("Successfully started all Dnp application modules"));
     }
 
     @Override
@@ -159,30 +139,21 @@ final class DnpApplicationVerticleDelegate extends InternalDelegate {
                     .map(DnpApplicationModuleHolder::getApplicationModule)
                     .flatMapCompletable(module ->
                             RxUtils.rxBlocking(() -> module.onFinish(startupContext), parent.threadPool))
-                    .doOnError(ex -> defaultLogger.error("Failed to stop application modules: ", ex))
-                    .doOnComplete(() -> defaultLogger.info("Successfully stopped all application modules"));
+                    .doOnError(ex -> defaultLogger.error("Failed to stop Dnp application modules: ", ex))
+                    .doOnComplete(() -> defaultLogger.info("Successfully stopped all Dnp application modules"));
         }
         return Completable.complete()
-                .doOnComplete(() -> defaultLogger.info("No application modules found to stop"));
+                .doOnComplete(() -> defaultLogger.info("No Dnp application modules found to stop"));
     }
 
     @Override
     Completable rxUnRegisterConsumers() {
         /*
-         * Remove the schemas of this app from schemaRepo and
-         * Remove the WorldviewClient from WorldviewClientCache
-         * so that when the updated application is deployed,
-         * the updated schemas will be eager-loaded again.
+         * Remove the TLDBClient from TLDBClientsCache
+         * Unregister processors.
          */
 
         getModuleContext()
-                .onSuccess(mdCtx -> defaultLogger.info("Shutting down app {}, releasing resources ... ",
-                        mdCtx.getAppName()))
-                //removing schemas
-                .peek(mdCtx ->
-                        Try.run(() -> SchemasRepo.getInstance(defaultLogger).removeSchemasForApp(mdCtx.getAppName())))
-                .onSuccess(mdCtx -> defaultLogger.info("Application {} successfully removed schemas ... ",
-                        mdCtx.getAppName()))
                 //removing tldb client from cache
                 .peek(moduleContext ->
                         TLDBClientsCache.getInstance().removeClientsForApp(moduleContext.getAppName()))
@@ -191,13 +162,15 @@ final class DnpApplicationVerticleDelegate extends InternalDelegate {
                                 mdCtx.getAppName()));
 
         var unregisterProcessorsCompletable = eventProcessors.stream()
-                .peek(eventProcessor -> defaultLogger.debug("Unregistering handler: " + eventProcessor.toString()))
+                .peek(eventProcessor -> defaultLogger.debug("Unregistering handler: "
+                        + eventProcessor.getClass().getName()))
                 .map(processor -> processor.unregister(startupContext))
                 .collect(Collectors.toList());
 
         return Completable.merge(unregisterProcessorsCompletable)
-                .doOnComplete(() -> defaultLogger.debug("Successfully unregistered event handlers and processors"))
-                .doOnError(ex -> defaultLogger.error("Failed to unregister event handlers and processors", ex))
+                .doOnComplete(() ->
+                        defaultLogger.debug("Successfully unregistered Dnp event handlers and processors"))
+                .doOnError(ex -> defaultLogger.error("Failed to unregister Dnp event handlers and processors", ex))
                 .onErrorComplete();
     }
 }

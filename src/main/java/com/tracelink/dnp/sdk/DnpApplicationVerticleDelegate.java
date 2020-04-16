@@ -1,14 +1,11 @@
 package com.tracelink.dnp.sdk;
 
 import com.google.common.collect.Lists;
-import com.tracelink.dnp.api.annotation.TLApplicationModule;
-import com.tracelink.dnp.api.annotation.TLHandler;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.handlers.events.DnpEventHandler;
 import com.tracelink.dnp.api.module.DnpApplicationModule;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.TLApplicationVerticle.InternalDelegate;
-import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.context.DnpContextImpl;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
@@ -40,7 +37,9 @@ final class DnpApplicationVerticleDelegate extends InternalDelegate {
     }
 
     @Override
-    Completable registerEventsAndAppModules(ModuleContext moduleContext, AnnotationProcessor annotationProcessor) {
+    Completable registerEventsAndAppModules(ModuleContext moduleContext,
+                                            List<Class> handlersClasses,
+                                            List<Class> modulesClasses) {
         JsonObject configMapAsJsonObject = JsonObject.of(moduleContext.getConfigMap());
         HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2()
                 .withDataspace(configMapAsJsonObject.getString("initialInternalDataSpace"));
@@ -55,29 +54,22 @@ final class DnpApplicationVerticleDelegate extends InternalDelegate {
                         .build())
                 .toSingle();
 
-        return initContextResult.map(nothing -> annotationProcessor)
-                .doOnSuccess(processor -> processor.setDeployedAt(moduleContext.getDeployedAt()))
-                .onErrorResumeNext(ex ->
-                        Single.error(new NullPointerException("Failed to create AnnotationProcessor")))
-                .flatMap(processor -> registerEventHandlers(processor, moduleContext, configMapAsJsonObject))
-                .flatMap(processor -> registerApplicationModules(processor, moduleContext))
-                .doOnError(err -> defaultLogger.error("Error While registering Annotation Processor: ", err))
-                .ignoreElement();
+        return initContextResult
+                .flatMapCompletable(processor -> registerEventHandlers(configMapAsJsonObject, handlersClasses))
+                .andThen(registerApplicationModules(moduleContext, modulesClasses))
+                .doOnError(err -> defaultLogger.error("Error While registering Dnp handlers or modules: ", err));
     }
 
-    private Single<AnnotationProcessor> registerEventHandlers(AnnotationProcessor annotationProcessor,
-                                                              ModuleContext moduleContext,
-                                                              JsonObject configMapAsJsonObject) {
-        return annotationProcessor.findAnnotatedClasses(moduleContext.getJar(),
-                parent.getBasePackageForEvents(), TLHandler.class)
-                .onErrorReturnItem(Lists.newArrayList())
+    private Completable registerEventHandlers(JsonObject configMapAsJsonObject,
+                                              List<Class> handlersClasses) {
+        return Single.just(handlersClasses)
                 .flatMapCompletable(listClasses -> Observable.fromIterable(listClasses)
                         .flatMapCompletable(classHandler ->
                                 createAndRegisterProcessor(classHandler, configMapAsJsonObject)
                                         // ignore the error if handlers fail to register
                                         .onErrorComplete()))
-                .doOnComplete(() -> defaultLogger.debug("Total Event Handlers registered: {}", eventProcessors.size()))
-                .andThen(Single.just(annotationProcessor));
+                .doOnComplete(() -> defaultLogger.debug("Total Dnp Event Handlers registered: {}",
+                        eventProcessors.size()));
     }
 
     private Completable createAndRegisterProcessor(Class clazz,
@@ -101,11 +93,8 @@ final class DnpApplicationVerticleDelegate extends InternalDelegate {
                 .onErrorComplete();
     }
 
-    private Single<AnnotationProcessor> registerApplicationModules(AnnotationProcessor annotationProcessor,
-                                                                   ModuleContext moduleContext) {
-        return annotationProcessor.findAnnotatedClasses(moduleContext.getJar(),
-                parent.getBasePackageForHandlers(), TLApplicationModule.class)
-                .onErrorReturnItem(Lists.newArrayList())
+    private Completable registerApplicationModules(ModuleContext moduleContext, List<Class> modulesClasses) {
+        return Single.just(modulesClasses)
                 .flatMapCompletable(listClasses -> Observable.fromIterable(listClasses)
                         .flatMapCompletable(classHandler ->
                                 createModule(classHandler)
@@ -114,8 +103,7 @@ final class DnpApplicationVerticleDelegate extends InternalDelegate {
                                         // move to next
                                         .onErrorComplete()))
                 .doOnComplete(() ->
-                        defaultLogger.debug("Total Application Modules registered: " + appModuleHolders.size()))
-                .andThen(Single.just(annotationProcessor));
+                        defaultLogger.debug("Total Dnp Application Modules registered: " + appModuleHolders.size()));
     }
 
     private Completable createModule(Class clazz) {

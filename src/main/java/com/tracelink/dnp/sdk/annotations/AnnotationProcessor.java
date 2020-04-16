@@ -64,7 +64,7 @@ public class  AnnotationProcessor {
      * @return Annotation found on class
      */
     @SuppressWarnings("unchecked")
-    public <T extends Annotation> Try<T> getAnnotation(Class clazz, Class<T> annotationClass) {
+    public static <T extends Annotation> Try<T> getAnnotation(Class clazz, Class<T> annotationClass) {
         return Try.of(() -> (T) clazz.getAnnotation(annotationClass))
                 .filter(Objects::nonNull)
                 .orElse(() -> Try.failure(

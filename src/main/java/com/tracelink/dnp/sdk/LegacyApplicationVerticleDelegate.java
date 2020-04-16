@@ -4,7 +4,6 @@ import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.ApplicationModule;
 import com.tracelink.dnp.api.TLEventHandler;
 import com.tracelink.dnp.api.TLEventHandlerReactive;
-import com.tracelink.dnp.api.annotation.TLApplicationModule;
 import com.tracelink.dnp.api.annotation.TLHandler;
 import com.tracelink.dnp.api.context.Clients;
 import com.tracelink.dnp.api.context.Context;
@@ -166,52 +165,38 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
     }
 
     @Override
-    Completable registerEventsAndAppModules(ModuleContext moduleContext, AnnotationProcessor annotationProcessor) {
-        return Single.just(annotationProcessor)
-                .doOnSuccess(processor -> processor.setDeployedAt(moduleContext.getDeployedAt()))
-                .onErrorResumeNext(ex ->
-                        Single.error(new NullPointerException("Failed to create AnnotationProcessor")))
-                // use that annotation processor to register event handlers
-                .flatMap(processor -> registerEventHandlers(processor, moduleContext))
-                // use that annotation processor to register application modules
-                .flatMap(processor -> registerApplicationModules(processor, moduleContext))
-                .doOnError(err -> defaultLogger.error("Error While registering Annotation Processor: ", err))
-                .ignoreElement();
+    Completable registerEventsAndAppModules(ModuleContext moduleContext,
+                                            List<Class> handlersClasses,
+                                            List<Class> modulesClasses) {
+        return registerEventHandlers(moduleContext, handlersClasses)
+                .andThen(registerApplicationModules(moduleContext, modulesClasses))
+                .doOnError(err -> defaultLogger.error("Error While registering Legacy handlers or modules: ", err));
     }
 
     /**
      * Helper method to register event handlers
      *
-     * @param annotationProcessor AnnotationProcessor
      * @return Single of AnnotationProcessor
      */
 
-    private Single<AnnotationProcessor> registerEventHandlers(AnnotationProcessor annotationProcessor,
-                                                              ModuleContext moduleContext) {
-        return annotationProcessor.findAnnotatedClasses(moduleContext.getJar(),
-                parent.getBasePackageForEvents(), TLHandler.class)
-                .onErrorReturnItem(Lists.newArrayList())
+    private Completable registerEventHandlers(ModuleContext moduleContext, List<Class> handlersClasses) {
+        return Single.just(handlersClasses)
                 .flatMapCompletable(listClasses -> Observable.fromIterable(listClasses)
-                        .flatMapSingle(classHandler -> convertToHandlerData(classHandler, moduleContext,
-                                annotationProcessor))
+                        .flatMapSingle(classHandler -> convertToHandlerData(classHandler, moduleContext))
                         .flatMapCompletable(this::registerEvent)
                         // ignore the error if handlers fail to register
                         .onErrorComplete())
-                .doOnComplete(() -> defaultLogger.debug("Total Event Handlers registered: " + eventHandlers.size()))
-                .andThen(Single.just(annotationProcessor));
+                .doOnComplete(() -> defaultLogger.debug("Total Legacy Event Handlers registered: {}",
+                        eventHandlers.size()));
     }
 
     /**
      * Helper function to load Application Modules
      *
-     * @param annotationProcessor AnnotationProcessor
      * @return Single of AnnotationProcessor
      */
-    private Single<AnnotationProcessor> registerApplicationModules(AnnotationProcessor annotationProcessor,
-                                                                   ModuleContext moduleContext) {
-        return annotationProcessor.findAnnotatedClasses(moduleContext.getJar(),
-                parent.getBasePackageForHandlers(), TLApplicationModule.class)
-                .onErrorReturnItem(Lists.newArrayList())
+    private Completable registerApplicationModules(ModuleContext moduleContext, List<Class> modulesClasses) {
+        return Single.just(modulesClasses)
                 .flatMapCompletable(listClasses -> Observable.fromIterable(listClasses)
                         .flatMapCompletable(classHandler ->
                                 convertToAppModule(classHandler)
@@ -220,9 +205,8 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
                                         // ignore the error if modules fails to register or fail to load schemas,
                                         // move to next
                                         .onErrorComplete()))
-                .doOnComplete(() ->
-                        defaultLogger.debug("Total Application Modules registered: " + applicationModules.size()))
-                .andThen(Single.just(annotationProcessor));
+                .doOnComplete(() -> defaultLogger.debug("Total Legacy Application Modules registered: {}",
+                        applicationModules.size()));
     }
 
 
@@ -282,23 +266,17 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
     }
 
     private Single<EventHandlerDataBuilder> getInputEventFromAnnotation(Class handler,
-                                                                        EventHandlerDataBuilder builder,
-                                                                        AnnotationProcessor annotationProcessor) {
-        return Single.just(annotationProcessor)
-                .flatMap(ap -> ap.getAnnotation(handler, TLHandler.class)
-                        .map(Single::just)
-                        .getOrElseGet(Single::error))
+                                                                        EventHandlerDataBuilder builder) {
+        return AnnotationProcessor.getAnnotation(handler, TLHandler.class)
+                .toSingle()
                 .map(annotation -> builder.withInputEvent(annotation.input()).withOutputEvent(annotation.output()));
     }
 
-    private Single<EventHandlerData> convertToHandlerData(Class classHandler, ModuleContext moduleContext,
-                                                          AnnotationProcessor annotationProcessor) {
+    private Single<EventHandlerData> convertToHandlerData(Class classHandler, ModuleContext moduleContext) {
 
         return Single.fromCallable(() -> EventHandlerData.builder(getVertex(), defaultLogger))
                 .flatMap(builder -> createHandler(classHandler, builder)
-                        .flatMap(dataBuilder ->
-                                getInputEventFromAnnotation(classHandler,
-                                        dataBuilder, annotationProcessor))
+                        .flatMap(dataBuilder -> getInputEventFromAnnotation(classHandler, dataBuilder))
                         .map(dataBuilder -> dataBuilder.withModuleContext(moduleContext))
                         .map(dataBuilder -> dataBuilder.withHandler(classHandler))
                         .flatMap(eventHandlerDataBuilder -> Single.fromCallable(eventHandlerDataBuilder::build))

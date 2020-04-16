@@ -5,6 +5,7 @@ import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.policy.PolicyClient;
+import com.tracelink.dnp.api.context.secret.SecretClient;
 import com.tracelink.dnp.api.context.timer.TimerClient;
 import com.tracelink.dnp.api.context.transport.TransportClient;
 import com.tracelink.dnp.api.context.worldview.TLDBClient;
@@ -87,6 +88,11 @@ public class DnpContextImpl implements DnpContext {
     @Override
     public WorldviewClient worldview() {
         return worldviewClient;
+    }
+
+    @Override
+    public SecretClient secret() {
+        return null;
     }
 
     public static DnpContextBuilder builder() {

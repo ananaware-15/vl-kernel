@@ -4,6 +4,7 @@ import com.tracelink.dnp.api.context.AWSClient;
 import com.tracelink.dnp.api.context.AuthzClient;
 import com.tracelink.dnp.api.context.Clients;
 import com.tracelink.dnp.api.context.Events;
+import com.tracelink.dnp.api.context.secret.rx.SecretClientRx;
 import com.tracelink.dnp.api.database.Database;
 
 public class DefaultClients implements Clients {
@@ -33,6 +34,11 @@ public class DefaultClients implements Clients {
     @Override
     public AuthzClient authzClient() {
         return authzClient;
+    }
+
+    @Override
+    public SecretClientRx secretClient() {
+        return null;
     }
 
     public static DefaultClientsBuilder builder() {

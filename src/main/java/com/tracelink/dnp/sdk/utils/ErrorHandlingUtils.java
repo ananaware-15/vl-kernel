@@ -249,6 +249,7 @@ public class ErrorHandlingUtils {
      * Helper method that takes an internal response header with isErr and converts it to a DnpException.
      *
      * @param header Internal header
+     * @param logger Logger
      * @return DnpException, or null if header not isErr
      */
     public DnpException convertHeaderToException(HeadersInternalResponseHeaderV2 header,

@@ -35,6 +35,8 @@ public class OpaUtils {
         envJson.put("applicationName", context.eventHeaders().appName());
         envJson.put("dataspace", context.eventHeaders().dataspace());
         envJson.put("currentTimeMillis", System.currentTimeMillis());
+        envJson.put("applicationId", Optional.ofNullable(context.configuration().get(CLUSTER))
+                .orElse(EMPTY).toString());
         return envJson;
     }
 

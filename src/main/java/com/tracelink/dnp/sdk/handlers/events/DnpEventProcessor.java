@@ -9,6 +9,7 @@ import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.handlers.events.DnpEventHandler;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
+import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.DnpContextImpl;
 import com.tracelink.dnp.sdk.utils.TypeReferenceWrapper;
 import com.tracelink.dnp.utils.RxUtils;
@@ -94,11 +95,11 @@ public class DnpEventProcessor<T extends TLObject, V extends TLObject>
 
     @Override
     protected TLContext buildContext(HeadersInternalRequestHeaderV2 headers, ContextLogger logger) {
-        return DnpContextImpl.builder()
-                .withVertx(vertx)
+        return DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.NON_RX)
                 .withConfig(moduleConfig)
+                .withHeader(headers)
                 .withLogger(logger)
-                .withEventHeaders(headers)
+                .withVertx(vertx)
                 .build();
     }
 

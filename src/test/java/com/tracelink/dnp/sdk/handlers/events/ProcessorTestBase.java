@@ -5,7 +5,6 @@ import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.TLDBClientsCache;
-import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
 import com.tracelink.dnp.sdk.utils.ErrorHandlingUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.vertx.core.json.Json;
@@ -59,7 +58,6 @@ public class ProcessorTestBase {
         defaultConfig.put("initialInternalDataSpace", "test");
         defaultConfig.put("initialOutboundDataSpace", "test");
 
-        WorldviewClientsCache.getInstance().init(vertx);
         TLDBClientsCache.getInstance().init(vertx);
         ProcessorTestHelper.init(vertx, defaultConfig);
     }

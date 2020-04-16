@@ -130,6 +130,6 @@ public class DnpContextBuilder {
     }
 
     public DnpContext buildNonRx() {
-        return null;
+        return new DnpContextImpl(this);
     }
 }

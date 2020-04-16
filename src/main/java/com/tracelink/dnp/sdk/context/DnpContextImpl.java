@@ -28,13 +28,18 @@ public class DnpContextImpl implements DnpContext {
     private final TransportClient transportClient;
     private final WorldviewClient worldviewClient;
 
-    private DnpContextImpl(DnpContextBuilder builder) {
+    /**
+     * Construct new DnpContextImpl.
+     *
+     * @param builder - Builder to use for construction
+     */
+    public DnpContextImpl(DnpContextBuilder builder) {
         this.configurationClient = new ConfigurationClientImpl(builder.getConfig());
-        this.headers = new HeadersImpl(builder.getEventHeaders());
+        this.headers = new HeadersImpl(builder.getHeader());
         this.logger = builder.getLogger();
         this.policyClient = null;       // TODO
         this.timerClient = new TimerClientImpl(builder);
-        this.secretClient = builder.secretClient;
+        this.secretClient = null;       // TODO
         this.transportClient = null;    // TODO
         this.worldviewClient = initWorldview();
     }
@@ -98,35 +103,6 @@ public class DnpContextImpl implements DnpContext {
     }
 
     public static DnpContextBuilder builder() {
-        return new DnpContextBuilder();
-    }
-
-    public static final class DnpContextBuilder extends DnpContextBuilderBase<DnpContextBuilder> {
-        private SecretClient secretClient;
-
-        private DnpContextBuilder() {
-        }
-
-        /**
-         * Make a copy of the builder.
-         *
-         * @return Builder copy
-         */
-        public DnpContextBuilder copy() {
-            return new DnpContextBuilder()
-                    .withConfig(getConfig())
-                    .withEventHeaders(getEventHeaders())
-                    .withLogger(getLogger())
-                    .withVertx(getVertx());
-        }
-
-        public DnpContextBuilder withSecretClient(SecretClient secretClient) {
-            this.secretClient = secretClient;
-            return this;
-        }
-
-        public DnpContext build() {
-            return new DnpContextImpl(this);
-        }
+        return DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.NON_RX);
     }
 }

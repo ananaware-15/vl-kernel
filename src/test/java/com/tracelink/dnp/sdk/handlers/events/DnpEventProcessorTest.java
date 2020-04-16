@@ -123,11 +123,11 @@ public class DnpEventProcessorTest extends ProcessorTestBase {
         HeadersInternalRequestHeaderV2 header = buildHeader(eventName, true);
 
         DnpContext context = DnpContextImpl.builder()
-                .withEventHeaders(header)
+                .withHeader(header)
                 .withConfig(configObj)
                 .withLogger(contextLogger)
                 .withVertx(vertx)
-                .build();
+                .buildNonRx();
 
         String eventBody = "DEMO PAYLOAD";
         Message<String> event = buildMockEvent(eventName, eventBody);
@@ -185,11 +185,11 @@ public class DnpEventProcessorTest extends ProcessorTestBase {
         HeadersInternalRequestHeaderV2 header = buildHeader(eventName, true);
 
         DnpContext context = DnpContextImpl.builder()
-                .withEventHeaders(header)
+                .withHeader(header)
                 .withConfig(defaultConfig)
                 .withLogger(contextLogger)
                 .withVertx(vertx)
-                .build();
+                .buildNonRx();
 
         String eventBody = "DEMO PAYLOAD";
         Message<String> event = buildMockEvent(eventName, eventBody);
@@ -307,11 +307,11 @@ public class DnpEventProcessorTest extends ProcessorTestBase {
         HeadersInternalRequestHeaderV2 header = buildHeader(eventName, true);
 
         DnpContext context = DnpContextImpl.builder()
-                .withEventHeaders(header)
+                .withHeader(header)
                 .withConfig(defaultConfig)
                 .withLogger(contextLogger)
                 .withVertx(vertx)
-                .build();
+                .buildNonRx();
         processor.register(context);
 
         String headerStr = Json.encode(header);

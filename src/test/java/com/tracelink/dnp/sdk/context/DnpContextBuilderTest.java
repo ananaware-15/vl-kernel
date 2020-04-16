@@ -8,6 +8,7 @@ import com.tracelink.dnp.api.handlers.events.DnpEventHandler;
 import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.sdk.context.worldview.TLDBClientsCache;
 import com.tracelink.dnp.sdk.handlers.events.DnpEventProcessorBuilder;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.models.HelloRequest;
@@ -70,6 +71,7 @@ public class DnpContextBuilderTest {
         defaultConfig.put("initialOutboundDataSpace", "test");
 
         header = buildHeader();
+        TLDBClientsCache.getInstance().init(vertx);
     }
 
     @Test
@@ -87,6 +89,20 @@ public class DnpContextBuilderTest {
     }
 
     @Test
+    public void testBuildByTypeNonRx() {
+        DnpContextBuilder builder = fill(DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.NON_RX));
+
+        TLContext tlContext = builder.build();
+        assertThat(tlContext, is(not(nullValue())));
+        assertThat(tlContext, is(instanceOf(DnpContext.class)));
+        assertThat(tlContext.log(), is(contextLogger));
+
+        DnpContext dnpContext = builder.buildNonRx();
+        assertThat(dnpContext, is(not(nullValue())));
+        assertThat(dnpContext.log(), is(contextLogger));
+    }
+
+    @Test
     public void testBuildByProcessorRx() {
         TLEventProcessor processor = buildProcessor(DnpEventProcessorBuilder.forHandler(new MyDnpEventHandlerRx()));
 
@@ -100,6 +116,22 @@ public class DnpContextBuilderTest {
         DnpContextRx dnpContextRx = builder.buildRx();
         assertThat(dnpContextRx, is(not(nullValue())));
         assertThat(dnpContextRx.log(), is(contextLogger));
+    }
+
+    @Test
+    public void testBuildByProcessorNonRx() {
+        TLEventProcessor processor = buildProcessor(DnpEventProcessorBuilder.forHandler(new MyDnpEventHandler()));
+
+        DnpContextBuilder builder = fill(DnpContextBuilder.forProcessor(processor));
+
+        TLContext tlContext = builder.build();
+        assertThat(tlContext, is(not(nullValue())));
+        assertThat(tlContext, is(instanceOf(DnpContext.class)));
+        assertThat(tlContext.log(), is(contextLogger));
+
+        DnpContext dnpContext = builder.buildNonRx();
+        assertThat(dnpContext, is(not(nullValue())));
+        assertThat(dnpContext.log(), is(contextLogger));
     }
 
     private DnpContextBuilder fill(DnpContextBuilder builder) {

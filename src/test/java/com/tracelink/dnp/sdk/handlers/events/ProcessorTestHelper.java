@@ -2,12 +2,17 @@ package com.tracelink.dnp.sdk.handlers.events;
 
 import com.tracelink.dnp.api.annotation.TLHandler;
 import com.tracelink.dnp.api.context.DnpContext;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.handlers.events.DnpEventHandler;
+import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
+import com.tracelink.dnp.sdk.handlers.events.rx.DnpEventProcessorRx;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import io.reactivex.Completable;
+import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 
 import java.util.concurrent.ExecutorService;
@@ -50,11 +55,46 @@ public class ProcessorTestHelper {
                 .blockingGet();
     }
 
+    public static DnpEventProcessorRx buildProcessor(DnpEventHandlerRx<HelloRequest, HelloResponse> handler) {
+        return buildProcessor(handler, defaultConfig);
+    }
+
+    public static DnpEventProcessorRx buildProcessor(DnpEventHandlerRx<HelloRequest, HelloResponse> handler,
+                                                     Vertx vertx) {
+        return buildProcessor(handler, vertx, defaultConfig);
+    }
+
+    public static DnpEventProcessorRx buildProcessor(DnpEventHandlerRx<HelloRequest, HelloResponse> handler,
+                                                     JsonObject config) {
+        return buildProcessor(handler, defaultVertx, config);
+    }
+
+    public static DnpEventProcessorRx buildProcessor(DnpEventHandlerRx<HelloRequest, HelloResponse> handler,
+                                                     Vertx vertx,
+                                                     JsonObject config) {
+        return DnpEventProcessor.builder()
+                .withVertx(vertx)
+                .withThreadPool(threadPool)
+                .withModuleConfig(config)
+                .withLicensePlate("12345")
+                .withEventHandler(handler)
+                .buildRx()
+                .blockingGet();
+    }
+
     public static class TLEventHandlerBad extends DnpEventHandler<HelloRequest, HelloResponse> {
 
         @Override
         public Try<HelloResponse> processEvent(DnpContext context, HelloRequest tlObject) {
             return Try.success(null);
+        }
+    }
+
+    public static class TLEventHandlerRxBad extends DnpEventHandlerRx<HelloRequest, HelloResponse> {
+
+        @Override
+        public Single<HelloResponse> processEvent(DnpContextRx context, HelloRequest event) {
+            return Single.just(new HelloResponse("Hi"));
         }
     }
 
@@ -97,6 +137,41 @@ public class ProcessorTestHelper {
             input = "foo:bar:v1",
             output = "foo:bar-response:v1"
     )
+    public static class TLEventHandlerRxGood extends DnpEventHandlerRx<HelloRequest, HelloResponse> {
+
+        private boolean didRegister = false;
+        private boolean didDestroy = false;
+
+        @Override
+        public Completable preRegister(DnpContextRx context) {
+            return super.preRegister(context).doOnComplete(() -> didRegister = true);
+        }
+
+        @Override
+        public Single<HelloResponse> processEvent(DnpContextRx context, HelloRequest event) {
+            HelloResponse helloResponse = new HelloResponse();
+            helloResponse.setMessage("Hello:" + event.getMessage());
+            return Single.just(helloResponse);
+        }
+
+        @Override
+        public Completable preDestroy(DnpContextRx context) {
+            return super.preDestroy(context).doOnComplete(() -> didDestroy = true);
+        }
+
+        public boolean isDidRegister() {
+            return didRegister;
+        }
+
+        public boolean isDidDestroy() {
+            return didDestroy;
+        }
+    }
+
+    @TLHandler(
+            input = "foo:bar:v1",
+            output = "foo:bar-response:v1"
+    )
     public static class TLEventHandlerProcessFail extends DnpEventHandler<HelloRequest, HelloResponse> {
 
         public static final String ERROR_MSG = "DEMO";
@@ -104,6 +179,20 @@ public class ProcessorTestHelper {
         @Override
         public Try<HelloResponse> processEvent(DnpContext context, HelloRequest event) {
             return Try.failure(new BadRequestException(ERROR_MSG));
+        }
+    }
+
+    @TLHandler(
+            input = "foo:bar:v1",
+            output = "foo:bar-response:v1"
+    )
+    public static class TLEventHandlerRxProcessFail extends DnpEventHandlerRx<HelloRequest, HelloResponse> {
+
+        public static final String ERROR_MSG = "DEMO";
+
+        @Override
+        public Single<HelloResponse> processEvent(DnpContextRx context, HelloRequest event) {
+            return Single.error(new BadRequestException(ERROR_MSG));
         }
     }
 }

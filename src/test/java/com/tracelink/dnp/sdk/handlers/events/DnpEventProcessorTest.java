@@ -3,11 +3,12 @@ package com.tracelink.dnp.sdk.handlers.events;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.annotation.TLHandler;
 import com.tracelink.dnp.api.context.DnpContext;
+import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.handlers.events.DnpEventHandler;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
-import com.tracelink.dnp.sdk.context.DnpContextImpl;
+import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.exceptions.HandlerException;
 import com.tracelink.dnp.sdk.handlers.events.ProcessorTestHelper.TLEventHandlerBad;
@@ -102,6 +103,27 @@ public class DnpEventProcessorTest extends ProcessorTestBase {
         assertThat(handler.isDidDestroy(), is(true));
     }
 
+    @Test
+    public void testBuildContext() {
+        TLEventHandlerGood handler = new TLEventHandlerGood();
+        DnpEventProcessor processor = buildProcessor(handler);
+        assertThat(processor, is(not(nullValue())));
+
+        String eventName = "foo:bar:v1";
+        HeadersInternalRequestHeaderV2 header = buildHeader(eventName, true);
+
+        // Test private method
+        Try<TLContext> whiteBoxResult =
+                Try.of(() -> Whitebox.invokeMethod(processor, "buildContext",
+                        header, contextLogger));
+
+        assertThat(whiteBoxResult.isSuccess(), is(true));
+
+        TLContext context = whiteBoxResult.get();
+        assertThat(context, is(not(nullValue())));
+        assertThat(context, is(instanceOf(DnpContext.class)));
+    }
+
     @Test(timeout = TIMEOUT)
     public void testInvokeHandlerSuccess() {
         String configJson = "{"
@@ -122,7 +144,7 @@ public class DnpEventProcessorTest extends ProcessorTestBase {
         String eventName = "foo:bar:v1";
         HeadersInternalRequestHeaderV2 header = buildHeader(eventName, true);
 
-        DnpContext context = DnpContextImpl.builder()
+        DnpContext context = DnpContextBuilder.forProcessor(processor)
                 .withHeader(header)
                 .withConfig(configObj)
                 .withLogger(contextLogger)
@@ -184,7 +206,7 @@ public class DnpEventProcessorTest extends ProcessorTestBase {
         String eventName = "foo:bar:v1";
         HeadersInternalRequestHeaderV2 header = buildHeader(eventName, true);
 
-        DnpContext context = DnpContextImpl.builder()
+        DnpContext context = DnpContextBuilder.forProcessor(processor)
                 .withHeader(header)
                 .withConfig(defaultConfig)
                 .withLogger(contextLogger)
@@ -306,7 +328,7 @@ public class DnpEventProcessorTest extends ProcessorTestBase {
         String eventName = "foo:bar:v1";
         HeadersInternalRequestHeaderV2 header = buildHeader(eventName, true);
 
-        DnpContext context = DnpContextImpl.builder()
+        DnpContext context = DnpContextBuilder.forProcessor(processor)
                 .withHeader(header)
                 .withConfig(defaultConfig)
                 .withLogger(contextLogger)

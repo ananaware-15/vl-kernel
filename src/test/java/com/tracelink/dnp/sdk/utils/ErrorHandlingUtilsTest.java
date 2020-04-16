@@ -1,0 +1,183 @@
+package com.tracelink.dnp.sdk.utils;
+
+import com.google.common.collect.Lists;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
+import com.tracelink.dnp.sdk.events.impl.HandlerReturn;
+import com.tracelink.dnp.sdk.exceptions.HandlerException;
+import com.tracelink.dnp.utils.functional.Try;
+import io.vertx.core.eventbus.DeliveryOptions;
+import io.vertx.core.json.Json;
+import io.vertx.reactivex.core.eventbus.Message;
+import org.apache.commons.lang3.tuple.Pair;
+import org.junit.Before;
+import org.junit.Test;
+import org.mockito.Mock;
+import org.powermock.api.mockito.PowerMockito;
+
+import java.util.Optional;
+
+import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.nullValue;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertThat;
+import static org.powermock.api.mockito.PowerMockito.mock;
+
+@SuppressWarnings("unchecked")
+public class ErrorHandlingUtilsTest {
+
+    ErrorHandlingUtils errorHandlingUtils = new ErrorHandlingUtils();
+
+    @Mock
+    private ContextLogger logger;
+
+    @Before
+    public void beforeEach() {
+        logger = PowerMockito.mock(ContextLogger.class);
+    }
+
+    @Test
+    public void testCreateErrorMessageDnpException() {
+        Message<String> event = PowerMockito.mock(Message.class);
+
+        HandlerReturn handlerReturn = new HandlerReturn(event, "testHandler",
+                Lists.newArrayList(new BadRequestException("TestErr1")),
+                "Handler Failed", new BadRequestException("TestErr1"));
+
+        HandlerException handlerException = new HandlerException(handlerReturn);
+
+        String respTopic = "bar";
+        Pair<DeliveryOptions, String> result =
+                errorHandlingUtils.createErrorMessage(handlerException, "foo", respTopic, logger);
+
+        var optHeaders = Optional.ofNullable(result.getLeft().getHeaders().get("headerJson"));
+        assertThat(optHeaders.isPresent(), is(true));
+
+        var tryResponseHdrs = Try.of(() -> Json.decodeValue(optHeaders.get(), HeadersInternalResponseHeaderV2.class));
+        assertThat(tryResponseHdrs.isSuccess(), is(true));
+
+        var headers = tryResponseHdrs.get();
+        assertThat(headers.getEventName(), is(respTopic));
+        assertThat(headers.getIsErr(), is(true));
+        assertThat(headers.getExceptionName(), is(BadRequestException.class.getSimpleName()));
+        assertThat(headers.getErrMsg(), is("Handler Failed"));
+    }
+
+    @Test
+    public void testCreateErrorMessageNonDnpException() {
+        String respTopic = "bar";
+        Pair<DeliveryOptions, String> result =
+                errorHandlingUtils.createErrorMessage(new IllegalArgumentException("TestErr1"), "foo", respTopic,
+                        logger);
+
+        var optHeaders = Optional.ofNullable(result.getLeft().getHeaders().get("headerJson"));
+        assertThat(optHeaders.isPresent(), is(true));
+
+        var tryResponseHdrs = Try.of(() -> Json.decodeValue(optHeaders.get(), HeadersInternalResponseHeaderV2.class));
+        assertThat(tryResponseHdrs.isSuccess(), is(true));
+
+        var headers = tryResponseHdrs.get();
+        assertThat(headers.getEventName(), is(respTopic));
+        assertThat(headers.getExceptionName(), is(InternalServerErrorException.class.getSimpleName()));
+        assertThat(headers.getErrMsg(), is("TestErr1"));
+    }
+
+    @Test
+    public void testCreateErrorMessageNullException() {
+        String respTopic = "bar";
+        Pair<DeliveryOptions, String> result =
+                errorHandlingUtils.createErrorMessage(null, "foo", respTopic, logger);
+
+        var optHeaders = Optional.ofNullable(result.getLeft().getHeaders().get("headerJson"));
+        assertThat(optHeaders.isPresent(), is(true));
+
+        var tryResponseHdrs = Try.of(() -> Json.decodeValue(optHeaders.get(), HeadersInternalResponseHeaderV2.class));
+        assertThat(tryResponseHdrs.isSuccess(), is(true));
+
+        var headers = tryResponseHdrs.get();
+        assertThat(headers.getEventName(), is(respTopic));
+        assertThat(headers.getExceptionName(), is(InternalServerErrorException.class.getSimpleName()));
+        assertThat(headers.getErrMsg(), is(nullValue()));
+    }
+
+    @Test
+    public void testCreateErrorSuccess() {
+        Message<String> event = mock(Message.class);
+        HandlerException result =
+                errorHandlingUtils.createError(BadRequestException.class.getSimpleName(),
+                        new IllegalArgumentException("TestException"),
+                        event,
+                        "foo:bar:v1");
+
+        assertEquals("Returned data type should match",
+                HandlerException.class.getSimpleName(),
+                result.getClass().getSimpleName());
+
+        assertEquals("Error Code Should Match", BadRequestException.class.getSimpleName(),
+                result.getErrorCode());
+
+        assertEquals("Should have 1 error", 1, result.getErrors().size());
+        assertEquals("Error Message Should Match", "TestException",
+                result.getErrors().get(0).getMessage());
+
+    }
+
+    @Test
+    public void testCreateErrorNullArgFailure() {
+        Message<String> event = mock(Message.class);
+        HandlerException result =
+                errorHandlingUtils.createError("",
+                        new IllegalArgumentException("TestException"),
+                        event,
+                        "foo:bar:v1");
+
+        assertEquals("Returned data type should match",
+                HandlerException.class.getSimpleName(),
+                result.getClass().getSimpleName());
+
+        assertEquals("Error Code Should Match", InternalServerErrorException.class.getSimpleName(),
+                result.getErrorCode());
+
+        assertEquals("Should have 2 error", 2, result.getErrors().size());
+    }
+
+    @Test
+    public void testCreateErrorNoStackSuccess() {
+        Message<String> event = mock(Message.class);
+        HandlerException result =
+                errorHandlingUtils.createErrorNoStackTrace(BadRequestException.class.getSimpleName(),
+                        "TestException",
+                        event,
+                        "foo:bar:v1");
+        assertEquals("Returned data type should match",
+                HandlerException.class.getSimpleName(),
+                result.getClass().getSimpleName());
+
+        assertEquals("Error Code Should Match", BadRequestException.class.getSimpleName(),
+                result.getErrorCode());
+
+        assertEquals("Should have 0 error", 0, result.getErrors().size());
+        assertEquals("Error Message Should Match", "TestException",
+                result.getResponseMsg());
+    }
+
+    @Test
+    public void testCreateErrorNoStackNullArgFailure() {
+        Message<String> event = mock(Message.class);
+        HandlerException result =
+                errorHandlingUtils.createErrorNoStackTrace("",
+                        "TestException",
+                        event,
+                        "foo:bar:v1");
+        assertEquals("Returned data type should match",
+                HandlerException.class.getSimpleName(),
+                result.getClass().getSimpleName());
+
+        assertEquals("Error Code Should Match", InternalServerErrorException.class.getSimpleName(),
+                result.getErrorCode());
+
+        assertEquals("Should have 1 error", 1, result.getErrors().size());
+    }
+}

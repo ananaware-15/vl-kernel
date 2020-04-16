@@ -52,6 +52,7 @@ import java.util.Optional;
 import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveKey;
 import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveKeys;
 
+@Deprecated
 public class WorldviewDatabaseImpl implements Database {
 
     private WorldviewDatabase internalDatabase;

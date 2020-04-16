@@ -90,12 +90,13 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
                             .map(ApplicationModuleData::applicationModule)
                             .flatMapCompletable(applicationModule -> RxUtils.rxBlocking(() ->
                                     applicationModule.onStart(startupContext), parent.threadPool))
-                            .doOnError(ex -> defaultLogger.error("Failed to start Legacy application module", ex)))
+                            .doOnError(ex -> defaultLogger.error("Failed to start Legacy application module", ex))
+                            .onErrorComplete())
                     .doOnComplete(() -> defaultLogger.info("Successfully started all Legacy application modules"));
         } else {
             return context
                     .ignoreElement()
-                    .doOnComplete(() -> defaultLogger.info("No Legacy application modules found to start !!"));
+                    .doOnComplete(() -> defaultLogger.info("No Legacy application modules found to start"));
         }
     }
 

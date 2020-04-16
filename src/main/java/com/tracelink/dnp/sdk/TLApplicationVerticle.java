@@ -1,10 +1,17 @@
 package com.tracelink.dnp.sdk;
 
 import com.google.common.collect.Lists;
+import com.google.common.collect.Maps;
+import com.tracelink.dnp.api.ApplicationModule;
+import com.tracelink.dnp.api.TLEventHandler;
+import com.tracelink.dnp.api.TLEventHandlerReactive;
+import com.tracelink.dnp.api.annotation.TLApplicationModule;
 import com.tracelink.dnp.api.annotation.TLHandler;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.handlers.events.DnpEventHandler;
 import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
+import com.tracelink.dnp.api.module.DnpApplicationModule;
+import com.tracelink.dnp.api.module.rx.DnpApplicationModuleRx;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.authzclient.opa.OpaConfigurationConstants;
 import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
@@ -17,8 +24,8 @@ import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.json.Json;
-import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
@@ -29,6 +36,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.context.ModuleContext.getModuleContext;
@@ -44,8 +52,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                     "/schemas/relationships",
                     "/schemas/events"));
 
-    private InternalDelegate internalDelegate;
     private LegacyApplicationVerticleDelegate legacyDelegate;
+    private List<InternalDelegate> internalDelegates;
 
     @Override
     protected String getVerticleName() {
@@ -59,7 +67,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
      */
     @Override
     protected Completable onStartup() {
-        return internalDelegate.onStartup()
+        return Observable.fromIterable(internalDelegates).flatMapCompletable(InternalDelegate::onStartup)
                 .andThen(Completable.defer(this::initializePolicyClient));
     }
 
@@ -70,7 +78,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
      */
     @Override
     protected Completable onStop() {
-        return internalDelegate.onStop();
+        return Observable.fromIterable(internalDelegates).flatMapCompletable(InternalDelegate::onStop);
     }
 
     /**
@@ -80,37 +88,20 @@ public class TLApplicationVerticle extends TLBaseVerticle {
      */
     @Override
     public Completable rxUnRegisterConsumers() {
-        return internalDelegate.rxUnRegisterConsumers();
+        return Observable.fromIterable(internalDelegates)
+                .flatMapCompletable(InternalDelegate::rxUnRegisterConsumers);
     }
 
     @Override
     public void registerConsumers() {
-        legacyDelegate = new LegacyApplicationVerticleDelegate(this);
-        AnnotationProcessor annotationProcessor = new AnnotationProcessor(this.getClass().getClassLoader());
         getModuleContext()
                 .toSingle()
-                .flatMap(ctx -> annotationProcessor.findAnnotatedClasses(ctx.getJar(),
-                        getBasePackageForEvents(), TLHandler.class))
-                .map(listClasses -> {
-                    if (CollectionUtils.isNotEmpty(listClasses)) {
-                        Class handlerClazz = listClasses.get(0);
-                        if (DnpEventHandler.class.isAssignableFrom(handlerClazz)) {
-                            return new DnpApplicationVerticleDelegate(this);
-                        }
-                        if (DnpEventHandlerRx.class.isAssignableFrom(handlerClazz)) {
-                            return new DnpApplicationVerticleDelegateRx(this);
-                        }
-                    }
-
-                    return legacyDelegate;
-                })
-                .onErrorReturnItem(legacyDelegate)
-                .doOnSuccess(helper -> internalDelegate = helper)
-                .flatMapCompletable(delegate -> delegate.registerConsumers(annotationProcessor))
-                .andThen(new VerticleHelper(internalDelegate.defaultLogger,
-                        internalDelegate.getVertex(),
-                        internalDelegate.initialSettings)
-                        .loadSeedDataWithRetry())
+                .flatMapCompletable(this::createDelegatesAndRegisterConsumers)
+                .doOnError(err -> baseLogger.error("Failed to register handlers and modules", err))
+                .andThen(Completable.defer(() -> new VerticleHelper(legacyDelegate.defaultLogger,
+                        legacyDelegate.getVertex(),
+                        legacyDelegate.initialSettings)
+                        .loadSeedDataWithRetry()))
                 .subscribe();
     }
 
@@ -120,6 +111,78 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
     protected String getBasePackageForHandlers() {
         return "";
+    }
+
+    private Completable createDelegatesAndRegisterConsumers(ModuleContext moduleContext) {
+        legacyDelegate = new LegacyApplicationVerticleDelegate(this);
+        this.internalDelegates = Lists.newArrayList(
+                legacyDelegate,
+                new DnpApplicationVerticleDelegate(this),
+                new DnpApplicationVerticleDelegateRx(this));
+
+        AnnotationProcessor annotationProcessor = new AnnotationProcessor(this.getClass().getClassLoader());
+        annotationProcessor.setDeployedAt(moduleContext.getDeployedAt());
+        Single<Map<Class, List<Class>>> handlersMap = findTLHandlerClasses(moduleContext, annotationProcessor);
+        Single<Map<Class, List<Class>>> modulesMap = findTLApplicationModuleClasses(moduleContext, annotationProcessor);
+
+        return handlersMap.zipWith(modulesMap, Pair::of)
+                .flatMapCompletable(handlersModulesMapsPair ->
+                        Observable.fromIterable(internalDelegates)
+                                .flatMapCompletable(delegate ->
+                                        delegate.registerConsumers(moduleContext,
+                                                handlersModulesMapsPair.getLeft().getOrDefault(delegate.getClass(),
+                                                        Lists.newArrayList()),
+                                                handlersModulesMapsPair.getRight().getOrDefault(delegate.getClass(),
+                                                        Lists.newArrayList()))
+                                                .subscribeOn(Schedulers.computation())));
+    }
+
+
+    private Single<Map<Class, List<Class>>> findTLApplicationModuleClasses(ModuleContext moduleContext,
+                                                                           AnnotationProcessor annotationProcessor) {
+        Function<Class, Class> groupingFunction = moduleClass -> {
+            if (ApplicationModule.class.isAssignableFrom(moduleClass)) {
+                return LegacyApplicationVerticleDelegate.class;
+            }
+            if (DnpApplicationModule.class.isAssignableFrom(moduleClass)) {
+                return DnpApplicationVerticleDelegate.class;
+            }
+            if (DnpApplicationModuleRx.class.isAssignableFrom(moduleClass)) {
+                return DnpApplicationVerticleDelegateRx.class;
+            }
+            baseLogger.error(moduleClass.getName() + " class does not extend any supported modules");
+            return Void.class;
+        };
+        baseLogger.debug("Scanning for modules");
+        return annotationProcessor.findAnnotatedClasses(moduleContext.getJar(),
+                getBasePackageForHandlers(), TLApplicationModule.class)
+                .map(classes -> classes.stream().collect(Collectors.groupingBy(groupingFunction, Collectors.toList())))
+                .onErrorReturnItem(Maps.newHashMap());
+    }
+
+    private Single<Map<Class, List<Class>>> findTLHandlerClasses(ModuleContext moduleContext,
+                                                                 AnnotationProcessor annotationProcessor) {
+        Function<Class, Class> groupingFunction = handlerClass -> {
+            if (TLEventHandlerReactive.class.isAssignableFrom(handlerClass)) {
+                return LegacyApplicationVerticleDelegate.class;
+            }
+            if (TLEventHandler.class.isAssignableFrom(handlerClass)) {
+                return LegacyApplicationVerticleDelegate.class;
+            }
+            if (DnpEventHandler.class.isAssignableFrom(handlerClass)) {
+                return DnpApplicationVerticleDelegate.class;
+            }
+            if (DnpEventHandlerRx.class.isAssignableFrom(handlerClass)) {
+                return DnpApplicationVerticleDelegateRx.class;
+            }
+            baseLogger.error(handlerClass.getName() + " class does not extend any supported handlers");
+            return Void.class;
+        };
+        baseLogger.debug("Scanning for handlers");
+        return annotationProcessor.findAnnotatedClasses(moduleContext.getJar(),
+                getBasePackageForHandlers(), TLHandler.class)
+                .map(classes -> classes.stream().collect(Collectors.groupingBy(groupingFunction, Collectors.toList())))
+                .onErrorReturnItem(Maps.newHashMap());
     }
 
     /**
@@ -152,7 +215,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         }
 
         abstract Completable registerEventsAndAppModules(ModuleContext moduleContext,
-                                                         AnnotationProcessor annotationProcessor);
+                                                         List<Class> handlersClasses,
+                                                         List<Class> modulesClasses);
 
         /**
          * This method is implemented by all Application Verticles
@@ -185,25 +249,25 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         /**
          * Method to register consumers
          */
-        Completable registerConsumers(AnnotationProcessor annotationProcessor) {
+        Completable registerConsumers(ModuleContext moduleContext,
+                                      List<Class> handlersClasses,
+                                      List<Class> modulesClasses) {
             defaultLogger = createStartUpLogger(getVertex(), "default", "startup", "prometheus",
                     parent.getClass(), baseLogger.getLicensePlate());
             defaultLogger.info("IS DEBUG ENABLED {}, IS INFO ENABLED {}, IS ERROR ENABLED {}, IS WARN ENABLED {},"
                             + " IS TRACE ENABLED {} ", baseLogger.isDebugEnabled(), baseLogger.isInfoEnabled(),
                     baseLogger.isErrorEnabled(), baseLogger.isWarnEnabled(), baseLogger.isTraceEnabled());
-            return getModuleContext()
-                    .mapTry(mctx -> {
-                        initialSettings = new InitialSettings(mctx.getConfigMap(), mctx);
-                        if (Objects.isNull(initialSettings.getInternalHeader())) {
-                            defaultLogger.error("Failed to create internal header, "
-                                            + "missing required configuration settings.  Config={}",
-                                    Json.encode(mctx.getConfigMap()));
-                            throw new IllegalArgumentException("Failed to create internal header");
-                        }
-                        return mctx;
-                    })
+            return Try.run(() -> {
+                initialSettings = new InitialSettings(moduleContext.getConfigMap(), moduleContext);
+                if (Objects.isNull(initialSettings.getInternalHeader())) {
+                    defaultLogger.error("Failed to create internal header, "
+                                    + "missing required configuration settings.  Config={}",
+                            Json.encode(moduleContext.getConfigMap()));
+                    throw new IllegalArgumentException("Failed to create internal header");
+                }
+            })
                     .onFailure(err -> defaultLogger.error("Error While generating initial settings for module", err))
-                    .map(moduleContext -> {
+                    .andThen(() -> {
                         if (parent.getBasePackageForEvents().length() == 0
                                 && (moduleContext.getJar() == null
                                 && moduleContext.getDeployedAt() == null)) {
@@ -213,9 +277,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                                         + " and deployedAt is null");
                             }
                         }
-                        return moduleContext;
                     })
-                    .onSuccess(moduleContext -> {
+                    .onSuccess(() -> {
                         defaultLogger.info(StringUtils.join("Module Context Formed For Module: ",
                                 moduleContext.getModuleName(), " applicationName: ", moduleContext.getAppName(),
                                 " applicationId: ", moduleContext.getApplicationId(), " manifestIds: ",
@@ -225,8 +288,9 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                             defaultLogger.info("Routing is enabled, prefix is: " + moduleContext.getPrefix());
                         }
                     })
-                    .toSingle()
-                    .flatMapCompletable(moduleCtx -> this.registerEventsAndAppModules(moduleCtx, annotationProcessor));
+                    .toMaybe()
+                    .ignoreElement()
+                    .andThen(this.registerEventsAndAppModules(moduleContext, handlersClasses, modulesClasses));
         }
 
         /**

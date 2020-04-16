@@ -30,6 +30,9 @@ import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.eventbus.MessageConsumer;
 
+import org.apache.commons.lang3.BooleanUtils;
+import org.apache.commons.lang3.StringUtils;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -107,13 +110,21 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
         var builder = DefaultClients.builder();
         var clients = ctx.client();
         String appName = Optional.ofNullable(ctx.configuration().get("applicationName"))
-                .map(Object::toString).orElse(null);
+                .map(p -> p.toString()).orElse(null);
+
+        boolean enableSM = Optional.ofNullable(ctx.configuration().get("enableSM"))
+            .map(p -> BooleanUtils.toBoolean(p.toString())).orElse(false);
+
         SecretClientRx secretClientRx = null;
-        if (!"environment-manager".equalsIgnoreCase(appName)) {
+        if ( enableSM && !"environment-manager".equalsIgnoreCase(appName)) {
             // Env-Mgr will skip this step and use a different interface
             // because the init process here is supported by a running EM
             secretClientRx = new VaultClient(ctx);
             SMClientManger.setSecretClientRx(secretClientRx);
+        }else {
+            defaultLogger.warn("skip init smClientRx, "
+                + "appliactionName: " + appName + " enableSM: " + enableSM);
+            return ctx;
         }
 
         return getDefaultContext(builder

@@ -582,7 +582,7 @@ public class TLDBClientRxImpl implements TLDBClientRx {
         readContext.setKeyOnly(context.isKeyOnly());
         readContext.setConsistencyMode(ConsistencyMode.LATEST);
 
-        return WorldviewQueryConverter.toWorldviewQueryWithScope(query)
+        return TLDBQueryConverter.toWorldviewQueryWithScope(query)
                 .map(qws -> Pair.of(qws, readContext))
                 .mapException(e -> new ValidationException("Bad query content.", e))
                 .map(

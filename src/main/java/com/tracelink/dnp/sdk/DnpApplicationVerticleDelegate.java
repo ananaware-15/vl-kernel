@@ -126,8 +126,9 @@ final class DnpApplicationVerticleDelegate extends InternalDelegate {
                 .doOnNext(moduleManager -> defaultLogger.info("Starting {}:", moduleManager.toString()))
                 .map(DnpApplicationModuleHolder::getApplicationModule)
                 .flatMapCompletable(module ->
-                        RxUtils.rxBlocking(() -> module.onStart(startupContext), parent.threadPool))
-                .doOnError(ex -> defaultLogger.error("Failed to start Dnp application module", ex))
+                        RxUtils.rxBlocking(() -> module.onStart(startupContext), parent.threadPool)
+                                .doOnError(ex -> defaultLogger.error("Failed to start Dnp application module", ex))
+                                .onErrorComplete())
                 .doOnComplete(() -> defaultLogger.info("Successfully started all Dnp application modules"));
     }
 

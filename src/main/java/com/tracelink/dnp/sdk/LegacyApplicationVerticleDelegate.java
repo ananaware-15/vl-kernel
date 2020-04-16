@@ -10,12 +10,9 @@ import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.secret.rx.SecretClientRx;
 import com.tracelink.dnp.sdk.TLApplicationVerticle.InternalDelegate;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
-import com.tracelink.dnp.sdk.authzclient.opa.OpaConfigurationConstants;
-import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.context.DefaultClients;
 import com.tracelink.dnp.sdk.context.DefaultContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
 import com.tracelink.dnp.sdk.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.events.impl.EventHandlerData;
@@ -93,12 +90,12 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
                             .map(ApplicationModuleData::applicationModule)
                             .flatMapCompletable(applicationModule -> RxUtils.rxBlocking(() ->
                                     applicationModule.onStart(startupContext), parent.threadPool))
-                            .doOnError(ex -> defaultLogger.error("Failed to start application module", ex)))
-                    .doOnComplete(() -> defaultLogger.info("Successfully started all application modules"));
+                            .doOnError(ex -> defaultLogger.error("Failed to start Legacy application module", ex)))
+                    .doOnComplete(() -> defaultLogger.info("Successfully started all Legacy application modules"));
         } else {
             return context
                     .ignoreElement()
-                    .doOnComplete(() -> defaultLogger.warn("No application modules to start !!"));
+                    .doOnComplete(() -> defaultLogger.info("No Legacy application modules found to start !!"));
         }
     }
 
@@ -116,24 +113,12 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
         }
 
         return getDefaultContext(builder
-            .withAuthzClient(clients.authzClient())
-            .withAWSClient(clients.awsClient())
-            .withDatabase(clients.database())
-            .withEvents(clients.events())
-            .withSecretClientRx(secretClientRx)
-            .build());
-    }
-
-    private Completable initializePolicyCLient() {
-        if (initialSettings.getEnableAuthz()) {
-            return Single.fromCallable(() -> TLPolicyLoader.init(startupContext, getVertex(),
-                    OpaConfigurationConstants.OPA_CLIENT_PORT,
-                    eventHandlers.get(0).getModuleContext().getApplicationId(),
-                    initialSettings.getPolicyLoaderIntervalMs(), defaultLogger))
-                    .flatMapCompletable(TLPolicyLoader::startPolicyLoading);
-        } else {
-            return Completable.complete();
-        }
+                .withAuthzClient(clients.authzClient())
+                .withAWSClient(clients.awsClient())
+                .withDatabase(clients.database())
+                .withEvents(clients.events())
+                .withSecretClientRx(secretClientRx)
+                .build());
     }
 
     /**
@@ -150,11 +135,11 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
                             applicationModuleData.toString()))
                     .map(ApplicationModuleData::applicationModule)
                     .flatMapCompletable(m -> stopModule(m, startupContext))
-                    .doOnError(ex -> defaultLogger.error("Failed to stop application modules: ", ex))
-                    .doOnComplete(() -> defaultLogger.info("Successfully stopped all application modules"));
+                    .doOnError(ex -> defaultLogger.error("Failed to stop Legacy application modules: ", ex))
+                    .doOnComplete(() -> defaultLogger.info("Successfully stopped all Legacy application modules"));
         }
         return Completable.complete()
-                .doOnComplete(() -> defaultLogger.info("No application modules found to stop"));
+                .doOnComplete(() -> defaultLogger.info("No Legacy application modules found to stop"));
     }
 
     private Completable stopModule(ApplicationModule module, Context stopContext) {
@@ -169,31 +154,19 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
     @Override
     public Completable rxUnRegisterConsumers() {
         /*
-         * Remove the WorldviewClient from WorldviewClientCache and
-         * remove the schemas of this app from schemaRepo
-         * so that when the updated application is deployed,
-         * the updated schemas will be eager-loaded again.
+         * Remove the WorldviewClient from WorldviewClientCache,
+         * Unregister processors.
          */
 
         getModuleContext()
-                .onSuccess(ign -> defaultLogger.info("Shutting down app, releasing resources ... "))
-                .flatMap(moduleContext -> {
-                    SchemasRepo schemasRepo = SchemasRepo.getInstance(defaultLogger);
-                    if (schemasRepo != null) {
-                        return schemasRepo.removeSchemasForApp(moduleContext.getAppName())
-                                .map(() -> moduleContext);
-                    } else {
-                        return Try.success(moduleContext);
-                    }
-                })
                 .flatMap(moduleContext -> WorldviewClientsCache.getInstance()
                         .removeWvClientsForApp(moduleContext.getAppName()));
 
         eventHandlers.forEach(handler -> {
-            defaultLogger.debug("Unregistering handler: " + handler.toString());
+            defaultLogger.debug("Unregistering handler: " + handler.getClass().getName());
             Try.run(() -> handler.eventBusHandler().unregister())
-                    .onSuccess(() -> defaultLogger.debug("Successfully unregistered event handlers"))
-                    .onFailure(ex -> defaultLogger.error("Failed to unregister event handlers", ex));
+                    .onSuccess(() -> defaultLogger.debug("Successfully unregistered Legacy event handlers"))
+                    .onFailure(ex -> defaultLogger.error("Failed to unregister Legacy event handlers", ex));
         });
 
         var completableProcessor = processorList.stream()
@@ -201,8 +174,8 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
                 .collect(Collectors.toList());
 
         return Completable.merge(completableProcessor)
-                .doOnComplete(() -> defaultLogger.debug("Successfully unregistered event processors"))
-                .doOnError(ex -> defaultLogger.error("Failed to unregister event processors", ex))
+                .doOnComplete(() -> defaultLogger.debug("Successfully unregistered Legacy event processors"))
+                .doOnError(ex -> defaultLogger.error("Failed to unregister Legacy event processors", ex))
                 .onErrorComplete();
     }
 

@@ -88,7 +88,16 @@ public class TLApplicationVerticle extends TLBaseVerticle {
      */
     @Override
     public Completable rxUnRegisterConsumers() {
-        return Observable.fromIterable(internalDelegates)
+        return getModuleContext()
+                .onSuccess(mdCtx -> baseLogger.info("Shutting down app {}, releasing resources ... ",
+                        mdCtx.getAppName()))
+                //removing schemas
+                .peek(mdCtx ->
+                        Try.run(() -> SchemasRepo.getInstance(baseLogger).removeSchemasForApp(mdCtx.getAppName())))
+                .onSuccess(mdCtx -> baseLogger.info("Application {} successfully removed schemas ... ",
+                        mdCtx.getAppName()))
+                .toSingle()
+                .flatMapObservable(moduleContext -> Observable.fromIterable(internalDelegates))
                 .flatMapCompletable(InternalDelegate::rxUnRegisterConsumers);
     }
 
@@ -114,6 +123,15 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     }
 
     private Completable createDelegatesAndRegisterConsumers(ModuleContext moduleContext) {
+        baseLogger.info(StringUtils.join("Module Context Formed For Module: ",
+                moduleContext.getModuleName(), " applicationName: ", moduleContext.getAppName(),
+                " applicationId: ", moduleContext.getApplicationId(), " manifestIds: ",
+                moduleContext.getManifestIds(), " appversionIds: ", moduleContext.getAppversionIds(),
+                " deploymentName: ", moduleContext.getDeploymentName()));
+        if (!this.disableRouting) {
+            baseLogger.info("Routing is enabled, prefix is: " + moduleContext.getPrefix());
+        }
+
         legacyDelegate = new LegacyApplicationVerticleDelegate(this);
         this.internalDelegates = Lists.newArrayList(
                 legacyDelegate,
@@ -276,16 +294,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                                 throw new IllegalStateException("Jar must be configured: jar is null"
                                         + " and deployedAt is null");
                             }
-                        }
-                    })
-                    .onSuccess(() -> {
-                        defaultLogger.info(StringUtils.join("Module Context Formed For Module: ",
-                                moduleContext.getModuleName(), " applicationName: ", moduleContext.getAppName(),
-                                " applicationId: ", moduleContext.getApplicationId(), " manifestIds: ",
-                                moduleContext.getManifestIds(), " appversionIds: ", moduleContext.getAppversionIds(),
-                                " deploymentName: ", moduleContext.getDeploymentName()));
-                        if (!parent.disableRouting) {
-                            defaultLogger.info("Routing is enabled, prefix is: " + moduleContext.getPrefix());
                         }
                     })
                     .toMaybe()

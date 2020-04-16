@@ -7,8 +7,12 @@ import com.tracelink.dnp.api.TLEventHandlerReactive;
 import com.tracelink.dnp.api.annotation.TLHandler;
 import com.tracelink.dnp.api.context.Clients;
 import com.tracelink.dnp.api.context.Context;
+import com.tracelink.dnp.api.context.secret.rx.SecretClientRx;
 import com.tracelink.dnp.sdk.TLApplicationVerticle.InternalDelegate;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
+import com.tracelink.dnp.sdk.authzclient.opa.OpaConfigurationConstants;
+import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
+import com.tracelink.dnp.sdk.context.DefaultClients;
 import com.tracelink.dnp.sdk.context.DefaultContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
@@ -18,8 +22,10 @@ import com.tracelink.dnp.sdk.events.impl.EventHandlerData;
 import com.tracelink.dnp.sdk.events.impl.EventHandlerData.EventHandlerDataBuilder;
 import com.tracelink.dnp.sdk.models.ApplicationModuleData;
 import com.tracelink.dnp.sdk.models.ApplicationModuleData.ApplicationModuleDataBuilder;
+import com.tracelink.dnp.sdk.smclient.SMClientManger;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.VerticleHelper;
+import com.tracelink.dnp.sm.VaultClient;
 import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
@@ -29,6 +35,7 @@ import io.vertx.reactivex.core.eventbus.MessageConsumer;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.context.ModuleContext.getModuleContext;
@@ -78,6 +85,7 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
         if (applicationModules.size() > 0) {
             return context
                     .doOnSuccess(context1 -> startupContext = context1)
+                    .map(this::initialSecretClientRx)
                     .flatMapCompletable(startupContext -> Observable.fromIterable(applicationModules)
                             .switchIfEmpty(Observable.empty())
                             .doOnNext(applicationModuleData -> defaultLogger.info("Starting {}:",
@@ -91,6 +99,40 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
             return context
                     .ignoreElement()
                     .doOnComplete(() -> defaultLogger.warn("No application modules to start !!"));
+        }
+    }
+
+    private Context initialSecretClientRx(Context ctx) {
+        var builder = DefaultClients.builder();
+        var clients = ctx.client();
+        String appName = Optional.ofNullable(ctx.configuration().get("applicationName"))
+                .map(Object::toString).orElse(null);
+        SecretClientRx secretClientRx = null;
+        if (!"environment-manager".equalsIgnoreCase(appName)) {
+            // Env-Mgr will skip this step and use a different interface
+            // because the init process here is supported by a running EM
+            secretClientRx = new VaultClient(ctx);
+            SMClientManger.setSecretClientRx(secretClientRx);
+        }
+
+        return getDefaultContext(builder
+            .withAuthzClient(clients.authzClient())
+            .withAWSClient(clients.awsClient())
+            .withDatabase(clients.database())
+            .withEvents(clients.events())
+            .withSecretClientRx(secretClientRx)
+            .build());
+    }
+
+    private Completable initializePolicyCLient() {
+        if (initialSettings.getEnableAuthz()) {
+            return Single.fromCallable(() -> TLPolicyLoader.init(startupContext, getVertex(),
+                    OpaConfigurationConstants.OPA_CLIENT_PORT,
+                    eventHandlers.get(0).getModuleContext().getApplicationId(),
+                    initialSettings.getPolicyLoaderIntervalMs(), defaultLogger))
+                    .flatMapCompletable(TLPolicyLoader::startPolicyLoading);
+        } else {
+            return Completable.complete();
         }
     }
 

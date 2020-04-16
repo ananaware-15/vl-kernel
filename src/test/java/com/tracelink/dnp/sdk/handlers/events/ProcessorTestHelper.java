@@ -46,7 +46,7 @@ public class ProcessorTestHelper {
                 .withModuleConfig(config)
                 .withLicensePlate("12345")
                 .withEventHandler(handler)
-                .build()
+                .buildNonRx()
                 .blockingGet();
     }
 

@@ -50,8 +50,8 @@ final class DnpApplicationVerticleDelegate extends InternalDelegate {
                         .withVertx(getVertex())
                         .withConfig(configMapAsJsonObject)
                         .withLogger(defaultLogger)
-                        .withEventHeaders(headers)
-                        .build())
+                        .withHeader(headers)
+                        .buildNonRx())
                 .toSingle();
 
         return initContextResult
@@ -85,7 +85,7 @@ final class DnpApplicationVerticleDelegate extends InternalDelegate {
                                 .withModuleConfig(configMapAsJsonObject)
                                 .withThreadPool(parent.threadPool)
                                 .withLicensePlate(defaultLogger.getLicensePlate())
-                                .build())
+                                .buildNonRx())
                 .doOnSuccess(eventProcessors::add)
                 .flatMapCompletable(processor -> processor.register(startupContext))
                 .doOnError(ex -> defaultLogger.error("failed to register event handler, error: ", ex))

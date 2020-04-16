@@ -13,6 +13,7 @@ public class DefaultClients implements Clients {
     private Database database;
     private AWSClient awsClient;
     private AuthzClient authzClient;
+    private SecretClientRx secretClientRx;
 
     private DefaultClients(){}
 
@@ -38,7 +39,7 @@ public class DefaultClients implements Clients {
 
     @Override
     public SecretClientRx secretClient() {
-        return null;
+        return secretClientRx;
     }
 
     public static DefaultClientsBuilder builder() {
@@ -50,6 +51,7 @@ public class DefaultClients implements Clients {
         private Database database;
         private AWSClient awsClient;
         private AuthzClient authzClient;
+        private SecretClientRx secretClientRx;
 
         private DefaultClientsBuilder() {
         }
@@ -74,6 +76,11 @@ public class DefaultClients implements Clients {
             return this;
         }
 
+        public DefaultClientsBuilder withSecretClientRx(SecretClientRx secretClient) {
+            this.secretClientRx = secretClient;
+            return this;
+        }
+
         /**
          * Creates a default context from information given by builder methods
          * @return Default context
@@ -84,6 +91,7 @@ public class DefaultClients implements Clients {
             defaultClients.database = this.database;
             defaultClients.awsClient = this.awsClient;
             defaultClients.authzClient = this.authzClient;
+            defaultClients.secretClientRx = this.secretClientRx;
             return defaultClients;
         }
     }

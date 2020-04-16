@@ -11,8 +11,8 @@ import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalR
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.exceptions.HandlerException;
-import com.tracelink.dnp.sdk.handlers.events.DnpBaseEventProcessor;
-import com.tracelink.dnp.sdk.handlers.events.DnpIntermediateRequest;
+import com.tracelink.dnp.sdk.handlers.events.common.DnpBaseEventProcessor;
+import com.tracelink.dnp.sdk.handlers.events.common.DnpIntermediateRequest;
 import com.tracelink.dnp.sdk.handlers.events.ProcessorTestBase;
 import com.tracelink.dnp.sdk.handlers.events.ProcessorTestHelper.TLEventHandlerRxBad;
 import com.tracelink.dnp.sdk.handlers.events.ProcessorTestHelper.TLEventHandlerRxGood;

@@ -1,10 +1,12 @@
-package com.tracelink.dnp.sdk.handlers.events;
+package com.tracelink.dnp.sdk.handlers.events.common;
 
 import com.github.fge.jsonschema.core.exceptions.ProcessingException;
 import com.tracelink.dnp.api.exceptions.SchemaValidationException;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.events.impl.IntermediateRequest;
 import com.tracelink.dnp.sdk.exceptions.HandlerException;
+import com.tracelink.dnp.sdk.handlers.events.DnpEventProcessor;
+import com.tracelink.dnp.sdk.handlers.events.ProcessorTestBase;
 import com.tracelink.dnp.sdk.handlers.events.ProcessorTestHelper.TLEventHandlerGood;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;

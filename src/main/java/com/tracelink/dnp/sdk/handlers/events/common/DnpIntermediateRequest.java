@@ -1,4 +1,4 @@
-package com.tracelink.dnp.sdk.handlers.events;
+package com.tracelink.dnp.sdk.handlers.events.common;
 
 import com.tracelink.dnp.api.context.TLContext;
 import io.vertx.reactivex.core.eventbus.Message;

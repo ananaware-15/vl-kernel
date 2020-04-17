@@ -4,9 +4,9 @@ import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.worldview.S3Client;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
-import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.sdk.models.s3.DynamicS3;
@@ -25,7 +25,6 @@ import software.amazon.awssdk.core.async.AsyncResponseTransformer;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.core.sync.ResponseTransformer;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
-import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
@@ -48,23 +47,24 @@ import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-import static com.tracelink.dnp.sdk.context.ModuleContext.getModuleContext;
 import static org.apache.commons.lang3.StringUtils.isEmpty;
 import static org.apache.commons.lang3.StringUtils.join;
 
 
 @SuppressWarnings({"unused", "WeakerAccess"})
-public class S3ClientImpl implements com.tracelink.dnp.api.context.worldview.S3Client {
+public class S3ClientImpl implements S3Client {
 
+    private final String dataspace;
+    private final String application;
     private final ContextLogger contextLogger;
+
+    private S3Configuration s3Configuration;
+    private final software.amazon.awssdk.services.s3.S3Client s3Client;
+    private final S3AsyncClient s3AsyncClient;
 
     private Map<String, S3BucketConfiguration> bucketMap;
     private Map<Class<? extends IS3Category>, List<String>> s3TypeToBucketMap;
     private String defaultBucketName;
-    private S3Configuration s3Configuration;
-    private final S3Client s3Client;
-    private final S3AsyncClient s3AsyncClient;
-
 
     private static final List<Class<? extends IS3Category>> s3BucketTypeClasses =
             Lists.newArrayList(DynamicS3.class, StaticS3.class, EphemeralS3.class);
@@ -74,11 +74,13 @@ public class S3ClientImpl implements com.tracelink.dnp.api.context.worldview.S3C
      *
      * @param contextLogger - {@link ContextLogger}
      */
-    public S3ClientImpl(ContextLogger contextLogger) {
-        AwsClientConfiguration clientConfig = AwsClientConfigRegistry.getConfig(contextLogger).get();
+    public S3ClientImpl(String dataspace, String application, AwsClientConfiguration
+                        clientConfig, ContextLogger contextLogger) {
 
+        this.dataspace = dataspace;
+        this.application = application;
         this.contextLogger = contextLogger;
-        this.s3Client = S3Client.builder()
+        this.s3Client = software.amazon.awssdk.services.s3.S3Client.builder()
                 .credentialsProvider(clientConfig.getCredentialsProvider())
                 .overrideConfiguration(clientConfig.getClientOverrides())
                 .region(clientConfig.getRegion())
@@ -157,9 +159,8 @@ public class S3ClientImpl implements com.tracelink.dnp.api.context.worldview.S3C
         String DELIMITER = "/";
         return String.join(DELIMITER,
                 s3TypeEnum.toString().toLowerCase(),
-// TODO need a way to get Dataspace
-//                TLAwsRegistry.getConfig(contextLogger).get().getDataspace(),
-                getModuleContext().get().getAppName(),
+                dataspace,
+                application,
                 keyRelative
         );
     }
@@ -614,5 +615,4 @@ public class S3ClientImpl implements com.tracelink.dnp.api.context.worldview.S3C
                 .orElseThrow(this::throwInternalServerError)
                 .asByteArray();
     }
-
 }

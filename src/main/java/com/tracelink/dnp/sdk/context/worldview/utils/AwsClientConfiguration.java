@@ -1,9 +1,9 @@
 package com.tracelink.dnp.sdk.context.worldview.utils;
 
-
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.sdk.models.s3.S3Configuration;
+import com.tracelink.dnp.sdk.utils.Utils;
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
 import software.amazon.awssdk.core.client.config.ClientOverrideConfiguration;
 import software.amazon.awssdk.core.retry.RetryPolicy;
@@ -11,8 +11,6 @@ import software.amazon.awssdk.core.retry.backoff.BackoffStrategy;
 import software.amazon.awssdk.core.retry.conditions.RetryCondition;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.regions.providers.AwsRegionProvider;
-
-import java.util.Optional;
 
 public class AwsClientConfiguration {
 
@@ -65,7 +63,7 @@ public class AwsClientConfiguration {
         private ContextLogger contextLogger;
         private static final int DEFAULT_MAX_ERROR_RETRY = 10;
         private static final int DEFAULT_CONNECTION_TIMEOUT = 10000;
-        private static final DefaultCredentialsProvider DEFAULT_AWS_CREDENTIALS_PROVIDER = getDefaultCredentials();
+        private static final DefaultCredentialsProvider DEFAULT_CREDENTIALS_PROVIDER = AwsUtils.getDefaultCredentials();
         private static final Region DEFAULT_REGION = Region.US_EAST_1;
 
         private DefaultCredentialsProvider awsCredentialsProvider = null;
@@ -81,14 +79,6 @@ public class AwsClientConfiguration {
         private Integer throttledBaseDelay = null;
         private Integer maxBackoff = null;
 
-        private static DefaultCredentialsProvider getDefaultCredentials() {
-            return DefaultCredentialsProvider.builder().build();
-        }
-
-        private static <T> T orElse(T item, T defaultItem) {
-            return Optional.ofNullable(item).orElse(defaultItem);
-        }
-
         public static AwsClientConfigBuilder buildDefaults() {
             return new AwsClientConfigBuilder();
         }
@@ -97,35 +87,25 @@ public class AwsClientConfiguration {
             if (s3Configuration == null)
                 throw new InternalServerErrorException("No S3 Configuration. Can't Build AWS Client");
 
-            this.awsCredentialsProvider = DEFAULT_AWS_CREDENTIALS_PROVIDER;
+            this.awsCredentialsProvider = DEFAULT_CREDENTIALS_PROVIDER;
 
             final RetryPolicy retryPolicy = TLRetryPolicy.builder(contextLogger)
                     .withCustomRetryCondition(customRetryCondition)
                     .withCustomBackoffStrategy(customBackoffStrategy)
                     .withBaseDelay(baseDelay)
                     .withMaxBackoff(maxBackoff)
-                    .withMaxError(orElse(maxErrorRetry, DEFAULT_MAX_ERROR_RETRY))
+                    .withMaxError(Utils.orElse(maxErrorRetry, DEFAULT_MAX_ERROR_RETRY))
                     .build();
 
-            this.clientOverrides =
-                    orElse(clientOverrides,
-                            ClientOverrideConfiguration
-                                    .builder()
-                                    .retryPolicy(retryPolicy)
-                                    .build());
-
-            this.region = Optional.ofNullable(this.regionProvider)
-                    .map(AwsRegionProvider::getRegion)
-                    .orElse(orElse(this.region, DEFAULT_REGION));
-
+            this.clientOverrides = Utils.orElse(clientOverrides, AwsUtils.getOverrides(retryPolicy));
+            this.region = AwsUtils.getRegion(region, regionProvider);
 
             return new AwsClientConfiguration(this);
         }
 
 
         public AwsClientConfigBuilder withAwsConfig(AwsConfigSchema config) {
-            this.region = Optional.ofNullable(config.getRegion())
-                    .map(Region::of).orElse(Region.US_EAST_1);
+            this.region = AwsUtils.getRegion(config.getRegion());
             this.s3Configuration = config.getS3Configuration();
             this.maxErrorRetry = config.getMaxErrorRetry();
             this.connectionTimeout = config.getConnectionTimeout();

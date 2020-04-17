@@ -61,15 +61,17 @@ import static org.apache.commons.lang3.StringUtils.join;
 @SuppressWarnings({"unused", "WeakerAccess"})
 public class S3ClientRxImpl implements S3ClientRx {
 
+    private final String dataspace;
+    private final String application;
     private final ContextLogger contextLogger;
 
-    private Map<String, S3BucketConfiguration> bucketMap;
-    private Map<Class<? extends IS3Category>, List<String>> s3TypeToBucketMap;
-    private String defaultBucketName;
     private S3Configuration s3Configuration;
     private final S3Client s3Client;
     private final S3AsyncClient s3AsyncClient;
 
+    private Map<String, S3BucketConfiguration> bucketMap;
+    private Map<Class<? extends IS3Category>, List<String>> s3TypeToBucketMap;
+    private String defaultBucketName;
 
     private static final List<Class<? extends IS3Category>> s3BucketTypeClasses =
             Lists.newArrayList(DynamicS3.class, StaticS3.class, EphemeralS3.class);
@@ -79,10 +81,12 @@ public class S3ClientRxImpl implements S3ClientRx {
      *
      * @param contextLogger - ContextLogger object (Shared)
      */
-    public S3ClientRxImpl(ContextLogger contextLogger) {
-        AwsClientConfiguration clientConfig = AwsClientConfigRegistry.getConfig(contextLogger).get();
-        this.contextLogger = contextLogger;
+    public S3ClientRxImpl(
+            String dataspace, String application, AwsClientConfiguration clientConfig, ContextLogger contextLogger) {
 
+        this.dataspace = dataspace;
+        this.application = application;
+        this.contextLogger = contextLogger;
 
         this.s3Client = S3Client.builder()
                 .credentialsProvider(clientConfig.getCredentialsProvider())

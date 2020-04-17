@@ -9,6 +9,8 @@ import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.core.Vertx;
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
 
+import java.util.Optional;
+
 import static com.tracelink.dnp.sdk.context.ModuleContext.getModuleContext;
 
 /**
@@ -17,14 +19,8 @@ import static com.tracelink.dnp.sdk.context.ModuleContext.getModuleContext;
  */
 public class Utils {
 
-    /**
-     * Detects the credentials in the file system.
-     *
-     * @return File the file for the credentials
-     */
-    public static Object findAwsCredentials() {
-        return DefaultCredentialsProvider.builder()
-                .build();
+    public static <T> T orElse(T item, T defaultItem) {
+        return Optional.ofNullable(item).orElse(defaultItem);
     }
 
     /**

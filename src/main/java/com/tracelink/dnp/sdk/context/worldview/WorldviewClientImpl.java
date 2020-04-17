@@ -103,10 +103,8 @@ public class WorldviewClientImpl implements WorldviewClient {
         private S3Client s3Client;
         private TLDBClient tldbClient;
 
-        private final Map<Region, S3Client> s3ClientsByRegion;
-
         private WALClientBuilder() {
-            s3ClientsByRegion = Maps.newHashMap();
+
         }
 
         public WALClientBuilder withAthena(AthenaClient athena) {

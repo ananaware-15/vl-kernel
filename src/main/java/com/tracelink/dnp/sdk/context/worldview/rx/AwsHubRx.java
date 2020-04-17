@@ -19,18 +19,28 @@ public class AwsHubRx {
 
     private Map<Region, S3ClientRx> s3RxClientsByRegion;
 
+    /**
+     * AwsHub Constructor
+     * @param eventHeaders DnpContext EventHeaders {@link EventHeaders}
+     * @param contextLogger Shared Logger {@link ContextLogger}
+     */
     public AwsHubRx(EventHeaders eventHeaders, ContextLogger contextLogger) {
         clientConfig = AwsClientConfigRegistry.getConfig(contextLogger).get();
         this.eventHeaders = eventHeaders;
         this.contextLogger = contextLogger;
     }
 
+    /**
+     * Creates and Returns an Rx-enabled Aws S3Client w/ preconfigured DnpContextRx attributes
+     * @return {@link S3ClientRx}
+     */
     public S3ClientRx getS3ClientRx() {
         Region region = clientConfig.getRegion();
 
         // Try to reuse client
-        if (s3RxClientsByRegion.containsKey(region))
+        if (s3RxClientsByRegion.containsKey(region)) {
             return s3RxClientsByRegion.get(region);
+        }
 
         S3ClientRx s3 = new S3ClientRxImpl(
                 eventHeaders.dataSpace(),

@@ -25,12 +25,24 @@ public class AwsUtils {
         return ClientOverrideConfiguration.builder().retryPolicy(retryPolicy).build();
     }
 
+    /**
+     * Gets Region (region as a string)
+     * @param region String representation of Aws {@link Region} object.
+     * @return Aws {@link Region object}
+     */
     public static Region getRegion(String region) {
         return Optional.ofNullable(region)
                 .map(Region::of)
                 .orElse(DEFAULT_REGION);
 
     }
+
+    /**
+     * Gets Aws Region with {@link Region} and {@link AwsRegionProvider} objects
+     * @param region Aws Region Object
+     * @param regionProvider AwsRegionProvider Object
+     * @return Aws Region Object
+     */
     public static Region getRegion(Region region, AwsRegionProvider regionProvider) {
         return Optional.ofNullable(regionProvider)
                 .map(AwsRegionProvider::getRegion)

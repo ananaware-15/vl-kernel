@@ -66,13 +66,16 @@ public class S3ClientImpl implements S3Client {
     private Map<Class<? extends IS3Category>, List<String>> s3TypeToBucketMap;
     private String defaultBucketName;
 
-    private static final List<Class<? extends IS3Category>> s3BucketTypeClasses =
+    private static final List<Class<? extends IS3Category>> S3_BUCKET_TYPE_CLASSES =
             Lists.newArrayList(DynamicS3.class, StaticS3.class, EphemeralS3.class);
 
+
     /**
-     * S3 Client.
-     *
-     * @param contextLogger - {@link ContextLogger}
+     * Non-Rx Concrete S3Client Constructor
+     * @param dataspace DNP dataspace
+     * @param application DNP Application
+     * @param clientConfig {@link AwsClientConfiguration}
+     * @param contextLogger Shared Logger {@link ContextLogger}
      */
     public S3ClientImpl(String dataspace, String application, AwsClientConfiguration
                         clientConfig, ContextLogger contextLogger) {
@@ -156,8 +159,8 @@ public class S3ClientImpl implements S3Client {
      */
     public String generateKey(S3TypeEnum s3TypeEnum, String keyRelative) {
 
-        String DELIMITER = "/";
-        return String.join(DELIMITER,
+        String delimiter = "/";
+        return String.join(delimiter,
                 s3TypeEnum.toString().toLowerCase(),
                 dataspace,
                 application,
@@ -470,7 +473,7 @@ public class S3ClientImpl implements S3Client {
             contextLogger.info("S3 archiving is not configured");
         }
 
-        for (Class<? extends IS3Category> c : s3BucketTypeClasses) {
+        for (Class<? extends IS3Category> c : S3_BUCKET_TYPE_CLASSES) {
             if (!s3TypeToBucketMap.containsKey(c)) {
                 throw new Exception("S3CategoryToBucketMap must define a mapping for " + c);
             }
@@ -553,7 +556,7 @@ public class S3ClientImpl implements S3Client {
 
             s3Configuration.getS3Category2BucketMappings().forEach(m -> {
 
-                Try<Class<? extends IS3Category>> clazzTry = Try.of(() -> S3ClientImpl.s3BucketTypeClasses.stream()
+                Try<Class<? extends IS3Category>> clazzTry = Try.of(() -> S3ClientImpl.S3_BUCKET_TYPE_CLASSES.stream()
                         .filter(is3Category -> (Objects.equals(Optional.ofNullable(is3Category)
                                 .map(Class::getSimpleName)
                                 .orElse(""), m.getS3Category())))

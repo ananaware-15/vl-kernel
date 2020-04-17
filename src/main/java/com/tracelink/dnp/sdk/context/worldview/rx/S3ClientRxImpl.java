@@ -7,7 +7,6 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
-import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.models.s3.DynamicS3;
 import com.tracelink.dnp.sdk.models.s3.EphemeralS3;
@@ -20,15 +19,12 @@ import io.reactivex.Maybe;
 import io.reactivex.Single;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
-import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
 import software.amazon.awssdk.core.BytesWrapper;
 import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.core.async.AsyncRequestBody;
 import software.amazon.awssdk.core.async.AsyncResponseTransformer;
-import software.amazon.awssdk.core.client.config.ClientOverrideConfiguration;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.core.sync.ResponseTransformer;
-import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
@@ -73,13 +69,15 @@ public class S3ClientRxImpl implements S3ClientRx {
     private Map<Class<? extends IS3Category>, List<String>> s3TypeToBucketMap;
     private String defaultBucketName;
 
-    private static final List<Class<? extends IS3Category>> s3BucketTypeClasses =
+    private static final List<Class<? extends IS3Category>> S3_BUCKET_TYPE_CLASSES =
             Lists.newArrayList(DynamicS3.class, StaticS3.class, EphemeralS3.class);
 
     /**
-     * S3 Client.
-     *
-     * @param contextLogger - ContextLogger object (Shared)
+     * Rx Concrete S3Client Constructor
+     * @param dataspace DNP dataspace
+     * @param application DNP Application
+     * @param clientConfig {@link AwsClientConfiguration}
+     * @param contextLogger Shared Logger {@link ContextLogger}
      */
     public S3ClientRxImpl(
             String dataspace, String application, AwsClientConfiguration clientConfig, ContextLogger contextLogger) {
@@ -165,8 +163,8 @@ public class S3ClientRxImpl implements S3ClientRx {
      */
     public String generateKey(S3TypeEnum s3TypeEnum, String keyRelative) {
 
-        String DELIMITER = "/";
-        return String.join(DELIMITER,
+        String delimiter = "/";
+        return String.join(delimiter,
                 s3TypeEnum.toString().toLowerCase(),
 // TODO fix this
 //                TLAwsRegistry.getClient(contextLogger).get().getDataspace(),
@@ -483,7 +481,7 @@ public class S3ClientRxImpl implements S3ClientRx {
             contextLogger.info("S3 archiving is not configured");
         }
 
-        for (Class<? extends IS3Category> c : s3BucketTypeClasses) {
+        for (Class<? extends IS3Category> c : S3_BUCKET_TYPE_CLASSES) {
             if (!s3TypeToBucketMap.containsKey(c)) {
                 throw new Exception("S3CategoryToBucketMap must define a mapping for " + c);
             }
@@ -567,7 +565,7 @@ public class S3ClientRxImpl implements S3ClientRx {
 
             s3Configuration.getS3Category2BucketMappings().forEach(m -> {
 
-                Try<Class<? extends IS3Category>> clazzTry = Try.of(() -> S3ClientRxImpl.s3BucketTypeClasses.stream()
+                Try<Class<? extends IS3Category>> clazzTry = Try.of(() -> S3ClientRxImpl.S3_BUCKET_TYPE_CLASSES.stream()
                         .filter(is3Category -> (Objects.equals(Optional.ofNullable(is3Category)
                                 .map(Class::getSimpleName)
                                 .orElse(""), m.getS3Category())))

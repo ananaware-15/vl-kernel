@@ -152,7 +152,7 @@ public class TLDBClientImpl implements TLDBClient {
             contextLogger.info("loading schemas of app {} to db {}", appName, dbName);
             List<String> schemas =
                     SchemasRepo.getInstance(contextLogger).getListOfTypesAndRelationshipsSchemasForApp(appName);
-            return insertSchema(schemas, (WriteContext) context)
+            return insertSchema(schemas)
                     .map(writeResults -> internalDatabase)
                     .doOnError(e -> contextLogger.error("error on loading schema.", e));
         } else {
@@ -435,10 +435,9 @@ public class TLDBClientImpl implements TLDBClient {
      * "Admin" method, not used by users.
      *
      * @param schemas to be inserted
-     * @param context to be used
      * @return WriteResult from insertSchema
      */
-    public Single<Try<WriteResult>> insertSchema(List<String> schemas, WriteContext context) {
+    public Single<Try<WriteResult>> insertSchema(List<String> schemas) {
         com.tracelink.wv.common.model.context.WriteContext writeContext =
                 new com.tracelink.wv.common.model.context.WriteContext();
         Pair<List<String>, com.tracelink.wv.common.model.context.WriteContext> params = Pair.of(schemas, writeContext);

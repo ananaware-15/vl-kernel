@@ -24,7 +24,6 @@ import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
-import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.json.Json;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -151,8 +150,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                                                 handlersModulesMapsPair.getLeft().getOrDefault(delegate.getClass(),
                                                         Lists.newArrayList()),
                                                 handlersModulesMapsPair.getRight().getOrDefault(delegate.getClass(),
-                                                        Lists.newArrayList()))
-                                                .subscribeOn(Schedulers.computation())));
+                                                        Lists.newArrayList()))));
     }
 
 
@@ -273,7 +271,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                                       List<Class> handlersClasses,
                                       List<Class> modulesClasses) {
             defaultLogger = createStartUpLogger(getVertex(), "default", "startup", "prometheus",
-                    parent.getClass(), baseLogger.getLicensePlate());
+                    this.getClass(), baseLogger.getLicensePlate());
             defaultLogger.info("IS DEBUG ENABLED {}, IS INFO ENABLED {}, IS ERROR ENABLED {}, IS WARN ENABLED {},"
                             + " IS TRACE ENABLED {} ", baseLogger.isDebugEnabled(), baseLogger.isInfoEnabled(),
                     baseLogger.isErrorEnabled(), baseLogger.isWarnEnabled(), baseLogger.isTraceEnabled());

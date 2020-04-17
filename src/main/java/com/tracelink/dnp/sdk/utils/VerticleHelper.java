@@ -71,7 +71,7 @@ public class VerticleHelper {
                     .getWvClient(dbConfig)
                     .map(db -> ((WorldviewDatabaseImpl) db).withContextLogger(defaultLogger))
                     .getOrElseGet(error -> {
-                        defaultLogger.error(format("fail to get wv client for %s", dbName), error);
+                        defaultLogger.error(format("failed to get wv client for %s", dbName), error);
                         return new WorldviewDatabaseImpl(vertx)
                                 .withContextLogger(defaultLogger);
                     });

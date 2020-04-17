@@ -142,7 +142,7 @@ public class WorldviewClientImpl implements WorldviewClient {
             return this;
         }
 
-        public WALClientBuilder withS3(S3Client s3) throws InternalServerErrorException {
+        public WALClientBuilder withS3(S3Client s3) {
             this.s3Client = s3;
             return this;
         }

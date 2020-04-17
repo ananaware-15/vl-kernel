@@ -176,7 +176,7 @@ public class TLSqsClientImpl implements SQSClient {
     }
 
     /**
-     * Creates a new getDefaultConfiguration or FIFO queue or returns the URL of an existing queue.
+     * Creates a new standard or FIFO queue or returns the URL of an existing queue.
      * You can pass one or more attributes
      * in the request.
      *

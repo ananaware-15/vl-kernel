@@ -13,6 +13,7 @@ import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.configuration.ConfigurationClientImpl;
 import com.tracelink.dnp.sdk.context.headers.HeadersImpl;
 import com.tracelink.dnp.sdk.context.timer.rx.TimerClientRxImpl;
+import com.tracelink.dnp.sdk.context.transport.rx.TransportClientRxImpl;
 
 public class DnpContextRxImpl implements DnpContextRx {
 
@@ -37,7 +38,7 @@ public class DnpContextRxImpl implements DnpContextRx {
         this.policyClient = null;       // TODO
         this.secretClient = null;       // TODO
         this.timerClient = new TimerClientRxImpl(builder);
-        this.transportClient = null;    // TODO
+        this.transportClient = new TransportClientRxImpl(builder);
         this.worldviewClient = null;    // TODO
     }
 

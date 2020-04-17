@@ -3,6 +3,8 @@ package com.tracelink.dnp.sdk.context.transport;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.exceptions.DnpException;
+import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
@@ -68,19 +70,22 @@ public class EventClientBase {
                                                                         Class<V> clazz) {
         return createEvent(eventName, appName, data)
                 .flatMap(this::sendMsg)
-                .flatMap(msg -> getBodyFromMessage(msg, clazz));
+                .flatMap(msg -> getBodyFromMessage(msg, clazz))
+                .onErrorResumeNext(ex -> Single.error(mapException(ex, eventName, appName)));
     }
 
-    protected Single<String> sendRx(String topic, String appName, TLObject data) {
-        return createEvent(topic, appName, data)
+    protected Single<String> sendRx(String eventName, String appName, TLObject data) {
+        return createEvent(eventName, appName, data)
                 .flatMap(this::sendMsg)
-                .flatMap(this::getBodyFromMessage);
+                .flatMap(this::getBodyFromMessage)
+                .onErrorResumeNext(ex -> Single.error(mapException(ex, eventName, appName)));
     }
 
-    protected Single<String> sendRx(String topic, String appName, String data) {
-        return createEvent(topic, appName, data)
+    protected Single<String> sendRx(String eventName, String appName, String data) {
+        return createEvent(eventName, appName, data)
                 .flatMap(this::sendMsg)
-                .flatMap(this::getBodyFromMessage);
+                .flatMap(this::getBodyFromMessage)
+                .onErrorResumeNext(ex -> Single.error(mapException(ex, eventName, appName)));
     }
 
     private Single<VertxEvent> createEvent(String topic, String appName, TLObject payload) {
@@ -147,6 +152,19 @@ public class EventClientBase {
                 .map(h -> msg.body().toString())
                 .map(Single::just)
                 .getOrElseGet(Single::error);
+    }
+
+    private DnpException mapException(Throwable ex, String eventName, String appName) {
+        if (ex instanceof DnpException) {
+            return (DnpException) ex;
+        } else {
+            String msg = "Failed to send event [" + eventName + "]";
+            if (StringUtils.isNotEmpty(appName)) {
+                msg += " to [" + appName + "]";
+            }
+
+            return new InternalServerErrorException(msg, ex);
+        }
     }
 
     private Single<HeaderInfo> createHeaderInfo(String topic, String appName) {

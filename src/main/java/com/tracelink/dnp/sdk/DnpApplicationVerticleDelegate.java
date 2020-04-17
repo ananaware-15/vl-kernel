@@ -4,7 +4,7 @@ import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.handlers.events.DnpEventHandler;
 import com.tracelink.dnp.api.module.DnpApplicationModule;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
-import com.tracelink.dnp.sdk.context.DnpContextImpl;
+import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.TLDBClientsCache;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
@@ -36,7 +36,7 @@ final class DnpApplicationVerticleDelegate extends DnpBaseApplicationVerticleDel
         HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2()
                 .withDataspace(configMapAsJsonObject.getString("initialInternalDataSpace"));
         headers.getContext().setAppName(moduleContext.getAppName());
-        return DnpContextImpl.builder()
+        return DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.NON_RX)
                 .withVertx(getVertex())
                 .withConfig(configMapAsJsonObject)
                 .withLogger(defaultLogger)

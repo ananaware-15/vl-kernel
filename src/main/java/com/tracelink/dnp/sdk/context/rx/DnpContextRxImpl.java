@@ -8,12 +8,16 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.secret.rx.SecretClientRx;
 import com.tracelink.dnp.api.context.timer.rx.TimerClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
+import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.configuration.ConfigurationClientImpl;
 import com.tracelink.dnp.sdk.context.headers.HeadersImpl;
 import com.tracelink.dnp.sdk.context.timer.rx.TimerClientRxImpl;
 import com.tracelink.dnp.sdk.context.transport.rx.TransportClientRxImpl;
+import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientsRxCache;
+import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewClientRxImpl;
+import com.tracelink.wv.common.model.tcp.DbConfig;
 
 public class DnpContextRxImpl implements DnpContextRx {
 
@@ -32,14 +36,35 @@ public class DnpContextRxImpl implements DnpContextRx {
      * @param builder - Builder to use for construction
      */
     public DnpContextRxImpl(DnpContextBuilder builder) {
+        // Create standalone clients first
         this.configurationClient = new ConfigurationClientImpl(builder.getConfig());
         this.headers = new HeadersImpl(builder.getHeader());
         this.logger = builder.getLogger();
-        this.policyClient = null;       // TODO
-        this.secretClient = null;       // TODO
         this.timerClient = new TimerClientRxImpl(builder);
         this.transportClient = new TransportClientRxImpl(builder);
-        this.worldviewClient = null;    // TODO
+
+        // Remaining clients depend on previous clients being created
+        this.policyClient = null;       // TODO
+        this.secretClient = null;       // TODO
+        this.worldviewClient = initWorldview(this.headers);
+    }
+
+    private WorldviewClientRx initWorldview(Headers headers) {
+        return WorldviewClientRxImpl.builder()
+                .withTLDB(getTldb(headers))
+                .build();
+    }
+
+    private TLDBClientRx getTldb(Headers headers) {
+        String appName = headers.event().appName();
+        String dataspace = headers.event().dataSpace();
+        String dbName = String.format("%s-%s-db", appName, dataspace);
+        return TLDBClientsRxCache.getInstance().getClient(DbConfig.builder()
+                .setDbName(dbName)
+                .setAppName(appName)
+                .setDataspace(dataspace)
+                .build())
+                .get();
     }
 
     @Override

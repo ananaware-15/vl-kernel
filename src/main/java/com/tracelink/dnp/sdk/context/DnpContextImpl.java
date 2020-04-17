@@ -35,23 +35,26 @@ public class DnpContextImpl implements DnpContext {
      * @param builder - Builder to use for construction
      */
     public DnpContextImpl(DnpContextBuilder builder) {
+        // Create standalone clients first
         this.configurationClient = new ConfigurationClientImpl(builder.getConfig());
         this.headers = new HeadersImpl(builder.getHeader());
         this.logger = builder.getLogger();
-        this.policyClient = null;       // TODO
         this.timerClient = new TimerClientImpl(builder);
-        this.secretClient = null;       // TODO
         this.transportClient = new TransportClientImpl(builder);
-        this.worldviewClient = initWorldview();
+
+        // Remaining clients depend on previous clients being created
+        this.policyClient = null;       // TODO
+        this.secretClient = null;       // TODO
+        this.worldviewClient = initWorldview(this.headers);
     }
 
-    private WorldviewClient initWorldview() {
+    private WorldviewClient initWorldview(Headers headers) {
         return WorldviewClientImpl.builder()
-                .withTLDB(getTldb())
+                .withTLDB(getTldb(headers))
                 .build();
     }
 
-    private TLDBClient getTldb() {
+    private TLDBClient getTldb(Headers headers) {
         String appName = headers.event().appName();
         String dataspace = headers.event().dataSpace();
         String dbName = String.format("%s-%s-db", appName, dataspace);

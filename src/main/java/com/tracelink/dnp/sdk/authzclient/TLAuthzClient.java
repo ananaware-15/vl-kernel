@@ -8,6 +8,7 @@ import com.tracelink.dnp.sdk.authzclient.opa.OpaConfigurationConstants;
 import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyClientImpl;
 import com.tracelink.dnp.sdk.authzclient.policy.TLRxPolicyClientImpl;
+import com.tracelink.dnp.sdk.authzclient.utils.VaultKeyLoader;
 import com.tracelink.dnp.sdk.exceptions.UnauthorizedException;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.ExpiredJwtException;
@@ -17,11 +18,16 @@ import io.jsonwebtoken.Jwts;
 import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.core.Vertx;
 
+import javax.swing.text.html.Option;
+import java.security.PublicKey;
+import java.util.Optional;
+
 public class TLAuthzClient implements AuthzClient {
     private PolicyClient policyClient;
     private RxPolicyClient rxPolicyClient;
     private TLOpaClient opaClient;
     private ContextLogger defaultLogger;
+    private PublicKey publicKey;
 
     /**
      * Constructor initialize values
@@ -64,10 +70,13 @@ public class TLAuthzClient implements AuthzClient {
         if (jwtAuthzToken.equalsIgnoreCase("Authz")) {
             return new JsonObject().toString();
         }
-        //TODO: get public key and decode authz token into plain text
+        //get public key and decode authz token into plain text
+        publicKey = Optional.ofNullable(VaultKeyLoader.authzPublicKey)
+                .orElseThrow(() -> new IllegalArgumentException("Private key not found"));
+
 //        Claims claims = Jwts.claims();
 //        try {
-//            claims = Jwts.parser().setSigningKey(key).parseClaimsJws(jwtAuthzToken).getBody();
+//            claims = Jwts.parser().setSigningKey(publicKey).parseClaimsJws(jwtAuthzToken).getBody();
 //        } catch (ExpiredJwtException e) {
 //            defaultLogger.error("issued at " + claims.getIssuedAt() + "expiry time: " + claims.getExpiration());
 //            throw new UnauthorizedException("Authorization token expired");

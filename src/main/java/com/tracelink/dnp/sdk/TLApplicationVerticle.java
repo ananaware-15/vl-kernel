@@ -271,7 +271,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                                       List<Class> handlersClasses,
                                       List<Class> modulesClasses) {
             defaultLogger = createStartUpLogger(getVertex(), "default", "startup", "prometheus",
-                    parent.getClass(), baseLogger.getLicensePlate());
+                    this.getClass(), baseLogger.getLicensePlate());
             defaultLogger.info("IS DEBUG ENABLED {}, IS INFO ENABLED {}, IS ERROR ENABLED {}, IS WARN ENABLED {},"
                             + " IS TRACE ENABLED {} ", baseLogger.isDebugEnabled(), baseLogger.isInfoEnabled(),
                     baseLogger.isErrorEnabled(), baseLogger.isWarnEnabled(), baseLogger.isTraceEnabled());

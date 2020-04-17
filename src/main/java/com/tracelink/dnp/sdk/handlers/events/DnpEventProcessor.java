@@ -9,7 +9,10 @@ import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.handlers.events.DnpEventHandler;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
-import com.tracelink.dnp.sdk.context.DnpContextImpl;
+import com.tracelink.dnp.sdk.context.DnpContextBuilder;
+import com.tracelink.dnp.sdk.handlers.events.common.DnpBaseEventProcessor;
+import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
+import com.tracelink.dnp.sdk.handlers.events.common.DnpIntermediateRequest;
 import com.tracelink.dnp.sdk.utils.TypeReferenceWrapper;
 import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -24,16 +27,27 @@ import static java.util.Objects.nonNull;
 
 @SuppressWarnings("UnstableApiUsage")
 public class DnpEventProcessor<T extends TLObject, V extends TLObject>
-        extends DnpBaseEventProcessor<T, V> {
+        extends DnpBaseEventProcessor<T, V>
+        implements TLEventProcessor {
 
-    private DnpEventHandler<T, V> handler;
+    private final DnpEventHandler<T, V> handler;
 
-    DnpEventProcessor(Vertx vertx,
-                      ExecutorService threadPool,
-                      JsonObject moduleConfig,
-                      String licensePlate,
-                      String prefix,
-                      DnpEventHandler<T, V> handler) {
+    /**
+     * Construct DnpEventProcessor.
+     *
+     * @param vertx        - VertX instance
+     * @param threadPool   - Executor thread pool
+     * @param moduleConfig - Module configuration
+     * @param licensePlate - License plate
+     * @param prefix       - Prefix
+     * @param handler      - Event handler
+     */
+    public DnpEventProcessor(Vertx vertx,
+                             ExecutorService threadPool,
+                             JsonObject moduleConfig,
+                             String licensePlate,
+                             String prefix,
+                             DnpEventHandler<T, V> handler) {
         super(vertx, threadPool, moduleConfig, licensePlate, prefix);
 
         this.handler = handler;
@@ -46,8 +60,9 @@ public class DnpEventProcessor<T extends TLObject, V extends TLObject>
     }
 
     /**
-     * Register events with the event bus.
+     * Register with the event bus.
      *
+     * @param context - TL Context
      * @return Completable
      */
     @Override
@@ -58,8 +73,9 @@ public class DnpEventProcessor<T extends TLObject, V extends TLObject>
     }
 
     /**
-     * Unregister with the event bus.
+     * Unregister from the event bus.
      *
+     * @param context - TL Context
      * @return Completable
      */
     @Override
@@ -81,11 +97,11 @@ public class DnpEventProcessor<T extends TLObject, V extends TLObject>
 
     @Override
     protected TLContext buildContext(HeadersInternalRequestHeaderV2 headers, ContextLogger logger) {
-        return DnpContextImpl.builder()
-                .withVertx(vertx)
+        return DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.NON_RX)
                 .withConfig(moduleConfig)
+                .withHeader(headers)
                 .withLogger(logger)
-                .withEventHeaders(headers)
+                .withVertx(vertx)
                 .build();
     }
 
@@ -100,8 +116,7 @@ public class DnpEventProcessor<T extends TLObject, V extends TLObject>
 
     private Try<DnpContext> getContext(TLContext context) {
         return Try.of(() -> (DnpContext) context)
-                .onFailure(ex ->
-                        context.log().error("DnpEventProcessor failed to convert TLContext to DnpContext", ex));
+                .onFailure(ex -> context.log().error("Failed to convert TLContext to DnpContext", ex));
     }
 
     private DnpIntermediateRequest<V> handleNonRxEvent(DnpIntermediateRequest<String> input,
@@ -126,7 +141,8 @@ public class DnpEventProcessor<T extends TLObject, V extends TLObject>
             String policyName = topic.replace("-", ".").replace(":", ".");
             return getContext(input.context())
                     .flatMap(ctx -> ctx.policy().verify(policyName, ctx))
-                    .onFailure(ex -> input.context().log().error("Policy validation could not be performed", ex))
+                    .onFailure(ex ->
+                            input.context().log().error("Policy verify failed [" + policyName + "]", ex))
                     .toSingle();
         } else {
             return Single.just(true);

@@ -1,4 +1,4 @@
-package com.tracelink.dnp.sdk.handlers.events;
+package com.tracelink.dnp.sdk.handlers.events.common;
 
 import com.google.common.collect.Lists;
 import com.jayway.jsonpath.Configuration;
@@ -21,8 +21,8 @@ import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
-import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
 import com.tracelink.dnp.sdk.exceptions.HandlerException;
+import com.tracelink.dnp.sdk.handlers.events.DnpEventProcessor;
 import com.tracelink.dnp.sdk.logging.ContextKeys;
 import com.tracelink.dnp.sdk.utils.ErrorHandlingUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
@@ -75,7 +75,6 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     protected ContextLogger defaultLogger;
 
     private final EventBus eventBus;
-    private final WorldviewClientsCache wvClients;
     private final EventUtils eventUtils;
     private final ErrorHandlingUtils exceptionUtils;
     private final BusinessContextConfiguration businessContextCfg;
@@ -86,7 +85,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     private MessageConsumer<String> messageConsumer;
     private Disposable consumerDisposable;
 
-    DnpBaseEventProcessor(Vertx vertx,
+    protected DnpBaseEventProcessor(Vertx vertx,
                           ExecutorService threadPool,
                           JsonObject moduleConfig,
                           String licensePlate,
@@ -98,7 +97,6 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
         this.prefix = prefix;
 
         this.className = getClass().getSimpleName();
-        this.wvClients = WorldviewClientsCache.getInstance();
         this.eventBus = vertx.eventBus();
         this.eventUtils = new EventUtils(vertx, defaultLogger);
         this.exceptionUtils = new ErrorHandlingUtils();
@@ -115,33 +113,17 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     }
 
     /**
-     * Get processor prefix.
+     * Get event prefix.
      *
-     * @return Processor prefix
+     * @return Event prefix
      */
     public String getPrefix() {
         return prefix;
     }
 
-    /**
-     * Register events with the event bus.
-     *
-     * @param context the context
-     * @return Completable
-     */
-    public abstract Completable register(TLContext context);
-
     protected Completable baseRegister() {
         return registerTry().toSingle().ignoreElement();
     }
-
-    /**
-     * Unregister with the event bus.
-     *
-     * @param context the context
-     * @return Completable
-     */
-    public abstract Completable unregister(TLContext context);
 
     protected Completable baseUnregister() {
         return Completable.fromAction(() -> {

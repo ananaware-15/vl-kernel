@@ -30,6 +30,7 @@ import com.tracelink.dnp.sdk.context.worldview.result.WorldviewBatchWriteResultI
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewDeleteResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewWriteResultImpl;
+import com.tracelink.dnp.sdk.context.worldview.utils.ContextUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.client.api.WorldviewClientRx;
@@ -129,7 +130,8 @@ public class TLDBClientRxImpl implements TLDBClientRx {
                         // please be careful with blockingGet(), this is a special case to use it here.
                         // this may be a temporary solution to make sure only 1 thread run create db
                         // TODO find solution to replace blockingGet
-                        this.internalDatabase = worldviewClientRx.createDb(dbConfig, ).blockingGet();
+                        this.internalDatabase = worldviewClientRx.createDb(dbConfig,
+                                ContextUtils.genChildWriteContext(context)).blockingGet();
                         this.loadSchema(context);
                     }
                     return internalDatabase;
@@ -143,7 +145,7 @@ public class TLDBClientRxImpl implements TLDBClientRx {
         contextLogger.info("Worldview initialization. DB name is {}.", dbName);
         WorldviewClientRx worldviewClientRx =
                 new WorldviewClientLogicalRxImpl(new CommunicationChannelFactory(vertx), contextLogger);
-        return worldviewClientRx.deleteDataspace(dataspace, writeContext)
+        return worldviewClientRx.deleteDataspace(dataspace, ContextUtils.genChildWriteContext(context))
                 .doOnSuccess(dsName -> TLDBClientsRxCache.getInstance().removeClientsWithDataspace(dataspace))
                 .map(Try::ofNullable)
                 .onErrorReturn(Try::failure);
@@ -172,7 +174,7 @@ public class TLDBClientRxImpl implements TLDBClientRx {
 
     private Single<Try<WriteResult>> insertOneWithDb(
             WorldviewDatabase db, Pair<String, com.tracelink.wv.common.model.context.WriteContext> params) {
-        return db.insertOne(params.getLeft(), params.getRight().getChildContext(params.getRight()))
+        return db.insertOne(params.getLeft(), ContextUtils.getChildWriteContext(params.getRight()))
                 .map(res -> res.map(WorldviewWriteResultImpl::new)
                         .map(r -> (WriteResult) r)
                         .mapException(TLDBClientRxImpl::toDnpException)
@@ -181,8 +183,7 @@ public class TLDBClientRxImpl implements TLDBClientRx {
 
     private Single<Try<WriteResult>> saveOneWithDb(
             WorldviewDatabase db, Pair<String, com.tracelink.wv.common.model.context.WriteContext> params) {
-        return db.saveOne(params.getLeft(), new com.tracelink.wv.common.model.context.WriteContext()
-                .getChildContext(params.getRight()))
+        return db.saveOne(params.getLeft(), ContextUtils.getChildWriteContext(params.getRight()))
                 .map(res -> res.map(WorldviewWriteResultImpl::new)
                         .map(r -> (WriteResult) r)
                         .mapException(TLDBClientRxImpl::toDnpException)
@@ -191,8 +192,7 @@ public class TLDBClientRxImpl implements TLDBClientRx {
 
     private Single<Try<DeleteResult>> deleteOneWithDb(
             WorldviewDatabase db, Pair<String, com.tracelink.wv.common.model.context.WriteContext> params) {
-        return db.deleteOne(params.getLeft(), new com.tracelink.wv.common.model.context.WriteContext()
-                .getChildContext(params.getRight()))
+        return db.deleteOne(params.getLeft(), ContextUtils.getChildWriteContext(params.getRight()))
                 .map(res -> res.map(WorldviewDeleteResultImpl::new)
                         .map(r -> (DeleteResult) r)
                         .mapException(TLDBClientRxImpl::toDnpException)
@@ -201,8 +201,7 @@ public class TLDBClientRxImpl implements TLDBClientRx {
 
     private Single<Try<ReadResult>> getOneWithDb(
             WorldviewDatabase db, Pair<String, com.tracelink.wv.common.model.context.ReadContext> params) {
-        return db.getOne(params.getLeft(), new com.tracelink.wv.common.model.context.ReadContext()
-                .getChildContext(params.getRight()))
+        return db.getOne(params.getLeft(), ContextUtils.getChildReadContext(params.getRight()))
                 .map(res -> res.map(WorldviewReadResultImpl::new)
                         .map(r -> (ReadResult) r)
                         .mapException(TLDBClientRxImpl::toDnpException)
@@ -211,8 +210,7 @@ public class TLDBClientRxImpl implements TLDBClientRx {
 
     private Single<Try<ReadResult>> getManyWithDb(
             WorldviewDatabase db, Pair<List<String>, com.tracelink.wv.common.model.context.ReadContext> params) {
-        return db.getMany(params.getLeft(), new com.tracelink.wv.common.model.context.ReadContext()
-                .getChildContext(params.getRight()))
+        return db.getMany(params.getLeft(), ContextUtils.getChildReadContext(params.getRight()))
                 .map(res -> res.map(WorldviewReadResultImpl::new)
                         .map(r -> (ReadResult) r)
                         .mapException(TLDBClientRxImpl::toDnpException)
@@ -221,8 +219,7 @@ public class TLDBClientRxImpl implements TLDBClientRx {
 
     private Single<Try<WriteResult>> insertManyWithDb(
             WorldviewDatabase db, Pair<List<String>, com.tracelink.wv.common.model.context.WriteContext> params) {
-        return db.insertMany(params.getLeft(), new com.tracelink.wv.common.model.context.WriteContext()
-                .getChildContext(params.getRight()))
+        return db.insertMany(params.getLeft(), ContextUtils.getChildWriteContext(params.getRight()))
                 .map(res -> res.map(WorldviewWriteResultImpl::new)
                         .map(r -> (WriteResult) r)
                         .mapException(TLDBClientRxImpl::toDnpException)
@@ -236,8 +233,7 @@ public class TLDBClientRxImpl implements TLDBClientRx {
         if (wvWriteBatchTry.isFailure()) {
             return Single.just(Try.failure(new BadRequestException("client error.", wvWriteBatchTry.getCause())));
         } else {
-            return db.saveMany(wvWriteBatchTry.get(), new com.tracelink.wv.common.model.context.WriteContext()
-                    .getChildContext(params.getRight()))
+            return db.saveMany(wvWriteBatchTry.get(), ContextUtils.getChildWriteContext(params.getRight()))
                     .map(res -> res.map(WorldviewWriteResultImpl::new)
                             .map(r -> (WriteResult) r)
                             .mapException(TLDBClientRxImpl::toDnpException)
@@ -252,8 +248,7 @@ public class TLDBClientRxImpl implements TLDBClientRx {
         if (wvWriteBatchTry.isFailure()) {
             return Single.just(Try.failure(new BadRequestException("client error.", wvWriteBatchTry.getCause())));
         } else {
-            return db.saveMany(wvWriteBatchTry.get(), new com.tracelink.wv.common.model.context.WriteContext()
-                    .getChildContext(params.getRight()))
+            return db.saveMany(wvWriteBatchTry.get(), ContextUtils.getChildWriteContext(params.getRight()))
                     .map(res -> res.map(WorldviewDeleteResultImpl::new)
                             .map(r -> (DeleteResult) r)
                             .mapException(TLDBClientRxImpl::toDnpException)
@@ -265,8 +260,7 @@ public class TLDBClientRxImpl implements TLDBClientRx {
             WorldviewDatabase db,
             Pair<WorldviewWriteBatch,
                     com.tracelink.wv.common.model.context.WriteContext> params) {
-        return db.saveMany(params.getLeft(), new com.tracelink.wv.common.model.context.WriteContext()
-                .getChildContext(params.getRight()))
+        return db.saveMany(params.getLeft(), ContextUtils.getChildWriteContext(params.getRight()))
                 .map(res -> res.map(WorldviewBatchWriteResultImpl::new)
                         .map(r -> (BatchWriteResult) r)
                         .mapException(TLDBClientRxImpl::toDnpException)
@@ -277,8 +271,7 @@ public class TLDBClientRxImpl implements TLDBClientRx {
             WorldviewDatabase db, Pair<Pair<String, Integer>,
             com.tracelink.wv.common.model.context.ReadContext> params) {
         Pair<String, Integer> scanInfo = params.getLeft();
-        return db.scan(scanInfo.getLeft(), scanInfo.getRight(), new com.tracelink.wv.common.model.context.ReadContext()
-                .getChildContext(params.getRight()))
+        return db.scan(scanInfo.getLeft(), scanInfo.getRight(), ContextUtils.getChildReadContext(params.getRight()))
                 .map(res -> res.map(WorldviewReadResultImpl::new)
                         .map(r -> (ReadResult) r)
                         .mapException(TLDBClientRxImpl::toDnpException)
@@ -288,8 +281,7 @@ public class TLDBClientRxImpl implements TLDBClientRx {
     private Single<Try<ReadResult>> queryWithDb(WorldviewDatabase db,
                                                 Pair<com.tracelink.wv.common.model.query.QueryWithScope,
                                                         com.tracelink.wv.common.model.context.ReadContext> params) {
-        return db.query(params.getLeft(), new com.tracelink.wv.common.model.context.ReadContext()
-                .getChildContext(params.getRight()))
+        return db.query(params.getLeft(), ContextUtils.getChildReadContext(params.getRight()))
                 .map(res -> res.map(WorldviewReadResultImpl::new)
                         .map(r -> (ReadResult) r)
                         .mapException(TLDBClientRxImpl::toDnpException)
@@ -298,8 +290,7 @@ public class TLDBClientRxImpl implements TLDBClientRx {
 
     private Single<Try<WriteResult>> insertSchemaWithDb(
             WorldviewDatabase db, Pair<List<String>, com.tracelink.wv.common.model.context.WriteContext> params) {
-        return db.insertSchema(params.getLeft(), new com.tracelink.wv.common.model.context.WriteContext()
-                .getChildContext(params.getRight()))
+        return db.insertSchema(params.getLeft(), ContextUtils.getChildWriteContext(params.getRight()))
                 .map(res -> res.map(WorldviewWriteResultImpl::new)
                         .map(r -> (WriteResult) r)
                         .mapException(TLDBClientRxImpl::toDnpException)
@@ -386,7 +377,7 @@ public class TLDBClientRxImpl implements TLDBClientRx {
         com.tracelink.wv.common.model.context.WriteContext writeContext =
                 new com.tracelink.wv.common.model.context.WriteContext(context.getContextLogger());
         Pair<String, com.tracelink.wv.common.model.context.WriteContext> params = Pair.of(json,
-                new com.tracelink.wv.common.model.context.WriteContext().getChildContext(writeContext));
+                ContextUtils.getChildWriteContext(writeContext));
         return getDbInstance(context)
                 .flatMap(worldviewDatabase -> chainAsync(worldviewDatabase, params, this::insertOneWithDb))
                 .map(Try::get);
@@ -396,12 +387,11 @@ public class TLDBClientRxImpl implements TLDBClientRx {
     public Single<ReadResult> getOne(String key, ReadContext context) {
         key = toEffectiveKey(key);
         com.tracelink.wv.common.model.context.ReadContext readContext =
-                new com.tracelink.wv.common.model.context.ReadContext(context);
-        readContext.setConsistencyMode(ConsistencyMode.EVENTUAL);
+                new com.tracelink.wv.common.model.context.ReadContext(context.getContextLogger());
+        com.tracelink.wv.common.model.context.ReadContext childContext = ContextUtils.getChildReadContext(readContext);
+        childContext.setConsistencyMode(ConsistencyMode.EVENTUAL);
 
-        Pair<String, com.tracelink.wv.common.model.context.ReadContext> params = Pair.of(key,
-                new com.tracelink.wv.common.model.context.ReadContext()
-                        .getChildContext(readContext));
+        Pair<String, com.tracelink.wv.common.model.context.ReadContext> params = Pair.of(key, childContext);
         return getDbInstance(context)
                 .flatMap(worldviewDatabase -> chainAsync(worldviewDatabase, params, this::getOneWithDb))
                 .map(Try::get);
@@ -417,11 +407,10 @@ public class TLDBClientRxImpl implements TLDBClientRx {
         key = toEffectiveKey(key);
         com.tracelink.wv.common.model.context.ReadContext readContext =
                 new com.tracelink.wv.common.model.context.ReadContext(context.getContextLogger());
-        readContext.setConsistencyMode(ConsistencyMode.LATEST);
+        com.tracelink.wv.common.model.context.ReadContext childContext = ContextUtils.getChildReadContext(readContext);
+        childContext.setConsistencyMode(ConsistencyMode.LATEST);
 
-        Pair<String, com.tracelink.wv.common.model.context.ReadContext> params = Pair.of(key,
-                new com.tracelink.wv.common.model.context.ReadContext()
-                        .getChildContext(readContext));
+        Pair<String, com.tracelink.wv.common.model.context.ReadContext> params = Pair.of(key, childContext);
         return getDbInstance(context)
                 .flatMap(worldviewDatabase -> chainAsync(worldviewDatabase, params, this::getOneWithDb))
                 .map(Try::get);
@@ -432,7 +421,7 @@ public class TLDBClientRxImpl implements TLDBClientRx {
         com.tracelink.wv.common.model.context.WriteContext writeContext =
                 new com.tracelink.wv.common.model.context.WriteContext(context.getContextLogger());
         Pair<String, com.tracelink.wv.common.model.context.WriteContext> params = Pair.of(json,
-                new com.tracelink.wv.common.model.context.WriteContext().getChildContext(writeContext));
+                ContextUtils.getChildWriteContext(writeContext));
         return getDbInstance(context)
                 .flatMap(worldviewDatabase -> chainAsync(worldviewDatabase, params, this::saveOneWithDb))
                 .map(Try::get);
@@ -443,7 +432,7 @@ public class TLDBClientRxImpl implements TLDBClientRx {
         com.tracelink.wv.common.model.context.WriteContext writeContext =
                 new com.tracelink.wv.common.model.context.WriteContext(context.getContextLogger());
         Pair<String, com.tracelink.wv.common.model.context.WriteContext> params = Pair.of(key,
-                Utils.getChildWriteContext(writeContext));
+                ContextUtils.getChildWriteContext(writeContext));
         return getDbInstance(context)
                 .flatMap(worldviewDatabase -> chainAsync(worldviewDatabase, params, this::deleteOneWithDb))
                 .map(Try::get);
@@ -454,7 +443,7 @@ public class TLDBClientRxImpl implements TLDBClientRx {
         com.tracelink.wv.common.model.context.WriteContext writeContext =
                 new com.tracelink.wv.common.model.context.WriteContext(context.getContextLogger());
         Pair<List<String>, com.tracelink.wv.common.model.context.WriteContext> params = Pair.of(jsons,
-                Utils.getChildWriteContext(writeContext));
+                ContextUtils.getChildWriteContext(writeContext));
         return getDbInstance(context)
                 .flatMap(worldviewDatabase -> chainAsync(worldviewDatabase, params, this::insertManyWithDb))
                 .map(Try::get);
@@ -469,10 +458,8 @@ public class TLDBClientRxImpl implements TLDBClientRx {
      * @return WriteResult from insertSchema
      */
     public Single<Try<WriteResult>> insertSchema(List<String> schemas) {
-        com.tracelink.wv.common.model.context.WriteContext writeContext =
-                new com.tracelink.wv.common.model.context.WriteContext(context.getContextLogger());
         Pair<List<String>, com.tracelink.wv.common.model.context.WriteContext> params = Pair.of(schemas,
-                Utils.getChildWriteContext(writeContext));
+                ContextUtils.getChildWriteContext(null));
         // internalDatabase must be ready before this call
         return insertSchemaWithDb(internalDatabase, params);
     }
@@ -482,7 +469,7 @@ public class TLDBClientRxImpl implements TLDBClientRx {
         com.tracelink.wv.common.model.context.WriteContext writeContext =
                 new com.tracelink.wv.common.model.context.WriteContext(context.getContextLogger());
         Pair<List<String>, com.tracelink.wv.common.model.context.WriteContext> params = Pair.of(jsons,
-                Utils.getChildWriteContext(writeContext));
+                ContextUtils.getChildWriteContext(writeContext));
         return getDbInstance(context)
                 .flatMap(worldviewDatabase -> chainAsync(worldviewDatabase, params, this::saveManyWithDb))
                 .map(Try::get);
@@ -493,7 +480,7 @@ public class TLDBClientRxImpl implements TLDBClientRx {
         com.tracelink.wv.common.model.context.WriteContext writeContext =
                 new com.tracelink.wv.common.model.context.WriteContext(context.getContextLogger());
         Pair<List<String>, com.tracelink.wv.common.model.context.WriteContext> params = Pair.of(keys,
-                Utils.getChildWriteContext(writeContext));
+                ContextUtils.getChildWriteContext(writeContext));
         return getDbInstance(context)
                 .flatMap(worldviewDatabase -> chainAsync(worldviewDatabase, params, this::deleteManyWithDb))
                 .map(Try::get);
@@ -505,7 +492,7 @@ public class TLDBClientRxImpl implements TLDBClientRx {
                 new com.tracelink.wv.common.model.context.WriteContext(context.getContextLogger());
         WorldviewWriteBatch wvBatch = ((WriteBatchImpl) batch).toWorldviewWriteBatch();
         Pair<WorldviewWriteBatch, com.tracelink.wv.common.model.context.WriteContext> params =
-                Pair.of(wvBatch, Utils.getChildWriteContext(writeContext));
+                Pair.of(wvBatch, ContextUtils.getChildWriteContext(writeContext));
         return getDbInstance(context)
                 .flatMap(worldviewDatabase -> chainAsync(worldviewDatabase, params, this::batchWriteWithDb))
                 .map(Try::get);
@@ -516,10 +503,10 @@ public class TLDBClientRxImpl implements TLDBClientRx {
         keys = toEffectiveKeys(keys);
         com.tracelink.wv.common.model.context.ReadContext readContext =
                 new com.tracelink.wv.common.model.context.ReadContext(context.getContextLogger());
-        readContext.setConsistencyMode(ConsistencyMode.EVENTUAL);
+        com.tracelink.wv.common.model.context.ReadContext childContext = ContextUtils.getChildReadContext(readContext);
+        childContext.setConsistencyMode(ConsistencyMode.EVENTUAL);
 
-        Pair<List<String>, com.tracelink.wv.common.model.context.ReadContext> params = Pair.of(keys,
-                Utils.getChildReadContext(readContext));
+        Pair<List<String>, com.tracelink.wv.common.model.context.ReadContext> params = Pair.of(keys, childContext);
         return getDbInstance(context)
                 .flatMap(worldviewDatabase -> chainAsync(worldviewDatabase, params, this::getManyWithDb))
                 .map(Try::get);
@@ -535,10 +522,10 @@ public class TLDBClientRxImpl implements TLDBClientRx {
         keys = toEffectiveKeys(keys);
         com.tracelink.wv.common.model.context.ReadContext readContext =
                 new com.tracelink.wv.common.model.context.ReadContext(context.getContextLogger());
-        readContext.setConsistencyMode(ConsistencyMode.LATEST);
+        com.tracelink.wv.common.model.context.ReadContext childContext = ContextUtils.getChildReadContext(readContext);
+        childContext.setConsistencyMode(ConsistencyMode.LATEST);
 
-        Pair<List<String>, com.tracelink.wv.common.model.context.ReadContext> params = Pair.of(keys,
-                Utils.getChildReadContext(readContext));
+        Pair<List<String>, com.tracelink.wv.common.model.context.ReadContext> params = Pair.of(keys, childContext);
         return getDbInstance(context)
                 .flatMap(worldviewDatabase -> chainAsync(worldviewDatabase, params, this::getManyWithDb))
                 .map(Try::get);
@@ -548,10 +535,11 @@ public class TLDBClientRxImpl implements TLDBClientRx {
     public Single<ReadResult> scan(String lastScanKey, int pageSize, ReadContext context) {
         com.tracelink.wv.common.model.context.ReadContext readContext =
                 new com.tracelink.wv.common.model.context.ReadContext(context.getContextLogger());
-        readContext.setConsistencyMode(ConsistencyMode.EVENTUAL);
+        com.tracelink.wv.common.model.context.ReadContext childContext = ContextUtils.getChildReadContext(readContext);
+        childContext.setConsistencyMode(ConsistencyMode.EVENTUAL);
 
         Pair<Pair<String, Integer>, com.tracelink.wv.common.model.context.ReadContext> params =
-                Pair.of(Pair.of(lastScanKey, pageSize), Utils.getChildReadContext(readContext));
+                Pair.of(Pair.of(lastScanKey, pageSize), childContext);
         return getDbInstance(context)
                 .flatMap(worldviewDatabase -> chainAsync(worldviewDatabase, params, this::scanWithDb))
                 .map(Try::get);
@@ -567,11 +555,11 @@ public class TLDBClientRxImpl implements TLDBClientRx {
     public Single<ReadResult> scanLatest(String lastScanKey, int pageSize, ReadContext context) {
         com.tracelink.wv.common.model.context.ReadContext readContext =
                 new com.tracelink.wv.common.model.context.ReadContext(context.getContextLogger());
-        com.tracelink.wv.common.model.context.ReadContext childReadContext = Utils.getChildReadContext(readContext);
-        childReadContext.setConsistencyMode(ConsistencyMode.LATEST);
+        com.tracelink.wv.common.model.context.ReadContext childContext = ContextUtils.getChildReadContext(readContext);
+        childContext.setConsistencyMode(ConsistencyMode.LATEST);
 
         Pair<Pair<String, Integer>, com.tracelink.wv.common.model.context.ReadContext> params =
-                Pair.of(Pair.of(lastScanKey, pageSize), childReadContext);
+                Pair.of(Pair.of(lastScanKey, pageSize), childContext);
         return getDbInstance(context)
                 .flatMap(worldviewDatabase -> chainAsync(worldviewDatabase, params, this::scanWithDb))
                 .map(Try::get);
@@ -582,12 +570,12 @@ public class TLDBClientRxImpl implements TLDBClientRx {
         // TODO: use thread pool
         com.tracelink.wv.common.model.context.ReadContext readContext =
                 new com.tracelink.wv.common.model.context.ReadContext(context.getContextLogger());
-        com.tracelink.wv.common.model.context.ReadContext childReadContext = Utils.getChildReadContext(readContext);
-        childReadContext.setKeyOnly(context.isKeyOnly());
-        childReadContext.setConsistencyMode(ConsistencyMode.EVENTUAL);
+        com.tracelink.wv.common.model.context.ReadContext childContext = ContextUtils.getChildReadContext(readContext);
+        childContext.setKeyOnly(context.isKeyOnly());
+        childContext.setConsistencyMode(ConsistencyMode.EVENTUAL);
 
         return TLDBQueryConverter.toWorldviewQueryWithScope(query)
-                .map(qws -> Pair.of(qws, childReadContext))
+                .map(qws -> Pair.of(qws, childContext))
                 .mapException(e -> new ValidationException("Bad query content.", e))
                 .map(
                         params -> getDbInstance(context)
@@ -605,12 +593,12 @@ public class TLDBClientRxImpl implements TLDBClientRx {
     public Single<ReadResult> queryLatest(Query query, ReadContext context) {
         com.tracelink.wv.common.model.context.ReadContext readContext =
                 new com.tracelink.wv.common.model.context.ReadContext(context.getContextLogger());
-        com.tracelink.wv.common.model.context.ReadContext childReadContext = Utils.getChildReadContext(readContext);
-        childReadContext.setKeyOnly(context.isKeyOnly());
-        childReadContext.setConsistencyMode(ConsistencyMode.LATEST);
+        com.tracelink.wv.common.model.context.ReadContext childContext = ContextUtils.getChildReadContext(readContext);
+        childContext.setKeyOnly(context.isKeyOnly());
+        childContext.setConsistencyMode(ConsistencyMode.LATEST);
 
         return TLDBQueryConverter.toWorldviewQueryWithScope(query)
-                .map(qws -> Pair.of(qws, childReadContext))
+                .map(qws -> Pair.of(qws, childContext))
                 .mapException(e -> new ValidationException("Bad query content.", e))
                 .map(
                         params -> getDbInstance(context)

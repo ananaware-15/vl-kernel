@@ -30,6 +30,9 @@ import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.eventbus.MessageConsumer;
 
+import org.apache.commons.lang3.BooleanUtils;
+import org.apache.commons.lang3.StringUtils;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -85,7 +88,7 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
                     .map(this::initialSecretClientRx)
                     .flatMapCompletable(startupContext -> Observable.fromIterable(applicationModules)
                             .switchIfEmpty(Observable.empty())
-                            .doOnNext(applicationModuleData -> defaultLogger.info("Starting {}:",
+                            .doOnNext(applicationModuleData -> defaultLogger.info("Starting {}",
                                     applicationModuleData.toString()))
                             .map(ApplicationModuleData::applicationModule)
                             .flatMapCompletable(applicationModule ->
@@ -107,13 +110,21 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
         var builder = DefaultClients.builder();
         var clients = ctx.client();
         String appName = Optional.ofNullable(ctx.configuration().get("applicationName"))
-                .map(Object::toString).orElse(null);
+                .map(p -> p.toString()).orElse(null);
+
+        boolean enableSMClient = Optional.ofNullable(ctx.configuration().get("enableSMClient"))
+                .map(p -> BooleanUtils.toBoolean(p.toString())).orElse(false);
+
         SecretClientRx secretClientRx = null;
-        if (!"environment-manager".equalsIgnoreCase(appName)) {
+        if (enableSMClient && !"environment-manager".equalsIgnoreCase(appName)) {
             // Env-Mgr will skip this step and use a different interface
             // because the init process here is supported by a running EM
             secretClientRx = new VaultClient(ctx);
             SMClientManger.setSecretClientRx(secretClientRx);
+        } else {
+            defaultLogger.warn("skip init smClientRx, "
+                    + "appliactionName: " + appName + " enableSMClient: " + enableSMClient);
+            return ctx;
         }
 
         return getDefaultContext(builder
@@ -217,10 +228,10 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
     private Completable registerApplicationModules(ModuleContext moduleContext, List<Class> modulesClasses) {
         return Single.just(modulesClasses)
                 .flatMapCompletable(listClasses -> Observable.fromIterable(listClasses)
-                        .flatMapCompletable(classHandler ->
-                                convertToAppModule(classHandler)
+                        .flatMapCompletable(appModuleClass ->
+                                convertToAppModule(appModuleClass)
                                         .flatMapCompletable(ign ->
-                                                loadSchemasToCacheRepo(moduleContext, classHandler, defaultLogger))
+                                                loadSchemasToCacheRepo(moduleContext, appModuleClass, defaultLogger))
                                         // ignore the error if modules fails to register or fail to load schemas,
                                         // move to next
                                         .onErrorComplete()))

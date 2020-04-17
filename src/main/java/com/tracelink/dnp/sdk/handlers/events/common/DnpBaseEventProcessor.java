@@ -251,9 +251,9 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                 .build());
     }
 
-    protected Try<DnpIntermediateRequest<V>> buildRequest(Message<String> event,
-                                                          TLContext context,
-                                                          V payload) {
+    protected Try<DnpIntermediateRequest<V>> buildResponse(Message<String> event,
+                                                           TLContext context,
+                                                           V payload) {
         return Try.of(() -> DnpIntermediateRequest.<V>builder()
                 .withEvent(event)
                 .withHandlerContext(context)

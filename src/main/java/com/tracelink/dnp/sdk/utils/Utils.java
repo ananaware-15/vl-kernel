@@ -2,14 +2,12 @@ package com.tracelink.dnp.sdk.utils;
 
 import com.tracelink.dnp.api.configuration.LoggingConfiguration;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.worldview.tldb.context.TLDBContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.logging.ContextKeys;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.core.Vertx;
-import org.apache.commons.lang3.RandomStringUtils;
-import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
+import org.apache.commons.lang3.ObjectUtils;
 
 import static com.tracelink.dnp.sdk.context.ModuleContext.getModuleContext;
 
@@ -19,14 +17,8 @@ import static com.tracelink.dnp.sdk.context.ModuleContext.getModuleContext;
  */
 public class Utils {
 
-    /**
-     * Detects the credentials in the file system.
-     *
-     * @return File the file for the credentials
-     */
-    public static Object findAwsCredentials() {
-        return DefaultCredentialsProvider.builder()
-                .build();
+    public static <T> T orElse(T item, T defaultItem) {
+        return ObjectUtils.defaultIfNull(item, defaultItem);
     }
 
     /**

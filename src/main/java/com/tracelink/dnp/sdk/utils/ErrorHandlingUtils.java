@@ -2,9 +2,16 @@ package com.tracelink.dnp.sdk.utils;
 
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.exceptions.AccessDeniedException;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.api.exceptions.ConflictException;
 import com.tracelink.dnp.api.exceptions.DnpException;
+import com.tracelink.dnp.api.exceptions.ForbiddenException;
+import com.tracelink.dnp.api.exceptions.GatewayTimeoutException;
 import com.tracelink.dnp.api.exceptions.HttpCodedException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.api.exceptions.NotFoundException;
+import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
 import com.tracelink.dnp.sdk.events.impl.HandlerReturn;
@@ -236,6 +243,73 @@ public class ErrorHandlingUtils {
 
         log.info("Replying with error response {}", Json.encodePrettily(responseHeaderV1));
         return Pair.of(options, "");
+    }
+
+    /**
+     * Helper method that takes an internal response header with isErr and converts it to a DnpException.
+     *
+     * @param header Internal header
+     * @param logger Logger
+     * @return DnpException, or null if header not isErr
+     */
+    public DnpException convertHeaderToException(HeadersInternalResponseHeaderV2 header,
+                                                 ContextLogger logger) {
+        DnpException dnpException = null;
+        if (header.getIsErr()) {
+            String exceptionClassName;
+            String exceptionName = header.getExceptionName();
+            if (StringUtils.isEmpty(exceptionName)) {
+                // Determine exception name based on error code
+                // Support backwards compatibility with old style NNN_ERROR_TEXT
+                String code = header.getErrCode().split("_")[0];
+                switch (code) {
+                    case "400":
+                        exceptionClassName = BadRequestException.class.getName();
+                        break;
+                    case "401":
+                        exceptionClassName = AccessDeniedException.class.getName();
+                        break;
+                    case "403":
+                        exceptionClassName = ForbiddenException.class.getName();
+                        break;
+                    case "404":
+                        exceptionClassName = NotFoundException.class.getName();
+                        break;
+                    case "409":
+                        exceptionClassName = ConflictException.class.getName();
+                        break;
+                    case "500":
+                        exceptionClassName = InternalServerErrorException.class.getName();
+                        break;
+                    case "503":
+                        exceptionClassName = ServiceTemporaryUnavailableException.class.getName();
+                        break;
+                    case "504":
+                        exceptionClassName = GatewayTimeoutException.class.getName();
+                        break;
+                    default:
+                        logger.warn("Missing exception mapping for code: " + code);
+                        exceptionClassName = InternalServerErrorException.class.getName();
+                        break;
+                }
+            } else {
+                exceptionClassName = "com.tracelink.dnp.api.exceptions." + exceptionName;
+            }
+
+            dnpException = Try.of(() -> Class.forName(exceptionClassName))
+                    .mapTry(clazz -> clazz.getConstructor(String.class))
+                    .mapTry(con -> con.newInstance(header.getErrMsg()))
+                    .mapTry(ex -> (DnpException) ex)
+                    .getOrElseGet(ex -> {
+                        String msg = String.format("Unable to convert internal header to DnpException, "
+                                + "code=[%s] name=[%s] msg=[%s]",
+                                header.getErrCode(), header.getExceptionName(), header.getErrMsg());
+                        logger.error(msg, ex);
+                        return new InternalServerErrorException(header.getErrMsg());
+                    });
+        }
+
+        return dnpException;
     }
 
     /**

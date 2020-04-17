@@ -7,6 +7,7 @@ import com.tracelink.dnp.utils.parser.Yaml;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 
+import java.io.InputStream;
 import java.nio.charset.Charset;
 
 import static com.tracelink.dnp.sdk.context.ModuleContext.getModuleContext;
@@ -58,11 +59,9 @@ public class AwsClientConfigRegistry {
     private static Try<String> getDefaultAwsConfig() {
         return Try.of(() -> AwsClientConfigRegistry.class.getResourceAsStream("/default-s3-config.json"))
                 .mapTry(resourceStream -> {
-                    String result = IOUtils.toString(resourceStream, Charset.defaultCharset());
-                    // close stream to prevent leak
-                    resourceStream.close();
-                    return result;
-                })
-                .recover(e -> "");
+                    try (resourceStream) {
+                        return  IOUtils.toString(resourceStream, Charset.defaultCharset());
+                    }
+                }).recover(e -> "");
     }
 }

@@ -7,6 +7,7 @@ import com.tracelink.dnp.sdk.logging.ContextKeys;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.lang3.ObjectUtils;
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
 
 import java.util.Optional;
@@ -20,7 +21,7 @@ import static com.tracelink.dnp.sdk.context.ModuleContext.getModuleContext;
 public class Utils {
 
     public static <T> T orElse(T item, T defaultItem) {
-        return Optional.ofNullable(item).orElse(defaultItem);
+        return ObjectUtils.defaultIfNull(item, defaultItem);
     }
 
     /**

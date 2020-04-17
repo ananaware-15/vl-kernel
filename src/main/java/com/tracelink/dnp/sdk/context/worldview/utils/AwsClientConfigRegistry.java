@@ -57,11 +57,11 @@ public class AwsClientConfigRegistry {
     }
 
     private static Try<String> getDefaultAwsConfig() {
-        return Try.of(() -> AwsClientConfigRegistry.class.getResourceAsStream("/default-s3-config.json"))
-                .mapTry(resourceStream -> {
-                    try (resourceStream) {
-                        return  IOUtils.toString(resourceStream, Charset.defaultCharset());
-                    }
-                }).recover(e -> "");
+        return Try.of(() -> {
+            try (InputStream resourceStream =
+                         AwsClientConfigRegistry.class.getResourceAsStream("/default-s3-config.json")) {
+                return  IOUtils.toString(resourceStream, Charset.defaultCharset());
+            }
+        }).recover(e -> "");
     }
 }

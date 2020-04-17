@@ -85,7 +85,7 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
                     .map(this::initialSecretClientRx)
                     .flatMapCompletable(startupContext -> Observable.fromIterable(applicationModules)
                             .switchIfEmpty(Observable.empty())
-                            .doOnNext(applicationModuleData -> defaultLogger.info("Starting {}:",
+                            .doOnNext(applicationModuleData -> defaultLogger.info("Starting {}",
                                     applicationModuleData.toString()))
                             .map(ApplicationModuleData::applicationModule)
                             .flatMapCompletable(applicationModule ->

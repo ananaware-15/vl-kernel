@@ -100,7 +100,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
 
         return Observable.fromIterable(appModuleHolders)
                 .switchIfEmpty(Observable.empty())
-                .doOnNext(moduleHolder -> defaultLogger.info("Starting {}:", moduleHolder.toString()))
+                .doOnNext(moduleHolder -> defaultLogger.info("Starting {}", moduleHolder.toString()))
                 .flatMapCompletable(moduleHolder ->
                         RxUtils.rxBlocking(() -> moduleHolder.onStart(startupContext), parent.threadPool)
                                 .doOnError(ex -> defaultLogger.error("Failed to start " + getType()

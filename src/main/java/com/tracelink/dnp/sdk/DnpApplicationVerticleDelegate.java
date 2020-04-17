@@ -1,77 +1,51 @@
 package com.tracelink.dnp.sdk;
 
-import com.google.common.collect.Lists;
-import com.tracelink.dnp.api.context.DnpContext;
+import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.handlers.events.DnpEventHandler;
 import com.tracelink.dnp.api.module.DnpApplicationModule;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
-import com.tracelink.dnp.sdk.TLApplicationVerticle.InternalDelegate;
 import com.tracelink.dnp.sdk.context.DnpContextImpl;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.TLDBClientsCache;
-import com.tracelink.dnp.sdk.handlers.events.DnpEventProcessor;
+import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
 import com.tracelink.dnp.sdk.module.DnpApplicationModuleHolder;
-import com.tracelink.dnp.utils.RxUtils;
+import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
-import io.reactivex.Observable;
 import io.reactivex.Single;
-import org.apache.commons.collections4.CollectionUtils;
-
-import java.util.List;
-import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.context.ModuleContext.getModuleContext;
 
-final class DnpApplicationVerticleDelegate extends InternalDelegate {
-    private DnpContext startupContext;
-    private List<DnpApplicationModuleHolder> appModuleHolders = Lists.newArrayList();
-    private List<DnpEventProcessor> eventProcessors = Lists.newArrayList();
+final class DnpApplicationVerticleDelegate extends DnpBaseApplicationVerticleDelegate {
 
     DnpApplicationVerticleDelegate(TLApplicationVerticle parent) {
         super(parent);
+        //All singletons, caches specific to this type are initialized here
+        // and uninitialized in rxUnRegisterConsumers method
         TLDBClientsCache.getInstance().init(getVertex());
     }
 
     @Override
-    Completable registerEventsAndAppModules(ModuleContext moduleContext,
-                                            List<Class> handlersClasses,
-                                            List<Class> modulesClasses) {
-        JsonObject configMapAsJsonObject = JsonObject.of(moduleContext.getConfigMap());
+    protected Type getType() {
+        return Type.Dnp;
+    }
+
+    @Override
+    protected TLContext createStartupContext(ModuleContext moduleContext, JsonObject configMapAsJsonObject) {
         HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2()
                 .withDataspace(configMapAsJsonObject.getString("initialInternalDataSpace"));
         headers.getContext().setAppName(moduleContext.getAppName());
-
-        var initContextResult = getModuleContext()
-                .peek(ctx -> startupContext = DnpContextImpl.builder()
-                        .withVertx(getVertex())
-                        .withConfig(configMapAsJsonObject)
-                        .withLogger(defaultLogger)
-                        .withHeader(headers)
-                        .buildNonRx())
-                .toSingle();
-
-        return initContextResult
-                .flatMapCompletable(processor -> registerEventHandlers(configMapAsJsonObject, handlersClasses))
-                .andThen(registerApplicationModules(moduleContext, modulesClasses))
-                .doOnError(err -> defaultLogger.error("Error While registering Dnp handlers or modules: ", err));
+        return DnpContextImpl.builder()
+                .withVertx(getVertex())
+                .withConfig(configMapAsJsonObject)
+                .withLogger(defaultLogger)
+                .withHeader(headers)
+                .buildNonRx();
     }
 
-    private Completable registerEventHandlers(JsonObject configMapAsJsonObject,
-                                              List<Class> handlersClasses) {
-        return Single.just(handlersClasses)
-                .flatMapCompletable(listClasses -> Observable.fromIterable(listClasses)
-                        .flatMapCompletable(classHandler ->
-                                createAndRegisterProcessor(classHandler, configMapAsJsonObject)
-                                        // ignore the error if handlers fail to register
-                                        .onErrorComplete()))
-                .doOnComplete(() -> defaultLogger.debug("Total Dnp Event Handlers registered: {}",
-                        eventProcessors.size()));
-    }
-
-    private Completable createAndRegisterProcessor(Class clazz,
-                                                   JsonObject configMapAsJsonObject) {
+    @Override
+    Single<TLEventProcessor> createProcessor(Class clazz, JsonObject configMapAsJsonObject) {
         return Single.fromCallable(() -> clazz.getDeclaredConstructor().newInstance())
                 .map(DnpEventHandler.class::cast)
                 .doOnError(ex -> defaultLogger.error(
@@ -83,77 +57,21 @@ final class DnpApplicationVerticleDelegate extends InternalDelegate {
                                 .withModuleConfig(configMapAsJsonObject)
                                 .withThreadPool(parent.threadPool)
                                 .withLicensePlate(defaultLogger.getLicensePlate())
-                                .buildNonRx())
-                .doOnSuccess(eventProcessors::add)
-                .flatMapCompletable(processor -> processor.register(startupContext))
-                .doOnError(ex -> defaultLogger.error("failed to register Dnp event handler, error: ", ex))
-                // ignore error if handler fails to register, we want to keep proceeding
-                .onErrorComplete();
+                                .buildNonRx());
     }
 
-    private Completable registerApplicationModules(ModuleContext moduleContext, List<Class> modulesClasses) {
-        return Single.just(modulesClasses)
-                .flatMapCompletable(listClasses -> Observable.fromIterable(listClasses)
-                        .flatMapCompletable(classHandler ->
-                                createModule(classHandler)
-                                        .andThen(loadSchemasToCacheRepo(moduleContext, classHandler, defaultLogger))
-                                        // ignore the error if modules fails to register or fail to load schemas,
-                                        // move to next
-                                        .onErrorComplete()))
-                .doOnComplete(() ->
-                        defaultLogger.debug("Total Dnp Application Modules registered: " + appModuleHolders.size()));
-    }
-
-    private Completable createModule(Class clazz) {
+    @Override
+    protected Single<TLApplicationModuleHolder> createModule(Class clazz) {
         return Single.fromCallable(() -> clazz.getDeclaredConstructor().newInstance())
                 .map(DnpApplicationModule.class::cast)
                 .doOnError(ex -> defaultLogger.error(
                         "The class " + clazz.getSimpleName() + " is not a valid application module", ex))
-                .map(module -> DnpApplicationModuleHolder.builder().withApplicationModule(module).build())
-                .doOnSuccess(appModuleHolders::add)
-                .ignoreElement();
-    }
-
-    @Override
-    Completable onStartup() {
-        if (CollectionUtils.isEmpty(appModuleHolders)) {
-            defaultLogger.info("No Dnp application modules found to start");
-            return Completable.complete();
-        }
-
-        return Observable.fromIterable(appModuleHolders)
-                .switchIfEmpty(Observable.empty())
-                .doOnNext(moduleManager -> defaultLogger.info("Starting {}:", moduleManager.toString()))
-                .map(DnpApplicationModuleHolder::getApplicationModule)
-                .flatMapCompletable(module ->
-                        RxUtils.rxBlocking(() -> module.onStart(startupContext), parent.threadPool)
-                                .doOnError(ex -> defaultLogger.error("Failed to start Dnp application module", ex))
-                                .onErrorComplete())
-                .doOnComplete(() -> defaultLogger.info("Successfully started all Dnp application modules"));
-    }
-
-    @Override
-    Completable onStop() {
-        if (appModuleHolders.size() > 0 && startupContext != null) {
-            return Observable.fromIterable(appModuleHolders)
-                    .doOnNext(moduleHolder -> defaultLogger.info("Stopping {}", moduleHolder.toString()))
-                    .map(DnpApplicationModuleHolder::getApplicationModule)
-                    .flatMapCompletable(module ->
-                            RxUtils.rxBlocking(() -> module.onFinish(startupContext), parent.threadPool))
-                    .doOnError(ex -> defaultLogger.error("Failed to stop Dnp application modules: ", ex))
-                    .doOnComplete(() -> defaultLogger.info("Successfully stopped all Dnp application modules"));
-        }
-        return Completable.complete()
-                .doOnComplete(() -> defaultLogger.info("No Dnp application modules found to stop"));
+                .map(DnpApplicationModuleHolder::new);
     }
 
     @Override
     Completable rxUnRegisterConsumers() {
-        /*
-         * Remove the TLDBClient from TLDBClientsCache
-         * Unregister processors.
-         */
-
+        //All singletons, caches specific to this type are uninitialized here in this method
         getModuleContext()
                 //removing tldb client from cache
                 .peek(moduleContext ->
@@ -161,17 +79,6 @@ final class DnpApplicationVerticleDelegate extends InternalDelegate {
                 .onSuccess(mdCtx ->
                         defaultLogger.info("Application {} successfully removed tldb client from cache ... ",
                                 mdCtx.getAppName()));
-
-        var unregisterProcessorsCompletable = eventProcessors.stream()
-                .peek(eventProcessor -> defaultLogger.debug("Unregistering handler: "
-                        + eventProcessor.getClass().getName()))
-                .map(processor -> processor.unregister(startupContext))
-                .collect(Collectors.toList());
-
-        return Completable.merge(unregisterProcessorsCompletable)
-                .doOnComplete(() ->
-                        defaultLogger.debug("Successfully unregistered Dnp event handlers and processors"))
-                .doOnError(ex -> defaultLogger.error("Failed to unregister Dnp event handlers and processors", ex))
-                .onErrorComplete();
+        return super.rxUnRegisterConsumers();
     }
 }

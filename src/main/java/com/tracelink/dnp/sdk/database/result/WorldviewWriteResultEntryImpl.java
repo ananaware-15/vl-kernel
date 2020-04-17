@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.database.result;
 import com.tracelink.dnp.api.database.result.Metadata;
 import com.tracelink.dnp.api.database.result.WriteResultEntry;
 
+@Deprecated
 public class WorldviewWriteResultEntryImpl implements WriteResultEntry {
 
     String primaryKey;

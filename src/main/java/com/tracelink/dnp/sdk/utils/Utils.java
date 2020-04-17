@@ -2,11 +2,13 @@ package com.tracelink.dnp.sdk.utils;
 
 import com.tracelink.dnp.api.configuration.LoggingConfiguration;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.worldview.tldb.context.TLDBContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.logging.ContextKeys;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.lang3.RandomStringUtils;
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
 
 import static com.tracelink.dnp.sdk.context.ModuleContext.getModuleContext;
@@ -103,5 +105,77 @@ public class Utils {
                         .withModuleVersion(c.getBuildName()));
 
         return logBuilder;
+    }
+
+    /**
+     * Generate a random LP. Used when a request is generated internally, or a request from endpoint,
+     * in which cases the request itself does not contain a LP.
+     *
+     * This method is using same way to generate LP as lib-logging
+     * If it is necessary to keep LP format same, please check lib-logging and keep up with it.
+     * @return a random string as LP
+     */
+    public static String generateRandomLicensePlate() {
+        return RandomStringUtils.randomAlphanumeric(6);
+    }
+
+    /**
+     * generate a context with a child LP.
+     *
+     * @param writeContext - given writeContext
+     * @return writeContext - writeContext with a child LP
+     */
+    public static com.tracelink.wv.common.model.context.WriteContext getChildWriteContext(
+            com.tracelink.wv.common.model.context.WriteContext writeContext) {
+
+        if (writeContext == null || writeContext.getLogger() == null) {
+            // create a default context with default logger
+            com.tracelink.wv.common.model.context.WriteContext defaultContext =
+                    new com.tracelink.wv.common.model.context.WriteContext(generateRandomLicensePlate());
+            return new com.tracelink.wv.common.model.context.WriteContext(
+                    defaultContext.getLogger().createChildLogger());
+        } else {
+            return new com.tracelink.wv.common.model.context.WriteContext(writeContext.getLogger().createChildLogger());
+        }
+    }
+
+    /**
+     * generate a context with a child LP.
+     *
+     * @param tldbContext - given writeContext
+     * @return writeContext - writeContext with a child LP
+     */
+    public static com.tracelink.wv.common.model.context.WriteContext genChildWriteContext(TLDBContext tldbContext) {
+
+        if (tldbContext == null || tldbContext.getContextLogger() == null) {
+            // create a default context with default logger
+            com.tracelink.wv.common.model.context.WriteContext defaultContext =
+                    new com.tracelink.wv.common.model.context.WriteContext(generateRandomLicensePlate());
+            return new com.tracelink.wv.common.model.context.WriteContext(
+                    defaultContext.getLogger().createChildLogger());
+        } else {
+            return new com.tracelink.wv.common.model.context.WriteContext(
+                    tldbContext.getContextLogger().createChildLogger());
+        }
+    }
+
+    /**
+     * generate a context with a child LP.
+     *
+     * @param readContext - given readContext
+     * @return readContext - readContext with a child LP
+     */
+    public static com.tracelink.wv.common.model.context.ReadContext getChildReadContext(
+            com.tracelink.wv.common.model.context.ReadContext readContext) {
+
+        if (readContext == null || readContext.getLogger() == null) {
+            // create a default context with default logger
+            com.tracelink.wv.common.model.context.ReadContext defaultContext
+                    = new com.tracelink.wv.common.model.context.ReadContext(generateRandomLicensePlate());
+            return new com.tracelink.wv.common.model.context.ReadContext(
+                    defaultContext.getLogger().createChildLogger());
+        } else {
+            return new com.tracelink.wv.common.model.context.ReadContext(readContext.getLogger().createChildLogger());
+        }
     }
 }

@@ -4,6 +4,7 @@ import com.tracelink.dnp.api.database.result.DeleteResult;
 
 import java.util.List;
 
+@Deprecated
 public class WorldviewDeleteResultImpl implements DeleteResult {
 
     private List<String> ids;

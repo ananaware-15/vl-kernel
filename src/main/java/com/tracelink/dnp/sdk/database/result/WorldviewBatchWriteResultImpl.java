@@ -7,6 +7,7 @@ import com.tracelink.wv.client.result.WorldviewBatchWriteResult;
 import java.util.List;
 import java.util.stream.Collectors;
 
+@Deprecated
 public class WorldviewBatchWriteResultImpl implements BatchWriteResult {
 
     private List<WriteResultEntry> documents;

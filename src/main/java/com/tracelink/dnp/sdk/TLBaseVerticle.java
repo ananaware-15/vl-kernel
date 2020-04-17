@@ -109,7 +109,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         // NOTE: the use of defer here, since we want to chain completables
         // but wait for the previous one to complete
         return RxUtils.rxBlocking(this::registerConsumers, threadPool)
-                .doOnComplete(() -> baseLogger.info("Completed registering of consumers"))
+                .andThen(Completable.fromAction(() -> baseLogger.info("Completed registering of consumers")))
                 .andThen(Completable.defer(this::onStartup));
 
         // TODO Setup Healthservice
@@ -205,10 +205,10 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         }
 
         String redisAddr = System.getenv("REDIS_ADDR") != null
-                ? System.getenv("REDIS_ADDR") : "localhost";
+                           ? System.getenv("REDIS_ADDR") : "localhost";
 
         String redisPort = System.getenv("REDIS_PORT") != null
-                ? System.getenv("REDIS_PORT") : "6379";
+                           ? System.getenv("REDIS_PORT") : "6379";
 
         baseLogger.info(String.format("Redis Server address: %s, port: %s", redisAddr, redisPort));
 
@@ -249,7 +249,6 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
 
     /**
      * Method to register consumers
-     *
      */
     public abstract void registerConsumers();
 

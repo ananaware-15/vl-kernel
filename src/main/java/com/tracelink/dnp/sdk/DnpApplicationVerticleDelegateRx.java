@@ -1,9 +1,10 @@
 package com.tracelink.dnp.sdk;
 
 import com.tracelink.dnp.sdk.TLApplicationVerticle.InternalDelegate;
-import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import io.reactivex.Completable;
+
+import java.util.List;
 
 final class DnpApplicationVerticleDelegateRx extends InternalDelegate {
     DnpApplicationVerticleDelegateRx(TLApplicationVerticle parent) {
@@ -11,22 +12,24 @@ final class DnpApplicationVerticleDelegateRx extends InternalDelegate {
     }
 
     @Override
-    Completable registerEventsAndAppModules(ModuleContext moduleContext, AnnotationProcessor annotationProcessor) {
-        return null;
+    Completable registerEventsAndAppModules(ModuleContext moduleContext,
+                                            List<Class> handlersClasses,
+                                            List<Class> modulesClasses) {
+        return Completable.complete();
     }
 
     @Override
     Completable onStartup() {
-        return null;
+        return Completable.complete();
     }
 
     @Override
     Completable onStop() {
-        return null;
+        return Completable.complete();
     }
 
     @Override
     Completable rxUnRegisterConsumers() {
-        return null;
+        return Completable.complete();
     }
 }

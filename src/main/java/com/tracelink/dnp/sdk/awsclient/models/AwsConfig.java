@@ -8,9 +8,7 @@ import java.util.Locale;
 
 import static org.apache.commons.lang3.StringUtils.isEmpty;
 
-/**
- * Created by cdriscoll on 4/7/17.
- */
+@Deprecated
 public class AwsConfig {
 
     @JsonProperty

@@ -18,6 +18,7 @@ import software.amazon.awssdk.regions.Region;
 
 import java.util.Map;
 
+@Deprecated
 public class TLAwsClient implements AWSClient {
 
     private final Map<Region, SQSClient> sqsClientsByRegion;

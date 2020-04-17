@@ -1,0 +1,206 @@
+package com.tracelink.dnp.sdk.context.worldview.utils;
+
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.sdk.models.s3.S3Configuration;
+import com.tracelink.dnp.sdk.utils.Utils;
+import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
+import software.amazon.awssdk.core.client.config.ClientOverrideConfiguration;
+import software.amazon.awssdk.core.retry.RetryPolicy;
+import software.amazon.awssdk.core.retry.backoff.BackoffStrategy;
+import software.amazon.awssdk.core.retry.conditions.RetryCondition;
+import software.amazon.awssdk.regions.Region;
+import software.amazon.awssdk.regions.providers.AwsRegionProvider;
+
+public class AwsClientConfiguration {
+
+    private final DefaultCredentialsProvider credentialsProvider;
+    private final ClientOverrideConfiguration clientOverrides;
+    private final Region region;
+    private S3Configuration s3Configuration;
+    private ContextLogger contextLogger;
+
+    /**
+     * Constructor for Default Config
+     * @param contextLogger {@link ContextLogger}
+     */
+    public AwsClientConfiguration(ContextLogger contextLogger) {
+        this.credentialsProvider = null;
+        this.clientOverrides = null;
+        this.region = Region.US_EAST_1;
+        this.contextLogger = contextLogger;
+    }
+
+    /**
+     *  Constructor for Provided Config
+     * @param builder {@link AwsClientConfigBuilder}
+     */
+    public AwsClientConfiguration(AwsClientConfigBuilder builder) {
+        this.credentialsProvider = builder.awsCredentialsProvider;
+        this.clientOverrides = builder.clientOverrides;
+        this.region = builder.region;
+        this.s3Configuration = builder.s3Configuration;
+    }
+
+    public static AwsClientConfigBuilder builder() {
+        return AwsClientConfigBuilder.buildDefaults();
+    }
+
+    public DefaultCredentialsProvider getCredentialsProvider() {
+        return credentialsProvider;
+    }
+
+    public ClientOverrideConfiguration getClientOverrides() {
+        return clientOverrides;
+    }
+
+    public Region getRegion() {
+        return region;
+    }
+
+    public S3Configuration getS3Configuration() {
+        return s3Configuration;
+    }
+
+    /*
+        BUILDER
+     */
+
+    public static class AwsClientConfigBuilder {
+
+        private ContextLogger contextLogger;
+        private static final int DEFAULT_MAX_ERROR_RETRY = 10;
+        private static final int DEFAULT_CONNECTION_TIMEOUT = 10000;
+        private static final DefaultCredentialsProvider DEFAULT_CREDENTIALS_PROVIDER = AwsUtils.getDefaultCredentials();
+        private static final Region DEFAULT_REGION = Region.US_EAST_1;
+
+        private DefaultCredentialsProvider awsCredentialsProvider = null;
+        private AwsRegionProvider regionProvider = null;
+        private ClientOverrideConfiguration clientOverrides = null;
+        private Region region = null;
+        private S3Configuration s3Configuration = null;
+        private Integer maxErrorRetry = null;
+        private Integer connectionTimeout = null;
+        private RetryCondition customRetryCondition = null;
+        private BackoffStrategy customBackoffStrategy = null;
+        private Integer baseDelay = null;
+        private Integer throttledBaseDelay = null;
+        private Integer maxBackoff = null;
+
+        public static AwsClientConfigBuilder buildDefaults() {
+            return new AwsClientConfigBuilder();
+        }
+
+        /**
+         * AwsClientConfiguration build executor
+         * @return {@link AwsClientConfiguration}
+         * @throws InternalServerErrorException {@link InternalServerErrorException}
+         */
+        public final AwsClientConfiguration build() throws InternalServerErrorException {
+            if (s3Configuration == null) {
+                throw new InternalServerErrorException("No S3 Configuration. Can't Build AWS Client");
+            }
+            this.awsCredentialsProvider = DEFAULT_CREDENTIALS_PROVIDER;
+
+            final RetryPolicy retryPolicy = TLRetryPolicy.builder(contextLogger)
+                    .withCustomRetryCondition(customRetryCondition)
+                    .withCustomBackoffStrategy(customBackoffStrategy)
+                    .withBaseDelay(baseDelay)
+                    .withMaxBackoff(maxBackoff)
+                    .withMaxError(Utils.orElse(maxErrorRetry, DEFAULT_MAX_ERROR_RETRY))
+                    .build();
+
+            this.clientOverrides = Utils.orElse(clientOverrides, AwsUtils.getOverrides(retryPolicy));
+            this.region = AwsUtils.getRegion(region, regionProvider);
+
+            return new AwsClientConfiguration(this);
+        }
+
+
+        /**
+         * Takes Json Configuration as a Parameters
+         * @param config {@link AwsConfigSchema}
+         * @return Chainable instance of {@link AwsClientConfigBuilder}
+         */
+        public AwsClientConfigBuilder withAwsConfig(AwsConfigSchema config) {
+            this.region = AwsUtils.getRegion(config.getRegion());
+            this.s3Configuration = config.getS3Configuration();
+            this.maxErrorRetry = config.getMaxErrorRetry();
+            this.connectionTimeout = config.getConnectionTimeout();
+            this.baseDelay = config.getBaseDelay();
+            this.throttledBaseDelay = config.getThrottledBaseDelay();
+            this.maxBackoff = config.getMaxBackoff();
+            return this;
+        }
+
+        public AwsClientConfigBuilder withContextLogger(ContextLogger contextLogger) {
+            this.contextLogger = contextLogger;
+            return this;
+        }
+
+        public AwsClientConfigBuilder withAwsCredentialsProvider(
+                DefaultCredentialsProvider awsCredentialsProvider) {
+            this.awsCredentialsProvider = awsCredentialsProvider;
+            return this;
+        }
+
+        public AwsClientConfigBuilder withAwsRegionProvider(AwsRegionProvider regionProvider) {
+            this.regionProvider = regionProvider;
+            return this;
+        }
+
+        public AwsClientConfigBuilder withClientOverrides(ClientOverrideConfiguration clientOverrides) {
+            this.clientOverrides = clientOverrides;
+            return this;
+        }
+
+        public AwsClientConfigBuilder withRegion(Region region) {
+            this.region = region;
+            return this;
+        }
+
+        public AwsClientConfigBuilder withS3Configuration(S3Configuration s3Configuration) {
+            this.s3Configuration = s3Configuration;
+            return this;
+        }
+
+        public AwsClientConfigBuilder withMaxErrorRetry(Integer maxErrorRetry) {
+            this.maxErrorRetry = maxErrorRetry;
+            return this;
+        }
+
+        public AwsClientConfigBuilder withConnectionTimeout(Integer connectionTimeout) {
+            this.connectionTimeout = connectionTimeout;
+            return this;
+        }
+
+        public AwsClientConfigBuilder withRetryCondition(RetryCondition retryCondition) {
+            this.customRetryCondition = retryCondition;
+            return this;
+        }
+
+        public AwsClientConfigBuilder withBackoffStrategy(BackoffStrategy backoffStrategy) {
+            this.customBackoffStrategy = backoffStrategy;
+            return this;
+        }
+
+        public AwsClientConfigBuilder withBaseDelay(Integer baseDelay) {
+            this.baseDelay = baseDelay;
+            return this;
+        }
+
+        public AwsClientConfigBuilder withThrottledBaseDelay(Integer throttledBaseDelay) {
+            this.throttledBaseDelay = throttledBaseDelay;
+            return this;
+        }
+
+        public AwsClientConfigBuilder withMaxBackoff(Integer maxBackoff) {
+            this.maxBackoff = maxBackoff;
+            return this;
+        }
+
+    }
+
+
+}
+

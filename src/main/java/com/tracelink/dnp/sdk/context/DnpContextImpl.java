@@ -13,6 +13,7 @@ import com.tracelink.dnp.api.context.worldview.WorldviewClient;
 import com.tracelink.dnp.sdk.context.configuration.ConfigurationClientImpl;
 import com.tracelink.dnp.sdk.context.headers.HeadersImpl;
 import com.tracelink.dnp.sdk.context.timer.TimerClientImpl;
+import com.tracelink.dnp.sdk.context.transport.TransportClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.TLDBClientsCache;
 import com.tracelink.dnp.sdk.context.worldview.WorldviewClientImpl;
 import com.tracelink.wv.common.model.tcp.DbConfig;
@@ -40,7 +41,7 @@ public class DnpContextImpl implements DnpContext {
         this.policyClient = null;       // TODO
         this.timerClient = new TimerClientImpl(builder);
         this.secretClient = null;       // TODO
-        this.transportClient = null;    // TODO
+        this.transportClient = new TransportClientImpl(builder);
         this.worldviewClient = initWorldview();
     }
 

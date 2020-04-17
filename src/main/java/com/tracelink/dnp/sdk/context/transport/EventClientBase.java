@@ -109,27 +109,20 @@ public class EventClientBase {
     }
 
     private Single<Message<Object>> sendMsg(VertxEvent event) {
-        JsonObject payload = Optional.ofNullable(event.payload()).orElse(new JsonObject());
+        String address;
         if (propertiesUtils.disableRouting()) {
-            return vertx.eventBus()
-                    .rxRequest(event.topic(), io.vertx.core.json.Json.encode(payload), event.deliveryOptions())
-                    .doOnSuccess(ign -> logger.trace("Successfully handled event: {}", event.topic()))
-                    .doOnError(e -> logger.error("Failed to handled event: {}", event.topic(), e));
+            address = event.topic();
+        } else if (event.prefix().startsWith(FORWARDING_SERVICE_COMMON_ADDR)) {
+            address = event.prefix();
         } else {
-            // TODO Refactor event client to make it can be used for gateway
-            if (event.prefix().startsWith(FORWARDING_SERVICE_COMMON_ADDR)) {
-                return vertx.eventBus()
-                        .rxRequest(event.prefix(), io.vertx.core.json.Json.encode(payload), event.deliveryOptions())
-                        .doOnSuccess(ign -> logger.trace("Successfully handled event: {}", event.topic()))
-                        .doOnError(e -> logger.error("Failed to handle event: {}", event.topic(), e));
-            } else {
-                return vertx.eventBus()
-                        .rxRequest(event.prefix() + event.topic(),
-                                io.vertx.core.json.Json.encode(payload), event.deliveryOptions())
-                        .doOnSuccess(ign -> logger.trace("Successfully handled event: {}", event.topic()))
-                        .doOnError(e -> logger.error("Failed to handle event: {}", event.topic(), e));
-            }
+            address = event.prefix() + event.topic();
         }
+
+        JsonObject payload = Optional.ofNullable(event.payload()).orElse(new JsonObject());
+        return vertx.eventBus()
+                .rxRequest(address, io.vertx.core.json.Json.encode(payload), event.deliveryOptions())
+                .doOnSuccess(ign -> logger.trace("Successfully handled event: {}", event.topic()))
+                .doOnError(e -> logger.error("Failed to handle event: {}", event.topic(), e));
     }
 
     private Try<HeadersInternalResponseHeaderV2> transformExceptionOnError(HeadersInternalResponseHeaderV2 headers) {

@@ -14,23 +14,35 @@ import static com.tracelink.dnp.sdk.context.ModuleContext.getModuleContext;
 public class AwsClientConfigRegistry {
 
     private static AwsConfigSchema awsConfig = null;
+    private static AwsClientConfiguration clientConfig = null;
 
     /**
      * Get client if not exist create a new one
      * @param contextLogger Logger to use with registry
      * @return TLAWsclient
      */
-    public static Try<AwsClientConfiguration> getConfig(ContextLogger contextLogger) {
+    public static AwsClientConfiguration getConfig(ContextLogger contextLogger) {
         if (awsConfig == null) {
             registerAwsConfig(contextLogger)
                     .onSuccess(config -> awsConfig = config);
+            clientConfig = loadClientConfig(contextLogger);
         }
 
+        // Weird corner case?
+        if (clientConfig == null) {
+            clientConfig = loadClientConfig(contextLogger);
+        }
+
+        return clientConfig;
+    }
+
+    private static AwsClientConfiguration loadClientConfig(ContextLogger contextLogger) {
         return Try.of(() -> AwsClientConfiguration.builder()
-                .withAwsConfig(awsConfig)
-                .withContextLogger(contextLogger)
-                .build())
-                .onFailure(throwable -> contextLogger.error("Failed to get AWS Client Configuration"));
+                    .withAwsConfig(awsConfig)
+                    .withContextLogger(contextLogger)
+                    .build())
+                    .onFailure(throwable -> contextLogger.error("Failed to get AWS Client Configuration"))
+                    .get();
     }
 
     private static Try<AwsConfigSchema> registerAwsConfig(ContextLogger contextLogger) {

@@ -25,7 +25,7 @@ public class AwsHubRx {
      * @param contextLogger Shared Logger {@link ContextLogger}
      */
     public AwsHubRx(EventHeaders eventHeaders, ContextLogger contextLogger) {
-        clientConfig = AwsClientConfigRegistry.getConfig(contextLogger).get();
+        clientConfig = AwsClientConfigRegistry.getConfig(contextLogger);
         this.eventHeaders = eventHeaders;
         this.contextLogger = contextLogger;
     }

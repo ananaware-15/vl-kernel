@@ -127,7 +127,7 @@ public class DnpEventProcessor<T extends TLObject, V extends TLObject>
                 .switchIfEmpty(Single.error(new AccessDeniedException("Unauthorized to execute the action")))
                 .flatMap(x -> getContext(input.context())
                         .flatMap(ctx -> handler.processEvent(ctx, request))
-                        .flatMap(resp -> buildRequest(input.event(), input.context(), resp))
+                        .flatMap(resp -> buildResponse(input.event(), input.context(), resp))
                         .toSingle()
                         .onErrorResumeNext(ex -> Single.error(handleException(ex, input.event(), topic))))
                 .blockingGet();

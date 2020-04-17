@@ -11,13 +11,11 @@ import com.tracelink.dnp.sdk.TLApplicationVerticle.InternalDelegate;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.context.DnpContextImpl;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.worldview.TLDBClientsCache;
 import com.tracelink.dnp.sdk.handlers.events.DnpEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.DnpEventProcessorBuilder;
 import com.tracelink.dnp.sdk.module.DnpApplicationModuleHolder;
 import com.tracelink.dnp.utils.RxUtils;
-import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
@@ -191,8 +189,9 @@ final class DnpApplicationVerticleDelegate extends InternalDelegate {
                 .onSuccess(mdCtx -> defaultLogger.info("Shutting down app {}, releasing resources ... ",
                         mdCtx.getAppName()))
                 //removing schemas
-                .peek(mdCtx ->
-                        Try.run(() -> SchemasRepo.getInstance(defaultLogger).removeSchemasForApp(mdCtx.getAppName())))
+                // TODO Enhancement enable remove schemas per module from app on shutdown
+//                .peek(mdCtx ->
+//                        Try.run(() -> SchemasRepo.getInstance(defaultLogger).removeSchemasForApp(mdCtx.getAppName())))
                 .onSuccess(mdCtx -> defaultLogger.info("Application {} successfully removed schemas ... ",
                         mdCtx.getAppName()))
                 //removing tldb client from cache

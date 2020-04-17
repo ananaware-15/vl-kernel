@@ -27,7 +27,6 @@ import com.tracelink.dnp.sdk.context.DefaultClients;
 import com.tracelink.dnp.sdk.context.DefaultContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.ModuleSeedData;
-import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
 import com.tracelink.dnp.sdk.database.worldview.WorldviewDatabaseImpl;
 import com.tracelink.dnp.sdk.events.TLEventProcessor;
@@ -275,15 +274,16 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
 
         getModuleContext()
                 .onSuccess(ign -> defaultLogger.info("Shutting down app, releasing resources ... "))
-                .flatMap(moduleContext -> {
-                    SchemasRepo schemasRepo = SchemasRepo.getInstance(defaultLogger);
-                    if (schemasRepo != null) {
-                        return schemasRepo.removeSchemasForApp(moduleContext.getAppName())
-                                .map(() -> moduleContext);
-                    } else {
-                        return Try.success(moduleContext);
-                    }
-                })
+                // TODO Enhancement enable remove schemas per module from app on shutdown
+//                .flatMap(moduleContext -> {
+//                    SchemasRepo schemasRepo = SchemasRepo.getInstance(defaultLogger);
+//                    if (schemasRepo != null) {
+//                        return schemasRepo.removeSchemasForApp(moduleContext.getAppName())
+//                                .map(() -> moduleContext);
+//                    } else {
+//                        return Try.success(moduleContext);
+//                    }
+//                })
                 .flatMap(moduleContext -> WorldviewClientsCache.getInstance()
                         .removeWvClientsForApp(moduleContext.getAppName()));
 

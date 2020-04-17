@@ -1,11 +1,10 @@
 package com.tracelink.dnp.sdk;
 
 import com.google.common.base.Strings;
+import com.hazelcast.core.PartitionService;
 import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
-import com.tracelink.dnp.sdk.events.client.TLEventClient;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
@@ -35,7 +34,6 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
 
     public static final String LOCAL_CONFIG_NAME = "localConfig.json";
 
-    protected TLEventClient tlEventClient;
     protected String namespace;
     protected JsonObject config;
     protected boolean isLocal;
@@ -110,11 +108,8 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
     private Completable postBuildLookupMgrStage() {
         // NOTE: the use of defer here, since we want to chain completables
         // but wait for the previous one to complete
-        return this.initializeWorldViewClient()
-                .andThen(Completable.defer(() ->
-                        RxUtils.rxBlocking(this::registerConsumers, threadPool)
-                                .doOnComplete(() -> baseLogger.info("Completed registering of consumers")))
-                )
+        return RxUtils.rxBlocking(this::registerConsumers, threadPool)
+                .doOnComplete(() -> baseLogger.info("Completed registering of consumers"))
                 .andThen(Completable.defer(this::onStartup));
 
         // TODO Setup Healthservice
@@ -132,10 +127,6 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         // TODO Check Route Map
 
         // TODO Register Consumers
-    }
-
-    private Completable initializeWorldViewClient() {
-        return Completable.fromAction(() -> WorldviewClientsCache.getInstance().init(vertx));
     }
 
     private void loadLocalConfig() {
@@ -188,9 +179,23 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
     private void shutdownInstance() {
         vertx.close();
         TLThreadHelper.terminate();
-        HazelcastClusterManager clusterManager =
-                (HazelcastClusterManager) ((VertxInternal) vertx.getDelegate()).getClusterManager();
-        clusterManager.getHazelcastInstance().shutdown();
+        // When a module is deployed locally with sdk
+        // When Deployed in the cluster  shutdown will get  triggered in vl-kernel
+        if (isLocal) {
+            // https://github.com/vert-x3/vertx-hazelcast/issues/69
+            HazelcastClusterManager clusterManager =
+                    (HazelcastClusterManager) ((VertxInternal) vertx.getDelegate()).getClusterManager();
+            PartitionService partitionService = clusterManager.getHazelcastInstance().getPartitionService();
+            // isClusterSafe -> isClusterSafe() returns true, which means that there are no partitions being migrated
+            // and all backups are in sync at the time the method is called.
+            //isLocalMemberSafe -> returns true, which means that all backups of partitions currently owned by this
+            // local member are in sync at the time the method is called.
+            if (partitionService.isLocalMemberSafe() && partitionService.isClusterSafe()) {
+                // Possible might be race conditions if member failures occur in the cluster after the safety
+                // condition check passes,
+                clusterManager.getHazelcastInstance().getLifecycleService().terminate();
+            }
+        }
     }
 
     protected Single<PrefixLookupManager> registerPrefixLookupManager() {

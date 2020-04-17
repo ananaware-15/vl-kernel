@@ -64,13 +64,13 @@
         </dependency>
         <dependency>
             <groupId>com.tracelink</groupId>
-            <artifactId>lib-utils</artifactId>
-            <version>1.4.1</version>
+            <artifactId>api-dnp-java</artifactId>
+           <version>2.1.0-integration-2.1.0-SNAPSHOT</version>
         </dependency>
         <dependency>
             <groupId>com.tracelink</groupId>
-            <artifactId>api-dnp-java</artifactId>
-           <version>2.1.0-integration-2.1.0-SNAPSHOT</version>
+            <artifactId>lib-sm-client</artifactId>
+            <version>1.1.0-integration-1.1.0-SNAPSHOT</version>
         </dependency>
         <dependency>
             <groupId>com.tracelink</groupId>

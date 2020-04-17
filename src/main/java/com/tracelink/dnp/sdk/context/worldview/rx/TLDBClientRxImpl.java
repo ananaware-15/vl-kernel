@@ -23,8 +23,8 @@ import com.tracelink.dnp.api.exceptions.SchemaValidationException;
 import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.api.exceptions.ValidationException;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
-import com.tracelink.dnp.sdk.context.worldview.WorldviewClientsCache;
-import com.tracelink.dnp.sdk.context.worldview.WorldviewQueryConverter;
+import com.tracelink.dnp.sdk.context.worldview.TLDBClientsCache;
+import com.tracelink.dnp.sdk.context.worldview.TLDBQueryConverter;
 import com.tracelink.dnp.sdk.context.worldview.request.WriteBatchImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewBatchWriteResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewDeleteResultImpl;
@@ -44,6 +44,7 @@ import com.tracelink.wv.client.impl.WorldviewWriteBatchImpl;
 import com.tracelink.wv.common.internal.communication.CommunicationChannelFactory;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.tuple.Pair;
 
@@ -54,7 +55,7 @@ import java.util.Optional;
 import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveKey;
 import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveKeys;
 
-public class WorldviewDatabaseRxImpl implements TLDBClientRx {
+public class TLDBClientRxImpl implements TLDBClientRx {
 
     private WorldviewDatabase internalDatabase;
 
@@ -75,7 +76,7 @@ public class WorldviewDatabaseRxImpl implements TLDBClientRx {
      *
      * @param vertx pass the vertx context
      */
-    public WorldviewDatabaseRxImpl(Vertx vertx) {
+    public TLDBClientRxImpl(Vertx vertx) {
         this.vertx = vertx;
     }
 
@@ -85,7 +86,7 @@ public class WorldviewDatabaseRxImpl implements TLDBClientRx {
      * @param dbName of the database
      * @return a Worldview database
      */
-    public WorldviewDatabaseRxImpl withDB(String dbName) {
+    public TLDBClientRxImpl withDB(String dbName) {
         this.dbName = dbName;
         return this;
     }
@@ -96,7 +97,7 @@ public class WorldviewDatabaseRxImpl implements TLDBClientRx {
      * @param appName application name
      * @return a Worldview database
      */
-    public WorldviewDatabaseRxImpl withAppName(String appName) {
+    public TLDBClientRxImpl withAppName(String appName) {
         this.appName = appName;
         return this;
     }
@@ -107,29 +108,33 @@ public class WorldviewDatabaseRxImpl implements TLDBClientRx {
      * @param dataspace data space name
      * @return a Worldview database
      */
-    public WorldviewDatabaseRxImpl withDSName(String dataspace) {
+    public TLDBClientRxImpl withDSName(String dataspace) {
         this.dataspace = dataspace;
         return this;
     }
 
     private Single<Try<WorldviewDatabase>> createInternalDb(TLDBContext context) {
-        // Do not create if already exists
-        if (internalDatabase != null) {
-            return Single.just(Try.ofNullable(internalDatabase));
-        }
-
-        contextLogger.info("Worldview initialization. DB name is {}.", dbName);
-        WorldviewClientRx worldviewClientRx =
-                new WorldviewClientLogicalRxImpl(new CommunicationChannelFactory(vertx), contextLogger);
-        DbConfig dbConfig = DbConfig.DbConfigBuilder.newInstance()
-                .setDbName(dbName)
-                .setDataspace(dataspace)
-                .build();
-        return worldviewClientRx.createDb(dbConfig)
-                .doOnSuccess(database -> this.internalDatabase = database)
-                .flatMap(database -> this.loadSchema(context))
+        return Single.just(Try.ofNullable(internalDatabase))
+                .map(ob -> {
+                    if (internalDatabase == null) {
+                        WorldviewClientRx worldviewClientRx =
+                                new WorldviewClientLogicalRxImpl(new CommunicationChannelFactory(vertx), contextLogger);
+                        DbConfig dbConfig = DbConfig.DbConfigBuilder.newInstance()
+                                .setDbName(dbName)
+                                .setDataspace(dataspace)
+                                .build();
+                        contextLogger.info("Worldview initialization. DB name is {}.", dbName);
+                        // please be careful with blockingGet(), this is a special case to use it here.
+                        // this may be a temporary solution to make sure only 1 thread run create db
+                        // TODO find solution to replace blockingGet
+                        this.internalDatabase = worldviewClientRx.createDb(dbConfig).blockingGet();
+                        this.loadSchema(context);
+                    }
+                    return internalDatabase;
+                })
                 .map(Try::ofNullable)
-                .onErrorReturn(Try::failure);
+                .onErrorReturn(Try::failure)
+                .subscribeOn(Schedulers.single());
     }
 
     private Single<Try<String>> deleteInternalDb() {
@@ -137,7 +142,7 @@ public class WorldviewDatabaseRxImpl implements TLDBClientRx {
         WorldviewClientRx worldviewClientRx =
                 new WorldviewClientLogicalRxImpl(new CommunicationChannelFactory(vertx), contextLogger);
         return worldviewClientRx.deleteDataspace(dataspace)
-                .doOnSuccess(dsName -> WorldviewClientsCache.getInstance().removeWvClientsWithDataspace(dataspace))
+                .doOnSuccess(dsName -> TLDBClientsRxCache.getInstance().removeClientsWithDataspace(dataspace))
                 .map(Try::ofNullable)
                 .onErrorReturn(Try::failure);
     }
@@ -168,7 +173,7 @@ public class WorldviewDatabaseRxImpl implements TLDBClientRx {
         return db.insertOne(params.getLeft(), params.getRight())
                 .map(res -> res.map(WorldviewWriteResultImpl::new)
                         .map(r -> (WriteResult) r)
-                        .mapException(WorldviewDatabaseRxImpl::toDnpException)
+                        .mapException(TLDBClientRxImpl::toDnpException)
                 );
     }
 
@@ -177,7 +182,7 @@ public class WorldviewDatabaseRxImpl implements TLDBClientRx {
         return db.saveOne(params.getLeft(), params.getRight())
                 .map(res -> res.map(WorldviewWriteResultImpl::new)
                         .map(r -> (WriteResult) r)
-                        .mapException(WorldviewDatabaseRxImpl::toDnpException)
+                        .mapException(TLDBClientRxImpl::toDnpException)
                 );
     }
 
@@ -186,7 +191,7 @@ public class WorldviewDatabaseRxImpl implements TLDBClientRx {
         return db.deleteOne(params.getLeft(), params.getRight())
                 .map(res -> res.map(WorldviewDeleteResultImpl::new)
                         .map(r -> (DeleteResult) r)
-                        .mapException(WorldviewDatabaseRxImpl::toDnpException)
+                        .mapException(TLDBClientRxImpl::toDnpException)
                 );
     }
 
@@ -195,7 +200,7 @@ public class WorldviewDatabaseRxImpl implements TLDBClientRx {
         return db.getOne(params.getLeft(), params.getRight())
                 .map(res -> res.map(WorldviewReadResultImpl::new)
                         .map(r -> (ReadResult) r)
-                        .mapException(WorldviewDatabaseRxImpl::toDnpException)
+                        .mapException(TLDBClientRxImpl::toDnpException)
                 );
     }
 
@@ -204,7 +209,7 @@ public class WorldviewDatabaseRxImpl implements TLDBClientRx {
         return db.getMany(params.getLeft(), params.getRight())
                 .map(res -> res.map(WorldviewReadResultImpl::new)
                         .map(r -> (ReadResult) r)
-                        .mapException(WorldviewDatabaseRxImpl::toDnpException)
+                        .mapException(TLDBClientRxImpl::toDnpException)
                 );
     }
 
@@ -213,7 +218,7 @@ public class WorldviewDatabaseRxImpl implements TLDBClientRx {
         return db.insertMany(params.getLeft(), params.getRight())
                 .map(res -> res.map(WorldviewWriteResultImpl::new)
                         .map(r -> (WriteResult) r)
-                        .mapException(WorldviewDatabaseRxImpl::toDnpException)
+                        .mapException(TLDBClientRxImpl::toDnpException)
                 );
     }
 
@@ -227,7 +232,7 @@ public class WorldviewDatabaseRxImpl implements TLDBClientRx {
             return db.saveMany(wvWriteBatchTry.get(), params.getRight())
                     .map(res -> res.map(WorldviewWriteResultImpl::new)
                             .map(r -> (WriteResult) r)
-                            .mapException(WorldviewDatabaseRxImpl::toDnpException)
+                            .mapException(TLDBClientRxImpl::toDnpException)
                     );
         }
     }
@@ -242,7 +247,7 @@ public class WorldviewDatabaseRxImpl implements TLDBClientRx {
             return db.saveMany(wvWriteBatchTry.get(), params.getRight())
                     .map(res -> res.map(WorldviewDeleteResultImpl::new)
                             .map(r -> (DeleteResult) r)
-                            .mapException(WorldviewDatabaseRxImpl::toDnpException)
+                            .mapException(TLDBClientRxImpl::toDnpException)
                     );
         }
     }
@@ -254,7 +259,7 @@ public class WorldviewDatabaseRxImpl implements TLDBClientRx {
         return db.saveMany(params.getLeft(), params.getRight())
                 .map(res -> res.map(WorldviewBatchWriteResultImpl::new)
                         .map(r -> (BatchWriteResult) r)
-                        .mapException(WorldviewDatabaseRxImpl::toDnpException)
+                        .mapException(TLDBClientRxImpl::toDnpException)
                 );
     }
 
@@ -265,7 +270,7 @@ public class WorldviewDatabaseRxImpl implements TLDBClientRx {
         return db.scan(scanInfo.getLeft(), scanInfo.getRight(), params.getRight())
                 .map(res -> res.map(WorldviewReadResultImpl::new)
                         .map(r -> (ReadResult) r)
-                        .mapException(WorldviewDatabaseRxImpl::toDnpException)
+                        .mapException(TLDBClientRxImpl::toDnpException)
                 );
     }
 
@@ -275,7 +280,7 @@ public class WorldviewDatabaseRxImpl implements TLDBClientRx {
         return db.query(params.getLeft(), params.getRight())
                 .map(res -> res.map(WorldviewReadResultImpl::new)
                         .map(r -> (ReadResult) r)
-                        .mapException(WorldviewDatabaseRxImpl::toDnpException)
+                        .mapException(TLDBClientRxImpl::toDnpException)
                 );
     }
 
@@ -284,7 +289,7 @@ public class WorldviewDatabaseRxImpl implements TLDBClientRx {
         return db.insertSchema(params.getLeft(), params.getRight())
                 .map(res -> res.map(WorldviewWriteResultImpl::new)
                         .map(r -> (WriteResult) r)
-                        .mapException(WorldviewDatabaseRxImpl::toDnpException)
+                        .mapException(TLDBClientRxImpl::toDnpException)
                 );
     }
 
@@ -526,7 +531,7 @@ public class WorldviewDatabaseRxImpl implements TLDBClientRx {
                 new com.tracelink.wv.common.model.context.ReadContext();
         readContext.setKeyOnly(context.isKeyOnly());
 
-        return WorldviewQueryConverter.toWorldviewQueryWithScope(query)
+        return TLDBQueryConverter.toWorldviewQueryWithScope(query)
                 .map(qws -> Pair.of(qws, readContext))
                 .mapException(e -> new ValidationException("Bad query content.", e))
                 .map(

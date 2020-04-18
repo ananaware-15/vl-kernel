@@ -3,7 +3,7 @@ package com.tracelink.dnp.sdk.context.worldview.utils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.sdk.models.s3.S3Configuration;
-import com.tracelink.dnp.sdk.utils.Utils;
+import org.apache.commons.lang3.ObjectUtils;
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
 import software.amazon.awssdk.core.client.config.ClientOverrideConfiguration;
 import software.amazon.awssdk.core.retry.RetryPolicy;
@@ -107,10 +107,10 @@ public class AwsClientConfiguration {
                     .withCustomBackoffStrategy(customBackoffStrategy)
                     .withBaseDelay(baseDelay)
                     .withMaxBackoff(maxBackoff)
-                    .withMaxError(Utils.orElse(maxErrorRetry, DEFAULT_MAX_ERROR_RETRY))
+                    .withMaxError(ObjectUtils.defaultIfNull(maxErrorRetry, DEFAULT_MAX_ERROR_RETRY))
                     .build();
 
-            this.clientOverrides = Utils.orElse(clientOverrides, AwsUtils.getOverrides(retryPolicy));
+            this.clientOverrides = ObjectUtils.defaultIfNull(clientOverrides, AwsUtils.getOverrides(retryPolicy));
             this.region = AwsUtils.getRegion(region, regionProvider);
 
             return new AwsClientConfiguration(this);

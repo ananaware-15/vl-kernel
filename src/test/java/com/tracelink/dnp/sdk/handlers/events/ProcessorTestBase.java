@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.handlers.events;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.sdk.context.ContextTestHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.TLDBClientsCache;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientsRxCache;
@@ -21,7 +22,7 @@ import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 
 @SuppressWarnings({"unchecked"})
-public class ProcessorTestBase {
+public class ProcessorTestBase extends ContextTestHelper {
 
     protected static final long TIMEOUT = 10000;
     protected static final String APP_NAME = "foo";
@@ -39,6 +40,7 @@ public class ProcessorTestBase {
 
     @Before
     public void beforeEach() {
+        super.beforeEach();
         io.vertx.core.json.JsonObject jsonObject = new io.vertx.core.json.JsonObject();
         jsonObject.put("deploymentName", "dep1");
         jsonObject.put("provider", "tracelink");

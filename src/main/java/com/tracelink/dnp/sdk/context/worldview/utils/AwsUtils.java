@@ -1,6 +1,6 @@
 package com.tracelink.dnp.sdk.context.worldview.utils;
 
-import com.tracelink.dnp.sdk.utils.Utils;
+import org.apache.commons.lang3.ObjectUtils;
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
 import software.amazon.awssdk.core.client.config.ClientOverrideConfiguration;
 import software.amazon.awssdk.core.retry.RetryPolicy;
@@ -46,7 +46,7 @@ public class AwsUtils {
     public static Region getRegion(Region region, AwsRegionProvider regionProvider) {
         return Optional.ofNullable(regionProvider)
                 .map(AwsRegionProvider::getRegion)
-                .orElse(Utils.orElse(region, DEFAULT_REGION));
+                .orElse(ObjectUtils.defaultIfNull(region, DEFAULT_REGION));
     }
 
 }

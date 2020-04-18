@@ -10,8 +10,8 @@ import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.context.worldview.TLDBClientsCache;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientsRxCache;
-import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
+import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
 import com.tracelink.dnp.utils.functional.Try;
@@ -21,8 +21,13 @@ import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.EventBus;
 import org.junit.Before;
 import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.Mock;
 import org.powermock.api.mockito.PowerMockito;
+import org.powermock.core.classloader.annotations.PowerMockIgnore;
+import org.powermock.modules.junit4.PowerMockRunner;
+import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -35,7 +40,10 @@ import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.Assert.assertThat;
 
-public class DnpContextBuilderTest {
+@RunWith(PowerMockRunner.class)
+@PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
+@PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
+public class DnpContextBuilderTest extends ContextTestHelper {
 
     private static final ExecutorService threadPool = Executors.newFixedThreadPool(1);
     private JsonObject defaultConfig;
@@ -52,6 +60,7 @@ public class DnpContextBuilderTest {
 
     @Before
     public void beforeEach() {
+        super.beforeEach();
         io.vertx.core.json.JsonObject jsonObject = new io.vertx.core.json.JsonObject();
         jsonObject.put("deploymentName", "dep1");
         jsonObject.put("provider", "tracelink");
@@ -168,7 +177,7 @@ public class DnpContextBuilderTest {
                 .withLicensePlate("XXYY");
     }
 
-    private static class MyDnpEventHandler
+    static class MyDnpEventHandler
             extends DnpEventHandler<HelloRequest, HelloResponse> {
 
         @Override
@@ -177,7 +186,7 @@ public class DnpContextBuilderTest {
         }
     }
 
-    private static class MyDnpEventHandlerRx
+    static class MyDnpEventHandlerRx
             extends DnpEventHandlerRx<HelloRequest, HelloResponse> {
 
         @Override

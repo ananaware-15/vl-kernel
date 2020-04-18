@@ -11,12 +11,12 @@ import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalR
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.exceptions.HandlerException;
-import com.tracelink.dnp.sdk.handlers.events.common.DnpBaseEventProcessor;
-import com.tracelink.dnp.sdk.handlers.events.common.DnpIntermediateRequest;
 import com.tracelink.dnp.sdk.handlers.events.ProcessorTestBase;
 import com.tracelink.dnp.sdk.handlers.events.ProcessorTestHelper.TLEventHandlerRxBad;
 import com.tracelink.dnp.sdk.handlers.events.ProcessorTestHelper.TLEventHandlerRxGood;
 import com.tracelink.dnp.sdk.handlers.events.ProcessorTestHelper.TLEventHandlerRxProcessFail;
+import com.tracelink.dnp.sdk.handlers.events.common.DnpBaseEventProcessor;
+import com.tracelink.dnp.sdk.handlers.events.common.DnpIntermediateRequest;
 import com.tracelink.dnp.sdk.logging.ContextKeys;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
@@ -42,7 +42,6 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
-import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
@@ -66,7 +65,6 @@ import static org.mockito.ArgumentMatchers.anyString;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
-@PrepareForTest({})
 public class DnpEventProcessorRxTest extends ProcessorTestBase {
 
     @Test

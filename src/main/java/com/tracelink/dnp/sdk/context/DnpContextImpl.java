@@ -2,18 +2,21 @@ package com.tracelink.dnp.sdk.context;
 
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
+import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.policy.PolicyClient;
 import com.tracelink.dnp.api.context.secret.SecretClient;
 import com.tracelink.dnp.api.context.timer.TimerClient;
 import com.tracelink.dnp.api.context.transport.TransportClient;
+import com.tracelink.dnp.api.context.worldview.S3Client;
 import com.tracelink.dnp.api.context.worldview.TLDBClient;
 import com.tracelink.dnp.api.context.worldview.WorldviewClient;
 import com.tracelink.dnp.sdk.context.configuration.ConfigurationClientImpl;
 import com.tracelink.dnp.sdk.context.headers.HeadersImpl;
 import com.tracelink.dnp.sdk.context.timer.TimerClientImpl;
 import com.tracelink.dnp.sdk.context.transport.TransportClientImpl;
+import com.tracelink.dnp.sdk.context.worldview.AwsHub;
 import com.tracelink.dnp.sdk.context.worldview.TLDBClientsCache;
 import com.tracelink.dnp.sdk.context.worldview.WorldviewClientImpl;
 import com.tracelink.wv.common.model.tcp.DbConfig;
@@ -51,6 +54,7 @@ public class DnpContextImpl implements DnpContext {
     private WorldviewClient initWorldview(Headers headers) {
         return WorldviewClientImpl.builder()
                 .withTLDB(getTldb(headers))
+                .withS3(getS3(headers.event(), logger))
                 .build();
     }
 
@@ -64,6 +68,10 @@ public class DnpContextImpl implements DnpContext {
                 .setDataspace(dataspace)
                 .build())
                 .get();
+    }
+
+    private static S3Client getS3(EventHeaders eventHeaders, ContextLogger logger) {
+        return new AwsHub(eventHeaders, logger).getS3Client();
     }
 
     @Override

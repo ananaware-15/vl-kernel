@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.worldview;
 
+import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.S3Client;
@@ -15,14 +16,15 @@ public class AwsHub {
     private EventHeaders eventHeaders;
     private ContextLogger contextLogger;
 
-    private Map<Region, S3Client> s3ClientsByRegion;
+    private Map<Region, S3Client> s3ClientsByRegion = Maps.newHashMap();
 
     /**
      * AwsHub Constructor
-     * @param eventHeaders DnpContext EventHeaders {@link EventHeaders}
+     *
+     * @param eventHeaders  DnpContext EventHeaders {@link EventHeaders}
      * @param contextLogger Shared Logger {@link ContextLogger}
      */
-    public AwsHub(EventHeaders eventHeaders,ContextLogger contextLogger) {
+    public AwsHub(EventHeaders eventHeaders, ContextLogger contextLogger) {
         clientConfig = AwsClientConfigRegistry.getConfig(contextLogger);
         this.eventHeaders = eventHeaders;
         this.contextLogger = contextLogger;
@@ -30,6 +32,7 @@ public class AwsHub {
 
     /**
      * Creates and Returns an Aws S3Client w/ preconfigured DnpContext attributes
+     *
      * @return {@link S3Client}
      */
     public S3Client getS3Client() {

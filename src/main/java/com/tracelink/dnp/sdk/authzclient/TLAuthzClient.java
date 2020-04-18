@@ -70,9 +70,10 @@ public class TLAuthzClient implements AuthzClient {
         if (jwtAuthzToken.equalsIgnoreCase("Authz")) {
             return new JsonObject().toString();
         }
-        //get public key and decode authz token into plain text
-        publicKey = Optional.ofNullable(VaultKeyLoader.authzPublicKey)
-                .orElseThrow(() -> new IllegalArgumentException("Private key not found"));
+        //get public key and decode authz token into plain text. USE once vault is ready
+
+//        publicKey = Optional.ofNullable(VaultKeyLoader.getINSTANCE().getPublicKey())
+//                .orElseThrow(() -> new IllegalArgumentException("public key not found"));
 
 //        Claims claims = Jwts.claims();
 //        try {

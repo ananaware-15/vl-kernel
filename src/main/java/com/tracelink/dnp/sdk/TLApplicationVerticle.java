@@ -70,7 +70,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     protected Completable onStartup() {
         return Observable.fromIterable(internalDelegates).flatMapCompletable(InternalDelegate::onStartup)
                 .andThen(Completable.defer(this::initializePolicyClient))
-                .andThen(Completable.defer(this::loadAuthzPublicKeyFromVault));
+                .andThen(Completable.defer(this::loadAuthzSecretKeyFromVault));
     }
 
     /**
@@ -227,9 +227,13 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         }
     }
 
-    private Completable loadAuthzPublicKeyFromVault() {
-        VaultKeyLoader vaultKeyLoader = new VaultKeyLoader(legacyDelegate.startupContext);
-        return Completable.fromSingle(vaultKeyLoader.getPublicKeyFromVault());
+    private Completable loadAuthzSecretKeyFromVault() {
+        if(!isLocal) {
+            VaultKeyLoader vaultKeyLoader = VaultKeyLoader.getINSTANCE();
+            return Completable.fromSingle(vaultKeyLoader.getSecretFromVault(legacyDelegate.startupContext));
+        }else {
+            return Completable.complete();
+        }
     }
 
     abstract static class InternalDelegate {

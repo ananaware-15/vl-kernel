@@ -3,7 +3,9 @@ package com.tracelink.dnp.sdk.utils;
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
 import com.tracelink.dnp.sdk.events.impl.HandlerReturn;
 import com.tracelink.dnp.sdk.exceptions.HandlerException;
@@ -11,6 +13,7 @@ import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.core.eventbus.DeliveryOptions;
 import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.eventbus.Message;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.junit.Before;
 import org.junit.Test;
@@ -19,7 +22,11 @@ import org.powermock.api.mockito.PowerMockito;
 
 import java.util.Optional;
 
+import static com.tracelink.dnp.utils.DnpUtils.utcNow;
+import static com.tracelink.dnp.utils.DnpUtils.uuid;
+import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThat;
@@ -179,5 +186,58 @@ public class ErrorHandlingUtilsTest {
                 result.getErrorCode());
 
         assertEquals("Should have 1 error", 1, result.getErrors().size());
+    }
+
+    @Test
+    public void testConvertHeaderWithNameToException() {
+        HeadersInternalResponseHeaderV2 header = buildHeader("400", "BadRequestException");
+        DnpException exception = errorHandlingUtils.convertHeaderToException(header, logger);
+        assertThat(exception, is(not(nullValue())));
+        assertThat(exception, is(instanceOf(BadRequestException.class)));
+        assertThat(exception.getMessage(), is("DEMO"));
+    }
+
+    @Test
+    public void testConvertHeaderWithCodeToException() {
+        HeadersInternalResponseHeaderV2 header = buildHeader("400_BAD_REQUEST", null);
+        DnpException exception = errorHandlingUtils.convertHeaderToException(header, logger);
+        assertThat(exception, is(not(nullValue())));
+        assertThat(exception, is(instanceOf(BadRequestException.class)));
+        assertThat(exception.getMessage(), is("DEMO"));
+    }
+
+    @Test
+    public void testConvertHeaderWithNameToExceptionFailure() {
+        HeadersInternalResponseHeaderV2 header = buildHeader("400", "NoSuchExceptionName");
+        DnpException exception = errorHandlingUtils.convertHeaderToException(header, logger);
+        assertThat(exception, is(not(nullValue())));
+        assertThat(exception, is(instanceOf(InternalServerErrorException.class)));
+        assertThat(exception.getMessage(), is("DEMO"));
+    }
+
+    private HeadersInternalResponseHeaderV2 buildHeader(String errorCode, String exceptionName) {
+        HeaderContextV2 headerContext = new HeaderContextV2()
+                .withAppName("foo")
+                .withAuthzToken("Authz")
+                .withEventId(uuid())
+                .withOwnerId(uuid())
+                .withPublisher(uuid())
+                .withTimestamp(utcNow());
+
+        HeadersInternalResponseHeaderV2 header = new HeadersInternalResponseHeaderV2()
+                .withContext(headerContext)
+                .withEventName("foo:foo-bar:v1")
+                .withErrMsg("DEMO")
+                .withIsErr(true)
+                .withLicensePlate("XXYY");
+
+        if (StringUtils.isNotEmpty(errorCode)) {
+            header.setErrCode(errorCode);
+        }
+        if (StringUtils.isNotEmpty(exceptionName)) {
+            header.setExceptionName(exceptionName);
+        }
+
+        return header;
     }
 }

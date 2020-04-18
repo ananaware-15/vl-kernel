@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.worldview;
 
+import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.worldview.AthenaClient;
 import com.tracelink.dnp.api.context.worldview.DynamoClient;
 import com.tracelink.dnp.api.context.worldview.ElasticSearchClient;
@@ -10,6 +11,10 @@ import com.tracelink.dnp.api.context.worldview.RedshiftClient;
 import com.tracelink.dnp.api.context.worldview.S3Client;
 import com.tracelink.dnp.api.context.worldview.TLDBClient;
 import com.tracelink.dnp.api.context.worldview.WorldviewClient;
+import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import software.amazon.awssdk.regions.Region;
+
+import java.util.Map;
 
 public class WorldviewClientImpl implements WorldviewClient {
 
@@ -23,7 +28,9 @@ public class WorldviewClientImpl implements WorldviewClient {
     private final S3Client s3Client;
     private final TLDBClient tldbClient;
 
+
     private WorldviewClientImpl(WALClientBuilder builder) {
+
         this.athenaClient = builder.athenaClient;
         this.dynamoClient = builder.dynamoClient;
         this.esClient = builder.esClient;
@@ -33,7 +40,6 @@ public class WorldviewClientImpl implements WorldviewClient {
         this.redshiftClient = builder.redshiftClient;
         this.s3Client = builder.s3Client;
         this.tldbClient = builder.tldbClient;
-
     }
 
     @Override
@@ -97,6 +103,10 @@ public class WorldviewClientImpl implements WorldviewClient {
         private S3Client s3Client;
         private TLDBClient tldbClient;
 
+        private WALClientBuilder() {
+
+        }
+
         public WALClientBuilder withAthena(AthenaClient athena) {
             this.athenaClient = athena;
             return this;
@@ -104,6 +114,11 @@ public class WorldviewClientImpl implements WorldviewClient {
 
         public WALClientBuilder withDynamo(DynamoClient dynamo) {
             this.dynamoClient = dynamo;
+            return this;
+        }
+
+        public WALClientBuilder withElasticSearch(ElasticSearchClient elasticSearch) {
+            this.esClient = elasticSearch;
             return this;
         }
 
@@ -140,7 +155,5 @@ public class WorldviewClientImpl implements WorldviewClient {
         public WorldviewClient build() {
             return new WorldviewClientImpl(this);
         }
-
-
     }
 }

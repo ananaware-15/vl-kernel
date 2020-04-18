@@ -24,6 +24,7 @@ public class WorldviewClientRxImpl implements WorldviewClientRx {
     private final TLDBClientRx tldbClient;
 
     private WorldviewClientRxImpl(WALRxClientBuilder builder) {
+
         this.athenaClient = builder.athenaClient;
         this.dynamoClient = builder.dynamoClient;
         this.esClient = builder.esClient;

@@ -22,19 +22,29 @@ public class VaultKeyLoader {
     public PublicKey getPublicKey() {
         return publicKey;
     }
+
     private PublicKey publicKey;
 
     private Context context;
 
     private VaultKeyLoader(){}
 
-    public static VaultKeyLoader getINSTANCE () {
-        if(INSTANCE == null) {
+    /**
+     *
+     * @return instance of the class
+     */
+    public static VaultKeyLoader getInstance() {
+        if (INSTANCE == null) {
             INSTANCE = new VaultKeyLoader();
         }
         return INSTANCE;
     }
 
+    /**
+     *
+     * @param context context
+     * @return Single of secret key from the vault
+     */
     public Single<String> getSecretFromVault(Context context) {
         return Try.ofNullable(new VaultClient(context))
                 .map(Single::just)
@@ -52,7 +62,7 @@ public class VaultKeyLoader {
      *
      * @param pemKey input pem key
      */
-    private void decodeSecretKey(String pemKey){
+    private void decodeSecretKey(String pemKey) {
         PEMParser pemParser = new PEMParser(new StringReader(pemKey));
         try {
             SubjectPublicKeyInfo subjectPublicKeyInfo = (SubjectPublicKeyInfo) pemParser.readObject();

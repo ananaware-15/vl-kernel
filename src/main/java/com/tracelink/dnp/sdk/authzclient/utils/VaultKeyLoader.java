@@ -63,8 +63,7 @@ public class VaultKeyLoader {
      * @param pemKey input pem key
      */
     private void decodeSecretKey(String pemKey) {
-        PEMParser pemParser = new PEMParser(new StringReader(pemKey));
-        try {
+        try(PEMParser pemParser = new PEMParser(new StringReader(pemKey))) {
             SubjectPublicKeyInfo subjectPublicKeyInfo = (SubjectPublicKeyInfo) pemParser.readObject();
             JcaPEMKeyConverter converter = new JcaPEMKeyConverter();
             publicKey = converter.getPublicKey(subjectPublicKeyInfo);

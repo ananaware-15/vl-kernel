@@ -16,12 +16,10 @@ import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.reactivex.plugins.RxJavaPlugins;
-import io.vertx.core.impl.VertxInternal;
 import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.RxHelper;
 import io.vertx.reactivex.core.AbstractVerticle;
 import io.vertx.reactivex.core.Context;
-import io.vertx.spi.cluster.hazelcast.HazelcastClusterManager;
 
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
@@ -162,8 +160,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
                 .andThen(Completable.defer(this::rxUnRegisterConsumers)
                         .doOnComplete(() -> baseLogger.info("Stopped app")))
                 // close hazelcast instance cleanly
-                .andThen(Completable.defer(() ->
-                        Completable.fromAction(this::shutdownInstance))
+                .andThen(Completable.defer(this::shutdownInstance)
                         .timeout(10, TimeUnit.SECONDS))
                 .doOnComplete(() -> baseLogger.info("Unregistered member from Hazelcast"))
                 // we need to close the vertx even if there is an error raised
@@ -173,21 +170,24 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
 
     /**
      * Attempting graceful shutdown for member instance from hazelcast network
-     * https://hazelcast.zendesk.com/hc/en-us/articles/115004425363-How-do-I-safely-kill-a-cluster-member-
+     * Since HazelcastClusterManager is not created manually by the sdk or kernel
+     * vertx.close() will internally closeClusterManager
+     * https://github.com/eclipse-vertx/vert.x/blob/71c6cff74ab1bd7eb4641a1f6eb87ca90e199fe6/src/main/java/
+     * io/vertx/core/impl/VertxImpl.java#L499
+     * https://github.com/vert-x3/vertx-hazelcast/issues/38
      */
-    private void shutdownInstance() {
+    private Completable shutdownInstance() {
         baseLogger.info("shutdown of base verticle triggered");
         // When a module is deployed locally with sdk
         // When Deployed in the cluster  shutdown will get  triggered in vl-kernel
         if (isLocal) {
-            vertx.close();
-            TLThreadHelper.terminate();
-            baseLogger.info("shutdown of hazelcast verticle triggered isLocal");
-            // https://github.com/vert-x3/vertx-hazelcast/issues/69
-            HazelcastClusterManager clusterManager =
-                    (HazelcastClusterManager) ((VertxInternal) vertx.getDelegate()).getClusterManager();
-            clusterManager.getHazelcastInstance().shutdown();
+            return Completable.fromAction(() -> vertx.close())
+                    .andThen(Completable.defer(() -> Completable.fromAction(() -> {
+                        baseLogger.info("Vertx instance has been closed");
+                        TLThreadHelper.terminate();
+                    })));
         }
+        return Completable.complete();
     }
 
     protected Single<PrefixLookupManager> registerPrefixLookupManager() {

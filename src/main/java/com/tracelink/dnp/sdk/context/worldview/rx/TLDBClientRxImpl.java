@@ -388,8 +388,8 @@ public class TLDBClientRxImpl implements TLDBClientRx {
         key = toEffectiveKey(key);
         com.tracelink.wv.common.model.context.ReadContext readContext =
                 new com.tracelink.wv.common.model.context.ReadContext(context.getContextLogger());
-        com.tracelink.wv.common.model.context.ReadContext childContext = ContextUtils.getChildReadContext(readContext);
-        childContext.setConsistencyMode(ConsistencyMode.EVENTUAL);
+        com.tracelink.wv.common.model.context.ReadContext childContext =
+                ContextUtils.getChildReadContext(readContext, ConsistencyMode.EVENTUAL, context.isKeyOnly());
 
         Pair<String, com.tracelink.wv.common.model.context.ReadContext> params = Pair.of(key, childContext);
         return getDbInstance(context)
@@ -407,8 +407,8 @@ public class TLDBClientRxImpl implements TLDBClientRx {
         key = toEffectiveKey(key);
         com.tracelink.wv.common.model.context.ReadContext readContext =
                 new com.tracelink.wv.common.model.context.ReadContext(context.getContextLogger());
-        com.tracelink.wv.common.model.context.ReadContext childContext = ContextUtils.getChildReadContext(readContext);
-        childContext.setConsistencyMode(ConsistencyMode.LATEST);
+        com.tracelink.wv.common.model.context.ReadContext childContext =
+                ContextUtils.getChildReadContext(readContext, ConsistencyMode.LATEST, context.isKeyOnly());
 
         Pair<String, com.tracelink.wv.common.model.context.ReadContext> params = Pair.of(key, childContext);
         return getDbInstance(context)
@@ -459,7 +459,7 @@ public class TLDBClientRxImpl implements TLDBClientRx {
      */
     public Single<Try<WriteResult>> insertSchema(List<String> schemas) {
         Pair<List<String>, com.tracelink.wv.common.model.context.WriteContext> params = Pair.of(schemas,
-                ContextUtils.getChildWriteContext(null));
+                ContextUtils.getChildWriteContext());
         // internalDatabase must be ready before this call
         return insertSchemaWithDb(internalDatabase, params);
     }
@@ -503,8 +503,8 @@ public class TLDBClientRxImpl implements TLDBClientRx {
         keys = toEffectiveKeys(keys);
         com.tracelink.wv.common.model.context.ReadContext readContext =
                 new com.tracelink.wv.common.model.context.ReadContext(context.getContextLogger());
-        com.tracelink.wv.common.model.context.ReadContext childContext = ContextUtils.getChildReadContext(readContext);
-        childContext.setConsistencyMode(ConsistencyMode.EVENTUAL);
+        com.tracelink.wv.common.model.context.ReadContext childContext =
+                ContextUtils.getChildReadContext(readContext, ConsistencyMode.EVENTUAL, context.isKeyOnly());
 
         Pair<List<String>, com.tracelink.wv.common.model.context.ReadContext> params = Pair.of(keys, childContext);
         return getDbInstance(context)
@@ -522,8 +522,8 @@ public class TLDBClientRxImpl implements TLDBClientRx {
         keys = toEffectiveKeys(keys);
         com.tracelink.wv.common.model.context.ReadContext readContext =
                 new com.tracelink.wv.common.model.context.ReadContext(context.getContextLogger());
-        com.tracelink.wv.common.model.context.ReadContext childContext = ContextUtils.getChildReadContext(readContext);
-        childContext.setConsistencyMode(ConsistencyMode.LATEST);
+        com.tracelink.wv.common.model.context.ReadContext childContext =
+                ContextUtils.getChildReadContext(readContext, ConsistencyMode.LATEST, context.isKeyOnly());
 
         Pair<List<String>, com.tracelink.wv.common.model.context.ReadContext> params = Pair.of(keys, childContext);
         return getDbInstance(context)
@@ -535,8 +535,8 @@ public class TLDBClientRxImpl implements TLDBClientRx {
     public Single<ReadResult> scan(String lastScanKey, int pageSize, ReadContext context) {
         com.tracelink.wv.common.model.context.ReadContext readContext =
                 new com.tracelink.wv.common.model.context.ReadContext(context.getContextLogger());
-        com.tracelink.wv.common.model.context.ReadContext childContext = ContextUtils.getChildReadContext(readContext);
-        childContext.setConsistencyMode(ConsistencyMode.EVENTUAL);
+        com.tracelink.wv.common.model.context.ReadContext childContext =
+                ContextUtils.getChildReadContext(readContext, ConsistencyMode.EVENTUAL, context.isKeyOnly());
 
         Pair<Pair<String, Integer>, com.tracelink.wv.common.model.context.ReadContext> params =
                 Pair.of(Pair.of(lastScanKey, pageSize), childContext);
@@ -555,8 +555,8 @@ public class TLDBClientRxImpl implements TLDBClientRx {
     public Single<ReadResult> scanLatest(String lastScanKey, int pageSize, ReadContext context) {
         com.tracelink.wv.common.model.context.ReadContext readContext =
                 new com.tracelink.wv.common.model.context.ReadContext(context.getContextLogger());
-        com.tracelink.wv.common.model.context.ReadContext childContext = ContextUtils.getChildReadContext(readContext);
-        childContext.setConsistencyMode(ConsistencyMode.LATEST);
+        com.tracelink.wv.common.model.context.ReadContext childContext =
+                ContextUtils.getChildReadContext(readContext, ConsistencyMode.LATEST, context.isKeyOnly());
 
         Pair<Pair<String, Integer>, com.tracelink.wv.common.model.context.ReadContext> params =
                 Pair.of(Pair.of(lastScanKey, pageSize), childContext);
@@ -570,9 +570,8 @@ public class TLDBClientRxImpl implements TLDBClientRx {
         // TODO: use thread pool
         com.tracelink.wv.common.model.context.ReadContext readContext =
                 new com.tracelink.wv.common.model.context.ReadContext(context.getContextLogger());
-        com.tracelink.wv.common.model.context.ReadContext childContext = ContextUtils.getChildReadContext(readContext);
-        childContext.setKeyOnly(context.isKeyOnly());
-        childContext.setConsistencyMode(ConsistencyMode.EVENTUAL);
+        com.tracelink.wv.common.model.context.ReadContext childContext =
+                ContextUtils.getChildReadContext(readContext, ConsistencyMode.EVENTUAL, context.isKeyOnly());
 
         return TLDBQueryConverter.toWorldviewQueryWithScope(query)
                 .map(qws -> Pair.of(qws, childContext))
@@ -593,9 +592,8 @@ public class TLDBClientRxImpl implements TLDBClientRx {
     public Single<ReadResult> queryLatest(Query query, ReadContext context) {
         com.tracelink.wv.common.model.context.ReadContext readContext =
                 new com.tracelink.wv.common.model.context.ReadContext(context.getContextLogger());
-        com.tracelink.wv.common.model.context.ReadContext childContext = ContextUtils.getChildReadContext(readContext);
-        childContext.setKeyOnly(context.isKeyOnly());
-        childContext.setConsistencyMode(ConsistencyMode.LATEST);
+        com.tracelink.wv.common.model.context.ReadContext childContext =
+                ContextUtils.getChildReadContext(readContext, ConsistencyMode.LATEST, context.isKeyOnly());
 
         return TLDBQueryConverter.toWorldviewQueryWithScope(query)
                 .map(qws -> Pair.of(qws, childContext))

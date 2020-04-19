@@ -132,7 +132,7 @@ public class WorldviewDatabaseImpl implements Database {
                         // this may be a temporary solution to make sure only 1 thread run create db
                         // TODO find solution to replace blockingGet
                         this.internalDatabase = worldviewClientRx.createDb(dbConfig,
-                                ContextUtils.genChildWriteContext(null))
+                                ContextUtils.getChildWriteContext())
                                 .blockingGet();
                         this.loadSchema();
                     }
@@ -147,7 +147,7 @@ public class WorldviewDatabaseImpl implements Database {
         contextLogger.info("Worldview initialization. DB name is {}.", dbName);
         WorldviewClientRx worldviewClientRx =
                 new WorldviewClientLogicalRxImpl(new CommunicationChannelFactory(vertx), contextLogger);
-        return worldviewClientRx.deleteDataspace(dataspace, ContextUtils.genChildWriteContext(null))
+        return worldviewClientRx.deleteDataspace(dataspace, ContextUtils.getChildWriteContext())
                 .doOnSuccess(dsName -> WorldviewClientsCache.getInstance().removeWvClientsWithDataspace(dataspace))
                 .map(Try::ofNullable)
                 .onErrorReturn(Try::failure);
@@ -373,7 +373,7 @@ public class WorldviewDatabaseImpl implements Database {
     @Override
     public Single<Try<WriteResult>> insertOne(String json, WriteContext context) {
         Pair<String, com.tracelink.wv.common.model.context.WriteContext> params = Pair.of(json,
-                ContextUtils.getChildWriteContext(null));
+                ContextUtils.getChildWriteContext());
         return getDbInstance()
                 .flatMap(worldviewDatabase -> chainAsync(worldviewDatabase, params, this::insertOneWithDb));
     }
@@ -382,8 +382,7 @@ public class WorldviewDatabaseImpl implements Database {
     public Single<Try<ReadResult>> getOne(String key, ReadContext context) {
         key = toEffectiveKey(key);
         com.tracelink.wv.common.model.context.ReadContext readContext =
-                ContextUtils.getChildReadContext(null);
-        readContext.setConsistencyMode(ConsistencyMode.LATEST);
+                ContextUtils.getChildReadContext(ConsistencyMode.LATEST, context.isKeyOnly());
 
         Pair<String, com.tracelink.wv.common.model.context.ReadContext> params = Pair.of(key, readContext);
         return getDbInstance()
@@ -393,7 +392,7 @@ public class WorldviewDatabaseImpl implements Database {
     @Override
     public Single<Try<WriteResult>> saveOne(String json, WriteContext context) {
         Pair<String, com.tracelink.wv.common.model.context.WriteContext> params = Pair.of(json,
-                ContextUtils.getChildWriteContext(null));
+                ContextUtils.getChildWriteContext());
         return getDbInstance()
                 .flatMap(worldviewDatabase -> chainAsync(worldviewDatabase, params, this::saveOneWithDb));
     }
@@ -402,7 +401,7 @@ public class WorldviewDatabaseImpl implements Database {
     public Single<Try<DeleteResult>> deleteOne(String key, WriteContext context) {
         key = toEffectiveKey(key);
         Pair<String, com.tracelink.wv.common.model.context.WriteContext> params = Pair.of(key,
-                ContextUtils.getChildWriteContext(null));
+                ContextUtils.getChildWriteContext());
         return getDbInstance()
                 .flatMap(worldviewDatabase -> chainAsync(worldviewDatabase, params, this::deleteOneWithDb));
     }
@@ -410,7 +409,7 @@ public class WorldviewDatabaseImpl implements Database {
     @Override
     public Single<Try<WriteResult>> insertMany(List<String> jsons, WriteContext context) {
         Pair<List<String>, com.tracelink.wv.common.model.context.WriteContext> params = Pair.of(jsons,
-                ContextUtils.getChildWriteContext(null));
+                ContextUtils.getChildWriteContext());
         return getDbInstance()
                 .flatMap(worldviewDatabase -> chainAsync(worldviewDatabase, params, this::insertManyWithDb));
     }
@@ -424,7 +423,7 @@ public class WorldviewDatabaseImpl implements Database {
      */
     public Single<Try<WriteResult>> insertSchema(List<String> schemas, WriteContext context) {
         Pair<List<String>, com.tracelink.wv.common.model.context.WriteContext> params = Pair.of(schemas,
-                ContextUtils.getChildWriteContext(null));
+                ContextUtils.getChildWriteContext());
         // internalDatabase must be ready before this call
         return insertSchemaWithDb(internalDatabase, params);
     }
@@ -432,7 +431,7 @@ public class WorldviewDatabaseImpl implements Database {
     @Override
     public Single<Try<WriteResult>> saveMany(List<String> jsons, WriteContext context) {
         Pair<List<String>, com.tracelink.wv.common.model.context.WriteContext> params = Pair.of(jsons,
-                ContextUtils.getChildWriteContext(null));
+                ContextUtils.getChildWriteContext());
         return getDbInstance()
                 .flatMap(worldviewDatabase -> chainAsync(worldviewDatabase, params, this::saveManyWithDb));
     }
@@ -441,7 +440,7 @@ public class WorldviewDatabaseImpl implements Database {
     public Single<Try<DeleteResult>> deleteMany(List<String> keys, WriteContext context) {
         keys = toEffectiveKeys(keys);
         Pair<List<String>, com.tracelink.wv.common.model.context.WriteContext> params = Pair.of(keys,
-                ContextUtils.getChildWriteContext(null));
+                ContextUtils.getChildWriteContext());
         return getDbInstance()
                 .flatMap(worldviewDatabase -> chainAsync(worldviewDatabase, params, this::deleteManyWithDb));
     }
@@ -450,7 +449,7 @@ public class WorldviewDatabaseImpl implements Database {
     public Single<Try<BatchWriteResult>> batchWrite(WriteBatch batch, WriteContext context) {
         WorldviewWriteBatch wvBatch = ((WriteBatchImpl) batch).toWorldviewWriteBatch();
         Pair<WorldviewWriteBatch, com.tracelink.wv.common.model.context.WriteContext> params =
-                Pair.of(wvBatch, ContextUtils.getChildWriteContext(null));
+                Pair.of(wvBatch, ContextUtils.getChildWriteContext());
         return getDbInstance()
                 .flatMap(worldviewDatabase -> chainAsync(worldviewDatabase, params, this::batchWriteWithDb));
     }
@@ -458,8 +457,8 @@ public class WorldviewDatabaseImpl implements Database {
     @Override
     public Single<Try<ReadResult>> getMany(List<String> keys, ReadContext context) {
         keys = toEffectiveKeys(keys);
-        com.tracelink.wv.common.model.context.ReadContext readContext = ContextUtils.getChildReadContext(null);
-        readContext.setConsistencyMode(ConsistencyMode.LATEST);
+        com.tracelink.wv.common.model.context.ReadContext readContext =
+                ContextUtils.getChildReadContext(ConsistencyMode.LATEST, context.isKeyOnly());
 
         Pair<List<String>, com.tracelink.wv.common.model.context.ReadContext> params = Pair.of(keys, readContext);
         return getDbInstance()
@@ -468,8 +467,8 @@ public class WorldviewDatabaseImpl implements Database {
 
     @Override
     public Single<Try<ReadResult>> scan(String lastScanKey, int pageSize, ReadContext context) {
-        com.tracelink.wv.common.model.context.ReadContext readContext = ContextUtils.getChildReadContext(null);
-        readContext.setConsistencyMode(ConsistencyMode.LATEST);
+        com.tracelink.wv.common.model.context.ReadContext readContext =
+                ContextUtils.getChildReadContext(ConsistencyMode.LATEST, context.isKeyOnly());
 
         Pair<Pair<String, Integer>, com.tracelink.wv.common.model.context.ReadContext> params =
                 Pair.of(Pair.of(lastScanKey, pageSize), readContext);
@@ -480,9 +479,8 @@ public class WorldviewDatabaseImpl implements Database {
     @Override
     public Single<Try<ReadResult>> query(Query query, ReadContext context) {
         // TODO: use thread pool
-        com.tracelink.wv.common.model.context.ReadContext readContext = ContextUtils.getChildReadContext(null);
-        readContext.setKeyOnly(context.isKeyOnly());
-        readContext.setConsistencyMode(ConsistencyMode.LATEST);
+        com.tracelink.wv.common.model.context.ReadContext readContext =
+                ContextUtils.getChildReadContext(ConsistencyMode.LATEST, context.isKeyOnly());
 
         return WorldviewQueryConverter.toWorldviewQueryWithScope(query)
                 .map(qws -> Pair.of(qws, readContext))

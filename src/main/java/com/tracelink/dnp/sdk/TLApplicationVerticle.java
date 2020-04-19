@@ -91,8 +91,10 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 .onSuccess(mdCtx -> baseLogger.info("Shutting down app {}, releasing resources ... ",
                         mdCtx.getAppName()))
                 //removing schemas
-                .peek(mdCtx ->
-                        Try.run(() -> SchemasRepo.getInstance(baseLogger).removeSchemasForApp(mdCtx.getAppName())))
+                //TODO remove schemas per module as an enhancement
+                // JIRA -> https://tracelink.jira.com/browse/TLNK-14144
+//                .peek(mdCtx ->
+//                        Try.run(() -> SchemasRepo.getInstance(baseLogger).removeSchemasForApp(mdCtx.getAppName())))
                 .onSuccess(mdCtx -> baseLogger.info("Application {} successfully removed schemas ... ",
                         mdCtx.getAppName()))
                 .toSingle()

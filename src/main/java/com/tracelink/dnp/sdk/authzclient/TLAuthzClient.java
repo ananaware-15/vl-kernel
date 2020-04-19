@@ -8,19 +8,13 @@ import com.tracelink.dnp.sdk.authzclient.opa.OpaConfigurationConstants;
 import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyClientImpl;
 import com.tracelink.dnp.sdk.authzclient.policy.TLRxPolicyClientImpl;
-import com.tracelink.dnp.sdk.authzclient.utils.VaultKeyLoader;
-import com.tracelink.dnp.sdk.exceptions.UnauthorizedException;
 import io.jsonwebtoken.Claims;
-import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.Jwt;
-import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
 import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.core.Vertx;
 
-import javax.swing.text.html.Option;
 import java.security.PublicKey;
-import java.util.Optional;
 
 public class TLAuthzClient implements AuthzClient {
     private PolicyClient policyClient;

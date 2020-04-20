@@ -63,7 +63,7 @@ public class VaultKeyLoader {
     private Single<String> getKey(VaultClient client) {
         return client.getGlobalSecret(AUTH_SM_PUBLIC_KEY_PATH, AUTH_SM_PUBLIC_KEY_NAME)
                 .doOnSuccess(this::decodeSecretKey)
-                .doOnError(err -> context.log().error("failed to load secret key from vault", err));
+                .doOnError(err -> context.log().error("decodeSecretKey: failed to load secret key from vault", err));
     }
 
     /**
@@ -72,18 +72,18 @@ public class VaultKeyLoader {
      */
     public void decodeSecretKey(String pemKey) {
         if(StringUtils.isNotEmpty(pemKey)) {
-            context.log().info("got public secret" + pemKey.length());
+            context.log().info("decodeSecretKey: secret key length" + pemKey.length());
             pemKey = StringEscapeUtils.unescapeJava(pemKey.trim());
             try (PEMParser pemParser = new PEMParser(new StringReader(pemKey))) {
                 SubjectPublicKeyInfo subjectPublicKeyInfo = (SubjectPublicKeyInfo) pemParser.readObject();
                 JcaPEMKeyConverter converter = new JcaPEMKeyConverter();
                 publicKey = converter.getPublicKey(subjectPublicKeyInfo);
-                context.log().debug("successfully parsed the key");
+                context.log().debug("decodeSecretKey: successfully parsed the key");
             } catch (IOException e) {
-                context.log().error("Failed to decode the public key", e);
+                context.log().error("decodeSecretKey: Failed to decode the public key", e);
             }
         } else {
-            context.log().error("public key not found");
+            context.log().error("decodeSecretKey: public key not found");
         }
     }
 

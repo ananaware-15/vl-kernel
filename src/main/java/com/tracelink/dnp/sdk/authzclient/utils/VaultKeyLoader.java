@@ -71,7 +71,7 @@ public class VaultKeyLoader {
      * @param pemKey input pem key
      */
     public void decodeSecretKey(String pemKey) {
-        if(StringUtils.isNotEmpty(pemKey)) {
+        if (StringUtils.isNotEmpty(pemKey)) {
             context.log().info("decodeSecretKey: secret key length" + pemKey.length());
             pemKey = StringEscapeUtils.unescapeJava(pemKey.trim());
             try (PEMParser pemParser = new PEMParser(new StringReader(pemKey))) {

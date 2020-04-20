@@ -15,6 +15,7 @@ import com.tracelink.dnp.api.module.rx.DnpApplicationModuleRx;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.authzclient.opa.OpaConfigurationConstants;
 import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
+import com.tracelink.dnp.sdk.authzclient.utils.VaultKeyLoader;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.utils.InitialSettings;
@@ -67,7 +68,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     @Override
     protected Completable onStartup() {
         return Observable.fromIterable(internalDelegates).flatMapCompletable(InternalDelegate::onStartup)
-                .andThen(Completable.defer(this::initializePolicyClient));
+                .andThen(Completable.defer(this::initializePolicyClient))
+                .andThen(Completable.defer(this::loadAuthzSecretKeyFromVault));
     }
 
     /**
@@ -91,8 +93,10 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 .onSuccess(mdCtx -> baseLogger.info("Shutting down app {}, releasing resources ... ",
                         mdCtx.getAppName()))
                 //removing schemas
-                .peek(mdCtx ->
-                        Try.run(() -> SchemasRepo.getInstance(baseLogger).removeSchemasForApp(mdCtx.getAppName())))
+                //TODO remove schemas per module as an enhancement
+                // JIRA -> https://tracelink.jira.com/browse/TLNK-14144
+//                .peek(mdCtx ->
+//                        Try.run(() -> SchemasRepo.getInstance(baseLogger).removeSchemasForApp(mdCtx.getAppName())))
                 .onSuccess(mdCtx -> baseLogger.info("Application {} successfully removed schemas ... ",
                         mdCtx.getAppName()))
                 .toSingle()
@@ -218,6 +222,15 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                             legacyDelegate.initialSettings.getPolicyLoaderIntervalMs(),
                             legacyDelegate.defaultLogger))
                     .flatMapCompletable(TLPolicyLoader::startPolicyLoading);
+        } else {
+            return Completable.complete();
+        }
+    }
+
+    private Completable loadAuthzSecretKeyFromVault() {
+        if (!isLocal) {
+            VaultKeyLoader vaultKeyLoader = VaultKeyLoader.getInstance();
+            return Completable.fromSingle(vaultKeyLoader.getSecretFromVault(legacyDelegate.startupContext));
         } else {
             return Completable.complete();
         }

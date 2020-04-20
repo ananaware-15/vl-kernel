@@ -157,7 +157,7 @@ public class WorldviewDatabaseImpl implements Database {
         if (appName != null) {
             List<String> schemas = SchemasRepo.getInstance(contextLogger)
                     .getListOfTypesAndRelationshipsSchemasForApp(appName);
-            return insertSchema(schemas, new WriteContext.Builder().build())
+            return insertSchema(schemas)
                     .map(writeResults -> internalDatabase);
         } else {
             contextLogger.warn("appName is not assigned for {}, will ignore schema loading.", dbName);
@@ -382,7 +382,9 @@ public class WorldviewDatabaseImpl implements Database {
     public Single<Try<ReadResult>> getOne(String key, ReadContext context) {
         key = toEffectiveKey(key);
         com.tracelink.wv.common.model.context.ReadContext readContext =
-                ContextUtils.getChildReadContext(ConsistencyMode.LATEST, context.isKeyOnly());
+                ContextUtils.getChildReadContext();
+        readContext.setKeyOnly(context.isKeyOnly());
+        readContext.setConsistencyMode(ConsistencyMode.LATEST);
 
         Pair<String, com.tracelink.wv.common.model.context.ReadContext> params = Pair.of(key, readContext);
         return getDbInstance()
@@ -418,10 +420,9 @@ public class WorldviewDatabaseImpl implements Database {
      * Insert Schemas with worldview api.
      *
      * @param schemas to be inserted
-     * @param context to be used
      * @return WriteResult from insertSchema
      */
-    public Single<Try<WriteResult>> insertSchema(List<String> schemas, WriteContext context) {
+    public Single<Try<WriteResult>> insertSchema(List<String> schemas) {
         Pair<List<String>, com.tracelink.wv.common.model.context.WriteContext> params = Pair.of(schemas,
                 ContextUtils.getChildWriteContext());
         // internalDatabase must be ready before this call
@@ -458,7 +459,9 @@ public class WorldviewDatabaseImpl implements Database {
     public Single<Try<ReadResult>> getMany(List<String> keys, ReadContext context) {
         keys = toEffectiveKeys(keys);
         com.tracelink.wv.common.model.context.ReadContext readContext =
-                ContextUtils.getChildReadContext(ConsistencyMode.LATEST, context.isKeyOnly());
+                ContextUtils.getChildReadContext();
+        readContext.setKeyOnly(context.isKeyOnly());
+        readContext.setConsistencyMode(ConsistencyMode.LATEST);
 
         Pair<List<String>, com.tracelink.wv.common.model.context.ReadContext> params = Pair.of(keys, readContext);
         return getDbInstance()
@@ -468,7 +471,9 @@ public class WorldviewDatabaseImpl implements Database {
     @Override
     public Single<Try<ReadResult>> scan(String lastScanKey, int pageSize, ReadContext context) {
         com.tracelink.wv.common.model.context.ReadContext readContext =
-                ContextUtils.getChildReadContext(ConsistencyMode.LATEST, context.isKeyOnly());
+                ContextUtils.getChildReadContext();
+        readContext.setKeyOnly(context.isKeyOnly());
+        readContext.setConsistencyMode(ConsistencyMode.LATEST);
 
         Pair<Pair<String, Integer>, com.tracelink.wv.common.model.context.ReadContext> params =
                 Pair.of(Pair.of(lastScanKey, pageSize), readContext);
@@ -480,7 +485,9 @@ public class WorldviewDatabaseImpl implements Database {
     public Single<Try<ReadResult>> query(Query query, ReadContext context) {
         // TODO: use thread pool
         com.tracelink.wv.common.model.context.ReadContext readContext =
-                ContextUtils.getChildReadContext(ConsistencyMode.LATEST, context.isKeyOnly());
+                ContextUtils.getChildReadContext();
+        readContext.setKeyOnly(context.isKeyOnly());
+        readContext.setConsistencyMode(ConsistencyMode.LATEST);
 
         return WorldviewQueryConverter.toWorldviewQueryWithScope(query)
                 .map(qws -> Pair.of(qws, readContext))

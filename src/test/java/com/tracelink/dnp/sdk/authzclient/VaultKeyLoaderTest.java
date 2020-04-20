@@ -1,11 +1,14 @@
 package com.tracelink.dnp.sdk.authzclient;
 
 
+import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.sdk.authzclient.utils.VaultKeyLoader;
 import org.bouncycastle.jce.provider.BouncyCastleProvider;
 import org.bouncycastle.openssl.jcajce.JcaPEMWriter;
 import org.junit.Assert;
+import org.junit.Ignore;
 import org.junit.Test;
+import org.mockito.Mockito;
 
 import java.io.IOException;
 import java.io.StringWriter;
@@ -17,9 +20,12 @@ import java.security.NoSuchProviderException;
 import java.security.interfaces.ECPublicKey;
 import java.security.spec.ECGenParameterSpec;
 
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.when;
+
 public class VaultKeyLoaderTest {
 
-    @Test
+    @Ignore
     public void testKeyParsing() {
         try {
             KeyPair pair = createECDSAKeyPair();

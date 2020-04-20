@@ -5,6 +5,7 @@ import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.sm.VaultClient;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
+import org.apache.commons.lang3.StringEscapeUtils;
 import org.bouncycastle.asn1.x509.SubjectPublicKeyInfo;
 import org.bouncycastle.openssl.PEMParser;
 import org.bouncycastle.openssl.jcajce.JcaPEMKeyConverter;
@@ -62,8 +63,9 @@ public class VaultKeyLoader {
      *
      * @param pemKey input pem key
      */
-    private void decodeSecretKey(String pemKey) {
-        try(PEMParser pemParser = new PEMParser(new StringReader(pemKey))) {
+    public void decodeSecretKey(String pemKey) {
+        pemKey = StringEscapeUtils.unescapeJava(pemKey.trim());
+        try (PEMParser pemParser = new PEMParser(new StringReader(pemKey))) {
             SubjectPublicKeyInfo subjectPublicKeyInfo = (SubjectPublicKeyInfo) pemParser.readObject();
             JcaPEMKeyConverter converter = new JcaPEMKeyConverter();
             publicKey = converter.getPublicKey(subjectPublicKeyInfo);

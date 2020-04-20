@@ -9,6 +9,7 @@ import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.context.worldview.TLDBClientsCache;
+import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientsRxCache;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.models.HelloRequest;
@@ -72,6 +73,7 @@ public class DnpContextBuilderTest {
 
         header = buildHeader();
         TLDBClientsCache.getInstance().init(vertx);
+        TLDBClientsRxCache.getInstance().init(vertx);
     }
 
     @Test

@@ -7,7 +7,6 @@ import com.tracelink.dnp.sdk.logging.ContextKeys;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.core.Vertx;
-import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
 
 import static com.tracelink.dnp.sdk.context.ModuleContext.getModuleContext;
 
@@ -16,16 +15,6 @@ import static com.tracelink.dnp.sdk.context.ModuleContext.getModuleContext;
  * @Date 2019-02-13
  */
 public class Utils {
-
-    /**
-     * Detects the credentials in the file system.
-     *
-     * @return File the file for the credentials
-     */
-    public static Object findAwsCredentials() {
-        return DefaultCredentialsProvider.builder()
-                .build();
-    }
 
     /**
      * Create context logger.

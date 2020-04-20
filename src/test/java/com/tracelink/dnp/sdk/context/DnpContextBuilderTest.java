@@ -1,0 +1,197 @@
+package com.tracelink.dnp.sdk.context;
+
+import com.tracelink.dnp.api.context.DnpContext;
+import com.tracelink.dnp.api.context.TLContext;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.handlers.events.DnpEventHandler;
+import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
+import com.tracelink.dnp.pojos.headers.HeaderContextV2;
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.sdk.context.worldview.TLDBClientsCache;
+import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientsRxCache;
+import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
+import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
+import com.tracelink.dnp.sdk.models.HelloRequest;
+import com.tracelink.dnp.sdk.models.HelloResponse;
+import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.JsonObject;
+import io.reactivex.Single;
+import io.vertx.reactivex.core.Vertx;
+import io.vertx.reactivex.core.eventbus.EventBus;
+import org.junit.Before;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.junit.runners.BlockJUnit4ClassRunner;
+import org.mockito.Mock;
+import org.powermock.api.mockito.PowerMockito;
+import org.powermock.core.classloader.annotations.PowerMockIgnore;
+import org.powermock.modules.junit4.PowerMockRunner;
+import org.powermock.modules.junit4.PowerMockRunnerDelegate;
+
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+import static com.tracelink.dnp.utils.DnpUtils.utcNow;
+import static com.tracelink.dnp.utils.DnpUtils.uuid;
+import static org.hamcrest.Matchers.instanceOf;
+import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.nullValue;
+import static org.junit.Assert.assertThat;
+
+@RunWith(PowerMockRunner.class)
+@PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
+@PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
+public class DnpContextBuilderTest extends ContextTestHelper {
+
+    private static final ExecutorService threadPool = Executors.newFixedThreadPool(1);
+    private JsonObject defaultConfig;
+    private HeadersInternalRequestHeaderV2 header;
+
+    @Mock
+    protected ContextLogger contextLogger;
+
+    @Mock
+    protected Vertx vertx;
+
+    @Mock
+    protected EventBus eventBus;
+
+    @Before
+    public void beforeEach() {
+        super.beforeEach();
+        io.vertx.core.json.JsonObject jsonObject = new io.vertx.core.json.JsonObject();
+        jsonObject.put("deploymentName", "dep1");
+        jsonObject.put("provider", "tracelink");
+        jsonObject.put("moduleName", "module-unit-test");
+        jsonObject.put("buildName", "build1");
+        jsonObject.put("appName", "app1");
+
+        ModuleContext.initialize(jsonObject);
+
+        contextLogger = PowerMockito.mock(ContextLogger.class);
+        vertx = PowerMockito.mock(Vertx.class);
+        eventBus = PowerMockito.mock(EventBus.class);
+        PowerMockito.when(vertx.eventBus()).thenReturn(eventBus);
+
+        defaultConfig = new JsonObject();
+        defaultConfig.put("initialOwner", "test");
+        defaultConfig.put("initialInternalDataSpace", "test");
+        defaultConfig.put("initialOutboundDataSpace", "test");
+
+        header = buildHeader();
+        TLDBClientsCache.getInstance().init(vertx);
+        TLDBClientsRxCache.getInstance().init(vertx);
+    }
+
+    @Test
+    public void testBuildByTypeRx() {
+        DnpContextBuilder builder = fill(DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX));
+
+        TLContext tlContext = builder.build();
+        assertThat(tlContext, is(not(nullValue())));
+        assertThat(tlContext, is(instanceOf(DnpContextRx.class)));
+        assertThat(tlContext.log(), is(contextLogger));
+
+        DnpContextRx dnpContextRx = builder.buildRx();
+        assertThat(dnpContextRx, is(not(nullValue())));
+        assertThat(dnpContextRx.log(), is(contextLogger));
+    }
+
+    @Test
+    public void testBuildByTypeNonRx() {
+        DnpContextBuilder builder = fill(DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.NON_RX));
+
+        TLContext tlContext = builder.build();
+        assertThat(tlContext, is(not(nullValue())));
+        assertThat(tlContext, is(instanceOf(DnpContext.class)));
+        assertThat(tlContext.log(), is(contextLogger));
+
+        DnpContext dnpContext = builder.buildNonRx();
+        assertThat(dnpContext, is(not(nullValue())));
+        assertThat(dnpContext.log(), is(contextLogger));
+    }
+
+    @Test
+    public void testBuildByProcessorRx() {
+        TLEventProcessor processor = buildProcessor(DnpEventProcessorBuilder.forHandler(new MyDnpEventHandlerRx()));
+
+        DnpContextBuilder builder = fill(DnpContextBuilder.forProcessor(processor));
+
+        TLContext tlContext = builder.build();
+        assertThat(tlContext, is(not(nullValue())));
+        assertThat(tlContext, is(instanceOf(DnpContextRx.class)));
+        assertThat(tlContext.log(), is(contextLogger));
+
+        DnpContextRx dnpContextRx = builder.buildRx();
+        assertThat(dnpContextRx, is(not(nullValue())));
+        assertThat(dnpContextRx.log(), is(contextLogger));
+    }
+
+    @Test
+    public void testBuildByProcessorNonRx() {
+        TLEventProcessor processor = buildProcessor(DnpEventProcessorBuilder.forHandler(new MyDnpEventHandler()));
+
+        DnpContextBuilder builder = fill(DnpContextBuilder.forProcessor(processor));
+
+        TLContext tlContext = builder.build();
+        assertThat(tlContext, is(not(nullValue())));
+        assertThat(tlContext, is(instanceOf(DnpContext.class)));
+        assertThat(tlContext.log(), is(contextLogger));
+
+        DnpContext dnpContext = builder.buildNonRx();
+        assertThat(dnpContext, is(not(nullValue())));
+        assertThat(dnpContext.log(), is(contextLogger));
+    }
+
+    private DnpContextBuilder fill(DnpContextBuilder builder) {
+        return builder.withConfig(defaultConfig)
+                .withHeader(header)
+                .withLogger(contextLogger)
+                .withVertx(vertx);
+    }
+
+    private TLEventProcessor buildProcessor(DnpEventProcessorBuilder builder) {
+        return builder.withLicensePlate("12345")
+                .withModuleConfig(defaultConfig)
+                .withThreadPool(threadPool)
+                .withVertx(vertx)
+                .build()
+                .blockingGet();
+    }
+
+    private HeadersInternalRequestHeaderV2 buildHeader() {
+        HeaderContextV2 headerContext = new HeaderContextV2()
+                .withAuthzToken("Authz")
+                .withEventId(uuid())
+                .withOwnerId(uuid())
+                .withPublisher(uuid())
+                .withAppName("APP_NAME")
+                .withTimestamp(utcNow());
+
+        return new HeadersInternalRequestHeaderV2()
+                .withContext(headerContext)
+                .withDataspace("default")
+                .withEventName("foo:foo-bar:v1")
+                .withLicensePlate("XXYY");
+    }
+
+    static class MyDnpEventHandler
+            extends DnpEventHandler<HelloRequest, HelloResponse> {
+
+        @Override
+        public Try<HelloResponse> processEvent(DnpContext context, HelloRequest event) {
+            return Try.success(new HelloResponse("Hi"));
+        }
+    }
+
+    static class MyDnpEventHandlerRx
+            extends DnpEventHandlerRx<HelloRequest, HelloResponse> {
+
+        @Override
+        public Single<HelloResponse> processEvent(DnpContextRx context, HelloRequest event) {
+            return Single.just(new HelloResponse("Hi"));
+        }
+    }
+}

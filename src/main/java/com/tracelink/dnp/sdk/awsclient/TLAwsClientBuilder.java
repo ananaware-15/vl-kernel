@@ -18,7 +18,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Supplier;
 
-
+@Deprecated
 public class TLAwsClientBuilder {
 
     private ContextLogger contextLogger;

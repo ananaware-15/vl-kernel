@@ -8,7 +8,6 @@ import org.apache.commons.lang3.StringUtils;
 import java.util.Optional;
 
 public class TLLauncher extends Launcher {
-
     @Override
     public void beforeStartingVertx(VertxOptions options) {
         super.beforeStartingVertx(options);

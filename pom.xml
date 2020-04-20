@@ -272,6 +272,18 @@
         </dependency>
 
 
+        <!--       Bouncy Castle-->
+        <dependency>
+            <groupId>org.bouncycastle</groupId>
+            <artifactId>bcprov-jdk15on</artifactId>
+            <version>1.65</version>
+        </dependency>
+        <dependency>
+            <groupId>org.bouncycastle</groupId>
+            <artifactId>bcpkix-jdk15on</artifactId>
+            <version>1.65</version>
+        </dependency>
+
         <!-- Checkstyle, Code Coverage, Find Bugs -->
         <dependency>
             <groupId>com.puppycrawl.tools</groupId>

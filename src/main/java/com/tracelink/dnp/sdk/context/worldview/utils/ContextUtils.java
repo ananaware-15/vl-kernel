@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.context.worldview.utils;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.worldview.TLDBClient;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.wv.common.model.context.ReadContext;
 import com.tracelink.wv.common.model.context.WriteContext;
@@ -20,7 +21,7 @@ public class ContextUtils {
             return new WriteContext(defaultContext.getLogger().createChildLogger());
         } else if (writeContext.getLogger() == null) {
             ContextLogger logger = DnpLoggerFactory.builder(null)
-                    .createLogger(ReadContext.class)
+                    .createLogger(TLDBClient.class)
                     .createChildLogger();
             writeContext.setLogger(logger);
             return writeContext;
@@ -53,7 +54,7 @@ public class ContextUtils {
             return new ReadContext(defaultContext.getLogger().createChildLogger());
         } else if (readContext.getLogger() == null) {
             ContextLogger logger = DnpLoggerFactory.builder(null)
-                    .createLogger(ReadContext.class)
+                    .createLogger(TLDBClient.class)
                     .createChildLogger();
             readContext.setLogger(logger);
             return readContext;

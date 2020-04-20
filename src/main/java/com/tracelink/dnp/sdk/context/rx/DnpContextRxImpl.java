@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.context.rx;
 
 import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
+import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.policy.rx.PolicyClientRx;
@@ -8,6 +9,7 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.secret.rx.SecretClientRx;
 import com.tracelink.dnp.api.context.timer.rx.TimerClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
+import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
@@ -15,6 +17,7 @@ import com.tracelink.dnp.sdk.context.configuration.ConfigurationClientImpl;
 import com.tracelink.dnp.sdk.context.headers.HeadersImpl;
 import com.tracelink.dnp.sdk.context.timer.rx.TimerClientRxImpl;
 import com.tracelink.dnp.sdk.context.transport.rx.TransportClientRxImpl;
+import com.tracelink.dnp.sdk.context.worldview.rx.AwsHubRx;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientsRxCache;
 import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewClientRxImpl;
 import com.tracelink.wv.common.model.tcp.DbConfig;
@@ -52,6 +55,7 @@ public class DnpContextRxImpl implements DnpContextRx {
     private WorldviewClientRx initWorldview(Headers headers) {
         return WorldviewClientRxImpl.builder()
                 .withTLDB(getTldb(headers))
+                .withS3(getS3(headers.event(), logger))
                 .build();
     }
 
@@ -65,6 +69,10 @@ public class DnpContextRxImpl implements DnpContextRx {
                 .setDataspace(dataspace)
                 .build())
                 .get();
+    }
+
+    private static S3ClientRx getS3(EventHeaders eventHeaders, ContextLogger logger) {
+        return new AwsHubRx(eventHeaders, logger).getS3ClientRx();
     }
 
     @Override

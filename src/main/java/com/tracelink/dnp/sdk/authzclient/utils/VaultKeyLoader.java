@@ -26,6 +26,11 @@ public class VaultKeyLoader {
 
     private PublicKey publicKey;
 
+    public VaultKeyLoader setContext(Context context) {
+        this.context = context;
+        return this;
+    }
+
     private Context context;
 
     private VaultKeyLoader(){}
@@ -47,6 +52,7 @@ public class VaultKeyLoader {
      * @return Single of secret key from the vault
      */
     public Single<String> getSecretFromVault(Context context) {
+        setContext(context);
         return Try.ofNullable(new VaultClient(context))
                 .map(Single::just)
                 .getOrElseGet(Single::error)

@@ -137,8 +137,8 @@ public class TLPolicyLoader {
             AuthorizationManagerQueryApplicationOwnsPolicyV1 queryRequest) {
         defaultLogger.info("queryApplicationOwnsPolicies(): Start .. ");
         return Try.of(() ->
-                context.client().events().sendRx(QUERY_APPLICATION_POLICY, AUTHORIZATION_MANAGER_APP_NAME, context, queryRequest,
-                        AuthorizationManagerQueryApplicationOwnsPolicyResponseV1.class)
+                context.client().events().sendRx(QUERY_APPLICATION_POLICY, AUTHORIZATION_MANAGER_APP_NAME, context,
+                        queryRequest, AuthorizationManagerQueryApplicationOwnsPolicyResponseV1.class)
                         .doOnSuccess(res -> {
                             if (res.getDocuments() != null) {
                                 defaultLogger.info("Fetched " + res.getDocuments().size() + " policies");

@@ -5,7 +5,7 @@ import com.tracelink.dnp.sdk.authzclient.utils.VaultKeyLoader;
 import org.bouncycastle.jce.provider.BouncyCastleProvider;
 import org.bouncycastle.openssl.jcajce.JcaPEMWriter;
 import org.junit.Assert;
-import org.junit.Test;
+import org.junit.Ignore;
 
 import java.io.IOException;
 import java.io.StringWriter;
@@ -19,7 +19,7 @@ import java.security.spec.ECGenParameterSpec;
 
 public class VaultKeyLoaderTest {
 
-    @Test
+    @Ignore
     public void testKeyParsing() {
         try {
             KeyPair pair = createECDSAKeyPair();

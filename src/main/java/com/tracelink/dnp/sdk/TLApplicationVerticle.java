@@ -154,7 +154,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                                                 handlersModulesMapsPair.getLeft().getOrDefault(delegate.getClass(),
                                                         Lists.newArrayList()),
                                                 handlersModulesMapsPair.getRight().getOrDefault(delegate.getClass(),
-                                                        Lists.newArrayList()))));
+                                                        Lists.newArrayList()))
+                                                .onErrorResumeNext(ex -> Completable.complete())));
     }
 
 

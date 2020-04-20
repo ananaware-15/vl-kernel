@@ -15,6 +15,7 @@ import com.tracelink.dnp.api.module.rx.DnpApplicationModuleRx;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.authzclient.opa.OpaConfigurationConstants;
 import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
+import com.tracelink.dnp.sdk.authzclient.utils.VaultKeyLoader;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.utils.InitialSettings;
@@ -67,7 +68,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     @Override
     protected Completable onStartup() {
         return Observable.fromIterable(internalDelegates).flatMapCompletable(InternalDelegate::onStartup)
-                .andThen(Completable.defer(this::initializePolicyClient));
+                .andThen(Completable.defer(this::initializePolicyClient))
+                .andThen(Completable.defer(this::loadAuthzSecretKeyFromVault));
     }
 
     /**
@@ -220,6 +222,15 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                             legacyDelegate.initialSettings.getPolicyLoaderIntervalMs(),
                             legacyDelegate.defaultLogger))
                     .flatMapCompletable(TLPolicyLoader::startPolicyLoading);
+        } else {
+            return Completable.complete();
+        }
+    }
+
+    private Completable loadAuthzSecretKeyFromVault() {
+        if (!isLocal) {
+            VaultKeyLoader vaultKeyLoader = VaultKeyLoader.getInstance();
+            return Completable.fromSingle(vaultKeyLoader.getSecretFromVault(legacyDelegate.startupContext));
         } else {
             return Completable.complete();
         }

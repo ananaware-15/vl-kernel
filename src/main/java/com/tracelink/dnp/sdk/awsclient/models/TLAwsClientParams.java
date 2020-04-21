@@ -6,6 +6,7 @@ import software.amazon.awssdk.auth.credentials.ProfileCredentialsProvider;
 import software.amazon.awssdk.core.client.config.ClientOverrideConfiguration;
 import software.amazon.awssdk.regions.Region;
 
+@Deprecated
 public class TLAwsClientParams {
 
     private DefaultCredentialsProvider awsCredentialsProvider;

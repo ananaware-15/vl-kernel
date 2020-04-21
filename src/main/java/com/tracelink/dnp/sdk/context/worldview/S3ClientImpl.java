@@ -2,19 +2,18 @@ package com.tracelink.dnp.sdk.context.worldview;
 
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
-
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.S3Client;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
-import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.sdk.models.s3.DynamicS3;
 import com.tracelink.dnp.sdk.models.s3.EphemeralS3;
 import com.tracelink.dnp.sdk.models.s3.IS3Category;
 import com.tracelink.dnp.sdk.models.s3.S3BucketConfiguration;
 import com.tracelink.dnp.sdk.models.s3.S3Configuration;
 import com.tracelink.dnp.sdk.models.s3.StaticS3;
+import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Maybe;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -47,6 +46,7 @@ import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import static java.util.Objects.isNull;
 import static org.apache.commons.lang3.StringUtils.isEmpty;
 import static org.apache.commons.lang3.StringUtils.join;
 
@@ -58,7 +58,7 @@ public class S3ClientImpl implements S3Client {
     private final String application;
     private final ContextLogger contextLogger;
 
-    private S3Configuration s3Configuration;
+    private final S3Configuration s3Configuration;
     private final software.amazon.awssdk.services.s3.S3Client s3Client;
     private final S3AsyncClient s3AsyncClient;
 
@@ -83,6 +83,8 @@ public class S3ClientImpl implements S3Client {
         this.dataspace = dataspace;
         this.application = application;
         this.contextLogger = contextLogger;
+        this.s3Configuration = clientConfig.getS3Configuration();
+
         this.s3Client = software.amazon.awssdk.services.s3.S3Client.builder()
                 .credentialsProvider(clientConfig.getCredentialsProvider())
                 .overrideConfiguration(clientConfig.getClientOverrides())
@@ -452,6 +454,10 @@ public class S3ClientImpl implements S3Client {
 
     @SuppressWarnings("Duplicates")
     private void initialize() throws Exception {
+
+        if (isNull(s3Configuration)) {
+            throw new NullPointerException("s3Configuration is null");
+        }
 
         Try.run(() -> parseBuckets(s3Configuration))
                 .orElseThrow(throwable -> new Exception("Could not parse buckets for S3 client.", throwable));

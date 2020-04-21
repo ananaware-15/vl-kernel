@@ -42,19 +42,21 @@ public class TLLauncher extends Launcher {
         IgniteConfiguration igniteConfiguration = new IgniteConfiguration();
         igniteConfiguration
                 .setDiscoverySpi(discoverySpi);
-
-
+        EventBusOptions eventBusOptions = options.getEventBusOptions();
         if (isLocal) {
-            options
-                    .setEventBusOptions(new EventBusOptions().setClustered(true)
-                            .setClusterPublicHost("127.0.0.1")
-                    ).setClusterManager(new IgniteClusterManager(igniteConfiguration))
+            eventBusOptions.setClustered(true)
+                    .setHost("127.0.0.1")
+                    .setClusterPublicHost("127.0.0.1");
+
+            options.setEventBusOptions(eventBusOptions)
+                    .setClusterManager(new IgniteClusterManager(igniteConfiguration))
                     .setMetricsOptions(new DropwizardMetricsOptions()
                             .setJmxEnabled(true)
                             .setRegistryName("default")
                             .setEnabled(true));
         } else {
-            options.setEventBusOptions(new EventBusOptions().setClustered(true))
+            eventBusOptions.setClustered(true);
+            options.setEventBusOptions(eventBusOptions)
                     .setClusterManager(new IgniteClusterManager(igniteConfiguration))
                     .setMetricsOptions(new DropwizardMetricsOptions()
                             .setJmxEnabled(true)

@@ -1,6 +1,7 @@
-package com.tracelink.dnp.sdk.authzclient.utils;
+package com.tracelink.dnp.sdk.authzclient;
 
 
+import com.google.common.annotations.VisibleForTesting;
 import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sm.VaultClient;
@@ -70,7 +71,7 @@ public class VaultKeyLoader {
      *
      * @param pemKey input pem key
      */
-    public void decodeSecretKey(String pemKey) {
+    void decodeSecretKey(String pemKey) {
         if (StringUtils.isNotEmpty(pemKey)) {
             logger.info("decodeSecretKey: secret key length" + pemKey.length());
             pemKey = StringEscapeUtils.unescapeJava(pemKey.trim());

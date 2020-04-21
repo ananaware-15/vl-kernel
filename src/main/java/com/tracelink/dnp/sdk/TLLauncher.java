@@ -4,7 +4,6 @@ import io.vertx.core.Launcher;
 import io.vertx.core.VertxOptions;
 import io.vertx.core.eventbus.EventBusOptions;
 import io.vertx.ext.dropwizard.DropwizardMetricsOptions;
-import io.vertx.reactivex.core.Context;
 import io.vertx.spi.cluster.ignite.IgniteClusterManager;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.ignite.configuration.IgniteConfiguration;
@@ -13,7 +12,6 @@ import org.apache.ignite.spi.discovery.zk.ZookeeperDiscoverySpi;
 import java.util.Optional;
 
 public class TLLauncher extends Launcher {
-    protected Context vertxContext;
 
     @Override
     public void beforeStartingVertx(VertxOptions options) {

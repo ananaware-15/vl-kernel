@@ -21,6 +21,7 @@ public class VaultKeyLoader {
     private static final String AUTH_SM_PUBLIC_KEY_PATH = "/keys";
     private static final String AUTH_SM_PUBLIC_KEY_NAME = "authzPublicKey";
     private static VaultKeyLoader INSTANCE = null;
+    private static final int RETRY_FOR_KEY = 2;
     private ContextLogger logger;
 
     public PublicKey getPublicKey() {
@@ -60,7 +61,7 @@ public class VaultKeyLoader {
     private Single<String> getKey(VaultClient client) {
         logger.info("getKey(): received client");
         return client.getGlobalSecret(AUTH_SM_PUBLIC_KEY_PATH, AUTH_SM_PUBLIC_KEY_NAME)
-                .retry(3)
+                .retry(RETRY_FOR_KEY)
                 .doOnSuccess(this::decodeSecretKey)
                 .doOnError(err -> logger.error("decodeSecretKey: failed to load secret key from vault", err));
     }

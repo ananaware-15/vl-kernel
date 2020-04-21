@@ -4,6 +4,7 @@ import io.vertx.core.Launcher;
 import io.vertx.core.VertxOptions;
 import io.vertx.core.eventbus.EventBusOptions;
 import io.vertx.ext.dropwizard.DropwizardMetricsOptions;
+import io.vertx.reactivex.core.Context;
 import io.vertx.spi.cluster.ignite.IgniteClusterManager;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.ignite.configuration.IgniteConfiguration;
@@ -12,6 +13,8 @@ import org.apache.ignite.spi.discovery.zk.ZookeeperDiscoverySpi;
 import java.util.Optional;
 
 public class TLLauncher extends Launcher {
+    protected Context vertxContext;
+
     @Override
     public void beforeStartingVertx(VertxOptions options) {
         super.beforeStartingVertx(options);
@@ -21,19 +24,9 @@ public class TLLauncher extends Launcher {
                 .map(Boolean::valueOf)
                 .orElse(false);
 
-
-        // IGNITE CODE. - UNDER CONSTRUCTION
-        /*
-            Deliberately in one place for testing. This can be teased out into separate configuration sections
-            as necessary.
-
-            NOTE: There is also a way we can load initial ignite configuration via an XML file.
-            I don't really have a strong opinion towards either.
-            - XML file is less flexible, but less code/less to maintain.
-         */
         ZookeeperDiscoverySpi discoverySpi = new ZookeeperDiscoverySpi();
         discoverySpi
-                .setZkConnectionString("127.0.0.1:2181")
+                .setZkConnectionString("172.20.217.48:2181") // Hardcoded to see if it works in cluster
                 .setSessionTimeout(30_000)
                 .setZkRootPath("/data")
                 .setJoinTimeout(10_000);

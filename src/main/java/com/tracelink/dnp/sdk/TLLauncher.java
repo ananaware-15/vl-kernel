@@ -24,35 +24,33 @@ public class TLLauncher extends Launcher {
 
         ZookeeperDiscoverySpi discoverySpi = new ZookeeperDiscoverySpi();
         discoverySpi
-                .setZkConnectionString("172.20.217.48:2181") // Hardcoded to see if it works in cluster
                 .setSessionTimeout(30_000)
                 .setZkRootPath("/data")
                 .setJoinTimeout(10_000);
 
-        IgniteConfiguration igniteConfiguration = new IgniteConfiguration();
-        igniteConfiguration
-                .setDiscoverySpi(discoverySpi);
         EventBusOptions eventBusOptions = options.getEventBusOptions();
-        if (isLocal) {
-            eventBusOptions.setClustered(true)
-                    .setHost("127.0.0.1")
-                    .setClusterPublicHost("127.0.0.1");
+        eventBusOptions.setClustered(true);
 
-            options.setEventBusOptions(eventBusOptions)
-                    .setClusterManager(new IgniteClusterManager(igniteConfiguration))
-                    .setMetricsOptions(new DropwizardMetricsOptions()
-                            .setJmxEnabled(true)
-                            .setRegistryName("default")
-                            .setEnabled(true));
+        IgniteConfiguration igniteConfiguration = new IgniteConfiguration();
+
+        if (isLocal) {
+            discoverySpi.setZkConnectionString("127.0.0.1:2181");
+            igniteConfiguration
+                    .setDiscoverySpi(discoverySpi);
+            eventBusOptions.setHost("127.0.0.1")
+                    .setClusterPublicHost("127.0.0.1");
         } else {
-            eventBusOptions.setClustered(true);
-            options.setEventBusOptions(eventBusOptions)
-                    .setClusterManager(new IgniteClusterManager(igniteConfiguration))
-                    .setMetricsOptions(new DropwizardMetricsOptions()
-                            .setJmxEnabled(true)
-                            .setRegistryName("default")
-                            .setEnabled(true));
+            // Hardcoded to see if it works in cluster
+            discoverySpi.setZkConnectionString("172.20.217.48:2181");
+            igniteConfiguration
+                    .setDiscoverySpi(discoverySpi);
         }
+        options.setEventBusOptions(eventBusOptions)
+                .setClusterManager(new IgniteClusterManager(igniteConfiguration))
+                .setMetricsOptions(new DropwizardMetricsOptions()
+                        .setJmxEnabled(true)
+                        .setRegistryName("default")
+                        .setEnabled(true));
     }
 
     /**

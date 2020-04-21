@@ -8,13 +8,17 @@ import com.tracelink.dnp.sdk.authzclient.opa.OpaConfigurationConstants;
 import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyClientImpl;
 import com.tracelink.dnp.sdk.authzclient.policy.TLRxPolicyClientImpl;
+import com.tracelink.dnp.sdk.authzclient.utils.VaultKeyLoader;
+import com.tracelink.dnp.sdk.exceptions.UnauthorizedException;
 import io.jsonwebtoken.Claims;
-import io.jsonwebtoken.Jwt;
+import io.jsonwebtoken.ExpiredJwtException;
+import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
 import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.core.Vertx;
 
 import java.security.PublicKey;
+import java.util.Optional;
 
 public class TLAuthzClient implements AuthzClient {
     private PolicyClient policyClient;
@@ -60,29 +64,23 @@ public class TLAuthzClient implements AuthzClient {
     }
 
     private String validateAndDecodeToken(String jwtAuthzToken) {
-        defaultLogger.info("validateAndDecodeToken(): start ..");
+        defaultLogger.info("validateAndDecodeToken():..");
         if (jwtAuthzToken.equalsIgnoreCase("Authz")) {
             return new JsonObject().toString();
         }
-        //get public key and decode authz token into plain text. USE once vault is ready
+        publicKey = Optional.ofNullable(VaultKeyLoader.getInstance().getPublicKey())
+                .orElseThrow(() -> new IllegalArgumentException("Public key not found"));
 
-//        publicKey = Optional.ofNullable(VaultKeyLoader.getInstance().getPublicKey())
-//                .orElseThrow(() -> new IllegalArgumentException("public key not found"));
-
-//        Claims claims = Jwts.claims();
-//        try {
-//            claims = Jwts.parser().setSigningKey(publicKey).parseClaimsJws(jwtAuthzToken).getBody();
-//        } catch (ExpiredJwtException e) {
-//            defaultLogger.error("issued at " + claims.getIssuedAt() + "expiry time: " + claims.getExpiration());
-//            throw new UnauthorizedException("Authorization token expired");
-//        } catch (JwtException | ClassCastException e) {
-//            throw new UnauthorizedException("Invalid Token");
-//        }
-        // work around
-        String[] splitToken = jwtAuthzToken.split("\\.");
-        String unsignedToken = splitToken[0] + "." + splitToken[1] + ".";
-        Jwt<?, ?> jwt = Jwts.parser().parse(unsignedToken);
-        Claims claims = (Claims) jwt.getBody();
+        Claims claims = Jwts.claims();
+        try {
+            claims = Jwts.parser().setSigningKey(publicKey).parseClaimsJws(jwtAuthzToken).getBody();
+        } catch (ExpiredJwtException e) {
+            defaultLogger.error("issued at " + claims.getIssuedAt() + "expiry time: " + claims.getExpiration(), e);
+            throw new UnauthorizedException("Authorization token expired");
+        } catch (JwtException | ClassCastException e) {
+            defaultLogger.error("Failed to parse the token: ", e);
+            throw new UnauthorizedException("Invalid Authz Token in request");
+        }
         return JsonObject.mapFrom(claims).toString();
     }
 }

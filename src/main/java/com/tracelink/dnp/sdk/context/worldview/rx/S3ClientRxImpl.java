@@ -10,8 +10,8 @@ import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.models.s3.DynamicS3;
 import com.tracelink.dnp.sdk.models.s3.EphemeralS3;
-import com.tracelink.dnp.sdk.models.s3.S3BucketConfiguration;
 import com.tracelink.dnp.sdk.models.s3.IS3Category;
+import com.tracelink.dnp.sdk.models.s3.S3BucketConfiguration;
 import com.tracelink.dnp.sdk.models.s3.S3Configuration;
 import com.tracelink.dnp.sdk.models.s3.StaticS3;
 import com.tracelink.dnp.utils.functional.Try;
@@ -51,6 +51,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.context.ModuleContext.getModuleContext;
+import static java.util.Objects.isNull;
 import static org.apache.commons.lang3.StringUtils.isEmpty;
 import static org.apache.commons.lang3.StringUtils.join;
 
@@ -61,7 +62,7 @@ public class S3ClientRxImpl implements S3ClientRx {
     private final String application;
     private final ContextLogger contextLogger;
 
-    private S3Configuration s3Configuration;
+    private final S3Configuration s3Configuration;
     private final S3Client s3Client;
     private final S3AsyncClient s3AsyncClient;
 
@@ -85,6 +86,7 @@ public class S3ClientRxImpl implements S3ClientRx {
         this.dataspace = dataspace;
         this.application = application;
         this.contextLogger = contextLogger;
+        this.s3Configuration = clientConfig.getS3Configuration();
 
         this.s3Client = S3Client.builder()
                 .credentialsProvider(clientConfig.getCredentialsProvider())
@@ -460,6 +462,10 @@ public class S3ClientRxImpl implements S3ClientRx {
 
     @SuppressWarnings("Duplicates")
     private void initialize() throws Exception {
+
+        if (isNull(s3Configuration)) {
+            throw new NullPointerException("s3Configuration is null");
+        }
 
         Try.run(() -> parseBuckets(s3Configuration))
                 .orElseThrow(throwable -> new Exception("Could not parse buckets for S3 client.", throwable));

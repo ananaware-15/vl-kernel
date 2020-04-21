@@ -207,7 +207,8 @@ public class TLDBQueryConverter implements QueryBuilder {
                     if (constant instanceof String) {
                         wvTerm = equal(schemaId, attributeName, (String) constant);
                     } else if (constant instanceof Integer) {
-                        wvTerm = equal(schemaId, attributeName, (Integer) constant);
+                        // Treat Int same as Long, convert constant to Long.
+                        wvTerm = equal(schemaId, attributeName, Long.valueOf((Integer) constant));
                     } else if (constant instanceof Long) {
                         wvTerm = equal(schemaId, attributeName, (Long) constant);
                     } else if (constant instanceof Float) {
@@ -232,7 +233,8 @@ public class TLDBQueryConverter implements QueryBuilder {
                     if (constant instanceof String) {
                         wvTerm = notEqual(schemaId, attributeName, (String) constant);
                     } else if (constant instanceof Integer) {
-                        wvTerm = notEqual(schemaId, attributeName, (Integer) constant);
+                        // Treat Int same as Long, convert constant to Long.
+                        wvTerm = notEqual(schemaId, attributeName, Long.valueOf((Integer) constant));
                     } else if (constant instanceof Long) {
                         wvTerm = notEqual(schemaId, attributeName, (Long) constant);
                     } else if (constant instanceof Float) {
@@ -257,7 +259,8 @@ public class TLDBQueryConverter implements QueryBuilder {
                     if (constant instanceof String) {
                         wvTerm = greaterThan(schemaId, attributeName, (String) constant);
                     } else if (constant instanceof Integer) {
-                        wvTerm = greaterThan(schemaId, attributeName, (Integer) constant);
+                        // Treat Int same as Long, convert constant to Long.
+                        wvTerm = greaterThan(schemaId, attributeName, Long.valueOf((Integer) constant));
                     } else if (constant instanceof Long) {
                         wvTerm = greaterThan(schemaId, attributeName, (Long) constant);
                     } else if (constant instanceof Float) {
@@ -282,7 +285,8 @@ public class TLDBQueryConverter implements QueryBuilder {
                     if (constant instanceof String) {
                         wvTerm = lessThan(schemaId, attributeName, (String) constant);
                     } else if (constant instanceof Integer) {
-                        wvTerm = lessThan(schemaId, attributeName, (Integer) constant);
+                        // Treat Int same as Long, convert constant to Long.
+                        wvTerm = lessThan(schemaId, attributeName, Long.valueOf((Integer) constant));
                     } else if (constant instanceof Long) {
                         wvTerm = lessThan(schemaId, attributeName, (Long) constant);
                     } else if (constant instanceof Float) {
@@ -307,7 +311,8 @@ public class TLDBQueryConverter implements QueryBuilder {
                     if (constant instanceof String) {
                         wvTerm = atMost(schemaId, attributeName, (String) constant);
                     } else if (constant instanceof Integer) {
-                        wvTerm = atMost(schemaId, attributeName, (Integer) constant);
+                        // Treat Int same as Long, convert constant to Long.
+                        wvTerm = atMost(schemaId, attributeName, Long.valueOf((Integer) constant));
                     } else if (constant instanceof Long) {
                         wvTerm = atMost(schemaId, attributeName, (Long) constant);
                     } else if (constant instanceof Float) {
@@ -332,7 +337,8 @@ public class TLDBQueryConverter implements QueryBuilder {
                     if (constant instanceof String) {
                         wvTerm = atLeast(schemaId, attributeName, (String) constant);
                     } else if (constant instanceof Integer) {
-                        wvTerm = atLeast(schemaId, attributeName, (Integer) constant);
+                        // Treat Int same as Long, convert constant to Long.
+                        wvTerm = atLeast(schemaId, attributeName, Long.valueOf((Integer) constant));
                     } else if (constant instanceof Long) {
                         wvTerm = atLeast(schemaId, attributeName, (Long) constant);
                     } else if (constant instanceof Float) {
@@ -359,7 +365,8 @@ public class TLDBQueryConverter implements QueryBuilder {
                     if (constant1 instanceof String) {
                         wvTerm = closed(schemaId, attributeName, (String) constant1, (String) constant2);
                     } else if (constant1 instanceof Integer) {
-                        wvTerm = closed(schemaId, attributeName, (Integer) constant1, (Integer) constant2);
+                        // Treat Int same as Long, convert constant to Long.
+                        wvTerm = closed(schemaId, attributeName, Long.valueOf((Integer) constant1), Long.valueOf((Integer) constant2));
                     } else if (constant1 instanceof Long) {
                         wvTerm = closed(schemaId, attributeName, (Long) constant1, (Long) constant2);
                     } else if (constant1 instanceof Float) {
@@ -385,7 +392,8 @@ public class TLDBQueryConverter implements QueryBuilder {
                     if (constant1 instanceof String) {
                         wvTerm = open(schemaId, attributeName, (String) constant1, (String) constant2);
                     } else if (constant1 instanceof Integer) {
-                        wvTerm = open(schemaId, attributeName, (Integer) constant1, (Integer) constant2);
+                        // Treat Int same as Long, convert constant to Long.
+                        wvTerm = open(schemaId, attributeName, Long.valueOf((Integer) constant1), Long.valueOf((Integer) constant2));
                     } else if (constant1 instanceof Long) {
                         wvTerm = open(schemaId, attributeName, (Long) constant1, (Long) constant2);
                     } else if (constant1 instanceof Float) {
@@ -411,7 +419,8 @@ public class TLDBQueryConverter implements QueryBuilder {
                     if (constant1 instanceof String) {
                         wvTerm = closedOpen(schemaId, attributeName, (String) constant1, (String) constant2);
                     } else if (constant1 instanceof Integer) {
-                        wvTerm = closedOpen(schemaId, attributeName, (Integer) constant1, (Integer) constant2);
+                        // Treat Int same as Long, convert constant to Long.
+                        wvTerm = closedOpen(schemaId, attributeName, Long.valueOf((Integer) constant1), Long.valueOf((Integer) constant2));
                     } else if (constant1 instanceof Long) {
                         wvTerm = closedOpen(schemaId, attributeName, (Long) constant1, (Long) constant2);
                     } else if (constant1 instanceof Float) {
@@ -437,7 +446,8 @@ public class TLDBQueryConverter implements QueryBuilder {
                     if (constant1 instanceof String) {
                         wvTerm = openClosed(schemaId, attributeName, (String) constant1, (String) constant2);
                     } else if (constant1 instanceof Integer) {
-                        wvTerm = openClosed(schemaId, attributeName, (Integer) constant1, (Integer) constant2);
+                        // Treat Int same as Long, convert constant to Long.
+                        wvTerm = openClosed(schemaId, attributeName, Long.valueOf((Integer) constant1), Long.valueOf((Integer) constant2));
                     } else if (constant1 instanceof Long) {
                         wvTerm = openClosed(schemaId, attributeName, (Long) constant1, (Long) constant2);
                     } else if (constant1 instanceof Float) {
@@ -462,7 +472,13 @@ public class TLDBQueryConverter implements QueryBuilder {
                     if (constant instanceof String) {
                         wvTerm = in(schemaId, attributeName, (String[]) term.getConstants());
                     } else if (constant instanceof Integer) {
-                        wvTerm = in(schemaId, attributeName, (Integer[]) term.getConstants());
+                        // Treat Int same as Long, convert constant to Long.
+                        Integer[] ints = (Integer[]) term.getConstants();
+                        Long[] longs = new Long[ints.length];
+                        for (int i = 0; i < longs.length; i++) {
+                            longs[i] = Long.valueOf(ints[i]);
+                        }
+                        wvTerm = in(schemaId, attributeName, longs);
                     } else if (constant instanceof Long) {
                         wvTerm = in(schemaId, attributeName, (Long[]) term.getConstants());
                     } else if (constant instanceof Float) {

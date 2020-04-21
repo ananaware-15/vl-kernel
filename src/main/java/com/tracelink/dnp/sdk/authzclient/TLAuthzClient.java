@@ -75,10 +75,11 @@ public class TLAuthzClient implements AuthzClient {
         try {
             claims = Jwts.parser().setSigningKey(publicKey).parseClaimsJws(jwtAuthzToken).getBody();
         } catch (ExpiredJwtException e) {
-            defaultLogger.error("issued at " + claims.getIssuedAt() + "expiry time: " + claims.getExpiration());
+            defaultLogger.error("issued at " + claims.getIssuedAt() + "expiry time: " + claims.getExpiration(), e);
             throw new UnauthorizedException("Authorization token expired");
         } catch (JwtException | ClassCastException e) {
-            throw new UnauthorizedException("Invalid Token");
+            defaultLogger.error("Failed to parse the token: ", e);
+            throw new UnauthorizedException("Invalid Authz Token in request");
         }
         return JsonObject.mapFrom(claims).toString();
     }

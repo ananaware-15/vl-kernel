@@ -359,7 +359,8 @@ public class WorldviewQueryConverter implements QueryBuilder {
                         wvTerm = closed(schemaId, attributeName, (String) constant1, (String) constant2);
                     } else if (constant1 instanceof Integer) {
                         // Treat Int same as Long, convert constant to Long.
-                        wvTerm = closed(schemaId, attributeName, Long.valueOf((Integer) constant1), Long.valueOf((Integer) constant2));
+                        wvTerm = closed(schemaId, attributeName,
+                                Long.valueOf((Integer) constant1), Long.valueOf((Integer) constant2));
                     } else if (constant1 instanceof Long) {
                         wvTerm = closed(schemaId, attributeName, (Long) constant1, (Long) constant2);
                     } else if (constant1 instanceof Float) {
@@ -386,7 +387,8 @@ public class WorldviewQueryConverter implements QueryBuilder {
                         wvTerm = open(schemaId, attributeName, (String) constant1, (String) constant2);
                     } else if (constant1 instanceof Integer) {
                         // Treat Int same as Long, convert constant to Long.
-                        wvTerm = open(schemaId, attributeName, Long.valueOf((Integer) constant1), Long.valueOf((Integer) constant2));
+                        wvTerm = open(schemaId, attributeName,
+                                Long.valueOf((Integer) constant1), Long.valueOf((Integer) constant2));
                     } else if (constant1 instanceof Long) {
                         wvTerm = open(schemaId, attributeName, (Long) constant1, (Long) constant2);
                     } else if (constant1 instanceof Float) {
@@ -413,7 +415,8 @@ public class WorldviewQueryConverter implements QueryBuilder {
                         wvTerm = closedOpen(schemaId, attributeName, (String) constant1, (String) constant2);
                     } else if (constant1 instanceof Integer) {
                         // Treat Int same as Long, convert constant to Long.
-                        wvTerm = closedOpen(schemaId, attributeName, Long.valueOf((Integer) constant1), Long.valueOf((Integer) constant2));
+                        wvTerm = closedOpen(schemaId, attributeName,
+                                Long.valueOf((Integer) constant1), Long.valueOf((Integer) constant2));
                     } else if (constant1 instanceof Long) {
                         wvTerm = closedOpen(schemaId, attributeName, (Long) constant1, (Long) constant2);
                     } else if (constant1 instanceof Float) {
@@ -440,7 +443,8 @@ public class WorldviewQueryConverter implements QueryBuilder {
                         wvTerm = openClosed(schemaId, attributeName, (String) constant1, (String) constant2);
                     } else if (constant1 instanceof Integer) {
                         // Treat Int same as Long, convert constant to Long.
-                        wvTerm = openClosed(schemaId, attributeName, Long.valueOf((Integer) constant1), Long.valueOf((Integer) constant2));
+                        wvTerm = openClosed(schemaId, attributeName,
+                                Long.valueOf((Integer) constant1), Long.valueOf((Integer) constant2));
                     } else if (constant1 instanceof Long) {
                         wvTerm = openClosed(schemaId, attributeName, (Long) constant1, (Long) constant2);
                     } else if (constant1 instanceof Float) {

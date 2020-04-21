@@ -1,7 +1,6 @@
 package com.tracelink.dnp.sdk.authzclient;
 
 
-import com.tracelink.dnp.sdk.authzclient.utils.VaultKeyLoader;
 import org.bouncycastle.jce.provider.BouncyCastleProvider;
 import org.bouncycastle.openssl.jcajce.JcaPEMWriter;
 import org.junit.Assert;

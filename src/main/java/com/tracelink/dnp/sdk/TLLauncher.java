@@ -12,6 +12,7 @@ import org.apache.ignite.spi.discovery.zk.ZookeeperDiscoverySpi;
 import java.util.Optional;
 
 public class TLLauncher extends Launcher {
+
     @Override
     public void beforeStartingVertx(VertxOptions options) {
         super.beforeStartingVertx(options);
@@ -21,19 +22,9 @@ public class TLLauncher extends Launcher {
                 .map(Boolean::valueOf)
                 .orElse(false);
 
-
-        // IGNITE CODE. - UNDER CONSTRUCTION
-        /*
-            Deliberately in one place for testing. This can be teased out into separate configuration sections
-            as necessary.
-
-            NOTE: There is also a way we can load initial ignite configuration via an XML file.
-            I don't really have a strong opinion towards either.
-            - XML file is less flexible, but less code/less to maintain.
-         */
         ZookeeperDiscoverySpi discoverySpi = new ZookeeperDiscoverySpi();
         discoverySpi
-                .setZkConnectionString("127.0.0.1:2181")
+                .setZkConnectionString("172.20.217.48:2181") // Hardcoded to see if it works in cluster
                 .setSessionTimeout(30_000)
                 .setZkRootPath("/data")
                 .setJoinTimeout(10_000);
@@ -41,19 +32,21 @@ public class TLLauncher extends Launcher {
         IgniteConfiguration igniteConfiguration = new IgniteConfiguration();
         igniteConfiguration
                 .setDiscoverySpi(discoverySpi);
-
-
+        EventBusOptions eventBusOptions = options.getEventBusOptions();
         if (isLocal) {
-            options
-                    .setEventBusOptions(new EventBusOptions().setClustered(true)
-                            .setClusterPublicHost("127.0.0.1")
-                    ).setClusterManager(new IgniteClusterManager(igniteConfiguration))
+            eventBusOptions.setClustered(true)
+                    .setHost("127.0.0.1")
+                    .setClusterPublicHost("127.0.0.1");
+
+            options.setEventBusOptions(eventBusOptions)
+                    .setClusterManager(new IgniteClusterManager(igniteConfiguration))
                     .setMetricsOptions(new DropwizardMetricsOptions()
                             .setJmxEnabled(true)
                             .setRegistryName("default")
                             .setEnabled(true));
         } else {
-            options.setEventBusOptions(new EventBusOptions().setClustered(true))
+            eventBusOptions.setClustered(true);
+            options.setEventBusOptions(eventBusOptions)
                     .setClusterManager(new IgniteClusterManager(igniteConfiguration))
                     .setMetricsOptions(new DropwizardMetricsOptions()
                             .setJmxEnabled(true)

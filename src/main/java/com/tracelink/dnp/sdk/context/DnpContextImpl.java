@@ -2,23 +2,24 @@ package com.tracelink.dnp.sdk.context;
 
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
+import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.policy.PolicyClient;
 import com.tracelink.dnp.api.context.secret.SecretClient;
 import com.tracelink.dnp.api.context.timer.TimerClient;
 import com.tracelink.dnp.api.context.transport.TransportClient;
+import com.tracelink.dnp.api.context.worldview.S3Client;
 import com.tracelink.dnp.api.context.worldview.TLDBClient;
 import com.tracelink.dnp.api.context.worldview.WorldviewClient;
-import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.context.configuration.ConfigurationClientImpl;
 import com.tracelink.dnp.sdk.context.headers.HeadersImpl;
 import com.tracelink.dnp.sdk.context.timer.TimerClientImpl;
+import com.tracelink.dnp.sdk.context.transport.TransportClientImpl;
+import com.tracelink.dnp.sdk.context.worldview.AwsHub;
 import com.tracelink.dnp.sdk.context.worldview.TLDBClientsCache;
 import com.tracelink.dnp.sdk.context.worldview.WorldviewClientImpl;
-import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.common.model.tcp.DbConfig;
-import io.vertx.reactivex.core.Vertx;
 
 public class DnpContextImpl implements DnpContext {
 
@@ -27,28 +28,37 @@ public class DnpContextImpl implements DnpContext {
     private final ContextLogger logger;
     private final PolicyClient policyClient;
     private final TimerClient timerClient;
+    private final SecretClient secretClient;
     private final TransportClient transportClient;
     private final WorldviewClient worldviewClient;
-    private final SecretClient secretClient;
 
-    private DnpContextImpl(DnpContextBuilder builder) {
-        this.configurationClient = new ConfigurationClientImpl(builder.config);
-        this.headers = new HeadersImpl(builder.eventHeaders);
-        this.logger = builder.logger;
+    /**
+     * Construct new DnpContextImpl.
+     *
+     * @param builder - Builder to use for construction
+     */
+    public DnpContextImpl(DnpContextBuilder builder) {
+        // Create standalone clients first
+        this.configurationClient = new ConfigurationClientImpl(builder.getConfig());
+        this.headers = new HeadersImpl(builder.getHeader());
+        this.logger = builder.getLogger();
+        this.timerClient = new TimerClientImpl(builder);
+        this.transportClient = new TransportClientImpl(builder);
+
+        // Remaining clients depend on previous clients being created
         this.policyClient = null;       // TODO
-        this.timerClient = new TimerClientImpl(builder.vertx, builder.logger, builder);
-        this.transportClient = null;    // TODO
         this.secretClient = null;       // TODO
-        this.worldviewClient = initWorldview();
+        this.worldviewClient = initWorldview(this.headers);
     }
 
-    private WorldviewClient initWorldview() {
+    private WorldviewClient initWorldview(Headers headers) {
         return WorldviewClientImpl.builder()
-                .withTLDB(getTldb())
+                .withTLDB(getTldb(headers))
+                .withS3(getS3(headers.event(), logger))
                 .build();
     }
 
-    private TLDBClient getTldb() {
+    private TLDBClient getTldb(Headers headers) {
         String appName = headers.event().appName();
         String dataspace = headers.event().dataSpace();
         String dbName = String.format("%s-%s-db", appName, dataspace);
@@ -58,6 +68,10 @@ public class DnpContextImpl implements DnpContext {
                 .setDataspace(dataspace)
                 .build())
                 .get();
+    }
+
+    private static S3Client getS3(EventHeaders eventHeaders, ContextLogger logger) {
+        return new AwsHub(eventHeaders, logger).getS3Client();
     }
 
     @Override
@@ -86,6 +100,11 @@ public class DnpContextImpl implements DnpContext {
     }
 
     @Override
+    public SecretClient secret() {
+        return secretClient;
+    }
+
+    @Override
     public TransportClient transport() {
         return transportClient;
     }
@@ -95,66 +114,7 @@ public class DnpContextImpl implements DnpContext {
         return worldviewClient;
     }
 
-    @Override
-    public SecretClient secret() {
-        return secret();
-    }
-
     public static DnpContextBuilder builder() {
-        return new DnpContextBuilder();
-    }
-
-    public static final class DnpContextBuilder {
-
-        private Vertx vertx;
-        private JsonObject config;
-        private ContextLogger logger;
-        private HeadersInternalRequestHeaderV2 eventHeaders;
-        private SecretClient secretClient;
-
-        private DnpContextBuilder() {
-        }
-
-        /**
-         * Make a copy of the builder.
-         *
-         * @return Builder copy
-         */
-        public DnpContextBuilder copy() {
-            return new DnpContextBuilder()
-                    .withVertx(vertx)
-                    .withConfig(config)
-                    .withLogger(logger)
-                    .withEventHeaders(eventHeaders);
-        }
-
-        public DnpContextBuilder withVertx(Vertx vertx) {
-            this.vertx = vertx;
-            return this;
-        }
-
-        public DnpContextBuilder withConfig(JsonObject config) {
-            this.config = config;
-            return this;
-        }
-
-        public DnpContextBuilder withLogger(ContextLogger logger) {
-            this.logger = logger;
-            return this;
-        }
-
-        public DnpContextBuilder withEventHeaders(HeadersInternalRequestHeaderV2 eventHeaders) {
-            this.eventHeaders = eventHeaders;
-            return this;
-        }
-
-        public DnpContextBuilder withSecretClient(SecretClient secretClient) {
-            this.secretClient = secretClient;
-            return this;
-        }
-
-        public DnpContext build() {
-            return new DnpContextImpl(this);
-        }
+        return DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.NON_RX);
     }
 }

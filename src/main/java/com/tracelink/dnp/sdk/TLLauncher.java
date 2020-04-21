@@ -12,7 +12,6 @@ import org.apache.ignite.spi.discovery.zk.ZookeeperDiscoverySpi;
 import java.util.Optional;
 
 public class TLLauncher extends Launcher {
-
     @Override
     public void beforeStartingVertx(VertxOptions options) {
         super.beforeStartingVertx(options);

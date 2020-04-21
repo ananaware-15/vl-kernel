@@ -1,10 +1,5 @@
 package com.tracelink.dnp.sdk.awsclient;
 
-import com.tracelink.dnp.api.context.AWSClient;
-import com.tracelink.dnp.api.context.S3Client;
-import com.tracelink.dnp.api.context.S3ClientRx;
-import com.tracelink.dnp.api.context.SQSClient;
-import com.tracelink.dnp.api.context.SQSSubscriber;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.awsclient.models.AwsConfig;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -17,6 +12,7 @@ import java.nio.charset.Charset;
 
 import static com.tracelink.dnp.sdk.context.ModuleContext.getModuleContext;
 
+@Deprecated
 public class TLAwsRegistry {
 
     private static AwsConfig awsConfig = null;

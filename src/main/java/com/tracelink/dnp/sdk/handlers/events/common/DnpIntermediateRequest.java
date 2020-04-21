@@ -1,9 +1,9 @@
-package com.tracelink.dnp.sdk.handlers.events;
+package com.tracelink.dnp.sdk.handlers.events.common;
 
 import com.tracelink.dnp.api.context.TLContext;
 import io.vertx.reactivex.core.eventbus.Message;
 
-class DnpIntermediateRequest<T> {
+public class DnpIntermediateRequest<T> {
     private final Message<String> event;
     private final TLContext context;
     private final T payload;
@@ -30,7 +30,7 @@ class DnpIntermediateRequest<T> {
         return new DnpIntermediateRequestBuilder<>();
     }
 
-    static final class DnpIntermediateRequestBuilder<X> {
+    public static final class DnpIntermediateRequestBuilder<X> {
         private Message<String> event;
         private TLContext context;
         private X payload;

@@ -1,0 +1,158 @@
+package com.tracelink.dnp.sdk.handlers.events.common;
+
+import com.github.fge.jsonschema.core.exceptions.ProcessingException;
+import com.tracelink.dnp.api.exceptions.SchemaValidationException;
+import com.tracelink.dnp.sdk.context.SchemasRepo;
+import com.tracelink.dnp.sdk.events.impl.IntermediateRequest;
+import com.tracelink.dnp.sdk.exceptions.HandlerException;
+import com.tracelink.dnp.sdk.handlers.events.DnpEventProcessor;
+import com.tracelink.dnp.sdk.handlers.events.ProcessorTestBase;
+import com.tracelink.dnp.sdk.handlers.events.ProcessorTestHelper.TLEventHandlerGood;
+import com.tracelink.dnp.utils.functional.Try;
+import io.reactivex.Completable;
+import io.reactivex.Single;
+import io.vertx.reactivex.core.eventbus.Message;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.junit.runners.BlockJUnit4ClassRunner;
+import org.powermock.core.classloader.annotations.PowerMockIgnore;
+import org.powermock.core.classloader.annotations.PrepareForTest;
+import org.powermock.modules.junit4.PowerMockRunner;
+import org.powermock.modules.junit4.PowerMockRunnerDelegate;
+import org.powermock.reflect.Whitebox;
+
+import java.util.concurrent.TimeUnit;
+
+import static com.tracelink.dnp.sdk.handlers.events.ProcessorTestHelper.buildProcessor;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.instanceOf;
+import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.nullValue;
+import static org.junit.Assert.assertThat;
+
+@SuppressWarnings({"rawtypes"})
+@RunWith(PowerMockRunner.class)
+@PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
+@PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
+@PrepareForTest({})
+public class DnpBaseEventProcessorTest extends ProcessorTestBase {
+
+    @Test(timeout = TIMEOUT)
+    public void testExtractHeadersAndBuildContextSuccess() throws InterruptedException {
+        DnpEventProcessor processor = buildProcessor(new TLEventHandlerGood());
+        assertThat(processor, is(not(nullValue())));
+
+        String eventName = "foo:bar:v1";
+        String eventBody = "DEMO PAYLOAD";
+        Message<String> event = buildMockEvent(eventName, eventBody);
+
+        SchemasRepo.getInstance(contextLogger).getSchemasFromResource(getClass())
+                .flatMapCompletable(m -> SchemasRepo.getInstance(contextLogger).putSchemasForApp("foo", m))
+                .test()
+                .assertNoErrors()
+                .await(5, TimeUnit.SECONDS);
+
+        // Test private method
+        Try<Try<DnpIntermediateRequest<String>>> whiteBoxResult =
+                Try.of(() -> Whitebox.invokeMethod(processor, "extractHeadersAndBuildContext",
+                        event, eventName));
+
+        assertThat(whiteBoxResult.isSuccess(), is(true));
+        Try<DnpIntermediateRequest<String>> result = whiteBoxResult.get();
+        assertThat(result.isSuccess(), is(true));
+
+        DnpIntermediateRequest<String> request = result.get();
+        assertThat(request.context(), is(not(nullValue())));
+        assertThat(request.payload(), is(eventBody));
+    }
+
+    @Test(timeout = TIMEOUT)
+    public void testExtractHeadersAndBuildContextFailure() throws InterruptedException {
+        DnpEventProcessor processor = buildProcessor(new TLEventHandlerGood());
+        assertThat(processor, is(not(nullValue())));
+
+        String eventName = "foo:bar:v1";
+        String eventBody = "DEMO PAYLOAD";
+        Message<String> event = buildMockEvent(eventName, eventBody);
+
+        SchemasRepo.getInstance(contextLogger).getSchemasFromResource(getClass())
+                .flatMapCompletable(m -> SchemasRepo.getInstance(contextLogger).putSchemasForApp("foo", m))
+                .test()
+                .assertNoErrors()
+                .await(5, TimeUnit.SECONDS);
+
+        // Test private method
+        String eventName2 = "foo:bar:v2";
+        Try<Try<DnpIntermediateRequest<String>>> whiteBoxResult =
+                Try.of(() -> Whitebox.invokeMethod(processor, "extractHeadersAndBuildContext",
+                        event, eventName2));
+
+        assertThat(whiteBoxResult.isSuccess(), is(true));
+        Try<DnpIntermediateRequest<String>> result = whiteBoxResult.get();
+        assertThat(result.isSuccess(), is(false));
+        assertThat(result.getCause(), is(instanceOf(HandlerException.class)));
+
+        HandlerException ex = (HandlerException) result.getCause();
+        assertThat(ex, is(not(nullValue())));
+        assertThat(ex.getMessage(), is(not(nullValue())));
+        assertThat(ex.getMessage(), is(ex.getResponseMsg()));
+        assertThat(ex.getResponseMsg(), containsString("Failed to match topic"));
+    }
+
+    @Test(timeout = TIMEOUT)
+    public void testExtractHeadersAndBuildContextNullEventFailure() {
+        DnpEventProcessor processor = buildProcessor(new TLEventHandlerGood());
+        assertThat(processor, is(not(nullValue())));
+
+        // Test private method
+        Try<Single<IntermediateRequest<String>>> whiteBoxResult =
+                Try.of(() -> Whitebox.invokeMethod(processor, "extractHeadersAndBuildContext",
+                        (Message<String>) null, "foo"));
+
+        assertThat(whiteBoxResult.isSuccess(), is(false));
+        assertThat(whiteBoxResult.getCause(), is(instanceOf(NullPointerException.class)));
+    }
+
+    @Test(timeout = TIMEOUT)
+    public void testExtractHeadersAndBuildContextNoHeaderFailure() {
+        DnpEventProcessor processor = buildProcessor(new TLEventHandlerGood());
+        assertThat(processor, is(not(nullValue())));
+
+        String eventName = "foo:bar:v1";
+        String eventBody = "DEMO PAYLOAD";
+        Message<String> event = buildMockEvent(eventName, eventBody, "incorrectJsonFieldName");
+
+        // Test private method
+        Try<Try<DnpIntermediateRequest<String>>> whiteBoxResult =
+                Try.of(() -> Whitebox.invokeMethod(processor, "extractHeadersAndBuildContext",
+                        event, eventName));
+
+        assertThat(whiteBoxResult.isSuccess(), is(true));
+        Try<DnpIntermediateRequest<String>> result = whiteBoxResult.get();
+        assertThat(result.isSuccess(), is(false));
+        assertThat(result.getCause(), is(instanceOf(ProcessingException.class)));
+    }
+
+    @Test
+    public void testProcessEventSchemaValidationFailed() {
+        DnpEventProcessor processor = buildProcessor(new TLEventHandlerGood());
+        assertThat(processor, is(not(nullValue())));
+
+        String eventName = "foo:bar:v1";
+        String eventBody = "DEMO PAYLOAD";
+        Message<String> event = buildMockEvent(eventName, eventBody, false);
+
+        // Test private method
+        Try<Completable> whiteBoxResult =
+                Try.of(() -> Whitebox.invokeMethod(processor, "processEvent",
+                        event, eventName, "foo:bar2:v1"));
+
+        assertThat(whiteBoxResult.isSuccess(), is(true));
+        Completable result = whiteBoxResult.get();
+        result.test()
+                .assertError(SchemaValidationException.class)
+                .assertError(ex -> ex.getMessage().contains("validation-failed"))
+                .dispose();
+    }
+}

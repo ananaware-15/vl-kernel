@@ -174,6 +174,8 @@ public class SchemasRepo implements TLCache {
      * @param appName - appName
      * @return - Try with success indication
      */
+    // TODO Revisit this later upon undeploying manifest all the schemas associated with an app is removed
+    //  which is wrong, only the schemas associated with module should be removed
     public Try<Void> removeSchemasForApp(String appName) {
         return Try.run(() -> schemasCache.invalidate(appName));
     }

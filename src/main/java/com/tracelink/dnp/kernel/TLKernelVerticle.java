@@ -5,10 +5,10 @@ import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.kernel.cofigs.ApplicationConfig;
 import com.tracelink.dnp.kernel.cofigs.DeployConfigUtil;
 import com.tracelink.dnp.kernel.cofigs.DeploymentConfig;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
-import com.tracelink.dnp.sdk.TLApplicationVerticle;
 import com.tracelink.dnp.sdk.TLBaseVerticle;
 import com.tracelink.dnp.sdk.config.TLConfigRetriever;
 import com.tracelink.dnp.sdk.context.DefaultContext;
@@ -16,6 +16,7 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
 import com.tracelink.dnp.sdk.events.client.TLEventClient;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
+import com.tracelink.dnp.sdk.utils.TLThreadHelper;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
@@ -24,16 +25,15 @@ import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.config.ConfigChange;
 import io.vertx.core.DeploymentOptions;
-import io.vertx.reactivex.core.Promise;
 import io.vertx.core.json.JsonObject;
-import io.vertx.core.logging.Logger;
-import io.vertx.core.logging.LoggerFactory;
+import io.vertx.reactivex.core.Promise;
 import io.vertx.reactivex.core.http.HttpServer;
 import io.vertx.reactivex.ext.dropwizard.MetricsService;
 import io.vertx.reactivex.ext.healthchecks.HealthCheckHandler;
 import io.vertx.reactivex.ext.healthchecks.HealthChecks;
 import io.vertx.reactivex.ext.web.Router;
 import io.vertx.reactivex.ext.web.RoutingContext;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
 import software.amazon.awssdk.core.async.AsyncResponseTransformer;
@@ -45,7 +45,6 @@ import java.io.File;
 import java.nio.file.Path;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -128,7 +127,29 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
     @Override
     protected Completable onStop() {
-        return Completable.complete();
+        kernelLogger.info("shutdown of base verticle triggered");
+        // When a module is deployed locally with sdk
+        // When Deployed in the cluster  shutdown will get  triggered in vl-kernel
+        List<String> applicationIds = deploymentConfig.getAppsConfig()
+                .getApps()
+                .stream()
+                .filter(Objects::nonNull)
+                .map(ApplicationConfig::getApplicationId)
+                .filter(StringUtils::isNotEmpty)
+                .collect(Collectors.toList());
+
+        if (applicationIds.isEmpty()) {
+            kernelLogger.info("Empty Application List!! Time to shutdown node hazelcast connection");
+            // https://github.com/vert-x3/vertx-hazelcast/issues/38
+            return vertx.rxClose()
+                    .doOnComplete(() -> {
+                        kernelLogger.info("Vertx instance has been closed");
+                        TLThreadHelper.terminate();
+                        kernelLogger.info("ThreadHelper has been terminated");
+                    });
+        } else {
+            return Completable.complete();
+        }
     }
 
     private void getApplications(RoutingContext routingContext) {

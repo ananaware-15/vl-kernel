@@ -7,7 +7,6 @@ import com.tracelink.dnp.api.TLEventHandlerReactive;
 import com.tracelink.dnp.api.annotation.TLHandler;
 import com.tracelink.dnp.api.context.Clients;
 import com.tracelink.dnp.api.context.Context;
-import com.tracelink.dnp.api.context.secret.rx.SecretClientRx;
 import com.tracelink.dnp.sdk.TLApplicationVerticle.InternalDelegate;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.context.DefaultClients;
@@ -19,10 +18,8 @@ import com.tracelink.dnp.sdk.events.impl.EventHandlerData;
 import com.tracelink.dnp.sdk.events.impl.EventHandlerData.EventHandlerDataBuilder;
 import com.tracelink.dnp.sdk.models.ApplicationModuleData;
 import com.tracelink.dnp.sdk.models.ApplicationModuleData.ApplicationModuleDataBuilder;
-import com.tracelink.dnp.sdk.smclient.SMClientManger;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.VerticleHelper;
-import com.tracelink.dnp.sm.VaultClient;
 import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
@@ -30,12 +27,8 @@ import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.eventbus.MessageConsumer;
 
-import org.apache.commons.lang3.BooleanUtils;
-import org.apache.commons.lang3.StringUtils;
-
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.context.ModuleContext.getModuleContext;
@@ -85,7 +78,7 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
         if (applicationModules.size() > 0) {
             return context
                     .doOnSuccess(context1 -> startupContext = context1)
-                    .map(this::initialSecretClientRx)
+                   // .map(this::initialSecretClientRx)
                     .flatMapCompletable(startupContext -> Observable.fromIterable(applicationModules)
                             .switchIfEmpty(Observable.empty())
                             .doOnNext(applicationModuleData -> defaultLogger.info("Starting {}",
@@ -109,30 +102,30 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
     private Context initialSecretClientRx(Context ctx) {
         var builder = DefaultClients.builder();
         var clients = ctx.client();
-        String appName = Optional.ofNullable(ctx.configuration().get("applicationName"))
-                .map(p -> p.toString()).orElse(null);
-
-        boolean enableSMClient = Optional.ofNullable(ctx.configuration().get("enableSMClient"))
-                .map(p -> BooleanUtils.toBoolean(p.toString())).orElse(false);
-
-        SecretClientRx secretClientRx = null;
-        if (enableSMClient && !"environment-manager".equalsIgnoreCase(appName)) {
-            // Env-Mgr will skip this step and use a different interface
-            // because the init process here is supported by a running EM
-            secretClientRx = new VaultClient(ctx);
-            SMClientManger.setSecretClientRx(secretClientRx);
-        } else {
-            defaultLogger.warn("skip init smClientRx, "
-                    + "appliactionName: " + appName + " enableSMClient: " + enableSMClient);
-            return ctx;
-        }
+//        String appName = Optional.ofNullable(ctx.configuration().get("applicationName"))
+//                .map(p -> p.toString()).orElse(null);
+//
+//        boolean enableSMClient = Optional.ofNullable(ctx.configuration().get("enableSMClient"))
+//                .map(p -> BooleanUtils.toBoolean(p.toString())).orElse(false);
+//
+//        SecretClientRx secretClientRx = null;
+//        if (enableSMClient && !"environment-manager".equalsIgnoreCase(appName)) {
+//            // Env-Mgr will skip this step and use a different interface
+//            // because the init process here is supported by a running EM
+//            secretClientRx = new VaultClient(ctx);
+//            SMClientManger.setSecretClientRx(secretClientRx);
+//        } else {
+//            defaultLogger.warn("skip init smClientRx, "
+//                    + "appliactionName: " + appName + " enableSMClient: " + enableSMClient);
+//            return ctx;
+//        }
 
         return getDefaultContext(builder
-                .withAuthzClient(clients.authzClient())
+                //.withAuthzClient(clients.authzClient())
                 .withAWSClient(clients.awsClient())
                 .withDatabase(clients.database())
                 .withEvents(clients.events())
-                .withSecretClientRx(secretClientRx)
+                //.withSecretClientRx(secretClientRx)
                 .build());
     }
 

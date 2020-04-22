@@ -4,6 +4,7 @@ package com.tracelink.dnp.sdk.authzclient;
 import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.secret.rx.SecretClientRx;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sm.VaultAdminClient;
 import com.tracelink.dnp.sm.VaultClient;
 import com.tracelink.dnp.utils.functional.Try;
@@ -17,6 +18,8 @@ import org.bouncycastle.openssl.jcajce.JcaPEMKeyConverter;
 import java.io.IOException;
 import java.io.StringReader;
 import java.security.PublicKey;
+
+import static com.tracelink.dnp.sdk.context.ModuleContext.getModuleContext;
 
 public class VaultKeyLoader {
 
@@ -54,8 +57,7 @@ public class VaultKeyLoader {
     public Single<String> getSecretFromVault(Context context) {
         logger = context.log();
         logger.info("getSecretFromVault(): start");
-        String app = Try.ofNullable(context.configuration().get("appName").toString())
-                .orElse("");
+        String app = getModuleContext().map(ModuleContext::getAppName).orElse("");
         if (ENV_MANAGER_APP_NAME.equalsIgnoreCase(app)) {
             return Try.of(() -> new VaultAdminClient(context))
                     .map(Single::just)
@@ -63,7 +65,7 @@ public class VaultKeyLoader {
                     .doOnError(err -> logger.error("failed to get vaultAdminClient", err))
                     .flatMap(this::getKey);
         } else {
-            return Try.ofNullable(new VaultClient(context))
+            return Try.of(()-> new VaultClient(context))
                     .map(Single::just)
                     .getOrElseGet(Single::error)
                     .doOnError(err -> logger.error("failed to get vaultClient", err))

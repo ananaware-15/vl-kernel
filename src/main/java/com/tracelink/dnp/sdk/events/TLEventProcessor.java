@@ -30,6 +30,7 @@ import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
 import com.tracelink.dnp.sdk.events.impl.IntermediateRequest;
 import com.tracelink.dnp.sdk.exceptions.HandlerException;
 import com.tracelink.dnp.sdk.logging.ContextKeys;
+import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.utils.ErrorHandlingUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
@@ -38,6 +39,8 @@ import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.reactivex.disposables.Disposable;
@@ -68,11 +71,11 @@ import static java.util.Objects.nonNull;
 @SuppressWarnings("unused")
 public class TLEventProcessor<T extends TLObject, V extends TLObject> {
 
-    TLEventHandler<T, V> handler;
-    TLEventHandlerReactive<T, V> handlerReactive;
-    boolean useReactive = false;
-    TypeReferenceWrapper<T> requestClass;
-    TypeReferenceWrapper<V> responseClass;
+    private TLEventHandler<T, V> handler;
+    private TLEventHandlerReactive<T, V> handlerReactive;
+    private boolean useReactive = false;
+    private TypeReferenceWrapper<T> requestClass;
+    private TypeReferenceWrapper<V> responseClass;
     private String className;
     private Vertx vertx;
     private EventBus eventBus;
@@ -95,6 +98,9 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
     private EventUtils eventUtils;
     private ErrorHandlingUtils exceptionUtils;
     private BusinessContextConfiguration businessContextCfg;
+    private Counter processEventSuccess;
+    private Counter processEventFailed;
+    private Timer processEventTimer;
 
     private static final ParseContext PARSE_CONTEXT;
 
@@ -145,6 +151,34 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
 
     public static TLEventProcessorBuilder builder() {
         return new TLEventProcessorBuilder();
+    }
+
+    void setHandler(TLEventHandler<T, V> handler) {
+        this.handler = handler;
+        this.useReactive = false;
+        this.requestClass = new TypeReferenceWrapper<>(handler.getRequestType());
+        this.responseClass = new TypeReferenceWrapper<>(handler.getReponseType());
+
+        this.processEventSuccess =
+                DefaultMetricRegistry.instance().counter(handler.getClass(), "processEvent.success");
+        this.processEventFailed =
+                DefaultMetricRegistry.instance().counter(handler.getClass(), "processEvent.failed");
+        this.processEventTimer =
+                DefaultMetricRegistry.instance().timer(handler.getClass(), "processEvent");
+    }
+
+    void setHandler(TLEventHandlerReactive<T, V> handlerReactive) {
+        this.handlerReactive = handlerReactive;
+        this.useReactive = true;
+        this.requestClass = new TypeReferenceWrapper<>(handlerReactive.getRequestType());
+        this.responseClass = new TypeReferenceWrapper<>(handlerReactive.getReponseType());
+
+        this.processEventSuccess =
+                DefaultMetricRegistry.instance().counter(handlerReactive.getClass(), "processEvent.success");
+        this.processEventFailed =
+                DefaultMetricRegistry.instance().counter(handlerReactive.getClass(), "processEvent.failed");
+        this.processEventTimer =
+                DefaultMetricRegistry.instance().timer(handlerReactive.getClass(), "processEvent");
     }
 
     private Try<TLHandler> getAnnotationInformation() {
@@ -442,7 +476,8 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         return verifyPolicy(input)
                 .filter(val -> val)
                 .switchIfEmpty(Single.error(new AccessDeniedException("Unauthorized to execute the action")))
-                .flatMap(x -> Single.fromCallable(() -> handler.processEvent(input.handlerContext(), request))
+                .flatMap(x -> Single.fromCallable(() ->
+                        processEventTimer.recordCallable(() -> handler.processEvent(input.handlerContext(), request)))
                 .flatMap(payload -> buildRequest(input.event(), input.handlerContext(), payload))
                 .onErrorResumeNext(e -> Single.error(handleException(e, input.event(), topic)))).blockingGet();
     }
@@ -472,7 +507,8 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         return verifyPolicy(input)
                 .filter(val -> val)
                 .switchIfEmpty(Single.error(new AccessDeniedException("Unauthorized to execute the action")))
-                .flatMap(x -> handlerReactive.processEvent(input.handlerContext(), request)
+                .flatMap(x -> processEventTimer.record(() ->
+                        handlerReactive.processEvent(input.handlerContext(), request))
                 .flatMap(payload -> buildRequest(input.event(), input.handlerContext(), payload)));
     }
 
@@ -484,8 +520,14 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                 .flatMap(in -> useReactive
                         ? handleRxEvent(in, request)
                         : handleBlocking(in, request, topic))
-                .doOnSuccess(req -> logResponse(input.handlerContext().log(), topic, req.payload()))
-                .doOnError(ex -> logResponse(input.handlerContext().log(), topic, ex));
+                .doOnSuccess(req -> {
+                    logResponse(input.handlerContext().log(), topic, req.payload());
+                    processEventSuccess.increment();
+                })
+                .doOnError(ex -> {
+                    logResponse(input.handlerContext().log(), topic, ex);
+                    processEventFailed.increment();
+                });
     }
 
     private Single<IntermediateRequest<V>> invokeHandler(

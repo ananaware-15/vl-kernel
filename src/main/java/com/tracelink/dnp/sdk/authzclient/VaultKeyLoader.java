@@ -25,7 +25,7 @@ public class VaultKeyLoader {
     private static VaultKeyLoader INSTANCE = null;
     private static final int RETRY_FOR_KEY = 2;
     private ContextLogger logger;
-    private final String ENV_MANAGER_APP_NAME = "environment-manager";
+    private static final String ENV_MANAGER_APP_NAME = "environment-manager";
 
     public PublicKey getPublicKey() {
         return publicKey;
@@ -55,7 +55,7 @@ public class VaultKeyLoader {
         logger = context.log();
         logger.info("getSecretFromVault(): start");
         String app = Try.ofNullable(context.configuration().get("appName").toString())
-                .orElse("environment-manager");
+                .orElse("");
         if (ENV_MANAGER_APP_NAME.equalsIgnoreCase(app)) {
             return Try.of(() -> new VaultAdminClient(context))
                     .map(Single::just)

@@ -20,11 +20,9 @@ import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
-import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.exceptions.HandlerException;
 import com.tracelink.dnp.sdk.handlers.events.DnpEventProcessor;
 import com.tracelink.dnp.sdk.logging.ContextKeys;
-import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.utils.ErrorHandlingUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
@@ -140,6 +138,8 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
 
     protected abstract String getLoggerName();
 
+    protected abstract Try<TLHandler> getAnnotationInformation();
+
     private ContextLogger createLogger(String licensePlate) {
         return Utils.createLogger(vertx, "default", "startup", "prometheus",
                 DnpBaseEventProcessor.class, licensePlate);
@@ -180,13 +180,6 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                     defaultLogger.error(msg, ex);
                     return Try.failure(new InternalServerErrorException(msg, ex));
                 });
-    }
-
-    protected abstract Try<TLHandler> getAnnotationInformation(AnnotationProcessor processor);
-
-    private Try<TLHandler> getAnnotationInformation() {
-        return Try.of(() -> new AnnotationProcessor(this.getClass().getClassLoader()))
-                .flatMap(this::getAnnotationInformation);
     }
 
     private void handleOnComplete() {

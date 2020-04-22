@@ -94,8 +94,8 @@ public class DnpEventProcessorRx<T extends TLObject, V extends TLObject>
     }
 
     @Override
-    protected Try<TLHandler> getAnnotationInformation(AnnotationProcessor processor) {
-        return processor.getAnnotation(handler.getClass(), TLHandler.class);
+    protected Try<TLHandler> getAnnotationInformation() {
+        return AnnotationProcessor.getAnnotation(handler.getClass(), TLHandler.class);
     }
 
     @Override

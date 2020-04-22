@@ -453,7 +453,7 @@ public class TLEventProcessorTest {
                 .dispose();
     }
 
-    @Test
+    @Test(timeout = TIMEOUT)
     public void testInvokeHandlerSuccess() {
         String configJson = "{"
                 + "\"s3bucket\":\"my-bucket\","

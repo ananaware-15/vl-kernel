@@ -340,8 +340,14 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
         return Single.just(input)
                 .doOnSuccess(in -> logRequest(in.context().log(), topic, request))
                 .flatMap(in -> handleEvent(in, request, topic))
-                .doOnSuccess(req -> logResponse(input.context().log(), topic, req.payload()))
-                .doOnError(ex -> logResponse(input.context().log(), topic, ex));
+                .doOnSuccess(req -> {
+                    logResponse(input.context().log(), topic, req.payload());
+                    processEventSuccess.increment();
+                })
+                .doOnError(ex -> {
+                    logResponse(input.context().log(), topic, ex);
+                    processEventFailed.increment();
+                });
     }
 
     protected abstract Single<DnpIntermediateRequest<V>> handleEvent(DnpIntermediateRequest<String> input,

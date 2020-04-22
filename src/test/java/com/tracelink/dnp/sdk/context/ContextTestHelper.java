@@ -8,14 +8,43 @@ import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
 import com.tracelink.dnp.utils.functional.Try;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.Timer;
 import io.vertx.micrometer.backends.BackendRegistries;
 import org.junit.Before;
 import org.mockito.ArgumentMatchers;
+import org.mockito.Mock;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 
 @PrepareForTest({DnpContextImpl.class, DnpContextRxImpl.class, BackendRegistries.class, DefaultMetricRegistry.class})
 public class ContextTestHelper {
+
+    protected MetricTestUtils metricTestUtils;
+
+    @Mock
+    protected Counter processEventSuccess;
+
+    @Mock
+    protected Counter processEventFailed;
+
+    @Mock
+    protected Timer processEvent;
+
+    @Before
+    public void beforeEach() throws Exception {
+        mockS3Client();
+        mockS3ClientRx();
+
+        processEventSuccess = PowerMockito.mock(Counter.class);
+        processEventFailed = PowerMockito.mock(Counter.class);
+        processEvent = PowerMockito.mock(Timer.class);
+
+        metricTestUtils = new MetricTestUtils();
+        metricTestUtils.addCounter(processEventSuccess, "success");
+        metricTestUtils.addCounter(processEventFailed, "failed");
+        metricTestUtils.addTimer(processEvent, "processEvent");
+    }
 
     public static void mockS3Client() {
         mockS3Client(PowerMockito.mock(S3Client.class));
@@ -41,17 +70,5 @@ public class ContextTestHelper {
                         "getS3",
                         ArgumentMatchers.any(EventHeaders.class),
                         ArgumentMatchers.any(ContextLogger.class)));
-    }
-
-    protected MetricTestUtils metricTestUtils;
-
-    @Before
-    public void beforeEach() throws Exception {
-        mockS3Client();
-        mockS3ClientRx();
-
-        metricTestUtils = new MetricTestUtils();
-        metricTestUtils.mockCounters();
-        metricTestUtils.mockTimers();
     }
 }

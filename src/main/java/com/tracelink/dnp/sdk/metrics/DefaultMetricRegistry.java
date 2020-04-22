@@ -20,7 +20,7 @@ public class DefaultMetricRegistry {
         this.registry = BackendRegistries.getDefaultNow();
     }
 
-    public static DefaultMetricRegistry getInstance() {
+    public static DefaultMetricRegistry instance() {
         return INSTANCE;
     }
 

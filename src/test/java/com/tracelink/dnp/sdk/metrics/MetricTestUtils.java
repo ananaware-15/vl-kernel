@@ -35,7 +35,7 @@ public class MetricTestUtils {
         PowerMockito.when(defaultMetricRegistry.timer(any(Class.class), anyString())).thenCallRealMethod();
 
         PowerMockito.mockStatic(DefaultMetricRegistry.class);
-        PowerMockito.when(DefaultMetricRegistry.getInstance()).thenReturn(defaultMetricRegistry);
+        PowerMockito.when(DefaultMetricRegistry.instance()).thenReturn(defaultMetricRegistry);
     }
 
     public void mockCounters() {

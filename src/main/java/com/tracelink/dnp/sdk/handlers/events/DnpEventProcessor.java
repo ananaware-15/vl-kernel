@@ -56,11 +56,11 @@ public class DnpEventProcessor<T extends TLObject, V extends TLObject>
         this.responseClass = new TypeReferenceWrapper<>(handler.getResponseType());
 
         this.processEventSuccess =
-                DefaultMetricRegistry.getInstance().counter(handler.getClass(), "processEvent.success");
+                DefaultMetricRegistry.instance().counter(handler.getClass(), "processEvent.success");
         this.processEventFailed =
-                DefaultMetricRegistry.getInstance().counter(handler.getClass(), "processEvent.failed");
+                DefaultMetricRegistry.instance().counter(handler.getClass(), "processEvent.failed");
         this.processEventTimer =
-                DefaultMetricRegistry.getInstance().timer(handler.getClass(), "processEvent");
+                DefaultMetricRegistry.instance().timer(handler.getClass(), "processEvent");
     }
 
     public static DnpEventProcessorBuilder builder() {

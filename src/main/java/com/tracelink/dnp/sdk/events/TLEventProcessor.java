@@ -160,11 +160,11 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         this.responseClass = new TypeReferenceWrapper<>(handler.getReponseType());
 
         this.processEventSuccess =
-                DefaultMetricRegistry.getInstance().counter(handler.getClass(), "processEvent.success");
+                DefaultMetricRegistry.instance().counter(handler.getClass(), "processEvent.success");
         this.processEventFailed =
-                DefaultMetricRegistry.getInstance().counter(handler.getClass(), "processEvent.failed");
+                DefaultMetricRegistry.instance().counter(handler.getClass(), "processEvent.failed");
         this.processEventTimer =
-                DefaultMetricRegistry.getInstance().timer(handler.getClass(), "processEvent");
+                DefaultMetricRegistry.instance().timer(handler.getClass(), "processEvent");
     }
 
     void setHandler(TLEventHandlerReactive<T, V> handlerReactive) {
@@ -174,11 +174,11 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         this.responseClass = new TypeReferenceWrapper<>(handlerReactive.getReponseType());
 
         this.processEventSuccess =
-                DefaultMetricRegistry.getInstance().counter(handlerReactive.getClass(), "processEvent.success");
+                DefaultMetricRegistry.instance().counter(handlerReactive.getClass(), "processEvent.success");
         this.processEventFailed =
-                DefaultMetricRegistry.getInstance().counter(handlerReactive.getClass(), "processEvent.failed");
+                DefaultMetricRegistry.instance().counter(handlerReactive.getClass(), "processEvent.failed");
         this.processEventTimer =
-                DefaultMetricRegistry.getInstance().timer(handlerReactive.getClass(), "processEvent");
+                DefaultMetricRegistry.instance().timer(handlerReactive.getClass(), "processEvent");
     }
 
     private Try<TLHandler> getAnnotationInformation() {

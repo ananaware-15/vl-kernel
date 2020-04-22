@@ -5,13 +5,16 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.S3Client;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
+import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
 import com.tracelink.dnp.utils.functional.Try;
+import io.vertx.micrometer.backends.BackendRegistries;
 import org.junit.Before;
 import org.mockito.ArgumentMatchers;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 
-@PrepareForTest({DnpContextImpl.class, DnpContextRxImpl.class})
+@PrepareForTest({DnpContextImpl.class, DnpContextRxImpl.class, BackendRegistries.class, DefaultMetricRegistry.class})
 public class ContextTestHelper {
 
     public static void mockS3Client() {
@@ -40,9 +43,15 @@ public class ContextTestHelper {
                         ArgumentMatchers.any(ContextLogger.class)));
     }
 
+    protected MetricTestUtils metricTestUtils;
+
     @Before
-    public void beforeEach() {
+    public void beforeEach() throws Exception {
         mockS3Client();
         mockS3ClientRx();
+
+        metricTestUtils = new MetricTestUtils();
+        metricTestUtils.mockCounters();
+        metricTestUtils.mockTimers();
     }
 }

@@ -39,7 +39,7 @@ public class ProcessorTestBase extends ContextTestHelper {
     protected EventBus eventBus;
 
     @Before
-    public void beforeEach() {
+    public void beforeEach() throws Exception {
         super.beforeEach();
         io.vertx.core.json.JsonObject jsonObject = new io.vertx.core.json.JsonObject();
         jsonObject.put("deploymentName", "dep1");

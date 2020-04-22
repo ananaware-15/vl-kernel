@@ -13,6 +13,7 @@ import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpBaseEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpIntermediateRequest;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
+import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.utils.TypeReferenceWrapper;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -52,6 +53,13 @@ public class DnpEventProcessorRx<T extends TLObject, V extends TLObject>
         this.handler = handler;
         this.requestClass = new TypeReferenceWrapper<>(handler.getRequestType());
         this.responseClass = new TypeReferenceWrapper<>(handler.getResponseType());
+
+        this.processEventSuccess =
+                DefaultMetricRegistry.getInstance().counter(handler.getClass(), "processEvent.success");
+        this.processEventFailed =
+                DefaultMetricRegistry.getInstance().counter(handler.getClass(), "processEvent.failed");
+        this.processEventTimer =
+                DefaultMetricRegistry.getInstance().timer(handler.getClass(), "processEvent");
     }
 
     /**
@@ -108,7 +116,7 @@ public class DnpEventProcessorRx<T extends TLObject, V extends TLObject>
                 .filter(val -> val)
                 .switchIfEmpty(Single.error(new AccessDeniedException("Unauthorized to execute the action")))
                 .flatMap(x -> getContext(input.context()))
-                .flatMap(ctx -> handler.processEvent(ctx, request))
+                .flatMap(ctx -> processEventTimer.record(() -> handler.processEvent(ctx, request)))
                 .flatMap(resp -> buildResponse(input.event(), input.context(), resp).toSingle())
                 .onErrorResumeNext(ex -> Single.error(handleException(ex, input.event(), topic)));
     }

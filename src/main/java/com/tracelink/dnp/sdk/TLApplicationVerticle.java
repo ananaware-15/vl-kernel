@@ -230,7 +230,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     }
 
     private Completable loadAuthzSecretKeyFromVault() {
-        if (legacyDelegate.initialSettings.getEnableAuthz() && !isLocal) {
+        if (!isLocal) {
             VaultKeyLoader vaultKeyLoader = VaultKeyLoader.getInstance();
             return Completable.fromSingle(vaultKeyLoader.getSecretFromVault(legacyDelegate.startupContext));
         } else {

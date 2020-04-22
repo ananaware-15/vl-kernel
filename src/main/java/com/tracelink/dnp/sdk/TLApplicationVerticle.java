@@ -27,6 +27,7 @@ import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
 import org.apache.commons.io.IOUtils;
+import org.apache.commons.lang3.BooleanUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
@@ -229,8 +230,15 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     }
 
     private Completable loadAuthzSecretKeyFromVault() {
-        if (!isLocal && legacyDelegate.initialSettings.getEnableAuthz()
-                && legacyDelegate.initialSettings.getEnableSMClient()) {
+        boolean enableSMClient = getModuleContext()
+                .map(ModuleContext::getConfigMap)
+                .map(cfg -> cfg.get("enableSMClient"))
+                .filter(Objects::nonNull)
+                .map(Object::toString)
+                .map(BooleanUtils::toBoolean)
+                .getOrElseGet(ex -> false);
+
+        if (enableSMClient && !isLocal) {
             VaultKeyLoader vaultKeyLoader = VaultKeyLoader.getInstance();
             return Completable.fromSingle(vaultKeyLoader.getSecretFromVault(legacyDelegate.startupContext));
         } else {

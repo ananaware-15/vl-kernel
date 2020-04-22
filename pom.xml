@@ -42,6 +42,7 @@
         <docker.cmd>wget -q http://storage.googleapis.com/kubernetes-helm/helm-v2.10.0-linux-amd64.tar.gz -O - | tar -xzO linux-amd64/helm > /usr/local/bin/helm;chmod +x /usr/local/bin/helm; \
             wget -P /usr/local/bin https://storage.googleapis.com/kubernetes-release/release/v1.13.12/bin/linux/amd64/kubectl;chmod +x /usr/local/bin/kubectl; \
             java $JAVA_JVM_ARGS \
+            -DIGNITE_QUIET=true -Djava.net.preferIPv4Stack=true\
             -XX:+UseG1GC -Xmx2g -Xms32m -XX:-UseAdaptiveSizePolicy -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/data/tmp \
             -jar $VERTICLE_HOME/$VERTICLE_FILE \
             -cp /usr/src/app/config/ com.tracelink.dnp.sdk.TLLauncher run $VERTICLE_NAME
@@ -79,8 +80,19 @@
     <dependencies>
         <dependency>
             <groupId>com.tracelink</groupId>
+            <artifactId>lib-utils</artifactId>
+            <version>1.4.3</version>
+        </dependency>
+        <dependency>
+            <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
             <version>2.1.0-integration-2.1.0-SNAPSHOT</version>
+            <exclusions>
+                <exclusion>
+                    <groupId>com.tracelink</groupId>
+                    <artifactId>lib-utils</artifactId>
+                </exclusion>
+            </exclusions>
         </dependency>
         <dependency>
             <groupId>com.tracelink</groupId>
@@ -113,11 +125,6 @@
             <groupId>io.vertx</groupId>
             <artifactId>vertx-config-kubernetes-configmap</artifactId>
             <version>4.0.0-milestone4</version>
-        </dependency>
-        <dependency>
-            <groupId>com.hazelcast</groupId>
-            <artifactId>hazelcast-kubernetes</artifactId>
-            <version>1.5.2</version>
         </dependency>
 
         <!-- Test dependencies -->

@@ -29,9 +29,7 @@ import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.eventbus.MessageConsumer;
-
 import org.apache.commons.lang3.BooleanUtils;
-import org.apache.commons.lang3.StringUtils;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -80,11 +78,11 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
      */
     @Override
     public Completable onStartup() {
-        var context = createContext();
+        var createContextResult = createContext()
+                .doOnSuccess(context -> startupContext = context);
 
         if (applicationModules.size() > 0) {
-            return context
-                    .doOnSuccess(context1 -> startupContext = context1)
+            return createContextResult
                     .map(this::initialSecretClientRx)
                     .flatMapCompletable(startupContext -> Observable.fromIterable(applicationModules)
                             .switchIfEmpty(Observable.empty())
@@ -100,7 +98,7 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
                                             .onErrorComplete()))
                     .doOnComplete(() -> defaultLogger.info("Successfully started all Legacy application modules"));
         } else {
-            return context
+            return createContextResult
                     .ignoreElement()
                     .doOnComplete(() -> defaultLogger.info("No Legacy application modules found to start"));
         }

@@ -1,9 +1,10 @@
 package com.tracelink.dnp.sdk.authzclient;
 
 
-import com.google.common.annotations.VisibleForTesting;
 import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.secret.rx.SecretClientRx;
+import com.tracelink.dnp.sm.VaultAdminClient;
 import com.tracelink.dnp.sm.VaultClient;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
@@ -24,6 +25,7 @@ public class VaultKeyLoader {
     private static VaultKeyLoader INSTANCE = null;
     private static final int RETRY_FOR_KEY = 2;
     private ContextLogger logger;
+    private final String ENV_MANAGER_APP_NAME = "environment-manager";
 
     public PublicKey getPublicKey() {
         return publicKey;
@@ -52,14 +54,24 @@ public class VaultKeyLoader {
     public Single<String> getSecretFromVault(Context context) {
         logger = context.log();
         logger.info("getSecretFromVault(): start");
-        return Try.ofNullable(new VaultClient(context))
-                .map(Single::just)
-                .getOrElseGet(Single::error)
-                .doOnError(err -> logger.error("failed to get client", err))
-                .flatMap(this::getKey);
+        String app = Try.ofNullable(context.configuration().get("appName").toString())
+                .orElse("environment-manager");
+        if (ENV_MANAGER_APP_NAME.equalsIgnoreCase(app)) {
+            return Try.of(() -> new VaultAdminClient(context))
+                    .map(Single::just)
+                    .getOrElseGet(Single::error)
+                    .doOnError(err -> logger.error("failed to get vaultAdminClient", err))
+                    .flatMap(this::getKey);
+        } else {
+            return Try.ofNullable(new VaultClient(context))
+                    .map(Single::just)
+                    .getOrElseGet(Single::error)
+                    .doOnError(err -> logger.error("failed to get vaultClient", err))
+                    .flatMap(this::getKey);
+        }
     }
 
-    private Single<String> getKey(VaultClient client) {
+    private Single<String> getKey(SecretClientRx client) {
         logger.info("getKey(): received client");
         return client.getGlobalSecret(AUTH_SM_PUBLIC_KEY_PATH, AUTH_SM_PUBLIC_KEY_NAME)
                 .retry(RETRY_FOR_KEY)

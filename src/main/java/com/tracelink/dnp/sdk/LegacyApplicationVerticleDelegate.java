@@ -29,12 +29,11 @@ import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.eventbus.MessageConsumer;
-
 import org.apache.commons.lang3.BooleanUtils;
-import org.apache.commons.lang3.StringUtils;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
@@ -80,11 +79,11 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
      */
     @Override
     public Completable onStartup() {
-        var context = createContext();
+        var createContextResult = createContext()
+                .doOnSuccess(context -> startupContext = context);
 
         if (applicationModules.size() > 0) {
-            return context
-                    .doOnSuccess(context1 -> startupContext = context1)
+            return createContextResult
                     .map(this::initialSecretClientRx)
                     .flatMapCompletable(startupContext -> Observable.fromIterable(applicationModules)
                             .switchIfEmpty(Observable.empty())
@@ -100,7 +99,7 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
                                             .onErrorComplete()))
                     .doOnComplete(() -> defaultLogger.info("Successfully started all Legacy application modules"));
         } else {
-            return context
+            return createContextResult
                     .ignoreElement()
                     .doOnComplete(() -> defaultLogger.info("No Legacy application modules found to start"));
         }
@@ -109,9 +108,10 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
     private Context initialSecretClientRx(Context ctx) {
         var builder = DefaultClients.builder();
         var clients = ctx.client();
-        String appName = Optional.ofNullable(ctx.configuration().get("applicationName"))
-                .map(p -> p.toString()).orElse(null);
-
+        var appName = getModuleContext()
+                .filter(Objects::nonNull)
+                .map(ModuleContext::getAppName)
+                .orElse("");
         boolean enableSMClient = Optional.ofNullable(ctx.configuration().get("enableSMClient"))
                 .map(p -> BooleanUtils.toBoolean(p.toString())).orElse(false);
 

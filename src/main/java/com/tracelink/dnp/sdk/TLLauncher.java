@@ -3,7 +3,6 @@ package com.tracelink.dnp.sdk;
 import io.vertx.core.Launcher;
 import io.vertx.core.VertxOptions;
 import io.vertx.core.eventbus.EventBusOptions;
-import io.vertx.ext.dropwizard.DropwizardMetricsOptions;
 import io.vertx.spi.cluster.ignite.IgniteClusterManager;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.ignite.configuration.IgniteConfiguration;
@@ -14,6 +13,17 @@ import java.util.Optional;
 
 public class TLLauncher extends Launcher {
 
+    /**
+     * Main entrypoint for program
+     *
+     * @param args - CLI args
+     */
+    public static void main(String[] args) {
+        System.setProperty("vertx.logger-delegate-factory-class-name", "io.vertx.core.logging.SLF4JLogDelegateFactory");
+        System.setProperty("hazelcast.logging.type", "slf4j");
+        new TLLauncher().dispatch(args);
+    }
+
     @Override
     public void beforeStartingVertx(VertxOptions options) {
         super.beforeStartingVertx(options);
@@ -23,8 +33,7 @@ public class TLLauncher extends Launcher {
                 .map(Boolean::valueOf)
                 .orElse(false);
 
-        TcpCommunicationSpi communicationSpi = new TcpCommunicationSpi();
-        communicationSpi
+        TcpCommunicationSpi communicationSpi = new TcpCommunicationSpi()
                 // 1000 -> 10000
                 .setConnectTimeout(10000)
                 // 30000 -> 100 000
@@ -43,47 +52,21 @@ public class TLLauncher extends Launcher {
                 .setJoinTimeout(10_0000);
 
         IgniteConfiguration igniteConfiguration = new IgniteConfiguration();
-
+        EventBusOptions eventBusOptions = options.getEventBusOptions();
         if (isLocal) {
-            EventBusOptions eventBusOptions = options.getEventBusOptions();
             eventBusOptions.setHost("127.0.0.1")
                     .setClusterPublicHost("127.0.0.1")
                     .setClustered(true);
             discoverySpi.setZkConnectionString("127.0.0.1:2181");
-            igniteConfiguration
-                    .setCommunicationSpi(communicationSpi)
-                    .setDiscoverySpi(discoverySpi);
-            options.setEventBusOptions(eventBusOptions)
-                    .setClusterManager(new IgniteClusterManager(igniteConfiguration))
-                    .setMetricsOptions(new DropwizardMetricsOptions()
-                            .setJmxEnabled(true)
-                            .setRegistryName("default")
-                            .setEnabled(true));
         } else {
-            EventBusOptions eventBusOptions = options.getEventBusOptions();
             eventBusOptions.setClustered(true);
             // Hardcoded to see if it works in cluster
             discoverySpi.setZkConnectionString("172.20.217.48:2181");
-            igniteConfiguration
-                    .setCommunicationSpi(communicationSpi)
-                    .setDiscoverySpi(discoverySpi);
-            options.setEventBusOptions(eventBusOptions)
-                    .setClusterManager(new IgniteClusterManager(igniteConfiguration))
-                    .setMetricsOptions(new DropwizardMetricsOptions()
-                            .setJmxEnabled(true)
-                            .setRegistryName("default")
-                            .setEnabled(true));
         }
+        igniteConfiguration
+                .setCommunicationSpi(communicationSpi)
+                .setDiscoverySpi(discoverySpi);
+        options.setEventBusOptions(eventBusOptions)
+                .setClusterManager(new IgniteClusterManager(igniteConfiguration));
     }
-
-    /**
-     * Main entrypoint for program
-     * @param args - CLI args
-     */
-    public static void main(String[] args) {
-        System.setProperty("vertx.logger-delegate-factory-class-name", "io.vertx.core.logging.SLF4JLogDelegateFactory");
-        System.setProperty("hazelcast.logging.type", "slf4j");
-        new TLLauncher().dispatch(args);
-    }
-
 }

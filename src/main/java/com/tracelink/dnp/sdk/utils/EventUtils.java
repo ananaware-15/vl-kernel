@@ -331,7 +331,8 @@ public class EventUtils {
 
         //builder.withSecretClientRx(SMClientManger.getSecretClientRx());
 
-//        return builder.withAuthzClient(new TLAuthzClient(vertx,Optional.ofNullable(headers.getContext().getAuthzToken())
+//        return builder.withAuthzClient(new TLAuthzClient(vertx,Optional
+//        .ofNullable(headers.getContext().getAuthzToken())
 //                .orElse("Authz"),Optional.ofNullable(headers.getFromMethod())
 //                .orElse(" ").toString(),defaultLogger)).build();
         return builder.build();

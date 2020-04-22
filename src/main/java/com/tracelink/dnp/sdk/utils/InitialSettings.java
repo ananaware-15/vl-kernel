@@ -23,6 +23,7 @@ public class InitialSettings {
     private final String s3bucket;
     private final String seedFilePath;
     private final Boolean enableAuthz;
+    private final Boolean enableSMClient;
     private final Integer opaClientPort;
     private final Long policyLoaderIntervalMs;
     private final String initialInternalDataSpace;
@@ -59,6 +60,10 @@ public class InitialSettings {
 
         enableAuthz = Try.ofNullable(this.moduleConfigMap)
                 .map(moduleConfig -> Boolean.valueOf(moduleConfig.getOrDefault("enableAuthz",false)
+                        .toString())).orElse(false);
+
+        enableSMClient = Try.ofNullable(this.moduleConfigMap)
+                .map(moduleConfig -> Boolean.valueOf(moduleConfig.getOrDefault("enableSMClient",false)
                         .toString())).orElse(false);
 
         policyLoaderIntervalMs = Try.ofNullable(this.moduleConfigMap)
@@ -106,6 +111,10 @@ public class InitialSettings {
 
     public Boolean getEnableAuthz() {
         return enableAuthz;
+    }
+
+    public Boolean getEnableSMClient() {
+        return enableSMClient;
     }
 
     public Long getPolicyLoaderIntervalMs() {

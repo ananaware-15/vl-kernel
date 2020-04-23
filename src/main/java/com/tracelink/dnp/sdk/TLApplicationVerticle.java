@@ -13,9 +13,9 @@ import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
 import com.tracelink.dnp.api.module.DnpApplicationModule;
 import com.tracelink.dnp.api.module.rx.DnpApplicationModuleRx;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
+import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.OpaConfigurationConstants;
 import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
-import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.utils.InitialSettings;
@@ -230,15 +230,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     }
 
     private Completable loadAuthzSecretKeyFromVault() {
-        boolean enableSMClient = getModuleContext()
-                .map(ModuleContext::getConfigMap)
-                .map(cfg -> cfg.get("enableSMClient"))
-                .filter(Objects::nonNull)
-                .map(Object::toString)
-                .map(BooleanUtils::toBoolean)
-                .getOrElseGet(ex -> false);
-
-        if (enableSMClient && !isLocal) {
+        if (!isLocal) {
             VaultKeyLoader vaultKeyLoader = VaultKeyLoader.getInstance();
             return Completable.fromSingle(vaultKeyLoader.getSecretFromVault(legacyDelegate.startupContext));
         } else {

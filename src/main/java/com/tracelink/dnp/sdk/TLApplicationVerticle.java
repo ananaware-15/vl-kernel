@@ -230,15 +230,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     }
 
     private Completable loadAuthzSecretKeyFromVault() {
-        boolean enableSMClient = getModuleContext()
-                .map(ModuleContext::getConfigMap)
-                .map(cfg -> cfg.get("enableSMClient"))
-                .filter(Objects::nonNull)
-                .map(Object::toString)
-                .map(BooleanUtils::toBoolean)
-                .getOrElseGet(ex -> false);
-
-        if (enableSMClient && !isLocal) {
+        if (!isLocal) {
             VaultKeyLoader vaultKeyLoader = VaultKeyLoader.getInstance();
             return Completable.fromSingle(vaultKeyLoader.getSecretFromVault(legacyDelegate.startupContext));
         } else {

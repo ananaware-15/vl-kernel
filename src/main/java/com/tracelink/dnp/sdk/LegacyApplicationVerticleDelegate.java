@@ -22,6 +22,7 @@ import com.tracelink.dnp.sdk.models.ApplicationModuleData.ApplicationModuleDataB
 import com.tracelink.dnp.sdk.smclient.SMClientManger;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.VerticleHelper;
+import com.tracelink.dnp.sm.Utils;
 import com.tracelink.dnp.sm.VaultClient;
 import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -33,6 +34,7 @@ import org.apache.commons.lang3.BooleanUtils;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
@@ -107,8 +109,10 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
     private Context initialSecretClientRx(Context ctx) {
         var builder = DefaultClients.builder();
         var clients = ctx.client();
-        String appName = Optional.ofNullable(ctx.configuration().get("applicationName"))
-                .map(p -> p.toString()).orElse(null);
+        var appName = getModuleContext()
+                .filter(Objects::nonNull)
+                .map(ModuleContext::getAppName)
+                .orElse("");
 
         boolean enableSMClient = Optional.ofNullable(ctx.configuration().get("enableSMClient"))
                 .map(p -> BooleanUtils.toBoolean(p.toString())).orElse(false);

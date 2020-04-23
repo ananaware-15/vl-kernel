@@ -113,7 +113,8 @@ public class TLDBClientRxImpl implements TLDBClientRx {
         return this;
     }
 
-    private Single<Try<WorldviewDatabase>> createInternalDb(TLDBContext context) {
+    private Single<Try<WorldviewDatabase>> createInternalD(TLDBContext context) {
+        this.contextLogger = context.getContextLogger();
         return Single.just(Try.ofNullable(internalDatabase))
                 .map(ob -> {
                     if (internalDatabase == null) {

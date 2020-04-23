@@ -12,6 +12,7 @@ import com.tracelink.dnp.api.context.transport.TransportClient;
 import com.tracelink.dnp.api.context.worldview.S3Client;
 import com.tracelink.dnp.api.context.worldview.TLDBClient;
 import com.tracelink.dnp.api.context.worldview.WorldviewClient;
+import com.tracelink.dnp.sdk.authzclient.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.configuration.ConfigurationClientImpl;
 import com.tracelink.dnp.sdk.context.headers.HeadersImpl;
 import com.tracelink.dnp.sdk.context.timer.TimerClientImpl;
@@ -26,6 +27,7 @@ public class DnpContextImpl implements DnpContext {
     private final ConfigurationClient configurationClient;
     private final Headers headers;
     private final ContextLogger logger;
+    private final TLAuthzTokenClient tokenClient;
     private final PolicyClient policyClient;
     private final TimerClient timerClient;
     private final SecretClient secretClient;
@@ -40,8 +42,13 @@ public class DnpContextImpl implements DnpContext {
     public DnpContextImpl(DnpContextBuilder builder) {
         // Create standalone clients first
         this.configurationClient = new ConfigurationClientImpl(builder.getConfig());
-        this.headers = new HeadersImpl(builder.getHeader());
         this.logger = builder.getLogger();
+        this.tokenClient = new TLAuthzTokenClient(
+                builder.getHeader().getContext().getAuthzToken(),
+                this.logger
+                );
+        this.headers = new HeadersImpl(this.tokenClient, builder.getHeader());
+
         this.timerClient = new TimerClientImpl(builder);
         this.transportClient = new TransportClientImpl(builder);
 

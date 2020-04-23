@@ -2,13 +2,15 @@ package com.tracelink.dnp.sdk.context.headers;
 
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
-import org.apache.commons.lang3.NotImplementedException;
+import com.tracelink.dnp.sdk.authzclient.TLAuthzTokenClient;
 
 public class EventHeadersImpl implements EventHeaders {
 
     private final HeadersInternalRequestHeaderV2 eventHeaders;
+    private final TLAuthzTokenClient tokenClient;
 
-    public EventHeadersImpl(HeadersInternalRequestHeaderV2 eventHeaders) {
+    public EventHeadersImpl(TLAuthzTokenClient tokenClient, HeadersInternalRequestHeaderV2 eventHeaders) {
+        this.tokenClient = tokenClient;
         this.eventHeaders = eventHeaders;
     }
 
@@ -43,7 +45,7 @@ public class EventHeadersImpl implements EventHeaders {
      */
     @Override
     public String networkNodeId() {
-        throw new NotImplementedException("Coming soon... networkNodeId");
+        return this.tokenClient.getNetworkNodeId();
     }
 
     @Override

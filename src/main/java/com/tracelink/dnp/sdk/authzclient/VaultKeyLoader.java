@@ -65,7 +65,7 @@ public class VaultKeyLoader {
                     .doOnError(err -> logger.error("failed to get vaultAdminClient", err))
                     .flatMap(this::getKey);
         } else {
-            return Try.of(()-> new VaultClient(context))
+            return Try.of(() -> new VaultClient(context))
                     .map(Single::just)
                     .getOrElseGet(Single::error)
                     .doOnError(err -> logger.error("failed to get vaultClient", err))

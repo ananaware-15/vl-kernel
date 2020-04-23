@@ -50,6 +50,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 
 import static com.tracelink.dnp.sdk.handlers.events.ProcessorTestHelper.buildProcessor;
 import static org.hamcrest.Matchers.containsString;
@@ -59,6 +60,7 @@ import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.Assert.assertThat;
 import static org.junit.Assert.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 
 @SuppressWarnings({"rawtypes", "unchecked"})
@@ -281,7 +283,7 @@ public class DnpEventProcessorRxTest extends ProcessorTestBase {
     @Test
     public void testHandlerFullPipeSuccess() throws InterruptedException {
         String payloadText = "TEST FULL";
-        Message<Object> reply = runFullPipelineTest(payloadText, new TLEventHandlerRxGood());
+        Message<Object> reply = runFullPipelineTest(payloadText, new TLEventHandlerRxGood(), true);
 
         MultiMap replyHeaders = reply.headers();
         var optHeaders = Optional.ofNullable(replyHeaders.get("headerJson"));
@@ -302,7 +304,7 @@ public class DnpEventProcessorRxTest extends ProcessorTestBase {
     @Test
     public void testHandlerErrorFullPipe() throws InterruptedException {
         String payloadText = "TEST FULL";
-        Message<Object> reply = runFullPipelineTest(payloadText, new TLEventHandlerRxProcessFail());
+        Message<Object> reply = runFullPipelineTest(payloadText, new TLEventHandlerRxProcessFail(), false);
 
         MultiMap replyHeaders = reply.headers();
         var optHeaders = Optional.ofNullable(replyHeaders.get("headerJson"));
@@ -318,7 +320,9 @@ public class DnpEventProcessorRxTest extends ProcessorTestBase {
         assertThat(header.getErrMsg(), containsString("DEMO"));
     }
 
-    private Message<Object> runFullPipelineTest(String payload, DnpEventHandlerRx<HelloRequest, HelloResponse> handler)
+    private Message<Object> runFullPipelineTest(String payload,
+                                                DnpEventHandlerRx<HelloRequest, HelloResponse> handler,
+                                                boolean isSuccess)
             throws InterruptedException {
 
         Vertx vertx = Vertx.vertx();
@@ -369,6 +373,13 @@ public class DnpEventProcessorRxTest extends ProcessorTestBase {
                 .map(list -> list.get(0))
                 .map(item -> (Message<Object>) item)
                 .findAny();
+
+        // Verify metrics count
+        int successTimes = isSuccess ? 1 : 0;
+        int failureTimes = isSuccess ? 0 : 1;
+        Mockito.verify(processEventSuccess, Mockito.times(successTimes)).increment();
+        Mockito.verify(processEventFailed, Mockito.times(failureTimes)).increment();
+        Mockito.verify(processEvent).record(any(Supplier.class));
 
         assertThat(reply.isPresent(), is(true));
         return reply.get();

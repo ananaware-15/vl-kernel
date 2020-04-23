@@ -4,6 +4,8 @@ import io.vertx.core.Launcher;
 import io.vertx.core.VertxOptions;
 import io.vertx.core.eventbus.EventBusOptions;
 import io.vertx.spi.cluster.ignite.IgniteClusterManager;
+import io.vertx.micrometer.MicrometerMetricsOptions;
+import io.vertx.micrometer.VertxPrometheusOptions;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.ignite.configuration.IgniteConfiguration;
 import org.apache.ignite.spi.communication.tcp.TcpCommunicationSpi;
@@ -12,17 +14,6 @@ import org.apache.ignite.spi.discovery.zk.ZookeeperDiscoverySpi;
 import java.util.Optional;
 
 public class TLLauncher extends Launcher {
-
-    /**
-     * Main entrypoint for program
-     *
-     * @param args - CLI args
-     */
-    public static void main(String[] args) {
-        System.setProperty("vertx.logger-delegate-factory-class-name", "io.vertx.core.logging.SLF4JLogDelegateFactory");
-        System.setProperty("hazelcast.logging.type", "slf4j");
-        new TLLauncher().dispatch(args);
-    }
 
     @Override
     public void beforeStartingVertx(VertxOptions options) {
@@ -50,7 +41,10 @@ public class TLLauncher extends Launcher {
                 .setSessionTimeout(30_0000)
                 .setZkRootPath("/data")
                 .setJoinTimeout(10_0000);
-
+        MicrometerMetricsOptions micrometerMetricsOptions =
+                new MicrometerMetricsOptions()
+                        .setPrometheusOptions(new VertxPrometheusOptions().setEnabled(true))
+                        .setEnabled(true);
         IgniteConfiguration igniteConfiguration = new IgniteConfiguration();
         EventBusOptions eventBusOptions = options.getEventBusOptions();
         if (isLocal) {
@@ -67,6 +61,18 @@ public class TLLauncher extends Launcher {
                 .setCommunicationSpi(communicationSpi)
                 .setDiscoverySpi(discoverySpi);
         options.setEventBusOptions(eventBusOptions)
+                .setMetricsOptions(micrometerMetricsOptions)
                 .setClusterManager(new IgniteClusterManager(igniteConfiguration));
+    }
+
+    /**
+     * Main entrypoint for program
+     *
+     * @param args - CLI args
+     */
+    public static void main(String[] args) {
+        System.setProperty("vertx.logger-delegate-factory-class-name", "io.vertx.core.logging.SLF4JLogDelegateFactory");
+        System.setProperty("hazelcast.logging.type", "slf4j");
+        new TLLauncher().dispatch(args);
     }
 }

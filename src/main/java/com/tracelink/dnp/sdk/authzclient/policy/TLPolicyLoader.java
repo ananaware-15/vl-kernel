@@ -257,12 +257,10 @@ public class TLPolicyLoader {
                                 .withContent(readResult.getData().getContent())
                                 .withPolicyType(Data.PolicyType.fromValue(readResult.getData().getPolicyType().value()))
                                 .withEnforcementPoint(Optional.ofNullable(readResult.getData().getPolicyType())
-                                        .map(policyType -> Data.EnforcementPoint.fromValue(readResult.getData()
-                                                .getPolicyType().value()))
+                                        .map(policyType -> Data.EnforcementPoint.fromValue(policyType.value()))
                                         .orElse(null))
                                 .withStatus(Optional.ofNullable(readResult.getData().getStatus())
-                                        .map(policyStatus -> Data.Status.fromValue(readResult.getData()
-                                                .getStatus().value()))
+                                        .map(policyStatus -> Data.Status.fromValue(policyStatus.value()))
                                         .orElse(Data.Status.INACTIVE)));
 
     }

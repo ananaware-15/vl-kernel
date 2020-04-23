@@ -63,8 +63,8 @@ public class ModuleContext {
                     .withConfigMap(Try.ofNullable(config.getJsonObject("moduleConfigMap"))
                             .map(JsonObject::encode)
                             .flatMap(json -> Json.decodeValue(json, TypeReferences.MAP_STRING_OBJECT))
-                            .peek(map -> map.put("applicationId", config.getString("applicationId")))
-                            .peek(map -> map.put("appName", config.getString("appName")))
+                            .peek(map -> map.put("applicationId", Try.ofNullable(config.getString("applicationId")).orElse("")))
+                            .peek(map -> map.put("appName", Try.ofNullable(config.getString("appName")).orElse("")))
                             .orElse(Maps.newHashMap()))
                     .build())
                 .onSuccess(moduleContext -> INSTANCE = moduleContext);

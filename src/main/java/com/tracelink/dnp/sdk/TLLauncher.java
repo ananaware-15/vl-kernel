@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk;
 
-import com.google.common.collect.Lists;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.core.Launcher;
 import io.vertx.core.VertxOptions;
@@ -13,12 +14,14 @@ import org.apache.ignite.configuration.IgniteConfiguration;
 import org.apache.ignite.spi.communication.tcp.TcpCommunicationSpi;
 import org.apache.ignite.spi.discovery.zk.ZookeeperDiscoverySpi;
 
-import java.io.File;
-import java.util.List;
+import java.net.InetAddress;
 import java.util.Objects;
 import java.util.Optional;
 
 public class TLLauncher extends Launcher {
+    private static final String ENVIRONMENT = StringUtils
+            .defaultIfEmpty(System.getenv("NAMESPACE"), "local");
+    private ContextLogger tlLauncherLogger;
 
     /**
      * Main entrypoint for program
@@ -85,23 +88,19 @@ public class TLLauncher extends Launcher {
     }
 
     private String setUpZookeeperIp(Boolean isLocal) {
+        tlLauncherLogger = Utils.createLogger(null, "", "tlLauncher", "",
+                this.getClass(), "");
         if (isLocal) {
             return StringUtils
                     .defaultIfEmpty(System.getenv("ZOOKEEPER_IP"), "127.0.0.1:2181");
         } else {
-            File file = new File("zxLookup/zkIpLookup.sh");
-            List<String> cmd = Lists.newArrayList();
-            cmd.add(".");
-            cmd.add(file.getAbsolutePath());
-            ProcessBuilder processBuilder = new ProcessBuilder();
-            processBuilder.command(cmd);
-            processBuilder.redirectError(ProcessBuilder.Redirect.INHERIT);
-            processBuilder.redirectOutput(ProcessBuilder.Redirect.INHERIT);
-            return Try.of(() -> processBuilder.start().waitFor())
+            String zkDns = StringUtils.join("zk-cs.", ENVIRONMENT, ".svc.cluster.local");
+            return Try.of(() -> InetAddress.getByName(zkDns))
                     .filter(Objects::nonNull)
-                    .map(x -> System.getenv("ZK_IP"))
-                    .orElse("127.0.0.1:2181");
-
+                    .map(InetAddress::getHostAddress)
+                    .onSuccess(add -> tlLauncherLogger.info("Address looked up: {}", add))
+                    .onFailure(ex -> tlLauncherLogger.error("Error while getting zk host address", ex))
+                    .getOrElseGet(ex -> "127.0.0.1:2181");
         }
     }
 }

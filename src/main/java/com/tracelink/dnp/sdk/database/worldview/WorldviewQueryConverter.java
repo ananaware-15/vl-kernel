@@ -22,6 +22,7 @@ import com.tracelink.wv.common.model.query.terms.Open;
 import com.tracelink.wv.common.model.query.terms.OpenClosed;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -467,21 +468,26 @@ public class WorldviewQueryConverter implements QueryBuilder {
                     String attributeName = term.getAttributeName();
                     Object constant = term.getConstants()[0];
                     if (constant instanceof String) {
-                        wvTerm = in(schemaId, attributeName, (String[]) term.getConstants());
+                        wvTerm = in(schemaId, attributeName,
+                                Arrays.copyOf(term.getConstants(), term.getConstants().length, String[].class));
                     } else if (constant instanceof Integer) {
                         // Treat Int same as Long, convert constant to Long.
-                        Integer[] ints = (Integer[]) term.getConstants();
+                        Integer[] ints =
+                                Arrays.copyOf(term.getConstants(), term.getConstants().length, Integer[].class);
                         Long[] longs = new Long[ints.length];
                         for (int i = 0; i < longs.length; i++) {
                             longs[i] = Long.valueOf(ints[i]);
                         }
                         wvTerm = in(schemaId, attributeName, longs);
                     } else if (constant instanceof Long) {
-                        wvTerm = in(schemaId, attributeName, (Long[]) term.getConstants());
+                        wvTerm = in(schemaId, attributeName,
+                                Arrays.copyOf(term.getConstants(), term.getConstants().length, Long[].class));
                     } else if (constant instanceof Float) {
-                        wvTerm = in(schemaId, attributeName, (Float[]) term.getConstants());
+                        wvTerm = in(schemaId, attributeName,
+                                Arrays.copyOf(term.getConstants(), term.getConstants().length, Float[].class));
                     } else if (constant instanceof Double) {
-                        wvTerm = in(schemaId, attributeName, (Double[]) term.getConstants());
+                        wvTerm = in(schemaId, attributeName,
+                                Arrays.copyOf(term.getConstants(), term.getConstants().length, Double[].class));
                     } else {
                         throw new UnsupportedOperationException("unsupported type: " + constant.getClass().getName());
                     }

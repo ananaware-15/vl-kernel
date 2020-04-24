@@ -1,0 +1,26 @@
+{
+  "moduleName": "module-test",
+  "provider": "prometheus",
+  "appName": "test",
+  "jar": "target/lib-dnp-javasdk-2.1.111-SNAPSHOT.jar",
+  "moduleConfigMap": {
+    "s3bucket": "platinum-olymtest01-dnp-dynamic",
+    "initialOutboundDataSpace": "default",
+    "initialInternalDataSpace": "default",
+    "initialOwner": "prometheus",
+    "clusterName": "local",
+    "applicationName": "test",
+    "moduleName": "module-test",
+    "provider": "prometheus",
+    "logging": {
+      "businessContext": {
+      },
+      "loggingLevel": [
+        {
+          "packageName": "root",
+          "logLevel": "DEBUG"
+        }
+      ]
+    }
+  }
+}

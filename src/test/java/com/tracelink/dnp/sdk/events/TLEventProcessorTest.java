@@ -22,15 +22,19 @@ import com.tracelink.dnp.sdk.events.impl.EventHandlerData;
 import com.tracelink.dnp.sdk.events.impl.IntermediateRequest;
 import com.tracelink.dnp.sdk.exceptions.HandlerException;
 import com.tracelink.dnp.sdk.logging.ContextKeys;
+import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
 import com.tracelink.dnp.utils.functional.Try;
+import io.micrometer.core.instrument.Counter;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.reactivex.observers.TestObserver;
 import io.vertx.core.eventbus.DeliveryOptions;
 import io.vertx.core.json.Json;
 import io.vertx.core.json.JsonObject;
+import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.MultiMap;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.Message;
@@ -77,15 +81,21 @@ import static org.powermock.api.mockito.PowerMockito.when;
 @SuppressWarnings({"unchecked", "rawtypes"})
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
-@PowerMockIgnore( {"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
-@PrepareForTest( {})
+@PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
+@PrepareForTest({BackendRegistries.class, DefaultMetricRegistry.class})
 public class TLEventProcessorTest {
 
     private static final long TIMEOUT = 10000;
-    private ExecutorService threadPool = Executors.newFixedThreadPool(20);
+    private final ExecutorService threadPool = Executors.newFixedThreadPool(20);
 
     @Mock
     private ContextLogger contextLogger;
+
+    @Mock
+    private Counter processEventSuccess;
+
+    @Mock
+    private Counter processEventFailed;
 
     @BeforeClass
     public static void before() {
@@ -103,10 +113,17 @@ public class TLEventProcessorTest {
     }
 
     @Before
-    public void setUp() {
+    public void setUp() throws Exception {
         contextLogger = PowerMockito.mock(ContextLogger.class);
-    }
 
+        processEventSuccess = PowerMockito.mock(Counter.class);
+        processEventFailed = PowerMockito.mock(Counter.class);
+
+        MetricTestUtils metricTestUtils = new MetricTestUtils();
+        metricTestUtils.addCounter(processEventSuccess, "success");
+        metricTestUtils.addCounter(processEventFailed, "failed");
+        metricTestUtils.mockTimers();
+    }
 
     @Test(timeout = TIMEOUT)
     public void testGetAnnotationInformationFailure() {
@@ -532,6 +549,10 @@ public class TLEventProcessorTest {
         Mockito.verify(contextLogger, Mockito.times(1)).addContextParam(msgCaptor.capture(), strCaptor.capture());
         assertThat(msgCaptor.getValue(), is(ContextKeys.BUSINESS_CONTEXT));
         assertThat(strCaptor.getValue(), is("[\"msg:DEMO PAYLOAD\"]"));
+
+        // Verify metrics count
+        Mockito.verify(processEventSuccess).increment();
+        Mockito.verify(processEventFailed, Mockito.times(0)).increment();
     }
 
     @Test(timeout = TIMEOUT)

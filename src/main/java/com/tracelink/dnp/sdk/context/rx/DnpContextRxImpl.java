@@ -13,6 +13,7 @@ import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.sdk.authzclient.TLAuthzTokenClient;
+import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.configuration.ConfigurationClientImpl;
 import com.tracelink.dnp.sdk.context.headers.HeadersImpl;
@@ -22,6 +23,8 @@ import com.tracelink.dnp.sdk.context.worldview.rx.AwsHubRx;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientsRxCache;
 import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewClientRxImpl;
 import com.tracelink.wv.common.model.tcp.DbConfig;
+
+import java.util.Optional;
 
 public class DnpContextRxImpl implements DnpContextRx {
 
@@ -45,6 +48,8 @@ public class DnpContextRxImpl implements DnpContextRx {
         this.logger = builder.getLogger();
         this.configurationClient = new ConfigurationClientImpl(builder.getConfig());
         this.tokenClient = new TLAuthzTokenClient(
+                () -> Optional.ofNullable(VaultKeyLoader.getInstance().getPublicKey())
+                        .orElseThrow(() -> new IllegalArgumentException("Public key not found")),
                 builder.getHeader().getContext().getAuthzToken(),
                 this.logger
         );

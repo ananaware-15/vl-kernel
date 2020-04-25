@@ -20,6 +20,7 @@ import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
 import com.tracelink.dnp.sdk.database.worldview.WorldviewDatabaseImpl;
 import com.tracelink.dnp.sdk.events.client.TLEventClient;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
+import com.tracelink.dnp.sdk.smclient.SMClientManger;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -329,13 +330,11 @@ public class EventUtils {
                 .map(db -> ((WorldviewDatabaseImpl) db).withContextLogger(contextLogger))
                 .onSuccess(builder::withDatabase);
 
-        //builder.withSecretClientRx(SMClientManger.getSecretClientRx());
+        builder.withSecretClientRx(SMClientManger.getSecretClientRx());
 
-//        return builder.withAuthzClient(new TLAuthzClient(vertx,Optional
-//        .ofNullable(headers.getContext().getAuthzToken())
-//                .orElse("Authz"),Optional.ofNullable(headers.getFromMethod())
-//                .orElse(" ").toString(),defaultLogger)).build();
-        return builder.build();
+        return builder.withAuthzClient(new TLAuthzClient(vertx,Optional.ofNullable(headers.getContext().getAuthzToken())
+                .orElse("Authz"),Optional.ofNullable(headers.getFromMethod())
+                .orElse(" ").toString(),defaultLogger)).build();
     }
 
     /**

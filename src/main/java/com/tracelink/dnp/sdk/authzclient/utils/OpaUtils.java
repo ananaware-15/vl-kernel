@@ -1,7 +1,9 @@
 package com.tracelink.dnp.sdk.authzclient.utils;
 
 import com.tracelink.dnp.api.context.Context;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import org.mvel2.templates.res.CodeNode;
 
 import java.util.Optional;
 
@@ -22,8 +24,9 @@ public class OpaUtils {
     public static String generateFullAuthorizationInfo(Context context, String authzToken, String caller) {
         JsonObject fullAuthzInfoJson = new JsonObject();
         fullAuthzInfoJson.put("environment", generateEnvironmentInfo(context));
-        fullAuthzInfoJson.put("action", generateActionInfo(context, caller));
+        fullAuthzInfoJson.put("action", generateActionInfo(context));
         fullAuthzInfoJson.put("principal", JsonObject.fromJson(authzToken).get());
+        fullAuthzInfoJson.put("origin", generateOriginInformation(caller));
         return fullAuthzInfoJson.toString();
     }
 
@@ -41,10 +44,21 @@ public class OpaUtils {
         return envJson;
     }
 
-    private static JsonObject generateActionInfo(Context context, String caller) {
+    private static JsonObject generateActionInfo(Context context) {
         JsonObject actionJson = new JsonObject();
         actionJson.put("currentMethod", context.eventHeaders().eventTopic());
-        actionJson.put("fromMethod", caller);
         return actionJson;
+    }
+
+    private static JsonObject generateOriginInformation(String origin) {
+        JsonObject originJson = new JsonObject();
+        String[] tokens =  origin.split(":");
+        var environment = tokens[0];
+        var applicationName = tokens[1];
+        var eventName = tokens[2];
+        originJson.put("fromMethod: ", eventName);
+        originJson.put("appName: ", applicationName);
+        originJson.put("environment: ", environment);
+        return originJson;
     }
 }

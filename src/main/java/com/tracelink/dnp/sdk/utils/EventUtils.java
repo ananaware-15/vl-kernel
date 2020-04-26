@@ -366,6 +366,6 @@ public class EventUtils {
                 .filter(StringUtils::isNotEmpty)
                 .orElse(appName);
 
-        return String.join(":", appName, eventName, ENVIRONMENT);
+        return String.join(":", ENVIRONMENT, appName, eventName);
     }
 }

@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.utils;
 
 import com.github.fge.jsonschema.core.exceptions.ProcessingException;
 import com.google.common.base.Strings;
+import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.database.Database;
@@ -32,6 +33,7 @@ import io.vertx.reactivex.core.eventbus.Message;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.Date;
+import java.util.List;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.apache.commons.lang3.StringUtils.defaultIfEmpty;
@@ -104,7 +106,7 @@ public class EventUtils {
                 .withContext(contextV2)
                 .withLicensePlate(existingHeader.getLicensePlate())
                 .withLocalizationCode(existingHeader.getLocalizationCode())
-                .withFromMethod(existingHeader.getFromMethod())
+                .withFromMethod(createFromMethod(appName, existingHeader.getEventName()))
                 .withIsMock(false);
 
         return header;
@@ -346,6 +348,37 @@ public class EventUtils {
                 .build();
     }
 
+    /**
+     * Create the "fromMethod" for this app and event using the current environment.
+     *
+     * @param appName   - Application name
+     * @param eventName - Event name
+     * @return "fromMethod" of "environment:application:event"
+     */
+    public static String createFromMethod(String appName, String eventName) {
+        appName = ModuleContext.getModuleContext()
+                .map(ModuleContext::getAppName)
+                .filter(StringUtils::isNotEmpty)
+                .orElse(appName);
+
+        return String.join(":", ENVIRONMENT, appName, eventName);
+    }
+
+    /**
+     * Parse an exising "fromMethod" into parts.
+     *
+     * @param fromMethod - "fromMethod" field of event header
+     * @return Encoded information
+     */
+    public static FromMethodInfo parseFromMethod(String fromMethod) {
+        String[] parts = fromMethod.split(":");
+        if (parts.length < 3) {
+            throw new IllegalArgumentException("Invalid fromMethod: " + fromMethod);
+        }
+
+        return new FromMethodInfo(parts);
+    }
+
     public Try<Void> validateJson(String appName, String json, String topic, ContextLogger contextLogger) {
         return schemaManager.validateJson(appName, json, topic, contextLogger);
     }
@@ -360,12 +393,29 @@ public class EventUtils {
                 contextLogger);
     }
 
-    private String createFromMethod(String appName, String eventName) {
-        appName = ModuleContext.getModuleContext()
-                .map(ModuleContext::getAppName)
-                .filter(StringUtils::isNotEmpty)
-                .orElse(appName);
+    public static class FromMethodInfo {
 
-        return String.join(":", ENVIRONMENT, appName, eventName);
+        private final String environment;
+        private final String appName;
+        private final String eventName;
+
+        private FromMethodInfo(String[] parts) {
+            List<String> infoParts = Lists.newArrayList(parts);
+            this.environment = infoParts.remove(0);
+            this.appName = infoParts.remove(0);
+            this.eventName = String.join(":", infoParts);
+        }
+
+        public String getEnvironment() {
+            return environment;
+        }
+
+        public String getAppName() {
+            return appName;
+        }
+
+        public String getEventName() {
+            return eventName;
+        }
     }
 }

@@ -41,6 +41,7 @@ import static org.apache.commons.lang3.StringUtils.defaultIfEmpty;
 public class EventUtils {
 
     private static final String VERTX_EVENT_BUS_HEADER_KEY = "headerJson";
+    private static final String FROM_METHOD_DELIMITER = ":";
     private final JsonSchemaManager schemaManager = JsonSchemaManager.getInstance();
     private final Vertx vertx;
     private final ContextLogger defaultLogger;
@@ -361,7 +362,7 @@ public class EventUtils {
                 .filter(StringUtils::isNotEmpty)
                 .orElse(appName);
 
-        return String.join(":", ENVIRONMENT, appName, eventName);
+        return String.join(FROM_METHOD_DELIMITER, ENVIRONMENT, appName, eventName);
     }
 
     /**
@@ -371,7 +372,7 @@ public class EventUtils {
      * @return Encoded information
      */
     public static FromMethodInfo parseFromMethod(String fromMethod) {
-        String[] parts = fromMethod.split(":");
+        String[] parts = fromMethod.split(FROM_METHOD_DELIMITER);
         if (parts.length < 3) {
             throw new IllegalArgumentException("Invalid fromMethod: " + fromMethod);
         }

@@ -5,6 +5,8 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 
 import java.util.Optional;
 
+import static com.tracelink.dnp.sdk.context.ModuleContext.getModuleContext;
+
 public class OpaUtils {
 
     private static final String ENVIRONMENT = "environment";

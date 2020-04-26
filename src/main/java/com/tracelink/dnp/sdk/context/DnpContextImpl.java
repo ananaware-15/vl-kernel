@@ -12,6 +12,7 @@ import com.tracelink.dnp.api.context.transport.TransportClient;
 import com.tracelink.dnp.api.context.worldview.S3Client;
 import com.tracelink.dnp.api.context.worldview.TLDBClient;
 import com.tracelink.dnp.api.context.worldview.WorldviewClient;
+import com.tracelink.dnp.sdk.authzclient.policy.DnpPolicyClientImpl;
 import com.tracelink.dnp.sdk.context.configuration.ConfigurationClientImpl;
 import com.tracelink.dnp.sdk.context.headers.HeadersImpl;
 import com.tracelink.dnp.sdk.context.timer.TimerClientImpl;
@@ -46,7 +47,7 @@ public class DnpContextImpl implements DnpContext {
         this.transportClient = new TransportClientImpl(builder);
 
         // Remaining clients depend on previous clients being created
-        this.policyClient = null;       // TODO
+        this.policyClient = new DnpPolicyClientImpl(builder);
         this.secretClient = null;       // TODO
         this.worldviewClient = initWorldview(this.headers);
     }

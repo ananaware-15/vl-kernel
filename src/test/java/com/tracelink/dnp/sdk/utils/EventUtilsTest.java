@@ -115,6 +115,18 @@ public class EventUtilsTest {
     }
 
     @Test
+    public void testParseFromMethod() {
+        EventUtils eventUtils = new EventUtils(vertx, contextLogger);
+
+        String fromMethod = "local:MyApp:app:event:v1";
+        EventUtils.FromMethodInfo fromMethodInfo = eventUtils.parseFromMethod(fromMethod);
+        assertThat(fromMethodInfo, is(not(nullValue())));
+        assertThat(fromMethodInfo.getEnvironment(), is("local"));
+        assertThat(fromMethodInfo.getAppName(), is("MyApp"));
+        assertThat(fromMethodInfo.getEventName(), is("app:event:v1"));
+    }
+
+    @Test
     public void testGetHeadersFromEBSuccess() {
         EventUtils eventUtils = new EventUtils(vertx, contextLogger);
 

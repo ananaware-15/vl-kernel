@@ -42,6 +42,8 @@ public class EventUtils {
     private final JsonSchemaManager schemaManager = JsonSchemaManager.getInstance();
     private final Vertx vertx;
     private final ContextLogger defaultLogger;
+    private static final String ENVIRONMENT = StringUtils
+            .defaultIfEmpty(System.getenv("NAMESPACE"), "local");
 
     public EventUtils(Vertx vertx, ContextLogger defaultLogger) {
         this.vertx = vertx;
@@ -115,11 +117,13 @@ public class EventUtils {
      * @param localizationCode - localizationCode to set in header
      * @param licensePlate     - License plate for request
      * @param authzToken       - authorization token for request
+     * @param fromMethod       - function from which request originates
      * @return headers - internal headers
      */
     public HeadersInternalRequestHeaderV2
             convertHeaderExternalToInternalV1(HeadersExternalRequestHeaderV1 externalHeader,
-                                              String localizationCode, String licensePlate, String authzToken) {
+                                              String localizationCode, String licensePlate, String authzToken,
+                                              String fromMethod) {
         HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2();
         HeaderContextV2 contextV1 = new HeaderContextV2();
         // TODO Discussion to be done on handling the AUTHZ Token
@@ -135,7 +139,7 @@ public class EventUtils {
                 .withContext(contextV1)
                 .withLicensePlate(licensePlate)
                 .withLocalizationCode(localizationCode)
-                .withFromMethod(createFromMethod(externalHeader))
+                .withFromMethod(fromMethod)
                 .withIsMock(false);
 
         return header;
@@ -152,7 +156,7 @@ public class EventUtils {
     public HeadersInternalRequestHeaderV2
                     convertHeaderExternalToInternalV1(HeadersExternalRequestHeaderV1 externalHeader,
                                       String localizationCode, String licensePlate) {
-        return convertHeaderExternalToInternalV1(externalHeader, localizationCode, licensePlate, "");
+        return convertHeaderExternalToInternalV1(externalHeader, localizationCode, licensePlate, "", "");
     }
 
     /**
@@ -360,6 +364,6 @@ public class EventUtils {
     }
 
     private String createFromMethod(String appName, String eventName) {
-        return String.join(":", appName, eventName);
+        return String.join(":", appName, eventName, ENVIRONMENT);
     }
 }

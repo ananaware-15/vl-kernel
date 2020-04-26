@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.utils;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
+import com.tracelink.dnp.pojos.headers.externalrequestheaderv1.HeadersExternalRequestHeaderV1;
 import com.tracelink.dnp.pojos.headers.externalresponseheaderv1.HeadersExternalResponseHeaderV1;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
@@ -26,7 +27,10 @@ import java.util.concurrent.TimeUnit;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.emptyOrNullString;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.nullValue;
 import static org.junit.Assert.assertThat;
 
 @SuppressWarnings("unchecked")
@@ -72,6 +76,52 @@ public class EventUtilsTest {
         String code = "";
         HeadersExternalResponseHeaderV1 extHeader = eventUtils.convertHeadersInternalToExternalV1(internalHeader, code);
         assertThat(extHeader.getErrCode(), is("200_OK"));
+    }
+
+    @Test
+    public void testConvertHeaderExternalToInternalV1() {
+        HeadersExternalRequestHeaderV1 externalHeader = new HeadersExternalRequestHeaderV1()
+                .withAppName("MyApp")
+                .withCorrelationId(uuid())
+                .withDataspace("MyDataspace")
+                .withEventName("app:event:v1")
+                .withIsMock(false)
+                .withOwnerId(uuid());
+
+        EventUtils eventUtils = new EventUtils(vertx, contextLogger);
+        HeadersInternalRequestHeaderV2 internalHeader =
+                eventUtils.convertHeaderExternalToInternalV1(
+                        externalHeader,
+                        "en-US",
+                        "XXYY",
+                        "MyAuthToken",
+                        "");
+
+        assertThat(internalHeader, is(not(nullValue())));
+        assertThat(internalHeader.getEventName(), is(externalHeader.getEventName()));
+        assertThat(internalHeader.getDataspace(), is(externalHeader.getDataspace()));
+        assertThat(internalHeader.getLicensePlate(), is("XXYY"));
+        assertThat(internalHeader.getLocalizationCode(), is("en-US"));
+        assertThat(internalHeader.getFromMethod(), is("local:MyApp:app:event:v1"));
+        assertThat(internalHeader.getIsMock(), is(false));
+
+        HeaderContextV2 context = internalHeader.getContext();
+        assertThat(context, is(not(nullValue())));
+        assertThat(context.getAuthzToken(), is("MyAuthToken"));
+        assertThat(context.getEventId(), is(not(emptyOrNullString())));
+        assertThat(context.getOwnerId(), is(externalHeader.getOwnerId()));
+        assertThat(context.getAppName(), is(externalHeader.getAppName()));
+        assertThat(context.getPublisher(), is(not(emptyOrNullString())));
+    }
+
+    @Test
+    public void testParseFromMethod() {
+        String fromMethod = "local:MyApp:app:event:v1";
+        EventUtils.FromMethodInfo fromMethodInfo = EventUtils.parseFromMethod(fromMethod);
+        assertThat(fromMethodInfo, is(not(nullValue())));
+        assertThat(fromMethodInfo.getEnvironment(), is("local"));
+        assertThat(fromMethodInfo.getAppName(), is("MyApp"));
+        assertThat(fromMethodInfo.getEventName(), is("app:event:v1"));
     }
 
     @Test

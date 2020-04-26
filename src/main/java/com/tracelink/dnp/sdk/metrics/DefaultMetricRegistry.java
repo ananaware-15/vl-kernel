@@ -158,7 +158,7 @@ public class DefaultMetricRegistry {
     private static Tags tags(List<Pair<String, String>> tags) {
         Tags theTags = Tags.empty();
         for (Pair<String, String> tag : tags) {
-            theTags.and(tag.getKey(), tag.getValue());
+            theTags = theTags.and(tag.getKey(), tag.getValue());
         }
 
         return theTags;

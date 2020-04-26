@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.authzclient.utils;
 
 import com.tracelink.dnp.api.context.Context;
+import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import org.mvel2.templates.res.CodeNode;
@@ -52,13 +53,10 @@ public class OpaUtils {
 
     private static JsonObject generateOriginInformation(String origin) {
         JsonObject originJson = new JsonObject();
-        String[] tokens =  origin.split(":");
-        var environment = tokens[0];
-        var applicationName = tokens[1];
-        var eventName = tokens[2];
-        originJson.put("fromMethod: ", eventName);
-        originJson.put("appName: ", applicationName);
-        originJson.put("environment: ", environment);
+        EventUtils.FromMethodInfo fromMethodInfo = EventUtils.parseFromMethod(origin);
+        originJson.put("fromMethod: ", fromMethodInfo.getEventName());
+        originJson.put("appName: ", fromMethodInfo.getAppName());
+        originJson.put("environment: ", fromMethodInfo.getEnvironment());
         return originJson;
     }
 }

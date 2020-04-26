@@ -116,10 +116,8 @@ public class EventUtilsTest {
 
     @Test
     public void testParseFromMethod() {
-        EventUtils eventUtils = new EventUtils(vertx, contextLogger);
-
         String fromMethod = "local:MyApp:app:event:v1";
-        EventUtils.FromMethodInfo fromMethodInfo = eventUtils.parseFromMethod(fromMethod);
+        EventUtils.FromMethodInfo fromMethodInfo = EventUtils.parseFromMethod(fromMethod);
         assertThat(fromMethodInfo, is(not(nullValue())));
         assertThat(fromMethodInfo.getEnvironment(), is("local"));
         assertThat(fromMethodInfo.getAppName(), is("MyApp"));

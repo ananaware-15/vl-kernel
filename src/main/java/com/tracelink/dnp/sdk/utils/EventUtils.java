@@ -355,7 +355,7 @@ public class EventUtils {
      * @param eventName - Event name
      * @return "fromMethod" of "environment:application:event"
      */
-    public String createFromMethod(String appName, String eventName) {
+    public static String createFromMethod(String appName, String eventName) {
         appName = ModuleContext.getModuleContext()
                 .map(ModuleContext::getAppName)
                 .filter(StringUtils::isNotEmpty)
@@ -370,7 +370,7 @@ public class EventUtils {
      * @param fromMethod - "fromMethod" field of event header
      * @return Encoded information
      */
-    public FromMethodInfo parseFromMethod(String fromMethod) {
+    public static FromMethodInfo parseFromMethod(String fromMethod) {
         String[] parts = fromMethod.split(":");
         if (parts.length < 3) {
             throw new IllegalArgumentException("Invalid fromMethod: " + fromMethod);

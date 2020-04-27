@@ -28,11 +28,11 @@ import io.vertx.core.DeploymentOptions;
 import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.core.Promise;
 import io.vertx.reactivex.core.http.HttpServer;
-import io.vertx.reactivex.ext.dropwizard.MetricsService;
 import io.vertx.reactivex.ext.healthchecks.HealthCheckHandler;
 import io.vertx.reactivex.ext.healthchecks.HealthChecks;
 import io.vertx.reactivex.ext.web.Router;
 import io.vertx.reactivex.ext.web.RoutingContext;
+import io.vertx.reactivex.micrometer.PrometheusScrapingHandler;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
@@ -84,7 +84,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
     protected Completable onStartup() {
         if (kernelLogger == null) {
             kernelLogger = createLogger(vertx, "default", "kernelLogger", "prometheus",
-                        TLKernelVerticle.class, super.baseLogger.getLicensePlate());
+                    TLKernelVerticle.class, baseLogger.getLicensePlate());
         }
         TLConfigRetriever tlConfigRetriever = new TLConfigRetriever(vertx, kernelLogger);
         tlConfigRetriever.initialize(this::onConfigChange);
@@ -106,8 +106,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
         HealthCheckHandler healthCheckHandler = HealthCheckHandler.createWithHealthChecks(HealthChecks.create(vertx));
         router.get("/health").handler(healthCheckHandler);
 
-        // TODO Also needs revisting to consolidate metrics
-        router.get("/metrics").handler(this::getMetrics);
+        router.get("/metrics").handler(PrometheusScrapingHandler.create());
 
         router.get("/applications").handler(this::getApplications);
 
@@ -117,7 +116,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
         HttpServer server = vertx.createHttpServer();
         server.requestHandler(router)
-                .rxListen(Integer.valueOf(System.getProperty("port", "9000")))
+                .rxListen(Integer.parseInt(System.getProperty("port", "9000")))
                 .subscribe(x -> {
                     kernelLogger.info("Hello! " + x.toString());
                 });
@@ -184,10 +183,10 @@ public class TLKernelVerticle extends TLBaseVerticle {
                         EventSupport eventSupport = new EventSupport();
                         HeadersInternalRequestHeaderV2 headers = eventSupport.createHeaders(eventName);
                         Context context = DefaultContext.builder()
-                                    .withEventHeaders(headers)
-                                    .withLogger(kernelLogger)
-                                    .withVertx(vertx)
-                                    .build();
+                                .withEventHeaders(headers)
+                                .withLogger(kernelLogger)
+                                .withVertx(vertx)
+                                .build();
                         TLEventClient tlEventClient = new TLEventClient(vertx,
                                 PrefixLookupRegistry.getPrefixLookupManager(), headers, kernelLogger);
                         return Try.of(() -> tlEventClient.sendRx(eventName, context, tlmessage, TLObjectMessage.class)
@@ -216,7 +215,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
     public void registerConsumers() {
         if (kernelLogger == null) {
             kernelLogger = createLogger(vertx, "default", "kernelLogger", "prometheus",
-                        TLKernelVerticle.class, super.baseLogger.getLicensePlate());
+                    TLKernelVerticle.class, super.baseLogger.getLicensePlate());
         }
     }
 
@@ -445,29 +444,13 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .subscribe(promise::complete, promise::fail);
     }
 
-    /**
-     * <p>This method sget metrics from event bus
-     * </p>
-     *
-     * @param context Routing context
-     * @since 1.0
-     */
-    private void getMetrics(RoutingContext context) {
-        JsonObject service = null;
-        MetricsService metricsService = null;
-        metricsService = MetricsService.create(vertx);
-        service = metricsService.getMetricsSnapshot(vertx);
-        context.response().end(service.encodePrettily());
-    }
-
     private Single<String> vertxDeployVerticle(DeploymentData dd) {
         return vertx.rxDeployVerticle(dd.javaDeploymentName(), dd.deploymentOptions())
                 .doOnError(err -> baseLogger.error("Error While Deploying Verticle: ", err))
                 .retryWhen((Flowable<Throwable> flowable) -> flowable.take(3).delay(2000, TimeUnit.MILLISECONDS));
     }
 
-
-    class DeploymentData {
+    static class DeploymentData {
 
         private DeploymentOptions deploymentOptions;
         private File jarFile;

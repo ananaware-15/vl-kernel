@@ -19,11 +19,9 @@ import io.vertx.core.DeploymentOptions;
 import io.vertx.core.VertxOptions;
 import io.vertx.core.json.JsonObject;
 import io.vertx.core.spi.cluster.ClusterManager;
-import io.vertx.ext.unit.TestContext;
 import io.vertx.ext.unit.junit.VertxUnitRunner;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.spi.cluster.hazelcast.HazelcastClusterManager;
-import junit.framework.TestCase;
 import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Before;
@@ -33,19 +31,19 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.Mockito;
 
-import java.io.IOException;
 import java.util.Date;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
+import static org.junit.Assert.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 
 
 @RunWith(VertxUnitRunner.class)
-public class AWSClientTest extends TestCase {
+public class AWSClientTest {
 
     private Vertx vertx;
     private PrefixLookupManager prefixLookupManager;
-    private Object asyncWait = new Object();
+    private final Object asyncWait = new Object();
     private ModuleContext moduleContext;
     private TLEventClient eventClient;
     private ContextLogger contextLogger;
@@ -66,7 +64,7 @@ public class AWSClientTest extends TestCase {
     }
 
     @Before
-    public void setUp(TestContext context) {
+    public void setUp() {
         ClusterManager mgr = new HazelcastClusterManager();
         VertxOptions vertxOptions = new VertxOptions().setClusterManager(mgr);
         vertx = Vertx.rxClusteredVertx(vertxOptions).blockingGet();
@@ -136,8 +134,6 @@ public class AWSClientTest extends TestCase {
     /**
      * Testing S3 Connection
      * @throws InterruptedException
-     * @throws IOException
-     * @throws ClassNotFoundException
      * @throws HttpCodedException
      */
     @Ignore
@@ -157,8 +153,6 @@ public class AWSClientTest extends TestCase {
     /**
      * Testing SQS Connection
      * @throws InterruptedException
-     * @throws IOException
-     * @throws ClassNotFoundException
      * @throws HttpCodedException
      */
     @Ignore
@@ -178,7 +172,7 @@ public class AWSClientTest extends TestCase {
 
 
     @After
-    public void tearDown(TestContext context) {
+    public void tearDown() {
         vertx.close();
     }
 

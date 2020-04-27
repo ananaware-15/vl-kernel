@@ -5,13 +5,14 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.authzclient.utils.PolicyUtils;
 import io.vertx.reactivex.core.Vertx;
-import junit.framework.TestCase;
 import org.junit.Test;
 import org.powermock.api.mockito.PowerMockito;
 
 import java.util.List;
 
-public class PolicyUtilsTest extends TestCase {
+import static org.junit.Assert.assertEquals;
+
+public class PolicyUtilsTest {
 
     @Test
     public void testSortAvailablePolicies() {

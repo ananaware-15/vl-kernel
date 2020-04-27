@@ -15,17 +15,14 @@ import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
 import com.tracelink.dnp.sdk.events.client.TLEventClient;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.utils.Utils;
-import com.tracelink.redisclient.api.TLRedisClient;
 import io.reactivex.Single;
 import io.vertx.core.DeploymentOptions;
 import io.vertx.core.VertxOptions;
 import io.vertx.core.json.JsonObject;
 import io.vertx.core.spi.cluster.ClusterManager;
-import io.vertx.ext.unit.TestContext;
 import io.vertx.ext.unit.junit.VertxUnitRunner;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.spi.cluster.hazelcast.HazelcastClusterManager;
-import junit.framework.TestCase;
 import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Before;
@@ -35,24 +32,21 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.Mockito;
 
-import java.io.IOException;
 import java.util.Date;
 import java.util.concurrent.TimeUnit;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
+import static org.junit.Assert.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 
 @RunWith(VertxUnitRunner.class)
 @Ignore
-public class TLEventBusClientTest extends TestCase {
+public class TLEventBusClientTest {
 
     private Vertx vertx;
     private PrefixLookupManager prefixLookupManager;
-    private Object asyncWait = new Object();
+    private final Object asyncWait = new Object();
     private ModuleContext moduleContext;
-    private static final String SERVERADDR = "localhost";
-    private TLRedisClient redisClient;
-    private static final int PORT = 8899;
     private ContextLogger contextLogger;
 
     @BeforeClass
@@ -71,7 +65,7 @@ public class TLEventBusClientTest extends TestCase {
     }
 
     @Before
-    public void setUp(TestContext context) throws Exception{
+    public void setUp() {
 
         moduleContext = ModuleContext.builder()
                 .withDeploymentName("dep1")
@@ -146,8 +140,6 @@ public class TLEventBusClientTest extends TestCase {
     /**
      * Testing eventBus send Synchronous
      * @throws InterruptedException
-     * @throws IOException
-     * @throws ClassNotFoundException
      * @throws HttpCodedException
      */
     @Test
@@ -167,8 +159,6 @@ public class TLEventBusClientTest extends TestCase {
     /**
      * Testing Exception Handling in send Synchronous
      * @throws InterruptedException
-     * @throws IOException
-     * @throws ClassNotFoundException
      * @throws HttpCodedException
      */
     @Test(expected= HttpCodedException.class)
@@ -191,8 +181,6 @@ public class TLEventBusClientTest extends TestCase {
     /**
      * Testing eventBus send ASynchronous
      * @throws InterruptedException
-     * @throws IOException
-     * @throws ClassNotFoundException
      * @throws HttpCodedException
      */
     @Test
@@ -219,8 +207,6 @@ public class TLEventBusClientTest extends TestCase {
     /**
      * Testing Exception Handling in sendRx
      * @throws InterruptedException
-     * @throws IOException
-     * @throws ClassNotFoundException
      * @throws HttpCodedException
      */
     @Test
@@ -243,7 +229,7 @@ public class TLEventBusClientTest extends TestCase {
     }
 
     @After
-    public void tearDown(TestContext context) {
+    public void tearDown() {
         vertx.close();
     }
 

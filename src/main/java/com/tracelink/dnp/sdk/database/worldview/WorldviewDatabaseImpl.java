@@ -43,7 +43,6 @@ import com.tracelink.wv.common.model.tcp.DbConfig;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
-import com.tracelink.dnp.sdk.utils.Utils;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.List;
@@ -158,6 +157,8 @@ public class WorldviewDatabaseImpl implements Database {
             List<String> schemas = SchemasRepo.getInstance(contextLogger)
                     .getListOfTypesAndRelationshipsSchemasForApp(appName);
             return insertSchema(schemas)
+                    // propagate the exception from Try to Single
+                    .map(Try::get)
                     .map(writeResults -> internalDatabase);
         } else {
             contextLogger.warn("appName is not assigned for {}, will ignore schema loading.", dbName);

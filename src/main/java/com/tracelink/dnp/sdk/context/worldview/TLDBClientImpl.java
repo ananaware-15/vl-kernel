@@ -6,7 +6,6 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.TLDBClient;
 
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
-import com.tracelink.dnp.api.context.worldview.tldb.context.TLDBContext;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
 import com.tracelink.dnp.api.context.worldview.tldb.request.WriteBatch;
@@ -39,7 +38,6 @@ import com.tracelink.wv.client.api.WorldviewWriteOptions;
 import com.tracelink.wv.client.exception.WvClientException;
 import com.tracelink.wv.client.exception.WvReadException;
 import com.tracelink.wv.client.exception.WvWriteException;
-import com.tracelink.dnp.sdk.utils.Utils;
 
 import com.tracelink.wv.client.impl.WorldviewClientLogicalRxImpl;
 import com.tracelink.wv.client.impl.WorldviewWriteBatchImpl;
@@ -68,7 +66,6 @@ public class TLDBClientImpl implements TLDBClient {
 
     private String dataspace;
 
-    private ContextLogger contextLogger;
     private Vertx vertx;
 
     private Map<String, String> topicToSchemaMap = Maps.newHashMap();
@@ -116,17 +113,16 @@ public class TLDBClientImpl implements TLDBClient {
     }
 
     private Single<Try<WorldviewDatabase>> createInternalDb(ContextLogger logger) {
-        this.contextLogger = logger;
         return Single.just(Try.ofNullable(internalDatabase))
                 .map(ob -> {
                     if (internalDatabase == null) {
                         WorldviewClientRx worldviewClientRx =
-                                new WorldviewClientLogicalRxImpl(new CommunicationChannelFactory(vertx), contextLogger);
+                                new WorldviewClientLogicalRxImpl(new CommunicationChannelFactory(vertx), logger);
                         DbConfig dbConfig = DbConfig.DbConfigBuilder.newInstance()
                                 .setDbName(dbName)
                                 .setDataspace(dataspace)
                                 .build();
-                        contextLogger.info("Worldview initialization. DB name is {}.", dbName);
+                        logger.info("Worldview initialization. DB name is {}.", dbName);
                         com.tracelink.wv.common.model.context.WriteContext writeContext =
                                 new com.tracelink.wv.common.model.context.WriteContext(logger);
                         // please be careful with blockingGet(), this is a special case to use it here.
@@ -143,9 +139,9 @@ public class TLDBClientImpl implements TLDBClient {
     }
 
     private Single<Try<String>> deleteInternalDb(ContextLogger logger) {
-        contextLogger.info("Worldview initialization. DB name is {}.", dbName);
+        logger.info("Worldview initialization. DB name is {}.", dbName);
         WorldviewClientRx worldviewClientRx =
-                new WorldviewClientLogicalRxImpl(new CommunicationChannelFactory(vertx), contextLogger);
+                new WorldviewClientLogicalRxImpl(new CommunicationChannelFactory(vertx), logger);
         com.tracelink.wv.common.model.context.WriteContext writeContext =
                 new com.tracelink.wv.common.model.context.WriteContext(logger.createChildLogger());
         return worldviewClientRx.deleteDataspace(dataspace, writeContext)
@@ -156,14 +152,16 @@ public class TLDBClientImpl implements TLDBClient {
 
     private Single<WorldviewDatabase> loadSchema(ContextLogger logger) {
         if (appName != null) {
-            contextLogger.info("loading schemas of app {} to db {}", appName, dbName);
+            logger.info("loading schemas of app {} to db {}", appName, dbName);
             List<String> schemas =
-                    SchemasRepo.getInstance(contextLogger).getListOfTypesAndRelationshipsSchemasForApp(appName);
+                    SchemasRepo.getInstance(logger).getListOfTypesAndRelationshipsSchemasForApp(appName);
             return insertSchema(schemas)
+                    // propagate the exception from Try to Single
+                    .map(Try::get)
                     .map(writeResults -> internalDatabase)
-                    .doOnError(e -> contextLogger.error("error on loading schema.", e));
+                    .doOnError(e -> logger.error("error on loading schema.", e));
         } else {
-            contextLogger.warn("appName is not assigned for {}, will ignore schema loading.", dbName);
+            logger.warn("appName is not assigned for {}, will ignore schema loading.", dbName);
             return Single.just(internalDatabase);
         }
     }

@@ -46,18 +46,6 @@ public class TLLauncher extends Launcher {
 
         final String ZK_IP = setUpZookeeperIp(isLocal);
 
-        TcpCommunicationSpi communicationSpi = new TcpCommunicationSpi()
-                // 1000 -> 10000
-                .setConnectTimeout(10000)
-                // 30000 -> 100 000
-                .setIdleConnectionTimeout(100000)
-                // duplex comm (discrete channels for i and o), default is false
-                .setUsePairedConnections(true)
-                // Local Port, this is the default, but this lets us easily swap for debugging
-                .setLocalPort(47100)
-                // create a range ... this is also a default so it shouldn't be an issue
-                .setLocalPortRange(100);
-
         ZookeeperDiscoverySpi discoverySpi = new ZookeeperDiscoverySpi();
         discoverySpi
                 .setSessionTimeout(30_0000)
@@ -89,6 +77,18 @@ public class TLLauncher extends Launcher {
             // Commented till verified if working in cluster.
             //discoverySpi.setZkConnectionStrin");
         }
+        TcpCommunicationSpi communicationSpi = new TcpCommunicationSpi()
+                // 1000 -> 10000
+                .setConnectTimeout(10000)
+                // 30000 -> 100 000
+                .setIdleConnectionTimeout(100000)
+                // duplex comm (discrete channels for i and o), default is false
+                .setUsePairedConnections(true)
+                // Local Port, this is the default, but this lets us easily swap for debugging
+                .setLocalPort(47100)
+                // create a range ... this is also a default so it shouldn't be an issue
+                .setLocalPortRange(100);
+
         igniteConfiguration
                 .setCommunicationSpi(communicationSpi)
                 .setDiscoverySpi(discoverySpi);

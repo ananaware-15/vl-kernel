@@ -42,7 +42,7 @@ public class ApplicationHealthCheck {
      *                                       on its own timer with its own frequency interval.
      */
     public static synchronized void init(Vertx vertx, Long aggregateChecksUpdateFrequency) {
-        if (Objects.isNull((INSTANCE))) {
+        if (Objects.isNull(INSTANCE)) {
             INSTANCE = new ApplicationHealthCheck(vertx, aggregateChecksUpdateFrequency);
         }
     }
@@ -59,7 +59,7 @@ public class ApplicationHealthCheck {
      *                     Once registered the HealthChecks are automatically started.
      */
     public static void register(HealthCheck... healthChecks) {
-        if (Objects.isNull((INSTANCE))) {
+        if (Objects.isNull(INSTANCE)) {
             throw new IllegalStateException("The ApplicationHealthCheck has not been initialized yet");
         }
         var newHealthChecks = Lists.newArrayList(healthChecks);

@@ -9,6 +9,7 @@ import io.vertx.core.eventbus.EventBusOptions;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.VertxPrometheusOptions;
 import io.vertx.spi.cluster.ignite.IgniteClusterManager;
+import io.vertx.micrometer.impl.VertxMetricsFactoryImpl;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.ignite.configuration.IgniteConfiguration;
 import org.apache.ignite.spi.communication.tcp.TcpCommunicationSpi;
@@ -62,12 +63,21 @@ public class TLLauncher extends Launcher {
                 .setSessionTimeout(30_0000)
                 .setZkRootPath("/data")
                 .setJoinTimeout(10_0000);
+        IgniteConfiguration igniteConfiguration = new IgniteConfiguration();
+        EventBusOptions eventBusOptions = options.getEventBusOptions();
+
+        //We need to set the metrics factory explicitly to the one
+        //from micrometer library (io.vertx.micrometer.impl.VertxMetricsFactoryImpl).
+        //Otherwise if there is for example an application that has the DropWizard and Micrometer libraries available
+        //Vertex loads factories from both libraries and picks the first one. Which happens to be the DropWizard one.
+        //Causing the io.vertx.micrometer.backends.BackendRegistries not loading the default registry.
         MicrometerMetricsOptions micrometerMetricsOptions =
                 new MicrometerMetricsOptions()
                         .setPrometheusOptions(new VertxPrometheusOptions().setEnabled(true))
                         .setEnabled(true);
-        IgniteConfiguration igniteConfiguration = new IgniteConfiguration();
-        EventBusOptions eventBusOptions = options.getEventBusOptions();
+
+        micrometerMetricsOptions.setFactory(new VertxMetricsFactoryImpl());
+
         if (isLocal) {
             eventBusOptions.setHost("127.0.0.1")
                     .setClusterPublicHost("127.0.0.1")

@@ -154,6 +154,8 @@ public class TLDBClientRxImpl implements TLDBClientRx {
             List<String> schemas =
                     SchemasRepo.getInstance(contextLogger).getListOfTypesAndRelationshipsSchemasForApp(appName);
             return insertSchema(schemas)
+                    // propagate the exception from Try to Single
+                    .map(Try::get)
                     .map(writeResults -> internalDatabase)
                     .doOnError(e -> contextLogger.error("error on loading schema.", e));
         } else {

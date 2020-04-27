@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.utils;
 
 import com.github.fge.jsonschema.core.exceptions.ProcessingException;
 import com.google.common.base.Strings;
+import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.database.Database;
@@ -16,10 +17,12 @@ import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalR
 import com.tracelink.dnp.sdk.authzclient.TLAuthzClient;
 import com.tracelink.dnp.sdk.awsclient.TLAwsRegistry;
 import com.tracelink.dnp.sdk.context.DefaultClients;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
 import com.tracelink.dnp.sdk.database.worldview.WorldviewDatabaseImpl;
 import com.tracelink.dnp.sdk.events.client.TLEventClient;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
+import com.tracelink.dnp.sdk.smclient.SMClientManger;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -30,16 +33,20 @@ import io.vertx.reactivex.core.eventbus.Message;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.Date;
-import java.util.Optional;
+import java.util.List;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
+import static org.apache.commons.lang3.StringUtils.defaultIfEmpty;
 
 public class EventUtils {
 
     private static final String VERTX_EVENT_BUS_HEADER_KEY = "headerJson";
-    private JsonSchemaManager schemaManager = JsonSchemaManager.getInstance();
-    private Vertx vertx;
-    private ContextLogger defaultLogger;
+    private static final String FROM_METHOD_DELIMITER = ":";
+    private final JsonSchemaManager schemaManager = JsonSchemaManager.getInstance();
+    private final Vertx vertx;
+    private final ContextLogger defaultLogger;
+    private static final String ENVIRONMENT = StringUtils
+            .defaultIfEmpty(System.getenv("NAMESPACE"), "local");
 
     public EventUtils(Vertx vertx, ContextLogger defaultLogger) {
         this.vertx = vertx;
@@ -53,6 +60,7 @@ public class EventUtils {
      * @param existingHeader - existing header to build new header from
      * @return Internal header
      */
+    @Deprecated
     public HeadersInternalRequestHeaderV2 createHeaderV2(EventHeaders existingHeader, String topic) {
         HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2();
         HeaderContextV2 contextV2 = new HeaderContextV2();
@@ -68,7 +76,7 @@ public class EventUtils {
                 .withContext(contextV2)
                 .withLicensePlate(existingHeader.licensePlate())
                 .withLocalizationCode(existingHeader.localizationCode())
-                .withFromMethod(existingHeader.eventTopic())
+                .withFromMethod(createFromMethod(existingHeader.appName(), existingHeader.eventTopic()))
                 .withIsMock(false);
 
         return header;
@@ -87,7 +95,7 @@ public class EventUtils {
         HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2();
         HeaderContextV2 contextV2 = new HeaderContextV2();
         // TODO Discussion to be done on handling the AUTHZ Token
-        contextV2.withAuthzToken(Optional.ofNullable(existingHeader.getContext().getAuthzToken()).orElse("Authz"))
+        contextV2.withAuthzToken(defaultIfEmpty(existingHeader.getContext().getAuthzToken(), "Authz"))
                 .withEventId(uuid())
                 .withAppName(appName)
                 .withOwnerId(existingHeader.getContext().getOwnerId())
@@ -99,7 +107,7 @@ public class EventUtils {
                 .withContext(contextV2)
                 .withLicensePlate(existingHeader.getLicensePlate())
                 .withLocalizationCode(existingHeader.getLocalizationCode())
-                .withFromMethod(existingHeader.getEventName())
+                .withFromMethod(createFromMethod(appName, existingHeader.getEventName()))
                 .withIsMock(false);
 
         return header;
@@ -112,15 +120,17 @@ public class EventUtils {
      * @param localizationCode - localizationCode to set in header
      * @param licensePlate     - License plate for request
      * @param authzToken       - authorization token for request
+     * @param fromMethod       - function from which request originates
      * @return headers - internal headers
      */
     public HeadersInternalRequestHeaderV2
             convertHeaderExternalToInternalV1(HeadersExternalRequestHeaderV1 externalHeader,
-                                              String localizationCode, String licensePlate, String authzToken) {
+                                              String localizationCode, String licensePlate, String authzToken,
+                                              String fromMethod) {
         HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2();
         HeaderContextV2 contextV1 = new HeaderContextV2();
         // TODO Discussion to be done on handling the AUTHZ Token
-        contextV1.withAuthzToken(Optional.ofNullable(authzToken).orElse("Authz"))
+        contextV1.withAuthzToken(defaultIfEmpty(authzToken, "Authz"))
                 .withEventId(uuid())
                 .withOwnerId(externalHeader.getOwnerId())
                 .withAppName(externalHeader.getAppName())
@@ -132,12 +142,12 @@ public class EventUtils {
                 .withContext(contextV1)
                 .withLicensePlate(licensePlate)
                 .withLocalizationCode(localizationCode)
-                .withFromMethod("HttpGateway")
+                .withFromMethod(defaultIfEmpty(fromMethod,
+                        createFromMethod(externalHeader.getAppName(), externalHeader.getEventName())))
                 .withIsMock(false);
 
         return header;
     }
-
 
     /**
      * Convert external header to internal header
@@ -150,25 +160,8 @@ public class EventUtils {
     public HeadersInternalRequestHeaderV2
                     convertHeaderExternalToInternalV1(HeadersExternalRequestHeaderV1 externalHeader,
                                       String localizationCode, String licensePlate) {
-        HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2();
-        HeaderContextV2 contextV1 = new HeaderContextV2();
-        // TODO Discussion to be done on handling the AUTHZ Token
-        contextV1.withAuthzToken("Authz")
-                .withEventId(uuid())
-                .withOwnerId(externalHeader.getOwnerId())
-                .withAppName(externalHeader.getAppName())
-                .withPublisher(uuid())
-                .withTimestamp(new Date().getTime());
-
-        header.withEventName(externalHeader.getEventName())
-                .withDataspace(externalHeader.getDataspace())
-                .withContext(contextV1)
-                .withLicensePlate(licensePlate)
-                .withLocalizationCode(localizationCode)
-                .withFromMethod("HttpGateway")
-                .withIsMock(false);
-
-        return header;
+        return convertHeaderExternalToInternalV1(externalHeader, localizationCode, licensePlate, null,
+                null);
     }
 
     /**
@@ -329,13 +322,9 @@ public class EventUtils {
                 .map(db -> ((WorldviewDatabaseImpl) db).withContextLogger(contextLogger))
                 .onSuccess(builder::withDatabase);
 
-        //builder.withSecretClientRx(SMClientManger.getSecretClientRx());
+        builder.withSecretClientRx(SMClientManger.getSecretClientRx());
 
-//        return builder.withAuthzClient(new TLAuthzClient(vertx,Optional
-//        .ofNullable(headers.getContext().getAuthzToken())
-//                .orElse("Authz"),Optional.ofNullable(headers.getFromMethod())
-//                .orElse(" ").toString(),defaultLogger)).build();
-        return builder.build();
+        return builder.withAuthzClient(createTLAuthzClient(vertx, headers, contextLogger)).build();
     }
 
     /**
@@ -356,13 +345,78 @@ public class EventUtils {
                 .onSuccess(builder::withAWSClient);
 
         return builder.withDatabase(wvDatabase)
-                .withAuthzClient(new TLAuthzClient(vertx,Optional.ofNullable(headers.getContext().getAuthzToken())
-                        .orElse("Authz"),Optional.ofNullable(headers.getFromMethod())
-                        .orElse(" ").toString(),defaultLogger))
+                .withAuthzClient(createTLAuthzClient(vertx, headers, contextLogger))
                 .build();
+    }
+
+    /**
+     * Create the "fromMethod" for this app and event using the current environment.
+     *
+     * @param appName   - Application name
+     * @param eventName - Event name
+     * @return "fromMethod" of "environment:application:event"
+     */
+    public static String createFromMethod(String appName, String eventName) {
+        appName = ModuleContext.getModuleContext()
+                .map(ModuleContext::getAppName)
+                .filter(StringUtils::isNotEmpty)
+                .orElse(appName);
+
+        return String.join(FROM_METHOD_DELIMITER, ENVIRONMENT, appName, eventName);
+    }
+
+    /**
+     * Parse an exising "fromMethod" into parts.
+     *
+     * @param fromMethod - "fromMethod" field of event header
+     * @return Encoded information
+     */
+    public static FromMethodInfo parseFromMethod(String fromMethod) {
+        String[] parts = fromMethod.split(FROM_METHOD_DELIMITER);
+        if (parts.length < 3) {
+            throw new IllegalArgumentException("Invalid fromMethod: " + fromMethod);
+        }
+
+        return new FromMethodInfo(parts);
     }
 
     public Try<Void> validateJson(String appName, String json, String topic, ContextLogger contextLogger) {
         return schemaManager.validateJson(appName, json, topic, contextLogger);
+    }
+
+    private TLAuthzClient createTLAuthzClient(Vertx vertx,
+                                              HeadersInternalRequestHeaderV2 headers,
+                                              ContextLogger contextLogger) {
+        return new TLAuthzClient(vertx,
+                defaultIfEmpty(headers.getContext().getAuthzToken(), "Authz"),
+                defaultIfEmpty(headers.getFromMethod(),
+                        createFromMethod(headers.getContext().getAppName(), headers.getEventName())),
+                contextLogger);
+    }
+
+    public static class FromMethodInfo {
+
+        private final String environment;
+        private final String appName;
+        private final String eventName;
+
+        private FromMethodInfo(String[] parts) {
+            List<String> infoParts = Lists.newArrayList(parts);
+            this.environment = infoParts.remove(0);
+            this.appName = infoParts.remove(0);
+            this.eventName = String.join(":", infoParts);
+        }
+
+        public String getEnvironment() {
+            return environment;
+        }
+
+        public String getAppName() {
+            return appName;
+        }
+
+        public String getEventName() {
+            return eventName;
+        }
     }
 }

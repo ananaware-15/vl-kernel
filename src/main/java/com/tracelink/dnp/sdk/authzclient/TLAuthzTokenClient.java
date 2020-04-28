@@ -2,13 +2,14 @@ package com.tracelink.dnp.sdk.authzclient;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.authzclient.vault.PublicKeyFactory;
+import com.tracelink.dnp.sdk.exceptions.InternalException;
 import com.tracelink.dnp.sdk.exceptions.UnauthorizedException;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
+import io.vertx.core.json.JsonArray;
 import io.vertx.core.json.JsonObject;
-import org.apache.commons.lang3.StringUtils;
 
 import java.security.PublicKey;
 
@@ -17,7 +18,10 @@ import java.security.PublicKey;
  */
 public class TLAuthzTokenClient {
     // TODO: Find out the claim name for NETWORK_NODE_ID.
-    static final String NETWORK_NODE_ID = "???";
+    static final String NETWORK_NODE_ID = "rootNetworkNodeId";
+    static final String COMPANIES = "Companies";
+    static final String USER = "User";
+    static final String USER_ID = "id";
     private ContextLogger defaultLogger;
     private JsonObject authzClaims;
 
@@ -37,10 +41,12 @@ public class TLAuthzTokenClient {
      * @return the Network Node Id.
      */
     public String getNetworkNodeId() {
-        if (!this.authzClaims.containsKey(NETWORK_NODE_ID)) {
-            return StringUtils.EMPTY;
+        JsonArray companiesInfo = this.authzClaims.getJsonArray(COMPANIES);
+        if (companiesInfo == null || companiesInfo.size() == 0) {
+            return "";
+        } else {
+            return companiesInfo.getJsonObject(0).getString(NETWORK_NODE_ID);
         }
-        return this.authzClaims.getString(NETWORK_NODE_ID);
     }
 
     private JsonObject validateAndDecodeToken(PublicKeyFactory publicKeyFactory, String jwtAuthzToken) {
@@ -64,6 +70,15 @@ public class TLAuthzTokenClient {
             defaultLogger.error("Authz Token Parse Failure: ", e);
             throw new UnauthorizedException("Authz Token Issue");
         }
-        return JsonObject.mapFrom(claims);
+
+        JsonObject authzToken = JsonObject.mapFrom(claims);
+        JsonArray companiesInfo = authzToken.getJsonArray(COMPANIES);
+        if (companiesInfo == null || companiesInfo.size() <= 1) {
+            return authzToken;
+        } else {
+            defaultLogger.error("Authz Token contains more than one company information. User id: "
+                    + authzToken.getJsonObject(USER).getString(USER_ID));
+            throw new InternalException("Authz Token contains more than one company information");
+        }
     }
 }

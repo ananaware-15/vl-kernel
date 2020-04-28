@@ -1,13 +1,16 @@
 package com.tracelink.dnp.sdk.authzclient.opa;
 
 import com.tracelink.dnp.utils.parser.JsonObject;
-import junit.framework.TestCase;
 import org.apache.commons.lang3.RandomStringUtils;
 import org.junit.Test;
 
 import java.util.Map;
 
-public class TLOpaInputTest extends TestCase {
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+
+public class TLOpaInputTest {
 
     @Test
     public void testToJsonFormatWithExtraData() {

@@ -45,8 +45,7 @@ public class EventUtils {
     private final JsonSchemaManager schemaManager = JsonSchemaManager.getInstance();
     private final Vertx vertx;
     private final ContextLogger defaultLogger;
-    private static final String ENVIRONMENT = StringUtils
-            .defaultIfEmpty(System.getenv("NAMESPACE"), "local");
+    private static final String ENVIRONMENT = EnvironmentUtils.getNamespace();
 
     public EventUtils(Vertx vertx, ContextLogger defaultLogger) {
         this.vertx = vertx;

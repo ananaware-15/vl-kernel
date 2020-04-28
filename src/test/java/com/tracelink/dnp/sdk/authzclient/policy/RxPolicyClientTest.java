@@ -1,7 +1,6 @@
 package com.tracelink.dnp.sdk.authzclient.policy;
 
 import com.google.common.collect.Lists;
-import com.hazelcast.internal.cluster.impl.operations.TriggerMemberListPublishOp;
 import com.tracelink.dnp.api.context.Clients;
 import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.EventHeaders;
@@ -11,7 +10,6 @@ import com.tracelink.dnp.api.exceptions.HttpCodedException;
 import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.authzclient.opa.TLOpaInput;
 import com.tracelink.dnp.sdk.authzclient.utils.OpaUtils;
-import com.tracelink.dnp.sdk.authzclient.utils.PolicyUtils;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import junit.framework.TestCase;
@@ -19,15 +17,12 @@ import org.apache.commons.lang3.RandomStringUtils;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.BDDMockito;
-import org.mockito.Mockito;
 import org.mockito.stubbing.Answer;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
-import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 

@@ -142,7 +142,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
 
     private ContextLogger createLogger(String licensePlate) {
         return Utils.createLogger(vertx, "default", "startup", "prometheus",
-                DnpBaseEventProcessor.class, licensePlate);
+                this.getClass(), licensePlate);
     }
 
     private ContextLogger createLogger(HeadersInternalRequestHeaderV2 headers) {

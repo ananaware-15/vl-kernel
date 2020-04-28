@@ -90,10 +90,10 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     private Disposable consumerDisposable;
 
     protected DnpBaseEventProcessor(Vertx vertx,
-                          ExecutorService threadPool,
-                          JsonObject moduleConfig,
-                          String licensePlate,
-                          String prefix) {
+                                    ExecutorService threadPool,
+                                    JsonObject moduleConfig,
+                                    String licensePlate,
+                                    String prefix) {
         this.vertx = vertx;
         this.threadPool = threadPool;
         this.moduleConfig = JsonObject.of(moduleConfig.getMap());
@@ -198,6 +198,9 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
         }
 
         return extractedRequest
+                .flatMap(EventUtils::verifyHealthCheck)
+                .mapException(ex -> exceptionUtils.createDnpError(
+                        (DnpException) ex, extractedRequest.get().event(), topic))
                 .toSingle()
                 .flatMap(im -> resolveS3PayloadIfNeeded(im, topic))
                 .flatMap(im -> eventValidation(im, topic))

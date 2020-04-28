@@ -30,6 +30,7 @@ public class EnvironmentUtilsTest {
         // Need to do all tests at once
         // Once environmentVariables.set() is configured it cannot be changed
         String ns = "test";
+        boolean wvEnabled = true;
         String strName = "STRING";
         String strValue = "VALUE";
         String strDef = "XXX";
@@ -45,6 +46,7 @@ public class EnvironmentUtilsTest {
 
         Map<String, String> env = Map.of(
                 "NAMESPACE", ns,
+                "WV_ENABLE", String.valueOf(wvEnabled),
                 strName, strValue,
                 boolName, String.valueOf(boolValue),
                 intName, String.valueOf(intValue),
@@ -54,6 +56,8 @@ public class EnvironmentUtilsTest {
         env.forEach(environmentVariables::set);
 
         assertThat(EnvironmentUtils.getNamespace(), is(ns));
+
+        assertThat(EnvironmentUtils.isWvEnabled(), is(true));
 
         // String: Test name found
         String val = EnvironmentUtils.getValue(strName, strDef);

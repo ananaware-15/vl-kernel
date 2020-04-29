@@ -25,6 +25,10 @@ public class DnpPolicyClientImpl implements PolicyClient {
     private PolicyUtils policyUtils;
     private JwtParser jwtParser;
 
+    /**
+     *
+     * @param builder context builder
+     */
     public DnpPolicyClientImpl(DnpContextBuilder builder) {
         logger = builder.getLogger();
         signedAuthorizationToken = builder.getHeader().getContext().getAuthzToken();
@@ -36,26 +40,13 @@ public class DnpPolicyClientImpl implements PolicyClient {
     }
 
     @Override
-    public Try<Boolean> verify(String policyName, DnpContext dnpContext) {
-        var decodedToken = jwtParser.validateDecodeToken(signedAuthorizationToken);
-        DnpOpaInput opaInputJson = new DnpOpaInput(DnpOpaUtils.generatePolicyInputPayload(decodedToken, eventInfo));
-        return Try.of(() -> verifyMultiplePolicies(opaInputJson, policyName));
-    }
-
-    @Override
-    public Try<Boolean> verify(String policyName, DnpContext dnpContext, JsonObject jsonObject) {
-        var decodedToken = jwtParser.validateDecodeToken(signedAuthorizationToken);
-        DnpOpaInput opaInputJson = new DnpOpaInput(DnpOpaUtils.generatePolicyInputPayload(decodedToken, eventInfo),
-                jsonObject);
-        return Try.of(() -> verifyMultiplePolicies(opaInputJson, policyName));
-    }
-
     public Try<Boolean> verify(String policyName) {
         var decodedToken = jwtParser.validateDecodeToken(signedAuthorizationToken);
         DnpOpaInput opaInputJson = new DnpOpaInput(DnpOpaUtils.generatePolicyInputPayload(decodedToken, eventInfo));
         return Try.of(() -> verifyMultiplePolicies(opaInputJson, policyName));
     }
 
+    @Override
     public Try<Boolean> verify(String policyName, JsonObject jsonObject) {
         var decodedToken = jwtParser.validateDecodeToken(signedAuthorizationToken);
         DnpOpaInput opaInputJson = new DnpOpaInput(DnpOpaUtils.generatePolicyInputPayload(decodedToken,eventInfo),

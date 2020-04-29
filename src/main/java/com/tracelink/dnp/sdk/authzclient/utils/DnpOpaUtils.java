@@ -19,6 +19,7 @@ public class DnpOpaUtils {
     /**
      * Generate full authorization info from context and current environment, application info
      * @param token authzToken from incoming request
+     * @param eventInfo event information instance
      * @return full authorization info in json format
      */
     public static String generatePolicyInputPayload(String token, EventInfo eventInfo) {
@@ -35,7 +36,7 @@ public class DnpOpaUtils {
                 .map(config -> buildEnvironmentObject(config,info)).orElse(new JsonObject());
     }
 
-    private static JsonObject buildEnvironmentObject(Map<String, Object> config, EventInfo info ) {
+    private static JsonObject buildEnvironmentObject(Map<String, Object> config, EventInfo info) {
         JsonObject envJson = new JsonObject();
         envJson.put("environment", Optional.ofNullable(config.get(ENVIRONMENT)).orElse(EMPTY).toString());
         envJson.put("cluster", Optional.ofNullable(config.get(CLUSTER)).orElse(EMPTY).toString());

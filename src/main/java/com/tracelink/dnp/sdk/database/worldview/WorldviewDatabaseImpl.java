@@ -153,6 +153,8 @@ public class WorldviewDatabaseImpl implements Database {
             List<String> schemas = SchemasRepo.getInstance(contextLogger)
                     .getListOfTypesAndRelationshipsSchemasForApp(appName);
             return insertSchema(schemas, new WriteContext.Builder().build())
+                    // propagate the exception from Try to Single
+                    .map(Try::get)
                     .map(writeResults -> internalDatabase);
         } else {
             contextLogger.warn("appName is not assigned for {}, will ignore schema loading.", dbName);

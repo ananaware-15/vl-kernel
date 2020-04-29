@@ -4,6 +4,7 @@ import io.vertx.core.Launcher;
 import io.vertx.core.VertxOptions;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.VertxPrometheusOptions;
+import io.vertx.micrometer.impl.VertxMetricsFactoryImpl;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.Optional;
@@ -22,6 +23,12 @@ public class TLLauncher extends Launcher {
                 new MicrometerMetricsOptions()
                         .setPrometheusOptions(new VertxPrometheusOptions().setEnabled(true))
                         .setEnabled(true);
+        //We need to set the metrics factory explicitly to the one
+        //from micrometer library (io.vertx.micrometer.impl.VertxMetricsFactoryImpl).
+        //Otherwise if there is for example an application that has the DropWizard and Micrometer libraries available
+        //Vertex loads factories from both libraries and picks the first one. Which happens to be the DropWizard one.
+        //Causing the io.vertx.micrometer.backends.BackendRegistries not loading the default registry.
+        micrometerMetricsOptions.setFactory(new VertxMetricsFactoryImpl());
 
         options.setClustered(true)
                 .setMetricsOptions(micrometerMetricsOptions);

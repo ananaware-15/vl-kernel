@@ -1,7 +1,6 @@
 package com.tracelink.dnp.sdk.authzclient.policy;
 
 
-import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.policy.PolicyClient;
 import com.tracelink.dnp.api.exceptions.DnpException;

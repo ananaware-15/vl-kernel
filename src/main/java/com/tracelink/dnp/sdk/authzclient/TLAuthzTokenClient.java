@@ -10,6 +10,7 @@ import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
 import io.vertx.core.json.JsonArray;
 import io.vertx.core.json.JsonObject;
+import org.apache.commons.lang3.StringUtils;
 
 import java.security.PublicKey;
 
@@ -17,7 +18,6 @@ import java.security.PublicKey;
  * The Authorization Token Client.
  */
 public class TLAuthzTokenClient {
-    // TODO: Find out the claim name for NETWORK_NODE_ID.
     static final String NETWORK_NODE_ID = "rootNetworkNodeId";
     static final String COMPANIES = "Companies";
     static final String USER = "User";
@@ -43,15 +43,15 @@ public class TLAuthzTokenClient {
     public String getNetworkNodeId() {
         JsonArray companiesInfo = this.authzClaims.getJsonArray(COMPANIES);
         if (companiesInfo == null || companiesInfo.size() == 0) {
-            return "";
+            return StringUtils.EMPTY;
         } else {
             return companiesInfo.getJsonObject(0).getString(NETWORK_NODE_ID);
         }
     }
 
     private JsonObject validateAndDecodeToken(PublicKeyFactory publicKeyFactory, String jwtAuthzToken) {
-        // TODO: What is the purpose of passing in a string of Authz?
-        // This by-passes JWT authentication validation...
+        // NOTE: Required to handle cases where we do not have a AuthZ token.
+        // OPA will attempt to use this empty Json Object and should reject any user activity.
         if (jwtAuthzToken.equalsIgnoreCase("Authz")) {
             return new JsonObject();
         }

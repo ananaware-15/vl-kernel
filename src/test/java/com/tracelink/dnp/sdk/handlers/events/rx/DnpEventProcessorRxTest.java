@@ -5,6 +5,7 @@ import com.tracelink.dnp.api.annotation.TLHandler;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
@@ -17,6 +18,7 @@ import com.tracelink.dnp.sdk.handlers.events.ProcessorTestHelper.TLEventHandlerR
 import com.tracelink.dnp.sdk.handlers.events.ProcessorTestHelper.TLEventHandlerRxProcessFail;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpBaseEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpIntermediateRequest;
+import com.tracelink.dnp.sdk.healthcheck.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.logging.ContextKeys;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
@@ -283,7 +285,7 @@ public class DnpEventProcessorRxTest extends ProcessorTestBase {
     @Test
     public void testHandlerFullPipeSuccess() throws InterruptedException {
         String payloadText = "TEST FULL";
-        Message<Object> reply = runFullPipelineTest(payloadText, new TLEventHandlerRxGood(), true);
+        Message<Object> reply = runFullPipelineTest(payloadText, new TLEventHandlerRxGood(), true, true);
 
         MultiMap replyHeaders = reply.headers();
         var optHeaders = Optional.ofNullable(replyHeaders.get("headerJson"));
@@ -304,7 +306,7 @@ public class DnpEventProcessorRxTest extends ProcessorTestBase {
     @Test
     public void testHandlerErrorFullPipe() throws InterruptedException {
         String payloadText = "TEST FULL";
-        Message<Object> reply = runFullPipelineTest(payloadText, new TLEventHandlerRxProcessFail(), false);
+        Message<Object> reply = runFullPipelineTest(payloadText, new TLEventHandlerRxProcessFail(), false, true);
 
         MultiMap replyHeaders = reply.headers();
         var optHeaders = Optional.ofNullable(replyHeaders.get("headerJson"));
@@ -320,9 +322,30 @@ public class DnpEventProcessorRxTest extends ProcessorTestBase {
         assertThat(header.getErrMsg(), containsString("DEMO"));
     }
 
+    @Test
+    public void testHandlerServiceUnavailableErrorFullPipe() throws InterruptedException {
+        PowerMockito.when(ApplicationHealthCheck.isHealthy()).thenReturn(false);
+        String payloadText = "TEST FULL";
+        Message<Object> reply = runFullPipelineTest(payloadText, new TLEventHandlerRxProcessFail(), false, false);
+
+        MultiMap replyHeaders = reply.headers();
+        var optHeaders = Optional.ofNullable(replyHeaders.get("headerJson"));
+        assertThat(optHeaders.isPresent(), is(true));
+
+        var headerTry = Try.of(() -> Json.decodeValue(optHeaders.get(), HeadersInternalResponseHeaderV2.class));
+        assertThat(headerTry.isSuccess(), is(true));
+
+        HeadersInternalResponseHeaderV2 header = headerTry.get();
+        assertThat(header.getEventName(), is("foo:bar-response:v1"));
+        assertThat(header.getIsErr(), is(true));
+        assertThat(header.getExceptionName(), is(ServiceTemporaryUnavailableException.class.getSimpleName()));
+        assertThat(header.getErrMsg(), containsString("unavailable"));
+    }
+
     private Message<Object> runFullPipelineTest(String payload,
                                                 DnpEventHandlerRx<HelloRequest, HelloResponse> handler,
-                                                boolean isSuccess)
+                                                boolean isSuccess,
+                                                boolean verifyMetrics)
             throws InterruptedException {
 
         Vertx vertx = Vertx.vertx();
@@ -375,11 +398,13 @@ public class DnpEventProcessorRxTest extends ProcessorTestBase {
                 .findAny();
 
         // Verify metrics count
-        int successTimes = isSuccess ? 1 : 0;
-        int failureTimes = isSuccess ? 0 : 1;
-        Mockito.verify(processEventSuccess, Mockito.times(successTimes)).increment();
-        Mockito.verify(processEventFailed, Mockito.times(failureTimes)).increment();
-        Mockito.verify(processEvent).record(any(Supplier.class));
+        if (verifyMetrics) {
+            int successTimes = isSuccess ? 1 : 0;
+            int failureTimes = isSuccess ? 0 : 1;
+            Mockito.verify(processEventSuccess, Mockito.times(successTimes)).increment();
+            Mockito.verify(processEventFailed, Mockito.times(failureTimes)).increment();
+            Mockito.verify(processEvent).record(any(Supplier.class));
+        }
 
         assertThat(reply.isPresent(), is(true));
         return reply.get();

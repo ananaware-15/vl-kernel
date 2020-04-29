@@ -3,12 +3,9 @@ package com.tracelink.dnp.sdk.authzclient;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.exceptions.InternalException;
 import com.tracelink.dnp.sdk.exceptions.UnauthorizedException;
-import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.SignatureAlgorithm;
 import io.jsonwebtoken.security.Keys;
-import io.vertx.core.json.JsonArray;
-import io.vertx.core.json.JsonObject;
 import org.apache.commons.lang3.RandomStringUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.joda.time.DateTime;
@@ -21,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertEquals;
 
@@ -28,11 +26,31 @@ public class TLAuthzTokenClientTest {
     @Test(expected = IllegalArgumentException.class)
     public void InitializeTLAuthzTokenClient_MissingPublicKey() {
         ContextLogger logger  = PowerMockito.mock(ContextLogger.class);
-        String jwt = StringUtils.EMPTY;
+        String jwt = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiaWF0IjoxNTE2MjM5MDIyfQ.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c";
 
         TLAuthzTokenClient client = new TLAuthzTokenClient(
                 () -> { throw new IllegalArgumentException("Public key not found"); }, jwt, logger);
         assertNull(client);
+    }
+
+    @Test
+    public void Token_Is_Null() {
+        ContextLogger logger  = PowerMockito.mock(ContextLogger.class);
+        String jwt = null;
+        PublicKey key = PowerMockito.mock(PublicKey.class);
+        TLAuthzTokenClient client = new TLAuthzTokenClient(() -> key, jwt, logger);
+        assertNotNull(client);
+        assertEquals(StringUtils.EMPTY, client.getNetworkNodeId());
+    }
+
+    @Test
+    public void Token_Is_Empty() {
+        ContextLogger logger  = PowerMockito.mock(ContextLogger.class);
+        String jwt = StringUtils.EMPTY;
+        PublicKey key = PowerMockito.mock(PublicKey.class);
+        TLAuthzTokenClient client = new TLAuthzTokenClient(() -> key, jwt, logger);
+        assertNotNull(client);
+        assertEquals(StringUtils.EMPTY, client.getNetworkNodeId());
     }
 
     @Test(expected = UnauthorizedException.class)

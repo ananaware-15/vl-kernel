@@ -18,6 +18,9 @@ import com.tracelink.dnp.sdk.authzclient.opa.OpaConfigurationConstants;
 import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
+import com.tracelink.dnp.sdk.healthcheck.ApplicationHealthCheck;
+import com.tracelink.dnp.sdk.healthcheck.TldbHealthCheck;
+import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.InitialSettings;
 import com.tracelink.dnp.sdk.utils.VerticleHelper;
 import com.tracelink.dnp.utils.ResourceUtils;
@@ -27,7 +30,6 @@ import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
 import org.apache.commons.io.IOUtils;
-import org.apache.commons.lang3.BooleanUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
@@ -70,7 +72,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     protected Completable onStartup() {
         return Observable.fromIterable(internalDelegates).flatMapCompletable(InternalDelegate::onStartup)
                 .andThen(Completable.defer(this::initializePolicyClient))
-                .andThen(Completable.defer(this::loadAuthzSecretKeyFromVault));
+                .andThen(Completable.defer(this::loadAuthzSecretKeyFromVault))
+                .andThen(Completable.defer(this::startHealthChecks));
     }
 
     /**
@@ -230,12 +233,20 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     }
 
     private Completable loadAuthzSecretKeyFromVault() {
-        if (!isLocal) {
+        if (!propertiesUtils.skipVaultInit()) {
             VaultKeyLoader vaultKeyLoader = VaultKeyLoader.getInstance();
             return Completable.fromSingle(vaultKeyLoader.getSecretFromVault(legacyDelegate.startupContext));
         } else {
             return Completable.complete();
         }
+    }
+
+    private Completable startHealthChecks() {
+        ApplicationHealthCheck.init(getVertx(), 1000L);
+        if (EnvironmentUtils.isWvEnabled()) {
+            ApplicationHealthCheck.register(new TldbHealthCheck(getVertx(), baseLogger));
+        }
+        return Completable.complete();
     }
 
     abstract static class InternalDelegate {

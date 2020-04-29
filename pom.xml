@@ -61,16 +61,19 @@
             <groupId>io.vertx</groupId>
             <artifactId>vertx-core</artifactId>
         </dependency>
+
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
            <version>2.1.0-integration-2.1.0-SNAPSHOT</version>
         </dependency>
+
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-sm-client</artifactId>
             <version>1.1.0-integration-1.1.0-SNAPSHOT</version>
         </dependency>
+
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-logging</artifactId>
@@ -82,6 +85,13 @@
                 </exclusion>
             </exclusions>
         </dependency>
+
+        <dependency>
+            <groupId>com.tracelink</groupId>
+            <artifactId>lib-redis</artifactId>
+            <version>2.4.1</version>
+        </dependency>
+
         <dependency>
             <groupId>io.reactivex.rxjava2</groupId>
             <artifactId>rxjava</artifactId>
@@ -148,6 +158,16 @@
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-client</artifactId>
             <version>4.3.0</version>
+            <exclusions>
+                <exclusion>
+                    <groupId>com.hazelcast</groupId>
+                    <artifactId>hazelcast</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>com.hazelcast</groupId>
+                    <artifactId>hazelcast-client</artifactId>
+                </exclusion>
+            </exclusions>
         </dependency>
 
         <dependency>
@@ -200,12 +220,6 @@
             <version>2.4.0</version>
         </dependency>
 
-        <dependency>
-            <groupId>com.tracelink</groupId>
-            <artifactId>lib-redis</artifactId>
-            <version>2.1.2</version>
-        </dependency>
-
 
         <!-- Test dependencies -->
         <dependency>
@@ -249,7 +263,12 @@
             <version>${powermock.version}</version>
             <scope>test</scope>
         </dependency>
-
+        <dependency>
+            <groupId>com.github.stefanbirkner</groupId>
+            <artifactId>system-rules</artifactId>
+            <version>1.19.0</version>
+            <scope>test</scope>
+        </dependency>
         <dependency>
             <groupId>com.github.fppt</groupId>
             <artifactId>jedis-mock</artifactId>

@@ -52,7 +52,7 @@ public class TLAuthzTokenClient {
     private JsonObject validateAndDecodeToken(PublicKeyFactory publicKeyFactory, String jwtAuthzToken) {
         // NOTE: Required to handle cases where we do not have a AuthZ token.
         // OPA will attempt to use this empty Json Object and should reject any user activity.
-        if (jwtAuthzToken.equalsIgnoreCase("Authz")) {
+        if (StringUtils.isEmpty(jwtAuthzToken) || jwtAuthzToken.equalsIgnoreCase("Authz")) {
             return new JsonObject();
         }
 

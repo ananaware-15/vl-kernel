@@ -13,6 +13,7 @@ import io.vertx.spi.cluster.ignite.IgniteClusterManager;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.ignite.cache.CacheMode;
 import org.apache.ignite.configuration.CacheConfiguration;
+import org.apache.ignite.configuration.ConnectorConfiguration;
 import org.apache.ignite.configuration.IgniteConfiguration;
 import org.apache.ignite.spi.communication.tcp.TcpCommunicationSpi;
 import org.apache.ignite.spi.discovery.zk.ZookeeperDiscoverySpi;
@@ -50,7 +51,7 @@ public class TLLauncher extends Launcher {
 
         ZookeeperDiscoverySpi discoverySpi = new ZookeeperDiscoverySpi();
         discoverySpi
-                .setClientReconnectDisabled(true)
+                .setClientReconnectDisabled(false)
                 .setSessionTimeout(30_0000)
                 .setZkRootPath("/data")
                 .setJoinTimeout(10_0000);
@@ -80,14 +81,20 @@ public class TLLauncher extends Launcher {
                 .setLocalPortRange(100);
 
         CacheConfiguration configuration = new CacheConfiguration()
-                .setName("__vertx.*")
+                .setName("__vertx.sub")
                 .setBackups(1)
-                .setCacheMode(CacheMode.PARTITIONED);
+                .setCacheMode(CacheMode.REPLICATED);
 
         IgniteConfiguration igniteConfiguration = new IgniteConfiguration();
 
+        ConnectorConfiguration connectorConfiguration = igniteConfiguration.getConnectorConfiguration();
+        connectorConfiguration.setNoDelay(false)
+                .setIdleQueryCursorCheckFrequency(700000)
+                .setIdleTimeout(700000);
         igniteConfiguration
-                .setFailureDetectionTimeout(10000)
+                .setClientFailureDetectionTimeout(100000)
+                .setConnectorConfiguration(connectorConfiguration)
+                .setFailureDetectionTimeout(100000)
                 .setCacheConfiguration(configuration)
                 .setCommunicationSpi(communicationSpi)
                 .setDiscoverySpi(discoverySpi);

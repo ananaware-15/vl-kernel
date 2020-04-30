@@ -81,6 +81,8 @@ public class TLLauncher extends Launcher {
                 .setLocalPortRange(100);
 
         CacheConfiguration configuration = new CacheConfiguration()
+                .setEagerTtl(true)
+                .setEventsDisabled(true)
                 .setName("__vertx.sub")
                 .setBackups(1)
                 .setCacheMode(CacheMode.REPLICATED);
@@ -96,8 +98,7 @@ public class TLLauncher extends Launcher {
                 .setConnectorConfiguration(connectorConfiguration)
                 .setFailureDetectionTimeout(100000)
                 .setCacheConfiguration(configuration)
-                .setCommunicationSpi(communicationSpi)
-                .setDiscoverySpi(discoverySpi);
+                .setCommunicationSpi(communicationSpi);
 
         igniteClusterManager = new IgniteClusterManager(igniteConfiguration);
         options.setEventBusOptions(eventBusOptions)

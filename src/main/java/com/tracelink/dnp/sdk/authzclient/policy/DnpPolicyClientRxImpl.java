@@ -40,6 +40,7 @@ public class DnpPolicyClientRxImpl implements PolicyClientRx {
 
     @Override
     public Single<Boolean> verify(String policyName) {
+        logger.debug("verifyPolicy with name.." + policyName);
         var decodedToken = jwtParser.validateDecodeToken(signedAuthorizationToken);
         return Single.fromCallable(() ->
                 new DnpOpaInput(DnpOpaUtils.generatePolicyInputPayload(decodedToken, eventInfo)))
@@ -48,6 +49,7 @@ public class DnpPolicyClientRxImpl implements PolicyClientRx {
 
     @Override
     public Single<Boolean> verify(String policyName, JsonObject jsonObject) {
+        logger.debug("verifyPolicy with additional data.." + policyName);
         var decodedToken = jwtParser.validateDecodeToken(signedAuthorizationToken);
         return Single.fromCallable(() ->
                 new DnpOpaInput(DnpOpaUtils.generatePolicyInputPayload(decodedToken, eventInfo), jsonObject))
@@ -89,6 +91,7 @@ public class DnpPolicyClientRxImpl implements PolicyClientRx {
     }
 
     private PolicyUtils initialize(DnpContextBuilder builder) {
+        logger.debug("initialize the OPA Client ..");
         TLOpaClient opaClient =  new TLOpaClient(OpaConfigurationConstants.OPA_CLIENT_PORT, builder.getVertx());
         return new PolicyUtils(opaClient,logger);
     }

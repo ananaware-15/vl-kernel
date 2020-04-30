@@ -40,6 +40,7 @@ public class DnpPolicyClientImpl implements PolicyClient {
 
     @Override
     public Try<Boolean> verify(String policyName) {
+        logger.debug("verifyPolicy with name.." + policyName);
         var decodedToken = jwtParser.validateDecodeToken(signedAuthorizationToken);
         DnpOpaInput opaInputJson = new DnpOpaInput(DnpOpaUtils.generatePolicyInputPayload(decodedToken, eventInfo));
         return Try.of(() -> verifyMultiplePolicies(opaInputJson, policyName));
@@ -47,6 +48,7 @@ public class DnpPolicyClientImpl implements PolicyClient {
 
     @Override
     public Try<Boolean> verify(String policyName, JsonObject jsonObject) {
+        logger.debug("verifyPolicy with additional data.." + policyName);
         var decodedToken = jwtParser.validateDecodeToken(signedAuthorizationToken);
         DnpOpaInput opaInputJson = new DnpOpaInput(DnpOpaUtils.generatePolicyInputPayload(decodedToken,eventInfo),
                 jsonObject);
@@ -54,7 +56,7 @@ public class DnpPolicyClientImpl implements PolicyClient {
     }
 
     private Boolean verifyMultiplePolicies(DnpOpaInput opaInputJson, String policyName) throws DnpException {
-        logger.info("NonRx- verifyMultiplePolicies(): start ... ");
+        logger.debug("NonRx- verifyMultiplePolicies(): start ... ");
         List<String> availablePolicies
                 = policyUtils.sortAvailablePolicies(TLPolicyLoader.searchPolicyEndWith(policyName));
 
@@ -79,6 +81,7 @@ public class DnpPolicyClientImpl implements PolicyClient {
     }
 
     private PolicyUtils initialize(DnpContextBuilder builder) {
+        logger.debug("initialize the OPA Client ..");
         TLOpaClient opaClient =  new TLOpaClient(OpaConfigurationConstants.OPA_CLIENT_PORT, builder.getVertx());
         return new PolicyUtils(opaClient,logger);
     }

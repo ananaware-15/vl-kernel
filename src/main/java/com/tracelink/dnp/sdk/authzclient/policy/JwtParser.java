@@ -19,6 +19,11 @@ class JwtParser {
         this.logger = logger;
     }
 
+    /**
+     *
+     * @param jwtAuthToken input jwt token
+     * @return return decoded token string
+     */
     String validateDecodeToken(String jwtAuthToken) {
         if (jwtAuthToken.equalsIgnoreCase("Authz")) {
             return new io.vertx.core.json.JsonObject().toString();

@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk;
 
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.api.ApplicationModule;
 import com.tracelink.dnp.api.TLEventHandler;
 import com.tracelink.dnp.api.TLEventHandlerReactive;
@@ -70,6 +71,9 @@ public class TLApplicationVerticle extends TLBaseVerticle {
      */
     @Override
     protected Completable onStartup() {
+        // set vertx instance in VertxUtils (lib-admin-utils)
+        VertxUtils.getInstance().init(vertx);
+
         return Observable.fromIterable(internalDelegates).flatMapCompletable(InternalDelegate::onStartup)
                 .andThen(Completable.defer(this::initializePolicyClient))
                 .andThen(Completable.defer(this::loadAuthzSecretKeyFromVault))

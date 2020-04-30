@@ -73,7 +73,7 @@ public class TLLauncher extends Launcher {
         eventBusOptions.setClustered(true);
         discoverySpi.setZkConnectionString(ZK_IP);
         TcpCommunicationSpi communicationSpi = new TcpCommunicationSpi()
-                .setConnectTimeout(10000)
+                .setConnectTimeout(100000)
                 .setIdleConnectionTimeout(100000)
                 .setUsePairedConnections(true)
                 .setLocalPort(47100)
@@ -87,6 +87,7 @@ public class TLLauncher extends Launcher {
         IgniteConfiguration igniteConfiguration = new IgniteConfiguration();
 
         igniteConfiguration
+                .setFailureDetectionTimeout(10000)
                 .setCacheConfiguration(configuration)
                 .setCommunicationSpi(communicationSpi)
                 .setDiscoverySpi(discoverySpi);

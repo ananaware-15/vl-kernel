@@ -14,7 +14,8 @@ import com.tracelink.dnp.api.context.worldview.TLDBClient;
 import com.tracelink.dnp.api.context.worldview.WorldviewClient;
 import com.tracelink.dnp.sdk.authzclient.policy.DnpPolicyClientImpl;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
-import com.tracelink.dnp.sdk.authzclient.vault.PublicKeyFactoryImpl;
+import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenSingleton;
+import com.tracelink.dnp.sdk.authzclient.vault.PublicKeySingleton;
 import com.tracelink.dnp.sdk.context.configuration.ConfigurationClientImpl;
 import com.tracelink.dnp.sdk.context.headers.HeadersImpl;
 import com.tracelink.dnp.sdk.context.timer.TimerClientImpl;
@@ -45,12 +46,7 @@ public class DnpContextImpl implements DnpContext {
         // Create standalone clients first
         this.configurationClient = new ConfigurationClientImpl(builder.getConfig());
         this.logger = builder.getLogger();
-        // TODO: AuthzTokenFactory singleton to auto-gen token when local
-        this.tokenClient = new TLAuthzTokenClient(
-                PublicKeyFactoryImpl.getInstance(),
-                builder.getHeader().getContext().getAuthzToken(),
-                this.logger
-                );
+        this.tokenClient = TLAuthzTokenSingleton.getTokenClient(builder);
         this.headers = new HeadersImpl(this.tokenClient, builder.getHeader());
 
         this.timerClient = new TimerClientImpl(builder);

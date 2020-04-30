@@ -182,7 +182,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         // When a module is deployed locally with sdk
         // When Deployed in the cluster  shutdown will get  triggered in vl-kernel
         if (isLocal) {
-            return Completable.fromAction(() -> vertx.close())
+            return vertx.rxClose()
                     .andThen(Completable.defer(() -> Completable.fromAction(() -> {
                         baseLogger.info("Vertx instance has been closed");
                         TLThreadHelper.terminate();

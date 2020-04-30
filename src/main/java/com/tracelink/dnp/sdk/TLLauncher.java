@@ -8,9 +8,11 @@ import io.vertx.core.VertxOptions;
 import io.vertx.core.eventbus.EventBusOptions;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.VertxPrometheusOptions;
-import io.vertx.spi.cluster.ignite.IgniteClusterManager;
 import io.vertx.micrometer.impl.VertxMetricsFactoryImpl;
+import io.vertx.spi.cluster.ignite.IgniteClusterManager;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.ignite.cache.CacheMode;
+import org.apache.ignite.configuration.CacheConfiguration;
 import org.apache.ignite.configuration.IgniteConfiguration;
 import org.apache.ignite.spi.communication.tcp.TcpCommunicationSpi;
 import org.apache.ignite.spi.discovery.zk.ZookeeperDiscoverySpi;
@@ -22,6 +24,7 @@ import java.util.Optional;
 public class TLLauncher extends Launcher {
     private static final String ENVIRONMENT = StringUtils
             .defaultIfEmpty(System.getenv("NAMESPACE"), "local");
+    public static IgniteClusterManager igniteClusterManager;
     private ContextLogger tlLauncherLogger;
 
     /**
@@ -38,7 +41,6 @@ public class TLLauncher extends Launcher {
     @Override
     public void beforeStartingVertx(VertxOptions options) {
         super.beforeStartingVertx(options);
-
         Boolean isLocal = Optional.ofNullable(System.getProperty("local", "false"))
                 .filter(StringUtils::isNotEmpty)
                 .map(Boolean::valueOf)
@@ -48,17 +50,18 @@ public class TLLauncher extends Launcher {
 
         ZookeeperDiscoverySpi discoverySpi = new ZookeeperDiscoverySpi();
         discoverySpi
+                .setClientReconnectDisabled(true)
                 .setSessionTimeout(30_0000)
                 .setZkRootPath("/data")
                 .setJoinTimeout(10_0000);
-        IgniteConfiguration igniteConfiguration = new IgniteConfiguration();
-        EventBusOptions eventBusOptions = options.getEventBusOptions();
 
-        //We need to set the metrics factory explicitly to the one
-        //from micrometer library (io.vertx.micrometer.impl.VertxMetricsFactoryImpl).
-        //Otherwise if there is for example an application that has the DropWizard and Micrometer libraries available
-        //Vertex loads factories from both libraries and picks the first one. Which happens to be the DropWizard one.
-        //Causing the io.vertx.micrometer.backends.BackendRegistries not loading the default registry.
+        /*
+        We need to set the metrics factory explicitly to the one
+        from micrometer library (io.vertx.micrometer.impl.VertxMetricsFactoryImpl).
+        Otherwise if there is for example an application that has the DropWizard and Micrometer libraries available
+        Vertex loads factories from both libraries and picks the first one. Which happens to be the DropWizard one.
+        Causing the io.vertx.micrometer.backends.BackendRegistries not loading the default registry.
+        */
         MicrometerMetricsOptions micrometerMetricsOptions =
                 new MicrometerMetricsOptions()
                         .setPrometheusOptions(new VertxPrometheusOptions().setEnabled(true))
@@ -66,35 +69,32 @@ public class TLLauncher extends Launcher {
 
         micrometerMetricsOptions.setFactory(new VertxMetricsFactoryImpl());
 
-        if (isLocal) {
-            eventBusOptions.setHost("127.0.0.1")
-                    .setClusterPublicHost("127.0.0.1")
-                    .setClustered(true);
-            discoverySpi.setZkConnectionString(ZK_IP);
-        } else {
-            eventBusOptions.setClustered(true);
-            discoverySpi.setZkConnectionString(ZK_IP);
-            // Commented till verified if working in cluster.
-            //discoverySpi.setZkConnectionStrin");
-        }
+        EventBusOptions eventBusOptions = options.getEventBusOptions();
+        eventBusOptions.setClustered(true);
+        discoverySpi.setZkConnectionString(ZK_IP);
         TcpCommunicationSpi communicationSpi = new TcpCommunicationSpi()
-                // 1000 -> 10000
                 .setConnectTimeout(10000)
-                // 30000 -> 100 000
                 .setIdleConnectionTimeout(100000)
-                // duplex comm (discrete channels for i and o), default is false
                 .setUsePairedConnections(true)
-                // Local Port, this is the default, but this lets us easily swap for debugging
                 .setLocalPort(47100)
-                // create a range ... this is also a default so it shouldn't be an issue
                 .setLocalPortRange(100);
 
+        CacheConfiguration configuration = new CacheConfiguration()
+                .setName("__vertx.*")
+                .setBackups(1)
+                .setCacheMode(CacheMode.PARTITIONED);
+
+        IgniteConfiguration igniteConfiguration = new IgniteConfiguration();
+
         igniteConfiguration
+                .setCacheConfiguration(configuration)
                 .setCommunicationSpi(communicationSpi)
                 .setDiscoverySpi(discoverySpi);
+
+        igniteClusterManager = new IgniteClusterManager(igniteConfiguration);
         options.setEventBusOptions(eventBusOptions)
                 .setMetricsOptions(micrometerMetricsOptions)
-                .setClusterManager(new IgniteClusterManager(igniteConfiguration));
+                .setClusterManager(igniteClusterManager);
     }
 
     private String setUpZookeeperIp(Boolean isLocal) {

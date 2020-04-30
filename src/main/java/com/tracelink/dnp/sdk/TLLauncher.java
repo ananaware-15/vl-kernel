@@ -98,6 +98,7 @@ public class TLLauncher extends Launcher {
                 .setConnectorConfiguration(connectorConfiguration)
                 .setFailureDetectionTimeout(100000)
                 .setCacheConfiguration(configuration)
+                //.setDiscoverySpi(discoverySpi)
                 .setCommunicationSpi(communicationSpi);
 
         igniteClusterManager = new IgniteClusterManager(igniteConfiguration);

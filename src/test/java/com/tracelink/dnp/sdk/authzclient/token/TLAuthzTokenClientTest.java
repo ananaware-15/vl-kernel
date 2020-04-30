@@ -1,4 +1,4 @@
-package com.tracelink.dnp.sdk.authzclient;
+package com.tracelink.dnp.sdk.authzclient.token;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.exceptions.InternalException;

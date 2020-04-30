@@ -1,4 +1,4 @@
-package com.tracelink.dnp.sdk.authzclient;
+package com.tracelink.dnp.sdk.authzclient.token;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.authzclient.vault.PublicKeyFactory;
@@ -56,7 +56,7 @@ public class TLAuthzTokenClient {
             return new JsonObject();
         }
 
-        PublicKey publicKey = publicKeyFactory.get();
+        PublicKey publicKey = publicKeyFactory.getPublicKey();
 
         Claims claims = Jwts.claims();
         try {

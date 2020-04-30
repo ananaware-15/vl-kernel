@@ -13,8 +13,8 @@ import com.tracelink.dnp.api.context.worldview.S3Client;
 import com.tracelink.dnp.api.context.worldview.TLDBClient;
 import com.tracelink.dnp.api.context.worldview.WorldviewClient;
 import com.tracelink.dnp.sdk.authzclient.policy.DnpPolicyClientImpl;
-import com.tracelink.dnp.sdk.authzclient.TLAuthzTokenClient;
-import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
+import com.tracelink.dnp.sdk.authzclient.vault.PublicKeyFactoryImpl;
 import com.tracelink.dnp.sdk.context.configuration.ConfigurationClientImpl;
 import com.tracelink.dnp.sdk.context.headers.HeadersImpl;
 import com.tracelink.dnp.sdk.context.timer.TimerClientImpl;
@@ -23,8 +23,6 @@ import com.tracelink.dnp.sdk.context.worldview.AwsHub;
 import com.tracelink.dnp.sdk.context.worldview.TLDBClientsCache;
 import com.tracelink.dnp.sdk.context.worldview.WorldviewClientImpl;
 import com.tracelink.wv.common.model.tcp.DbConfig;
-
-import java.util.Optional;
 
 public class DnpContextImpl implements DnpContext {
 
@@ -47,9 +45,9 @@ public class DnpContextImpl implements DnpContext {
         // Create standalone clients first
         this.configurationClient = new ConfigurationClientImpl(builder.getConfig());
         this.logger = builder.getLogger();
+        // TODO: AuthzTokenFactory singleton to auto-gen token when local
         this.tokenClient = new TLAuthzTokenClient(
-                () -> Optional.ofNullable(VaultKeyLoader.getInstance().getPublicKey())
-                .orElseThrow(() -> new IllegalArgumentException("Public key not found")),
+                PublicKeyFactoryImpl.getInstance(),
                 builder.getHeader().getContext().getAuthzToken(),
                 this.logger
                 );

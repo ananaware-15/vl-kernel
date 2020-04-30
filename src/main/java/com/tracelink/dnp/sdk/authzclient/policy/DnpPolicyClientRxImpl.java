@@ -21,8 +21,8 @@ public class DnpPolicyClientRxImpl implements PolicyClientRx {
     private String signedAuthorizationToken;
     private ContextLogger logger;
     private EventInfo eventInfo;
-    private PolicyUtils policyUtils;
     private JwtParser jwtParser;
+    private DnpContextBuilder builder;
 
     /**
      *
@@ -30,12 +30,12 @@ public class DnpPolicyClientRxImpl implements PolicyClientRx {
      */
     public DnpPolicyClientRxImpl(DnpContextBuilder builder) {
         logger = builder.getLogger();
-        signedAuthorizationToken = builder.getHeader().getContext().getAuthzToken();
-        eventInfo = EventInfo.builder().withCurrentEventTopic(builder.getHeader().getEventName())
+        this.signedAuthorizationToken = builder.getHeader().getContext().getAuthzToken();
+        this.eventInfo = EventInfo.builder().withCurrentEventTopic(builder.getHeader().getEventName())
                 .withCallingMethod(builder.getHeader().getFromMethod())
                 .withRequestDataspace(builder.getHeader().getDataspace()).build();
-        policyUtils = initialize(builder);
-        jwtParser = new JwtParser(logger);
+        this.builder = builder;
+        this.jwtParser = new JwtParser(logger);
     }
 
     @Override
@@ -59,6 +59,8 @@ public class DnpPolicyClientRxImpl implements PolicyClientRx {
     private Single<Boolean> verifyMultiplePolicies(DnpOpaInput opaInputJson, String policyName) {
         logger.info("Rx-verifyMultiplePolicies(): start ... ");
 
+        PolicyUtils policyUtils = initialize(builder);
+
         if (opaInputJson == null) {
             return Single.just(false);
         }
@@ -73,12 +75,13 @@ public class DnpPolicyClientRxImpl implements PolicyClientRx {
             return Single.just(false);
         }
 
-        return Observable.fromIterable(genMultiCalls(availablePolicies, opaInputJson))
+        return Observable.fromIterable(genMultiCalls(availablePolicies, opaInputJson, policyUtils))
                 .concatMapEager(this::processSingleCall)
                 .all(result -> result);
     }
 
-    private Iterable<Observable<Boolean>> genMultiCalls(List<String> availablePolicies, DnpOpaInput opaInputJson) {
+    private Iterable<Observable<Boolean>> genMultiCalls(List<String> availablePolicies, DnpOpaInput opaInputJson,
+                                                        PolicyUtils policyUtils) {
         List<Observable<Boolean>> multiVerifications = Lists.newArrayList();
         availablePolicies.forEach(policy -> multiVerifications
                 .add(policyUtils.verifySinglePolicy(policy, opaInputJson.toJson().toString()).toObservable()));

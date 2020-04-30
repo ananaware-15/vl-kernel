@@ -21,8 +21,8 @@ public class DnpPolicyClientImpl implements PolicyClient {
     private String signedAuthorizationToken;
     private ContextLogger logger;
     private EventInfo eventInfo;
-    private PolicyUtils policyUtils;
     private JwtParser jwtParser;
+    private DnpContextBuilder builder;
 
     /**
      *
@@ -30,11 +30,11 @@ public class DnpPolicyClientImpl implements PolicyClient {
      */
     public DnpPolicyClientImpl(DnpContextBuilder builder) {
         logger = builder.getLogger();
-        signedAuthorizationToken = builder.getHeader().getContext().getAuthzToken();
-        eventInfo = EventInfo.builder().withCurrentEventTopic(builder.getHeader().getEventName())
+        this.signedAuthorizationToken = builder.getHeader().getContext().getAuthzToken();
+        this.eventInfo = EventInfo.builder().withCurrentEventTopic(builder.getHeader().getEventName())
                 .withCallingMethod(builder.getHeader().getFromMethod())
                 .withRequestDataspace(builder.getHeader().getDataspace()).build();
-        policyUtils = initialize(builder);
+        this.builder = builder;
         jwtParser = new JwtParser(logger);
     }
 
@@ -57,6 +57,7 @@ public class DnpPolicyClientImpl implements PolicyClient {
 
     private Boolean verifyMultiplePolicies(DnpOpaInput opaInputJson, String policyName) throws DnpException {
         logger.debug("NonRx- verifyMultiplePolicies(): start ... ");
+        PolicyUtils policyUtils = initialize(builder);
         List<String> availablePolicies
                 = policyUtils.sortAvailablePolicies(TLPolicyLoader.searchPolicyEndWith(policyName));
 

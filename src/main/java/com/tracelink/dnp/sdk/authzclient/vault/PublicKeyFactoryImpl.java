@@ -13,7 +13,7 @@ public class PublicKeyFactoryImpl {
     /**
      * Returns the public key factory instance.
      * Usage: Defaults to vault public key factory. If a developer wants to run locally they must set
-     * the USE_LOCAL_PUBLIC_KEY ENV variable.
+     * the local property variable.
      * @return Returns either the vault or the local public key factory based on the environment configuration.
      */
     public static PublicKeyFactory getInstance() {
@@ -21,8 +21,7 @@ public class PublicKeyFactoryImpl {
             return singleInstance;
         }
 
-        String useLocalPublicKey = System.getenv("USE_LOCAL_PUBLIC_KEY");
-        // TODO: use properties file setting islocal
+        String useLocalPublicKey = System.getProperty("local", "false");
         if (StringUtils.isNotEmpty(useLocalPublicKey) && Boolean.getBoolean(useLocalPublicKey)) {
             singleInstance = new LocalPublicKeyFactory();
             return singleInstance;

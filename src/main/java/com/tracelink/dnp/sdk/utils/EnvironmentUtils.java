@@ -6,11 +6,8 @@ import org.apache.commons.lang3.StringUtils;
 
 public class EnvironmentUtils {
 
-    private static final String NAMESPACE;
-
-    static {
-        NAMESPACE = getValue("NAMESPACE", "local");
-    }
+    private static final String NAMESPACE = getValue("NAMESPACE", "local");
+    private static final boolean WV_ENABLE = getValue("WV_ENABLE", false);
 
     /**
      * Get the current namespace (aka environment).
@@ -19,6 +16,15 @@ public class EnvironmentUtils {
      */
     public static String getNamespace() {
         return NAMESPACE;
+    }
+
+    /**
+     * Determines if the worldview sidecar in enabled.
+     *
+     * @return true if the app is deployed with worldview sidecar. False otherwise.
+     */
+    public static boolean isWvEnabled() {
+        return WV_ENABLE;
     }
 
     /**

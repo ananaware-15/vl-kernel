@@ -12,7 +12,6 @@ import com.tracelink.dnp.sdk.authzclient.opa.TLOpaInput;
 import com.tracelink.dnp.sdk.authzclient.utils.OpaUtils;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
-import junit.framework.TestCase;
 import org.apache.commons.lang3.RandomStringUtils;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -21,15 +20,16 @@ import org.mockito.stubbing.Answer;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
-import org.slf4j.LoggerFactory;
 
 import java.util.List;
 import java.util.Map;
 
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+
 @RunWith(PowerMockRunner.class)
-@PrepareForTest({TLPolicyLoader.class, TLOpaClient.class, TLOpaInput.class,
-        LoggerFactory.class, System.class, OpaUtils.class})
-public class RxPolicyClientTest extends TestCase {
+@PrepareForTest({TLPolicyLoader.class, TLOpaClient.class, TLOpaInput.class, System.class, OpaUtils.class})
+public class RxPolicyClientTest {
 
     Context testingContext = new Context() {
         @Override

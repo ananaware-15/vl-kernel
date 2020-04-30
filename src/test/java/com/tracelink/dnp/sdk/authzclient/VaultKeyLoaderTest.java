@@ -12,7 +12,6 @@ import java.security.InvalidAlgorithmParameterException;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.NoSuchAlgorithmException;
-import java.security.NoSuchProviderException;
 import java.security.interfaces.ECPublicKey;
 import java.security.spec.ECGenParameterSpec;
 
@@ -30,7 +29,7 @@ public class VaultKeyLoaderTest {
         Assert.assertNotNull(decodedKey);
     }
     private KeyPair createECDSAKeyPair()
-            throws InvalidAlgorithmParameterException, NoSuchAlgorithmException, NoSuchProviderException {
+            throws InvalidAlgorithmParameterException, NoSuchAlgorithmException {
 
         KeyPairGenerator kpg = KeyPairGenerator.getInstance("ECDSA", new BouncyCastleProvider());
         kpg.initialize(new ECGenParameterSpec("prime256v1"));

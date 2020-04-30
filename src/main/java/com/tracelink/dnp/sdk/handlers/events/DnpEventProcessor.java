@@ -13,6 +13,7 @@ import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpBaseEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpIntermediateRequest;
+import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.utils.TypeReferenceWrapper;
 import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -53,6 +54,13 @@ public class DnpEventProcessor<T extends TLObject, V extends TLObject>
         this.handler = handler;
         this.requestClass = new TypeReferenceWrapper<>(handler.getRequestType());
         this.responseClass = new TypeReferenceWrapper<>(handler.getResponseType());
+
+        this.processEventSuccess =
+                DefaultMetricRegistry.instance().counter(handler.getClass(), "processEvent.success");
+        this.processEventFailed =
+                DefaultMetricRegistry.instance().counter(handler.getClass(), "processEvent.failed");
+        this.processEventTimer =
+                DefaultMetricRegistry.instance().timer(handler.getClass(), "processEvent");
     }
 
     public static DnpEventProcessorBuilder builder() {
@@ -91,8 +99,8 @@ public class DnpEventProcessor<T extends TLObject, V extends TLObject>
     }
 
     @Override
-    protected Try<TLHandler> getAnnotationInformation(AnnotationProcessor processor) {
-        return processor.getAnnotation(handler.getClass(), TLHandler.class);
+    protected Try<TLHandler> getAnnotationInformation() {
+        return AnnotationProcessor.getAnnotation(handler.getClass(), TLHandler.class);
     }
 
     @Override
@@ -126,7 +134,7 @@ public class DnpEventProcessor<T extends TLObject, V extends TLObject>
                 .filter(val -> val)
                 .switchIfEmpty(Single.error(new AccessDeniedException("Unauthorized to execute the action")))
                 .flatMap(x -> getContext(input.context())
-                        .flatMap(ctx -> handler.processEvent(ctx, request))
+                        .flatMap(ctx -> processEventTimer.record(() -> handler.processEvent(ctx, request)))
                         .flatMap(resp -> buildResponse(input.event(), input.context(), resp))
                         .toSingle()
                         .onErrorResumeNext(ex -> Single.error(handleException(ex, input.event(), topic))))
@@ -140,7 +148,7 @@ public class DnpEventProcessor<T extends TLObject, V extends TLObject>
             String topic = input.context().headers().event().eventTopic();
             String policyName = topic.replace("-", ".").replace(":", ".");
             return getContext(input.context())
-                    .flatMap(ctx -> ctx.policy().verify(policyName, ctx))
+                    .flatMap(ctx -> ctx.policy().verify(policyName))
                     .onFailure(ex ->
                             input.context().log().error("Policy verify failed [" + policyName + "]", ex))
                     .toSingle();

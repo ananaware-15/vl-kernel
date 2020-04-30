@@ -11,6 +11,7 @@ import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.HandlerErrorCode;
 import com.tracelink.dnp.api.exceptions.HttpCodedException;
 import com.tracelink.dnp.api.exceptions.SchemaValidationException;
+import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
@@ -21,16 +22,21 @@ import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
 import com.tracelink.dnp.sdk.events.impl.EventHandlerData;
 import com.tracelink.dnp.sdk.events.impl.IntermediateRequest;
 import com.tracelink.dnp.sdk.exceptions.HandlerException;
+import com.tracelink.dnp.sdk.healthcheck.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.logging.ContextKeys;
+import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
 import com.tracelink.dnp.utils.functional.Try;
+import io.micrometer.core.instrument.Counter;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.reactivex.observers.TestObserver;
 import io.vertx.core.eventbus.DeliveryOptions;
 import io.vertx.core.json.Json;
 import io.vertx.core.json.JsonObject;
+import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.MultiMap;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.Message;
@@ -77,15 +83,21 @@ import static org.powermock.api.mockito.PowerMockito.when;
 @SuppressWarnings({"unchecked", "rawtypes"})
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
-@PowerMockIgnore( {"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
-@PrepareForTest( {})
+@PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
+@PrepareForTest({BackendRegistries.class, DefaultMetricRegistry.class, ApplicationHealthCheck.class})
 public class TLEventProcessorTest {
 
     private static final long TIMEOUT = 10000;
-    private ExecutorService threadPool = Executors.newFixedThreadPool(20);
+    private final ExecutorService threadPool = Executors.newFixedThreadPool(20);
 
     @Mock
     private ContextLogger contextLogger;
+
+    @Mock
+    private Counter processEventSuccess;
+
+    @Mock
+    private Counter processEventFailed;
 
     @BeforeClass
     public static void before() {
@@ -103,10 +115,19 @@ public class TLEventProcessorTest {
     }
 
     @Before
-    public void setUp() {
+    public void setUp() throws Exception {
+        PowerMockito.mockStatic(ApplicationHealthCheck.class);
+        PowerMockito.when(ApplicationHealthCheck.isHealthy()).thenReturn(true);
         contextLogger = PowerMockito.mock(ContextLogger.class);
-    }
 
+        processEventSuccess = PowerMockito.mock(Counter.class);
+        processEventFailed = PowerMockito.mock(Counter.class);
+
+        MetricTestUtils metricTestUtils = new MetricTestUtils();
+        metricTestUtils.addCounter(processEventSuccess, "success");
+        metricTestUtils.addCounter(processEventFailed, "failed");
+        metricTestUtils.mockTimers();
+    }
 
     @Test(timeout = TIMEOUT)
     public void testGetAnnotationInformationFailure() {
@@ -270,7 +291,7 @@ public class TLEventProcessorTest {
                 .onFailure(ex -> {
                     assertTrue(ex instanceof HandlerException);
                     assertNotNull("Error message must not be null", ex.getMessage());
-                    assertTrue(((HandlerException)ex).getResponseMsg().contains("Failed to match topic"));
+                    assertTrue(((HandlerException) ex).getResponseMsg().contains("Failed to match topic"));
                 });
     }
 
@@ -532,6 +553,10 @@ public class TLEventProcessorTest {
         Mockito.verify(contextLogger, Mockito.times(1)).addContextParam(msgCaptor.capture(), strCaptor.capture());
         assertThat(msgCaptor.getValue(), is(ContextKeys.BUSINESS_CONTEXT));
         assertThat(strCaptor.getValue(), is("[\"msg:DEMO PAYLOAD\"]"));
+
+        // Verify metrics count
+        Mockito.verify(processEventSuccess).increment();
+        Mockito.verify(processEventFailed, Mockito.times(0)).increment();
     }
 
     @Test(timeout = TIMEOUT)
@@ -949,6 +974,94 @@ public class TLEventProcessorTest {
         assertEquals("Exception Name must match", BadRequestException.class.getSimpleName(),
                 tryResponseHdrs.get().getExceptionName());
         Assert.assertTrue(tryResponseHdrs.get().getErrMsg().contains("DEMO"));
+    }
+
+    @Test
+    public void testHandlerFullPipeServiceUnavailable() throws InterruptedException {
+        PowerMockito.when(ApplicationHealthCheck.isHealthy()).thenReturn(false);
+        Vertx vertx = Vertx.vertx();
+        WorldviewClientsCache.getInstance().init(vertx);
+        TLEventHandlerGood goodHandler = new TLEventHandlerGood();
+        TLEventProcessor processor = TLEventProcessor.builder()
+                .withVertx(vertx)
+                .withEventHandlerData(createEventHandlerData(goodHandler))
+                .withThreadPool(threadPool)
+                .build()
+                .blockingGet();
+
+        processor.register();
+
+        // Create dummy header
+        HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2();
+        HeaderContextV2 contextV1 = new HeaderContextV2();
+
+        String eventId = UUID.randomUUID().toString();
+        contextV1.withAuthzToken("Authz")
+                .withEventId(eventId)
+                .withOwnerId(UUID.randomUUID().toString())
+                .withPublisher(UUID.randomUUID().toString())
+                .withAppName("foo")
+                .withTimestamp(new Date().getTime());
+
+        header.withEventName("foo:bar:v1")
+//                .withEventVersion("1.0")
+                .withLicensePlate("XXYY")
+                .withDataspace("default")
+                .withContext(contextV1);
+
+        String headerStr = Json.encode(header);
+        MultiMap headerMap = MultiMap.caseInsensitiveMultiMap();
+        headerMap.add("headerJson", headerStr);
+
+        HelloRequest request = new HelloRequest("TEST FULL");
+        DeliveryOptions options = new DeliveryOptions();
+        options.setHeaders(headerMap.getDelegate());
+
+        assertNotNull("Processor must have been created.", processor);
+
+        SchemasRepo.getInstance(contextLogger).getSchemasFromResource(TLEventProcessorTest.class)
+                .test()
+                .assertNoErrors()
+                .await(5, TimeUnit.SECONDS);
+
+        TestObserver<Message<Object>> observer = vertx.eventBus()
+                .rxRequest(processor.getPrefix() + header.getEventName(), Json.encode(request), options)
+                .test();
+
+        List<List<Object>> events = observer.awaitDone(5, TimeUnit.SECONDS)
+                .assertComplete()
+                .assertNoErrors()
+                .assertNoTimeout()
+                .assertValueCount(1)
+                .getEvents();
+
+        Optional<Message<Object>> reply = events.stream()
+                .filter(x -> x.size() > 0)
+                .filter(x -> x.get(0) instanceof Message)
+                .peek(list -> assertEquals("Should be one reply", 1, list.size()))
+                .map(list -> list.get(0))
+                .map(item -> (Message<Object>) item)
+                .findAny();
+
+        assertTrue("Must have reply", reply.isPresent());
+        assertTrue("Must be of correct reply type", reply.get().body() instanceof String);
+
+        MultiMap replyHeaders = reply.get().headers();
+        String replyBodyStr = (String) reply.get().body();
+
+        assertEquals("Payload must match expected", "", replyBodyStr);
+
+        var optHeaders = Optional.ofNullable(replyHeaders.get("headerJson"));
+
+        assertTrue("Must have valid headers", optHeaders.isPresent());
+
+        var tryResponseHdrs = Try.of(() -> Json.decodeValue(optHeaders.get(), HeadersInternalResponseHeaderV2.class));
+        assertTrue("Decode headers must succeed", tryResponseHdrs.isSuccess());
+        assertEquals("Response topic must match expected", "foo:bar-response:v1", tryResponseHdrs.get().getEventName());
+        assertTrue("Response must be error", tryResponseHdrs.get().getIsErr());
+        assertEquals("Exception Name must match", ServiceTemporaryUnavailableException.class.getSimpleName(),
+                tryResponseHdrs.get().getExceptionName());
+        Assert.assertTrue(tryResponseHdrs.get().getErrMsg().contains("unavailable"));
     }
 
     private EventHandlerData<HelloRequest, HelloResponse> createEventHandlerData(

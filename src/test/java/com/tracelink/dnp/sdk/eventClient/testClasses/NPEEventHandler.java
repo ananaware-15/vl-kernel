@@ -8,7 +8,7 @@ import com.tracelink.dnp.sdk.annotations.testCases.schema.HelloSchema;
 
 @com.tracelink.dnp.api.annotation.TLHandler(
         input = "demo:npe-request:v1",
-        output = "app1:testSchema-response:v1"
+        output = "demo:hello-response:v1"
 )
 public class NPEEventHandler extends TLEventHandler<HelloSchema, HelloResponseSchema> {
 

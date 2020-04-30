@@ -13,6 +13,7 @@ import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
+import com.tracelink.redisclient.utils.RedisEnvironment;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.reactivex.plugins.RxJavaPlugins;
@@ -190,27 +191,23 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         return Completable.complete();
     }
 
-    protected Single<PrefixLookupManager> registerPrefixLookupManager() {
+    protected synchronized Single<PrefixLookupManager> registerPrefixLookupManager() {
 
         if (PrefixLookupRegistry.getPrefixLookupManager() != null) {
             return Single.just(PrefixLookupRegistry.getPrefixLookupManager());
         }
 
-        String redisAddr = System.getenv("REDIS_ADDR") != null
-                           ? System.getenv("REDIS_ADDR") : "localhost";
-
-        String redisPort = System.getenv("REDIS_PORT") != null
-                           ? System.getenv("REDIS_PORT") : "6379";
-
-        baseLogger.info(String.format("Redis Server address: %s, port: %s", redisAddr, redisPort));
+        String redisAddr = RedisEnvironment.getRedisAddr();
+        int redisPort = RedisEnvironment.getRedisPort();
+        baseLogger.info("Redis Server address: {}, port: {}", redisAddr, redisPort);
 
         return createPrefixLookupManager(redisAddr, redisPort)
                 .doOnSuccess(PrefixLookupRegistry::setPrefixLookupManager);
     }
 
-    private Single<PrefixLookupManager> createPrefixLookupManager(String redisAddr, String redisPort) {
+    private Single<PrefixLookupManager> createPrefixLookupManager(String redisAddr, int redisPort) {
         return Single.fromCallable(() -> new PrefixLookupManagerVertex.PrefixLookupManagerVertexBuilder(
-                redisAddr, Integer.parseInt(redisPort), vertx, baseLogger)
+                redisAddr, redisPort, vertx, baseLogger)
                 .build())
                 .flatMap(PrefixLookupManagerVertex::initializeRedisClient);
     }

@@ -20,7 +20,6 @@ import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
-import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.exceptions.HandlerException;
 import com.tracelink.dnp.sdk.handlers.events.DnpEventProcessor;
 import com.tracelink.dnp.sdk.logging.ContextKeys;
@@ -31,6 +30,8 @@ import com.tracelink.dnp.sdk.utils.TypeReferenceWrapper;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.reactivex.disposables.Disposable;
@@ -73,6 +74,9 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     protected TypeReferenceWrapper<T> requestClass;
     protected TypeReferenceWrapper<V> responseClass;
     protected ContextLogger defaultLogger;
+    protected Counter processEventSuccess;
+    protected Counter processEventFailed;
+    protected Timer processEventTimer;
 
     private final EventBus eventBus;
     private final EventUtils eventUtils;
@@ -86,10 +90,10 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     private Disposable consumerDisposable;
 
     protected DnpBaseEventProcessor(Vertx vertx,
-                          ExecutorService threadPool,
-                          JsonObject moduleConfig,
-                          String licensePlate,
-                          String prefix) {
+                                    ExecutorService threadPool,
+                                    JsonObject moduleConfig,
+                                    String licensePlate,
+                                    String prefix) {
         this.vertx = vertx;
         this.threadPool = threadPool;
         this.moduleConfig = JsonObject.of(moduleConfig.getMap());
@@ -134,9 +138,11 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
 
     protected abstract String getLoggerName();
 
+    protected abstract Try<TLHandler> getAnnotationInformation();
+
     private ContextLogger createLogger(String licensePlate) {
         return Utils.createLogger(vertx, "default", "startup", "prometheus",
-                DnpBaseEventProcessor.class, licensePlate);
+                this.getClass(), licensePlate);
     }
 
     private ContextLogger createLogger(HeadersInternalRequestHeaderV2 headers) {
@@ -176,13 +182,6 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                 });
     }
 
-    protected abstract Try<TLHandler> getAnnotationInformation(AnnotationProcessor processor);
-
-    private Try<TLHandler> getAnnotationInformation() {
-        return Try.of(() -> new AnnotationProcessor(this.getClass().getClassLoader()))
-                .flatMap(this::getAnnotationInformation);
-    }
-
     private void handleOnComplete() {
         defaultLogger.debug("Closing EventConsumer");
     }
@@ -199,6 +198,9 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
         }
 
         return extractedRequest
+                .flatMap(EventUtils::verifyHealthCheck)
+                .mapException(ex -> exceptionUtils.createDnpError(
+                        (DnpException) ex, extractedRequest.get().event(), topic))
                 .toSingle()
                 .flatMap(im -> resolveS3PayloadIfNeeded(im, topic))
                 .flatMap(im -> eventValidation(im, topic))
@@ -334,8 +336,14 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
         return Single.just(input)
                 .doOnSuccess(in -> logRequest(in.context().log(), topic, request))
                 .flatMap(in -> handleEvent(in, request, topic))
-                .doOnSuccess(req -> logResponse(input.context().log(), topic, req.payload()))
-                .doOnError(ex -> logResponse(input.context().log(), topic, ex));
+                .doOnSuccess(req -> {
+                    logResponse(input.context().log(), topic, req.payload());
+                    processEventSuccess.increment();
+                })
+                .doOnError(ex -> {
+                    logResponse(input.context().log(), topic, ex);
+                    processEventFailed.increment();
+                });
     }
 
     protected abstract Single<DnpIntermediateRequest<V>> handleEvent(DnpIntermediateRequest<String> input,

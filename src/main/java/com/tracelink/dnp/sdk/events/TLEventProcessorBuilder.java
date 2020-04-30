@@ -84,17 +84,9 @@ public class TLEventProcessorBuilder {
     private TLEventProcessor initProcessorFromEventHandlerData(TLEventProcessor tlEventProcessor) {
         tlEventProcessor.prefix = eventHandlerData.getModuleContext().getPrefix();
         if (eventHandlerData.useReactive()) {
-            tlEventProcessor.handlerReactive = eventHandlerData.reactiveInstance();
-            tlEventProcessor.useReactive = true;
-            tlEventProcessor.requestClass =
-                    new TypeReferenceWrapper<>(tlEventProcessor.handlerReactive.getRequestType());
-            tlEventProcessor.responseClass =
-                    new TypeReferenceWrapper<>(tlEventProcessor.handlerReactive.getReponseType());
+            tlEventProcessor.setHandler(eventHandlerData.reactiveInstance());
         } else {
-            tlEventProcessor.handler = eventHandlerData.syncInstance();
-            tlEventProcessor.useReactive = false;
-            tlEventProcessor.requestClass = new TypeReferenceWrapper<>(tlEventProcessor.handler.getRequestType());
-            tlEventProcessor.responseClass = new TypeReferenceWrapper<>(tlEventProcessor.handler.getReponseType());
+            tlEventProcessor.setHandler(eventHandlerData.syncInstance());
         }
 
         return tlEventProcessor;

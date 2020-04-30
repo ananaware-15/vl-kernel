@@ -7,6 +7,7 @@ import com.tracelink.dnp.sdk.context.ContextTestHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.TLDBClientsCache;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientsRxCache;
+import com.tracelink.dnp.sdk.healthcheck.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.utils.ErrorHandlingUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.vertx.core.json.Json;
@@ -17,11 +18,13 @@ import io.vertx.reactivex.core.eventbus.Message;
 import org.junit.Before;
 import org.mockito.Mock;
 import org.powermock.api.mockito.PowerMockito;
+import org.powermock.core.classloader.annotations.PrepareForTest;
 
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 
 @SuppressWarnings({"unchecked"})
+@PrepareForTest({ApplicationHealthCheck.class})
 public class ProcessorTestBase extends ContextTestHelper {
 
     protected static final long TIMEOUT = 10000;
@@ -39,8 +42,10 @@ public class ProcessorTestBase extends ContextTestHelper {
     protected EventBus eventBus;
 
     @Before
-    public void beforeEach() {
+    public void beforeEach() throws Exception {
         super.beforeEach();
+        PowerMockito.mockStatic(ApplicationHealthCheck.class);
+        PowerMockito.when(ApplicationHealthCheck.isHealthy()).thenReturn(true);
         io.vertx.core.json.JsonObject jsonObject = new io.vertx.core.json.JsonObject();
         jsonObject.put("deploymentName", "dep1");
         jsonObject.put("provider", "tracelink");

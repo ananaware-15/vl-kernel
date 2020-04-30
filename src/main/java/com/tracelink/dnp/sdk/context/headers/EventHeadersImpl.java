@@ -2,12 +2,15 @@ package com.tracelink.dnp.sdk.context.headers;
 
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.sdk.authzclient.TLAuthzTokenClient;
 
 public class EventHeadersImpl implements EventHeaders {
 
     private final HeadersInternalRequestHeaderV2 eventHeaders;
+    private final TLAuthzTokenClient tokenClient;
 
-    public EventHeadersImpl(HeadersInternalRequestHeaderV2 eventHeaders) {
+    public EventHeadersImpl(TLAuthzTokenClient tokenClient, HeadersInternalRequestHeaderV2 eventHeaders) {
+        this.tokenClient = tokenClient;
         this.eventHeaders = eventHeaders;
     }
 
@@ -34,6 +37,15 @@ public class EventHeadersImpl implements EventHeaders {
     @Override
     public String ownerId() {
         return eventHeaders.getContext().getOwnerId();
+    }
+
+    /**
+     * The Network Node Id.
+     * @return The network node identifier.
+     */
+    @Override
+    public String networkNodeId() {
+        return this.tokenClient.getNetworkNodeId();
     }
 
     @Override

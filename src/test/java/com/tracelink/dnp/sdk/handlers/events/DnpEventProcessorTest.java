@@ -5,6 +5,7 @@ import com.tracelink.dnp.api.annotation.TLHandler;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.api.handlers.events.DnpEventHandler;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
@@ -16,6 +17,7 @@ import com.tracelink.dnp.sdk.handlers.events.ProcessorTestHelper.TLEventHandlerG
 import com.tracelink.dnp.sdk.handlers.events.ProcessorTestHelper.TLEventHandlerProcessFail;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpBaseEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpIntermediateRequest;
+import com.tracelink.dnp.sdk.healthcheck.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.logging.ContextKeys;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
@@ -50,6 +52,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 
 import static com.tracelink.dnp.sdk.handlers.events.ProcessorTestHelper.buildProcessor;
 import static org.hamcrest.Matchers.containsString;
@@ -59,6 +62,7 @@ import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.Assert.assertThat;
 import static org.junit.Assert.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 
 @SuppressWarnings({"rawtypes", "unchecked"})
@@ -282,7 +286,7 @@ public class DnpEventProcessorTest extends ProcessorTestBase {
     @Test
     public void testHandlerFullPipeSuccess() throws InterruptedException {
         String payloadText = "TEST FULL";
-        Message<Object> reply = runFullPipelineTest(payloadText, new TLEventHandlerGood());
+        Message<Object> reply = runFullPipelineTest(payloadText, new TLEventHandlerGood(), true, true);
 
         MultiMap replyHeaders = reply.headers();
         var optHeaders = Optional.ofNullable(replyHeaders.get("headerJson"));
@@ -303,7 +307,7 @@ public class DnpEventProcessorTest extends ProcessorTestBase {
     @Test
     public void testHandlerErrorFullPipe() throws InterruptedException {
         String payloadText = "TEST FULL";
-        Message<Object> reply = runFullPipelineTest(payloadText, new TLEventHandlerProcessFail());
+        Message<Object> reply = runFullPipelineTest(payloadText, new TLEventHandlerProcessFail(), false, true);
 
         MultiMap replyHeaders = reply.headers();
         var optHeaders = Optional.ofNullable(replyHeaders.get("headerJson"));
@@ -319,8 +323,30 @@ public class DnpEventProcessorTest extends ProcessorTestBase {
         assertThat(header.getErrMsg(), containsString("DEMO"));
     }
 
-    private Message<Object> runFullPipelineTest(String payload, DnpEventHandler<HelloRequest, HelloResponse> handler)
-            throws InterruptedException {
+    @Test
+    public void testHandlerServiceUnavailableErrorFullPipe() throws InterruptedException {
+        PowerMockito.when(ApplicationHealthCheck.isHealthy()).thenReturn(false);
+        String payloadText = "TEST FULL";
+        Message<Object> reply = runFullPipelineTest(payloadText, new TLEventHandlerProcessFail(), false, false);
+
+        MultiMap replyHeaders = reply.headers();
+        var optHeaders = Optional.ofNullable(replyHeaders.get("headerJson"));
+        assertThat(optHeaders.isPresent(), is(true));
+
+        var headerTry = Try.of(() -> Json.decodeValue(optHeaders.get(), HeadersInternalResponseHeaderV2.class));
+        assertThat(headerTry.isSuccess(), is(true));
+
+        HeadersInternalResponseHeaderV2 header = headerTry.get();
+        assertThat(header.getEventName(), is("foo:bar-response:v1"));
+        assertThat(header.getIsErr(), is(true));
+        assertThat(header.getExceptionName(), is(ServiceTemporaryUnavailableException.class.getSimpleName()));
+        assertThat(header.getErrMsg(), containsString("unavailable"));
+    }
+
+    private Message<Object> runFullPipelineTest(String payload,
+                                                DnpEventHandler<HelloRequest, HelloResponse> handler,
+                                                boolean isSuccess,
+                                                boolean verifyMetrics) throws InterruptedException {
 
         Vertx vertx = Vertx.vertx();
 
@@ -370,6 +396,15 @@ public class DnpEventProcessorTest extends ProcessorTestBase {
                 .map(list -> list.get(0))
                 .map(item -> (Message<Object>) item)
                 .findAny();
+
+        // Verify metrics count
+        if (verifyMetrics) {
+            int successTimes = isSuccess ? 1 : 0;
+            int failureTimes = isSuccess ? 0 : 1;
+            Mockito.verify(processEventSuccess, Mockito.times(successTimes)).increment();
+            Mockito.verify(processEventFailed, Mockito.times(failureTimes)).increment();
+            Mockito.verify(processEvent).record(any(Supplier.class));
+        }
 
         assertThat(reply.isPresent(), is(true));
         return reply.get();

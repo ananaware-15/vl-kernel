@@ -258,7 +258,7 @@ public class WorldviewDatabaseImpl implements Database {
     }
 
     private Single<Try<BatchWriteResult>> batchWriteWithDb(WorldviewDatabase db,
-                                                           Pair<WorldviewWriteBatch, com.tracelink.wv.common.model.context.WriteContext> params) {
+                            Pair<WorldviewWriteBatch, com.tracelink.wv.common.model.context.WriteContext> params) {
         return db.saveMany(params.getLeft(), ContextUtils.getChildWriteContext(params.getRight()))
                 .map(res -> res.map(WorldviewBatchWriteResultImpl::new)
                         .map(r -> (BatchWriteResult) r)

@@ -451,6 +451,7 @@ public class TLDBClientRxImpl implements TLDBClientRx {
      * "Admin" method, not used by users.
      *
      * @param schemas to be inserted
+     * @param logger logger received
      * @return WriteResult from insertSchema
      */
     public Single<Try<WriteResult>> insertSchema(List<String> schemas, ContextLogger logger) {

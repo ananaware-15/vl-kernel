@@ -123,6 +123,13 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
 
     TLEventProcessor(Vertx vertx, ExecutorService threadPool,
                      Map<String, Object> moduleConfigMap, String licensePlate) {
+        moduleConfigMap = moduleConfigMap.entrySet()
+                .stream()
+                .filter(Objects::nonNull)
+                .filter(entry -> Objects.nonNull(entry.getKey()))
+                .filter(entry -> Objects.nonNull(entry.getValue()))
+                .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+
         this.vertx = vertx;
         this.threadPool = threadPool;
         this.className = getClass().getSimpleName();
@@ -134,7 +141,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         this.exceptionUtils = new ErrorHandlingUtils(defaultLogger);
 
         String path = "logging." + ContextKeys.BUSINESS_CONTEXT;
-        businessContextCfg = Try.of(() -> new JsonObject(moduleConfigMap))
+        businessContextCfg = Try.of(() -> new JsonObject(this.moduleConfigMap))
                 .map(obj -> obj.at(path, BusinessContextConfiguration.class))
                 .filter(Objects::nonNull)
                 .getOrElseGet(ex -> {

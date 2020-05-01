@@ -83,8 +83,8 @@ public class TLLauncher extends Launcher {
 
         CacheConfiguration configuration = new CacheConfiguration()
                 .setEagerTtl(true)
-                .setEventsDisabled(true)
-                .setRebalanceMode(CacheRebalanceMode.SYNC)
+                .setEventsDisabled(false)
+                .setRebalanceMode(CacheRebalanceMode.ASYNC)
                 .setName("__vertx.sub")
                 .setReadFromBackup(false)
                 .setBackups(1)

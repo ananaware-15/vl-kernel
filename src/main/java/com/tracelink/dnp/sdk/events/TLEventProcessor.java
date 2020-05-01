@@ -123,6 +123,13 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
 
     TLEventProcessor(Vertx vertx, ExecutorService threadPool,
                      Map<String, Object> moduleConfigMap, String licensePlate) {
+        moduleConfigMap = moduleConfigMap.entrySet()
+                .stream()
+                .filter(Objects::nonNull)
+                .filter(entry -> Objects.nonNull(entry.getKey()))
+                .filter(entry -> Objects.nonNull(entry.getValue()))
+                .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+
         this.vertx = vertx;
         this.threadPool = threadPool;
         this.className = getClass().getSimpleName();
@@ -134,7 +141,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         this.exceptionUtils = new ErrorHandlingUtils(defaultLogger);
 
         String path = "logging." + ContextKeys.BUSINESS_CONTEXT;
-        businessContextCfg = Try.of(() -> new JsonObject(moduleConfigMap))
+        businessContextCfg = Try.of(() -> new JsonObject(this.moduleConfigMap))
                 .map(obj -> obj.at(path, BusinessContextConfiguration.class))
                 .filter(Objects::nonNull)
                 .getOrElseGet(ex -> {
@@ -250,9 +257,8 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
     /**
      * Helper method to process an event coming on the event bus
      *
-     *
-     * @param request Message Request which arrived to this consumer
-     * @param topic topic
+     * @param request    Message Request which arrived to this consumer
+     * @param topic      topic
      * @param replyTopic reply topic
      * @return Completable
      */
@@ -264,6 +270,9 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         }
 
         return extractedRequest
+                .flatMap(EventUtils::verifyHealthCheck)
+                .mapException(ex -> exceptionUtils.createDnpError(
+                        (DnpException) ex, extractedRequest.get().event(), topic))
                 .toSingle()
                 .doOnSuccess(x -> x.handlerContext().log().debug("Received message [{}][{}]",
                         request.headers().get("headerJson"),
@@ -298,7 +307,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                 .filter(StringUtils::isNotEmpty)
                 .map(eventTopic -> {
                     String errMsg = className + " can not handle the '" + eventTopic + "' event. "
-                            + "Failed to match topic" ;
+                            + "Failed to match topic";
                     contextPayload.getLeft().log().warn(errMsg);
                     return exceptionUtils.createDnpError(new BadRequestException(errMsg), event, topic);
                 })
@@ -452,8 +461,8 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         Boolean handlerEnforcement = Boolean.valueOf(moduleConfigMap
                 .getOrDefault("enableHandlerEnforcement", false).toString());
         if (handlerEnforcement) {
-            String policyName = input.handlerContext().eventHeaders().eventTopic().replace("-",".")
-                    .replace(":",".");
+            String policyName = input.handlerContext().eventHeaders().eventTopic().replace("-", ".")
+                    .replace(":", ".");
             return input.handlerContext().client()
                     .authzClient().rxPolicyClient().verify(policyName,
                             input.handlerContext())
@@ -478,8 +487,8 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                 .switchIfEmpty(Single.error(new AccessDeniedException("Unauthorized to execute the action")))
                 .flatMap(x -> Single.fromCallable(() ->
                         processEventTimer.recordCallable(() -> handler.processEvent(input.handlerContext(), request)))
-                .flatMap(payload -> buildRequest(input.event(), input.handlerContext(), payload))
-                .onErrorResumeNext(e -> Single.error(handleException(e, input.event(), topic)))).blockingGet();
+                        .flatMap(payload -> buildRequest(input.event(), input.handlerContext(), payload))
+                        .onErrorResumeNext(e -> Single.error(handleException(e, input.event(), topic)))).blockingGet();
     }
 
     /**
@@ -509,7 +518,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                 .switchIfEmpty(Single.error(new AccessDeniedException("Unauthorized to execute the action")))
                 .flatMap(x -> processEventTimer.record(() ->
                         handlerReactive.processEvent(input.handlerContext(), request))
-                .flatMap(payload -> buildRequest(input.event(), input.handlerContext(), payload)));
+                        .flatMap(payload -> buildRequest(input.event(), input.handlerContext(), payload)));
     }
 
     private Single<IntermediateRequest<V>> handleEvent(IntermediateRequest<String> input,
@@ -518,8 +527,8 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         return Single.just(input)
                 .doOnSuccess(in -> logRequest(in.handlerContext().log(), topic, request))
                 .flatMap(in -> useReactive
-                        ? handleRxEvent(in, request)
-                        : handleBlocking(in, request, topic))
+                               ? handleRxEvent(in, request)
+                               : handleBlocking(in, request, topic))
                 .doOnSuccess(req -> {
                     logResponse(input.handlerContext().log(), topic, req.payload());
                     processEventSuccess.increment();

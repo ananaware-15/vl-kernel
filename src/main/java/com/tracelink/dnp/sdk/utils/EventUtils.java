@@ -9,6 +9,7 @@ import com.tracelink.dnp.api.database.Database;
 import com.tracelink.dnp.api.exceptions.HandlerErrorCode;
 import com.tracelink.dnp.api.exceptions.HttpCodedException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.externalrequestheaderv1.HeadersExternalRequestHeaderV1;
 import com.tracelink.dnp.pojos.headers.externalresponseheaderv1.HeadersExternalResponseHeaderV1;
@@ -21,6 +22,7 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
 import com.tracelink.dnp.sdk.database.worldview.WorldviewDatabaseImpl;
 import com.tracelink.dnp.sdk.events.client.TLEventClient;
+import com.tracelink.dnp.sdk.healthcheck.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.sdk.smclient.SMClientManger;
 import com.tracelink.dnp.utils.functional.Try;
@@ -191,7 +193,7 @@ public class EventUtils {
      * Convert internal header to external header
      *
      * @param internalHeader - Internal header to convert
-     * @param errorCode  - ErrorCode
+     * @param errorCode      - ErrorCode
      * @return headers - external headers
      */
     public HeadersExternalResponseHeaderV1
@@ -381,6 +383,19 @@ public class EventUtils {
 
     public Try<Void> validateJson(String appName, String json, String topic, ContextLogger contextLogger) {
         return schemaManager.validateJson(appName, json, topic, contextLogger);
+    }
+
+    /**
+     * @param input the input message.
+     * @param <T>   the input message type.
+     * @return the input message if the application health check is healthy.
+     *         Otherwise throws a ServiceUnavailableException.
+     */
+    public static <T> Try<T> verifyHealthCheck(T input) {
+        return ApplicationHealthCheck.isHealthy()
+               ? Try.success(input)
+               : Try.failure(new ServiceTemporaryUnavailableException(
+                "The service is unavailable at this time. Please try again later"));
     }
 
     private TLAuthzClient createTLAuthzClient(Vertx vertx,

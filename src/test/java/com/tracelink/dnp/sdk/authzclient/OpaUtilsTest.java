@@ -6,15 +6,17 @@ import com.tracelink.dnp.api.context.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.ContextUtils;
 import com.tracelink.dnp.sdk.authzclient.utils.OpaUtils;
-import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
-import junit.framework.TestCase;
 import org.apache.commons.lang3.RandomStringUtils;
 import org.junit.Test;
 
 import java.util.Map;
 
-public class OpaUtilsTest extends TestCase {
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
+
+public class OpaUtilsTest {
 
     private static final String EMPTY = "empty";
 

@@ -154,7 +154,7 @@ public class TLDBClientRxImpl implements TLDBClientRx {
             logger.info("loading schemas of app {} to db {}", appName, dbName);
             List<String> schemas =
                     SchemasRepo.getInstance(logger).getListOfTypesAndRelationshipsSchemasForApp(appName);
-            return insertSchema(schemas)
+            return insertSchema(schemas, logger)
                     // propagate the exception from Try to Single
                     .map(Try::get)
                     .map(writeResults -> internalDatabase)
@@ -453,9 +453,9 @@ public class TLDBClientRxImpl implements TLDBClientRx {
      * @param schemas to be inserted
      * @return WriteResult from insertSchema
      */
-    public Single<Try<WriteResult>> insertSchema(List<String> schemas) {
+    public Single<Try<WriteResult>> insertSchema(List<String> schemas, ContextLogger logger) {
         Pair<List<String>, com.tracelink.wv.common.model.context.WriteContext> params = Pair.of(schemas,
-                new com.tracelink.wv.common.model.context.WriteContext());
+                new com.tracelink.wv.common.model.context.WriteContext(logger));
         // internalDatabase must be ready before this call
         return insertSchemaWithDb(internalDatabase, params);
     }

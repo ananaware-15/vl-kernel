@@ -22,11 +22,11 @@ public class DnpOpaUtils {
      * @param eventInfo event information instance
      * @return full authorization info in json format
      */
-    public static String generatePolicyInputPayload(String token, EventInfo eventInfo) {
+    public static String generatePolicyInputPayload(JsonObject token, EventInfo eventInfo) {
         JsonObject policyPayload = new JsonObject();
         policyPayload.put("environment", generateEnvironmentInfo(eventInfo));
         policyPayload.put("action", generateActionInfo(eventInfo));
-        policyPayload.put("principal", JsonObject.fromJson(token).get());
+        policyPayload.put("principal", token);
         return policyPayload.toString();
     }
 

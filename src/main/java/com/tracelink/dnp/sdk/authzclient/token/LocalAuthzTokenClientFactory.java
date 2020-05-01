@@ -1,0 +1,61 @@
+package com.tracelink.dnp.sdk.authzclient.token;
+
+import com.tracelink.dnp.sdk.context.DnpContextBuilder;
+import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.SignatureAlgorithm;
+import io.jsonwebtoken.security.Keys;
+import org.apache.commons.lang3.RandomStringUtils;
+import org.joda.time.DateTime;
+
+import java.security.KeyPair;
+import java.security.PrivateKey;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * The remote authz client factory.
+ */
+class LocalAuthzTokenClientFactory {
+
+    /**
+     * Returns an instance of TLAuthzTokenClient configured for local development.
+     * @param builder - The dnp context builder.
+     * @return - TLAuthzTokenClient
+     */
+    public TLAuthzTokenClient getInstance(DnpContextBuilder builder) {
+        SignatureAlgorithm signatureAlgorithm = SignatureAlgorithm.RS256;
+
+        KeyPair keys = generateKeyPair(signatureAlgorithm);
+
+        return new TLAuthzTokenClient(
+                () -> keys.getPublic(),
+                generateToken(keys.getPrivate(), signatureAlgorithm),
+                builder.getLogger()
+        );
+    }
+
+    private KeyPair generateKeyPair(SignatureAlgorithm signatureAlgorithm) {
+        return Keys.keyPairFor(signatureAlgorithm);
+    }
+
+    private String generateToken(PrivateKey privateKey, SignatureAlgorithm signatureAlgorithm) {
+        // TODO: Generate JWT claims based on localConfig overrides
+        Map devCompany = getRandomCompany();
+
+        return Jwts.builder()
+                .setExpiration(DateTime.now().plusHours(1).toDate())
+                .setIssuedAt(DateTime.now().toDate())
+                .signWith(privateKey, signatureAlgorithm)
+                .claim(TLAuthzTokenClient.USER, Map.of(TLAuthzTokenClient.USER_ID, UUID.randomUUID()))
+                .claim(TLAuthzTokenClient.COMPANIES, List.of(devCompany))
+                .compact();
+    }
+
+    private Map getRandomCompany() {
+        return Map.of(TLAuthzTokenClient.NETWORK_NODE_ID, UUID.randomUUID(),
+                TLAuthzTokenClient.COMPANY_ID, UUID.randomUUID(),
+                TLAuthzTokenClient.COMPANY_NAME, RandomStringUtils.randomAlphabetic(10),
+                TLAuthzTokenClient.COMPANY_ACTIVE, true);
+    }
+}

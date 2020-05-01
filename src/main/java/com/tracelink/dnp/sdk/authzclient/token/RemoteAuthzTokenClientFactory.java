@@ -5,8 +5,16 @@ import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 
 import java.util.Optional;
 
-class RemoteAuthzTokenClientProvider {
+/**
+ * The remote authz client factory.
+ */
+class RemoteAuthzTokenClientFactory {
 
+    /**
+     * Returns an instance of TLAuthzTokenClient configured for remote deployment.
+     * @param builder - The dnp context builder.
+     * @return - TLAuthzTokenClient
+     */
     public TLAuthzTokenClient getInstance(DnpContextBuilder builder) {
         return new TLAuthzTokenClient(
                 () -> Optional.ofNullable(VaultKeyLoader.getInstance().getPublicKey())

@@ -10,9 +10,11 @@ import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
 import io.vertx.core.json.JsonArray;
 import io.vertx.core.json.JsonObject;
+import org.apache.commons.lang3.RandomStringUtils;
 import org.apache.commons.lang3.StringUtils;
 
 import java.security.PublicKey;
+import java.util.UUID;
 
 /**
  * The Authorization Token Client.
@@ -20,8 +22,12 @@ import java.security.PublicKey;
 public class TLAuthzTokenClient {
     static final String NETWORK_NODE_ID = "rootNetworkNodeId";
     static final String COMPANIES = "Companies";
+    static final String COMPANY_ID = "id";
+    static final String COMPANY_NAME = "name";
+    static final String COMPANY_ACTIVE = "active";
     static final String USER = "User";
     static final String USER_ID = "id";
+
     private ContextLogger defaultLogger;
     private JsonObject authzClaims;
 

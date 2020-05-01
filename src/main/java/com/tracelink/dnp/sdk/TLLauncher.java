@@ -85,8 +85,9 @@ public class TLLauncher extends Launcher {
                 .setEagerTtl(true)
                 .setEventsDisabled(true)
                 .setRebalanceMode(CacheRebalanceMode.SYNC)
-//                .setName("__vertx.sub")
-                .setBackups(5)
+                .setName("__vertx.sub")
+                .setReadFromBackup(false)
+                .setBackups(1)
                 .setCacheMode(CacheMode.REPLICATED);
 
         IgniteConfiguration igniteConfiguration = new IgniteConfiguration();

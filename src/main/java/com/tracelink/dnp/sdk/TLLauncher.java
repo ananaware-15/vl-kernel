@@ -12,6 +12,7 @@ import io.vertx.micrometer.impl.VertxMetricsFactoryImpl;
 import io.vertx.spi.cluster.ignite.IgniteClusterManager;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.ignite.cache.CacheMode;
+import org.apache.ignite.cache.CacheRebalanceMode;
 import org.apache.ignite.configuration.CacheConfiguration;
 import org.apache.ignite.configuration.ConnectorConfiguration;
 import org.apache.ignite.configuration.IgniteConfiguration;
@@ -83,8 +84,9 @@ public class TLLauncher extends Launcher {
         CacheConfiguration configuration = new CacheConfiguration()
                 .setEagerTtl(true)
                 .setEventsDisabled(true)
-                .setName("__vertx.sub")
-                .setBackups(1)
+                .setRebalanceMode(CacheRebalanceMode.SYNC)
+//                .setName("__vertx.sub")
+                .setBackups(5)
                 .setCacheMode(CacheMode.REPLICATED);
 
         IgniteConfiguration igniteConfiguration = new IgniteConfiguration();

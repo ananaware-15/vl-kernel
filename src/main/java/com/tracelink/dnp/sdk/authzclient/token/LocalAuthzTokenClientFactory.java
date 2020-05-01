@@ -14,7 +14,7 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * The remote authz client factory.
+ * The local authz client factory.
  */
 class LocalAuthzTokenClientFactory {
 

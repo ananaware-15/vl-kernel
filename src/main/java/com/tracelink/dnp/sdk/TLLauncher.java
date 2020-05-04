@@ -11,7 +11,6 @@ import io.vertx.micrometer.VertxPrometheusOptions;
 import io.vertx.micrometer.impl.VertxMetricsFactoryImpl;
 import io.vertx.spi.cluster.ignite.IgniteClusterManager;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.ignite.Ignite;
 import org.apache.ignite.cache.affinity.rendezvous.RendezvousAffinityFunction;
 import org.apache.ignite.configuration.IgniteConfiguration;
 import org.apache.ignite.spi.discovery.zk.ZookeeperDiscoverySpi;
@@ -92,13 +91,14 @@ public class TLLauncher extends Launcher {
         IgniteConfiguration igniteConfiguration = new IgniteConfiguration();
 
         igniteConfiguration
+                .setClientFailureDetectionTimeout(100000)
+                .setFailureDetectionTimeout(100000)
 //                .setCacheConfiguration(cacheConfiguration)
-                .setRebalanceThreadPoolSize(4)
+                .setRebalanceThreadPoolSize(2)
                 .setDiscoverySpi(discoverySpi);
 
         igniteClusterManager = new IgniteClusterManager(igniteConfiguration);
         // ED DEBUG LAUNCHING
-        Ignite ignite = igniteClusterManager.getIgniteInstance();
         options.setEventBusOptions(eventBusOptions)
                 .setMetricsOptions(micrometerMetricsOptions)
                 .setClusterManager(igniteClusterManager);

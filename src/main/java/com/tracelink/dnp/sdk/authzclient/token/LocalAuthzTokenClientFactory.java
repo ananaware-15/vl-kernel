@@ -26,6 +26,8 @@ class LocalAuthzTokenClientFactory {
     public TLAuthzTokenClient getInstance(DnpContextBuilder builder) {
         SignatureAlgorithm signatureAlgorithm = SignatureAlgorithm.RS256;
 
+        // TODO: Generating a new KeyPair per a request is slow.
+        //  Use localConfig and generate local key file only as needed.
         KeyPair keys = generateKeyPair(signatureAlgorithm);
 
         return new TLAuthzTokenClient(

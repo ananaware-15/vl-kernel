@@ -27,15 +27,14 @@ public class DnpPolicyClientRxImpl implements PolicyClientRx {
     /**
      *
      * @param builder context builder
-     * @param tokenClient authz token
      */
-    public DnpPolicyClientRxImpl(DnpContextBuilder builder, TLAuthzTokenClient tokenClient) {
+    public DnpPolicyClientRxImpl(DnpContextBuilder builder) {
         logger = builder.getLogger();
         this.eventInfo = EventInfo.builder().withCurrentEventTopic(builder.getHeader().getEventName())
                 .withCallingMethod(builder.getHeader().getFromMethod())
                 .withRequestDataspace(builder.getHeader().getDataspace()).build();
         this.builder = builder;
-        this.tokenJson = tokenClient.getAuthzClaims();
+        this.tokenJson = builder.getTokenClient().getAuthzClaims();
     }
 
     @Override

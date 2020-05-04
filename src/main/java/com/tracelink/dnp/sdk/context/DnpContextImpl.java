@@ -48,7 +48,7 @@ public class DnpContextImpl implements DnpContext {
         this.transportClient = new TransportClientImpl(builder);
 
         // Remaining clients depend on previous clients being created
-        this.policyClient = new DnpPolicyClientImpl(builder,tokenClient);
+        this.policyClient = new DnpPolicyClientImpl(builder);
         this.secretClient = null;       // TODO
         this.worldviewClient = initWorldview(this.headers);
     }

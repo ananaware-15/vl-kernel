@@ -27,15 +27,14 @@ public class DnpPolicyClientImpl implements PolicyClient {
     /**
      *
      * @param builder context builder
-     * @param tokenClient authz token
      */
-    public DnpPolicyClientImpl(DnpContextBuilder builder, TLAuthzTokenClient tokenClient) {
+    public DnpPolicyClientImpl(DnpContextBuilder builder) {
         logger = builder.getLogger();
         this.eventInfo = EventInfo.builder().withCurrentEventTopic(builder.getHeader().getEventName())
                 .withCallingMethod(builder.getHeader().getFromMethod())
                 .withRequestDataspace(builder.getHeader().getDataspace()).build();
         this.builder = builder;
-        this.tokenJson = tokenClient.getAuthzClaims();
+        this.tokenJson = builder.getTokenClient().getAuthzClaims();
     }
 
     @Override
@@ -48,7 +47,7 @@ public class DnpPolicyClientImpl implements PolicyClient {
     @Override
     public Try<Boolean> verify(String policyName, JsonObject jsonObject) {
         logger.debug("verifyPolicy with additional data.." + policyName);
-        DnpOpaInput opaInputJson = new DnpOpaInput(DnpOpaUtils.generatePolicyInputPayload(tokenJson,eventInfo),
+        DnpOpaInput opaInputJson = new DnpOpaInput(DnpOpaUtils.generatePolicyInputPayload(tokenJson, eventInfo),
                 jsonObject);
         return Try.of(() -> verifyMultiplePolicies(opaInputJson, policyName));
     }

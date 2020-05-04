@@ -21,8 +21,11 @@ import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.RxHelper;
 import io.vertx.reactivex.core.AbstractVerticle;
 import io.vertx.reactivex.core.Context;
+import org.apache.commons.collections4.CollectionUtils;
+import org.apache.commons.collections4.MapUtils;
 import org.apache.ignite.Ignite;
 
+import java.util.Arrays;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -91,11 +94,26 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         );
 
         Ignite ignite = igniteClusterManager.getIgniteInstance();
-        baseLogger.info("Configured Caches: ", ignite.cacheNames());
-        baseLogger.info("Configured Services: ", ignite.services());
-        baseLogger.info("Cache Configuration: ", ignite.configuration().getCacheConfiguration());
-        baseLogger.info("AsyncMap: ", igniteClusterManager.getAsyncMap("__vertx.subs"));
-
+        if (CollectionUtils.isEmpty(ignite.cacheNames())) {
+            baseLogger.info("Configured Caches is empty ");
+        } else {
+            baseLogger.info("Configured Caches: ", ignite.cacheNames());
+        }
+        if (ignite.services() == null) {
+            baseLogger.info("services is empty ");
+        } else {
+            baseLogger.info("Configured Services: ", ignite.services());
+        }
+        if (CollectionUtils.isEmpty(Arrays.asList(ignite.configuration().getCacheConfiguration()))) {
+            baseLogger.info("Cache Configuration: is empty ");
+        } else {
+            baseLogger.info("Cache Configuration: ", ignite.configuration().getCacheConfiguration());
+        }
+        if (MapUtils.isEmpty(igniteClusterManager.getSyncMap("__vertx.subs"))) {
+            baseLogger.info("getSyncMap is empty ");
+        } else {
+            baseLogger.info("AsyncMap: ", igniteClusterManager.getAsyncMap("__vertx.subs"));
+        }
         var threadPoolSize = Integer.parseInt(config.getString("threadPoolSize", "20"));
         threadPool = Executors.newFixedThreadPool(threadPoolSize);
         TLThreadHelper.setVertxEventLoopScheduler(RxHelper.scheduler(vertx.getDelegate()));

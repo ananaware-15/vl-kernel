@@ -99,10 +99,6 @@ public class TLLauncher extends Launcher {
         igniteClusterManager = new IgniteClusterManager(igniteConfiguration);
         // ED DEBUG LAUNCHING
         Ignite ignite = igniteClusterManager.getIgniteInstance();
-        tlLauncherLogger.info("Configured Caches: ", ignite.cacheNames());
-        tlLauncherLogger.info("Configured Services: ", ignite.services());
-        tlLauncherLogger.info("Cache Configuration: ", ignite.configuration().getCacheConfiguration());
-        tlLauncherLogger.info("AsyncMap: ", igniteClusterManager.getAsyncMap("__vertx.subs"));
         options.setEventBusOptions(eventBusOptions)
                 .setMetricsOptions(micrometerMetricsOptions)
                 .setClusterManager(igniteClusterManager);

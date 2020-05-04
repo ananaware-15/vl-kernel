@@ -11,49 +11,57 @@ import com.tracelink.dnp.sdk.annotations.testCases.schema.HelloSchema;
 import com.tracelink.dnp.sdk.context.DefaultClients;
 import com.tracelink.dnp.sdk.context.DefaultContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
+import com.tracelink.dnp.sdk.eventClient.testClasses.BootVerticle;
 import com.tracelink.dnp.sdk.events.client.TLEventClient;
+import com.tracelink.dnp.sdk.healthcheck.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.utils.Utils;
-import com.tracelink.redisclient.api.TLRedisClient;
 import io.reactivex.Single;
 import io.vertx.core.DeploymentOptions;
 import io.vertx.core.VertxOptions;
 import io.vertx.core.json.JsonObject;
 import io.vertx.core.spi.cluster.ClusterManager;
-import io.vertx.ext.unit.TestContext;
 import io.vertx.ext.unit.junit.VertxUnitRunner;
+import io.vertx.micrometer.MicrometerMetricsOptions;
+import io.vertx.micrometer.VertxPrometheusOptions;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.spi.cluster.hazelcast.HazelcastClusterManager;
-import junit.framework.TestCase;
 import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
-import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.Mockito;
 
-import java.io.IOException;
+import java.net.MalformedURLException;
+import java.net.URL;
+import java.net.URLClassLoader;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.Arrays;
 import java.util.Date;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
+import static org.hamcrest.Matchers.is;
+import static org.hamcrest.junit.MatcherAssert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 
+@SuppressWarnings("deprecation")
 @RunWith(VertxUnitRunner.class)
-@Ignore
-public class TLEventBusClientTest extends TestCase {
+public class TLEventBusClientTest {
 
+    private static final List<String> SYSTEM_PROPERTIES = Arrays.asList("local", "disableRouting", "skipVaultInit");
     private Vertx vertx;
     private PrefixLookupManager prefixLookupManager;
-    private Object asyncWait = new Object();
-    private ModuleContext moduleContext;
-    private static final String SERVERADDR = "localhost";
-    private TLRedisClient redisClient;
-    private static final int PORT = 8899;
     private ContextLogger contextLogger;
+    private String deploymentId;
 
     @BeforeClass
     public static void before() {
@@ -61,25 +69,38 @@ public class TLEventBusClientTest extends TestCase {
         System.out.println(String.format("**** Begin Test %s", TLEventBusClientTest.class.getSimpleName()));
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
+
+        SYSTEM_PROPERTIES.forEach(prop -> System.setProperty(prop, "true"));
     }
 
     @AfterClass
     public static void after() {
+        SYSTEM_PROPERTIES.forEach(System::clearProperty);
+
         System.out.println("*************************************************************");
         System.out.println(String.format("**** End Test %s", TLEventBusClientTest.class.getSimpleName()));
         System.out.println("*************************************************************");
     }
 
+    @SuppressWarnings("ResultOfMethodCallIgnored")
     @Before
-    public void setUp(TestContext context) throws Exception{
+    public void setUp() throws MalformedURLException {
 
-        moduleContext = ModuleContext.builder()
+        Map<String, Object> configMap = Map.of(
+                "initialInternalDataSpace", "default",
+                "initialOutboundDataSpace", "default",
+                "initialOwner", "tracelink"
+        );
+
+        ModuleContext moduleContext = ModuleContext.builder()
                 .withDeploymentName("dep1")
                 .withProvider("tracelink")
                 .withModuleName("module-unit-test")
                 .withBuildName("build1")
                 .withAppName("app1")
+                .withConfigMap(configMap)
                 .build();
+
         JsonObject deployConfig = new JsonObject()
                 .put("deploymentName", moduleContext.getDeploymentName())
                 .put("provider", moduleContext.getProvider())
@@ -87,26 +108,55 @@ public class TLEventBusClientTest extends TestCase {
                 .put("buildName", moduleContext.getBuildName())
                 .put("appName", moduleContext.getAppName())
                 .put("jar", moduleContext.getJar())
-                .put("deployedAt", moduleContext.getDeployedAt());
+                .put("deployedAt", moduleContext.getDeployedAt())
+                .put("moduleConfigMap", moduleContext.getConfigMap());
+
+        MicrometerMetricsOptions micrometerMetricsOptions =
+                new MicrometerMetricsOptions()
+                        .setPrometheusOptions(new VertxPrometheusOptions().setEnabled(true))
+                        .setEnabled(true);
+
         ClusterManager mgr = new HazelcastClusterManager();
-        VertxOptions vertxOptions = new VertxOptions().setClusterManager(mgr);
+        VertxOptions vertxOptions = new VertxOptions().setClusterManager(mgr).setMetricsOptions(micrometerMetricsOptions);
         vertx = Vertx.rxClusteredVertx(vertxOptions).blockingGet();
         contextLogger =
                 Utils.createLogger(vertx, "", "", "", TLEventBusClientTest.class, null);
 
         WorldviewClientsCache.getInstance().init(vertx);
+        ApplicationHealthCheck.init(vertx.getDelegate(), 60000L);
         prefixLookupManager = Mockito.mock(PrefixLookupManagerVertex.class);
 
         Mockito.when(prefixLookupManager.getPrefix(any(), any(), any())).thenReturn(Single.just(moduleContext.getPrefix()));
 
+        Path currentRelativePath = Paths.get("");
+        String targetClasses = currentRelativePath.toAbsolutePath().toString() + "/target/classes/";
+
+        URL url = new URL("file:" + targetClasses);
+        URL[] urls = { url };
+        URLClassLoader classLoader = new URLClassLoader(urls);
+        Thread.currentThread().setContextClassLoader(classLoader);
+
         DeploymentOptions options = new DeploymentOptions();
         options.setConfig(deployConfig);
-        options.setIsolationGroup("test");
-        vertx.deployVerticle("com.tracelink.dnp.sdk.eventClient.testClasses.BootVerticle", options, (r) -> {
-            synchronized (asyncWait){
-                asyncWait.notify();
-            }
-        });
+
+        //noinspection ThrowableNotThrown
+        vertx.rxDeployVerticle(BootVerticle.class.getName(), options)
+                .doOnSuccess(id -> deploymentId = id)
+                .flatMap(id -> {
+                    Path resourcesPath = Path.of(currentRelativePath.toAbsolutePath().toString() + "/src/test/resources");
+                    return SchemasRepo.getInstance(contextLogger).getSchemasFromDirPath(resourcesPath);
+                })
+                .map(map -> map.entrySet().stream()
+                        .filter(entry -> entry.getKey().startsWith("events/demo:"))
+                        .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue)))
+                .flatMapCompletable(map -> SchemasRepo.getInstance(contextLogger).appendSchemasForApp("demo", map))
+                .blockingGet();
+    }
+
+    @After
+    public void afterEach() {
+        vertx.undeploy(deploymentId);
+        vertx.close();
     }
 
     private HeadersInternalRequestHeaderV2 getHeaders(String eventName) {
@@ -136,77 +186,52 @@ public class TLEventBusClientTest extends TestCase {
                 .withAWSClient(null)
                 .withDatabase(null)
                 .build();
-        Context handlerContext = DefaultContext.builder()
+
+        return DefaultContext.builder()
                 .withClients(defaultClients)
                 .withVertx(vertx)
                 .withEventHeaders(headers).build();
-        return handlerContext;
     }
 
     /**
      * Testing eventBus send Synchronous
-     * @throws InterruptedException
-     * @throws IOException
-     * @throws ClassNotFoundException
-     * @throws HttpCodedException
      */
     @Test
-    public void testSend() throws InterruptedException, HttpCodedException {
-        synchronized (asyncWait){
-            asyncWait.wait();
-        }
-
+    public void testSend() throws HttpCodedException {
         HelloSchema req = new HelloSchema();
         req.setMessage("I am sent using RX");
+
         Context cont = setContext("demo:hello-request:v1");
-        assertEquals("Hello: " + req.getMessage(),
-                cont.client().events()
-                        .send("demo:hello-request:v1", cont, req, HelloResponseSchema.class).getMessage());
+        String respMsg = cont.client().events()
+                .send("demo:hello-request:v1", cont, req, HelloResponseSchema.class).getMessage();
+        assertThat(respMsg, is("Hello: " + req.getMessage()));
     }
 
     /**
      * Testing Exception Handling in send Synchronous
-     * @throws InterruptedException
-     * @throws IOException
-     * @throws ClassNotFoundException
-     * @throws HttpCodedException
      */
     @Test(expected= HttpCodedException.class)
-    public void testExceptionInSend() throws InterruptedException, HttpCodedException {
-        synchronized (asyncWait){
-            asyncWait.wait();
-        }
-
+    public void testExceptionInSend() throws HttpCodedException {
         HelloSchema req = new HelloSchema();
         req.setMessage("I am sent using RX");
+
         Context cont = setContext("demo:npe-request:v1");
-
         cont.client().events()
-                .send("demo:npe-request:v1", cont, req, HelloResponseSchema.class).getMessage();
-
-
-
+                .send("demo:npe-request:v1", cont, req, HelloResponseSchema.class);
     }
 
     /**
      * Testing eventBus send ASynchronous
-     * @throws InterruptedException
-     * @throws IOException
-     * @throws ClassNotFoundException
-     * @throws HttpCodedException
      */
     @Test
-    public void testInSendRx() throws InterruptedException, HttpCodedException {
-        synchronized (asyncWait){
-            asyncWait.wait();
-        }
+    public void testInSendRx() throws HttpCodedException {
         HelloSchema req = new HelloSchema();
         req.setMessage("I am sent using RX");
-        Context cont = setContext("demo:hello-request:v1");
 
+        Context cont = setContext("demo:hello-request:v1");
         cont.client().events()
                 .sendRx("demo:hello-request:v1", cont, req, HelloResponseSchema.class)
-                .doOnSuccess(r-> assertEquals("Hello: " + req.getMessage(), r.getMessage()))
+                .doOnSuccess(resp -> assertThat(resp.getMessage(), is("Hello: " + req.getMessage())))
                 .doOnError(Throwable::printStackTrace)
                 .test()
                 .awaitDone(5, TimeUnit.SECONDS)
@@ -218,21 +243,13 @@ public class TLEventBusClientTest extends TestCase {
 
     /**
      * Testing Exception Handling in sendRx
-     * @throws InterruptedException
-     * @throws IOException
-     * @throws ClassNotFoundException
-     * @throws HttpCodedException
      */
     @Test
-    public void testInvalid_NPE_Handler() throws InterruptedException, HttpCodedException {
-        synchronized (asyncWait){
-            asyncWait.wait();
-        }
-
+    public void testInvalid_NPE_Handler() throws HttpCodedException {
         HelloSchema req = new HelloSchema();
         req.setMessage("I am sent using RX");
-        Context cont = setContext("demo:npe-request:v1");
 
+        Context cont = setContext("demo:npe-request:v1");
         cont.client().events()
                 .sendRx("demo:npe-request:v1", cont, req, HelloResponseSchema.class)
                 .doOnError(Throwable::printStackTrace)
@@ -241,11 +258,5 @@ public class TLEventBusClientTest extends TestCase {
                 .assertError(HttpCodedException.class)
                 .assertNoTimeout();
     }
-
-    @After
-    public void tearDown(TestContext context) {
-        vertx.close();
-    }
-
 }
 

@@ -24,6 +24,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 public class TLPolicyLoader {
@@ -255,9 +256,13 @@ public class TLPolicyLoader {
                                 .withName(readResult.getData().getName())
                                 .withContent(readResult.getData().getContent())
                                 .withPolicyType(Data.PolicyType.fromValue(readResult.getData().getPolicyType().value()))
-                                .withEnforcementPoint(Data.EnforcementPoint.fromValue(
-                                        readResult.getData().getEnforcementPoint().value()))
-                                .withStatus(Data.Status.fromValue(readResult.getData().getStatus().value())));
+                                .withEnforcementPoint(Optional.ofNullable(readResult.getData().getEnforcementPoint())
+                                        .map(policyEnforcementPoint -> Data.EnforcementPoint
+                                                .fromValue(policyEnforcementPoint.value()))
+                                        .orElse(null))
+                                .withStatus(Optional.ofNullable(readResult.getData().getStatus())
+                                        .map(policyStatus -> Data.Status.fromValue(policyStatus.value()))
+                                        .orElse(Data.Status.INACTIVE)));
 
     }
 

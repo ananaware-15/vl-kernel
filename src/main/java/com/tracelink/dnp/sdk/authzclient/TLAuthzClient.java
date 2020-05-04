@@ -15,6 +15,7 @@ import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
 import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.lang3.StringUtils;
 
 import java.security.PublicKey;
 import java.util.Optional;
@@ -64,7 +65,7 @@ public class TLAuthzClient implements AuthzClient {
 
     private String validateAndDecodeToken(String jwtAuthzToken) {
         defaultLogger.info("validateAndDecodeToken():..");
-        if (jwtAuthzToken.equalsIgnoreCase("Authz")) {
+        if (StringUtils.isEmpty(jwtAuthzToken) || jwtAuthzToken.equalsIgnoreCase("Authz")) {
             return new JsonObject().toString();
         }
         publicKey = Optional.ofNullable(VaultKeyLoader.getInstance().getPublicKey())

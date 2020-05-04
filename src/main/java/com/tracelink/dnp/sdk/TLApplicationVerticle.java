@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk;
 
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.api.ApplicationModule;
 import com.tracelink.dnp.api.TLEventHandler;
 import com.tracelink.dnp.api.TLEventHandlerReactive;
@@ -20,6 +21,7 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.healthcheck.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.healthcheck.TldbHealthCheck;
+import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.InitialSettings;
 import com.tracelink.dnp.sdk.utils.VerticleHelper;
 import com.tracelink.dnp.utils.ResourceUtils;
@@ -29,7 +31,6 @@ import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
 import org.apache.commons.io.IOUtils;
-import org.apache.commons.lang3.BooleanUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
@@ -70,6 +71,9 @@ public class TLApplicationVerticle extends TLBaseVerticle {
      */
     @Override
     protected Completable onStartup() {
+        // set vertx instance in VertxUtils (lib-admin-utils)
+        VertxUtils.getInstance().init(vertx);
+
         return Observable.fromIterable(internalDelegates).flatMapCompletable(InternalDelegate::onStartup)
                 .andThen(Completable.defer(this::initializePolicyClient))
                 .andThen(Completable.defer(this::loadAuthzSecretKeyFromVault))
@@ -243,8 +247,10 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
     private Completable startHealthChecks() {
         ApplicationHealthCheck.init(getVertx(), 1000L);
-        return Completable.fromAction(() ->
-                ApplicationHealthCheck.register(new TldbHealthCheck(getVertx(), baseLogger)));
+        if (EnvironmentUtils.isWvEnabled()) {
+            ApplicationHealthCheck.register(new TldbHealthCheck(getVertx(), baseLogger));
+        }
+        return Completable.complete();
     }
 
     abstract static class InternalDelegate {

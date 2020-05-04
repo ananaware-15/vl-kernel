@@ -13,6 +13,7 @@ import io.vertx.spi.cluster.ignite.IgniteClusterManager;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.ignite.cache.CacheMode;
 import org.apache.ignite.cache.CacheRebalanceMode;
+import org.apache.ignite.cache.CacheWriteSynchronizationMode;
 import org.apache.ignite.configuration.CacheConfiguration;
 import org.apache.ignite.configuration.IgniteConfiguration;
 import org.apache.ignite.spi.discovery.zk.ZookeeperDiscoverySpi;
@@ -85,8 +86,9 @@ public class TLLauncher extends Launcher {
                 .setRebalanceDelay(100)
                 .setRebalanceBatchesPrefetchCount(3)
                 .setRebalanceBatchSize(512)                     // DEFAULT
-                .setReadFromBackup(true)                        // DEFAULT
-                .setCacheMode(CacheMode.PARTITIONED);           // DEFAULT
+                .setReadFromBackup(true)// DEFAULT
+                .setCacheMode(CacheMode.PARTITIONED)           // DEFAULT
+                .setWriteSynchronizationMode(CacheWriteSynchronizationMode.FULL_ASYNC);
 //                .setAffinity(affinityFunction);
 
         IgniteConfiguration igniteConfiguration = new IgniteConfiguration();

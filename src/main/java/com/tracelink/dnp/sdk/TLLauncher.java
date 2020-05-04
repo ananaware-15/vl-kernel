@@ -11,12 +11,7 @@ import io.vertx.micrometer.VertxPrometheusOptions;
 import io.vertx.micrometer.impl.VertxMetricsFactoryImpl;
 import io.vertx.spi.cluster.ignite.IgniteClusterManager;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.ignite.cache.CacheMode;
-import org.apache.ignite.cache.CacheRebalanceMode;
-import org.apache.ignite.configuration.CacheConfiguration;
-import org.apache.ignite.configuration.ConnectorConfiguration;
 import org.apache.ignite.configuration.IgniteConfiguration;
-import org.apache.ignite.spi.communication.tcp.TcpCommunicationSpi;
 import org.apache.ignite.spi.discovery.zk.ZookeeperDiscoverySpi;
 
 import java.net.InetAddress;
@@ -53,9 +48,9 @@ public class TLLauncher extends Launcher {
         ZookeeperDiscoverySpi discoverySpi = new ZookeeperDiscoverySpi();
         discoverySpi
                 .setClientReconnectDisabled(false)
-                .setSessionTimeout(30_0000)
-                .setZkRootPath("/data")
-                .setJoinTimeout(10_0000);
+//                .setSessionTimeout(30_0000)
+                .setZkRootPath("/data");
+//                .setJoinTimeout(10_0000);
 
         /*
         We need to set the metrics factory explicitly to the one
@@ -74,35 +69,21 @@ public class TLLauncher extends Launcher {
         EventBusOptions eventBusOptions = options.getEventBusOptions();
         eventBusOptions.setClustered(true);
         discoverySpi.setZkConnectionString(ZK_IP);
-        TcpCommunicationSpi communicationSpi = new TcpCommunicationSpi()
-                .setConnectTimeout(100000)
-                .setIdleConnectionTimeout(100000)
-                .setUsePairedConnections(true)
-                .setLocalPort(47100)
-                .setLocalPortRange(100);
 
-        CacheConfiguration configuration = new CacheConfiguration()
-                .setEagerTtl(true)
-                .setEventsDisabled(false)
-                .setRebalanceMode(CacheRebalanceMode.ASYNC)
-                .setName("__vertx.sub")
-                .setReadFromBackup(false)
-                .setBackups(1)
-                .setCacheMode(CacheMode.REPLICATED);
+//        CacheConfiguration configuration = new CacheConfiguration()
+//                .setEagerTtl(true)
+//                .setEventsDisabled(false)
+//                .setRebalanceMode(CacheRebalanceMode.ASYNC)
+//                .setName("__vertx.sub")
+//                .setReadFromBackup(false)
+//                .setBackups(1)
+//                .setCacheMode(CacheMode.REPLICATED);
 
         IgniteConfiguration igniteConfiguration = new IgniteConfiguration();
 
-        ConnectorConfiguration connectorConfiguration = igniteConfiguration.getConnectorConfiguration();
-        connectorConfiguration.setNoDelay(false)
-                .setIdleQueryCursorCheckFrequency(700000)
-                .setIdleTimeout(700000);
         igniteConfiguration
-                .setClientFailureDetectionTimeout(100000)
-                .setConnectorConfiguration(connectorConfiguration)
-                .setFailureDetectionTimeout(100000)
-                .setCacheConfiguration(configuration)
-                .setDiscoverySpi(discoverySpi)
-                .setCommunicationSpi(communicationSpi);
+//                .setCacheConfiguration(configuration)
+                .setDiscoverySpi(discoverySpi);
 
         igniteClusterManager = new IgniteClusterManager(igniteConfiguration);
         options.setEventBusOptions(eventBusOptions)

@@ -21,11 +21,14 @@ import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.RxHelper;
 import io.vertx.reactivex.core.AbstractVerticle;
 import io.vertx.reactivex.core.Context;
+import org.apache.ignite.Ignite;
 
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+
+import static com.tracelink.dnp.sdk.TLLauncher.igniteClusterManager;
 
 
 public abstract class TLBaseVerticle extends AbstractVerticle {
@@ -54,6 +57,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
      */
     @Override
     public Completable rxStart() {
+
         return startupRoutine()
                 .doOnComplete(() -> baseLogger.info("Completed start up routine"))
                 .doOnError(ex -> baseLogger.error("Failed to start module ! ", ex))
@@ -85,6 +89,12 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         baseLogger.info(String.format("Library SDK Version: %s",
                 TLBaseVerticle.class.getPackage().getImplementationVersion())
         );
+
+        Ignite ignite = igniteClusterManager.getIgniteInstance();
+        baseLogger.info("Configured Caches: ", ignite.cacheNames());
+        baseLogger.info("Configured Services: ", ignite.services());
+        baseLogger.info("Cache Configuration: ", ignite.configuration().getCacheConfiguration());
+        baseLogger.info("AsyncMap: ", igniteClusterManager.getAsyncMap("__vertx.subs"));
 
         var threadPoolSize = Integer.parseInt(config.getString("threadPoolSize", "20"));
         threadPool = Executors.newFixedThreadPool(threadPoolSize);

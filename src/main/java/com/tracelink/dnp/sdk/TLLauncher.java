@@ -97,6 +97,12 @@ public class TLLauncher extends Launcher {
                 .setDiscoverySpi(discoverySpi);
 
         igniteClusterManager = new IgniteClusterManager(igniteConfiguration);
+        // ED DEBUG LAUNCHING
+        Ignite ignite = igniteClusterManager.getIgniteInstance();
+        tlLauncherLogger.info("Configured Caches: ", ignite.cacheNames());
+        tlLauncherLogger.info("Configured Services: ", ignite.services());
+        tlLauncherLogger.info("Cache Configuration: ", ignite.configuration().getCacheConfiguration());
+        tlLauncherLogger.info("AsyncMap: ", igniteClusterManager.getAsyncMap("__vertx.subs"));
         options.setEventBusOptions(eventBusOptions)
                 .setMetricsOptions(micrometerMetricsOptions)
                 .setClusterManager(igniteClusterManager);
@@ -105,13 +111,6 @@ public class TLLauncher extends Launcher {
     private String setUpZookeeperIp(Boolean isLocal) {
         tlLauncherLogger = Utils.createLogger(null, "", "tlLauncher", "",
                 this.getClass(), "");
-        // ED DEBUG LAUNCHING
-        Ignite ignite = igniteClusterManager.getIgniteInstance();
-        tlLauncherLogger.info("Configured Caches: ", ignite.cacheNames());
-        tlLauncherLogger.info("Configured Services: ", ignite.services());
-        tlLauncherLogger.info("Cache Configuration: ", ignite.configuration().getCacheConfiguration());
-        tlLauncherLogger.info("AsyncMap: ", igniteClusterManager.getAsyncMap("__vertx.subs"));
-
         if (isLocal) {
             return StringUtils
                     .defaultIfEmpty(System.getenv("ZOOKEEPER_IP"), "127.0.0.1:2181");

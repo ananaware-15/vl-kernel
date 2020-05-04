@@ -16,6 +16,7 @@ import org.apache.ignite.cache.CacheRebalanceMode;
 import org.apache.ignite.cache.CacheWriteSynchronizationMode;
 import org.apache.ignite.configuration.CacheConfiguration;
 import org.apache.ignite.configuration.IgniteConfiguration;
+import org.apache.ignite.spi.communication.tcp.TcpCommunicationSpi;
 import org.apache.ignite.spi.discovery.zk.ZookeeperDiscoverySpi;
 
 import java.net.InetAddress;
@@ -73,7 +74,12 @@ public class TLLauncher extends Launcher {
         EventBusOptions eventBusOptions = options.getEventBusOptions();
         eventBusOptions.setClustered(true);
         discoverySpi.setZkConnectionString(ZK_IP);
-
+        TcpCommunicationSpi communicationSpi = new TcpCommunicationSpi()
+                .setConnectTimeout(100000)
+                .setIdleConnectionTimeout(100000)
+                .setUsePairedConnections(true)
+                .setLocalPort(47100)
+                .setLocalPortRange(100);
 
 //        RendezvousAffinityFunction affinityFunction = new RendezvousAffinityFunction()
 //                .setExcludeNeighbors(true)
@@ -88,7 +94,7 @@ public class TLLauncher extends Launcher {
                 .setRebalanceBatchSize(512)                     // DEFAULT
                 .setReadFromBackup(true)// DEFAULT
                 .setCacheMode(CacheMode.PARTITIONED)           // DEFAULT
-                .setWriteSynchronizationMode(CacheWriteSynchronizationMode.FULL_ASYNC);
+                .setWriteSynchronizationMode(CacheWriteSynchronizationMode.FULL_ASYNC)
 //                .setAffinity(affinityFunction);
 
         IgniteConfiguration igniteConfiguration = new IgniteConfiguration();
@@ -98,7 +104,8 @@ public class TLLauncher extends Launcher {
                 .setFailureDetectionTimeout(100000)
                 .setCacheConfiguration(cacheConfiguration)
                 .setRebalanceThreadPoolSize(1)
-                .setDiscoverySpi(discoverySpi);
+                .setDiscoverySpi(discoverySpi)
+                .setCommunicationSpi(communicationSpi);;
 
         igniteClusterManager = new IgniteClusterManager(igniteConfiguration);
         // ED DEBUG LAUNCHING

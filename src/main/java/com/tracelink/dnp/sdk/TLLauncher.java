@@ -11,8 +11,13 @@ import io.vertx.micrometer.VertxPrometheusOptions;
 import io.vertx.micrometer.impl.VertxMetricsFactoryImpl;
 import io.vertx.spi.cluster.ignite.IgniteClusterManager;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.ignite.cache.CacheMode;
+import org.apache.ignite.cache.CacheRebalanceMode;
+import org.apache.ignite.cache.affinity.rendezvous.RendezvousAffinityFunction;
+import org.apache.ignite.configuration.CacheConfiguration;
 import org.apache.ignite.configuration.IgniteConfiguration;
 import org.apache.ignite.spi.discovery.zk.ZookeeperDiscoverySpi;
+import org.checkerframework.checker.units.qual.C;
 
 import java.net.InetAddress;
 import java.util.Objects;
@@ -70,19 +75,29 @@ public class TLLauncher extends Launcher {
         eventBusOptions.setClustered(true);
         discoverySpi.setZkConnectionString(ZK_IP);
 
-//        CacheConfiguration configuration = new CacheConfiguration()
-//                .setEagerTtl(true)
-//                .setEventsDisabled(false)
-//                .setRebalanceMode(CacheRebalanceMode.ASYNC)
-//                .setName("__vertx.sub")
-//                .setReadFromBackup(false)
-//                .setBackups(1)
-//                .setCacheMode(CacheMode.REPLICATED);
+
+        RendezvousAffinityFunction affinityFunction = new RendezvousAffinityFunction()
+                .setExcludeNeighbors(true)
+                .setPartitions(1024);
+
+        CacheConfiguration cacheConfiguration = new CacheConfiguration()
+                .setEagerTtl(true)                              // DEFAULT
+                // REBALANCE
+                .setRebalanceMode(CacheRebalanceMode.ASYNC)     // DEFAULT
+                .setRebalanceDelay(100)
+                .setRebalanceBatchesPrefetchCount(3)
+                .setRebalanceBatchSize(512)                     // DEFAULT
+                .setRebalanceOrder()
+                .setName("__vertx.sub")
+                .setReadFromBackup(true)                        // DEFAULT
+                .setCacheMode(CacheMode.REPLICATED)             // DEFAULT
+                .setAffinity(affinityFunction);
 
         IgniteConfiguration igniteConfiguration = new IgniteConfiguration();
 
         igniteConfiguration
-//                .setCacheConfiguration(configuration)
+                .setCacheConfiguration(cacheConfiguration)
+                .setRebalanceThreadPoolSize(4)
                 .setDiscoverySpi(discoverySpi);
 
         igniteClusterManager = new IgniteClusterManager(igniteConfiguration);

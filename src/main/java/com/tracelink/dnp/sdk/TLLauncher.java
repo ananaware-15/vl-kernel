@@ -2,7 +2,6 @@ package com.tracelink.dnp.sdk;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.utils.Utils;
-import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.core.Launcher;
 import io.vertx.core.VertxOptions;
 import io.vertx.core.eventbus.EventBusOptions;
@@ -14,8 +13,6 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.ignite.configuration.IgniteConfiguration;
 import org.apache.ignite.spi.discovery.zk.ZookeeperDiscoverySpi;
 
-import java.net.InetAddress;
-import java.util.Objects;
 import java.util.Optional;
 
 public class TLLauncher extends Launcher {
@@ -94,17 +91,18 @@ public class TLLauncher extends Launcher {
     private String setUpZookeeperIp(Boolean isLocal) {
         tlLauncherLogger = Utils.createLogger(null, "", "tlLauncher", "",
                 this.getClass(), "");
-        if (isLocal) {
-            return StringUtils
-                    .defaultIfEmpty(System.getenv("ZOOKEEPER_IP"), "127.0.0.1:2181");
-        } else {
-            String zkDns = StringUtils.join("zk-cs.", ENVIRONMENT, ".svc.cluster.local");
-            return Try.of(() -> InetAddress.getByName(zkDns))
-                    .filter(Objects::nonNull)
-                    .map(InetAddress::getHostAddress)
-                    .onSuccess(add -> tlLauncherLogger.info("Address looked up: {}", add))
-                    .onFailure(ex -> tlLauncherLogger.error("Error while getting zk host address", ex))
-                    .getOrElseGet(ex -> "127.0.0.1:2181");
-        }
+//        if (isLocal) {
+//            return StringUtils
+//                    .defaultIfEmpty(System.getenv("ZOOKEEPER_IP"), "127.0.0.1:2181");
+//        } else {
+//            String zkDns = StringUtils.join("zk-cs.", ENVIRONMENT, ".svc.cluster.local");
+//            return Try.of(() -> InetAddress.getByName(zkDns))
+//                    .filter(Objects::nonNull)
+//                    .map(InetAddress::getHostAddress)
+//                    .onSuccess(add -> tlLauncherLogger.info("Address looked up: {}", add))
+//                    .onFailure(ex -> tlLauncherLogger.error("Error while getting zk host address", ex))
+//                    .getOrElseGet(ex -> "127.0.0.1:2181");
+//        }
+        return "172.20.217.48:2181";
     }
 }

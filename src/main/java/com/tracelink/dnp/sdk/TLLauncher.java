@@ -50,9 +50,9 @@ public class TLLauncher extends Launcher {
         ZookeeperDiscoverySpi discoverySpi = new ZookeeperDiscoverySpi();
         discoverySpi
                 .setClientReconnectDisabled(false)
-//                .setSessionTimeout(30_0000)
-                .setZkRootPath("/data");
-//                .setJoinTimeout(10_0000);
+                .setSessionTimeout(30_0000)
+                .setZkRootPath("/data")
+                .setJoinTimeout(10_000);
 
         /*
         We need to set the metrics factory explicitly to the one

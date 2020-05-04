@@ -197,10 +197,12 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
     }
 
     @Override
-    Completable registerEventsAndAppModules(ModuleContext moduleContext,
-                                            List<Class> handlersClasses,
-                                            List<Class> modulesClasses) {
-        return registerEventHandlers(moduleContext, handlersClasses)
+    Completable registerHandlersAndAppModules(ModuleContext moduleContext, ScanResultHelper scanResultHelper) {
+
+        List<Class> eventHandlersClasses = scanResultHelper.getEventHandlersMap().getOrDefault(this.getClass(), new ArrayList<>());
+        List<Class> modulesClasses = scanResultHelper.getModulesMap().getOrDefault(this.getClass(), new ArrayList<>());
+
+        return registerEventHandlers(moduleContext, eventHandlersClasses)
                 .andThen(registerApplicationModules(moduleContext, modulesClasses))
                 .doOnError(err -> defaultLogger.error("Error While registering Legacy handlers or modules: ", err));
     }

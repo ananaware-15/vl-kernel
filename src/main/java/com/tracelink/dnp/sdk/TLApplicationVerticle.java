@@ -8,9 +8,16 @@ import com.tracelink.dnp.api.TLEventHandler;
 import com.tracelink.dnp.api.TLEventHandlerReactive;
 import com.tracelink.dnp.api.annotation.TLApplicationModule;
 import com.tracelink.dnp.api.annotation.TLHandler;
+import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.handlers.events.DnpEventHandler;
 import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
+import com.tracelink.dnp.api.handlers.messages.TLActivityMessageHandler;
+import com.tracelink.dnp.api.handlers.messages.TLDeciderMessageHandler;
+import com.tracelink.dnp.api.handlers.messages.TLNotificationMessageHandler;
+import com.tracelink.dnp.api.handlers.messages.rx.TLActivityMessageHandlerRx;
+import com.tracelink.dnp.api.handlers.messages.rx.TLDeciderMessageHandlerRx;
+import com.tracelink.dnp.api.handlers.messages.rx.TLNotificationMessageHandlerRx;
 import com.tracelink.dnp.api.module.DnpApplicationModule;
 import com.tracelink.dnp.api.module.rx.DnpApplicationModuleRx;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
@@ -151,21 +158,26 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
         AnnotationProcessor annotationProcessor = new AnnotationProcessor(this.getClass().getClassLoader());
         annotationProcessor.setDeployedAt(moduleContext.getDeployedAt());
-        Single<Map<Class, List<Class>>> handlersMap = findTLHandlerClasses(moduleContext, annotationProcessor);
+        Single<Map<Class, List<Class>>> eventHandlersMap = findTLHandlerClasses(moduleContext, annotationProcessor);
         Single<Map<Class, List<Class>>> modulesMap = findTLApplicationModuleClasses(moduleContext, annotationProcessor);
+        // Scan to find message handlers
+        Single<Map<Class, List<Class>>> messageHandlersMap = findTLMessageHandler(moduleContext, annotationProcessor);
 
-        return handlersMap.zipWith(modulesMap, Pair::of)
-                .flatMapCompletable(handlersModulesMapsPair ->
+        Single<ScanResultHelper> scanResultHelperSingle= Single.zip(eventHandlersMap, modulesMap, messageHandlersMap, (events, modules, messages) -> {
+            ScanResultHelper scannerResultHelper = new ScanResultHelper()
+                    .withEventHandlersMap(events)
+                    .withModulesMap(modules)
+                    .withMessageHandlersMap(messages);
+            return scannerResultHelper;
+        });
+
+        return scanResultHelperSingle
+                .flatMapCompletable(scanResultHelper ->
                         Observable.fromIterable(internalDelegates)
                                 .flatMapCompletable(delegate ->
-                                        delegate.registerConsumers(moduleContext,
-                                                handlersModulesMapsPair.getLeft().getOrDefault(delegate.getClass(),
-                                                        Lists.newArrayList()),
-                                                handlersModulesMapsPair.getRight().getOrDefault(delegate.getClass(),
-                                                        Lists.newArrayList()))
+                                        delegate.registerConsumers(moduleContext, scanResultHelper)
                                                 .onErrorResumeNext(ex -> Completable.complete())));
     }
-
 
     private Single<Map<Class, List<Class>>> findTLApplicationModuleClasses(ModuleContext moduleContext,
                                                                            AnnotationProcessor annotationProcessor) {
@@ -216,6 +228,39 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 .onErrorReturnItem(Maps.newHashMap());
     }
 
+
+    /**
+     * Scan to get all the message handler classes
+     * @param moduleContext         the context for the module
+     * @param annotationProcessor   annotation scanner
+     * @return                      map of message handler classes that grouped by different type of InternalDelegate
+     */
+    private Single<Map<Class, List<Class>>> findTLMessageHandler(ModuleContext moduleContext,
+                                                                 AnnotationProcessor annotationProcessor) {
+
+        Function<Class, Class> groupingFunction = messageHandlerClass -> {
+            if (TLDeciderMessageHandler.class.isAssignableFrom(messageHandlerClass)
+                    || TLActivityMessageHandler.class.isAssignableFrom(messageHandlerClass)
+                    || TLNotificationMessageHandler.class.isAssignableFrom(messageHandlerClass)) {
+                return DnpApplicationVerticleDelegate.class;
+            }
+            if (TLDeciderMessageHandlerRx.class.isAssignableFrom(messageHandlerClass)
+                    || TLActivityMessageHandlerRx.class.isAssignableFrom(messageHandlerClass)
+                    || TLNotificationMessageHandlerRx.class.isAssignableFrom(messageHandlerClass)) {
+                return DnpApplicationVerticleDelegateRx.class;
+            }
+            baseLogger.error(messageHandlerClass.getName() + " class does not extend any supported message handlers");
+            return Void.class;
+        };
+
+        baseLogger.debug("Scanning for message handlers");
+        return annotationProcessor.findAnnotatedClasses(moduleContext.getJar(),
+                getBasePackageForHandlers(), TLMessageHandler.class)
+                .map(classes -> classes.stream().collect(Collectors.groupingBy(groupingFunction, Collectors.toList())))
+                .doOnError(err -> baseLogger.error("Encountered issues while scanning for message handlers", err))
+                .onErrorReturnItem(Maps.newHashMap());
+    }
+
     /**
      * Note that at the moment only the legacy delegate can initialize the PolicyLoader
      * since it relies on the legacy context
@@ -262,9 +307,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
             this.parent = parent;
         }
 
-        abstract Completable registerEventsAndAppModules(ModuleContext moduleContext,
-                                                         List<Class> handlersClasses,
-                                                         List<Class> modulesClasses);
+        abstract Completable registerHandlersAndAppModules(ModuleContext moduleContext, ScanResultHelper scanResultHelper);
 
         /**
          * This method is implemented by all Application Verticles
@@ -297,9 +340,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         /**
          * Method to register consumers
          */
-        Completable registerConsumers(ModuleContext moduleContext,
-                                      List<Class> handlersClasses,
-                                      List<Class> modulesClasses) {
+        Completable registerConsumers(ModuleContext moduleContext, ScanResultHelper scanResultHelper) {
+
             defaultLogger = createStartUpLogger(getVertex(), "default", "startup", "prometheus",
                     this.getClass(), baseLogger.getLicensePlate());
             defaultLogger.info("IS DEBUG ENABLED {}, IS INFO ENABLED {}, IS ERROR ENABLED {}, IS WARN ENABLED {},"
@@ -328,7 +370,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                     })
                     .toMaybe()
                     .ignoreElement()
-                    .andThen(this.registerEventsAndAppModules(moduleContext, handlersClasses, modulesClasses));
+                    .andThen(this.registerHandlersAndAppModules(moduleContext, scanResultHelper));
         }
 
         /**
@@ -398,5 +440,38 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                     })
                     .toList();
         }
+    }
+}
+
+class ScanResultHelper {
+    Map<Class, List<Class>> eventHandlersMap;
+    Map<Class, List<Class>> messageHandlersMap;
+    Map<Class, List<Class>> modulesMap;
+
+    public ScanResultHelper withEventHandlersMap(Map<Class, List<Class>> eventHandlersMap) {
+        this.eventHandlersMap = eventHandlersMap;
+        return this;
+    }
+
+    public ScanResultHelper withMessageHandlersMap(Map<Class, List<Class>> messageHandlersMap) {
+        this.messageHandlersMap = messageHandlersMap;
+        return this;
+    }
+
+    public ScanResultHelper withModulesMap(Map<Class, List<Class>> modulesMap) {
+        this.modulesMap = modulesMap;
+        return this;
+    }
+
+    public Map<Class, List<Class>> getEventHandlersMap() {
+        return eventHandlersMap;
+    }
+
+    public Map<Class, List<Class>> getMessageHandlersMap() {
+        return messageHandlersMap;
+    }
+
+    public Map<Class, List<Class>> getModulesMap() {
+        return modulesMap;
     }
 }

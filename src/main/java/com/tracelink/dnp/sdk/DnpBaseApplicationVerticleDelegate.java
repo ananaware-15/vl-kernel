@@ -13,6 +13,7 @@ import io.reactivex.Observable;
 import io.reactivex.Single;
 import org.apache.commons.collections4.CollectionUtils;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -36,14 +37,15 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                                                       JsonObject configMapAsJsonObject);
 
     @Override
-    Completable registerEventsAndAppModules(ModuleContext moduleContext,
-                                            List<Class> handlersClasses,
-                                            List<Class> modulesClasses) {
+    Completable registerHandlersAndAppModules(ModuleContext moduleContext, ScanResultHelper scanResultHelper) {
         JsonObject configMapAsJsonObject = JsonObject.of(moduleContext.getConfigMap());
+
+        List<Class> eventHandlersClasses = scanResultHelper.getEventHandlersMap().getOrDefault(this.getClass(), new ArrayList<>());
+        List<Class> modulesClasses = scanResultHelper.getModulesMap().getOrDefault(this.getClass(), new ArrayList<>());
 
         return Single.fromCallable(() -> createStartupContext(moduleContext, configMapAsJsonObject))
                 .doOnSuccess(context -> startupContext = context)
-                .flatMapCompletable(processor -> registerEventHandlers(configMapAsJsonObject, handlersClasses))
+                .flatMapCompletable(processor -> registerEventHandlers(configMapAsJsonObject, eventHandlersClasses))
                 .andThen(registerApplicationModules(moduleContext, modulesClasses))
                 .doOnError(err -> defaultLogger.error("Error While registering " + getType()
                         + " handlers or modules: ", err));

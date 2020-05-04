@@ -21,6 +21,7 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager {
     private Vertx vertx;
     private volatile boolean initialized = false;
     private static final String REDIS_ROUTERING_HASH = "GLOBAL_ROUTERING_TABLE";
+    private static final String REDIS_MESSAGE_ROUTERING_HASH = "GLOBAL_MESSAGE_ROUTING_TABLE";
     private ContextLogger contextLogger;
 
     /**
@@ -99,6 +100,7 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager {
      * @param eventName - the event name
      * @return the prefix value based on application name, owner and event name
      */
+    @Override
     public Single<String> getPrefix(String appName, String owner, String eventName) {
         if (!initialized) {
             return Single.error(new TLRedisClientException("Prefix Lookup Manager not initialized."));
@@ -126,5 +128,24 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager {
             return Single.error(new TLRedisClientException("Prefix Lookup Manager not initialized."));
         }
         return redisClient.rxHashGetAllKeyValues(REDIS_ROUTERING_HASH);
+    }
+
+    @Override
+    public Single<String> getMsgHandlerPrefix(String appName, String owner, String messageHandlerName) {
+        if (!initialized) {
+            return Single.error(new TLRedisClientException("Prefix Lookup Manager not initialized."));
+        }
+        String key = StringUtils.joinWith(DELIMITER, appName, owner, messageHandlerName);
+        return getPrefix(key)
+                .onErrorResumeNext(throwable -> {
+                    contextLogger.warn("Could not find a prefix for owner {}, use the default owner", owner);
+                    return getPrefix(StringUtils.joinWith(DELIMITER, appName, PROMETHEUS, messageHandlerName));
+                })
+                .doOnError(throwable -> contextLogger.debug("Could not find a prefix for key {}", key));
+    }
+    private Single<String> getMsgHandlerPrefix(String key) {
+        contextLogger.debug("looking up message handler prefix for key: {}", key);
+        return redisClient.rxGetHashFieldValue(REDIS_MESSAGE_ROUTERING_HASH, key)
+                .doOnSuccess(res -> contextLogger.debug("found key {} mapped to {}", key, res));
     }
 }

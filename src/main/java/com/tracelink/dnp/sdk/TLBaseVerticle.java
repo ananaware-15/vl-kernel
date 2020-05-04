@@ -97,17 +97,17 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         if (CollectionUtils.isEmpty(ignite.cacheNames())) {
             baseLogger.info("Configured Caches is empty ");
         } else {
-            baseLogger.info("Configured Caches: ", ignite.cacheNames());
+            baseLogger.info("Configured Caches: {}", ignite.cacheNames());
         }
         if (ignite.services() == null) {
             baseLogger.info("services is empty ");
         } else {
-            baseLogger.info("Configured Services: ", ignite.services());
+            baseLogger.info("Configured Services: {}", ignite.services());
         }
         if (CollectionUtils.isEmpty(Arrays.asList(ignite.configuration().getCacheConfiguration()))) {
             baseLogger.info("Cache Configuration: is empty ");
         } else {
-            baseLogger.info("Cache Configuration: ", ignite.configuration().getCacheConfiguration());
+            baseLogger.info("Cache Configuration: {}", ignite.configuration().getCacheConfiguration());
         }
         if (MapUtils.isEmpty(igniteClusterManager.getSyncMap("__vertx.subs"))) {
             baseLogger.info("getSyncMap is empty ");

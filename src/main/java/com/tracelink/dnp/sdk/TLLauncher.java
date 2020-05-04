@@ -87,7 +87,6 @@ public class TLLauncher extends Launcher {
                 .setRebalanceDelay(100)
                 .setRebalanceBatchesPrefetchCount(3)
                 .setRebalanceBatchSize(512)                     // DEFAULT
-                .setRebalanceOrder()
                 .setName("__vertx.sub")
                 .setReadFromBackup(true)                        // DEFAULT
                 .setCacheMode(CacheMode.REPLICATED)             // DEFAULT

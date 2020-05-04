@@ -11,6 +11,8 @@ import io.vertx.micrometer.VertxPrometheusOptions;
 import io.vertx.micrometer.impl.VertxMetricsFactoryImpl;
 import io.vertx.spi.cluster.ignite.IgniteClusterManager;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.ignite.Ignite;
+import org.apache.ignite.IgniteCluster;
 import org.apache.ignite.cache.CacheMode;
 import org.apache.ignite.cache.CacheRebalanceMode;
 import org.apache.ignite.cache.affinity.rendezvous.RendezvousAffinityFunction;
@@ -80,22 +82,22 @@ public class TLLauncher extends Launcher {
                 .setExcludeNeighbors(true)
                 .setPartitions(1024);
 
-        CacheConfiguration cacheConfiguration = new CacheConfiguration()
-                .setEagerTtl(true)                              // DEFAULT
-                // REBALANCE
-                .setRebalanceMode(CacheRebalanceMode.ASYNC)     // DEFAULT
-                .setRebalanceDelay(100)
-                .setRebalanceBatchesPrefetchCount(3)
-                .setRebalanceBatchSize(512)                     // DEFAULT
-                .setName("__vertx.sub")
-                .setReadFromBackup(true)                        // DEFAULT
-                .setCacheMode(CacheMode.REPLICATED)             // DEFAULT
-                .setAffinity(affinityFunction);
+//        CacheConfiguration cacheConfiguration = new CacheConfiguration()
+//                .setEagerTtl(true)                              // DEFAULT
+//                // REBALANCE
+//                .setRebalanceMode(CacheRebalanceMode.ASYNC)     // DEFAULT
+//                .setRebalanceDelay(100)
+//                .setRebalanceBatchesPrefetchCount(3)
+//                .setRebalanceBatchSize(512)                     // DEFAULT
+//                .setName("__vertx.sub")
+//                .setReadFromBackup(true)                        // DEFAULT
+//                .setCacheMode(CacheMode.REPLICATED)             // DEFAULT
+//                .setAffinity(affinityFunction);
 
         IgniteConfiguration igniteConfiguration = new IgniteConfiguration();
 
         igniteConfiguration
-                .setCacheConfiguration(cacheConfiguration)
+//                .setCacheConfiguration(cacheConfiguration)
                 .setRebalanceThreadPoolSize(4)
                 .setDiscoverySpi(discoverySpi);
 
@@ -108,6 +110,13 @@ public class TLLauncher extends Launcher {
     private String setUpZookeeperIp(Boolean isLocal) {
         tlLauncherLogger = Utils.createLogger(null, "", "tlLauncher", "",
                 this.getClass(), "");
+        // ED DEBUG LAUNCHING
+        Ignite ignite = igniteClusterManager.getIgniteInstance();
+        tlLauncherLogger.info("Configured Caches: ", ignite.cacheNames());
+        tlLauncherLogger.info("Configured Services: ", ignite.services());
+        tlLauncherLogger.info("Cache Configuration: ", ignite.configuration().getCacheConfiguration());
+        tlLauncherLogger.info("AsyncMap: ", igniteClusterManager.getAsyncMap("__vertx.subs"));
+
         if (isLocal) {
             return StringUtils
                     .defaultIfEmpty(System.getenv("ZOOKEEPER_IP"), "127.0.0.1:2181");

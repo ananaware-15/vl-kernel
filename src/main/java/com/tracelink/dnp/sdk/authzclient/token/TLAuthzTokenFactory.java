@@ -7,7 +7,6 @@ import org.apache.commons.lang3.StringUtils;
  * The Authz Token Factory
  */
 public class TLAuthzTokenFactory {
-    private TLAuthzTokenClient singleInstance = null;
 
     /**
      * Returns a Authz Token Client instance based on the runtime environment.
@@ -16,20 +15,14 @@ public class TLAuthzTokenFactory {
      * @return - The authz token client for decoding tokens.
      */
     public TLAuthzTokenClient getTokenClient(DnpContextBuilder builder) {
-        if (singleInstance != null) {
-            return singleInstance;
-        }
-
         String useLocalPublicKey = System.getProperty("local", "false");
         if (StringUtils.isNotEmpty(useLocalPublicKey) && Boolean.parseBoolean(useLocalPublicKey)) {
             LocalAuthzTokenClientFactory tokenProvider = new LocalAuthzTokenClientFactory();
 
-            singleInstance = tokenProvider.getInstance(builder);
-            return singleInstance;
+            return tokenProvider.getInstance(builder);
         }
 
         RemoteAuthzTokenClientFactory remoteAuthzTokenClientFactory = new RemoteAuthzTokenClientFactory();
-        singleInstance = remoteAuthzTokenClientFactory.getInstance(builder);
-        return singleInstance;
+        return remoteAuthzTokenClientFactory.getInstance(builder);
     }
 }

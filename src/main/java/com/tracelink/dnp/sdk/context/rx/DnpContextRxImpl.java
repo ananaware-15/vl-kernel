@@ -13,6 +13,7 @@ import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.sdk.authzclient.policy.DnpPolicyClientRxImpl;
+import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.configuration.ConfigurationClientImpl;
 import com.tracelink.dnp.sdk.context.headers.HeadersImpl;
@@ -43,7 +44,8 @@ public class DnpContextRxImpl implements DnpContextRx {
         // Create standalone clients first
         this.logger = builder.getLogger();
         this.configurationClient = new ConfigurationClientImpl(builder.getConfig());
-        this.headers = new HeadersImpl(builder.getTokenClient(), builder.getHeader());
+        TLAuthzTokenClient tokenClient = builder.getTokenClient();
+        this.headers = new HeadersImpl(tokenClient, builder.getHeader());
 
         this.timerClient = new TimerClientRxImpl(builder);
         this.transportClient = new TransportClientRxImpl(builder);

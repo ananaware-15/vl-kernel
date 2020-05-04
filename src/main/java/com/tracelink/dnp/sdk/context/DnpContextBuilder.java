@@ -5,6 +5,8 @@ import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
+import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
 import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.handlers.events.DnpEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
@@ -20,6 +22,7 @@ public class DnpContextBuilder {
     private HeadersInternalRequestHeaderV2 header;
     private ContextLogger logger;
     private Vertx vertx;
+    private TLAuthzTokenFactory tokenFactory;
 
     public enum BuilderType {
         RX,
@@ -70,6 +73,7 @@ public class DnpContextBuilder {
 
     private DnpContextBuilder(BuilderType builderType) {
         this.builderType = builderType;
+        this.tokenFactory = new TLAuthzTokenFactory();
     }
 
     /**
@@ -119,6 +123,14 @@ public class DnpContextBuilder {
     public DnpContextBuilder withVertx(Vertx vertx) {
         this.vertx = vertx;
         return this;
+    }
+
+    /**
+     * Returns the token client.
+     * @return - The token client.
+     */
+    public TLAuthzTokenClient getTokenClient() {
+        return tokenFactory.getTokenClient(this);
     }
 
     public TLContext build() {

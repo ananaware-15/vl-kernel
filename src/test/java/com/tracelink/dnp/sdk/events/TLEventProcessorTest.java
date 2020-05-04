@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.events;
 
 import com.github.fge.jsonschema.core.exceptions.ProcessingException;
+import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.TLEventHandler;
 import com.tracelink.dnp.api.TLEventHandlerReactive;
 import com.tracelink.dnp.api.annotation.TLHandler;
@@ -127,6 +128,26 @@ public class TLEventProcessorTest {
         metricTestUtils.addCounter(processEventSuccess, "success");
         metricTestUtils.addCounter(processEventFailed, "failed");
         metricTestUtils.mockTimers();
+    }
+
+    @Test
+    public void testConstructWithNullConfigEntries() {
+        Map<String, Object> moduleConfigMap = Maps.newHashMap();
+        moduleConfigMap.put("key1", "value1");
+        moduleConfigMap.put("key2", "");
+        moduleConfigMap.put("key3", null);
+
+        Vertx vertx = mock(Vertx.class);
+        TLEventHandlerGood handler = new TLEventHandlerGood();
+        TLEventProcessor processor = TLEventProcessor.builder()
+                .withVertx(vertx)
+                .withEventHandlerData(createEventHandlerData(handler))
+                .withThreadPool(threadPool)
+                .withModuleConfigMap(moduleConfigMap)
+                .build()
+                .blockingGet();
+
+        assertNotNull("Processor must have been created.", processor);
     }
 
     @Test(timeout = TIMEOUT)

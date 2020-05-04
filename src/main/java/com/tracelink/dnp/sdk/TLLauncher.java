@@ -14,8 +14,13 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.ignite.cache.CacheMode;
 import org.apache.ignite.cache.CacheWriteSynchronizationMode;
 import org.apache.ignite.configuration.CacheConfiguration;
+import org.apache.ignite.cache.CacheMode;
+import org.apache.ignite.cache.CacheRebalanceMode;
+import org.apache.ignite.cache.CacheWriteSynchronizationMode;
+import org.apache.ignite.configuration.CacheConfiguration;
 import org.apache.ignite.configuration.IgniteConfiguration;
 import org.apache.ignite.events.EventType;
+import org.apache.ignite.spi.communication.tcp.TcpCommunicationSpi;
 import org.apache.ignite.spi.discovery.zk.ZookeeperDiscoverySpi;
 
 import java.net.InetAddress;
@@ -73,6 +78,11 @@ public class TLLauncher extends Launcher {
         EventBusOptions eventBusOptions = options.getEventBusOptions();
         eventBusOptions.setClustered(true);
         discoverySpi.setZkConnectionString(ZK_IP);
+        TcpCommunicationSpi communicationSpi = new TcpCommunicationSpi()
+                .setUsePairedConnections(true)
+                .setSocketWriteTimeout(4000)
+                .setLocalPort(47100)
+                .setLocalPortRange(100);
 
 
         CacheConfiguration cacheConfiguration = new CacheConfiguration()
@@ -87,6 +97,7 @@ public class TLLauncher extends Launcher {
         igniteConfiguration
                 .setCacheConfiguration(cacheConfiguration)
                 .setIncludeEventTypes(EventType.EVT_CACHE_OBJECT_REMOVED)
+                .setCommunicationSpi(communicationSpi)
                 .setDiscoverySpi(discoverySpi);
 
         igniteClusterManager = new IgniteClusterManager(igniteConfiguration);

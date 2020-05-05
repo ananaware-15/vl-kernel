@@ -22,7 +22,7 @@ public class DnpPolicyClientImpl implements PolicyClient {
 
     private ContextLogger logger;
     private EventInfo eventInfo;
-    private Vertx vertx;;
+    private Vertx vertx;
     private JsonObject tokenJson;
 
     /**

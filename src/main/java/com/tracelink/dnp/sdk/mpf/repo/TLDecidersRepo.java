@@ -8,7 +8,7 @@
 
 package com.tracelink.dnp.sdk.mpf.repo;
 
-import com.tracelink.dnp.sdk.handlers.messages.common.DNPBaseDeciderProcessor;
+import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseDeciderProcessor;
 
 import java.util.Optional;
 
@@ -27,12 +27,16 @@ public class TLDecidersRepo extends TLMessageHandlersRepo {
         return TLDecidersRepoHelper.INSTANCE;
     }
 
-    public void addDecider(DNPBaseDeciderProcessor deciderProcessor) {
+    public void addDecider(DnpBaseDeciderProcessor deciderProcessor) {
         super.addMessageHandler(deciderProcessor);
     }
 
-    public Optional<DNPBaseDeciderProcessor> getDecider(String deciderFQN) {
+    public void removeDecider(DnpBaseDeciderProcessor deciderProcessor) {
+        super.removeMessageHandler(deciderProcessor);
+    }
+
+    public Optional<DnpBaseDeciderProcessor> getDecider(String deciderFQN) {
         return super.getMessageHandler(deciderFQN)
-                .map(messageProcessor -> (DNPBaseDeciderProcessor)messageProcessor);
+                .map(messageProcessor -> (DnpBaseDeciderProcessor)messageProcessor);
     }
 }

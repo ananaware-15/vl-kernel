@@ -8,7 +8,7 @@
 
 package com.tracelink.dnp.sdk.mpf.repo;
 
-import com.tracelink.dnp.sdk.handlers.messages.common.DNPBaseNotificationProcessor;
+import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseNotificationProcessor;
 
 import java.util.Optional;
 
@@ -22,12 +22,16 @@ public class TLNotificationHandlersRepo extends TLMessageHandlersRepo {
         return TLNotificationHandlersRepoHelper.INSTANCE;
     }
 
-    public void addNotificationHandler(DNPBaseNotificationProcessor notificationProcessor) {
+    public void addNotificationHandler(DnpBaseNotificationProcessor notificationProcessor) {
         super.addMessageHandler(notificationProcessor);
     }
 
-    public Optional<DNPBaseNotificationProcessor> getNotificationHandler(String notificationHandlerFQN) {
+    public void removeNotificationHandler(DnpBaseNotificationProcessor notificationProcessor) {
+        super.removeMessageHandler(notificationProcessor);
+    }
+
+    public Optional<DnpBaseNotificationProcessor> getNotificationHandler(String notificationHandlerFQN) {
         return super.getMessageHandler(notificationHandlerFQN)
-                .map(messageProcessor -> (DNPBaseNotificationProcessor)messageProcessor);
+                .map(messageProcessor -> (DnpBaseNotificationProcessor)messageProcessor);
     }
 }

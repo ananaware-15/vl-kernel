@@ -1,0 +1,64 @@
+/*
+ *
+ *  * Copyright (C) 2020. TraceLink Inc.
+ *  * All rights reserved.
+ *  * www.tracelink.com
+ *
+ */
+
+package com.tracelink.dnp.sdk.handlers.messages.rx;
+
+import com.tracelink.dnp.api.annotation.TLMessageHandler;
+import com.tracelink.dnp.api.handlers.messages.TLActivityMessageHandler;
+import com.tracelink.dnp.api.handlers.messages.rx.TLActivityMessageHandlerRx;
+import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
+import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseActivityProcessor;
+import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.JsonObject;
+import io.vertx.reactivex.core.Vertx;
+
+import java.util.concurrent.ExecutorService;
+
+/**
+ * The class for reactive activity processor
+ * @author: Andy Nie
+ * Created on 2020-05-05
+ */
+public class DnpActivityProcessorRx extends DnpBaseActivityProcessor {
+
+    private TLActivityMessageHandlerRx activityMessageHandler;
+    private String messageService;
+    private String messageType;
+
+    public DnpActivityProcessorRx(Vertx vertx,
+                                  ExecutorService threadPool,
+                                  JsonObject moduleConfig,
+                                  ModuleContext moduleContext,
+                                  TLActivityMessageHandlerRx activityMessageHandler,
+                                  String licensePlate) {
+
+        super(vertx, threadPool, moduleConfig, moduleContext, licensePlate);
+        this.activityMessageHandler = activityMessageHandler;
+
+        getAnnotationInformation()
+                .onSuccess(annotations -> {
+                    this.messageService = annotations.messageService();
+                    this.messageType = annotations.messageType();
+                })
+                .orElseThrow(err -> {
+                    String errMsg = String.format("Fail to get message handler annotation for %s", this.getClass().getSimpleName());
+                    throw new IllegalArgumentException(errMsg, err);
+                });
+    }
+
+    @Override
+    protected Try<TLMessageHandler> getAnnotationInformation() {
+        return AnnotationProcessor.getAnnotation(activityMessageHandler.getClass(), TLMessageHandler.class);
+    }
+
+    @Override
+    public String getName() {
+        return String.format("%s:%s", messageService, messageType);
+    }
+}

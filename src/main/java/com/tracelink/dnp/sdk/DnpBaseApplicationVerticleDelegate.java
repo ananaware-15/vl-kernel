@@ -5,10 +5,16 @@ import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.sdk.TLApplicationVerticle.InternalDelegate;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
+import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
+import com.tracelink.dnp.sdk.mpf.repo.TLActivityHandlersRepo;
+import com.tracelink.dnp.sdk.mpf.repo.TLDecidersRepo;
+import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlersRepo;
+import com.tracelink.dnp.sdk.mpf.repo.TLNotificationHandlersRepo;
 import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
+import io.reactivex.CompletableSource;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import org.apache.commons.collections4.CollectionUtils;
@@ -21,6 +27,10 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     TLContext startupContext;
     private List<TLApplicationModuleHolder> appModuleHolders = Lists.newArrayList();
     private List<TLEventProcessor> eventProcessors = Lists.newArrayList();
+    private List<TLMessageProcessor> messageProcessors = Lists.newArrayList();
+    private TLDecidersRepo decidersRepo = TLDecidersRepo.getInstance();
+    private TLActivityHandlersRepo activityHandlersRepo = TLActivityHandlersRepo.getInstance();
+    private TLNotificationHandlersRepo notificationHandlersRepo = TLNotificationHandlersRepo.getInstance();
 
     enum Type {
         Dnp,
@@ -42,13 +52,20 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
 
         List<Class> eventHandlersClasses = scanResultHelper.getEventHandlersMap().getOrDefault(this.getClass(), new ArrayList<>());
         List<Class> modulesClasses = scanResultHelper.getModulesMap().getOrDefault(this.getClass(), new ArrayList<>());
+        List<Class> messageHandlersClasses = scanResultHelper.getModulesMap().getOrDefault(this.getClass(), new ArrayList<>());
+
+        String errMsg = "Error While registering {} with {}";
 
         return Single.fromCallable(() -> createStartupContext(moduleContext, configMapAsJsonObject))
                 .doOnSuccess(context -> startupContext = context)
                 .flatMapCompletable(processor -> registerEventHandlers(configMapAsJsonObject, eventHandlersClasses))
+                .doOnError(err -> defaultLogger.error(errMsg, getType(), "event handlers", err))
                 .andThen(registerApplicationModules(moduleContext, modulesClasses))
-                .doOnError(err -> defaultLogger.error("Error While registering " + getType()
-                        + " handlers or modules: ", err));
+                .doOnError(err -> defaultLogger.error(errMsg, getType(), "modules", err))
+                .andThen(registerMessageHandlers(configMapAsJsonObject, messageHandlersClasses))
+                .doOnError(err -> defaultLogger.error(errMsg, getType(), "message handlers", err));
+
+
     }
 
     private Completable registerEventHandlers(JsonObject configMapAsJsonObject,
@@ -73,7 +90,29 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .onErrorComplete();
     }
 
+    private Completable registerMessageHandlers(JsonObject configMapAsJsonObject, List<Class> messageHandlersClasses) {
+        return Single.just(messageHandlersClasses)
+                .flatMapCompletable(listClasses -> Observable.fromIterable(listClasses)
+                        .flatMapCompletable(classHandler ->
+                                createAndRegisterMessageHandlerProcessor(classHandler, configMapAsJsonObject)
+                                        // ignore the error if handlers fail to register
+                                        .onErrorComplete()))
+                .doOnComplete(() -> defaultLogger.debug("Total {} Message Handlers registered: {}",
+                        getType(), messageProcessors.size()));
+    }
+
+    private Completable createAndRegisterMessageHandlerProcessor(Class clazz, JsonObject configMapAsJsonObject) {
+        return createMessageProcessor(clazz, configMapAsJsonObject)
+                .doOnSuccess(messageProcessors::add)
+                .flatMapCompletable(processor -> processor.register(startupContext))
+                .doOnError(e -> defaultLogger.error("failed to register {} message handler, error: ", getType(), e))
+                // ignore error if handler fails to register, we want to keep proceeding
+                .onErrorComplete();
+    }
+
     abstract Single<TLEventProcessor> createProcessor(Class clazz, JsonObject configMapAsJsonObject);
+
+    abstract Single<TLMessageProcessor> createMessageProcessor(Class clazz, JsonObject configMapAsJsonObject);
 
     private Completable registerApplicationModules(ModuleContext moduleContext, List<Class> modulesClasses) {
         return Single.just(modulesClasses)
@@ -93,6 +132,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     }
 
     protected abstract Single<TLApplicationModuleHolder> createModule(Class clazz);
+
 
     @Override
     Completable onStartup() {

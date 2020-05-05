@@ -40,6 +40,8 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
     protected PropertiesUtils propertiesUtils = new PropertiesUtils();
     protected static ContextLogger baseLogger;
     protected ExecutorService threadPool;
+    // A thread pool to handle non-reactive message handlers
+    protected ExecutorService messageHandlersThreadPool;
 
     protected abstract String getVerticleName();
 
@@ -88,6 +90,16 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
 
         var threadPoolSize = Integer.parseInt(config.getString("threadPoolSize", "20"));
         threadPool = Executors.newFixedThreadPool(threadPoolSize);
+
+        // Get configuration for message handlers threads pool
+        int msgThreadPoolSize = Integer.parseInt(config.getString("msgThreadPoolSize", "0"));
+        // Use a separate thread pool if configured, otherwise use the default thread pool
+        if (msgThreadPoolSize > 0) {
+            messageHandlersThreadPool = Executors.newFixedThreadPool(msgThreadPoolSize);
+        } else {
+            messageHandlersThreadPool = threadPool;
+        }
+
         TLThreadHelper.setVertxEventLoopScheduler(RxHelper.scheduler(vertx.getDelegate()));
         TLThreadHelper.setThreadPoolExecutorService(threadPool);
 

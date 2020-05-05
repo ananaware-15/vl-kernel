@@ -8,7 +8,7 @@
 
 package com.tracelink.dnp.sdk.mpf.repo;
 
-import com.tracelink.dnp.sdk.handlers.messages.common.DNPBaseActivityProcessor;
+import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseActivityProcessor;
 
 import java.util.Optional;
 
@@ -22,12 +22,16 @@ public class TLActivityHandlersRepo extends TLMessageHandlersRepo {
         return TLActivityHandlersRepoHelper.INSTANCE;
     }
 
-    public void addActivityHandler(DNPBaseActivityProcessor activityHandlerProcessor) {
+    public void addActivityHandler(DnpBaseActivityProcessor activityHandlerProcessor) {
         super.addMessageHandler(activityHandlerProcessor);
     }
 
-    public Optional<DNPBaseActivityProcessor> getActivityHandler(String activityHandlerFQN) {
+    public void removeActivityHandler(DnpBaseActivityProcessor activityHandlerProcessor) {
+        super.removeMessageHandler(activityHandlerProcessor);
+    }
+
+    public Optional<DnpBaseActivityProcessor> getActivityHandler(String activityHandlerFQN) {
         return super.getMessageHandler(activityHandlerFQN)
-                .map(messageProcessor -> (DNPBaseActivityProcessor)messageProcessor);
+                .map(messageProcessor -> (DnpBaseActivityProcessor)messageProcessor);
     }
 }

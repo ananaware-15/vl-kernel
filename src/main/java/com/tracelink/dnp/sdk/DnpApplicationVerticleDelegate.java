@@ -9,6 +9,8 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.TLDBClientsCache;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
+import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
+import com.tracelink.dnp.sdk.handlers.messages.common.DnpMessageProcessorBuilder;
 import com.tracelink.dnp.sdk.module.DnpApplicationModuleHolder;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -59,6 +61,21 @@ final class DnpApplicationVerticleDelegate extends DnpBaseApplicationVerticleDel
                                 .withLicensePlate(defaultLogger.getLicensePlate())
                                 .buildNonRx());
     }
+
+    @Override
+    Single<TLMessageProcessor> createMessageProcessor(Class clazz, JsonObject configMapAsJsonObject) {
+        return Single.fromCallable(() -> clazz.getDeclaredConstructor().newInstance())
+                .flatMap(messageHandler ->
+                    new DnpMessageProcessorBuilder()
+                            .withMessageHandler(messageHandler)
+                            .withVertx(getVertex())
+                            .withModuleConfig(configMapAsJsonObject)
+                            .withThreadPool(parent.messageHandlersThreadPool)
+                            .withLicensePlate(defaultLogger.getLicensePlate())
+                            .buildNonRx());
+    }
+
+
 
     @Override
     protected Single<TLApplicationModuleHolder> createModule(Class clazz) {

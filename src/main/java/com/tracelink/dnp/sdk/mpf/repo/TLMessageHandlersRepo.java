@@ -35,6 +35,13 @@ public abstract class TLMessageHandlersRepo {
         delegate.put(messageProcessor.getFQN(), messageProcessor);
     }
 
+    public void removeMessageHandler(TLMessageProcessor messageProcessor) {
+        if (delegate == null) {
+            throw new IllegalStateException("delegate map is null!");
+        }
+        delegate.remove(messageProcessor.getFQN());
+    }
+
     public Optional<TLMessageProcessor> getMessageHandler(String messageHandlerFQN) {
         if (delegate == null) {
             throw new IllegalStateException("delegate map is null!");

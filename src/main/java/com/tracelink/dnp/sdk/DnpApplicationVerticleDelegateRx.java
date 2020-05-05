@@ -9,6 +9,8 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientsRxCache;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
+import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
+import com.tracelink.dnp.sdk.handlers.messages.common.DnpMessageProcessorBuilder;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.module.rx.DnpApplicationModuleHolderRx;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -55,6 +57,19 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
                                 .withVertx(getVertex())
                                 .withModuleConfig(configMapAsJsonObject)
                                 .withThreadPool(parent.threadPool)
+                                .withLicensePlate(defaultLogger.getLicensePlate())
+                                .buildRx());
+    }
+
+    @Override
+    Single<TLMessageProcessor> createMessageProcessor(Class clazz, JsonObject configMapAsJsonObject) {
+        return Single.fromCallable(() -> clazz.getDeclaredConstructor().newInstance())
+                .flatMap(messageHandler ->
+                        new DnpMessageProcessorBuilder()
+                                .withMessageHandler(messageHandler)
+                                .withVertx(getVertex())
+                                .withModuleConfig(configMapAsJsonObject)
+                                .withThreadPool(parent.messageHandlersThreadPool)
                                 .withLicensePlate(defaultLogger.getLicensePlate())
                                 .buildRx());
     }

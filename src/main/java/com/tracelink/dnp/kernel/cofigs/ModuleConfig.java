@@ -4,7 +4,9 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import io.vertx.core.json.Json;
 
 import java.util.List;
+import java.util.Map;
 
+@SuppressWarnings("unused")
 public class ModuleConfig {
 
     private String name;
@@ -18,6 +20,8 @@ public class ModuleConfig {
     private String aws;
 
     private List<ModuleContext.ModuleVerticleConfig> configs;
+
+    private Map<String, Object> configMap;
 
     public String getName() {
         return name;
@@ -65,6 +69,14 @@ public class ModuleConfig {
 
     public void setConfigs(List<ModuleContext.ModuleVerticleConfig> configs) {
         this.configs = configs;
+    }
+
+    public Map<String, Object> getConfigMap() {
+        return configMap;
+    }
+
+    public void setConfigMap(Map<String, Object> configMap) {
+        this.configMap = configMap;
     }
 
     @Override

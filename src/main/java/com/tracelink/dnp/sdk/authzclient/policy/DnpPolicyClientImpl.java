@@ -27,6 +27,7 @@ public class DnpPolicyClientImpl implements PolicyClient {
     /**
      *
      * @param builder context builder
+     * @param tokenClient auth token client
      */
     public DnpPolicyClientImpl(DnpContextBuilder builder, TLAuthzTokenClient tokenClient) {
         logger = builder.getLogger();

@@ -3,6 +3,8 @@ package com.tracelink.dnp.sdk.authzclient.policy;
 
 public class EventInfo {
     private String requestDataspace;
+    private String currentEventTopic;
+    private String callingMethod;
 
     public String getRequestDataspace() {
         return requestDataspace;
@@ -15,9 +17,6 @@ public class EventInfo {
     public String getCallingMethod() {
         return callingMethod;
     }
-
-    private String currentEventTopic;
-    private String callingMethod;
 
     private EventInfo(EventInfoBuilder builder) {
         this.requestDataspace = builder.requestDataspace;

@@ -14,6 +14,7 @@ import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Observable;
 import io.reactivex.Single;
+import io.vertx.reactivex.core.Vertx;
 
 import java.util.List;
 
@@ -21,7 +22,7 @@ public class DnpPolicyClientRxImpl implements PolicyClientRx {
 
     private ContextLogger logger;
     private EventInfo eventInfo;
-    private DnpContextBuilder builder;
+    private Vertx vertx;
     private JsonObject tokenJson;
 
     /**
@@ -34,7 +35,7 @@ public class DnpPolicyClientRxImpl implements PolicyClientRx {
         this.eventInfo = EventInfo.builder().withCurrentEventTopic(builder.getHeader().getEventName())
                 .withCallingMethod(builder.getHeader().getFromMethod())
                 .withRequestDataspace(builder.getHeader().getDataspace()).build();
-        this.builder = builder;
+        this.vertx = builder.getVertx();
         this.tokenJson = tokenClient.getAuthzClaims();
     }
 
@@ -57,7 +58,7 @@ public class DnpPolicyClientRxImpl implements PolicyClientRx {
     private Single<Boolean> verifyMultiplePolicies(DnpOpaInput opaInputJson, String policyName) {
         logger.debug("Rx-verifyMultiplePolicies(): start ... ");
 
-        PolicyUtils policyUtils = initialize(builder);
+        PolicyUtils policyUtils = initialize();
 
         if (opaInputJson == null) {
             return Single.just(false);
@@ -91,9 +92,9 @@ public class DnpPolicyClientRxImpl implements PolicyClientRx {
                 .map(callResult -> callResult);
     }
 
-    private PolicyUtils initialize(DnpContextBuilder builder) {
+    private PolicyUtils initialize() {
         logger.debug("initialize the OPA Client ..");
-        TLOpaClient opaClient =  new TLOpaClient(OpaConfigurationConstants.OPA_CLIENT_PORT, builder.getVertx());
+        TLOpaClient opaClient =  new TLOpaClient(OpaConfigurationConstants.OPA_CLIENT_PORT,vertx);
         return new PolicyUtils(opaClient,logger);
     }
 }

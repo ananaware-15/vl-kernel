@@ -14,6 +14,7 @@ import com.tracelink.dnp.sdk.authzclient.utils.PolicyUtils;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import io.vertx.reactivex.core.Vertx;
 
 import java.util.List;
 
@@ -21,7 +22,7 @@ public class DnpPolicyClientImpl implements PolicyClient {
 
     private ContextLogger logger;
     private EventInfo eventInfo;
-    private DnpContextBuilder builder;
+    private Vertx vertx;;
     private JsonObject tokenJson;
 
     /**
@@ -34,7 +35,7 @@ public class DnpPolicyClientImpl implements PolicyClient {
         this.eventInfo = EventInfo.builder().withCurrentEventTopic(builder.getHeader().getEventName())
                 .withCallingMethod(builder.getHeader().getFromMethod())
                 .withRequestDataspace(builder.getHeader().getDataspace()).build();
-        this.builder = builder;
+        this.vertx = builder.getVertx();
         this.tokenJson = tokenClient.getAuthzClaims();
     }
 
@@ -55,7 +56,7 @@ public class DnpPolicyClientImpl implements PolicyClient {
 
     private Boolean verifyMultiplePolicies(DnpOpaInput opaInputJson, String policyName) throws DnpException {
         logger.debug("NonRx- verifyMultiplePolicies(): start ... ");
-        PolicyUtils policyUtils = initialize(builder);
+        PolicyUtils policyUtils = initialize();
         List<String> availablePolicies
                 = policyUtils.sortAvailablePolicies(TLPolicyLoader.searchPolicyEndWith(policyName));
 
@@ -79,9 +80,9 @@ public class DnpPolicyClientImpl implements PolicyClient {
         return true;
     }
 
-    private PolicyUtils initialize(DnpContextBuilder builder) {
+    private PolicyUtils initialize() {
         logger.debug("initialize the OPA Client ..");
-        TLOpaClient opaClient =  new TLOpaClient(OpaConfigurationConstants.OPA_CLIENT_PORT, builder.getVertx());
+        TLOpaClient opaClient =  new TLOpaClient(OpaConfigurationConstants.OPA_CLIENT_PORT, vertx);
         return new PolicyUtils(opaClient,logger);
     }
 }

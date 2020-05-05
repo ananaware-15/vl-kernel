@@ -2,9 +2,7 @@ package com.tracelink.dnp.sdk.authzclient.utils;
 
 import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.sdk.utils.EventUtils;
-import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
-import org.mvel2.templates.res.CodeNode;
 
 import java.util.Optional;
 

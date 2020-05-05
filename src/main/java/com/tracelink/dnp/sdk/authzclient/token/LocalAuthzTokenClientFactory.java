@@ -11,7 +11,8 @@ import java.security.KeyPair;
 import java.security.PrivateKey;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
+
+import static com.tracelink.dnp.utils.DnpUtils.uuid;
 
 /**
  * The local authz client factory.
@@ -49,14 +50,14 @@ class LocalAuthzTokenClientFactory {
                 .setExpiration(DateTime.now().plusHours(1).toDate())
                 .setIssuedAt(DateTime.now().toDate())
                 .signWith(privateKey, signatureAlgorithm)
-                .claim(TLAuthzTokenClient.USER, Map.of(TLAuthzTokenClient.USER_ID, UUID.randomUUID().toString()))
+                .claim(TLAuthzTokenClient.USER, Map.of(TLAuthzTokenClient.USER_ID, uuid()))
                 .claim(TLAuthzTokenClient.COMPANIES, List.of(devCompany))
                 .compact();
     }
 
     private Map getRandomCompany() {
-        return Map.of(TLAuthzTokenClient.NETWORK_NODE_ID, UUID.randomUUID(),
-                TLAuthzTokenClient.COMPANY_ID, UUID.randomUUID(),
+        return Map.of(TLAuthzTokenClient.NETWORK_NODE_ID, uuid(),
+                TLAuthzTokenClient.COMPANY_ID, uuid(),
                 TLAuthzTokenClient.COMPANY_NAME, RandomStringUtils.randomAlphabetic(10),
                 TLAuthzTokenClient.COMPANY_ACTIVE, true);
     }

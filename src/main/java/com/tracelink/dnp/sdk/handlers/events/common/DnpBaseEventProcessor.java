@@ -198,7 +198,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
         }
 
         return extractedRequest
-                .flatMap(EventUtils::verifyHealthCheck)
+                .flatMap(eventUtils::verifyHealthCheck)
                 .mapException(ex -> exceptionUtils.createDnpError(
                         (DnpException) ex, extractedRequest.get().event(), topic))
                 .toSingle()

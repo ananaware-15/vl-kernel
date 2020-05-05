@@ -1,6 +1,6 @@
 package com.tracelink.dnp.sdk.authzclient.token;
 
-import com.tracelink.dnp.sdk.context.DnpContextBuilder;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.SignatureAlgorithm;
 import io.jsonwebtoken.security.Keys;
@@ -20,10 +20,10 @@ class LocalAuthzTokenClientFactory {
 
     /**
      * Returns an instance of TLAuthzTokenClient configured for local development.
-     * @param builder - The dnp context builder.
+     * @param logger - The dnp context logger.
      * @return - TLAuthzTokenClient
      */
-    public TLAuthzTokenClient getInstance(DnpContextBuilder builder) {
+    public TLAuthzTokenClient getInstance(ContextLogger logger) {
         SignatureAlgorithm signatureAlgorithm = SignatureAlgorithm.RS256;
 
         // TODO: Generating a new KeyPair per a request is slow.
@@ -33,7 +33,7 @@ class LocalAuthzTokenClientFactory {
         return new TLAuthzTokenClient(
                 () -> keys.getPublic(),
                 generateToken(keys.getPrivate(), signatureAlgorithm),
-                builder.getLogger()
+                logger
         );
     }
 

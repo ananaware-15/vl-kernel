@@ -19,10 +19,12 @@ public class TLAuthzTokenFactory {
         if (StringUtils.isNotEmpty(useLocalPublicKey) && Boolean.parseBoolean(useLocalPublicKey)) {
             LocalAuthzTokenClientFactory tokenProvider = new LocalAuthzTokenClientFactory();
 
-            return tokenProvider.getInstance(builder);
+            return tokenProvider.getInstance(builder.getLogger());
         }
 
         RemoteAuthzTokenClientFactory remoteAuthzTokenClientFactory = new RemoteAuthzTokenClientFactory();
-        return remoteAuthzTokenClientFactory.getInstance(builder);
+        return remoteAuthzTokenClientFactory.getInstance(
+                builder.getLogger(),
+                builder.getHeader().getContext().getAuthzToken());
     }
 }

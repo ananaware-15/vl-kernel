@@ -1,11 +1,14 @@
 package com.tracelink.dnp.sdk.context;
 
-import io.reactivex.Completable;
-import io.reactivex.Single;
+import com.google.common.collect.Maps;
+import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.Json;
+import com.tracelink.dnp.utils.parser.TypeReferences;
 import io.vertx.core.json.JsonObject;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 public class ModuleContext {
@@ -23,6 +26,7 @@ public class ModuleContext {
     private String deployedAt;
     private String aws;
     private List<ModuleVerticleConfig> configs;
+    private Map<String, Object> configMap;
 
     private ModuleContext(ModuleContextBuilder moduleContextBuilder) {
         this.deploymentName = moduleContextBuilder.deploymentName;
@@ -37,39 +41,46 @@ public class ModuleContext {
         this.deployedAt = moduleContextBuilder.deployedAt;
         this.aws = moduleContextBuilder.aws;
         this.configs = moduleContextBuilder.configs;
+        this.configMap = moduleContextBuilder.configMap;
     }
 
     /**
      * Initialize the module context holder
      * @param config - configuration to load into context
-     * @return Completable with is done
      */
-    public static Completable initialize(JsonObject config) {
-
-        return Single.fromCallable(() -> ModuleContext.builder()
-                .withDeploymentName(config.getString("deploymentName"))
-                .withProvider(config.getString("provider"))
-                .withModuleName(config.getString("moduleName"))
-                .withBuildName(config.getString("buildName"))
-                .withAppName(config.getString("appName"))
-                .withApplicationId(config.getString("applicationId"))
-                .withJar(config.getString("jar"))
-                .withDeployedAt(config.getString("deployedAt"))
-                .withAws(config.getString("aws"))
-                .build())
-                .doOnSuccess(moduleContext -> INSTANCE = moduleContext)
-                .ignoreElement();
+    public static void initialize(JsonObject config) {
+        Try.of(() -> ModuleContext.builder()
+                    .withDeploymentName(config.getString("deploymentName"))
+                    .withProvider(config.getString("provider"))
+                    .withApplicationId(config.getString("applicationId"))
+                    .withModuleName(config.getString("moduleName"))
+                    .withBuildName(config.getString("buildName"))
+                    .withAppName(config.getString("appName"))
+                    .withApplicationId(config.getString("applicationId"))
+                    .withJar(config.getString("jar"))
+                    .withDeployedAt(config.getString("deployedAt"))
+                    .withAws(config.getString("aws"))
+                    .withConfigMap(Try.ofNullable(config.getJsonObject("moduleConfigMap"))
+                            .map(JsonObject::encode)
+                            .flatMap(json -> Json.decodeValue(json, TypeReferences.MAP_STRING_OBJECT))
+                            .peek(map -> map.put("applicationId", Try.ofNullable(config.getString("applicationId"))
+                                    .orElse("")))
+                            .peek(map -> map.put("appName", Try.ofNullable(config.getString("appName"))
+                                    .orElse("")))
+                            .orElse(Maps.newHashMap()))
+                    .build())
+                .onSuccess(moduleContext -> INSTANCE = moduleContext);
     }
 
     /**
      * Get the module context
      * @return Module context
      */
-    public static Single<ModuleContext> getModuleContext() {
+    public static Try<ModuleContext> getModuleContext() {
         if (INSTANCE == null) {
-            return Single.error(new IllegalStateException("Module context never initialized"));
+            return Try.failure(new IllegalStateException("Module context never initialized"));
         }
-        return Single.just(INSTANCE);
+        return Try.success(INSTANCE);
     }
 
     public static ModuleContextBuilder builder() {
@@ -124,6 +135,10 @@ public class ModuleContext {
         return configs;
     }
 
+    public Map<String, Object> getConfigMap() {
+        return configMap;
+    }
+
     /**
      * Get the prefix for event handlers of the module
      *
@@ -155,6 +170,7 @@ public class ModuleContext {
         private String deployedAt;
         private String aws;
         private List<ModuleVerticleConfig> configs;
+        private Map<String, Object> configMap;
 
         public ModuleContextBuilder() {
 
@@ -220,6 +236,11 @@ public class ModuleContext {
             return this;
         }
 
+        public ModuleContextBuilder withConfigMap(Map<String, Object> configMap) {
+            this.configMap = configMap;
+            return this;
+        }
+
         public ModuleContext build() {
             return new ModuleContext(this);
         }
@@ -270,6 +291,10 @@ public class ModuleContext {
 
         public List<ModuleVerticleConfig> getConfigs() {
             return configs;
+        }
+
+        public Map<String, Object> getConfigMap() {
+            return configMap;
         }
     }
 

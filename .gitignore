@@ -7,3 +7,4 @@ target/
 *.sh
 .DS_Store
 examples/
+ignite/

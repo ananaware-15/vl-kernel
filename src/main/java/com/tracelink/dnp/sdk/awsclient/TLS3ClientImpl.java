@@ -2,44 +2,36 @@ package com.tracelink.dnp.sdk.awsclient;
 
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.api.context.S3Path;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.HandlerErrorCode;
 import com.tracelink.dnp.api.exceptions.HttpCodedException;
+import com.tracelink.dnp.sdk.models.s3.DynamicS3;
+import com.tracelink.dnp.sdk.models.s3.EphemeralS3;
+import com.tracelink.dnp.sdk.models.s3.IS3Category;
+import com.tracelink.dnp.sdk.models.s3.S3BucketConfiguration;
+import com.tracelink.dnp.sdk.models.s3.S3Configuration;
+import com.tracelink.dnp.sdk.models.s3.StaticS3;
 import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.dnp.sdk.awsclient.models.DynamicS3;
-import com.tracelink.dnp.sdk.awsclient.models.EphemeralS3;
-import com.tracelink.dnp.sdk.awsclient.models.IS3Category;
-import com.tracelink.dnp.sdk.awsclient.models.S3BucketConfiguration;
-import com.tracelink.dnp.sdk.awsclient.models.S3Configuration;
-import com.tracelink.dnp.api.context.S3Path;
-import com.tracelink.dnp.sdk.awsclient.models.StaticS3;
 import io.reactivex.Maybe;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
-import software.amazon.awssdk.auth.credentials.ProfileCredentialsProvider;
 import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.core.async.AsyncRequestBody;
 import software.amazon.awssdk.core.async.AsyncResponseTransformer;
 import software.amazon.awssdk.core.client.config.ClientOverrideConfiguration;
-import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.core.sync.ResponseTransformer;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.S3Client;
-import software.amazon.awssdk.services.s3.model.Bucket;
-import software.amazon.awssdk.services.s3.model.CreateBucketRequest;
-import software.amazon.awssdk.services.s3.model.CreateBucketResponse;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
-import software.amazon.awssdk.services.s3.model.ListBucketsResponse;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
-import software.amazon.awssdk.services.s3.model.Permission;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 import software.amazon.awssdk.services.s3.model.S3Exception;
@@ -58,13 +50,12 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import static org.apache.commons.lang3.StringUtils.isEmpty;
-import static org.apache.commons.lang3.StringUtils.join;
 
 
 @SuppressWarnings({"unused", "WeakerAccess"})
+@Deprecated
 public class TLS3ClientImpl implements com.tracelink.dnp.api.context.S3Client {
 
-    private Logger logger = LoggerFactory.getLogger(TLS3ClientImpl.class);
     private Map<String, S3BucketConfiguration> bucketMap;
     private Map<Class<? extends IS3Category>, List<String>> s3CategoryToBucketMap;
     private Boolean failOnClassNotMapped;
@@ -77,6 +68,7 @@ public class TLS3ClientImpl implements com.tracelink.dnp.api.context.S3Client {
     private Region region;
     private S3Client s3Client;
     private S3AsyncClient s3AsyncClient;
+    private ContextLogger contextLogger;
 
     private static List<Class<? extends IS3Category>> s3CategoryClasses =
             Lists.newArrayList(DynamicS3.class, StaticS3.class, EphemeralS3.class);
@@ -124,14 +116,16 @@ public class TLS3ClientImpl implements com.tracelink.dnp.api.context.S3Client {
      * @param clientConfiguration - Client configuration
      * @param region - Region which S3 operates
      * @param s3Configuration - S3 bucket configurations
+     * @param contextLogger - contextLogger
      */
     public TLS3ClientImpl(DefaultCredentialsProvider credentialsProvider,
                           ClientOverrideConfiguration clientConfiguration,
-                          Region region, S3Configuration s3Configuration) {
+                          Region region, S3Configuration s3Configuration, ContextLogger contextLogger) {
         this.credentialsProvider = credentialsProvider;
         this.clientConfiguration = clientConfiguration;
         this.region = region;
         this.s3Configuration = s3Configuration;
+        this.contextLogger = contextLogger;
         this.s3Client = S3Client.builder()
                 .credentialsProvider(credentialsProvider)
                 .overrideConfiguration(clientConfiguration)
@@ -145,7 +139,7 @@ public class TLS3ClientImpl implements com.tracelink.dnp.api.context.S3Client {
                 .build();
 
         Try.run(this::initialize)
-                .onFailure(e -> logger.error("Failed to initialize s3 instance", e))
+                .onFailure(e -> contextLogger.error("Failed to initialize s3 instance", e))
                 .orElseThrow(e -> new RuntimeException("Failed to initialize S3", e));
     }
 
@@ -682,22 +676,13 @@ public class TLS3ClientImpl implements com.tracelink.dnp.api.context.S3Client {
         Try.run(() -> parseBuckets(s3Configuration))
                 .orElseThrow(e -> new Exception("Could not parse buckets for S3 client.", e));
 
-        bucketMap.forEach((key, value) -> logger.info("Bucket: " + key + " => " + value));
-
-        s3CategoryToBucketMap.forEach((key, value) ->
-                logger.info("Category: " + key.getSimpleName() + ", Bucket: " + join(value, ",")));
+        bucketMap.forEach((key, value) -> contextLogger.info("Bucket: " + key + " => " + value));
 
         archiveBucket = bucketMap.values().stream()
                 .filter(S3BucketConfiguration::getArchiveBucket)
                 .map(S3BucketConfiguration::getBucketName)
                 .findAny()
                 .orElse(null);
-
-        if (!isEmpty(archiveBucket)) {
-            logger.info("Archiving is configured to use bucket " + archiveBucket);
-        } else {
-            logger.info("S3 archiving is not configured");
-        }
 
         for (Class<? extends IS3Category> c : s3CategoryClasses) {
             if (!s3CategoryToBucketMap.containsKey(c)) {
@@ -727,9 +712,6 @@ public class TLS3ClientImpl implements com.tracelink.dnp.api.context.S3Client {
         List<String> bucketNameStrings = bucketMap.values().stream()
                 .map(x -> x.getBucketName() + ":" + x.getBucket())
                 .collect(Collectors.toList());
-
-        logger.info("Buckets:[" + join(bucketNameStrings, ", ") + "]");
-        logger.info("Archive Bucket: " + Optional.ofNullable(archiveBucketName).orElse("--"));
 
     }
 

@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.config;
 
 import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import io.reactivex.Single;
 import io.vertx.config.ConfigChange;
 import io.vertx.config.ConfigRetrieverOptions;
@@ -10,8 +11,6 @@ import io.vertx.core.json.Json;
 import io.vertx.core.json.JsonArray;
 import io.vertx.core.json.JsonObject;
 import io.vertx.core.json.jackson.DatabindCodec;
-import io.vertx.core.logging.Logger;
-import io.vertx.core.logging.LoggerFactory;
 import io.vertx.reactivex.config.ConfigRetriever;
 import io.vertx.reactivex.core.Vertx;
 
@@ -20,16 +19,16 @@ import java.util.Optional;
 
 public class TLConfigRetriever {
 
-    private Logger logger = LoggerFactory.getLogger(TLConfigRetriever.class);
-
     private Vertx vertx;
     private Single<ConfigRetriever> k8sRetrieverRx;
     private ConfigRetriever k8sRetriever;
     private String mapName = ":";
     private Handler<ConfigChange> onChangeHandler = null;
+    private ContextLogger contextLogger;
 
-    public TLConfigRetriever(Vertx vertx) {
+    public TLConfigRetriever(Vertx vertx, ContextLogger contextLogger) {
         this.vertx = vertx;
+        this.contextLogger = contextLogger;
     }
 
     /**
@@ -69,7 +68,7 @@ public class TLConfigRetriever {
         k8sRetrieverRx = retriever.rxGetConfig()
                 .map(this::updateLocatorFromEnv)
                 .map(this::createConfigRetriever)
-                .doOnError(e -> logger.error("Failed to get config", e));
+                .doOnError(e -> contextLogger.error("Failed to get config", e));
     }
 
     /**
@@ -79,14 +78,14 @@ public class TLConfigRetriever {
     public Single<JsonObject> rxGetConfig() {
         return k8sRetrieverRx
                 .flatMap(ConfigRetriever::rxGetConfig)
-                .doOnError(e -> logger.error("Failed to get config for [" + mapName + "]", e));
+                .doOnError(e -> contextLogger.error("Failed to get config for [" + mapName + "]", e));
     }
 
     private ConfigRetriever createConfigRetriever(LocatorInfo locatorInfo) {
 
         mapName = String.format("%s-conf", locatorInfo.deploymentName);
         // Setup Kubernetes Store
-        logger.info("Retrieving config for [" + mapName + "]");
+        contextLogger.info("Retrieving config for [" + mapName + "]");
         ConfigStoreOptions store ;
 
         if (locatorInfo.local) {
@@ -122,7 +121,7 @@ public class TLConfigRetriever {
         info.deploymentName = jsonObject.getString("DEPLOYMENT_NAME", info.deploymentName);
         info.deploymentTag = jsonObject.getString("DEPLOYMENT_TAG", info.deploymentTag);
         info.namespace = jsonObject.getString("NAMESPACE", info.namespace);
-        logger.info(Json.encodePrettily(info));
+        contextLogger.info(Json.encodePrettily(info));
         return info;
     }
 }

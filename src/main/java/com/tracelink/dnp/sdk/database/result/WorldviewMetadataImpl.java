@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.database.result;
 
 import com.tracelink.dnp.api.database.result.Metadata;
 
+@Deprecated
 public class WorldviewMetadataImpl implements Metadata {
 
     private String schemaId;

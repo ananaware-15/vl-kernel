@@ -3,9 +3,13 @@ package com.tracelink.dnp.sdk.models;
 
 import com.tracelink.dnp.api.TLObject;
 
+import java.util.Arrays;
+import java.util.List;
+
 public class HelloRequest implements TLObject {
 
     private String message;
+    private List<Hello> hello = Arrays.asList(new Hello(), new Hello(), new Hello());
 
     public HelloRequest() {
     }
@@ -20,5 +24,13 @@ public class HelloRequest implements TLObject {
 
     public void setMessage(String message) {
         this.message = message;
+    }
+
+    public List<Hello> getHello() {
+        return hello;
+    }
+
+    public void setHello(List<Hello> hello) {
+        this.hello = hello;
     }
 }

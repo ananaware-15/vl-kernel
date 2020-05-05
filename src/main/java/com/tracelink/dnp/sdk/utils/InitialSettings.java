@@ -1,108 +1,92 @@
 package com.tracelink.dnp.sdk.utils;
 
-import com.google.common.base.Strings;
-import com.google.common.collect.Maps;
-import com.tracelink.dnp.api.database.Database;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
-import com.tracelink.dnp.sdk.database.worldview.WorldviewDatabaseImpl;
+import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.wv.common.model.tcp.DbConfig;
-import io.vertx.core.json.JsonObject;
-import io.vertx.core.logging.Logger;
-import io.vertx.core.logging.LoggerFactory;
-import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.lang3.StringUtils;
 
 import java.util.Map;
-import java.util.Objects;
-
-import static java.lang.String.format;
 
 /**
  * Helper class to store initial settings for when the application comes up
  */
 public class InitialSettings {
-    private static final String INITIAL_LICENSE_PLATE = "initialLicensePlate";
+    private static final String INITIAL_LICENSE_PLATE = new LogLicensePlate(null).get();
     private static final String INITIAL_OUTBOUND_DATASPACE_CONFIG_NAME = "initialOutboundDataSpace";
     private static final String INITIAL_INTERNAL_DATASPACE_CONFIG_NAME = "initialInternalDataSpace";
     private static final String INITIAL_OWNER_CONFIG_NAME = "initialOwner";
-    private Map<String, Object> moduleConfigMap;
-    private String s3bucket;
-    private String seedFilePath;
-    private String initialInternalDataSpace;
-    private String initialOutboundDataSpace;
-    private String initialOwner;
-    private Database initialDatabase;
-    private HeadersInternalRequestHeaderV2 internalHeader;
-    private Logger logger = LoggerFactory.getLogger(InitialSettings.class);
+    private static final Long DEFAULT_POLICY_LOADER_INTERVAL_MS = 60 * 1000L;
+    private static final Integer DEFAULT_OPA_CLIENT_PORT = 8181;
+    private final Map<String, Object> moduleConfigMap;
+    private final String s3bucket;
+    private final String seedFilePath;
+    private final Boolean enableAuthz;
+    private final Integer opaClientPort;
+    private final Long policyLoaderIntervalMs;
+    private final String initialInternalDataSpace;
+    private final String initialOutboundDataSpace;
+    private final String initialOwner;
+    private final HeadersInternalRequestHeaderV2 internalHeader;
 
     /**
      * Constructor for generating initial settings for application
      *
-     * @param config        JsonObject
-     * @param vertx         Vertx
-     * @param moduleContext Module Context
+     * @param moduleConfigMap ConfigMap Converted to a Map
+     * @param moduleContext   Module Context
      */
-    public InitialSettings(JsonObject config, Vertx vertx, ModuleContext moduleContext) {
-        moduleConfigMap = Try.ofNullable(config)
-                .map(c -> c.getJsonObject("moduleConfigMap"))
-                .filter(Objects::nonNull)
-                .map(jsonObject -> jsonObject.mapTo(Map.class))
-                .orElse(Maps.newHashMap());
-
+    public InitialSettings(Map<String, Object> moduleConfigMap, ModuleContext moduleContext) {
+        this.moduleConfigMap = moduleConfigMap;
         // Get s3bucket from config map
-        s3bucket = Try.ofNullable(moduleConfigMap.get("s3bucket"))
+        s3bucket = Try.ofNullable(this.moduleConfigMap.get("s3bucket"))
                 .map(Object::toString).orElse("");
         // Get seedFilePath from config map
-        seedFilePath = Try.ofNullable(moduleConfigMap.get("seedFilePath"))
+        seedFilePath = Try.ofNullable(this.moduleConfigMap.get("seedFilePath"))
                 .map(Object::toString).orElse("");
         // Get initialInternalDataSpace from config map
-        initialInternalDataSpace = Try.ofNullable(moduleConfigMap)
+        initialInternalDataSpace = Try.ofNullable(this.moduleConfigMap)
                 .map(moduleConfig -> moduleConfig.get(INITIAL_INTERNAL_DATASPACE_CONFIG_NAME).toString())
                 .orElse("");
         // Get initialOutboundDataSpace from config map
-        initialOutboundDataSpace = Try.ofNullable(moduleConfigMap)
+        initialOutboundDataSpace = Try.ofNullable(this.moduleConfigMap)
                 .map(moduleConfig -> moduleConfig.get(INITIAL_OUTBOUND_DATASPACE_CONFIG_NAME).toString())
                 .orElse("");
         // Get initialOwner from config map
-        initialOwner = Try.ofNullable(moduleConfigMap)
+        initialOwner = Try.ofNullable(this.moduleConfigMap)
                 .map(moduleConfig -> moduleConfig.get(INITIAL_OWNER_CONFIG_NAME).toString())
                 .orElse("");
+
+        enableAuthz = Try.ofNullable(this.moduleConfigMap)
+                .map(moduleConfig -> Boolean.valueOf(moduleConfig.getOrDefault("enableAuthz",false)
+                        .toString())).orElse(false);
+
+        policyLoaderIntervalMs = Try.ofNullable(this.moduleConfigMap)
+                .map(moduleConfig -> Long.valueOf(moduleConfig.getOrDefault("policyLoaderIntervalMs",
+                        DEFAULT_POLICY_LOADER_INTERVAL_MS)
+                        .toString())).orElse(60000L);
+
+        opaClientPort = Try.ofNullable(this.moduleConfigMap)
+                .map(moduleConfig -> Integer.valueOf(moduleConfig.getOrDefault("opaClientPort",
+                        DEFAULT_OPA_CLIENT_PORT).toString())).orElse(8181);
+
         String appName = Try.ofNullable(moduleContext)
                 .map(ModuleContext::getAppName)
-                .onFailure(ex -> logger.error("Failed to get the application Name: " + ex.getCause().getMessage()))
                 .orElse("");
-        if (!Strings.isNullOrEmpty(appName) && !Strings.isNullOrEmpty(initialInternalDataSpace)) {
-            String dbName = String.format("%s-%s-db", appName, initialInternalDataSpace);
-            DbConfig dbConfig = DbConfig.DbConfigBuilder.newInstance()
-                    .setAppName(appName)
-                    .setDbName(dbName)
-                    .setDataspace(initialInternalDataSpace)
-                    .build();
-            initialDatabase = WorldviewClientsCache.getInstance()
-                    .getWvClient(dbConfig)
-                    .getOrElseGet(error -> {
-                        logger.error(format("fail to get wv client for %s", dbName), error);
-                        return new WorldviewDatabaseImpl(vertx);
-                    });
-        } else {
-            initialDatabase = new WorldviewDatabaseImpl(vertx);
-        }
-        internalHeader = buildInitialInternalHeader();
+        internalHeader = buildInitialInternalHeader(appName);
     }
 
-    private HeadersInternalRequestHeaderV2 buildInitialInternalHeader() {
+    private HeadersInternalRequestHeaderV2 buildInitialInternalHeader(String appName) {
 
-        if (!Strings.isNullOrEmpty(initialOutboundDataSpace) && !Strings.isNullOrEmpty(initialOwner)) {
-            HeadersInternalRequestHeaderV2 initialHeader = new HeadersInternalRequestHeaderV2();
-            HeaderContextV2 initialHeaderContext = new HeaderContextV2();
-            initialHeaderContext.setOwnerId(initialOwner);
-            initialHeader.setDataspace(initialOutboundDataSpace);
-            initialHeader.setLicensePlate(INITIAL_LICENSE_PLATE);
-            initialHeader.setContext(initialHeaderContext);
-            return initialHeader;
+        if (StringUtils.isNoneEmpty(initialOutboundDataSpace, initialOwner)) {
+            HeaderContextV2 initialHeaderContext = new HeaderContextV2()
+                    .withOwnerId(initialOwner)
+                    .withAppName(appName);
+
+            return new HeadersInternalRequestHeaderV2()
+                    .withDataspace(initialOutboundDataSpace)
+                    .withLicensePlate(INITIAL_LICENSE_PLATE)
+                    .withContext(initialHeaderContext);
         } else {
             return null;
         }
@@ -120,6 +104,18 @@ public class InitialSettings {
         return seedFilePath;
     }
 
+    public Boolean getEnableAuthz() {
+        return enableAuthz;
+    }
+
+    public Long getPolicyLoaderIntervalMs() {
+        return policyLoaderIntervalMs;
+    }
+
+    public Integer getOpaClientPort() {
+        return opaClientPort;
+    }
+
     public String getInitialInternalDataSpace() {
         return initialInternalDataSpace;
     }
@@ -130,15 +126,6 @@ public class InitialSettings {
 
     public String getInitialOwner() {
         return initialOwner;
-    }
-
-    public Database getInitialDatabase() {
-        return initialDatabase;
-    }
-
-    public InitialSettings setInitialDatabase(Database wvclient) {
-        this.initialDatabase = wvclient;
-        return this;
     }
 
     public HeadersInternalRequestHeaderV2 getInternalHeader() {

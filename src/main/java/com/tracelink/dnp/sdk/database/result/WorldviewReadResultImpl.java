@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
 
+@Deprecated
 public class WorldviewReadResultImpl implements ReadResult {
 
     private List<ReadResultEntry> documents;

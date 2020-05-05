@@ -1,7 +1,7 @@
 package com.tracelink.dnp.sdk.events;
 
 import com.github.fge.jsonschema.core.exceptions.ProcessingException;
-import com.google.common.collect.Lists;
+import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.TLEventHandler;
 import com.tracelink.dnp.api.TLEventHandlerReactive;
 import com.tracelink.dnp.api.annotation.TLHandler;
@@ -11,8 +11,8 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.HandlerErrorCode;
 import com.tracelink.dnp.api.exceptions.HttpCodedException;
-import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.SchemaValidationException;
+import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
@@ -21,25 +21,26 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
 import com.tracelink.dnp.sdk.events.impl.EventHandlerData;
-import com.tracelink.dnp.sdk.events.impl.HandlerReturn;
 import com.tracelink.dnp.sdk.events.impl.IntermediateRequest;
 import com.tracelink.dnp.sdk.exceptions.HandlerException;
+import com.tracelink.dnp.sdk.healthcheck.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.logging.ContextKeys;
+import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
-import com.tracelink.dnp.sdk.utils.ErrorHandlingUtils;
-import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.utils.functional.Try;
+import io.micrometer.core.instrument.Counter;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.reactivex.observers.TestObserver;
 import io.vertx.core.eventbus.DeliveryOptions;
 import io.vertx.core.json.Json;
 import io.vertx.core.json.JsonObject;
+import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.MultiMap;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.Message;
-import org.apache.commons.lang3.tuple.Pair;
 import org.junit.AfterClass;
 import org.junit.Assert;
 import org.junit.Before;
@@ -76,7 +77,6 @@ import static org.hamcrest.junit.MatcherAssert.assertThat;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.powermock.api.mockito.PowerMockito.mock;
 import static org.powermock.api.mockito.PowerMockito.when;
@@ -84,17 +84,21 @@ import static org.powermock.api.mockito.PowerMockito.when;
 @SuppressWarnings({"unchecked", "rawtypes"})
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
-@PowerMockIgnore( {"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
-@PrepareForTest( {})
+@PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
+@PrepareForTest({BackendRegistries.class, DefaultMetricRegistry.class, ApplicationHealthCheck.class})
 public class TLEventProcessorTest {
 
     private static final long TIMEOUT = 10000;
-    static ContextLogger logger = PowerMockito.mock(ContextLogger.class);
-    private static ErrorHandlingUtils errorHandlingUtils;
-    private ExecutorService threadPool = Executors.newFixedThreadPool(20);
+    private final ExecutorService threadPool = Executors.newFixedThreadPool(20);
 
     @Mock
     private ContextLogger contextLogger;
+
+    @Mock
+    private Counter processEventSuccess;
+
+    @Mock
+    private Counter processEventFailed;
 
     @BeforeClass
     public static void before() {
@@ -102,7 +106,6 @@ public class TLEventProcessorTest {
         System.out.println(format("**** Begin Test %s", TLEventProcessorTest.class.getSimpleName()));
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
-        errorHandlingUtils = new ErrorHandlingUtils(logger);
     }
 
     @AfterClass
@@ -113,10 +116,39 @@ public class TLEventProcessorTest {
     }
 
     @Before
-    public void setUp() {
+    public void setUp() throws Exception {
+        PowerMockito.mockStatic(ApplicationHealthCheck.class);
+        PowerMockito.when(ApplicationHealthCheck.isHealthy()).thenReturn(true);
         contextLogger = PowerMockito.mock(ContextLogger.class);
+
+        processEventSuccess = PowerMockito.mock(Counter.class);
+        processEventFailed = PowerMockito.mock(Counter.class);
+
+        MetricTestUtils metricTestUtils = new MetricTestUtils();
+        metricTestUtils.addCounter(processEventSuccess, "success");
+        metricTestUtils.addCounter(processEventFailed, "failed");
+        metricTestUtils.mockTimers();
     }
 
+    @Test
+    public void testConstructWithNullConfigEntries() {
+        Map<String, Object> moduleConfigMap = Maps.newHashMap();
+        moduleConfigMap.put("key1", "value1");
+        moduleConfigMap.put("key2", "");
+        moduleConfigMap.put("key3", null);
+
+        Vertx vertx = mock(Vertx.class);
+        TLEventHandlerGood handler = new TLEventHandlerGood();
+        TLEventProcessor processor = TLEventProcessor.builder()
+                .withVertx(vertx)
+                .withEventHandlerData(createEventHandlerData(handler))
+                .withThreadPool(threadPool)
+                .withModuleConfigMap(moduleConfigMap)
+                .build()
+                .blockingGet();
+
+        assertNotNull("Processor must have been created.", processor);
+    }
 
     @Test(timeout = TIMEOUT)
     public void testGetAnnotationInformationFailure() {
@@ -168,342 +200,6 @@ public class TLEventProcessorTest {
         assertTrue("Annotation processing should have succeeded", result.isSuccess());
         assertTrue("Should have input 'foo:bar:v1'",
                 result.get().input().equalsIgnoreCase("foo:bar:v1"));
-    }
-
-    @Test(timeout = TIMEOUT)
-    public void testHandleErrorSuccess() {
-        Vertx vertx = Vertx.vertx();
-        TLEventHandlerGood goodHandler = new TLEventHandlerGood();
-        TLEventProcessor processor = TLEventProcessor.builder()
-                .withVertx(vertx)
-                .withEventHandlerData(createEventHandlerData(goodHandler))
-                .withThreadPool(threadPool)
-                .build()
-                .blockingGet();
-
-        assertNotNull("Processor must have been created.", processor);
-
-        processor.register();
-        Message<String> event = mock(Message.class);
-
-        /*
-        public HandlerReturn(Message<String> event, String handlerName, List<Throwable> errors,
-                         String responseMsg, DnpException exception) {
-         */
-        HandlerReturn handlerReturn = new HandlerReturn(event, "testHandler",
-                Lists.newArrayList(new BadRequestException("TestErr1")),
-                "Handler Failed", new BadRequestException("TestErr1"));
-        HandlerException handlerException = new HandlerException(handlerReturn);
-
-        // Test private method
-        Try<Pair<DeliveryOptions, String>> whiteBoxResult =
-                Try.of(() -> Whitebox.invokeMethod(errorHandlingUtils, "createErrorMessage",
-                        handlerException, "foo", "bar", mock(ContextLogger.class)));
-
-        assertTrue("Private method invocation should succeed", whiteBoxResult.isSuccess());
-        Pair<DeliveryOptions, String> result = whiteBoxResult.get();
-
-        var optHeaders = Optional.ofNullable(result.getLeft().getHeaders().get("headerJson"));
-
-        assertTrue("Must have valid headers", optHeaders.isPresent());
-
-        var tryResponseHdrs = Try.of(() -> Json.decodeValue(optHeaders.get(), HeadersInternalResponseHeaderV2.class));
-        assertTrue("Decode headers must succeed", tryResponseHdrs.isSuccess());
-        assertEquals("Response topic must match expected", "bar", tryResponseHdrs.get().getEventName());
-        assertTrue("Response must be error", tryResponseHdrs.get().getIsErr());
-        assertEquals("Exception Message must match", BadRequestException.class.getSimpleName(),
-                tryResponseHdrs.get().getExceptionName());
-        assertEquals("Error message must match", "Handler Failed", tryResponseHdrs.get().getErrMsg());
-    }
-
-    @Test(timeout = TIMEOUT)
-    public void testHandleErrorFailure() {
-        Vertx vertx = mock(Vertx.class);
-        TLEventHandlerGood goodHandler = new TLEventHandlerGood();
-        TLEventProcessor processor = TLEventProcessor.builder()
-                .withVertx(vertx)
-                .withEventHandlerData(createEventHandlerData(goodHandler))
-                .withThreadPool(threadPool)
-                .build()
-                .blockingGet();
-
-        assertNotNull("Processor must have been created.", processor);
-
-        // Test private method
-        Try<Pair<DeliveryOptions, String>> whiteBoxResult =
-                Try.of(() -> Whitebox.invokeMethod(errorHandlingUtils, "createErrorMessage",
-                        new IllegalArgumentException("TestErr1"), "foo:bar:v1", "foo:bar-response:v1", mock(ContextLogger.class)));
-
-        assertTrue("Private method invocation should succeed", whiteBoxResult.isSuccess());
-        Pair<DeliveryOptions, String> result = whiteBoxResult.get();
-
-        var optHeaders = Optional.ofNullable(result.getLeft().getHeaders().get("headerJson"));
-
-        assertTrue("Must have valid headers", optHeaders.isPresent());
-
-        var tryResponseHdrs = Try.of(() -> Json.decodeValue(optHeaders.get(), HeadersInternalResponseHeaderV2.class));
-
-        assertTrue("Decode headers must succeed", tryResponseHdrs.isSuccess());
-
-//        assertTrue("Returned exception should be no such element exception", tryResponseHdrs.getCause() instanceof NoSuchElementException);
-        assertEquals("Headers should include error", "TestErr1", tryResponseHdrs.get().getErrMsg());
-    }
-
-    @Test(timeout = TIMEOUT)
-    public void testHandleErrorNullInputFailure() {
-        Vertx vertx = mock(Vertx.class);
-        TLEventHandlerGood goodHandler = new TLEventHandlerGood();
-        TLEventProcessor processor = TLEventProcessor.builder()
-                .withVertx(vertx)
-                .withEventHandlerData(createEventHandlerData(goodHandler))
-                .withThreadPool(threadPool)
-                .build()
-                .blockingGet();
-
-        assertNotNull("Processor must have been created.", processor);
-
-        // Test private method
-        Try<Pair<DeliveryOptions, String>> whiteBoxResult =
-                Try.of(() -> Whitebox.invokeMethod(errorHandlingUtils, "createErrorMessage",
-                        (Throwable) null, "foo", "foo", mock(ContextLogger.class)));
-
-        assertTrue("Private method invocation should succeed", whiteBoxResult.isSuccess());
-        Pair<DeliveryOptions, String> result = whiteBoxResult.get();
-
-        var optHeaders = Optional.ofNullable(result.getLeft().getHeaders().get("headerJson"));
-
-        assertTrue("Must have valid headers", optHeaders.isPresent());
-
-        var tryResponseHdrs = Try.of(() -> Json.decodeValue(optHeaders.get(), HeadersInternalResponseHeaderV2.class));
-
-        assertTrue("Decode headers must succeed", tryResponseHdrs.isSuccess());
-        assertNull("Headers should include a null error", tryResponseHdrs.get().getErrMsg());
-//        assertTrue("Handler processing should have failed", result.isFailure());
-//        assertTrue("Returned exception should be illegal arg exception", result.getCause() instanceof IllegalArgumentException);
-    }
-
-    @Test(timeout = TIMEOUT)
-    public void testGetHeadersSuccess() {
-        Vertx vertx = mock(Vertx.class);
-        TLEventHandlerGood goodHandler = new TLEventHandlerGood();
-        EventUtils eventUtils = new EventUtils(vertx, contextLogger);
-
-        // Create dummy header
-        HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2();
-        HeaderContextV2 contextV1 = new HeaderContextV2();
-
-        String eventId = UUID.randomUUID().toString();
-        contextV1.withAuthzToken("Authz")
-                .withEventId(eventId)
-                .withOwnerId(UUID.randomUUID().toString())
-                .withPublisher(UUID.randomUUID().toString())
-                .withTimestamp(new Date().getTime());
-
-        header.withEventName("demo:hello-request:v1")
-//                .withEventVersion("1.0")
-                .withLicensePlate("XXYY")
-                .withContext(contextV1);
-
-        String headerStr = Json.encode(header);
-        MultiMap headerMap = MultiMap.caseInsensitiveMultiMap();
-        headerMap.add("headerJson", headerStr);
-
-        Message<String> event = mock(Message.class);
-        when(event.headers()).thenReturn(headerMap);
-
-        var result = eventUtils.getHeadersFromEB(event);
-
-        result
-                .onSuccess(retHeader -> {
-                    assertEquals("Topic changed", "demo:hello-request:v1",
-                            retHeader.getEventName());
-                    assertEquals("Event ID changed", eventId, retHeader.getContext().getEventId());
-                });
-    }
-
-    @Test(timeout = TIMEOUT)
-    public void testGetHeadersMissingHeaderJsonFailure() throws InterruptedException {
-        Vertx vertx = mock(Vertx.class);
-        TLEventHandlerGood goodHandler = new TLEventHandlerGood();
-        EventUtils eventUtils = new EventUtils(vertx, contextLogger);
-
-        // Create dummy header
-        HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2();
-        HeaderContextV2 contextV1 = new HeaderContextV2();
-
-        String eventId = UUID.randomUUID().toString();
-        contextV1.withAuthzToken("Authz")
-                .withEventId(eventId)
-                .withOwnerId(UUID.randomUUID().toString())
-                .withPublisher(UUID.randomUUID().toString())
-                .withTimestamp(new Date().getTime());
-
-        header.withEventName("demo:hello-request:v1")
-                .withContext(contextV1);
-
-        String headerStr = Json.encode(header);
-        MultiMap headerMap = MultiMap.caseInsensitiveMultiMap();
-        headerMap.add("incorrectFieldName", headerStr);
-
-        Message<String> event = mock(Message.class);
-        when(event.headers()).thenReturn(headerMap);
-
-        SchemasRepo.getInstance(contextLogger).getSchemasFromResource(TLEventProcessorTest.class)
-                .flatMapCompletable(m -> SchemasRepo.getInstance(contextLogger).putSchemasForApp("foo", m))
-                .test()
-                .assertNoErrors()
-                .await(5, TimeUnit.SECONDS);
-
-        Try<HeadersInternalRequestHeaderV2> result = eventUtils.getHeadersFromEB(event);
-
-        assertTrue("Get Headers should fail", result.isFailure());
-        result
-                .onFailure(ex -> assertTrue(ex.getMessage().contains("headerJson missing from Header data")));
-    }
-
-
-    @Test(timeout = TIMEOUT)
-    public void testCreateErrorSuccess() {
-        Vertx vertx = mock(Vertx.class);
-        TLEventHandlerGood goodHandler = new TLEventHandlerGood();
-        TLEventProcessor processor = TLEventProcessor.builder()
-                .withVertx(vertx)
-                .withEventHandlerData(createEventHandlerData(goodHandler))
-                .withThreadPool(threadPool)
-                .build()
-                .blockingGet();
-
-        assertNotNull("Processor must have been created.", processor);
-
-        Message<String> event = mock(Message.class);
-
-        // Test private method
-        Try<HandlerException> whiteBoxResult =
-                Try.of(() -> Whitebox.invokeMethod(errorHandlingUtils, "createError",
-                        BadRequestException.class.getSimpleName(),
-                        new IllegalArgumentException("TestException"),
-                        event, "foo:bar:v1"));
-
-        assertTrue("Private method invocation should succeed", whiteBoxResult.isSuccess());
-        HandlerException result = whiteBoxResult.get();
-        assertEquals("Returned data type should match",
-                HandlerException.class.getSimpleName(),
-                result.getClass().getSimpleName());
-
-        assertEquals("Error Code Should Match", BadRequestException.class.getSimpleName(),
-                result.getErrorCode());
-
-        assertEquals("Should have 1 error", 1, result.getErrors().size());
-        assertEquals("Error Message Should Match", "TestException",
-                result.getErrors().get(0).getMessage());
-
-    }
-
-    @Test(timeout = TIMEOUT)
-    public void testCreateErrorNullArgFailure() {
-        Vertx vertx = mock(Vertx.class);
-        TLEventHandlerGood goodHandler = new TLEventHandlerGood();
-        TLEventProcessor processor = TLEventProcessor.builder()
-                .withVertx(vertx)
-                .withEventHandlerData(createEventHandlerData(goodHandler))
-                .withThreadPool(threadPool)
-                .build()
-                .blockingGet();
-
-        assertNotNull("Processor must have been created.", processor);
-
-        Message<String> event = mock(Message.class);
-
-
-        // Code below should be removed when the deprecated method of ErrorHandlingUtils.createError is removed
-        Try<HandlerException> whiteBoxResult =
-                Try.of(() -> Whitebox.invokeMethod(errorHandlingUtils, "createError",
-                         "",
-                        new IllegalArgumentException("TestException"),
-                        event, "foo:bar:v1"));
-
-        assertTrue("Private method invocation should succeed", whiteBoxResult.isSuccess());
-        HandlerException result = whiteBoxResult.get();
-        assertEquals("Returned data type should match",
-                HandlerException.class.getSimpleName(),
-                result.getClass().getSimpleName());
-
-        assertEquals("Error Code Should Match", InternalServerErrorException.class.getSimpleName(),
-                result.getErrorCode());
-
-        assertEquals("Should have 2 error", 2, result.getErrors().size());
-    }
-
-    @Test(timeout = TIMEOUT)
-    public void testCreateErrorNoStackSuccess() {
-        Vertx vertx = mock(Vertx.class);
-        TLEventHandlerGood goodHandler = new TLEventHandlerGood();
-        TLEventProcessor processor = TLEventProcessor.builder()
-                .withVertx(vertx)
-                .withEventHandlerData(createEventHandlerData(goodHandler))
-                .withThreadPool(threadPool)
-                .build()
-                .blockingGet();
-
-        assertNotNull("Processor must have been created.", processor);
-
-        Message<String> event = mock(Message.class);
-
-        // Test private method
-        Try<HandlerException> whiteBoxResult =
-                Try.of(() -> Whitebox.invokeMethod(errorHandlingUtils, "createErrorNoStackTrace",
-                        BadRequestException.class.getSimpleName(),
-                        "TestException",
-                        event, "foo:bar:v1"));
-
-        assertTrue("Private method invocation should succeed", whiteBoxResult.isSuccess());
-        HandlerException result = whiteBoxResult.get();
-        assertEquals("Returned data type should match",
-                HandlerException.class.getSimpleName(),
-                result.getClass().getSimpleName());
-
-        assertEquals("Error Code Should Match", BadRequestException.class.getSimpleName(),
-                result.getErrorCode());
-
-        assertEquals("Should have 0 error", 0, result.getErrors().size());
-        assertEquals("Error Message Should Match", "TestException",
-                result.getResponseMsg());
-
-    }
-
-    @Test(timeout = TIMEOUT)
-    public void testCreateErrorNoStackNullArgFailure() {
-        Vertx vertx = mock(Vertx.class);
-        TLEventHandlerGood goodHandler = new TLEventHandlerGood();
-        TLEventProcessor processor = TLEventProcessor.builder()
-                .withVertx(vertx)
-                .withEventHandlerData(createEventHandlerData(goodHandler))
-                .withThreadPool(threadPool)
-                .build()
-                .blockingGet();
-
-        assertNotNull("Processor must have been created.", processor);
-
-        Message<String> event = mock(Message.class);
-
-
-        // Code below should be removed when the deprecated method of ErrorHandlingUtils.createErrorNoStackTrace is removed
-        Try<HandlerException> whiteBoxResult =
-                Try.of(() -> Whitebox.invokeMethod(errorHandlingUtils, "createErrorNoStackTrace",
-                        "",
-                        "TestException",
-                        event, "foo:bar:v1"));
-
-        assertTrue("Private method invocation should succeed", whiteBoxResult.isSuccess());
-        HandlerException result = whiteBoxResult.get();
-        assertEquals("Returned data type should match",
-                HandlerException.class.getSimpleName(),
-                result.getClass().getSimpleName());
-
-        assertEquals("Error Code Should Match", InternalServerErrorException.class.getSimpleName(),
-                result.getErrorCode());
-
-        assertEquals("Should have 1 error", 1, result.getErrors().size());
     }
 
     @Test(timeout = TIMEOUT)
@@ -616,7 +312,7 @@ public class TLEventProcessorTest {
                 .onFailure(ex -> {
                     assertTrue(ex instanceof HandlerException);
                     assertNotNull("Error message must not be null", ex.getMessage());
-                    assertTrue(((HandlerException)ex).getResponseMsg().contains("Failed to match topic"));
+                    assertTrue(((HandlerException) ex).getResponseMsg().contains("Failed to match topic"));
                 });
     }
 
@@ -870,14 +566,18 @@ public class TLEventProcessorTest {
         assertThat(strCaptor.getAllValues().get(0), is(header.getEventName()));
         assertThat(objCaptor.getAllValues().get(0), is(true));
         // 'After' log
-//        Mockito.verify(contextLogger, Mockito.times(1)).info(msgCaptor.capture(), strCaptor.capture());
-//        assertThat(msgCaptor.getValue(), containsString("handleEvent exit"));
-//        assertThat(msgCaptor.getValue(), containsString("success"));
-//        assertThat(strCaptor.getValue(), is(header.getEventName()));
+        Mockito.verify(contextLogger, Mockito.times(1)).info(msgCaptor.capture(), strCaptor.capture());
+        assertThat(msgCaptor.getValue(), containsString("handleEvent exit"));
+        assertThat(msgCaptor.getValue(), containsString("success"));
+        assertThat(strCaptor.getValue(), is(header.getEventName()));
         // Business context for HelloRequest (configured at top of test method)
-//        Mockito.verify(contextLogger, Mockito.times(1)).addContextParam(msgCaptor.capture(), strCaptor.capture());
-//        assertThat(msgCaptor.getValue(), is(ContextKeys.BUSINESS_CONTEXT));
-//        assertThat(strCaptor.getValue(), is("[\"msg:DEMO PAYLOAD\"]"));
+        Mockito.verify(contextLogger, Mockito.times(1)).addContextParam(msgCaptor.capture(), strCaptor.capture());
+        assertThat(msgCaptor.getValue(), is(ContextKeys.BUSINESS_CONTEXT));
+        assertThat(strCaptor.getValue(), is("[\"msg:DEMO PAYLOAD\"]"));
+
+        // Verify metrics count
+        Mockito.verify(processEventSuccess).increment();
+        Mockito.verify(processEventFailed, Mockito.times(0)).increment();
     }
 
     @Test(timeout = TIMEOUT)
@@ -1295,6 +995,95 @@ public class TLEventProcessorTest {
         assertEquals("Exception Name must match", BadRequestException.class.getSimpleName(),
                 tryResponseHdrs.get().getExceptionName());
         Assert.assertTrue(tryResponseHdrs.get().getErrMsg().contains("DEMO"));
+    }
+
+    @Test
+    public void testHandlerFullPipeServiceUnavailable() throws InterruptedException {
+        PowerMockito.when(ApplicationHealthCheck.isHealthy()).thenReturn(false);
+        Vertx vertx = Vertx.vertx();
+        WorldviewClientsCache.getInstance().init(vertx);
+        TLEventHandlerGood goodHandler = new TLEventHandlerGood();
+        TLEventProcessor processor = TLEventProcessor.builder()
+                .withVertx(vertx)
+                .withEventHandlerData(createEventHandlerData(goodHandler))
+                .withThreadPool(threadPool)
+                .build()
+                .blockingGet();
+
+        processor.register();
+
+        // Create dummy header
+        HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2();
+        HeaderContextV2 contextV1 = new HeaderContextV2();
+
+        String eventId = UUID.randomUUID().toString();
+        contextV1.withAuthzToken("Authz")
+                .withEventId(eventId)
+                .withOwnerId(UUID.randomUUID().toString())
+                .withPublisher(UUID.randomUUID().toString())
+                .withAppName("foo")
+                .withTimestamp(new Date().getTime());
+
+        header.withEventName("foo:bar:v1")
+//                .withEventVersion("1.0")
+                .withLicensePlate("XXYY")
+                .withDataspace("default")
+                .withContext(contextV1);
+
+        String headerStr = Json.encode(header);
+        MultiMap headerMap = MultiMap.caseInsensitiveMultiMap();
+        headerMap.add("headerJson", headerStr);
+
+        HelloRequest request = new HelloRequest("TEST FULL");
+        DeliveryOptions options = new DeliveryOptions();
+        options.setHeaders(headerMap.getDelegate());
+
+        assertNotNull("Processor must have been created.", processor);
+
+        SchemasRepo.getInstance(contextLogger).getSchemasFromResource(TLEventProcessorTest.class)
+                .test()
+                .assertNoErrors()
+                .await(5, TimeUnit.SECONDS);
+
+        TestObserver<Message<Object>> observer = vertx.eventBus()
+                .rxRequest(processor.getPrefix() + header.getEventName(), Json.encode(request), options)
+                .test();
+
+        List<List<Object>> events = observer.awaitDone(5, TimeUnit.SECONDS)
+                .assertComplete()
+                .assertNoErrors()
+                .assertNoTimeout()
+                .assertValueCount(1)
+                .getEvents();
+
+        Optional<Message<Object>> reply = events.stream()
+                .filter(x -> x.size() > 0)
+                .filter(x -> x.get(0) instanceof Message)
+                .peek(list -> assertEquals("Should be one reply", 1, list.size()))
+                .map(list -> list.get(0))
+                .map(item -> (Message<Object>) item)
+                .findAny();
+
+        assertTrue("Must have reply", reply.isPresent());
+        assertTrue("Must be of correct reply type", reply.get().body() instanceof String);
+
+        MultiMap replyHeaders = reply.get().headers();
+        String replyBodyStr = (String) reply.get().body();
+
+        assertEquals("Payload must match expected", "", replyBodyStr);
+
+        var optHeaders = Optional.ofNullable(replyHeaders.get("headerJson"));
+
+        assertTrue("Must have valid headers", optHeaders.isPresent());
+
+        // TODO: Temporarily commented out due to removal of health check
+//        var tryResponseHdrs = Try.of(() -> Json.decodeValue(optHeaders.get(), HeadersInternalResponseHeaderV2.class));
+//        assertTrue("Decode headers must succeed", tryResponseHdrs.isSuccess());
+//        assertEquals("Response topic must match expected", "foo:bar-response:v1", tryResponseHdrs.get().getEventName());
+//        assertTrue("Response must be error", tryResponseHdrs.get().getIsErr());
+//        assertEquals("Exception Name must match", ServiceTemporaryUnavailableException.class.getSimpleName(),
+//                tryResponseHdrs.get().getExceptionName());
+//        Assert.assertTrue(tryResponseHdrs.get().getErrMsg().contains("unavailable"));
     }
 
     private EventHandlerData<HelloRequest, HelloResponse> createEventHandlerData(

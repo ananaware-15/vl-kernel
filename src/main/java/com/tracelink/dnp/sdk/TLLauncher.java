@@ -2,13 +2,14 @@ package com.tracelink.dnp.sdk;
 
 import io.vertx.core.Launcher;
 import io.vertx.core.VertxOptions;
-import io.vertx.ext.dropwizard.DropwizardMetricsOptions;
+import io.vertx.micrometer.MicrometerMetricsOptions;
+import io.vertx.micrometer.VertxPrometheusOptions;
+import io.vertx.micrometer.impl.VertxMetricsFactoryImpl;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.Optional;
 
 public class TLLauncher extends Launcher {
-
     @Override
     public void beforeStartingVertx(VertxOptions options) {
         super.beforeStartingVertx(options);
@@ -18,42 +19,28 @@ public class TLLauncher extends Launcher {
                 .map(Boolean::valueOf)
                 .orElse(false);
 
+        MicrometerMetricsOptions micrometerMetricsOptions =
+                new MicrometerMetricsOptions()
+                        .setPrometheusOptions(new VertxPrometheusOptions().setEnabled(true))
+                        .setEnabled(true);
+        //We need to set the metrics factory explicitly to the one
+        //from micrometer library (io.vertx.micrometer.impl.VertxMetricsFactoryImpl).
+        //Otherwise if there is for example an application that has the DropWizard and Micrometer libraries available
+        //Vertex loads factories from both libraries and picks the first one. Which happens to be the DropWizard one.
+        //Causing the io.vertx.micrometer.backends.BackendRegistries not loading the default registry.
+        micrometerMetricsOptions.setFactory(new VertxMetricsFactoryImpl());
 
-//        Configuration.SamplerConfiguration samplerConfig = Configuration.SamplerConfiguration.fromEnv()
-//                .withType(ConstSampler.TYPE)
-//                .withParam(1);
-//
-//        Configuration.ReporterConfiguration reporterConfig = Configuration.ReporterConfiguration.fromEnv()
-//                .withLogSpans(true);
-//
-//        Configuration config = Configuration.fromEnv()
-//                .withSampler(samplerConfig)
-//                .withReporter(reporterConfig);
-//
-//        Tracer tracer = config.getTracer();
-//        options.setTracingOptions(
-//                new OpenTracingOptions(tracer).setEnabled(true)
-//        );
+        options.setClustered(true)
+                .setMetricsOptions(micrometerMetricsOptions);
 
         if (isLocal) {
-            options.setClustered(true)
-                    .setClusterHost("127.0.0.1")
-                    .setClusterPublicHost("127.0.0.1")
-                    .setMetricsOptions(new DropwizardMetricsOptions()
-                            .setJmxEnabled(true)
-                            .setRegistryName("default")
-                            .setEnabled(true));
-        } else {
-            options.setClustered(true)
-                    .setMetricsOptions(new DropwizardMetricsOptions()
-                            .setJmxEnabled(true)
-                            .setRegistryName("default")
-                            .setEnabled(true));
+            options.setClusterHost("127.0.0.1").setClusterPublicHost("127.0.0.1");
         }
     }
 
     /**
      * Main entrypoint for program
+     *
      * @param args - CLI args
      */
     public static void main(String[] args) {

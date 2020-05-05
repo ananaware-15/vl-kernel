@@ -7,11 +7,11 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
-import com.tracelink.dnp.sdk.awsclient.TLAwsRegistry;
+import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.models.s3.DynamicS3;
 import com.tracelink.dnp.sdk.models.s3.EphemeralS3;
+import com.tracelink.dnp.sdk.models.s3.IS3Category;
 import com.tracelink.dnp.sdk.models.s3.S3BucketConfiguration;
-import com.tracelink.dnp.sdk.models.s3.S3BucketType;
 import com.tracelink.dnp.sdk.models.s3.S3Configuration;
 import com.tracelink.dnp.sdk.models.s3.StaticS3;
 import com.tracelink.dnp.utils.functional.Try;
@@ -19,15 +19,12 @@ import io.reactivex.Maybe;
 import io.reactivex.Single;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
-import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
 import software.amazon.awssdk.core.BytesWrapper;
 import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.core.async.AsyncRequestBody;
 import software.amazon.awssdk.core.async.AsyncResponseTransformer;
-import software.amazon.awssdk.core.client.config.ClientOverrideConfiguration;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.core.sync.ResponseTransformer;
-import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
@@ -54,34 +51,61 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.context.ModuleContext.getModuleContext;
+import static java.util.Objects.isNull;
 import static org.apache.commons.lang3.StringUtils.isEmpty;
 import static org.apache.commons.lang3.StringUtils.join;
 
 @SuppressWarnings({"unused", "WeakerAccess"})
 public class S3ClientRxImpl implements S3ClientRx {
 
-    private ContextLogger contextLogger;
+    private final String dataspace;
+    private final String application;
+    private final ContextLogger contextLogger;
+
+    private final S3Configuration s3Configuration;
+    private final S3Client s3Client;
+    private final S3AsyncClient s3AsyncClient;
+
     private Map<String, S3BucketConfiguration> bucketMap;
-    private Map<Class<? extends S3BucketType>, List<String>> s3TypeToBucketMap;
+    private Map<Class<? extends IS3Category>, List<String>> s3TypeToBucketMap;
     private String defaultBucketName;
-    private S3Configuration s3Configuration;
-    private S3Client s3Client;
-    private S3AsyncClient s3AsyncClient;
 
-    // Potentially local vars
-    private Boolean failOnClassNotMapped;
-    private String archiveBucket;
-    private String archiveBucketName;
-    private DefaultCredentialsProvider credentialsProvider;
-    private ClientOverrideConfiguration clientConfiguration;
-    private Region region;
-    private static String DELIMITER = "/";
-
-
-    private static List<Class<? extends S3BucketType>> s3BucketTypeClasses =
+    private static final List<Class<? extends IS3Category>> S3_BUCKET_TYPE_CLASSES =
             Lists.newArrayList(DynamicS3.class, StaticS3.class, EphemeralS3.class);
 
-    public Map<Class<? extends S3BucketType>, List<String>> getS3TypeToBucketMap() {
+    /**
+     * Rx Concrete S3Client Constructor
+     * @param dataspace DNP dataspace
+     * @param application DNP Application
+     * @param clientConfig {@link AwsClientConfiguration}
+     * @param contextLogger Shared Logger {@link ContextLogger}
+     */
+    public S3ClientRxImpl(
+            String dataspace, String application, AwsClientConfiguration clientConfig, ContextLogger contextLogger) {
+
+        this.dataspace = dataspace;
+        this.application = application;
+        this.contextLogger = contextLogger;
+        this.s3Configuration = clientConfig.getS3Configuration();
+
+        this.s3Client = S3Client.builder()
+                .credentialsProvider(clientConfig.getCredentialsProvider())
+                .overrideConfiguration(clientConfig.getClientOverrides())
+                .region(clientConfig.getRegion())
+                .build();
+
+        this.s3AsyncClient = S3AsyncClient.builder()
+                .credentialsProvider(clientConfig.getCredentialsProvider())
+                .overrideConfiguration(clientConfig.getClientOverrides())
+                .region(clientConfig.getRegion())
+                .build();
+
+        Try.run(this::initialize)
+                .onFailure(e -> contextLogger.error("Failed to initialize s3 instance", e))
+                .orElseThrow(e -> new RuntimeException("Failed to initialize S3", e));
+    }
+
+    public Map<Class<? extends IS3Category>, List<String>> getS3TypeToBucketMap() {
         return s3TypeToBucketMap;
     }
 
@@ -122,7 +146,7 @@ public class S3ClientRxImpl implements S3ClientRx {
      * @param bucketType - Bucket type
      * @return Bucket name on success; empty string otherwise
      */
-    public String getBucketByType(Class<? extends S3BucketType> bucketType) {
+    public String getBucketByType(Class<? extends IS3Category> bucketType) {
         return this.getS3TypeToBucketMap()
                 .getOrDefault(bucketType, Lists.newArrayList())
                 .stream()
@@ -141,7 +165,8 @@ public class S3ClientRxImpl implements S3ClientRx {
      */
     public String generateKey(S3TypeEnum s3TypeEnum, String keyRelative) {
 
-        return String.join(DELIMITER,
+        String delimiter = "/";
+        return String.join(delimiter,
                 s3TypeEnum.toString().toLowerCase(),
 // TODO fix this
 //                TLAwsRegistry.getClient(contextLogger).get().getDataspace(),
@@ -152,41 +177,7 @@ public class S3ClientRxImpl implements S3ClientRx {
 
 
 
-    /**
-     * S3 Client.
-     *
-     * @param credentialsProvider - AWS credentials
-     * @param clientConfiguration - Client configuration
-     * @param region - Region which S3 operates
-     * @param s3Configuration - S3 bucket configurations
-     * @param contextLogger - ContextLogger object (Shared)
-     */
-    public S3ClientRxImpl(DefaultCredentialsProvider credentialsProvider,
-                          ClientOverrideConfiguration clientConfiguration,
-                          Region region, S3Configuration s3Configuration, ContextLogger contextLogger) {
-        this.credentialsProvider = credentialsProvider;
-        this.clientConfiguration = clientConfiguration;
-        this.region = region;
-        this.s3Configuration = s3Configuration;
-        this.contextLogger = contextLogger;
 
-
-        this.s3Client = S3Client.builder()
-                .credentialsProvider(credentialsProvider)
-                .overrideConfiguration(clientConfiguration)
-                .region(region)
-                .build();
-
-        this.s3AsyncClient = S3AsyncClient.builder()
-                .credentialsProvider(credentialsProvider)
-                .overrideConfiguration(clientConfiguration)
-                .region(region)
-                .build();
-
-        Try.run(this::initialize)
-                .onFailure(e -> contextLogger.error("Failed to initialize s3 instance", e))
-                .orElseThrow(e -> new RuntimeException("Failed to initialize S3", e));
-    }
 
     /**
      * Internal implementation to check if object exists.
@@ -472,6 +463,10 @@ public class S3ClientRxImpl implements S3ClientRx {
     @SuppressWarnings("Duplicates")
     private void initialize() throws Exception {
 
+        if (isNull(s3Configuration)) {
+            throw new NullPointerException("s3Configuration is null");
+        }
+
         Try.run(() -> parseBuckets(s3Configuration))
                 .orElseThrow(throwable -> new Exception("Could not parse buckets for S3 client.", throwable));
 
@@ -480,9 +475,9 @@ public class S3ClientRxImpl implements S3ClientRx {
         s3TypeToBucketMap.forEach((key, value) ->
                 contextLogger.info("Category: " + key.getSimpleName() + ", Bucket: " + join(value, ",")));
 
-        archiveBucket = bucketMap.values().stream()
+        String archiveBucket = bucketMap.values().stream()
                 .filter(S3BucketConfiguration::getArchiveBucket)
-                .map(S3BucketConfiguration::getBucketType)
+                .map(S3BucketConfiguration::getBucketName)
                 .findAny()
                 .orElse(null);
 
@@ -492,7 +487,7 @@ public class S3ClientRxImpl implements S3ClientRx {
             contextLogger.info("S3 archiving is not configured");
         }
 
-        for (Class<? extends S3BucketType> c : s3BucketTypeClasses) {
+        for (Class<? extends IS3Category> c : S3_BUCKET_TYPE_CLASSES) {
             if (!s3TypeToBucketMap.containsKey(c)) {
                 throw new Exception("S3CategoryToBucketMap must define a mapping for " + c);
             }
@@ -511,7 +506,7 @@ public class S3ClientRxImpl implements S3ClientRx {
                 .findAny()
                 .map(S3BucketConfiguration::getBucket).orElse("");
 
-        archiveBucketName = bucketMap.values().stream()
+        String archiveBucketName = bucketMap.values().stream()
                 .filter(S3BucketConfiguration::getArchiveBucket)
                 .findAny()
                 .map(S3BucketConfiguration::getBucket)
@@ -519,7 +514,7 @@ public class S3ClientRxImpl implements S3ClientRx {
 
         List<String> bucketNameStrings = bucketMap.values().stream()
                 .map(s3BucketConfiguration ->
-                        s3BucketConfiguration.getBucketType() + ":" + s3BucketConfiguration.getBucket())
+                        s3BucketConfiguration.getBucketName() + ":" + s3BucketConfiguration.getBucket())
                 .collect(Collectors.toList());
 
         contextLogger.info("Buckets:[" + join(bucketNameStrings, ", ") + "]");
@@ -553,14 +548,15 @@ public class S3ClientRxImpl implements S3ClientRx {
         }
 
         bucketMap = s3Configuration.getConfiguredBuckets().stream()
-                .collect(Collectors.toMap(S3BucketConfiguration::getBucketType, Function.identity()));
+                .collect(Collectors.toMap(S3BucketConfiguration::getBucketName, Function.identity()));
         s3TypeToBucketMap =  getBucketNamesForS3TypeMap();
-        failOnClassNotMapped = s3Configuration.getFailOnClassNotMapped();
+        // Potentially local vars
+        Boolean failOnClassNotMapped = s3Configuration.getFailOnClassNotMapped();
     }
 
-    private Map<Class<? extends S3BucketType>, List<String>>  getBucketNamesForS3TypeMap() {
-        if (!s3Configuration.getS3Type2BucketMap().isEmpty()) {
-            return s3Configuration.getS3Type2BucketMap();
+    private Map<Class<? extends IS3Category>, List<String>>  getBucketNamesForS3TypeMap() {
+        if (!s3Configuration.getS3Category2BucketMap().isEmpty()) {
+            return s3Configuration.getS3Category2BucketMap();
         } else {
             //    val mapping = s3Category2BucketMappings.map(m => {
             //      val clazz: Class[_ <: IS3Category] =
@@ -571,21 +567,21 @@ public class S3ClientRxImpl implements S3ClientRx {
 
             // TODO: Would like to convert to remove the mutable hashmap, but need to figure out
             //  how to get hte above to compile
-            Map<Class<? extends S3BucketType>, List<String>> mapping = Maps.newHashMap();
+            Map<Class<? extends IS3Category>, List<String>> mapping = Maps.newHashMap();
 
-            s3Configuration.getS3Type2BucketMappings().forEach(m -> {
+            s3Configuration.getS3Category2BucketMappings().forEach(m -> {
 
-                Try<Class<? extends S3BucketType>> clazzTry = Try.of(() -> S3ClientRxImpl.s3BucketTypeClasses.stream()
+                Try<Class<? extends IS3Category>> clazzTry = Try.of(() -> S3ClientRxImpl.S3_BUCKET_TYPE_CLASSES.stream()
                         .filter(is3Category -> (Objects.equals(Optional.ofNullable(is3Category)
                                 .map(Class::getSimpleName)
-                                .orElse(""), m.getS3Type())))
+                                .orElse(""), m.getS3Category())))
                         .findFirst().orElseThrow(() -> new Exception("s3Type class not found "
-                                + m.getS3Type())));
+                                + m.getS3Category())));
 
                 clazzTry.onSuccess(clazz -> mapping.put(clazz, m.getBucketList()));
             });
 
-            s3Configuration.setS3Type2BucketMap(mapping);
+            s3Configuration.setS3Category2BucketMap(mapping);
             return mapping;
         }
     }

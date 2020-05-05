@@ -1,0 +1,413 @@
+package com.tracelink.dnp.sdk.handlers.events;
+
+import com.google.common.collect.Maps;
+import com.tracelink.dnp.api.annotation.TLHandler;
+import com.tracelink.dnp.api.context.DnpContext;
+import com.tracelink.dnp.api.context.TLContext;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
+import com.tracelink.dnp.api.handlers.events.DnpEventHandler;
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
+import com.tracelink.dnp.sdk.context.DnpContextBuilder;
+import com.tracelink.dnp.sdk.context.SchemasRepo;
+import com.tracelink.dnp.sdk.exceptions.HandlerException;
+import com.tracelink.dnp.sdk.handlers.events.ProcessorTestHelper.TLEventHandlerBad;
+import com.tracelink.dnp.sdk.handlers.events.ProcessorTestHelper.TLEventHandlerGood;
+import com.tracelink.dnp.sdk.handlers.events.ProcessorTestHelper.TLEventHandlerProcessFail;
+import com.tracelink.dnp.sdk.handlers.events.common.DnpBaseEventProcessor;
+import com.tracelink.dnp.sdk.handlers.events.common.DnpIntermediateRequest;
+import com.tracelink.dnp.sdk.healthcheck.ApplicationHealthCheck;
+import com.tracelink.dnp.sdk.logging.ContextKeys;
+import com.tracelink.dnp.sdk.models.HelloRequest;
+import com.tracelink.dnp.sdk.models.HelloResponse;
+import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.dnp.utils.parser.TypeReferences;
+import io.reactivex.Observable;
+import io.reactivex.Observer;
+import io.reactivex.Single;
+import io.reactivex.disposables.Disposable;
+import io.reactivex.observers.TestObserver;
+import io.vertx.core.eventbus.DeliveryOptions;
+import io.vertx.core.json.Json;
+import io.vertx.reactivex.core.MultiMap;
+import io.vertx.reactivex.core.Vertx;
+import io.vertx.reactivex.core.eventbus.Message;
+import io.vertx.reactivex.core.eventbus.MessageConsumer;
+import org.hamcrest.junit.MatcherAssert;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.junit.runners.BlockJUnit4ClassRunner;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mockito;
+import org.powermock.api.mockito.PowerMockito;
+import org.powermock.core.classloader.annotations.PowerMockIgnore;
+import org.powermock.core.classloader.annotations.PrepareForTest;
+import org.powermock.modules.junit4.PowerMockRunner;
+import org.powermock.modules.junit4.PowerMockRunnerDelegate;
+import org.powermock.reflect.Whitebox;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
+
+import static com.tracelink.dnp.sdk.handlers.events.ProcessorTestHelper.buildProcessor;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.instanceOf;
+import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.nullValue;
+import static org.junit.Assert.assertThat;
+import static org.junit.Assert.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+
+@SuppressWarnings({"rawtypes", "unchecked"})
+@RunWith(PowerMockRunner.class)
+@PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
+@PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
+@PrepareForTest({})
+public class DnpEventProcessorTest extends ProcessorTestBase {
+
+    @Test
+    public void testRegister() {
+        MessageConsumer consumer = PowerMockito.mock(MessageConsumer.class);
+        PowerMockito.when(consumer.toObservable()).thenReturn(new Observable() {
+            @Override
+            protected void subscribeActual(Observer observer) {
+
+            }
+        });
+        PowerMockito.when(eventBus.consumer(anyString())).thenReturn(consumer);
+
+        TLEventHandlerGood handler = new TLEventHandlerGood();
+        DnpEventProcessor processor = buildProcessor(handler);
+        assertThat(processor, is(not(nullValue())));
+
+        DnpContext context = PowerMockito.mock(DnpContext.class);
+        processor.register(context).test().assertNoErrors();
+        assertThat(handler.isDidRegister(), is(true));
+    }
+
+    @Test
+    public void testUnregister() {
+        TLEventHandlerGood handler = new TLEventHandlerGood();
+        DnpEventProcessor processor = buildProcessor(handler);
+        assertThat(processor, is(not(nullValue())));
+
+        Disposable consumerDisposable = PowerMockito.mock(Disposable.class);
+        Whitebox.setInternalState(processor, consumerDisposable, DnpBaseEventProcessor.class);
+
+        MessageConsumer messageConsumer = PowerMockito.mock(MessageConsumer.class);
+        Whitebox.setInternalState(processor, messageConsumer, DnpBaseEventProcessor.class);
+
+        DnpContext context = PowerMockito.mock(DnpContext.class);
+        processor.unregister(context).test().assertNoErrors();
+        assertThat(handler.isDidDestroy(), is(true));
+    }
+
+    @Test
+    public void testBuildContext() {
+        TLEventHandlerGood handler = new TLEventHandlerGood();
+        DnpEventProcessor processor = buildProcessor(handler);
+        assertThat(processor, is(not(nullValue())));
+
+        String eventName = "foo:bar:v1";
+        HeadersInternalRequestHeaderV2 header = buildHeader(eventName, true);
+
+        // Test private method
+        Try<TLContext> whiteBoxResult =
+                Try.of(() -> Whitebox.invokeMethod(processor, "buildContext",
+                        header, contextLogger));
+
+        assertThat(whiteBoxResult.isSuccess(), is(true));
+
+        TLContext context = whiteBoxResult.get();
+        assertThat(context, is(not(nullValue())));
+        assertThat(context, is(instanceOf(DnpContext.class)));
+    }
+
+    @Test(timeout = TIMEOUT)
+    public void testInvokeHandlerSuccess() {
+        String configJson = "{"
+                + "\"s3bucket\":\"my-bucket\","
+                + "\"logging\":{"
+                + "  \"businessContext\":{"
+                + "    \"HelloRequest\":["
+                + "      {\"name\":\"msg\",\"expression\":\"$.message\"}"
+                + "    ]"
+                + "  }"
+                + "}," +
+                "\"initialOwner\":\"me\"}";
+        JsonObject configObj = JsonObject.fromJson(configJson).orElseThrow(RuntimeException::new);
+
+        DnpEventProcessor processor = buildProcessor(new TLEventHandlerGood(), configObj);
+        assertThat(processor, is(not(nullValue())));
+
+        String eventName = "foo:bar:v1";
+        HeadersInternalRequestHeaderV2 header = buildHeader(eventName, true);
+
+        DnpContext context = DnpContextBuilder.forProcessor(processor)
+                .withHeader(header)
+                .withConfig(configObj)
+                .withLogger(contextLogger)
+                .withVertx(vertx)
+                .buildNonRx();
+
+        String eventBody = "DEMO PAYLOAD";
+        Message<String> event = buildMockEvent(eventName, eventBody);
+
+        DnpIntermediateRequest<String> request = Try.of(() -> Json.encode(new HelloRequest(eventBody)))
+                .map(payload -> DnpIntermediateRequest.<String>builder()
+                        .withEvent(event)
+                        .withHandlerContext(context)
+                        .withPayload(payload)
+                        .build()
+                ).orElseThrow(RuntimeException::new);
+
+        // Test private method
+        Try<Single<DnpIntermediateRequest<HelloResponse>>> whiteBoxResult =
+                Try.of(() -> Whitebox.invokeMethod(processor, "invokeHandler",
+                        request, header.getEventName()));
+
+        assertThat(whiteBoxResult.isSuccess(), is(true));
+        var result = whiteBoxResult.get();
+        assertThat(result, is(not(nullValue())));
+
+        // Check response
+        DnpIntermediateRequest<HelloResponse> helloResponse = result.blockingGet();
+        MatcherAssert.assertThat(helloResponse, is(not(nullValue())));
+        MatcherAssert.assertThat(helloResponse.payload(), is(not(nullValue())));
+        MatcherAssert.assertThat(helloResponse.payload().getMessage(), is("Hello:" + eventBody));
+
+        // Check for both info level logs
+        ArgumentCaptor<String> msgCaptor = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<String> strCaptor = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<Object> objCaptor = ArgumentCaptor.forClass(String.class);
+        // 'Before' log
+        Mockito.verify(contextLogger, Mockito.times(1)).info(msgCaptor.capture(), strCaptor.capture(),
+                objCaptor.capture());
+        MatcherAssert.assertThat(msgCaptor.getAllValues().get(0), containsString("handleEvent enter"));
+        MatcherAssert.assertThat(strCaptor.getAllValues().get(0), is(header.getEventName()));
+        MatcherAssert.assertThat(objCaptor.getAllValues().get(0), is(true));
+        // 'After' log
+        Mockito.verify(contextLogger, Mockito.times(1)).info(msgCaptor.capture(), strCaptor.capture());
+        MatcherAssert.assertThat(msgCaptor.getValue(), containsString("handleEvent exit"));
+        MatcherAssert.assertThat(msgCaptor.getValue(), containsString("success"));
+        MatcherAssert.assertThat(strCaptor.getValue(), is(header.getEventName()));
+        // Business context for HelloRequest (configured at top of test method)
+        Mockito.verify(contextLogger, Mockito.times(1)).addContextParam(msgCaptor.capture(), strCaptor.capture());
+        MatcherAssert.assertThat(msgCaptor.getValue(), is(ContextKeys.BUSINESS_CONTEXT));
+        MatcherAssert.assertThat(strCaptor.getValue(), is("[\"msg:DEMO PAYLOAD\"]"));
+    }
+
+    @Test(timeout = TIMEOUT, expected = RuntimeException.class)
+    public void testInvokeHandlerReturnFailure() {
+        DnpEventProcessor processor = buildProcessor(new TLEventHandlerProcessFail());
+        assertThat(processor, is(not(nullValue())));
+
+        String eventName = "foo:bar:v1";
+        HeadersInternalRequestHeaderV2 header = buildHeader(eventName, true);
+
+        DnpContext context = DnpContextBuilder.forProcessor(processor)
+                .withHeader(header)
+                .withConfig(defaultConfig)
+                .withLogger(contextLogger)
+                .withVertx(vertx)
+                .buildNonRx();
+
+        String eventBody = "DEMO PAYLOAD";
+        Message<String> event = buildMockEvent(eventName, eventBody);
+
+        DnpIntermediateRequest<String> request = Try.of(() -> Json.encode(new HelloRequest(eventBody)))
+                .map(payload -> DnpIntermediateRequest.<String>builder()
+                        .withEvent(event)
+                        .withHandlerContext(context)
+                        .withPayload(payload)
+                        .build()
+                ).orElseThrow(RuntimeException::new);
+
+        // Test private method
+        Try<Single<DnpIntermediateRequest<HelloResponse>>> whiteBoxResult =
+                Try.of(() -> Whitebox.invokeMethod(processor, "invokeHandler",
+                        request, header.getEventName()));
+
+        assertThat(whiteBoxResult.isSuccess(), is(true));
+        var result = whiteBoxResult.get();
+        assertThat(result, is(not(nullValue())));
+
+        //noinspection ResultOfMethodCallIgnored
+        result.doOnError(ex -> {
+            assertThat(ex, is(instanceOf(HandlerException.class)));
+            HandlerException handlerException = (HandlerException) ex;
+            assertThat(handlerException.getExceptionName(), is(BadRequestException.class.getSimpleName()));
+        }).blockingGet();
+    }
+
+    @Test(timeout = TIMEOUT)
+    public void testGetAnnotationInformationSuccess() {
+        DnpEventProcessor processor = buildProcessor(new TLEventHandlerGood());
+        assertThat(processor, is(not(nullValue())));
+
+        // Test private method
+        Try<Try<TLHandler>> whiteBoxResult =
+                Try.of(() -> Whitebox.invokeMethod(processor, "getAnnotationInformation"));
+
+        assertTrue("Private method invocation should succeed", whiteBoxResult.isSuccess());
+
+        Try<TLHandler> result = whiteBoxResult.get();
+        assertTrue("Annotation processing should have succeeded", result.isSuccess());
+        assertTrue("Should have input 'foo:bar:v1'",
+                result.get().input().equalsIgnoreCase("foo:bar:v1"));
+    }
+
+    @Test(timeout = TIMEOUT)
+    public void testGetAnnotationInformationFailure() {
+        DnpEventProcessor processor = buildProcessor(new TLEventHandlerBad());
+        assertThat(processor, is(not(nullValue())));
+
+        // Test private method
+        Try<Try<TLHandler>> whiteBoxResult =
+                Try.of(() -> Whitebox.invokeMethod(processor, "getAnnotationInformation"));
+
+        assertTrue("Private method invocation should succeed", whiteBoxResult.isSuccess());
+
+        Try<TLHandler> result = whiteBoxResult.get();
+        assertTrue("Annotation processing should have failed", result.isFailure());
+        assertTrue("Should through an IllegalArgumentException",
+                result.getCause() instanceof IllegalArgumentException);
+        assertTrue("Should contain 'no annotation' error message.",
+                result.getCause().getMessage().toLowerCase().contains("no annotation"));
+    }
+
+    @Test
+    public void testHandlerFullPipeSuccess() throws InterruptedException {
+        String payloadText = "TEST FULL";
+        Message<Object> reply = runFullPipelineTest(payloadText, new TLEventHandlerGood(), true, true);
+
+        MultiMap replyHeaders = reply.headers();
+        var optHeaders = Optional.ofNullable(replyHeaders.get("headerJson"));
+        assertThat(optHeaders.isPresent(), is(true));
+
+        JsonObject headers = JsonObject.fromJson(optHeaders.get()).get();
+        assertThat(headers.getBoolean("isErr"), is(false));
+
+        assertThat(reply.body(), is(instanceOf(String.class)));
+        Map<String, Object> messageData =
+                com.tracelink.dnp.utils.parser.Json.decodeValue((String) reply.body(), TypeReferences.MAP_STRING_OBJECT)
+                        .orElse(Maps.newHashMap());
+        assertThat(messageData.isEmpty(), is(false));
+        assertThat(messageData.containsKey("message"), is(true));
+        assertThat(messageData.get("message").toString(), containsString(payloadText));
+    }
+
+    @Test
+    public void testHandlerErrorFullPipe() throws InterruptedException {
+        String payloadText = "TEST FULL";
+        Message<Object> reply = runFullPipelineTest(payloadText, new TLEventHandlerProcessFail(), false, true);
+
+        MultiMap replyHeaders = reply.headers();
+        var optHeaders = Optional.ofNullable(replyHeaders.get("headerJson"));
+        assertThat(optHeaders.isPresent(), is(true));
+
+        var headerTry = Try.of(() -> Json.decodeValue(optHeaders.get(), HeadersInternalResponseHeaderV2.class));
+        assertThat(headerTry.isSuccess(), is(true));
+
+        HeadersInternalResponseHeaderV2 header = headerTry.get();
+        assertThat(header.getEventName(), is("foo:bar-response:v1"));
+        assertThat(header.getIsErr(), is(true));
+        assertThat(header.getExceptionName(), is(BadRequestException.class.getSimpleName()));
+        assertThat(header.getErrMsg(), containsString("DEMO"));
+    }
+
+    // TODO: Temporarily commented out due to removal of health check
+//    @Test
+//    public void testHandlerServiceUnavailableErrorFullPipe() throws InterruptedException {
+//        PowerMockito.when(ApplicationHealthCheck.isHealthy()).thenReturn(false);
+//        String payloadText = "TEST FULL";
+//        Message<Object> reply = runFullPipelineTest(payloadText, new TLEventHandlerProcessFail(), false, false);
+//
+//        MultiMap replyHeaders = reply.headers();
+//        var optHeaders = Optional.ofNullable(replyHeaders.get("headerJson"));
+//        assertThat(optHeaders.isPresent(), is(true));
+//
+//        var headerTry = Try.of(() -> Json.decodeValue(optHeaders.get(), HeadersInternalResponseHeaderV2.class));
+//        assertThat(headerTry.isSuccess(), is(true));
+//
+//        HeadersInternalResponseHeaderV2 header = headerTry.get();
+//        assertThat(header.getEventName(), is("foo:bar-response:v1"));
+//        assertThat(header.getIsErr(), is(true));
+//        assertThat(header.getExceptionName(), is(ServiceTemporaryUnavailableException.class.getSimpleName()));
+//        assertThat(header.getErrMsg(), containsString("unavailable"));
+//    }
+
+    private Message<Object> runFullPipelineTest(String payload,
+                                                DnpEventHandler<HelloRequest, HelloResponse> handler,
+                                                boolean isSuccess,
+                                                boolean verifyMetrics) throws InterruptedException {
+
+        Vertx vertx = Vertx.vertx();
+
+        DnpEventProcessor processor = buildProcessor(handler, vertx);
+        assertThat(processor, is(not(nullValue())));
+
+        String eventName = "foo:bar:v1";
+        HeadersInternalRequestHeaderV2 header = buildHeader(eventName, true);
+
+        DnpContext context = DnpContextBuilder.forProcessor(processor)
+                .withHeader(header)
+                .withConfig(defaultConfig)
+                .withLogger(contextLogger)
+                .withVertx(vertx)
+                .buildNonRx();
+        processor.register(context);
+
+        String headerStr = Json.encode(header);
+        MultiMap headerMap = MultiMap.caseInsensitiveMultiMap();
+        headerMap.add("headerJson", headerStr);
+
+        HelloRequest request = new HelloRequest(payload);
+        DeliveryOptions options = new DeliveryOptions();
+        options.setHeaders(headerMap.getDelegate());
+
+        SchemasRepo.getInstance(contextLogger).getSchemasFromResource(getClass())
+                .flatMapCompletable(m -> SchemasRepo.getInstance(contextLogger).putSchemasForApp("foo", m))
+                .test()
+                .assertNoErrors()
+                .await(5, TimeUnit.SECONDS);
+
+        TestObserver<Message<Object>> observer = vertx.eventBus()
+                .rxRequest(processor.getPrefix() + header.getEventName(), Json.encode(request), options)
+                .test();
+
+        List<List<Object>> events = observer.awaitDone(5, TimeUnit.SECONDS)
+                .assertComplete()
+                .assertNoErrors()
+                .assertNoTimeout()
+                .assertValueCount(1)
+                .getEvents();
+
+        Optional<Message<Object>> reply = events.stream()
+                .filter(x -> x.size() > 0)
+                .filter(x -> x.get(0) instanceof Message)
+                .peek(list -> assertThat(list.size(), is(1)))
+                .map(list -> list.get(0))
+                .map(item -> (Message<Object>) item)
+                .findAny();
+
+        // Verify metrics count
+        if (verifyMetrics) {
+            int successTimes = isSuccess ? 1 : 0;
+            int failureTimes = isSuccess ? 0 : 1;
+            Mockito.verify(processEventSuccess, Mockito.times(successTimes)).increment();
+            Mockito.verify(processEventFailed, Mockito.times(failureTimes)).increment();
+            Mockito.verify(processEvent).record(any(Supplier.class));
+        }
+
+        assertThat(reply.isPresent(), is(true));
+        return reply.get();
+    }
+}

@@ -24,6 +24,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 public class TLPolicyLoader {
@@ -36,13 +37,13 @@ public class TLPolicyLoader {
     private static final String READ_POLICY_ADDR = "authorization-manager:read-policy:v1";
     private static String applicationId;
     private static Map<String,AuthorizationManagerPolicyV1> currentlyLoadedPolicies = new HashMap<>();
-//    private static Map<String,Pair<Long,OpaOperation>> opaPolicyOperationMap;
-//    private static Map<String,Long> policyDataVersionMap = new HashMap<>();
     private static Map<String, Pair<Integer, OpaOperation>> opaPolicyOperationMap;
     private static Map<String, Integer> policyDataVersionMap = new HashMap<>();
     private static Long loadingInterval;
     private static ContextLogger defaultLogger;
     private static final String QUERY_SCHEMA_ID = "authorization-manager:applicationOwnsPolicy:v1.json";
+    private static final String AUTHORIZATION_MANAGER_APP_NAME = "authorization-manager";
+
 
     private enum OpaOperation {
         CREATE,
@@ -137,8 +138,8 @@ public class TLPolicyLoader {
             AuthorizationManagerQueryApplicationOwnsPolicyV1 queryRequest) {
         defaultLogger.info("queryApplicationOwnsPolicies(): Start .. ");
         return Try.of(() ->
-                context.client().events().sendRx(QUERY_APPLICATION_POLICY, context, queryRequest,
-                        AuthorizationManagerQueryApplicationOwnsPolicyResponseV1.class)
+                context.client().events().sendRx(QUERY_APPLICATION_POLICY, AUTHORIZATION_MANAGER_APP_NAME, context,
+                        queryRequest, AuthorizationManagerQueryApplicationOwnsPolicyResponseV1.class)
                         .doOnSuccess(res -> {
                             if (res.getDocuments() != null) {
                                 defaultLogger.info("Fetched " + res.getDocuments().size() + " policies");
@@ -173,7 +174,7 @@ public class TLPolicyLoader {
             return Observable.fromIterable(policyIds)
                     .map(policyId -> new AuthorizationManagerReadPolicyV1().withId(policyId))
                     .flatMapSingle(readRequest -> context.client().events()
-                            .sendRx(READ_POLICY_ADDR, context, readRequest,
+                            .sendRx(READ_POLICY_ADDR, AUTHORIZATION_MANAGER_APP_NAME, context, readRequest,
                                     AuthorizationManagerReadPolicyResponseV1.class))
                     .doOnError(err -> defaultLogger.error("failed to read policy from authz: " , err))
                     .toList();
@@ -206,7 +207,6 @@ public class TLPolicyLoader {
      */
     private static void buildPolicyOperationMap(AuthorizationManagerReadPolicyResponseV1 policy) {
         Assert.notNull(policy);
-//        long policyVersion = policy.getDataVersion();
         int policyVersion = policy.getDataVersion();
         String policyStatus = policy.getData().getStatus().value();
         String policyId = policy.getId();
@@ -256,9 +256,13 @@ public class TLPolicyLoader {
                                 .withName(readResult.getData().getName())
                                 .withContent(readResult.getData().getContent())
                                 .withPolicyType(Data.PolicyType.fromValue(readResult.getData().getPolicyType().value()))
-                                .withEnforcementPoint(Data.EnforcementPoint.fromValue(
-                                        readResult.getData().getEnforcementPoint().value()))
-                                .withStatus(Data.Status.fromValue(readResult.getData().getStatus().value())));
+                                .withEnforcementPoint(Optional.ofNullable(readResult.getData().getEnforcementPoint())
+                                        .map(policyEnforcementPoint -> Data.EnforcementPoint
+                                                .fromValue(policyEnforcementPoint.value()))
+                                        .orElse(null))
+                                .withStatus(Optional.ofNullable(readResult.getData().getStatus())
+                                        .map(policyStatus -> Data.Status.fromValue(policyStatus.value()))
+                                        .orElse(Data.Status.INACTIVE)));
 
     }
 

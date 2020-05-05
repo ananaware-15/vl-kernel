@@ -7,6 +7,7 @@ import com.tracelink.dnp.api.context.policy.rx.PolicyClientRx;
 import com.tracelink.dnp.sdk.authzclient.opa.DnpOpaInput;
 import com.tracelink.dnp.sdk.authzclient.opa.OpaConfigurationConstants;
 import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
+import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.authzclient.utils.DnpOpaUtils;
 import com.tracelink.dnp.sdk.authzclient.utils.PolicyUtils;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
@@ -18,46 +19,42 @@ import java.util.List;
 
 public class DnpPolicyClientRxImpl implements PolicyClientRx {
 
-    private String signedAuthorizationToken;
     private ContextLogger logger;
     private EventInfo eventInfo;
-    private JwtParser jwtParser;
     private DnpContextBuilder builder;
+    private JsonObject tokenJson;
 
     /**
      *
      * @param builder context builder
      */
-    public DnpPolicyClientRxImpl(DnpContextBuilder builder) {
+    public DnpPolicyClientRxImpl(DnpContextBuilder builder, TLAuthzTokenClient tokenClient) {
         logger = builder.getLogger();
-        this.signedAuthorizationToken = builder.getHeader().getContext().getAuthzToken();
         this.eventInfo = EventInfo.builder().withCurrentEventTopic(builder.getHeader().getEventName())
                 .withCallingMethod(builder.getHeader().getFromMethod())
                 .withRequestDataspace(builder.getHeader().getDataspace()).build();
         this.builder = builder;
-        this.jwtParser = new JwtParser(logger);
+        this.tokenJson = tokenClient.getAuthzClaims();
     }
 
     @Override
     public Single<Boolean> verify(String policyName) {
         logger.debug("verifyPolicy with name.." + policyName);
-        var decodedToken = jwtParser.validateDecodeToken(signedAuthorizationToken);
         return Single.fromCallable(() ->
-                new DnpOpaInput(DnpOpaUtils.generatePolicyInputPayload(decodedToken, eventInfo)))
+                new DnpOpaInput(DnpOpaUtils.generatePolicyInputPayload(tokenJson, eventInfo)))
                 .flatMap(opaInputJson -> verifyMultiplePolicies(opaInputJson, policyName));
     }
 
     @Override
     public Single<Boolean> verify(String policyName, JsonObject jsonObject) {
         logger.debug("verifyPolicy with additional data.." + policyName);
-        var decodedToken = jwtParser.validateDecodeToken(signedAuthorizationToken);
         return Single.fromCallable(() ->
-                new DnpOpaInput(DnpOpaUtils.generatePolicyInputPayload(decodedToken, eventInfo), jsonObject))
+                new DnpOpaInput(DnpOpaUtils.generatePolicyInputPayload(tokenJson, eventInfo), jsonObject))
                 .flatMap(opaInputJson -> verifyMultiplePolicies(opaInputJson, policyName));
     }
 
     private Single<Boolean> verifyMultiplePolicies(DnpOpaInput opaInputJson, String policyName) {
-        logger.info("Rx-verifyMultiplePolicies(): start ... ");
+        logger.debug("Rx-verifyMultiplePolicies(): start ... ");
 
         PolicyUtils policyUtils = initialize(builder);
 

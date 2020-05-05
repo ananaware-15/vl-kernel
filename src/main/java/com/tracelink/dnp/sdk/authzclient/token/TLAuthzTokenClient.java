@@ -4,12 +4,12 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.authzclient.vault.PublicKeyFactory;
 import com.tracelink.dnp.sdk.exceptions.InternalException;
 import com.tracelink.dnp.sdk.exceptions.UnauthorizedException;
+import com.tracelink.dnp.utils.parser.JsonArray;
+import com.tracelink.dnp.utils.parser.JsonObject;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
-import io.vertx.core.json.JsonArray;
-import io.vertx.core.json.JsonObject;
 import org.apache.commons.lang3.StringUtils;
 
 import java.security.PublicKey;
@@ -27,6 +27,11 @@ public class TLAuthzTokenClient {
     static final String USER_ID = "id";
 
     private ContextLogger defaultLogger;
+
+    public JsonObject getAuthzClaims() {
+        return authzClaims;
+    }
+
     private JsonObject authzClaims;
 
     /**
@@ -75,7 +80,7 @@ public class TLAuthzTokenClient {
             throw new UnauthorizedException("Authz Token Issue");
         }
 
-        JsonObject authzToken = JsonObject.mapFrom(claims);
+        JsonObject authzToken = JsonObject.mapFrom(claims).get();
         JsonArray companiesInfo = authzToken.getJsonArray(COMPANIES);
         if (companiesInfo == null || companiesInfo.size() <= 1) {
             return authzToken;

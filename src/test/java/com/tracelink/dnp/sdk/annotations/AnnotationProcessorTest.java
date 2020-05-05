@@ -5,22 +5,18 @@ import com.tracelink.dnp.sdk.annotations.testCases.testRec.TestEventHandler2;
 import com.tracelink.dnp.sdk.annotations.testCases.testRec.inner.TestEventHandler3;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
-import io.reactivex.observers.TestObserver;
-import io.vertx.reactivex.core.Vertx;
-import junit.framework.TestCase;
 import org.junit.AfterClass;
+import org.junit.Assert;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
 import java.io.IOException;
 import java.util.List;
 
-public class AnnotationProcessorTest extends TestCase {
-
-    private Vertx vertx;
+public class AnnotationProcessorTest {
 
     @BeforeClass
-    public void before() {
+    public static void before() {
         System.out.println("*************************************************************");
         System.out.println(String.format("**** Begin Test %s", AnnotationProcessorTest.class.getSimpleName()));
         System.out.println("**** Any warning and errors after this point are expected");
@@ -28,7 +24,7 @@ public class AnnotationProcessorTest extends TestCase {
     }
 
     @AfterClass
-    public void after() {
+    public static void after() {
         System.out.println("*************************************************************");
         System.out.println(String.format("**** End Test %s", AnnotationProcessorTest.class.getSimpleName()));
         System.out.println("*************************************************************");
@@ -49,7 +45,7 @@ public class AnnotationProcessorTest extends TestCase {
     }
 
     @Test(timeout = 1000)
-    public void testHelloRecursive() throws InterruptedException, IOException, ClassNotFoundException {
+    public void testHelloRecursive() {
         AnnotationProcessor annotationProcessor = new AnnotationProcessor(this.getClass().getClassLoader());
         Single<List<Class>> annotatedClasses = annotationProcessor
                 .findAnnotatedClasses(null,"com.tracelink.dnp.sdk.annotations.testCases.testRec",
@@ -64,9 +60,9 @@ public class AnnotationProcessorTest extends TestCase {
 
 
         Try<TLHandler> tlEventHandler = annotationProcessor.getAnnotation(TestEventHandler2.class, TLHandler.class);
-        assertTrue("Must have TLHandler annotation present", tlEventHandler.isSuccess());
-        assertEquals( "app1:testSchemaTestEventHandler2:v1", tlEventHandler.get().input() );
-        assertEquals( "app1:testSchema-responseTestEventHandler2:v1", tlEventHandler.get().output() );
+        Assert.assertTrue("Must have TLHandler annotation present", tlEventHandler.isSuccess());
+        Assert.assertEquals("app1:testSchemaTestEventHandler2:v1", tlEventHandler.get().input());
+        Assert.assertEquals("app1:testSchema-responseTestEventHandler2:v1", tlEventHandler.get().output());
 
     }
 

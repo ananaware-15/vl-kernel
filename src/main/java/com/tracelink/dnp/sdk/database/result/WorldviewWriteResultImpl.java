@@ -6,6 +6,7 @@ import com.tracelink.dnp.api.database.result.WriteResultEntry;
 import java.util.List;
 import java.util.stream.Collectors;
 
+@Deprecated
 public class WorldviewWriteResultImpl implements WriteResult {
 
     private List<WriteResultEntry> entries;

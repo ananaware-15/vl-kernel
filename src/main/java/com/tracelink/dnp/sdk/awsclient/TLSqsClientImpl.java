@@ -3,9 +3,8 @@ package com.tracelink.dnp.sdk.awsclient;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.SQSClient;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.utils.functional.Try;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
 import software.amazon.awssdk.awscore.exception.AwsServiceException;
 import software.amazon.awssdk.core.client.config.ClientOverrideConfiguration;
@@ -36,13 +35,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+@Deprecated
 public class TLSqsClientImpl implements SQSClient {
 
     private DefaultCredentialsProvider credentialsProvider;
     private ClientOverrideConfiguration clientConfiguration;
     private Region regions;
     private SqsClient sqsClient;
-    private static Logger logger = LoggerFactory.getLogger(TLSqsClientImpl.class);
+    private ContextLogger contextLogger;
 
     /**
      * SQS Client.
@@ -50,12 +50,15 @@ public class TLSqsClientImpl implements SQSClient {
      * @param credentialsProvider - AWS credentials
      * @param clientConfiguration - Client configuration
      * @param region - Region which SQS operates
+     * @param contextLogger - the logger
      */
     public TLSqsClientImpl(DefaultCredentialsProvider credentialsProvider,
-                           ClientOverrideConfiguration clientConfiguration, Region region) {
+                           ClientOverrideConfiguration clientConfiguration, Region region,
+                           ContextLogger contextLogger) {
 
         this.credentialsProvider = credentialsProvider;
         this.clientConfiguration = clientConfiguration;
+        this.contextLogger = contextLogger;
         this.sqsClient = SqsClient.builder()
                 .credentialsProvider(credentialsProvider)
                 .overrideConfiguration(clientConfiguration)
@@ -159,12 +162,12 @@ public class TLSqsClientImpl implements SQSClient {
                 sqsMessageList = sqsClient.receiveMessage(requestQueueRequest).messages();
                 retries = 0;
             } catch (AwsServiceException | SdkClientException ace) {
-                logger.error("*** Error: " + ace.getMessage() + ". Check network connections.", ace);
+                contextLogger.error("*** Error: " + ace.getMessage() + ". Check network connections.", ace);
                 retries = retries - 1;
                 try {
                     Thread.sleep(30000); // Try again in a 30 seconds
                 } catch (InterruptedException ie) {
-                    logger.error("Error in sleeping between retries", ie);
+                    contextLogger.error("Error in sleeping between retries", ie);
                 }
             }
         } while (retries != 0);
@@ -173,7 +176,8 @@ public class TLSqsClientImpl implements SQSClient {
     }
 
     /**
-     * Creates a new standard or FIFO queue or returns the URL of an existing queue. You can pass one or more attributes
+     * Creates a new standard or FIFO queue or returns the URL of an existing queue.
+     * You can pass one or more attributes
      * in the request.
      *
      * @param createQueueRequest Request object containing queue options
@@ -304,7 +308,7 @@ public class TLSqsClientImpl implements SQSClient {
 
             }
         } catch (IOException ioe) {
-            logger.error("*** Error trying to get 'Message' from: " + message.toString(), ioe);
+            contextLogger.error("*** Error trying to get 'Message' from: " + message.toString(), ioe);
         }
         return innerMessage;
     }

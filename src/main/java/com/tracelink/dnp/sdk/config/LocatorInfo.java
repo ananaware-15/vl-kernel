@@ -2,9 +2,6 @@ package com.tracelink.dnp.sdk.config;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import org.apache.commons.lang3.BooleanUtils;
-import org.apache.commons.lang3.StringUtils;
-
-import java.util.Optional;
 
 public class LocatorInfo {
 

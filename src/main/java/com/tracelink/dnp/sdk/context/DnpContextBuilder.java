@@ -1,0 +1,147 @@
+package com.tracelink.dnp.sdk.context;
+
+import com.tracelink.dnp.api.context.DnpContext;
+import com.tracelink.dnp.api.context.TLContext;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
+import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
+import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
+import com.tracelink.dnp.sdk.handlers.events.DnpEventProcessor;
+import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
+import com.tracelink.dnp.sdk.handlers.events.rx.DnpEventProcessorRx;
+import com.tracelink.dnp.utils.parser.JsonObject;
+import io.vertx.reactivex.core.Vertx;
+
+@SuppressWarnings("rawtypes")
+public class DnpContextBuilder {
+
+    private final BuilderType builderType;
+    private JsonObject config;
+    private HeadersInternalRequestHeaderV2 header;
+    private ContextLogger logger;
+    private Vertx vertx;
+    private TLAuthzTokenFactory tokenFactory;
+
+    public enum BuilderType {
+        RX,
+        NON_RX
+    }
+
+    /**
+     * Construct a new builder for the given event processor.
+     *
+     * @param processor - Event processor
+     * @return DnpContextBuilder
+     */
+    @SuppressWarnings("unused")
+    public static DnpContextBuilder forProcessor(DnpEventProcessor processor) {
+        return new DnpContextBuilder(BuilderType.NON_RX);
+    }
+
+    /**
+     * Construct a new builder for the given event processor.
+     *
+     * @param processor - Event processor
+     * @return DnpContextBuilder
+     */
+    @SuppressWarnings("unused")
+    public static DnpContextBuilder forProcessor(DnpEventProcessorRx processor) {
+        return new DnpContextBuilder(BuilderType.RX);
+    }
+
+    /**
+     * Construct a new builder for the given event processor.
+     *
+     * @param processor - Event processor
+     * @return DnpContextBuilder
+     */
+    public static DnpContextBuilder forProcessor(TLEventProcessor processor) {
+        if (processor instanceof DnpEventProcessor) {
+            return forProcessor((DnpEventProcessor) processor);
+        } else if (processor instanceof DnpEventProcessorRx) {
+            return forProcessor((DnpEventProcessorRx) processor);
+        } else {
+            throw new IllegalArgumentException("Invalid processor type: " + processor.getClass().getName());
+        }
+    }
+
+    public static DnpContextBuilder ofType(BuilderType builderType) {
+        return new DnpContextBuilder(builderType);
+    }
+
+    private DnpContextBuilder(BuilderType builderType) {
+        this.builderType = builderType;
+        this.tokenFactory = new TLAuthzTokenFactory();
+    }
+
+    /**
+     * Make a copy of the builder.
+     *
+     * @return Builder copy
+     */
+    public DnpContextBuilder copy() {
+        return new DnpContextBuilder(builderType)
+                .withConfig(getConfig())
+                .withHeader(getHeader())
+                .withLogger(getLogger())
+                .withVertx(getVertx());
+    }
+
+    public JsonObject getConfig() {
+        return config;
+    }
+
+    public DnpContextBuilder withConfig(JsonObject config) {
+        this.config = config;
+        return this;
+    }
+
+    public HeadersInternalRequestHeaderV2 getHeader() {
+        return header;
+    }
+
+    public DnpContextBuilder withHeader(HeadersInternalRequestHeaderV2 header) {
+        this.header = header;
+        return this;
+    }
+
+    public ContextLogger getLogger() {
+        return logger;
+    }
+
+    public DnpContextBuilder withLogger(ContextLogger logger) {
+        this.logger = logger;
+        return this;
+    }
+
+    public Vertx getVertx() {
+        return vertx;
+    }
+
+    public DnpContextBuilder withVertx(Vertx vertx) {
+        this.vertx = vertx;
+        return this;
+    }
+
+    /**
+     * Returns the token client.
+     * @return - The token client.
+     */
+    public TLAuthzTokenClient getTokenClient() {
+        return tokenFactory.getTokenClient(this);
+    }
+
+    public TLContext build() {
+        return builderType == BuilderType.RX ? buildRx() : buildNonRx();
+    }
+
+    public DnpContextRx buildRx() {
+        return new DnpContextRxImpl(this);
+    }
+
+    public DnpContext buildNonRx() {
+        return new DnpContextImpl(this);
+    }
+}

@@ -1,6 +1,6 @@
 package com.tracelink.dnp.sdk.exceptions;
 
-public class InternalException extends Exception {
+public class InternalException extends RuntimeException {
 
     public InternalException(String errmsg) {
         super(errmsg);

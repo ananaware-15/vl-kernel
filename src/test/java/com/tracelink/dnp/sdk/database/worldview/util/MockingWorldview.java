@@ -1,7 +1,8 @@
 package com.tracelink.dnp.sdk.database.worldview.util;
 
-import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.sdk.database.worldview.WorldviewDatabaseImpl;
+import com.tracelink.dnp.sdk.utils.Utils;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.client.api.WorldviewDatabase;
 import com.tracelink.wv.common.schema.SchemaManager;
 import io.reactivex.Single;
@@ -30,7 +31,10 @@ public class MockingWorldview {
         PowerMockito.doReturn(schemaManager).when(wv).getSchemaManager();
         PowerMockito.whenNew(com.tracelink.wv.client.internal.WorldviewDatabaseImpl.class).withAnyArguments().thenReturn(wv);
         vertx = Vertx.vertx();
-        database = spy(new WorldviewDatabaseImpl(vertx).withDB(DB_NAME));
+        var log = Utils.createLogger(vertx, "", "", "", MockingWorldview.class, null);
+        database = spy(new WorldviewDatabaseImpl(vertx)
+                .withContextLogger(log)
+                .withDB(DB_NAME));
     }
 
     public void mockGetDbInstance() throws Exception {

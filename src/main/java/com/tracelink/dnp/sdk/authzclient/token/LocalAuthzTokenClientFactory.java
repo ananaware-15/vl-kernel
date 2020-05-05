@@ -49,7 +49,7 @@ class LocalAuthzTokenClientFactory {
                 .setExpiration(DateTime.now().plusHours(1).toDate())
                 .setIssuedAt(DateTime.now().toDate())
                 .signWith(privateKey, signatureAlgorithm)
-                .claim(TLAuthzTokenClient.USER, Map.of(TLAuthzTokenClient.USER_ID, UUID.randomUUID()))
+                .claim(TLAuthzTokenClient.USER, Map.of(TLAuthzTokenClient.USER_ID, UUID.randomUUID().toString()))
                 .claim(TLAuthzTokenClient.COMPANIES, List.of(devCompany))
                 .compact();
     }

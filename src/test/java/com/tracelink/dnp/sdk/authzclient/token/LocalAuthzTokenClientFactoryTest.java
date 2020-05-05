@@ -1,7 +1,6 @@
 package com.tracelink.dnp.sdk.authzclient.token;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import org.apache.commons.lang3.StringUtils;
 import org.junit.Test;
 import org.powermock.api.mockito.PowerMockito;

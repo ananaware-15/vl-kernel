@@ -86,7 +86,7 @@ public class TLAuthzTokenClientTest {
                 .setExpiration(DateTime.now().plusHours(1).toDate())
                 .setIssuedAt(DateTime.now().toDate())
                 .signWith(keyPair.getPrivate(), SignatureAlgorithm.RS256)
-                .claim(TLAuthzTokenClient.USER, Map.of(TLAuthzTokenClient.USER_ID, UUID.randomUUID()))
+                .claim(TLAuthzTokenClient.USER, Map.of(TLAuthzTokenClient.USER_ID, UUID.randomUUID().toString()))
                 .claim(TLAuthzTokenClient.COMPANIES, List.of(getRandomCompany(), getRandomCompany()))
                 .compact();
 
@@ -128,8 +128,8 @@ public class TLAuthzTokenClientTest {
     }
 
     private Map getRandomCompany() {
-        return Map.of(TLAuthzTokenClient.NETWORK_NODE_ID, UUID.randomUUID(),
-                "id", UUID.randomUUID(),
+        return Map.of(TLAuthzTokenClient.NETWORK_NODE_ID, UUID.randomUUID().toString(),
+                "id", UUID.randomUUID().toString(),
                 "name", RandomStringUtils.randomAlphabetic(10),
                 "active", true);
     }

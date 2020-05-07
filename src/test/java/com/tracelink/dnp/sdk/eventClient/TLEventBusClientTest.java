@@ -15,6 +15,7 @@ import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
 import com.tracelink.dnp.sdk.eventClient.testClasses.BootVerticle;
 import com.tracelink.dnp.sdk.events.client.TLEventClient;
+import com.tracelink.dnp.sdk.healthcheck.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.utils.Utils;
 import io.reactivex.Single;
@@ -125,6 +126,7 @@ public class TLEventBusClientTest {
                 Utils.createLogger(vertx, "", "", "", TLEventBusClientTest.class, null);
 
         WorldviewClientsCache.getInstance().init(vertx);
+        ApplicationHealthCheck.init(vertx.getDelegate(), 60000L);
         prefixLookupManager = Mockito.mock(PrefixLookupManagerVertex.class);
 
         Mockito.when(prefixLookupManager.getPrefix(any(), any(), any())).thenReturn(Single.just(moduleContext.getPrefix()));

@@ -11,5 +11,5 @@ public interface PublicKeyFactory {
      * @return PublicKey the public key.
      * @throws IllegalArgumentException - Throws if the public key is missing.
      */
-    PublicKey get() throws IllegalArgumentException;
+    PublicKey getPublicKey() throws IllegalArgumentException;
 }

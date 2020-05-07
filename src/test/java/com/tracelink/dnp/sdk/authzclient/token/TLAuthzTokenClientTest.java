@@ -1,4 +1,4 @@
-package com.tracelink.dnp.sdk.authzclient;
+package com.tracelink.dnp.sdk.authzclient.token;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.exceptions.InternalException;
@@ -16,8 +16,8 @@ import java.security.KeyPair;
 import java.security.PublicKey;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 
+import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertEquals;
@@ -86,7 +86,7 @@ public class TLAuthzTokenClientTest {
                 .setExpiration(DateTime.now().plusHours(1).toDate())
                 .setIssuedAt(DateTime.now().toDate())
                 .signWith(keyPair.getPrivate(), SignatureAlgorithm.RS256)
-                .claim(TLAuthzTokenClient.USER, Map.of(TLAuthzTokenClient.USER_ID, UUID.randomUUID()))
+                .claim(TLAuthzTokenClient.USER, Map.of(TLAuthzTokenClient.USER_ID, uuid()))
                 .claim(TLAuthzTokenClient.COMPANIES, List.of(getRandomCompany(), getRandomCompany()))
                 .compact();
 
@@ -128,8 +128,8 @@ public class TLAuthzTokenClientTest {
     }
 
     private Map getRandomCompany() {
-        return Map.of(TLAuthzTokenClient.NETWORK_NODE_ID, UUID.randomUUID(),
-                "id", UUID.randomUUID(),
+        return Map.of(TLAuthzTokenClient.NETWORK_NODE_ID, uuid(),
+                "id", uuid(),
                 "name", RandomStringUtils.randomAlphabetic(10),
                 "active", true);
     }

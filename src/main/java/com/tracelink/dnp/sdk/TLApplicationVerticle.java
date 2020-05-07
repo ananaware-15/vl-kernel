@@ -52,6 +52,7 @@ import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.context.ModuleContext.getModuleContext;
 import static com.tracelink.dnp.sdk.utils.Utils.createStartUpLogger;
+import static com.tracelink.dnp.sdk.TLApplicationVerticle.InternalDelegate.ScanResultHelper;
 
 public class TLApplicationVerticle extends TLBaseVerticle {
     public static final String EVENTS_KEY = "events";
@@ -129,7 +130,10 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                         legacyDelegate.getVertex(),
                         legacyDelegate.initialSettings)
                         .loadSeedDataWithRetry()))
-                .subscribe();
+                .subscribe(
+                        () -> baseLogger.debug("Successfully register consumers"),
+                        err -> baseLogger.error("Failed to register consumers", err)
+                );
     }
 
     protected String getBasePackageForEvents() {
@@ -158,25 +162,32 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
         AnnotationProcessor annotationProcessor = new AnnotationProcessor(this.getClass().getClassLoader());
         annotationProcessor.setDeployedAt(moduleContext.getDeployedAt());
-        Single<Map<Class, List<Class>>> eventHandlersMap = findTLHandlerClasses(moduleContext, annotationProcessor);
-        Single<Map<Class, List<Class>>> modulesMap = findTLApplicationModuleClasses(moduleContext, annotationProcessor);
-        // Scan to find message handlers
-        Single<Map<Class, List<Class>>> messageHandlersMap = findTLMessageHandler(moduleContext, annotationProcessor);
-
-        Single<ScanResultHelper> scanResultHelperSingle= Single.zip(eventHandlersMap, modulesMap, messageHandlersMap, (events, modules, messages) -> {
-            ScanResultHelper scannerResultHelper = new ScanResultHelper()
-                    .withEventHandlersMap(events)
-                    .withModulesMap(modules)
-                    .withMessageHandlersMap(messages);
-            return scannerResultHelper;
-        });
+        Single<ScanResultHelper> scanResultHelperSingle = scanForAnnotations(moduleContext, annotationProcessor);
 
         return scanResultHelperSingle
                 .flatMapCompletable(scanResultHelper ->
                         Observable.fromIterable(internalDelegates)
                                 .flatMapCompletable(delegate ->
                                         delegate.registerConsumers(moduleContext, scanResultHelper)
-                                                .onErrorResumeNext(ex -> Completable.complete())));
+                                                .onErrorResumeNext(ex -> {
+                                                    baseLogger.error("failed to register consumers", ex);
+                                                    return Completable.complete();
+                                                })));
+    }
+
+    private Single<ScanResultHelper> scanForAnnotations(ModuleContext moduleContext, AnnotationProcessor annotationProcessor) {
+        Single<Map<Class, List<Class>>> eventHandlersMap = findTLHandlerClasses(moduleContext, annotationProcessor);
+        Single<Map<Class, List<Class>>> modulesMap = findTLApplicationModuleClasses(moduleContext, annotationProcessor);
+        // Scan to find message handlers
+        Single<Map<Class, List<Class>>> messageHandlersMap = findTLMessageHandler(moduleContext, annotationProcessor);
+
+        return Single.zip(eventHandlersMap, modulesMap, messageHandlersMap, (events, modules, messages) -> {
+            ScanResultHelper scannerResultHelper = new ScanResultHelper()
+                    .withEventHandlersMap(events)
+                    .withModulesMap(modules)
+                    .withMessageHandlersMap(messages);
+            return scannerResultHelper;
+        });
     }
 
     private Single<Map<Class, List<Class>>> findTLApplicationModuleClasses(ModuleContext moduleContext,
@@ -337,6 +348,39 @@ public class TLApplicationVerticle extends TLBaseVerticle {
             return parent.vertx;
         }
 
+        static class ScanResultHelper {
+            Map<Class, List<Class>> eventHandlersMap;
+            Map<Class, List<Class>> messageHandlersMap;
+            Map<Class, List<Class>> modulesMap;
+
+            public ScanResultHelper withEventHandlersMap(Map<Class, List<Class>> eventHandlersMap) {
+                this.eventHandlersMap = eventHandlersMap;
+                return this;
+            }
+
+            public ScanResultHelper withMessageHandlersMap(Map<Class, List<Class>> messageHandlersMap) {
+                this.messageHandlersMap = messageHandlersMap;
+                return this;
+            }
+
+            public ScanResultHelper withModulesMap(Map<Class, List<Class>> modulesMap) {
+                this.modulesMap = modulesMap;
+                return this;
+            }
+
+            public Map<Class, List<Class>> getEventHandlersMap() {
+                return eventHandlersMap;
+            }
+
+            public Map<Class, List<Class>> getMessageHandlersMap() {
+                return messageHandlersMap;
+            }
+
+            public Map<Class, List<Class>> getModulesMap() {
+                return modulesMap;
+            }
+        }
+
         /**
          * Method to register consumers
          */
@@ -440,38 +484,5 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                     })
                     .toList();
         }
-    }
-}
-
-class ScanResultHelper {
-    Map<Class, List<Class>> eventHandlersMap;
-    Map<Class, List<Class>> messageHandlersMap;
-    Map<Class, List<Class>> modulesMap;
-
-    public ScanResultHelper withEventHandlersMap(Map<Class, List<Class>> eventHandlersMap) {
-        this.eventHandlersMap = eventHandlersMap;
-        return this;
-    }
-
-    public ScanResultHelper withMessageHandlersMap(Map<Class, List<Class>> messageHandlersMap) {
-        this.messageHandlersMap = messageHandlersMap;
-        return this;
-    }
-
-    public ScanResultHelper withModulesMap(Map<Class, List<Class>> modulesMap) {
-        this.modulesMap = modulesMap;
-        return this;
-    }
-
-    public Map<Class, List<Class>> getEventHandlersMap() {
-        return eventHandlersMap;
-    }
-
-    public Map<Class, List<Class>> getMessageHandlersMap() {
-        return messageHandlersMap;
-    }
-
-    public Map<Class, List<Class>> getModulesMap() {
-        return modulesMap;
     }
 }

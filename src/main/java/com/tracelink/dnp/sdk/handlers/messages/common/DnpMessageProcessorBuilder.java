@@ -119,8 +119,6 @@ public class DnpMessageProcessorBuilder {
             return withMessageHandler((TLDeciderMessageHandler) messageHandler);
         } else if (messageHandler instanceof  TLDeciderMessageHandlerRx) {
             return withMessageHandler((TLDeciderMessageHandlerRx) messageHandler);
-        } else if (messageHandler instanceof  TLDeciderMessageHandlerRx) {
-            return withMessageHandler((TLDeciderMessageHandlerRx) messageHandler);
         } else if (messageHandler instanceof  TLActivityMessageHandler) {
             return withMessageHandler((TLActivityMessageHandler) messageHandler);
         } else if (messageHandler instanceof  TLActivityMessageHandlerRx) {

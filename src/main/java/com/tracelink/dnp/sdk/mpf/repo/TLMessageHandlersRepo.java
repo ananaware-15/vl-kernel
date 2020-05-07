@@ -51,4 +51,11 @@ public abstract class TLMessageHandlersRepo {
         }
         return Optional.ofNullable(delegate.get(messageHandlerFQN));
     }
+
+    public int getSize() {
+        if (delegate == null) {
+            throw new IllegalStateException("delegate map is null!");
+        }
+        return delegate.size();
+    }
 }

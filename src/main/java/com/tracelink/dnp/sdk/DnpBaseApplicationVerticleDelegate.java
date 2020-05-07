@@ -52,12 +52,13 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
 
         List<Class> eventHandlersClasses = scanResultHelper.getEventHandlersMap().getOrDefault(this.getClass(), new ArrayList<>());
         List<Class> modulesClasses = scanResultHelper.getModulesMap().getOrDefault(this.getClass(), new ArrayList<>());
-        List<Class> messageHandlersClasses = scanResultHelper.getModulesMap().getOrDefault(this.getClass(), new ArrayList<>());
+        List<Class> messageHandlersClasses = scanResultHelper.getMessageHandlersMap().getOrDefault(this.getClass(), new ArrayList<>());
 
         String errMsg = "Error While registering {} with {}";
 
         return Single.fromCallable(() -> createStartupContext(moduleContext, configMapAsJsonObject))
                 .doOnSuccess(context -> startupContext = context)
+                .doOnError(err -> defaultLogger.error("fail to build startupContext"))
                 .flatMapCompletable(processor -> registerEventHandlers(configMapAsJsonObject, eventHandlersClasses))
                 .doOnError(err -> defaultLogger.error(errMsg, getType(), "event handlers", err))
                 .andThen(registerApplicationModules(moduleContext, modulesClasses))

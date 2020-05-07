@@ -23,48 +23,6 @@ import org.apache.commons.lang3.NotImplementedException;
  * Created on 2020-05-04
  */
 public interface TLMessageProcessor {
-    String DELIMETER = ":";
-//    /**
-//     * Register with Message handlers Repo
-//     * @param context   TLContext
-//     * @return          Completable
-//     */
-//    default Completable register(TLContext context) {
-//        throw new NotImplementedException("register method is not implemented");
-//    }
-//
-//    /**
-//     * Unregister with Message handlers Repo
-//     * @param context   TLContext
-//     * @return          Completable
-//     */
-//    default Completable unregister(TLContext context) {
-//        throw new NotImplementedException("unregister method is not implemented");
-//    }
-//
-//    /**
-//     * Get prefix for message handlers
-//     * @return          prefix
-//     */
-//    default String getPrefix() {
-//        throw new NotImplementedException("getPrefix() method is not implemented");
-//    }
-//
-//    /**
-//     * Get name for message handlers
-//     * @return          name
-//     */
-//    default String getName() {
-//        throw new NotImplementedException("getName() method is not implemented");
-//    }
-//
-//    /**
-//     * Get FQN for message handlers
-//     * @return          FQN(fullyQualifiedName)
-//     */
-//    default String getFQN() {
-//        return getPrefix() + DELEMETER + getName();
-//    }
     /**
      * Register with Message handlers Repo
      * @param context   TLContext

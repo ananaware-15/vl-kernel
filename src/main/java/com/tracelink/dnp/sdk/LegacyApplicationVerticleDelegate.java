@@ -203,6 +203,7 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
         List<Class> modulesClasses = scanResultHelper.getModulesMap().getOrDefault(this.getClass(), new ArrayList<>());
 
         return registerEventHandlers(moduleContext, eventHandlersClasses)
+
                 .andThen(registerApplicationModules(moduleContext, modulesClasses))
                 .doOnError(err -> defaultLogger.error("Error While registering Legacy handlers or modules: ", err));
     }
@@ -307,7 +308,6 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
     }
 
     private Single<EventHandlerData> convertToHandlerData(Class classHandler, ModuleContext moduleContext) {
-
         return Single.fromCallable(() -> EventHandlerData.builder(getVertex(), defaultLogger))
                 .flatMap(builder -> createHandler(classHandler, builder)
                         .flatMap(dataBuilder -> getInputEventFromAnnotation(classHandler, dataBuilder))

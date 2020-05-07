@@ -1,0 +1,29 @@
+{
+  "deploymentName": "dep1",
+  "provider": "tracelink",
+  "moduleName": "module1",
+  "buildName": "build1",
+  "appName": "app1",
+  "applicationId": "default-app-id",
+  "moduleConfigMap": {
+    "s3bucket": "default-s3bucket",
+    "initialOutboundDataSpace": "default",
+    "initialInternalDataSpace": "default",
+    "initialOwner": "prometheus",
+    "deploymentId": "dep1",
+    "moduleName": "module1",
+    "provider": "tracelink",
+    "buildName": "build-number-1",
+    "applicationName": "app1",
+    "logging": {
+      "logging": {
+        "loggingLevel": [
+          {
+            "packageName": "root",
+            "logLevel": "DEBUG"
+          }
+        ]
+      }
+    }
+  }
+}

@@ -256,13 +256,13 @@ public class TLPolicyLoader {
                                 .withName(readResult.getData().getName())
                                 .withContent(readResult.getData().getContent())
                                 .withPolicyType(Data.PolicyType.fromValue(readResult.getData().getPolicyType().value()))
-                                .withEnforcementPoint(Optional.ofNullable(readResult.getData().getPolicyType())
-                                        .map(policyType -> Data.EnforcementPoint.fromValue(policyType.value()))
+                                .withEnforcementPoint(Optional.ofNullable(readResult.getData().getEnforcementPoint())
+                                        .map(policyEnforcementPoint -> Data.EnforcementPoint
+                                                .fromValue(policyEnforcementPoint.value()))
                                         .orElse(null))
                                 .withStatus(Optional.ofNullable(readResult.getData().getStatus())
                                         .map(policyStatus -> Data.Status.fromValue(policyStatus.value()))
                                         .orElse(Data.Status.INACTIVE)));
-
     }
 
     /**

@@ -263,7 +263,6 @@ public class TLPolicyLoader {
                                 .withStatus(Optional.ofNullable(readResult.getData().getStatus())
                                         .map(policyStatus -> Data.Status.fromValue(policyStatus.value()))
                                         .orElse(Data.Status.INACTIVE)));
-
     }
 
     /**

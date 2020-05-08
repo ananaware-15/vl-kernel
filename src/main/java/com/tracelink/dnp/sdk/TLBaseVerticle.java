@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk;
 import com.google.common.base.Strings;
 import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
@@ -80,6 +81,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         setupThreadPool();
 
         moduleContext = ModuleContext.fromConfig(config);
+        ApplicationContext.init(moduleContext);
 
         baseLogger = Utils.createStartUpLogger(vertx, "default", "startup", "prometheus",
                 this.getClass(), null, moduleContext);

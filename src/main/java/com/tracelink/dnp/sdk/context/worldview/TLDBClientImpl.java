@@ -114,7 +114,7 @@ public class TLDBClientImpl implements TLDBClient {
 
     private Single<Try<WorldviewDatabase>> createInternalDb(ContextLogger logger) {
         return Single.just(Try.ofNullable(internalDatabase))
-                .map(ob -> {
+                .flatMap(ob -> {
                     if (internalDatabase == null) {
                         WorldviewClientRx worldviewClientRx =
                                 new WorldviewClientLogicalRxImpl(new CommunicationChannelFactory(vertx), logger);
@@ -129,9 +129,9 @@ public class TLDBClientImpl implements TLDBClient {
                         // this may be a temporary solution to make sure only 1 thread run create db
                         // TODO find solution to replace blockingGet
                         this.internalDatabase = worldviewClientRx.createDb(dbConfig, writeContext).blockingGet();
-                        this.loadSchema(logger);
+                        return this.loadSchema(logger);
                     }
-                    return internalDatabase;
+                    return Single.just(internalDatabase);
                 })
                 .map(Try::ofNullable)
                 .onErrorReturn(Try::failure)

@@ -16,9 +16,10 @@ import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * The abstract class for singleton message handlers map
+ *
+ * The parent class for singleton message handlers map
+ *
  * @author: Andy Nie
- * Created on 2020-05-04
  */
 public class TLMessageHandlersRepo {
 
@@ -28,6 +29,10 @@ public class TLMessageHandlersRepo {
         delegate = new ConcurrentHashMap<>();
     }
 
+    /**
+     * Add a message handler
+     * @param messageProcessor  -   message processor
+     */
     protected void addMessageHandler(TLMessageProcessor messageProcessor) {
         if (delegate == null) {
             throw new IllegalStateException("delegate map is null!");
@@ -35,6 +40,10 @@ public class TLMessageHandlersRepo {
         delegate.put(messageProcessor.getFQN(), messageProcessor);
     }
 
+    /**
+     * Remove a message handler
+     * @param messageProcessor  -   message processor
+     */
     protected void removeMessageHandler(TLMessageProcessor messageProcessor) {
         if (delegate == null) {
             throw new IllegalStateException("delegate map is null!");
@@ -42,6 +51,11 @@ public class TLMessageHandlersRepo {
         delegate.remove(messageProcessor.getFQN());
     }
 
+    /**
+     * Get a message handler
+     * @param messageHandlerFQN -   message processor FQN
+     * @return  Optional of TLMessageProcessor
+     */
     public Optional<TLMessageProcessor> getMessageHandler(String messageHandlerFQN) {
         if (delegate == null) {
             throw new IllegalStateException("delegate map is null!");
@@ -52,6 +66,10 @@ public class TLMessageHandlersRepo {
         return Optional.ofNullable(delegate.get(messageHandlerFQN));
     }
 
+    /**
+     * Get the size of the repo to indicate how many message handlers
+     * @return  size
+     */
     public int getSize() {
         if (delegate == null) {
             throw new IllegalStateException("delegate map is null!");

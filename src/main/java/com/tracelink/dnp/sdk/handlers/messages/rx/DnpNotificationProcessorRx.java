@@ -21,8 +21,8 @@ import java.util.concurrent.ExecutorService;
 
 /**
  * The class for reactive notification processor
+ *
  * @author: Andy Nie
- * Created on 2020-05-05
  */
 public class DnpNotificationProcessorRx extends DnpBaseNotificationProcessor {
 
@@ -30,6 +30,15 @@ public class DnpNotificationProcessorRx extends DnpBaseNotificationProcessor {
     private String messageService;
     private String messageType;
 
+    /**
+     * The constructor method for DnpNotificationProcessorRx
+     * @param vertx                         - vertx
+     * @param threadPool                    - thread pool to execute non-reactive message handlers
+     * @param moduleConfig                  - module configs
+     * @param moduleContext                 - module context
+     * @param notificationMessageHandler    - notification handler
+     * @param licensePlate                  - license plate
+     */
     public DnpNotificationProcessorRx(Vertx vertx,
                                       ExecutorService threadPool,
                                       JsonObject moduleConfig,
@@ -46,11 +55,16 @@ public class DnpNotificationProcessorRx extends DnpBaseNotificationProcessor {
                     this.messageType = annotations.messageType();
                 })
                 .orElseThrow(err -> {
-                    String errMsg = String.format("Fail to get message handler annotation for %s", this.getClass().getSimpleName());
+                    String errMsg = String.format("Fail to get message handler annotation for %s",
+                            this.getClass().getSimpleName());
                     throw new IllegalArgumentException(errMsg, err);
                 });
     }
 
+    /**
+     * Get annotation for reactive notification handler
+     * @return Try of TLMessageHandler
+     */
     @Override
     protected Try<TLMessageHandler> getAnnotationInformation() {
         return AnnotationProcessor.getAnnotation(notificationMessageHandler.getClass(), TLMessageHandler.class);

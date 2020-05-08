@@ -46,22 +46,40 @@ public abstract class DnpBaseNotificationProcessor implements TLMessageProcessor
         this.defaultLogger = createLogger(licensePlate);
     }
 
+    /**
+     * Register notification processor
+     * @param context   - TLContext
+     * @return Completable
+     */
     @Override
     public Completable register(TLContext context) {
         return Completable.fromRunnable(() -> notificationHandlersRepo.addNotificationHandler(this));
     }
 
+    /**
+     * Un-Register notification processor
+     * @param context   - TLContext
+     * @return Completable
+     */
     @Override
     public Completable unregister(TLContext context) {
         return Completable.fromRunnable(() -> notificationHandlersRepo.removeNotificationHandler(this));
     }
 
+    /**
+     * Get prefix for notification handler
+     * @return  prefix
+     */
     @Override
     public String getPrefix() {
 
         return moduleContext.getPrefix();
     }
 
+    /**
+     * Abstract method to get annotations for reactive or nonreactive notification handlers
+     * @return Try of TLMessageHandler
+     */
     protected abstract Try<TLMessageHandler> getAnnotationInformation();
 
     private ContextLogger createLogger(String licensePlate) {

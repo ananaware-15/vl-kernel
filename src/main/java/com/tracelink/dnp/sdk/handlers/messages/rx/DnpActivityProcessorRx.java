@@ -22,8 +22,8 @@ import java.util.concurrent.ExecutorService;
 
 /**
  * The class for reactive activity processor
+ *
  * @author: Andy Nie
- * Created on 2020-05-05
  */
 public class DnpActivityProcessorRx extends DnpBaseActivityProcessor {
 
@@ -31,6 +31,15 @@ public class DnpActivityProcessorRx extends DnpBaseActivityProcessor {
     private String messageService;
     private String messageType;
 
+    /**
+     * The constructor method for DnpActivityProcessorRx
+     * @param vertx                         - vertx
+     * @param threadPool                    - thread pool to execute non-reactive message handlers
+     * @param moduleConfig                  - module configs
+     * @param moduleContext                 - module context
+     * @param activityMessageHandler        - activity message handler
+     * @param licensePlate                  - license plate
+     */
     public DnpActivityProcessorRx(Vertx vertx,
                                   ExecutorService threadPool,
                                   JsonObject moduleConfig,
@@ -47,11 +56,16 @@ public class DnpActivityProcessorRx extends DnpBaseActivityProcessor {
                     this.messageType = annotations.messageType();
                 })
                 .orElseThrow(err -> {
-                    String errMsg = String.format("Fail to get message handler annotation for %s", this.getClass().getSimpleName());
+                    String errMsg = String.format("Fail to get message handler annotation for %s",
+                            this.getClass().getSimpleName());
                     throw new IllegalArgumentException(errMsg, err);
                 });
     }
 
+    /**
+     * Get annotations for reactive active handler
+     * @return  Try of TLMessageHandler
+     */
     @Override
     protected Try<TLMessageHandler> getAnnotationInformation() {
         return AnnotationProcessor.getAnnotation(activityMessageHandler.getClass(), TLMessageHandler.class);

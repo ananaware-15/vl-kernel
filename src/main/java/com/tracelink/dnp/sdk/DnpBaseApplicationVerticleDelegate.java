@@ -46,13 +46,22 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     protected abstract TLContext createStartupContext(ModuleContext moduleContext,
                                                       JsonObject configMapAsJsonObject);
 
+    /**
+     * Method to register event handlers, message handlers and start application module
+     * @param moduleContext     - module context
+     * @param scanResultHelper  - scan result that carry event handlers, message handlers and application modules
+     * @return Completable
+     */
     @Override
     Completable registerHandlersAndAppModules(ModuleContext moduleContext, ScanResultHelper scanResultHelper) {
         JsonObject configMapAsJsonObject = JsonObject.of(moduleContext.getConfigMap());
 
-        List<Class> eventHandlersClasses = scanResultHelper.getEventHandlersMap().getOrDefault(this.getClass(), new ArrayList<>());
-        List<Class> modulesClasses = scanResultHelper.getModulesMap().getOrDefault(this.getClass(), new ArrayList<>());
-        List<Class> messageHandlersClasses = scanResultHelper.getMessageHandlersMap().getOrDefault(this.getClass(), new ArrayList<>());
+        List<Class> eventHandlersClasses = scanResultHelper.getEventHandlersMap()
+                .getOrDefault(this.getClass(), new ArrayList<>());
+        List<Class> modulesClasses = scanResultHelper.getModulesMap()
+                .getOrDefault(this.getClass(), new ArrayList<>());
+        List<Class> messageHandlersClasses = scanResultHelper.getMessageHandlersMap()
+                .getOrDefault(this.getClass(), new ArrayList<>());
 
         String errMsg = "Error While registering {} with {}";
 
@@ -91,6 +100,13 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .onErrorComplete();
     }
 
+    /**
+     * The common logic for both reactive and non-reactive DnpApplicationVerticleDelegate
+     * to register message handlers
+     * @param configMapAsJsonObject     - module config
+     * @param messageHandlersClasses    - a list of scanned message handler classes
+     * @return Completable
+     */
     private Completable registerMessageHandlers(JsonObject configMapAsJsonObject, List<Class> messageHandlersClasses) {
         return Single.just(messageHandlersClasses)
                 .flatMapCompletable(listClasses -> Observable.fromIterable(listClasses)
@@ -102,6 +118,13 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                         getType(), messageProcessors.size()));
     }
 
+    /**
+     * The common logic for both reactive and non-reactive DnpApplicationVerticleDelegate
+     * to create each message handler processor
+     * @param clazz                     - message handler class
+     * @param configMapAsJsonObject     - module config
+     * @return  Completable
+     */
     private Completable createAndRegisterMessageHandlerProcessor(Class clazz, JsonObject configMapAsJsonObject) {
         return createMessageProcessor(clazz, configMapAsJsonObject)
                 .doOnSuccess(messageProcessors::add)
@@ -113,6 +136,13 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
 
     abstract Single<TLEventProcessor> createProcessor(Class clazz, JsonObject configMapAsJsonObject);
 
+    /**
+     * The abstract method for reactive and non-reactive DnpApplicationVerticleDelegate
+     * to create different type of message handler processor
+     * @param clazz                     - message handler class
+     * @param configMapAsJsonObject     - module config
+     * @return Single of TLMessageProcessor
+     */
     abstract Single<TLMessageProcessor> createMessageProcessor(Class clazz, JsonObject configMapAsJsonObject);
 
     private Completable registerApplicationModules(ModuleContext moduleContext, List<Class> modulesClasses) {

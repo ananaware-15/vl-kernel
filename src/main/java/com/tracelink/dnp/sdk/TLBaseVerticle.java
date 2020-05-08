@@ -105,8 +105,14 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         }
     }
 
-    private final static int DEFAULT_POOL_SIZE = 20;
+    private static final int DEFAULT_POOL_SIZE = 20;
 
+    /**
+     * Method to setup thread pool to execute event handlers and message handlers
+     * By default event handlers and message handlers will use the same pool,
+     * but it can be configured to use different pool
+     * TODO: Use singleton for thread pools, otherwise each module will create separate thread pools
+     */
     protected void setupThreadPools() {
         var threadPoolSize = Integer.parseInt(config.getString("threadPoolSize", "20"));
         if (threadPoolSize <= 0) {

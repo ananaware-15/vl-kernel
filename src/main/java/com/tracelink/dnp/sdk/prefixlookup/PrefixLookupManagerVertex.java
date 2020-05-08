@@ -133,6 +133,13 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager {
         return redisClient.rxHashGetAllKeyValues(REDIS_ROUTERING_HASH);
     }
 
+    /**
+     * The method to look up message handler prefix
+     * @param appName               - application name
+     * @param owner                 - the owner
+     * @param messageHandlerName    - the message handler name
+     * @return Single of message handler prefix
+     */
     @Override
     public Single<String> getMsgHandlerPrefix(String appName, String owner, String messageHandlerName) {
         if (!initialized) {
@@ -142,10 +149,17 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager {
         return getMsgHandlerPrefix(key)
                 .onErrorResumeNext(throwable -> {
                     contextLogger.warn("Could not find a prefix for owner {}, use the default owner", owner);
-                    return getMsgHandlerPrefix(StringUtils.joinWith(DELIMITER, appName, PROMETHEUS, messageHandlerName));
+                    return getMsgHandlerPrefix(StringUtils.joinWith(DELIMITER, appName,
+                            PROMETHEUS, messageHandlerName));
                 })
                 .doOnError(throwable -> contextLogger.debug("Could not find a prefix for key {}", key));
     }
+
+    /**
+     * Look up hash REDIS_MESSAGE_ROUTERING_HASH from redis
+     * @param key                - the key inside the hash
+     * @return  Single of prefix
+     */
     private Single<String> getMsgHandlerPrefix(String key) {
         contextLogger.debug("looking up message handler prefix for key: {}", key);
         return redisClient.rxGetHashFieldValue(REDIS_MESSAGE_ROUTERING_HASH, key)

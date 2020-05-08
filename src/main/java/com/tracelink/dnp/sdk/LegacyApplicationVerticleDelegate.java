@@ -199,8 +199,10 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
     @Override
     Completable registerHandlersAndAppModules(ModuleContext moduleContext, ScanResultHelper scanResultHelper) {
 
-        List<Class> eventHandlersClasses = scanResultHelper.getEventHandlersMap().getOrDefault(this.getClass(), new ArrayList<>());
-        List<Class> modulesClasses = scanResultHelper.getModulesMap().getOrDefault(this.getClass(), new ArrayList<>());
+        List<Class> eventHandlersClasses = scanResultHelper.getEventHandlersMap()
+                .getOrDefault(this.getClass(), new ArrayList<>());
+        List<Class> modulesClasses = scanResultHelper.getModulesMap()
+                .getOrDefault(this.getClass(), new ArrayList<>());
 
         return registerEventHandlers(moduleContext, eventHandlersClasses)
 

@@ -61,6 +61,12 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
                                 .buildRx());
     }
 
+    /**
+     * createMessageProcessor implementation for DnpApplicationVerticleDelegateRx
+     * @param clazz                     - Class with message handler annotations
+     * @param configMapAsJsonObject     - module config
+     * @return Single of TLMessageProcessor
+     */
     @Override
     Single<TLMessageProcessor> createMessageProcessor(Class clazz, JsonObject configMapAsJsonObject) {
         return Single.fromCallable(() -> clazz.getDeclaredConstructor().newInstance())

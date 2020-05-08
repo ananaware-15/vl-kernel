@@ -21,6 +21,9 @@ import org.powermock.reflect.Whitebox;
 
 import static java.lang.String.format;
 
+/**
+ * The test class for TLBaseVerticle
+ */
 public class TLBaseVerticleTest {
 
     @BeforeClass

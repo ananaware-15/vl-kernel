@@ -46,22 +46,40 @@ public abstract class DnpBaseActivityProcessor implements TLMessageProcessor {
         this.defaultLogger = createLogger(licensePlate);
     }
 
+    /**
+     * Register activity processor
+     * @param context   - TLContext
+     * @return Completable
+     */
     @Override
     public Completable register(TLContext context) {
         return Completable.fromRunnable(() -> activityHandlersRepo.addActivityHandler(this));
     }
 
+    /**
+     * Un-Register activity processor
+     * @param context   - TLContext
+     * @return Completable
+     */
     @Override
     public Completable unregister(TLContext context) {
         return Completable.fromRunnable(() -> activityHandlersRepo.removeActivityHandler(this));
     }
 
+    /**
+     * Get prefix for activity handler
+     * @return  prefix
+     */
     @Override
     public String getPrefix() {
 
         return moduleContext.getPrefix();
     }
 
+    /**
+     * Abstract method to get annotations for reactive or nonreactive activity handlers
+     * @return Try of TLMessageHandler
+     */
     protected abstract Try<TLMessageHandler> getAnnotationInformation();
 
     private ContextLogger createLogger(String licensePlate) {

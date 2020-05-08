@@ -21,8 +21,8 @@ import java.util.concurrent.ExecutorService;
 
 /**
  * The class for reactive decider processor
+ *
  * @author: Andy Nie
- * Created on 2020-05-05
  */
 public class DnpDeciderProcessorRx extends DnpBaseDeciderProcessor {
 
@@ -32,7 +32,15 @@ public class DnpDeciderProcessorRx extends DnpBaseDeciderProcessor {
     private String messageService;
     private String messageType;
 
-
+    /**
+     * The constructor method for DnpDeciderProcessorRx
+     * @param vertx                         - vertx
+     * @param threadPool                    - thread pool to execute non-reactive message handlers
+     * @param moduleConfig                  - module configs
+     * @param moduleContext                 - module context
+     * @param deciderMessageHandler         - decider handler
+     * @param licensePlate                  - license plate
+     */
     public DnpDeciderProcessorRx(Vertx vertx,
                                  ExecutorService threadPool,
                                  JsonObject moduleConfig,
@@ -49,11 +57,16 @@ public class DnpDeciderProcessorRx extends DnpBaseDeciderProcessor {
                     this.messageType = annotations.messageType();
                 })
                 .orElseThrow(err -> {
-                    String errMsg = String.format("Fail to get message handler annotation for %s", this.getClass().getSimpleName());
+                    String errMsg = String.format("Fail to get message handler annotation for %s",
+                            this.getClass().getSimpleName());
                     throw new IllegalArgumentException(errMsg, err);
                 });
     }
 
+    /**
+     * Get annotation for non-reactive decider handler
+     * @return  Try of TLMessageHandler
+     */
     @Override
     protected Try<TLMessageHandler> getAnnotationInformation() {
         return AnnotationProcessor.getAnnotation(deciderMessageHandler.getClass(), TLMessageHandler.class);

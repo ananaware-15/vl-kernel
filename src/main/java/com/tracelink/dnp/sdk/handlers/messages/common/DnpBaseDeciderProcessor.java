@@ -47,21 +47,39 @@ public abstract class DnpBaseDeciderProcessor implements TLMessageProcessor {
         this.defaultLogger = createLogger(licensePlate);
     }
 
+    /**
+     * Register decider processor
+     * @param context   - TLContext
+     * @return Completable
+     */
     @Override
     public Completable register(TLContext context) {
         return Completable.fromRunnable(() -> decidersRepo.addDecider(this));
     }
 
+    /**
+     * Un-Register decider processor
+     * @param context   - TLContext
+     * @return Completable
+     */
     @Override
     public Completable unregister(TLContext context) {
         return Completable.fromRunnable(() -> decidersRepo.removeDecider(this));
     }
 
+    /**
+     * Get prefix for decider
+     * @return prefix
+     */
     @Override
     public String getPrefix() {
         return moduleContext.getPrefix();
     }
 
+    /**
+     * Abstract method to get annotations for reactive or nonreactive deciders
+     * @return Try of TLMessageHandler
+     */
     protected abstract Try<TLMessageHandler> getAnnotationInformation();
 
     private ContextLogger createLogger(String licensePlate) {

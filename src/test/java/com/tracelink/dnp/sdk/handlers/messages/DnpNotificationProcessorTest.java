@@ -23,8 +23,8 @@ import org.junit.Test;
 
 /**
  * The test class for DnpNotificationProcessor
+ *
  * @author: Andy Nie
- * Created on 2020-05-07
  */
 public class DnpNotificationProcessorTest extends DnpBaseNotificationProcessorTest{
 

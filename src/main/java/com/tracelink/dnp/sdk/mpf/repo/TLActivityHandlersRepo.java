@@ -12,6 +12,11 @@ import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseActivityProcessor;
 
 import java.util.Optional;
 
+/**
+ * The singleton class to store all the activity message handler processor
+ *
+ * @author: Andy Nie
+ */
 public class TLActivityHandlersRepo extends TLMessageHandlersRepo {
 
     private TLActivityHandlersRepo(){}
@@ -24,14 +29,27 @@ public class TLActivityHandlersRepo extends TLMessageHandlersRepo {
         return TLActivityHandlersRepoHelper.INSTANCE;
     }
 
+    /**
+     * Add an activity message processor
+     * @param activityHandlerProcessor  - activity message processor
+     */
     public void addActivityHandler(DnpBaseActivityProcessor activityHandlerProcessor) {
         super.addMessageHandler(activityHandlerProcessor);
     }
 
+    /**
+     * Remove an activity message processor
+     * @param activityHandlerProcessor  - activity message processor
+     */
     public void removeActivityHandler(DnpBaseActivityProcessor activityHandlerProcessor) {
         super.removeMessageHandler(activityHandlerProcessor);
     }
 
+    /**
+     * Get an activity message processor based on its FQN
+     * @param activityHandlerFQN        - activity message handler FQN
+     * @return Optional of DnpBaseActivityProcessor
+     */
     public Optional<DnpBaseActivityProcessor> getActivityHandler(String activityHandlerFQN) {
         return super.getMessageHandler(activityHandlerFQN)
                 .map(messageProcessor -> (DnpBaseActivityProcessor)messageProcessor);

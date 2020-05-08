@@ -22,8 +22,8 @@ import org.mockito.Mockito;
 
 /**
  * The test class for TLDecidersRepo
+ *
  * @author: Andy Nie
- * Created on 2020-05-07
  */
 public class TLDecidersRepoTest {
 

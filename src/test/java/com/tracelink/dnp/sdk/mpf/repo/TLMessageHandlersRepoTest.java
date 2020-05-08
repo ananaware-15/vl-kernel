@@ -19,8 +19,8 @@ import org.mockito.Mockito;
 
 /**
  * The test class for TLMessageHandlersRepo
+ *
  * @author: Andy Nie
- * Created on 2020-05-07
  */
 public class TLMessageHandlersRepoTest {
 

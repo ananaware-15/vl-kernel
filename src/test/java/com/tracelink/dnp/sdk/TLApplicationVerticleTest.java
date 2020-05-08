@@ -61,9 +61,15 @@ import org.powermock.reflect.Whitebox;
 
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import static java.lang.String.format;
 
+/**
+ * The test class for TLApplicationVerticle
+ *
+ * @author: Andy Nie
+ */
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
@@ -115,7 +121,7 @@ public class TLApplicationVerticleTest {
                 ).subscribe(
                 res -> latch.countDown()
         );
-        latch.await();
+        latch.await(20, TimeUnit.SECONDS);
     }
 
     public void verifyTestRegisterHandlers(TLApplicationVerticle vertical) {

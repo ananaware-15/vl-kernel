@@ -32,8 +32,8 @@ import java.util.concurrent.Executors;
 
 /**
  * The test class for DnpBaseNotificationProcessor
+ *
  * @author: Andy Nie
- * Created on 2020-05-07
  */
 public class DnpBaseNotificationProcessorTest {
 

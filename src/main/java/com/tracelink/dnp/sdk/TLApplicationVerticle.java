@@ -133,7 +133,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 .subscribe(
                         () -> baseLogger.debug("Successfully register consumers"),
                         err -> baseLogger.error("Failed to register consumers", err)
-                );
+            );
     }
 
     protected String getBasePackageForEvents() {
@@ -175,7 +175,14 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                                                 })));
     }
 
-    private Single<ScanResultHelper> scanForAnnotations(ModuleContext moduleContext, AnnotationProcessor annotationProcessor) {
+    /**
+     * Method to scan event handler, message handler and TLApplicationModule
+     * @param moduleContext                 - module context
+     * @param annotationProcessor           - annotationProcessor
+     * @return  a single of helper class to carry all scanned result
+     */
+    private Single<ScanResultHelper> scanForAnnotations(ModuleContext moduleContext,
+                                                        AnnotationProcessor annotationProcessor) {
         Single<Map<Class, List<Class>>> eventHandlersMap = findTLHandlerClasses(moduleContext, annotationProcessor);
         Single<Map<Class, List<Class>>> modulesMap = findTLApplicationModuleClasses(moduleContext, annotationProcessor);
         // Scan to find message handlers
@@ -318,7 +325,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
             this.parent = parent;
         }
 
-        abstract Completable registerHandlersAndAppModules(ModuleContext moduleContext, ScanResultHelper scanResultHelper);
+        abstract Completable registerHandlersAndAppModules(ModuleContext moduleContext,
+                                                           ScanResultHelper scanResultHelper);
 
         /**
          * This method is implemented by all Application Verticles
@@ -348,6 +356,9 @@ public class TLApplicationVerticle extends TLBaseVerticle {
             return parent.vertx;
         }
 
+        /**
+         * A helper class to carry different types of scanned classes
+         */
         static class ScanResultHelper {
             Map<Class, List<Class>> eventHandlersMap;
             Map<Class, List<Class>> messageHandlersMap;

@@ -12,6 +12,11 @@ import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseNotificationProcess
 
 import java.util.Optional;
 
+/**
+ * The singleton class to store all the notification message handler processor
+ *
+ * @author: Andy Nie
+ */
 public class TLNotificationHandlersRepo extends TLMessageHandlersRepo {
 
     private TLNotificationHandlersRepo() {
@@ -25,14 +30,27 @@ public class TLNotificationHandlersRepo extends TLMessageHandlersRepo {
         return TLNotificationHandlersRepoHelper.INSTANCE;
     }
 
+    /**
+     * Add a notification message processor
+     * @param notificationProcessor     - notification message processor
+     */
     public void addNotificationHandler(DnpBaseNotificationProcessor notificationProcessor) {
         super.addMessageHandler(notificationProcessor);
     }
 
+    /**
+     * Remove a notification message processor
+     * @param notificationProcessor     - notification message processor
+     */
     public void removeNotificationHandler(DnpBaseNotificationProcessor notificationProcessor) {
         super.removeMessageHandler(notificationProcessor);
     }
 
+    /**
+     * Get a notification message processor based on its FQN
+     * @param notificationHandlerFQN    - notification message handler FQN
+     * @return  Optional of DnpBaseNotificationProcessor
+     */
     public Optional<DnpBaseNotificationProcessor> getNotificationHandler(String notificationHandlerFQN) {
         return super.getMessageHandler(notificationHandlerFQN)
                 .map(messageProcessor -> (DnpBaseNotificationProcessor)messageProcessor);

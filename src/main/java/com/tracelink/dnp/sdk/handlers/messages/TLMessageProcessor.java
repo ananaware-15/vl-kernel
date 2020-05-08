@@ -20,39 +20,39 @@ import org.apache.commons.lang3.NotImplementedException;
 
 /**
  * The interface for message processor
+ *
  * @author: Andy Nie
- * Created on 2020-05-04
  */
 public interface TLMessageProcessor {
     /**
      * Register with Message handlers Repo
-     * @param context   TLContext
-     * @return          Completable
+     * @param context   - TLContext
+     * @return Completable
      */
     Completable register(TLContext context);
 
     /**
      * Unregister with Message handlers Repo
-     * @param context   TLContext
-     * @return          Completable
+     * @param context  - TLContext
+     * @return Completable
      */
     Completable unregister(TLContext context);
 
     /**
      * Get prefix for message handlers
-     * @return          prefix
+     * @return prefix
      */
     String getPrefix();
 
     /**
      * Get name for message handlers
-     * @return          name
+     * @return name
      */
     String getName();
 
     /**
      * Get FQN for message handlers
-     * @return          FQN(fullyQualifiedName)
+     * @return FQN(fullyQualifiedName)
      */
     default String getFQN() {
         return disableRouting() ? getName() : getPrefix() + getName();
@@ -60,7 +60,7 @@ public interface TLMessageProcessor {
 
     /**
      * Return if disable routing
-     * @return          disable routing or not
+     * @return disable routing or not
      */
     default boolean disableRouting() {
         return PropertiesUtils.disableRouting();

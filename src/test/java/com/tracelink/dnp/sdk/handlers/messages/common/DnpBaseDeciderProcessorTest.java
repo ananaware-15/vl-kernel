@@ -34,8 +34,8 @@ import static org.junit.Assume.assumeTrue;
 
 /**
  * The test class for DnpBaseDeciderProcessor
+ *
  * @author: Andy Nie
- * Created on 2020-05-07
  */
 public class DnpBaseDeciderProcessorTest {
 

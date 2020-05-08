@@ -2,13 +2,12 @@ package com.tracelink.dnp.sdk.authzclient.utils;
 
 
 import com.tracelink.dnp.sdk.authzclient.policy.EventInfo;
+import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.utils.parser.JsonObject;
 
 import java.util.Map;
 import java.util.Optional;
-
-import static com.tracelink.dnp.sdk.context.ModuleContext.getModuleContext;
 
 public class DnpOpaUtils {
     private static final String ENVIRONMENT = "environment";
@@ -31,7 +30,7 @@ public class DnpOpaUtils {
     }
 
     private static JsonObject generateEnvironmentInfo(EventInfo info) {
-        return getModuleContext()
+        return ApplicationContext.get()
                 .map(ModuleContext::getConfigMap)
                 .map(config -> buildEnvironmentObject(config,info)).orElse(new JsonObject());
     }

@@ -22,7 +22,6 @@ import com.tracelink.dnp.sdk.models.ApplicationModuleData.ApplicationModuleDataB
 import com.tracelink.dnp.sdk.smclient.SMClientManger;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.VerticleHelper;
-import com.tracelink.dnp.sm.Utils;
 import com.tracelink.dnp.sm.VaultClient;
 import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -34,12 +33,10 @@ import org.apache.commons.lang3.BooleanUtils;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
-import static com.tracelink.dnp.sdk.context.ModuleContext.getModuleContext;
-
+@SuppressWarnings("rawtypes")
 final class LegacyApplicationVerticleDelegate extends InternalDelegate {
     private List<EventHandlerData> eventHandlers = Lists.newArrayList();
     private List<ApplicationModuleData> applicationModules = Lists.newArrayList();
@@ -56,7 +53,6 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
         return getModuleContext()
                 .map(moduleContext -> new VerticleHelper(defaultLogger, getVertex(), initialSettings)
                         .getDatabase(moduleContext.getAppName()))
-                .toSingle()
                 .map(db -> {
                     var clients = eventUtils.createClients(initialSettings.getInternalHeader(), db, defaultLogger);
                     return getDefaultContext(clients);
@@ -91,13 +87,10 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
                             .doOnNext(applicationModuleData -> defaultLogger.info("Starting {}",
                                     applicationModuleData.toString()))
                             .map(ApplicationModuleData::applicationModule)
-                            .flatMapCompletable(applicationModule ->
-                                    RxUtils.rxBlocking(() ->
-                                            applicationModule.onStart(startupContext), parent.threadPool)
-                                            .doOnError(ex ->
-                                                    defaultLogger.error("Failed to start Legacy application module",
-                                                            ex))
-                                            .onErrorComplete()))
+                            .flatMapCompletable(module -> startModule(module)
+                                    .doOnError(ex -> defaultLogger.error("Failed to start Legacy application module",
+                                            ex))
+                                    .onErrorComplete()))
                     .doOnComplete(() -> defaultLogger.info("Successfully started all Legacy application modules"));
         } else {
             return createContextResult
@@ -109,15 +102,12 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
     private Context initialSecretClientRx(Context ctx) {
         var builder = DefaultClients.builder();
         var clients = ctx.client();
-        var appName = getModuleContext()
-                .filter(Objects::nonNull)
-                .map(ModuleContext::getAppName)
-                .orElse("");
+        var appName = parent.moduleContext.getAppName();
 
         boolean enableSMClient = Optional.ofNullable(ctx.configuration().get("enableSMClient"))
                 .map(p -> BooleanUtils.toBoolean(p.toString())).orElse(false);
 
-        SecretClientRx secretClientRx = null;
+        SecretClientRx secretClientRx;
         if (enableSMClient && !"environment-manager".equalsIgnoreCase(appName)) {
             // Env-Mgr will skip this step and use a different interface
             // because the init process here is supported by a running EM
@@ -151,16 +141,21 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
                     .doOnNext(applicationModuleData -> defaultLogger.info("Stopping {}",
                             applicationModuleData.toString()))
                     .map(ApplicationModuleData::applicationModule)
-                    .flatMapCompletable(m -> stopModule(m, startupContext))
-                    .doOnError(ex -> defaultLogger.error("Failed to stop Legacy application modules: ", ex))
+                    .flatMapCompletable(this::stopModule)
+                    .doOnError(ex -> defaultLogger.error("Failed to stop Legacy application module", ex))
+                    .onErrorComplete()
                     .doOnComplete(() -> defaultLogger.info("Successfully stopped all Legacy application modules"));
         }
         return Completable.complete()
                 .doOnComplete(() -> defaultLogger.info("No Legacy application modules found to stop"));
     }
 
-    private Completable stopModule(ApplicationModule module, Context stopContext) {
-        return RxUtils.rxBlocking(() -> module.onFinish(stopContext), parent.threadPool);
+    private Completable startModule(ApplicationModule module) {
+        return RxUtils.rxBlocking(() -> module.onStart(startupContext), TLBaseVerticle.threadPool);
+    }
+
+    private Completable stopModule(ApplicationModule module) {
+        return RxUtils.rxBlocking(() -> module.onFinish(startupContext), TLBaseVerticle.threadPool);
     }
 
     /**
@@ -175,9 +170,7 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
          * Unregister processors.
          */
 
-        getModuleContext()
-                .flatMap(moduleContext -> WorldviewClientsCache.getInstance()
-                        .removeWvClientsForApp(moduleContext.getAppName()));
+        WorldviewClientsCache.getInstance().removeWvClientsForApp(parent.moduleContext.getAppName());
 
         eventHandlers.forEach(handler -> {
             defaultLogger.debug("Unregistering handler: " + handler.getClass().getName());
@@ -247,6 +240,7 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
                 .withVertx(getVertex())
                 .withEventHandlerData(handlerData)
                 .withModuleConfigMap(initialSettings.getModuleConfigMap())
+                .withModuleContext(parent.moduleContext)
                 .withThreadPool(parent.threadPool)
                 .withLicensePlate(defaultLogger.getLicensePlate())
                 .build()

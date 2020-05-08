@@ -26,6 +26,7 @@ import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRe
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.context.DefaultContext;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
 import com.tracelink.dnp.sdk.events.impl.IntermediateRequest;
 import com.tracelink.dnp.sdk.exceptions.HandlerException;
@@ -94,6 +95,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
     private PropertiesUtils propertiesUtils = new PropertiesUtils();
     private final WorldviewClientsCache wvClients;
     protected final ExecutorService threadPool;
+    private final ModuleContext moduleContext;
     private Map<String, Object> moduleConfigMap;
     private EventUtils eventUtils;
     private ErrorHandlingUtils exceptionUtils;
@@ -122,7 +124,8 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
      */
 
     TLEventProcessor(Vertx vertx, ExecutorService threadPool,
-                     Map<String, Object> moduleConfigMap, String licensePlate) {
+                     Map<String, Object> moduleConfigMap, String licensePlate,
+                     ModuleContext moduleContext) {
         moduleConfigMap = moduleConfigMap.entrySet()
                 .stream()
                 .filter(Objects::nonNull)
@@ -132,6 +135,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
 
         this.vertx = vertx;
         this.threadPool = threadPool;
+        this.moduleContext = moduleContext;
         this.className = getClass().getSimpleName();
         this.wvClients = WorldviewClientsCache.getInstance();
         this.eventBus = vertx.eventBus();
@@ -150,10 +154,6 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                     }
                     return new BusinessContextConfiguration();
                 });
-    }
-
-    TLEventProcessor(Vertx vertx, ExecutorService threadPool, String licensePlate) {
-        this(vertx, threadPool, Maps.newHashMap(), licensePlate);
     }
 
     public static TLEventProcessorBuilder builder() {
@@ -319,7 +319,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
 
     private ContextLogger createLogger(String licensePlate) {
         return Utils.createLogger(vertx, "default", "startup", "prometheus",
-                TLEventProcessor.class, licensePlate);
+                TLEventProcessor.class, licensePlate, moduleContext);
     }
 
     private ContextLogger createLogger(String dataspace, String eventName, String ownerId, String licensePlate) {
@@ -331,7 +331,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         } else {
             loggerClazz = null;
         }
-        return Utils.createLogger(vertx, dataspace, eventName, ownerId, loggerClazz, licensePlate);
+        return Utils.createLogger(vertx, dataspace, eventName, ownerId, loggerClazz, licensePlate, moduleContext);
     }
 
     private ContextLogger createLogger(HeadersInternalRequestHeaderV2 headers) {

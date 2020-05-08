@@ -4,7 +4,6 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.context.ContextTestHelper;
-import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.TLDBClientsCache;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientsRxCache;
 import com.tracelink.dnp.sdk.healthcheck.ApplicationHealthCheck;
@@ -52,7 +51,6 @@ public class ProcessorTestBase extends ContextTestHelper {
         jsonObject.put("moduleName", "module-unit-test");
         jsonObject.put("buildName", "build1");
         jsonObject.put("appName", APP_NAME);
-        ModuleContext.initialize(jsonObject);
 
         contextLogger = PowerMockito.mock(ContextLogger.class);
         errorHandlingUtils = new ErrorHandlingUtils();

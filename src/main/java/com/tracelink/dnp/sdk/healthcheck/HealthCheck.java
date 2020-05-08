@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.healthcheck;
 
+import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.utils.functional.Try;
@@ -37,7 +38,7 @@ public abstract class HealthCheck<T> {
         }
         this.name = configs.name;
         this.vertx = configs.vertx;
-        String appName = ModuleContext.getModuleContext().map(ModuleContext::getAppName).orElse("");
+        String appName = ApplicationContext.get().map(ModuleContext::getAppName).orElse("");
         String hostName = Try.of(InetAddress::getLocalHost).map(InetAddress::getHostName).orElse("");
         this.failsCounter = DefaultMetricRegistry.instance()
                 .gauge(this.getClass(),

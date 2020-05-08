@@ -48,6 +48,7 @@ public class DnpContextBuilderTest extends ContextTestHelper {
     private static final ExecutorService threadPool = Executors.newFixedThreadPool(1);
     private JsonObject defaultConfig;
     private HeadersInternalRequestHeaderV2 header;
+    private ModuleContext moduleContext;
 
     @Mock
     protected ContextLogger contextLogger;
@@ -68,8 +69,6 @@ public class DnpContextBuilderTest extends ContextTestHelper {
         jsonObject.put("buildName", "build1");
         jsonObject.put("appName", "app1");
 
-        ModuleContext.initialize(jsonObject);
-
         contextLogger = PowerMockito.mock(ContextLogger.class);
         vertx = PowerMockito.mock(Vertx.class);
         eventBus = PowerMockito.mock(EventBus.class);
@@ -83,6 +82,8 @@ public class DnpContextBuilderTest extends ContextTestHelper {
         header = buildHeader();
         TLDBClientsCache.getInstance().init(vertx);
         TLDBClientsRxCache.getInstance().init(vertx);
+
+        moduleContext = buildModuleContext();
     }
 
     @Test
@@ -155,9 +156,10 @@ public class DnpContextBuilderTest extends ContextTestHelper {
     private TLEventProcessor buildProcessor(DnpEventProcessorBuilder builder) {
         return builder.withLicensePlate("12345")
                 .withModuleConfig(defaultConfig)
+                .withModuleContext(moduleContext)
                 .withThreadPool(threadPool)
                 .withVertx(vertx)
-                .build()
+                .build("test")
                 .blockingGet();
     }
 
@@ -175,6 +177,10 @@ public class DnpContextBuilderTest extends ContextTestHelper {
                 .withDataspace("default")
                 .withEventName("foo:foo-bar:v1")
                 .withLicensePlate("XXYY");
+    }
+
+    private ModuleContext buildModuleContext() {
+        return ModuleContext.builder().withApplicationId(uuid()).withAppName("test").build();
     }
 
     static class MyDnpEventHandler

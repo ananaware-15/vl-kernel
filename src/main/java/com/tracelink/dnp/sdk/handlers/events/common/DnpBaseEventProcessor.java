@@ -20,6 +20,7 @@ import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.exceptions.HandlerException;
 import com.tracelink.dnp.sdk.handlers.events.DnpEventProcessor;
 import com.tracelink.dnp.sdk.logging.ContextKeys;
@@ -84,6 +85,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     private final BusinessContextConfiguration businessContextCfg;
     private final PropertiesUtils propertiesUtils = new PropertiesUtils();
     private final String prefix;
+    private final ModuleContext moduleContext;
 
     private final String className;
     private MessageConsumer<String> messageConsumer;
@@ -93,12 +95,14 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                                     ExecutorService threadPool,
                                     JsonObject moduleConfig,
                                     String licensePlate,
-                                    String prefix) {
+                                    String prefix,
+                                    ModuleContext moduleContext) {
         this.vertx = vertx;
         this.threadPool = threadPool;
         this.moduleConfig = JsonObject.of(moduleConfig.getMap());
-        this.defaultLogger = createLogger(licensePlate);
         this.prefix = prefix;
+        this.moduleContext = moduleContext;
+        this.defaultLogger = createLogger(licensePlate);
 
         this.className = getClass().getSimpleName();
         this.eventBus = vertx.eventBus();
@@ -142,12 +146,13 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
 
     private ContextLogger createLogger(String licensePlate) {
         return Utils.createLogger(vertx, "default", "startup", "prometheus",
-                this.getClass(), licensePlate);
+                this.getClass(), licensePlate, moduleContext);
     }
 
     private ContextLogger createLogger(HeadersInternalRequestHeaderV2 headers) {
         return Utils.createLogger(vertx, headers.getDataspace(), headers.getEventName(),
-                headers.getContext().getOwnerId(), getLoggerName(), headers.getLicensePlate());
+                headers.getContext().getOwnerId(), getLoggerName(), headers.getLicensePlate(),
+                moduleContext);
     }
 
     private Try<MessageConsumer<String>> registerTry() {

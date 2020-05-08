@@ -10,6 +10,7 @@ import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpBaseEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpIntermediateRequest;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
@@ -35,20 +36,22 @@ public class DnpEventProcessorRx<T extends TLObject, V extends TLObject>
     /**
      * Construct DnpEventProcessorRx.
      *
-     * @param vertx        - VertX instance
-     * @param threadPool   - Executor thread pool
-     * @param moduleConfig - Module configuration
-     * @param licensePlate - License plate
-     * @param prefix       - Prefix
-     * @param handler      - Event handler
+     * @param vertx         - VertX instance
+     * @param threadPool    - Executor thread pool
+     * @param moduleConfig  - Module configuration
+     * @param licensePlate  - License plate
+     * @param prefix        - Prefix
+     * @param moduleContext - Module context
+     * @param handler       - Event handler
      */
     public DnpEventProcessorRx(Vertx vertx,
                                ExecutorService threadPool,
                                JsonObject moduleConfig,
                                String licensePlate,
                                String prefix,
+                               ModuleContext moduleContext,
                                DnpEventHandlerRx<T, V> handler) {
-        super(vertx, threadPool, moduleConfig, licensePlate, prefix);
+        super(vertx, threadPool, moduleConfig, licensePlate, prefix, moduleContext);
 
         this.handler = handler;
         this.requestClass = new TypeReferenceWrapper<>(handler.getRequestType());

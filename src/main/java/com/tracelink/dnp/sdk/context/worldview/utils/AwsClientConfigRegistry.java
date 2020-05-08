@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.context.worldview.utils;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Yaml;
@@ -9,8 +10,6 @@ import org.apache.commons.lang3.StringUtils;
 
 import java.io.InputStream;
 import java.nio.charset.Charset;
-
-import static com.tracelink.dnp.sdk.context.ModuleContext.getModuleContext;
 
 public class AwsClientConfigRegistry {
 
@@ -47,7 +46,7 @@ public class AwsClientConfigRegistry {
     }
 
     private static Try<AwsConfigSchema> registerAwsConfig(ContextLogger contextLogger) {
-        return getModuleContext()
+        return ApplicationContext.get()
                 .map(ModuleContext::getAws)
                 .filter(StringUtils::isNotEmpty)
                 .recoverWith(throwable -> getDefaultAwsConfig())

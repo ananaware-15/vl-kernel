@@ -4,6 +4,7 @@ package com.tracelink.dnp.sdk.authzclient;
 import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.secret.rx.SecretClientRx;
+import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sm.VaultAdminClient;
 import com.tracelink.dnp.sm.VaultClient;
@@ -18,8 +19,6 @@ import org.bouncycastle.openssl.jcajce.JcaPEMKeyConverter;
 import java.io.IOException;
 import java.io.StringReader;
 import java.security.PublicKey;
-
-import static com.tracelink.dnp.sdk.context.ModuleContext.getModuleContext;
 
 public class VaultKeyLoader {
 
@@ -57,7 +56,7 @@ public class VaultKeyLoader {
     public Single<String> getSecretFromVault(Context context) {
         logger = context.log();
         logger.info("getSecretFromVault(): start");
-        String app = getModuleContext().map(ModuleContext::getAppName).orElse("");
+        String app = ApplicationContext.get().map(ModuleContext::getAppName).orElse("");
         if (ENV_MANAGER_APP_NAME.equalsIgnoreCase(app)) {
             return Try.of(() -> new VaultAdminClient(context))
                     .map(Single::just)

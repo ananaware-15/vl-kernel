@@ -32,14 +32,15 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
 
     public static final String LOCAL_CONFIG_NAME = "localConfig.json";
 
+    protected static ExecutorService threadPool;
     protected String namespace;
     protected JsonObject config;
     protected boolean isLocal;
     protected boolean disableRouting;
     protected Context vertxContext;
     protected PropertiesUtils propertiesUtils = new PropertiesUtils();
-    protected static ContextLogger baseLogger;
-    protected ExecutorService threadPool;
+    protected ContextLogger baseLogger;
+    protected ModuleContext moduleContext;
 
     protected abstract String getVerticleName();
 
@@ -76,30 +77,36 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         vertxContext = vertx.getOrCreateContext();
         config = vertxContext.config();
         loadLocalConfig();
+        setupThreadPool();
 
-        ModuleContext.initialize(config);
+        moduleContext = ModuleContext.fromConfig(config);
 
-        baseLogger = Utils.createStartUpLogger(vertx, "default", "startup", "prometheus", this.getClass(), null);
+        baseLogger = Utils.createStartUpLogger(vertx, "default", "startup", "prometheus",
+                this.getClass(), null, moduleContext);
+
+        baseLogger.info("Starting module: " + moduleContext.getModuleName());
         baseLogger.info("Loaded config: {}", config.toString());
-
         baseLogger.info(String.format("Library SDK Version: %s",
-                TLBaseVerticle.class.getPackage().getImplementationVersion())
-        );
-
-        var threadPoolSize = Integer.parseInt(config.getString("threadPoolSize", "20"));
-        threadPool = Executors.newFixedThreadPool(threadPoolSize);
-        TLThreadHelper.setVertxEventLoopScheduler(RxHelper.scheduler(vertx.getDelegate()));
-        TLThreadHelper.setThreadPoolExecutorService(threadPool);
-
-        // create worker scheduler
-        RxJavaPlugins.setComputationSchedulerHandler(scheduler -> TLThreadHelper.getVertxEventLoopScheduler());
-        RxJavaPlugins.setIoSchedulerHandler(scheduler -> TLThreadHelper.getVertxThreadPoolScheduler());
+                TLBaseVerticle.class.getPackage().getImplementationVersion()));
 
         if (isLocal && disableRouting) {
             return postBuildLookupMgrStage();
         } else {
             return registerPrefixLookupManager()
                     .flatMapCompletable(lookupManager -> postBuildLookupMgrStage());
+        }
+    }
+
+    private synchronized void setupThreadPool() {
+        if (threadPool == null || threadPool.isShutdown()) {
+            var threadPoolSize = Integer.parseInt(config.getString("threadPoolSize", "20"));
+
+            threadPool = Executors.newFixedThreadPool(threadPoolSize);
+            TLThreadHelper.setThreadPoolExecutorService(threadPool);
+
+            var vertxEventLoopScheduler = RxHelper.scheduler(vertx.getDelegate());
+            RxJavaPlugins.setComputationSchedulerHandler(scheduler -> vertxEventLoopScheduler);
+            RxJavaPlugins.setIoSchedulerHandler(scheduler -> TLThreadHelper.getThreadPoolScheduler());
         }
     }
 

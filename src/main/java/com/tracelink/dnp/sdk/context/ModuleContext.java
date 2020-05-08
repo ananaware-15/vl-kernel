@@ -13,20 +13,19 @@ import java.util.Optional;
 
 public class ModuleContext {
 
-    private static ModuleContext INSTANCE = null;
-    private String deploymentName;
-    private String provider;
-    private String moduleName;
-    private String buildName;
-    private String appName;
-    private String applicationId;
-    private List<String> manifestIds;
-    private List<String> appversionIds;
-    private String jar;
-    private String deployedAt;
-    private String aws;
-    private List<ModuleVerticleConfig> configs;
-    private Map<String, Object> configMap;
+    private final String deploymentName;
+    private final String provider;
+    private final String moduleName;
+    private final String buildName;
+    private final String appName;
+    private final String applicationId;
+    private final List<String> manifestIds;
+    private final List<String> appversionIds;
+    private final String jar;
+    private final String deployedAt;
+    private final String aws;
+    private final List<ModuleVerticleConfig> configs;
+    private final Map<String, Object> configMap;
 
     private ModuleContext(ModuleContextBuilder moduleContextBuilder) {
         this.deploymentName = moduleContextBuilder.deploymentName;
@@ -45,42 +44,33 @@ public class ModuleContext {
     }
 
     /**
-     * Initialize the module context holder
-     * @param config - configuration to load into context
-     */
-    public static void initialize(JsonObject config) {
-        Try.of(() -> ModuleContext.builder()
-                    .withDeploymentName(config.getString("deploymentName"))
-                    .withProvider(config.getString("provider"))
-                    .withApplicationId(config.getString("applicationId"))
-                    .withModuleName(config.getString("moduleName"))
-                    .withBuildName(config.getString("buildName"))
-                    .withAppName(config.getString("appName"))
-                    .withApplicationId(config.getString("applicationId"))
-                    .withJar(config.getString("jar"))
-                    .withDeployedAt(config.getString("deployedAt"))
-                    .withAws(config.getString("aws"))
-                    .withConfigMap(Try.ofNullable(config.getJsonObject("moduleConfigMap"))
-                            .map(JsonObject::encode)
-                            .flatMap(json -> Json.decodeValue(json, TypeReferences.MAP_STRING_OBJECT))
-                            .peek(map -> map.put("applicationId", Try.ofNullable(config.getString("applicationId"))
-                                    .orElse("")))
-                            .peek(map -> map.put("appName", Try.ofNullable(config.getString("appName"))
-                                    .orElse("")))
-                            .orElse(Maps.newHashMap()))
-                    .build())
-                .onSuccess(moduleContext -> INSTANCE = moduleContext);
-    }
-
-    /**
-     * Get the module context
+     * Create a new ModuleContext from the given configuration.
+     *
+     * @param config - Module configuration
      * @return Module context
      */
-    public static Try<ModuleContext> getModuleContext() {
-        if (INSTANCE == null) {
-            return Try.failure(new IllegalStateException("Module context never initialized"));
-        }
-        return Try.success(INSTANCE);
+    public static ModuleContext fromConfig(JsonObject config) {
+        String applicationId = Try.ofNullable(config.getString("applicationId")).orElse("");
+        String appName = Try.ofNullable(config.getString("appName")).orElse("");
+
+        return builder()
+                .withDeploymentName(config.getString("deploymentName"))
+                .withProvider(config.getString("provider"))
+                .withApplicationId(applicationId)
+                .withModuleName(config.getString("moduleName"))
+                .withBuildName(config.getString("buildName"))
+                .withAppName(appName)
+                .withApplicationId(config.getString("applicationId"))
+                .withJar(config.getString("jar"))
+                .withDeployedAt(config.getString("deployedAt"))
+                .withAws(config.getString("aws"))
+                .withConfigMap(Try.ofNullable(config.getJsonObject("moduleConfigMap"))
+                        .map(JsonObject::encode)
+                        .flatMap(json -> Json.decodeValue(json, TypeReferences.MAP_STRING_OBJECT))
+                        .peek(map -> map.put("applicationId", applicationId))
+                        .peek(map -> map.put("appName", appName))
+                        .orElse(Maps.newHashMap()))
+                .build();
     }
 
     public static ModuleContextBuilder builder() {
@@ -173,7 +163,6 @@ public class ModuleContext {
         private Map<String, Object> configMap;
 
         public ModuleContextBuilder() {
-
         }
 
         public ModuleContextBuilder withDeploymentName(String deploymentName) {

@@ -118,7 +118,7 @@ public class WorldviewDatabaseImpl implements Database {
 
     private Single<Try<WorldviewDatabase>> createInternalDb() {
         return Single.just(Try.ofNullable(internalDatabase))
-                .map(ob -> {
+                .flatMap(ob -> {
                     if (internalDatabase == null) {
                         WorldviewClientRx worldviewClientRx =
                                 new WorldviewClientLogicalRxImpl(new CommunicationChannelFactory(vertx), contextLogger);
@@ -133,9 +133,9 @@ public class WorldviewDatabaseImpl implements Database {
                         this.internalDatabase = worldviewClientRx.createDb(dbConfig,
                                 ContextUtils.getChildWriteContext())
                                 .blockingGet();
-                        this.loadSchema();
+                        return this.loadSchema();
                     }
-                    return internalDatabase;
+                    return Single.just(internalDatabase);
                 })
                 .map(Try::ofNullable)
                 .onErrorReturn(Try::failure)

@@ -58,6 +58,7 @@ public abstract class DnpBaseNotificationProcessor implements TLMessageProcessor
 
     @Override
     public String getPrefix() {
+
         return moduleContext.getPrefix();
     }
 

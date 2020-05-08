@@ -14,6 +14,9 @@ import java.util.Optional;
 
 public class TLNotificationHandlersRepo extends TLMessageHandlersRepo {
 
+    private TLNotificationHandlersRepo() {
+    }
+
     private static class TLNotificationHandlersRepoHelper {
         private static final TLNotificationHandlersRepo INSTANCE = new TLNotificationHandlersRepo();
     }

@@ -11,6 +11,9 @@ import org.apache.commons.lang3.StringUtils;
 
 import java.util.List;
 
+/**
+ * The PrefixLookupManager implementation class based on vertx
+ */
 public class PrefixLookupManagerVertex implements PrefixLookupManager {
 
     private static final String DELIMITER = ":";
@@ -136,10 +139,10 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager {
             return Single.error(new TLRedisClientException("Prefix Lookup Manager not initialized."));
         }
         String key = StringUtils.joinWith(DELIMITER, appName, owner, messageHandlerName);
-        return getPrefix(key)
+        return getMsgHandlerPrefix(key)
                 .onErrorResumeNext(throwable -> {
                     contextLogger.warn("Could not find a prefix for owner {}, use the default owner", owner);
-                    return getPrefix(StringUtils.joinWith(DELIMITER, appName, PROMETHEUS, messageHandlerName));
+                    return getMsgHandlerPrefix(StringUtils.joinWith(DELIMITER, appName, PROMETHEUS, messageHandlerName));
                 })
                 .doOnError(throwable -> contextLogger.debug("Could not find a prefix for key {}", key));
     }

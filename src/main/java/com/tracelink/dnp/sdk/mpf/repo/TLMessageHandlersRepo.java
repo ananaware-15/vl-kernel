@@ -20,7 +20,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * @author: Andy Nie
  * Created on 2020-05-04
  */
-public abstract class TLMessageHandlersRepo {
+public class TLMessageHandlersRepo {
 
     private Map<String, TLMessageProcessor> delegate;
 
@@ -28,14 +28,14 @@ public abstract class TLMessageHandlersRepo {
         delegate = new ConcurrentHashMap<>();
     }
 
-    public void addMessageHandler(TLMessageProcessor messageProcessor) {
+    protected void addMessageHandler(TLMessageProcessor messageProcessor) {
         if (delegate == null) {
             throw new IllegalStateException("delegate map is null!");
         }
         delegate.put(messageProcessor.getFQN(), messageProcessor);
     }
 
-    public void removeMessageHandler(TLMessageProcessor messageProcessor) {
+    protected void removeMessageHandler(TLMessageProcessor messageProcessor) {
         if (delegate == null) {
             throw new IllegalStateException("delegate map is null!");
         }

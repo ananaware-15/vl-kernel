@@ -19,6 +19,8 @@ import java.util.Optional;
  */
 public class TLDecidersRepo extends TLMessageHandlersRepo {
 
+    private TLDecidersRepo() {}
+
     private static class TLDecidersRepoHelper {
         private static final TLDecidersRepo INSTANCE = new TLDecidersRepo();
     }

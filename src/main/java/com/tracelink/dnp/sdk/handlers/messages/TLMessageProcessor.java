@@ -13,6 +13,7 @@ import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlersRepo;
+import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
 import org.apache.commons.lang3.NotImplementedException;
@@ -54,6 +55,14 @@ public interface TLMessageProcessor {
      * @return          FQN(fullyQualifiedName)
      */
     default String getFQN() {
-        return getPrefix() + getName();
+        return disableRouting() ? getName() : getPrefix() + getName();
+    }
+
+    /**
+     * Return if disable routing
+     * @return          disable routing or not
+     */
+    default boolean disableRouting() {
+        return PropertiesUtils.disableRouting();
     }
 }

@@ -15,7 +15,6 @@ import com.tracelink.dnp.api.annotation.TLHandler;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.DnpContext;
-import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.HttpCodedException;
@@ -30,10 +29,7 @@ import com.tracelink.dnp.api.handlers.messages.rx.TLNotificationMessageHandlerRx
 import com.tracelink.dnp.api.messages.TLActivityMessageReturn;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturn;
 import com.tracelink.dnp.api.messages.TLNotificationMessageReturn;
-import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
 import com.tracelink.dnp.sdk.events.TLEventProcessor;
-import com.tracelink.dnp.sdk.handlers.events.DnpEventProcessor;
-import com.tracelink.dnp.sdk.handlers.events.rx.DnpEventProcessorRx;
 import com.tracelink.dnp.sdk.handlers.messages.DnpActivityProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.DnpDeciderProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.DnpNotificationProcessor;
@@ -43,11 +39,7 @@ import com.tracelink.dnp.sdk.handlers.messages.rx.DnpDeciderProcessorRx;
 import com.tracelink.dnp.sdk.handlers.messages.rx.DnpNotificationProcessorRx;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
-import com.tracelink.dnp.sdk.mpf.repo.TLActivityHandlersRepo;
-import com.tracelink.dnp.sdk.mpf.repo.TLDecidersRepo;
-import com.tracelink.dnp.sdk.mpf.repo.TLNotificationHandlersRepo;
 import com.tracelink.dnp.sdk.utils.TLThreadHelper;
-import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.reactivex.Single;
@@ -227,16 +219,16 @@ public class TLApplicationVerticleTest {
         }
 
         // Make sure all different types of handlers are successfully registered
-        Assert.assertEquals(legencyEventHandler, 1);
-        Assert.assertEquals(legencyEventHandlerRx, 1);
-        Assert.assertEquals(dnpEventHandler, 1);
-        Assert.assertEquals(dnpEventHandlerRx, 1);
-        Assert.assertEquals(decider, 1);
-        Assert.assertEquals(deciderRx, 1);
-        Assert.assertEquals(activity, 1);
-        Assert.assertEquals(activityRx, 1);
-        Assert.assertEquals(notification, 1);
-        Assert.assertEquals(notificationRx, 1);
+        Assert.assertEquals(1, legencyEventHandler);
+        Assert.assertEquals(1, legencyEventHandlerRx);
+        Assert.assertEquals(1, dnpEventHandler);
+        Assert.assertEquals(1, dnpEventHandlerRx);
+        Assert.assertEquals(1, decider);
+        Assert.assertEquals(1, deciderRx);
+        Assert.assertEquals(1, activity);
+        Assert.assertEquals(1, activityRx);
+        Assert.assertEquals(1, notification);
+        Assert.assertEquals(1, notificationRx);
     }
     
 

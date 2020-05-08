@@ -14,6 +14,8 @@ import java.util.Optional;
 
 public class TLActivityHandlersRepo extends TLMessageHandlersRepo {
 
+    private TLActivityHandlersRepo(){}
+
     private static class TLActivityHandlersRepoHelper {
         private static final TLActivityHandlersRepo INSTANCE = new TLActivityHandlersRepo();
     }

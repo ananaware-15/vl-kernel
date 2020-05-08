@@ -11,12 +11,14 @@ import com.tracelink.dnp.kernel.cofigs.DeploymentConfig;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.TLBaseVerticle;
 import com.tracelink.dnp.sdk.config.TLConfigRetriever;
+import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.DefaultContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
 import com.tracelink.dnp.sdk.events.client.TLEventClient;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.sdk.utils.TLThreadHelper;
+import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
@@ -54,7 +56,6 @@ import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
-import static com.tracelink.dnp.sdk.utils.Utils.createLogger;
 import static java.lang.String.format;
 
 public class TLKernelVerticle extends TLBaseVerticle {
@@ -82,10 +83,13 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
     @Override
     protected Completable onStartup() {
+        ApplicationContext.init(moduleContext);
+
         if (kernelLogger == null) {
-            kernelLogger = createLogger(vertx, "default", "kernelLogger", "prometheus",
-                    TLKernelVerticle.class, baseLogger.getLicensePlate());
+            kernelLogger = Utils.createLogger(vertx, "default", "kernelLogger", "prometheus",
+                    TLKernelVerticle.class, baseLogger.getLicensePlate(), moduleContext);
         }
+
         TLConfigRetriever tlConfigRetriever = new TLConfigRetriever(vertx, kernelLogger);
         tlConfigRetriever.initialize(this::onConfigChange);
         tlConfigRetriever.rxGetConfig()
@@ -214,8 +218,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
     @Override
     public void registerConsumers() {
         if (kernelLogger == null) {
-            kernelLogger = createLogger(vertx, "default", "kernelLogger", "prometheus",
-                    TLKernelVerticle.class, super.baseLogger.getLicensePlate());
+            kernelLogger = Utils.createLogger(vertx, "default", "kernelLogger", "prometheus",
+                    TLKernelVerticle.class, baseLogger.getLicensePlate(), moduleContext);
         }
     }
 
@@ -430,7 +434,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
             outputFile.getParentFile().mkdirs();
             return vertx.rxExecuteBlocking(promise -> getFile(promise, s3, jarName, outputFile))
                     .doOnSuccess(item -> kernelLogger.info("Jar downloaded"))
-                    .doOnError(e -> kernelLogger.error("Bad things"))
+                    .doOnError(e -> kernelLogger.error("Failed to download Jar file " + jarName))
                     .map(item -> jarName)
                     .toSingle();
         }

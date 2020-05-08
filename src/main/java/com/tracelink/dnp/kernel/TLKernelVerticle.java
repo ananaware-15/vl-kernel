@@ -83,7 +83,6 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
     @Override
     protected Completable onStartup() {
-        ApplicationContext.init(moduleContext);
 
         if (kernelLogger == null) {
             kernelLogger = Utils.createLogger(vertx, "default", "kernelLogger", "prometheus",

@@ -473,6 +473,25 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
     }
 
     /**
+     *
+     * @param input input IntermediateRequest request
+     * @return Single of true/false
+     */
+    private Single<Boolean> verifyNonRxPolicy(IntermediateRequest<String> input) {
+        Boolean handlerEnforcement = Boolean.valueOf(moduleConfigMap
+                .getOrDefault("enableHandlerEnforcement", false).toString());
+        if (handlerEnforcement) {
+            String policyName = input.handlerContext().eventHeaders().eventTopic().replace("-", ".")
+                    .replace(":", ".");
+            return Single.fromCallable(() -> input.handlerContext().client()
+                    .authzClient().policyClient().verify(policyName,
+                            input.handlerContext()));
+        } else {
+            return Single.just(true);
+        }
+    }
+
+    /**
      * Helper method to handle event by non reactive event handler
      *
      * @param input   IntermediateRequest
@@ -482,7 +501,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
     private IntermediateRequest<V> handleNonRxEvent(IntermediateRequest<String> input,
                                                     T request, String topic) {
         var log = input.handlerContext().log();
-        return verifyPolicy(input)
+        return verifyNonRxPolicy(input)
                 .filter(val -> val)
                 .switchIfEmpty(Single.error(new AccessDeniedException("Unauthorized to execute the action")))
                 .flatMap(x -> Single.fromCallable(() ->

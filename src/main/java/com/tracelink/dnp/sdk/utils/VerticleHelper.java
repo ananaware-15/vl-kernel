@@ -141,8 +141,7 @@ public class VerticleHelper {
      * @return Completable
      */
     private Completable saveModuleSaveDataToWv(ModuleSeedData moduleSeedData) {
-        return ApplicationContext.get()
-                .map(ModuleContext::getAppName)
+        return ApplicationContext.getAppName()
                 .toSingle()
                 .map(this::getDatabase)
                 .flatMapCompletable(wvclient -> {

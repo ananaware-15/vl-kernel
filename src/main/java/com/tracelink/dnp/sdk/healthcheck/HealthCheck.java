@@ -38,7 +38,7 @@ public abstract class HealthCheck<T> {
         }
         this.name = configs.name;
         this.vertx = configs.vertx;
-        String appName = ApplicationContext.get().map(ModuleContext::getAppName).orElse("");
+        String appName = ApplicationContext.getAppName().orElse("");
         String hostName = Try.of(InetAddress::getLocalHost).map(InetAddress::getHostName).orElse("");
         this.failsCounter = DefaultMetricRegistry.instance()
                 .gauge(this.getClass(),

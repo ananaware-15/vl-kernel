@@ -33,7 +33,6 @@ import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
-import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.Mockito;
@@ -57,7 +56,6 @@ import static org.mockito.ArgumentMatchers.any;
 
 //TODO FIX THIS
 @SuppressWarnings("deprecation")
-@Ignore
 @RunWith(VertxUnitRunner.class)
 public class TLEventBusClientTest {
 

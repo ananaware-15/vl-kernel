@@ -150,6 +150,7 @@ public class DnpContextBuilderTest extends ContextTestHelper {
         return builder.withConfig(defaultConfig)
                 .withHeader(header)
                 .withLogger(contextLogger)
+                .withModuleContext(moduleContext)
                 .withVertx(vertx);
     }
 

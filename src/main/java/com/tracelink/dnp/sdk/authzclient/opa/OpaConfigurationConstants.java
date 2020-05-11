@@ -3,7 +3,7 @@ package com.tracelink.dnp.sdk.authzclient.opa;
 
 public class OpaConfigurationConstants {
     public static final int OPA_CLIENT_PORT = 8181;
-    public static final String BASE_URL = "localhost";
+    static final String BASE_URL = "localhost";
 
     public static enum HttpResponseCode {
         OK("OK" , 200),

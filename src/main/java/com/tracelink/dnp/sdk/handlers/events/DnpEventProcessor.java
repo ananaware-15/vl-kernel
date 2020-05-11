@@ -108,6 +108,7 @@ public class DnpEventProcessor<T extends TLObject, V extends TLObject>
                 .withConfig(moduleConfig)
                 .withHeader(headers)
                 .withLogger(logger)
+                .withModuleContext(moduleContext)
                 .withVertx(vertx)
                 .build();
     }

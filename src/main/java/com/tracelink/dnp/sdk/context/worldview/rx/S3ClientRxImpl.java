@@ -170,7 +170,7 @@ public class S3ClientRxImpl implements S3ClientRx {
                 s3TypeEnum.toString().toLowerCase(),
 // TODO fix this
 //                TLAwsRegistry.getClient(contextLogger).get().getDataspace(),
-                ApplicationContext.get().get().getAppName(),
+                ApplicationContext.getAppName().orElse(""),
                 keyRelative
         );
     }

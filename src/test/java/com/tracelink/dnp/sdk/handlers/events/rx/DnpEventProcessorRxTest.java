@@ -153,6 +153,7 @@ public class DnpEventProcessorRxTest extends ProcessorTestBase {
                 .withHeader(header)
                 .withConfig(configObj)
                 .withLogger(contextLogger)
+                .withModuleContext(moduleContext)
                 .withVertx(vertx)
                 .buildRx();
 
@@ -215,6 +216,7 @@ public class DnpEventProcessorRxTest extends ProcessorTestBase {
                 .withHeader(header)
                 .withConfig(defaultConfig)
                 .withLogger(contextLogger)
+                .withModuleContext(moduleContext)
                 .withVertx(vertx)
                 .buildRx();
 
@@ -361,6 +363,7 @@ public class DnpEventProcessorRxTest extends ProcessorTestBase {
                 .withHeader(header)
                 .withConfig(defaultConfig)
                 .withLogger(contextLogger)
+                .withModuleContext(moduleContext)
                 .withVertx(vertx)
                 .buildRx();
         processor.register(context);

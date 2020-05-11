@@ -1,9 +1,7 @@
 package com.tracelink.dnp.sdk.authzclient.utils;
 
-
 import com.tracelink.dnp.sdk.authzclient.policy.EventInfo;
-import com.tracelink.dnp.sdk.context.ApplicationContext;
-import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 
 import java.util.Map;
@@ -17,22 +15,23 @@ public class DnpOpaUtils {
 
     /**
      * Generate full authorization info from context and current environment, application info
-     * @param token authzToken from incoming request
-     * @param eventInfo event information instance
+     * @param token     - authzToken from incoming request
+     * @param eventInfo - Event information instance
+     * @param configMap - Module configuration
      * @return full authorization info in json format
      */
-    public static String generatePolicyInputPayload(JsonObject token, EventInfo eventInfo) {
+    public static String generatePolicyInputPayload(JsonObject token,
+                                                    EventInfo eventInfo,
+                                                    Map<String, Object> configMap) {
         JsonObject policyPayload = new JsonObject();
-        policyPayload.put("environment", generateEnvironmentInfo(eventInfo));
+        policyPayload.put("environment", generateEnvironmentInfo(eventInfo, configMap));
         policyPayload.put("action", generateActionInfo(eventInfo));
         policyPayload.put("principal", token);
         return policyPayload.toString();
     }
 
-    private static JsonObject generateEnvironmentInfo(EventInfo info) {
-        return ApplicationContext.get()
-                .map(ModuleContext::getConfigMap)
-                .map(config -> buildEnvironmentObject(config,info)).orElse(new JsonObject());
+    private static JsonObject generateEnvironmentInfo(EventInfo info, Map<String, Object> configMap) {
+        return Try.of(() -> buildEnvironmentObject(configMap, info)).orElse(new JsonObject());
     }
 
     private static JsonObject buildEnvironmentObject(Map<String, Object> config, EventInfo info) {

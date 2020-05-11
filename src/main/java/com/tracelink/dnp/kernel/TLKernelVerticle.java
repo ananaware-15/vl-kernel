@@ -319,7 +319,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
     }
 
     private void processDeploymentResult(String jarName, Pair<String, String> result) {
-        kernelLogger.info("Deployment succeeded");
+        kernelLogger.info("Deployment succeeded for " + jarName);
         storeDeploymentId(jarName, result);
     }
 
@@ -432,7 +432,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
         } else {
             outputFile.getParentFile().mkdirs();
             return vertx.rxExecuteBlocking(promise -> getFile(promise, s3, jarName, outputFile))
-                    .doOnSuccess(item -> kernelLogger.info("Jar downloaded"))
+                    .doOnSuccess(item -> kernelLogger.info("Downloaded Jar file " + jarName))
                     .doOnError(e -> kernelLogger.error("Failed to download Jar file " + jarName))
                     .map(item -> jarName)
                     .toSingle();

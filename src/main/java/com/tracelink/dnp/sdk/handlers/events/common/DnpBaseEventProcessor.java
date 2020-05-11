@@ -72,6 +72,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     protected final ExecutorService threadPool;
     protected final Vertx vertx;
     protected final JsonObject moduleConfig;
+    protected final ModuleContext moduleContext;
     protected TypeReferenceWrapper<T> requestClass;
     protected TypeReferenceWrapper<V> responseClass;
     protected ContextLogger defaultLogger;
@@ -85,7 +86,6 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     private final BusinessContextConfiguration businessContextCfg;
     private final PropertiesUtils propertiesUtils = new PropertiesUtils();
     private final String prefix;
-    private final ModuleContext moduleContext;
 
     private final String className;
     private MessageConsumer<String> messageConsumer;

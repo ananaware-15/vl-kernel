@@ -52,13 +52,13 @@ public class DnpContextImpl implements DnpContext {
         // Remaining clients depend on previous clients being created
         this.policyClient = new DnpPolicyClientImpl(builder, tokenClient);
         this.secretClient = null;       // TODO
-        this.worldviewClient = initWorldview(this.headers);
+        this.worldviewClient = initWorldview(this.headers, builder.getModuleContext());
     }
 
-    private WorldviewClient initWorldview(Headers headers) {
+    private WorldviewClient initWorldview(Headers headers, ModuleContext moduleContext) {
         return WorldviewClientImpl.builder()
                 .withTLDB(getTldb(headers))
-                .withS3(getS3(headers.event(), logger))
+                .withS3(getS3(headers.event(), logger, moduleContext))
                 .build();
     }
 
@@ -74,8 +74,8 @@ public class DnpContextImpl implements DnpContext {
                 .get();
     }
 
-    private static S3Client getS3(EventHeaders eventHeaders, ContextLogger logger) {
-        return new AwsHub(eventHeaders, logger).getS3Client();
+    private static S3Client getS3(EventHeaders eventHeaders, ContextLogger logger, ModuleContext moduleContext) {
+        return new AwsHub(eventHeaders, logger, moduleContext).getS3Client();
     }
 
     @Override

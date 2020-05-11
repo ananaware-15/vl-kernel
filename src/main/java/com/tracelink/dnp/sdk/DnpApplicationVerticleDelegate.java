@@ -39,6 +39,7 @@ final class DnpApplicationVerticleDelegate extends DnpBaseApplicationVerticleDel
                 .withConfig(configMapAsJsonObject)
                 .withLogger(defaultLogger)
                 .withHeader(headers)
+                .withModuleContext(moduleContext)
                 .buildNonRx();
     }
 

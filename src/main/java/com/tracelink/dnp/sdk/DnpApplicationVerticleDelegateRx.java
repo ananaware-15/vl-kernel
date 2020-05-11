@@ -38,6 +38,7 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
                 .withConfig(configMapAsJsonObject)
                 .withLogger(defaultLogger)
                 .withHeader(headers)
+                .withModuleContext(moduleContext)
                 .buildRx();
     }
 

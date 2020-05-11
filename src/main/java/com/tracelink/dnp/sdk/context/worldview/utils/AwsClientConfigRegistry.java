@@ -1,7 +1,6 @@
 package com.tracelink.dnp.sdk.context.worldview.utils;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Yaml;
@@ -17,13 +16,15 @@ public class AwsClientConfigRegistry {
     private static AwsClientConfiguration clientConfig = null;
 
     /**
-     * Get client if not exist create a new one
+     * Get client if not exist create a new one.
+     *
      * @param contextLogger Logger to use with registry
+     * @param moduleContext Module context
      * @return TLAWsclient
      */
-    public static AwsClientConfiguration getConfig(ContextLogger contextLogger) {
+    public static AwsClientConfiguration getConfig(ContextLogger contextLogger, ModuleContext moduleContext) {
         if (awsConfig == null) {
-            registerAwsConfig(contextLogger)
+            registerAwsConfig(contextLogger, moduleContext)
                     .onSuccess(config -> awsConfig = config);
             clientConfig = loadClientConfig(contextLogger);
         }
@@ -45,8 +46,8 @@ public class AwsClientConfigRegistry {
                     .get();
     }
 
-    private static Try<AwsConfigSchema> registerAwsConfig(ContextLogger contextLogger) {
-        return ApplicationContext.get()
+    private static Try<AwsConfigSchema> registerAwsConfig(ContextLogger contextLogger, ModuleContext moduleContext) {
+        return Try.ofNullable(moduleContext)
                 .map(ModuleContext::getAws)
                 .filter(StringUtils::isNotEmpty)
                 .recoverWith(throwable -> getDefaultAwsConfig())

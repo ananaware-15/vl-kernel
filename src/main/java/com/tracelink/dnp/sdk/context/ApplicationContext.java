@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.context;
 
 import com.tracelink.dnp.utils.functional.Try;
+import org.apache.commons.lang3.StringUtils;
 
 public class ApplicationContext {
 
@@ -24,5 +25,16 @@ public class ApplicationContext {
      */
     public static Try<ModuleContext> get() {
         return Try.ofNullable(moduleContext);
+    }
+
+    /**
+     * Get current application name.
+     *
+     * @return App name
+     */
+    public static Try<String> getAppName() {
+        return Try.ofNullable(moduleContext)
+                .map(ModuleContext::getAppName)
+                .filter(StringUtils::isNotEmpty);
     }
 }

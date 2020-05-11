@@ -56,7 +56,7 @@ public class VaultKeyLoader {
     public Single<String> getSecretFromVault(Context context) {
         logger = context.log();
         logger.info("getSecretFromVault(): start");
-        String app = ApplicationContext.get().map(ModuleContext::getAppName).orElse("");
+        String app = ApplicationContext.getAppName().orElse("");
         if (ENV_MANAGER_APP_NAME.equalsIgnoreCase(app)) {
             return Try.of(() -> new VaultAdminClient(context))
                     .map(Single::just)

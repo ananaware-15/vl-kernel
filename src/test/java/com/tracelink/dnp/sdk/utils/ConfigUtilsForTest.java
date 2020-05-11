@@ -1,0 +1,69 @@
+/*
+ *
+ *  * Copyright (C) 2020. TraceLink Inc.
+ *  * All rights reserved.
+ *  * www.tracelink.com
+ *
+ */
+
+package com.tracelink.dnp.sdk.utils;
+
+import com.tracelink.dnp.sdk.context.ModuleContext;
+import io.vertx.core.json.Json;
+import io.vertx.core.json.JsonObject;
+
+import java.util.HashMap;
+import java.util.Map;
+
+/**
+ * Test Util calss for config
+ *
+ * @author: Andy Nie
+ */
+public class ConfigUtilsForTest {
+    public static JsonObject getGeneralConfig() {
+
+        String generalConfig = "{\n" +
+                "  \"deploymentName\": \"dep1\",\n" +
+                "  \"provider\": \"tracelink\",\n" +
+                "  \"moduleName\": \"module1\",\n" +
+                "  \"buildName\":  \"build1\",\n" +
+                "  \"appName\": \"app1\",\n" +
+                "  \"moduleConfigMap\": {\n" +
+                "    \"s3bucket\": \"default-s3bucket\",\n" +
+                "    \"initialOutboundDataSpace\":\"default\",\n" +
+                "    \"initialInternalDataSpace\": \"default\",\n" +
+                "    \"initialOwner\": \"prometheus\",\n" +
+                "    \"deploymentId\": \"dep1\",\n" +
+                "    \"moduleName\": \"module1\",\n" +
+                "    \"provider\": \"tracelink\",\n" +
+                "    \"buildName\":  \"build-number-1\",\n" +
+                "    \"applicationName\": \"app1\"\n" +
+                "  }\n" +
+                "}";
+
+        JsonObject config = new JsonObject(generalConfig);
+        return  config;
+    }
+
+    public static ModuleContext getGeneralModuleContext() {
+
+        Map<String, Object> cofigMap = new HashMap<>();
+        cofigMap.put("s3bucket", "default-s3bucket");
+        cofigMap.put("initialOutboundDataSpace", "default");
+        cofigMap.put("initialInternalDataSpace", "default");
+        cofigMap.put("initialOwner", "prometheus");
+        cofigMap.put("moduleName", "module1");
+        cofigMap.put("provider", "tracelink");
+        cofigMap.put("buildName", "build-number-1");
+        cofigMap.put("applicationName", "app1");
+
+        return ModuleContext.builder()
+                .withDeploymentName("dep1")
+                .withProvider("tracelink")
+                .withModuleName("module1")
+                .withAppName("app1")
+                .withConfigMap(cofigMap)
+                .build();
+    }
+}

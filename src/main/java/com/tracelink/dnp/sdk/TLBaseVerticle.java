@@ -40,6 +40,8 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
     protected PropertiesUtils propertiesUtils = new PropertiesUtils();
     protected static ContextLogger baseLogger;
     protected ExecutorService threadPool;
+    // A thread pool to handle non-reactive message handlers
+    protected ExecutorService messageHandlersThreadPool;
 
     protected abstract String getVerticleName();
 
@@ -86,8 +88,8 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
                 TLBaseVerticle.class.getPackage().getImplementationVersion())
         );
 
-        var threadPoolSize = Integer.parseInt(config.getString("threadPoolSize", "20"));
-        threadPool = Executors.newFixedThreadPool(threadPoolSize);
+        setupThreadPools();
+
         TLThreadHelper.setVertxEventLoopScheduler(RxHelper.scheduler(vertx.getDelegate()));
         TLThreadHelper.setThreadPoolExecutorService(threadPool);
 
@@ -103,10 +105,39 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         }
     }
 
+    private static final int DEFAULT_POOL_SIZE = 20;
+
+    /**
+     * Method to setup thread pool to execute event handlers and message handlers
+     * By default event handlers and message handlers will use the same pool,
+     * but it can be configured to use different pool
+     * TODO: Use singleton for thread pools, otherwise each module will create separate thread pools
+     */
+    protected void setupThreadPools() {
+        var threadPoolSize = Integer.parseInt(config.getString("threadPoolSize", "20"));
+        if (threadPoolSize <= 0) {
+            baseLogger.warn("{} is invalid for threadPoolSize, will use the default value {}",
+                    threadPoolSize, DEFAULT_POOL_SIZE);
+            threadPoolSize = DEFAULT_POOL_SIZE;
+        }
+        threadPool = Executors.newFixedThreadPool(threadPoolSize);
+
+        // Get configuration for message handlers threads pool
+        int msgThreadPoolSize = Integer.parseInt(config.getString("msgThreadPoolSize", "0"));
+        // Use a separate thread pool if configured, otherwise use the default thread pool
+        if (msgThreadPoolSize > 0) {
+            messageHandlersThreadPool = Executors.newFixedThreadPool(msgThreadPoolSize);
+        } else {
+            baseLogger.debug("Use the same thread pool for message handlers");
+            messageHandlersThreadPool = threadPool;
+        }
+    }
+
     private Completable postBuildLookupMgrStage() {
         // NOTE: the use of defer here, since we want to chain completables
         // but wait for the previous one to complete
         return RxUtils.rxBlocking(this::registerConsumers, threadPool)
+                .doOnError(err -> baseLogger.info("Failed to register consumers from rxBlocking"))
                 .andThen(Completable.fromAction(() -> baseLogger.info("Completed registering of consumers")))
                 .andThen(Completable.defer(this::onStartup));
 

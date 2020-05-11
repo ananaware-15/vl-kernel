@@ -82,7 +82,9 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         setupThreadPool();
 
         moduleContext = ModuleContext.fromConfig(config);
-        ApplicationContext.init(moduleContext);
+        if (config.size() > 0) {
+            ApplicationContext.init(moduleContext);
+        }
 
         baseLogger = Utils.createStartUpLogger(vertx, "default", "startup", "prometheus",
                 this.getClass(), null, moduleContext);

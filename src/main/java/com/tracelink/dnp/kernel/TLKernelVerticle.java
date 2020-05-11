@@ -11,7 +11,6 @@ import com.tracelink.dnp.kernel.cofigs.DeploymentConfig;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.TLBaseVerticle;
 import com.tracelink.dnp.sdk.config.TLConfigRetriever;
-import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.DefaultContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;

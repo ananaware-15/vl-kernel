@@ -86,6 +86,13 @@ public class IgniteConfigUtils {
      * @return IgniteConfiguration to be used by thr cluster manager
      */
     private static IgniteConfiguration getIgniteConfiguration() {
+        final boolean local_zk_enable = EnvironmentUtils.getValue("LOCAL_ZK_ENABLE", false);
+        if (!local_zk_enable && isLocal) {
+            return new IgniteConfiguration()
+                    .setCacheConfiguration(getCacheConfiguration())
+                    .setIncludeEventTypes(EventType.EVT_CACHE_OBJECT_REMOVED)
+                    .setCommunicationSpi(getTcpCommunicationSpi());
+        }
         return new IgniteConfiguration()
                 .setCacheConfiguration(getCacheConfiguration())
                 .setIncludeEventTypes(EventType.EVT_CACHE_OBJECT_REMOVED)

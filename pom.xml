@@ -42,7 +42,7 @@
         <docker.cmd>wget -q http://storage.googleapis.com/kubernetes-helm/helm-v2.10.0-linux-amd64.tar.gz -O - | tar -xzO linux-amd64/helm > /usr/local/bin/helm;chmod +x /usr/local/bin/helm; \
             wget -P /usr/local/bin https://storage.googleapis.com/kubernetes-release/release/v1.13.12/bin/linux/amd64/kubectl;chmod +x /usr/local/bin/kubectl; \
             java $JAVA_JVM_ARGS \
-            -DIGNITE_QUIET=false -Djava.net.preferIPv4Stack=true\
+            -DIGNITE_QUIET=true -Djava.net.preferIPv4Stack=true\
             -DIGNITE_SKIP_CONFIGURATION_CONSISTENCY_CHECK=true\
             -XX:+UseG1GC -Xmx2g -Xms512m -XX:-UseAdaptiveSizePolicy -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/data/tmp \
             -jar $VERTICLE_HOME/$VERTICLE_FILE \
@@ -54,7 +54,7 @@
         <docker.helmclient>/usr/local/bin</docker.helmclient>
         <docker.verticle.file>${shadedServerJarName}-fat.jar</docker.verticle.file>
         <docker.container.port>8080</docker.container.port>
-        <lib-dnp-javasdk.version>2.1.1-integration-2.1.0-ignite-SNAPSHOT</lib-dnp-javasdk.version>
+        <lib-dnp-javasdk.version>2.2.0-integration-2.2.0-SNAPSHOT</lib-dnp-javasdk.version>
     </properties>
 
     <reporting>

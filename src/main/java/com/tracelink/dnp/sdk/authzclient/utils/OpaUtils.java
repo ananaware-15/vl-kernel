@@ -52,9 +52,9 @@ public class OpaUtils {
     private static JsonObject generateOriginInformation(String origin) {
         JsonObject originJson = new JsonObject();
         EventUtils.FromMethodInfo fromMethodInfo = EventUtils.parseFromMethod(origin);
-        originJson.put("fromMethod: ", fromMethodInfo.getEventName());
-        originJson.put("appName: ", fromMethodInfo.getAppName());
-        originJson.put("environment: ", fromMethodInfo.getEnvironment());
+        originJson.put("fromMethod", fromMethodInfo.getEventName());
+        originJson.put("appName", fromMethodInfo.getAppName());
+        originJson.put("environment", fromMethodInfo.getEnvironment());
         return originJson;
     }
 }

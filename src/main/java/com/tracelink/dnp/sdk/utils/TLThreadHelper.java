@@ -12,36 +12,8 @@ import java.util.function.Supplier;
  * Thread Helper class to be used to get executor service and scheduler for handling blocking operations
  */
 public class TLThreadHelper {
-    private static Scheduler vertxEventLoopScheduler = null;
     private static Scheduler threadPoolScheduler = null;
     private static ExecutorService threadPoolExecutorService = null;
-
-    /**
-     * Set Vertx's event loop scheduler, to bring back the exection to event loop
-     *
-     * @param scheduler Event Loop scheduler
-     */
-    public static void setVertxEventLoopScheduler(Scheduler scheduler) {
-        if (scheduler == null) {
-            throw new IllegalStateException("Scheduler cannot be null");
-        }
-        vertxEventLoopScheduler = scheduler;
-    }
-
-    /**
-     * Get Vertx's event loop scheduler
-     * Use the scheduler with Rx's observeOn operator
-     * Always use this after the completion of the blocking operation to bring back the execution to event loop
-     *
-     * @return Scheduler
-     */
-    public static synchronized Scheduler getVertxEventLoopScheduler() {
-        if (vertxEventLoopScheduler == null) {
-            throw new IllegalStateException(
-                    "TLThreadHelper must be configured with a vertx event loop scheduler " + "prior to use");
-        }
-        return vertxEventLoopScheduler;
-    }
 
     /**
      * Get Vertx's thread pool loop scheduler
@@ -49,7 +21,7 @@ public class TLThreadHelper {
      *
      * @return Scheduler
      */
-    public static synchronized Scheduler getVertxThreadPoolScheduler() {
+    public static synchronized Scheduler getThreadPoolScheduler() {
         if (threadPoolScheduler == null) {
             throw new IllegalStateException(
                         "TLThreadHelper must be configured with a thread pool scheduler " + "prior to use");

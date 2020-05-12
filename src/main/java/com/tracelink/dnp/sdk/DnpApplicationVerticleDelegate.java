@@ -15,8 +15,6 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 
-import static com.tracelink.dnp.sdk.context.ModuleContext.getModuleContext;
-
 final class DnpApplicationVerticleDelegate extends DnpBaseApplicationVerticleDelegate {
 
     DnpApplicationVerticleDelegate(TLApplicationVerticle parent) {
@@ -41,6 +39,7 @@ final class DnpApplicationVerticleDelegate extends DnpBaseApplicationVerticleDel
                 .withConfig(configMapAsJsonObject)
                 .withLogger(defaultLogger)
                 .withHeader(headers)
+                .withModuleContext(moduleContext)
                 .buildNonRx();
     }
 
@@ -55,9 +54,10 @@ final class DnpApplicationVerticleDelegate extends DnpBaseApplicationVerticleDel
                                 .withEventHandler(handler)
                                 .withVertx(getVertex())
                                 .withModuleConfig(configMapAsJsonObject)
-                                .withThreadPool(parent.threadPool)
+                                .withModuleContext(parent.moduleContext)
+                                .withThreadPool(TLBaseVerticle.threadPool)
                                 .withLicensePlate(defaultLogger.getLicensePlate())
-                                .buildNonRx());
+                                .buildNonRx(parent.moduleContext.getPrefix()));
     }
 
     @Override
@@ -72,13 +72,13 @@ final class DnpApplicationVerticleDelegate extends DnpBaseApplicationVerticleDel
     @Override
     Completable rxUnRegisterConsumers() {
         //All singletons, caches specific to this type are uninitialized here in this method
-        getModuleContext()
+        return getModuleContext()
                 //removing tldb client from cache
-                .peek(moduleContext ->
-                        TLDBClientsCache.getInstance().removeClientsForApp(moduleContext.getAppName()))
-                .onSuccess(mdCtx ->
+                .doOnSuccess(mdCtx ->
+                        TLDBClientsCache.getInstance().removeClientsForApp(mdCtx.getAppName()))
+                .doOnSuccess(mdCtx ->
                         defaultLogger.info("Application {} successfully removed tldb client from cache ... ",
-                                mdCtx.getAppName()));
-        return super.rxUnRegisterConsumers();
+                                mdCtx.getAppName()))
+                .flatMapCompletable(mdCtx -> super.rxUnRegisterConsumers());
     }
 }

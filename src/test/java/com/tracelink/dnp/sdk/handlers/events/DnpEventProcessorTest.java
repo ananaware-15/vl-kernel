@@ -69,7 +69,6 @@ import static org.mockito.ArgumentMatchers.anyString;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
-@PrepareForTest({})
 public class DnpEventProcessorTest extends ProcessorTestBase {
 
     @Test
@@ -154,6 +153,7 @@ public class DnpEventProcessorTest extends ProcessorTestBase {
                 .withHeader(header)
                 .withConfig(configObj)
                 .withLogger(contextLogger)
+                .withModuleContext(moduleContext)
                 .withVertx(vertx)
                 .buildNonRx();
 
@@ -216,6 +216,7 @@ public class DnpEventProcessorTest extends ProcessorTestBase {
                 .withHeader(header)
                 .withConfig(defaultConfig)
                 .withLogger(contextLogger)
+                .withModuleContext(moduleContext)
                 .withVertx(vertx)
                 .buildNonRx();
 
@@ -361,6 +362,7 @@ public class DnpEventProcessorTest extends ProcessorTestBase {
                 .withHeader(header)
                 .withConfig(defaultConfig)
                 .withLogger(contextLogger)
+                .withModuleContext(moduleContext)
                 .withVertx(vertx)
                 .buildNonRx();
         processor.register(context);

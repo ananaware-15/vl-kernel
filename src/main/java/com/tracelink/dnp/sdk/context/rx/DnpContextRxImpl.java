@@ -15,6 +15,7 @@ import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.sdk.authzclient.policy.DnpPolicyClientRxImpl;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.configuration.ConfigurationClientImpl;
 import com.tracelink.dnp.sdk.context.headers.HeadersImpl;
 import com.tracelink.dnp.sdk.context.timer.rx.TimerClientRxImpl;
@@ -53,13 +54,13 @@ public class DnpContextRxImpl implements DnpContextRx {
         // Remaining clients depend on previous clients being created
         this.policyClient = new DnpPolicyClientRxImpl(builder, tokenClient);
         this.secretClient = null;       // TODO
-        this.worldviewClient = initWorldview(this.headers);
+        this.worldviewClient = initWorldview(this.headers, builder.getModuleContext());
     }
 
-    private WorldviewClientRx initWorldview(Headers headers) {
+    private WorldviewClientRx initWorldview(Headers headers, ModuleContext moduleContext) {
         return WorldviewClientRxImpl.builder()
                 .withTLDB(getTldb(headers))
-                .withS3(getS3(headers.event(), logger))
+                .withS3(getS3(headers.event(), logger, moduleContext))
                 .build();
     }
 
@@ -75,8 +76,8 @@ public class DnpContextRxImpl implements DnpContextRx {
                 .get();
     }
 
-    private static S3ClientRx getS3(EventHeaders eventHeaders, ContextLogger logger) {
-        return new AwsHubRx(eventHeaders, logger).getS3ClientRx();
+    private static S3ClientRx getS3(EventHeaders eventHeaders, ContextLogger logger, ModuleContext moduleContext) {
+        return new AwsHubRx(eventHeaders, logger, moduleContext).getS3ClientRx();
     }
 
     @Override

@@ -284,7 +284,7 @@ public class S3ClientRxImpl implements S3ClientRx {
             Long length = Integer.toUnsignedLong(input.getBytes(StandardCharsets.UTF_8).length);
 
             retVal = putObject(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative), inputStream,
-                    null);
+                    "text/plain");
         }
         return retVal;
     }
@@ -387,7 +387,8 @@ public class S3ClientRxImpl implements S3ClientRx {
         if (input != null) {
             InputStream inputStream = new ByteArrayInputStream(input.getBytes(StandardCharsets.UTF_8));
             retVal = updateObject(
-                    getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative), inputStream, null);
+                    getBucketByType(s3TypeEnum),
+                    generateKey(s3TypeEnum, keyRelative), inputStream, "text/plain");
         }
         return retVal;
     }

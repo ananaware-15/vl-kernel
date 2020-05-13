@@ -23,6 +23,7 @@ public class ApplicationContext {
      *
      * @return Module context for entire application
      */
+    @Deprecated
     public static Try<ModuleContext> get() {
         return Try.ofNullable(moduleContext);
     }

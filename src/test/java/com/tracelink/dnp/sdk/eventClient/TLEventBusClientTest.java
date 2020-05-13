@@ -123,7 +123,7 @@ public class TLEventBusClientTest {
         VertxOptions vertxOptions = new VertxOptions().setClusterManager(mgr).setMetricsOptions(micrometerMetricsOptions);
         vertx = Vertx.rxClusteredVertx(vertxOptions).blockingGet();
         contextLogger =
-                Utils.createLogger(vertx, "", "", "", TLEventBusClientTest.class, null);
+                Utils.createLogger(vertx, "", "", "", TLEventBusClientTest.class, null, null);
 
         WorldviewClientsCache.getInstance().init(vertx);
         ApplicationHealthCheck.init(vertx.getDelegate(), 60000L);

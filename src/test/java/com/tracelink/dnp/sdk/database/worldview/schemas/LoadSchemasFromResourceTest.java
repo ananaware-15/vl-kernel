@@ -29,7 +29,7 @@ public class LoadSchemasFromResourceTest {
         System.out.println(String.format("**** Begin Test %s", LoadSchemasFromResourceTest.class.getSimpleName()));
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
-        var contextLogger = Utils.createLogger(Vertx.vertx(), "", "", "", LoadSchemasFromResourceTest.class, null);
+        var contextLogger = Utils.createLogger(Vertx.vertx(), "", "", "", LoadSchemasFromResourceTest.class, null, null);
         schemasRepo = SchemasRepo.getInstance(contextLogger);
     }
 

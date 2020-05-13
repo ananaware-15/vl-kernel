@@ -2,7 +2,6 @@ package com.tracelink.dnp.sdk.utils;
 
 import com.tracelink.dnp.api.configuration.LoggingConfiguration;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.logging.ContextKeys;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
@@ -13,28 +12,6 @@ import io.vertx.reactivex.core.Vertx;
 import java.util.Objects;
 
 public class Utils {
-
-    /**
-     * Create context logger.
-     *
-     * @param vertx        - vertx instance
-     * @param dataspace    - dataspace for the context
-     * @param eventName    - Event logger is in context for
-     * @param ownerId      - Owner logger is in context for
-     * @param className    - Class logger is for
-     * @param licensePlate - License plate to create with logger
-     * @return Logger
-     */
-    public static ContextLogger createLogger(Vertx vertx,
-                                             String dataspace,
-                                             String eventName,
-                                             String ownerId,
-                                             String className,
-                                             String licensePlate) {
-
-        return createLogger(vertx, dataspace, eventName, ownerId, className, licensePlate,
-                ApplicationContext.get().orElse((ModuleContext) null));
-    }
 
     /**
      * Create context logger.
@@ -58,28 +35,6 @@ public class Utils {
 
         return createBuilder(vertx, dataspace, eventName, ownerId, licensePlate, moduleContext)
                 .createLogger(className);
-    }
-
-    /**
-     * Create context logger.
-     *
-     * @param vertx        - vertx instance
-     * @param dataspace    - dataspace for the context
-     * @param eventName    - Event logger is in context for
-     * @param ownerId      - Owner logger is in context for
-     * @param className    - Class logger is for
-     * @param licensePlate - License plate to create with logger
-     * @return Logger
-     */
-    public static ContextLogger createLogger(Vertx vertx,
-                                             String dataspace,
-                                             String eventName,
-                                             String ownerId,
-                                             Class<?> className,
-                                             String licensePlate) {
-
-        return createLogger(vertx, dataspace, eventName, ownerId, className, licensePlate,
-                ApplicationContext.get().orElse((ModuleContext) null));
     }
 
     /**

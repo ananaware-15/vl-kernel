@@ -168,9 +168,8 @@ public class S3ClientRxImpl implements S3ClientRx {
         String delimiter = "/";
         return String.join(delimiter,
                 s3TypeEnum.toString().toLowerCase(),
-// TODO fix this
-//                TLAwsRegistry.getClient(contextLogger).get().getDataspace(),
-                ApplicationContext.getAppName().orElse(""),
+                dataspace,
+                application,
                 keyRelative
         );
     }

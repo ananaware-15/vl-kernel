@@ -56,7 +56,8 @@ public class ContextTestHelper {
                 PowerMockito.doReturn(s3Client).when(DnpContextImpl.class,
                         "getS3",
                         ArgumentMatchers.any(EventHeaders.class),
-                        ArgumentMatchers.any(ContextLogger.class)));
+                        ArgumentMatchers.any(ContextLogger.class),
+                        ArgumentMatchers.any(ModuleContext.class)));
     }
 
     public static void mockS3ClientRx() {
@@ -69,6 +70,7 @@ public class ContextTestHelper {
                 PowerMockito.doReturn(s3ClientRx).when(DnpContextRxImpl.class,
                         "getS3",
                         ArgumentMatchers.any(EventHeaders.class),
-                        ArgumentMatchers.any(ContextLogger.class)));
+                        ArgumentMatchers.any(ContextLogger.class),
+                        ArgumentMatchers.any(ModuleContext.class)));
     }
 }

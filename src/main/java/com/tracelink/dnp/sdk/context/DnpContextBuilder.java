@@ -18,11 +18,12 @@ import io.vertx.reactivex.core.Vertx;
 public class DnpContextBuilder {
 
     private final BuilderType builderType;
+    private final TLAuthzTokenFactory tokenFactory;
     private JsonObject config;
     private HeadersInternalRequestHeaderV2 header;
     private ContextLogger logger;
+    private ModuleContext moduleContext;
     private Vertx vertx;
-    private TLAuthzTokenFactory tokenFactory;
 
     public enum BuilderType {
         RX,
@@ -113,6 +114,15 @@ public class DnpContextBuilder {
 
     public DnpContextBuilder withLogger(ContextLogger logger) {
         this.logger = logger;
+        return this;
+    }
+
+    public ModuleContext getModuleContext() {
+        return moduleContext;
+    }
+
+    public DnpContextBuilder withModuleContext(ModuleContext moduleContext) {
+        this.moduleContext = moduleContext;
         return this;
     }
 

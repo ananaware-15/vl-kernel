@@ -36,6 +36,9 @@ public class ProcessorTestBase extends ContextTestHelper {
     protected ContextLogger contextLogger;
 
     @Mock
+    protected ModuleContext moduleContext;
+
+    @Mock
     protected Vertx vertx;
 
     @Mock
@@ -52,9 +55,9 @@ public class ProcessorTestBase extends ContextTestHelper {
         jsonObject.put("moduleName", "module-unit-test");
         jsonObject.put("buildName", "build1");
         jsonObject.put("appName", APP_NAME);
-        ModuleContext.initialize(jsonObject);
 
         contextLogger = PowerMockito.mock(ContextLogger.class);
+        moduleContext = PowerMockito.mock(ModuleContext.class);
         errorHandlingUtils = new ErrorHandlingUtils();
 
         vertx = PowerMockito.mock(Vertx.class);

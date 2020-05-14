@@ -43,12 +43,6 @@ public class TLPolicyClientImpl implements PolicyClient {
         return verifyMultiplePolicies(opaInputJson, policyName);
     }
 
-    //TODO leaving it here until removed from api contract, not to be provided as functionality
-    @Override
-    public Boolean verify(String policyName, JsonObject data) throws HttpCodedException {
-        return false;
-    }
-
     @Override
     public Boolean verify(String policyName, Context context, JsonObject data) throws HttpCodedException {
         TLOpaInput opaInputJson = new TLOpaInput(OpaUtils.generateFullAuthorizationInfo(context,

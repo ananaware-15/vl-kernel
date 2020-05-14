@@ -42,12 +42,6 @@ public class TLRxPolicyClientImpl implements RxPolicyClient {
                 .flatMap(opaInputJson -> verifyMultiplePolicies(opaInputJson, policyName));
     }
 
-    //TODO leaving it here until removed from api contract, not to be provided as functionality
-    @Override
-    public Single<Boolean> verify(String policyName, JsonObject data) {
-        return Single.just(false);
-    }
-
     @Override
     public Single<Boolean> verify(String policyName, Context context, JsonObject data) {
         return Single.fromCallable(() -> new TLOpaInput(

@@ -174,10 +174,6 @@ public class S3ClientRxImpl implements S3ClientRx {
         );
     }
 
-
-
-
-
     /**
      * Internal implementation to check if object exists.
      *

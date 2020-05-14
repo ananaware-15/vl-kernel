@@ -17,7 +17,7 @@ public class AwsHubRx {
     private final EventHeaders eventHeaders;
     private final ContextLogger contextLogger;
 
-    private final Map<Region, S3ClientRx> s3RxClientsByRegion = Maps.newHashMap();
+    private final Map<String, S3ClientRx> s3RxClientsByRegion = Maps.newHashMap();
 
     /**
      * AwsHub Constructor
@@ -39,10 +39,11 @@ public class AwsHubRx {
      */
     public S3ClientRx getS3ClientRx() {
         Region region = clientConfig.getRegion();
+        String mapKey = region + eventHeaders.dataSpace();
 
         // Try to reuse client
-        if (s3RxClientsByRegion.containsKey(region)) {
-            return s3RxClientsByRegion.get(region);
+        if (s3RxClientsByRegion.containsKey(mapKey)) {
+            return s3RxClientsByRegion.get(mapKey);
         }
 
         S3ClientRx s3 = new S3ClientRxImpl(
@@ -50,7 +51,7 @@ public class AwsHubRx {
                 eventHeaders.appName(),
                 clientConfig,
                 contextLogger);
-        s3RxClientsByRegion.put(region, s3);
+        s3RxClientsByRegion.put(mapKey, s3);
         return s3;
     }
 

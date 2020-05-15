@@ -8,6 +8,7 @@ import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.annotations.testCases.schema.HelloResponseSchema;
 import com.tracelink.dnp.sdk.annotations.testCases.schema.HelloSchema;
+import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.DefaultClients;
 import com.tracelink.dnp.sdk.context.DefaultContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -101,6 +102,7 @@ public class TLEventBusClientTest {
                 .withAppName("app1")
                 .withConfigMap(configMap)
                 .build();
+        ApplicationContext.init(moduleContext);
 
         JsonObject deployConfig = new JsonObject()
                 .put("deploymentName", moduleContext.getDeploymentName())
@@ -121,7 +123,7 @@ public class TLEventBusClientTest {
         VertxOptions vertxOptions = new VertxOptions().setClusterManager(mgr).setMetricsOptions(micrometerMetricsOptions);
         vertx = Vertx.rxClusteredVertx(vertxOptions).blockingGet();
         contextLogger =
-                Utils.createLogger(vertx, "", "", "", TLEventBusClientTest.class, null);
+                Utils.createLogger(vertx, "", "", "", TLEventBusClientTest.class, null, null);
 
         WorldviewClientsCache.getInstance().init(vertx);
         ApplicationHealthCheck.init(vertx.getDelegate(), 60000L);

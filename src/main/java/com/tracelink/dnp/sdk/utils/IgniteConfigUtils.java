@@ -14,18 +14,12 @@ import org.apache.ignite.spi.discovery.zk.ZookeeperDiscoverySpi;
 
 import java.net.InetAddress;
 import java.util.Objects;
-import java.util.Optional;
 
 public class IgniteConfigUtils {
 
-    private static final String ENVIRONMENT = StringUtils
-            .defaultIfEmpty(System.getenv("NAMESPACE"), "local");
-    static Boolean isLocal = Optional.ofNullable(System.getProperty("local", "false"))
-            .filter(StringUtils::isNotEmpty)
-            .map(Boolean::valueOf)
-            .orElse(false);
-    private static ContextLogger igniteConfigLogger;
-    static final String ZK_IP = setUpZookeeperIp(isLocal);
+    private static final String ENVIRONMENT = EnvironmentUtils.getNamespace();
+    private static final boolean IS_LOCAL = new PropertiesUtils().isLocal();
+    private static final ContextLogger LOGGER = createLogger();
 
     /**
      * Cache Configuration for Ignite CLuster Manager
@@ -70,11 +64,12 @@ public class IgniteConfigUtils {
      * @return ZookeeperDiscoverySpi with basic configuration
      */
     private static ZookeeperDiscoverySpi getDiscoverySpi() {
+        String zkIP = setUpZookeeperIp();
         return new ZookeeperDiscoverySpi()
                 .setClientReconnectDisabled(false)
                 .setSessionTimeout(30_0000)
                 .setZkRootPath("/data")
-                .setZkConnectionString(ZK_IP)
+                .setZkConnectionString(zkIP)
                 .setJoinTimeout(10_000);
     }
 
@@ -86,6 +81,13 @@ public class IgniteConfigUtils {
      * @return IgniteConfiguration to be used by thr cluster manager
      */
     private static IgniteConfiguration getIgniteConfiguration() {
+        final boolean local_zk_enable = EnvironmentUtils.getValue("LOCAL_ZK_ENABLE", false);
+        if (!local_zk_enable && IS_LOCAL) {
+            return new IgniteConfiguration()
+                    .setCacheConfiguration(getCacheConfiguration())
+                    .setIncludeEventTypes(EventType.EVT_CACHE_OBJECT_REMOVED)
+                    .setCommunicationSpi(getTcpCommunicationSpi());
+        }
         return new IgniteConfiguration()
                 .setCacheConfiguration(getCacheConfiguration())
                 .setIncludeEventTypes(EventType.EVT_CACHE_OBJECT_REMOVED)
@@ -98,24 +100,25 @@ public class IgniteConfigUtils {
      * Utility function for doing a dns lookup and retrieving the clusterIp
      * else return local docker ip
      *
-     * @param isLocal Check's if deployed locally or in the cluster
      * @return zk CLusterIP
      */
-    private static String setUpZookeeperIp(Boolean isLocal) {
-        igniteConfigLogger = Utils.createLogger(null, "", "tlLauncher", "",
-                IgniteConfigUtils.class, "");
-        if (isLocal) {
-            return StringUtils
-                    .defaultIfEmpty(System.getenv("ZOOKEEPER_IP"), "127.0.0.1:2181");
+    private static String setUpZookeeperIp() {
+        if (IS_LOCAL) {
+            return EnvironmentUtils.getValue("ZOOKEEPER_IP", "127.0.0.1:2181");
         } else {
             String zkDns = StringUtils.join("zk-cs.", ENVIRONMENT, ".svc.cluster.local");
             return Try.of(() -> InetAddress.getByName(zkDns))
                     .filter(Objects::nonNull)
                     .map(InetAddress::getHostAddress)
-                    .onSuccess(add -> igniteConfigLogger.info("Address looked up: {}", add))
-                    .onFailure(ex -> igniteConfigLogger.error("Error while getting zk host address", ex))
+                    .onSuccess(add -> LOGGER.info("ZK host address: {}", add))
+                    .onFailure(ex -> LOGGER.error("Error while getting zk host address", ex))
                     .getOrElseGet(ex -> "127.0.0.1:2181");
         }
+    }
+
+    private static ContextLogger createLogger() {
+        return Utils.createLogger(null, "", "tlLauncher", "",
+                IgniteConfigUtils.class, null, null);
     }
 
     /**

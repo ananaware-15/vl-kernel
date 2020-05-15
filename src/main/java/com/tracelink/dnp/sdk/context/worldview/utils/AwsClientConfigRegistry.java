@@ -10,21 +10,21 @@ import org.apache.commons.lang3.StringUtils;
 import java.io.InputStream;
 import java.nio.charset.Charset;
 
-import static com.tracelink.dnp.sdk.context.ModuleContext.getModuleContext;
-
 public class AwsClientConfigRegistry {
 
     private static AwsConfigSchema awsConfig = null;
     private static AwsClientConfiguration clientConfig = null;
 
     /**
-     * Get client if not exist create a new one
+     * Get client if not exist create a new one.
+     *
      * @param contextLogger Logger to use with registry
+     * @param moduleContext Module context
      * @return TLAWsclient
      */
-    public static AwsClientConfiguration getConfig(ContextLogger contextLogger) {
+    public static AwsClientConfiguration getConfig(ContextLogger contextLogger, ModuleContext moduleContext) {
         if (awsConfig == null) {
-            registerAwsConfig(contextLogger)
+            registerAwsConfig(contextLogger, moduleContext)
                     .onSuccess(config -> awsConfig = config);
             clientConfig = loadClientConfig(contextLogger);
         }
@@ -46,8 +46,8 @@ public class AwsClientConfigRegistry {
                     .get();
     }
 
-    private static Try<AwsConfigSchema> registerAwsConfig(ContextLogger contextLogger) {
-        return getModuleContext()
+    private static Try<AwsConfigSchema> registerAwsConfig(ContextLogger contextLogger, ModuleContext moduleContext) {
+        return Try.ofNullable(moduleContext)
                 .map(ModuleContext::getAws)
                 .filter(StringUtils::isNotEmpty)
                 .recoverWith(throwable -> getDefaultAwsConfig())

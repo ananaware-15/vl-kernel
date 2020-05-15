@@ -7,6 +7,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.models.s3.DynamicS3;
 import com.tracelink.dnp.sdk.models.s3.EphemeralS3;
@@ -50,7 +51,6 @@ import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-import static com.tracelink.dnp.sdk.context.ModuleContext.getModuleContext;
 import static java.util.Objects.isNull;
 import static org.apache.commons.lang3.StringUtils.isEmpty;
 import static org.apache.commons.lang3.StringUtils.join;
@@ -168,9 +168,8 @@ public class S3ClientRxImpl implements S3ClientRx {
         String delimiter = "/";
         return String.join(delimiter,
                 s3TypeEnum.toString().toLowerCase(),
-// TODO fix this
-//                TLAwsRegistry.getClient(contextLogger).get().getDataspace(),
-                getModuleContext().get().getAppName(),
+                dataspace,
+                application,
                 keyRelative
         );
     }
@@ -284,7 +283,7 @@ public class S3ClientRxImpl implements S3ClientRx {
             Long length = Integer.toUnsignedLong(input.getBytes(StandardCharsets.UTF_8).length);
 
             retVal = putObject(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative), inputStream,
-                    null);
+                    "text/plain");
         }
         return retVal;
     }
@@ -387,7 +386,8 @@ public class S3ClientRxImpl implements S3ClientRx {
         if (input != null) {
             InputStream inputStream = new ByteArrayInputStream(input.getBytes(StandardCharsets.UTF_8));
             retVal = updateObject(
-                    getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative), inputStream, null);
+                    getBucketByType(s3TypeEnum),
+                    generateKey(s3TypeEnum, keyRelative), inputStream, "text/plain");
         }
         return retVal;
     }

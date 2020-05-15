@@ -224,6 +224,9 @@ public class TLKernelVerticle extends TLBaseVerticle {
     private void onConfigChange(ConfigChange configChange) {
         configChangeItem.setPreviousConfiguration(configChange.getPreviousConfiguration());
         configChangeItem.setNewConfiguration(configChange.getNewConfiguration());
+        kernelLogger.info("Kernel config change : new:{}  prev:{}",
+                configChange.getNewConfiguration().toString(),
+                configChange.getPreviousConfiguration().toString());
 
         getKernelConfig(configChange.getNewConfiguration());
 
@@ -234,7 +237,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
         List<String> jarList = moduleContextList
                 .stream()
-                .map(moduleContext -> moduleContext.getJar())
+                .map(ModuleContext::getJar)
                 .collect(Collectors.toList());
 
         List<String> undeployList = deploymentIds.keySet().stream()
@@ -254,11 +257,10 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .map(deploymentIds::get)
                 .filter(Objects::nonNull)
                 .forEach(id -> vertx.undeploy(id.getLeft()));
-        undeployList.stream()
-                .forEach(deploymentIds::remove);
+        undeployList.forEach(deploymentIds::remove);
 
         Single.merge(deployList.stream()
-                .map(moduleContext -> deployVerticle(moduleContext))
+                .map(this::deployVerticle)
                 .collect(Collectors.toList()))
                 .subscribe();
     }
@@ -270,7 +272,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
         var deploys = getModuleContextList(obj)
                 .stream()
-                .map(moduleContext -> deployVerticle(moduleContext))
+                .map(this::deployVerticle)
                 .collect(Collectors.toList());
 
         Single.merge(deploys)

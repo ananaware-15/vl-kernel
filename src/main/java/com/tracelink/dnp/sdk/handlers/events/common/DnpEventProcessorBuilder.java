@@ -27,6 +27,7 @@ public class DnpEventProcessorBuilder {
     private String licensePlate;
     private DnpEventHandler eventHandler;
     private DnpEventHandlerRx eventHandlerRx;
+    private ModuleContext moduleContext;
 
     /**
      * Construct a new builder for the given event handler.
@@ -94,44 +95,52 @@ public class DnpEventProcessorBuilder {
         return this;
     }
 
+    public DnpEventProcessorBuilder withModuleContext(ModuleContext moduleContext) {
+        this.moduleContext = moduleContext;
+        return this;
+    }
+
     /**
      * Build the DNP event processor.
      *
+     * @param prefix - Module prefex
      * @return DNP event processor
      */
-    public Single<DnpEventProcessor> buildNonRx() {
+    public Single<DnpEventProcessor> buildNonRx(String prefix) {
         return preflightCheck()
                 .flatMap(x -> preflightCheckHandler())
-                .flatMap(x -> buildProcessor())
+                .flatMap(x -> buildProcessor(prefix))
                 .toSingle();
     }
 
     /**
      * Build the DNP RX event processor.
      *
+     * @param prefix - Module prefex
      * @return DNP event processor
      */
-    public Single<DnpEventProcessorRx> buildRx() {
+    public Single<DnpEventProcessorRx> buildRx(String prefix) {
         return preflightCheck()
                 .flatMap(x -> preflightCheckHandlerRx())
-                .flatMap(x -> buildProcessorRx())
+                .flatMap(x -> buildProcessorRx(prefix))
                 .toSingle();
     }
 
     /**
      * Build either RX or non-RX event processor, depending on how configured.
      *
+     * @param prefix - Module prefex
      * @return Event processor
      */
-    public Single<? extends TLEventProcessor> build() {
+    public Single<? extends TLEventProcessor> build(String prefix) {
         return preflightCheck()
-                .flatMap(x -> isNull(eventHandler) ? buildProcessorRx() : buildProcessor())
+                .flatMap(x -> isNull(eventHandler) ? buildProcessorRx(prefix) : buildProcessor(prefix))
                 .toSingle();
     }
 
     private Try<Void> preflightCheck() {
         return Try.run(() -> {
-            if (!ObjectUtils.allNotNull(vertx, threadPool, config, licensePlate)
+            if (!ObjectUtils.allNotNull(vertx, threadPool, config, licensePlate, moduleContext)
                     || (isNull(eventHandler) && isNull(eventHandlerRx))) {
 
                 List<String> missing = Lists.newArrayList();
@@ -172,15 +181,13 @@ public class DnpEventProcessorBuilder {
         });
     }
 
-    private Try<DnpEventProcessor> buildProcessor() {
-        return ModuleContext.getModuleContext()
-                .map(ctx -> new DnpEventProcessor(vertx, threadPool, config, licensePlate,
-                        ctx.getPrefix(), eventHandler));
+    private Try<DnpEventProcessor> buildProcessor(String prefix) {
+        return Try.of(() -> new DnpEventProcessor(vertx, threadPool, config, licensePlate, prefix,
+                moduleContext, eventHandler));
     }
 
-    private Try<DnpEventProcessorRx> buildProcessorRx() {
-        return ModuleContext.getModuleContext()
-                .map(ctx -> new DnpEventProcessorRx(vertx, threadPool, config, licensePlate,
-                        ctx.getPrefix(), eventHandlerRx));
+    private Try<DnpEventProcessorRx> buildProcessorRx(String prefix) {
+        return Try.of(() -> new DnpEventProcessorRx(vertx, threadPool, config, licensePlate, prefix,
+                moduleContext, eventHandlerRx));
     }
 }

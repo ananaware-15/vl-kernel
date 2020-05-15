@@ -19,12 +19,12 @@ import java.util.Optional;
 
 public class TLConfigRetriever {
 
-    private Vertx vertx;
+    private final Vertx vertx;
+    private final ContextLogger contextLogger;
     private Single<ConfigRetriever> k8sRetrieverRx;
     private ConfigRetriever k8sRetriever;
     private String mapName = ":";
     private Handler<ConfigChange> onChangeHandler = null;
-    private ContextLogger contextLogger;
 
     public TLConfigRetriever(Vertx vertx, ContextLogger contextLogger) {
         this.vertx = vertx;
@@ -121,7 +121,7 @@ public class TLConfigRetriever {
         info.deploymentName = jsonObject.getString("DEPLOYMENT_NAME", info.deploymentName);
         info.deploymentTag = jsonObject.getString("DEPLOYMENT_TAG", info.deploymentTag);
         info.namespace = jsonObject.getString("NAMESPACE", info.namespace);
-        contextLogger.info(Json.encodePrettily(info));
+        contextLogger.info("LocatorInfo: {}", Json.encode(info));
         return info;
     }
 }

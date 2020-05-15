@@ -43,9 +43,9 @@ import java.util.Objects;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-import static com.tracelink.dnp.sdk.context.ModuleContext.getModuleContext;
 import static com.tracelink.dnp.sdk.utils.Utils.createStartUpLogger;
 
+@SuppressWarnings("rawtypes")
 public class TLApplicationVerticle extends TLBaseVerticle {
     public static final String EVENTS_KEY = "events";
     public static final String TYPES_KEY = "types";
@@ -77,7 +77,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         return Observable.fromIterable(internalDelegates).flatMapCompletable(InternalDelegate::onStartup)
                 .andThen(Completable.defer(this::initializePolicyClient))
                 .andThen(Completable.defer(this::loadAuthzSecretKeyFromVault))
-                .andThen(Completable.defer(this::startHealthChecks));
+                .andThen(Completable.defer(this::startHealthChecks))
+                .andThen(Completable.fromAction(() -> baseLogger.info("Application module onStartup complete")));
     }
 
     /**
@@ -87,7 +88,9 @@ public class TLApplicationVerticle extends TLBaseVerticle {
      */
     @Override
     protected Completable onStop() {
-        return Observable.fromIterable(internalDelegates).flatMapCompletable(InternalDelegate::onStop);
+        return Observable.fromIterable(internalDelegates)
+                .flatMapCompletable(InternalDelegate::onStop)
+                .andThen(Completable.fromAction(() -> baseLogger.info("Application module onStop complete")));
     }
 
     /**
@@ -97,26 +100,23 @@ public class TLApplicationVerticle extends TLBaseVerticle {
      */
     @Override
     public Completable rxUnRegisterConsumers() {
-        return getModuleContext()
-                .onSuccess(mdCtx -> baseLogger.info("Shutting down app {}, releasing resources ... ",
+        return Single.just(moduleContext)
+                .doOnSuccess(mdCtx -> baseLogger.info("Shutting down app {}, releasing resources ... ",
                         mdCtx.getAppName()))
                 //removing schemas
                 //TODO remove schemas per module as an enhancement
                 // JIRA -> https://tracelink.jira.com/browse/TLNK-14144
 //                .peek(mdCtx ->
 //                        Try.run(() -> SchemasRepo.getInstance(baseLogger).removeSchemasForApp(mdCtx.getAppName())))
-                .onSuccess(mdCtx -> baseLogger.info("Application {} successfully removed schemas ... ",
+                .doOnSuccess(mdCtx -> baseLogger.info("Application {} successfully removed schemas ... ",
                         mdCtx.getAppName()))
-                .toSingle()
                 .flatMapObservable(moduleContext -> Observable.fromIterable(internalDelegates))
                 .flatMapCompletable(InternalDelegate::rxUnRegisterConsumers);
     }
 
     @Override
     public void registerConsumers() {
-        getModuleContext()
-                .toSingle()
-                .flatMapCompletable(this::createDelegatesAndRegisterConsumers)
+        createDelegatesAndRegisterConsumers()
                 .doOnError(err -> baseLogger.error("Failed to register handlers and modules", err))
                 .andThen(Completable.defer(() -> new VerticleHelper(legacyDelegate.defaultLogger,
                         legacyDelegate.getVertex(),
@@ -133,12 +133,13 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         return "";
     }
 
-    private Completable createDelegatesAndRegisterConsumers(ModuleContext moduleContext) {
-        baseLogger.info(StringUtils.join("Module Context Formed For Module: ",
-                moduleContext.getModuleName(), " applicationName: ", moduleContext.getAppName(),
-                " applicationId: ", moduleContext.getApplicationId(), " manifestIds: ",
-                moduleContext.getManifestIds(), " appversionIds: ", moduleContext.getAppversionIds(),
-                " deploymentName: ", moduleContext.getDeploymentName()));
+    private Completable createDelegatesAndRegisterConsumers() {
+        baseLogger.info(StringUtils.join("Module Context Formed For Module: ", moduleContext.getModuleName(),
+                ", applicationName: ", moduleContext.getAppName(),
+                ", applicationId: ", moduleContext.getApplicationId(),
+                ", manifestIds: ", moduleContext.getManifestIds(),
+                ", appversionIds: ", moduleContext.getAppversionIds(),
+                ", deploymentName: ", moduleContext.getDeploymentName()));
         if (!this.disableRouting) {
             baseLogger.info("Routing is enabled, prefix is: " + moduleContext.getPrefix());
         }
@@ -222,9 +223,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
      */
     private Completable initializePolicyClient() {
         if (legacyDelegate.initialSettings.getEnableAuthz()) {
-            return ModuleContext.getModuleContext()
+            return Single.just(moduleContext)
                     .map(ModuleContext::getApplicationId)
-                    .toSingle()
                     .map(appId -> TLPolicyLoader.init(legacyDelegate.startupContext, legacyDelegate.getVertex(),
                             OpaConfigurationConstants.OPA_CLIENT_PORT,
                             appId,
@@ -294,17 +294,25 @@ public class TLApplicationVerticle extends TLBaseVerticle {
             return parent.vertx;
         }
 
+        Single<ModuleContext> getModuleContext() {
+            return Single.just(parent.moduleContext);
+        }
+
         /**
          * Method to register consumers
          */
         Completable registerConsumers(ModuleContext moduleContext,
                                       List<Class> handlersClasses,
                                       List<Class> modulesClasses) {
+
             defaultLogger = createStartUpLogger(getVertex(), "default", "startup", "prometheus",
-                    this.getClass(), baseLogger.getLicensePlate());
+                    this.getClass(), parent.baseLogger.getLicensePlate(), moduleContext);
+
             defaultLogger.info("IS DEBUG ENABLED {}, IS INFO ENABLED {}, IS ERROR ENABLED {}, IS WARN ENABLED {},"
-                            + " IS TRACE ENABLED {} ", baseLogger.isDebugEnabled(), baseLogger.isInfoEnabled(),
-                    baseLogger.isErrorEnabled(), baseLogger.isWarnEnabled(), baseLogger.isTraceEnabled());
+                            + " IS TRACE ENABLED {} ", parent.baseLogger.isDebugEnabled(),
+                    parent.baseLogger.isInfoEnabled(), parent.baseLogger.isErrorEnabled(),
+                    parent.baseLogger.isWarnEnabled(), parent.baseLogger.isTraceEnabled());
+
             return Try.run(() -> {
                 initialSettings = new InitialSettings(moduleContext.getConfigMap(), moduleContext);
                 if (Objects.isNull(initialSettings.getInternalHeader())) {

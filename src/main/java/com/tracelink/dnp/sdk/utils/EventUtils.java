@@ -16,6 +16,7 @@ import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRe
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
 import com.tracelink.dnp.sdk.authzclient.TLAuthzClient;
 import com.tracelink.dnp.sdk.awsclient.TLAwsRegistry;
+import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.DefaultClients;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
@@ -357,11 +358,7 @@ public class EventUtils {
      * @return "fromMethod" of "environment:application:event"
      */
     public static String createFromMethod(String appName, String eventName) {
-        appName = ModuleContext.getModuleContext()
-                .map(ModuleContext::getAppName)
-                .filter(StringUtils::isNotEmpty)
-                .orElse(appName);
-
+        appName = ApplicationContext.getAppName().orElse(appName);
         return String.join(FROM_METHOD_DELIMITER, ENVIRONMENT, appName, eventName);
     }
 

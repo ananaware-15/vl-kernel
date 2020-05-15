@@ -2,7 +2,6 @@ package com.tracelink.dnp.sdk.awsclient.sqsutils;
 
 import com.tracelink.dnp.api.context.SQSClient;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.sdk.utils.TLThreadHelper;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
@@ -53,9 +52,8 @@ public class SqsRequestQueuePollingTask {
                                                       sqsClient, contextLogger))
                                               // process every single message on a different thread to achieve
                                               // concurrency
-                                              .subscribeOn(
-                                                      Schedulers.from(TLThreadHelper.getThreadPoolExecutorService()))
-                                              .observeOn(TLThreadHelper.getVertxEventLoopScheduler());
+                                              .subscribeOn(Schedulers.io())
+                                              .observeOn(Schedulers.computation());
                            }
                        })
                        .doOnError(ex -> contextLogger.error("getting errors when polling sqs queue ", ex))

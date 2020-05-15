@@ -10,6 +10,7 @@ import com.tracelink.dnp.api.handlers.events.DnpEventHandler;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpBaseEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpIntermediateRequest;
@@ -36,20 +37,22 @@ public class DnpEventProcessor<T extends TLObject, V extends TLObject>
     /**
      * Construct DnpEventProcessor.
      *
-     * @param vertx        - VertX instance
-     * @param threadPool   - Executor thread pool
-     * @param moduleConfig - Module configuration
-     * @param licensePlate - License plate
-     * @param prefix       - Prefix
-     * @param handler      - Event handler
+     * @param vertx         - VertX instance
+     * @param threadPool    - Executor thread pool
+     * @param moduleConfig  - Module configuration
+     * @param licensePlate  - License plate
+     * @param prefix        - Prefix
+     * @param moduleContext - Module context
+     * @param handler       - Event handler
      */
     public DnpEventProcessor(Vertx vertx,
                              ExecutorService threadPool,
                              JsonObject moduleConfig,
                              String licensePlate,
                              String prefix,
+                             ModuleContext moduleContext,
                              DnpEventHandler<T, V> handler) {
-        super(vertx, threadPool, moduleConfig, licensePlate, prefix);
+        super(vertx, threadPool, moduleConfig, licensePlate, prefix, moduleContext);
 
         this.handler = handler;
         this.requestClass = new TypeReferenceWrapper<>(handler.getRequestType());
@@ -61,10 +64,6 @@ public class DnpEventProcessor<T extends TLObject, V extends TLObject>
                 DefaultMetricRegistry.instance().counter(handler.getClass(), "processEvent.failed");
         this.processEventTimer =
                 DefaultMetricRegistry.instance().timer(handler.getClass(), "processEvent");
-    }
-
-    public static DnpEventProcessorBuilder builder() {
-        return new DnpEventProcessorBuilder();
     }
 
     /**
@@ -109,6 +108,7 @@ public class DnpEventProcessor<T extends TLObject, V extends TLObject>
                 .withConfig(moduleConfig)
                 .withHeader(headers)
                 .withLogger(logger)
+                .withModuleContext(moduleContext)
                 .withVertx(vertx)
                 .build();
     }

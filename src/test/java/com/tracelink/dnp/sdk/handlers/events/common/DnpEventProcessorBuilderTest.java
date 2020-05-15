@@ -14,7 +14,6 @@ import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
-import io.micrometer.core.instrument.MeterRegistry;
 import io.reactivex.Single;
 import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
@@ -34,6 +33,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicReference;
 
+import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
@@ -48,7 +48,9 @@ import static org.junit.Assert.assertThat;
 public class DnpEventProcessorBuilderTest {
 
     private static final ExecutorService threadPool = Executors.newFixedThreadPool(1);
+    private String prefix;
     private MetricTestUtils metricTestUtils;
+    private ModuleContext moduleContext;
 
     @Mock
     private Vertx vertx;
@@ -62,7 +64,8 @@ public class DnpEventProcessorBuilderTest {
         jsonObject.put("buildName", "build1");
         jsonObject.put("appName", "app1");
 
-        ModuleContext.initialize(jsonObject);
+        moduleContext = ModuleContext.fromConfig(jsonObject);
+        prefix = moduleContext.getPrefix();
 
         vertx = PowerMockito.mock(Vertx.class);
         EventBus eventBus = PowerMockito.mock(EventBus.class);
@@ -77,7 +80,8 @@ public class DnpEventProcessorBuilderTest {
                 .withVertx(null)
                 .withThreadPool(threadPool)
                 .withModuleConfig(new JsonObject())
-                .buildNonRx()
+                .withModuleContext(moduleContext)
+                .buildNonRx("test")
                 .test()
                 .assertError(ex -> ex instanceof IllegalArgumentException
                         && ex.getMessage().contains("vertx")
@@ -92,8 +96,9 @@ public class DnpEventProcessorBuilderTest {
                 .withVertx(vertx)
                 .withThreadPool(threadPool)
                 .withModuleConfig(new JsonObject())
+                .withModuleContext(moduleContext)
                 .withLicensePlate("12345")
-                .buildNonRx()
+                .buildNonRx(prefix)
                 .doOnSuccess(processorRef::set)
                 .test()
                 .assertNoErrors();
@@ -111,8 +116,9 @@ public class DnpEventProcessorBuilderTest {
                 .withVertx(vertx)
                 .withThreadPool(threadPool)
                 .withModuleConfig(new JsonObject())
+                .withModuleContext(moduleContext)
                 .withLicensePlate("12345")
-                .buildRx()
+                .buildRx(prefix)
                 .doOnSuccess(processorRef::set)
                 .test()
                 .assertNoErrors();
@@ -130,8 +136,9 @@ public class DnpEventProcessorBuilderTest {
                 .withVertx(vertx)
                 .withThreadPool(threadPool)
                 .withModuleConfig(new JsonObject())
+                .withModuleContext(moduleContext)
                 .withLicensePlate("12345")
-                .build()
+                .build(prefix)
                 .doOnSuccess(processorRef::set)
                 .test()
                 .assertNoErrors();
@@ -151,8 +158,9 @@ public class DnpEventProcessorBuilderTest {
                 .withVertx(vertx)
                 .withThreadPool(threadPool)
                 .withModuleConfig(new JsonObject())
+                .withModuleContext(moduleContext)
                 .withLicensePlate("12345")
-                .build()
+                .build(prefix)
                 .doOnSuccess(processorRef::set)
                 .test()
                 .assertNoErrors();

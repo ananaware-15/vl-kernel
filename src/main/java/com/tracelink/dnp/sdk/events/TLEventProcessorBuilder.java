@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.events;
 
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.events.impl.EventHandlerData;
 import com.tracelink.dnp.sdk.utils.TypeReferenceWrapper;
 import com.tracelink.dnp.utils.functional.Try;
@@ -18,6 +19,7 @@ public class TLEventProcessorBuilder {
     private ExecutorService threadPool;
     private Map<String, Object> moduleConfiguration;
     private String licensePlate;
+    private ModuleContext moduleContext;
 
     TLEventProcessorBuilder() {
     }
@@ -44,6 +46,11 @@ public class TLEventProcessorBuilder {
 
     public TLEventProcessorBuilder withModuleConfigMap(Map<String, Object> configMap) {
         this.moduleConfiguration = configMap;
+        return this;
+    }
+
+    public TLEventProcessorBuilder withModuleContext(ModuleContext moduleContext) {
+        this.moduleContext = moduleContext;
         return this;
     }
 
@@ -75,7 +82,8 @@ public class TLEventProcessorBuilder {
             return Try.failure(new IllegalArgumentException("eventHandlerData cannot be null!"));
         }
 
-        var tlEventProcessor = new TLEventProcessor<>(vertx, threadPool, moduleConfiguration, licensePlate);
+        var tlEventProcessor = new TLEventProcessor<>(vertx, threadPool, moduleConfiguration,
+                licensePlate, moduleContext);
 
         return Try.of(() -> initProcessorFromEventHandlerData(tlEventProcessor));
     }

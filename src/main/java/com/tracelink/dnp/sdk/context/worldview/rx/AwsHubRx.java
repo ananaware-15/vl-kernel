@@ -5,16 +5,19 @@ import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.worldview.AwsHub;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
+import jdk.jfr.Event;
 import software.amazon.awssdk.regions.Region;
 
 import java.util.Map;
 
 public class AwsHubRx {
 
+    private static volatile AwsHubRx INSTANCE = null;
+
     private final AwsClientConfiguration clientConfig;
-    private final EventHeaders eventHeaders;
     private final ContextLogger contextLogger;
 
     private final Map<String, S3ClientRx> s3RxClientsByRegion = Maps.newHashMap();
@@ -22,22 +25,42 @@ public class AwsHubRx {
     /**
      * AwsHub Constructor
      *
-     * @param eventHeaders  DnpContext EventHeaders {@link EventHeaders}
      * @param contextLogger Shared Logger {@link ContextLogger}
+     *                      NOTE: This logger is static. It is not the same logger used for the clients.
+     *                          This is specific to non-event/message (i.e. init) based logging
+     *
      * @param moduleContext Module context
      */
-    public AwsHubRx(EventHeaders eventHeaders, ContextLogger contextLogger, ModuleContext moduleContext) {
+    private AwsHubRx(ContextLogger contextLogger, ModuleContext moduleContext) {
         this.clientConfig = AwsClientConfigRegistry.getConfig(contextLogger, moduleContext);
-        this.eventHeaders = eventHeaders;
         this.contextLogger = contextLogger;
     }
 
     /**
-     * Creates and Returns an Rx-enabled Aws S3Client w/ preconfigured DnpContextRx attributes
+     * Static Factory for AwsHubRx
+     * @param contextLogger Shared Logger {@link ContextLogger}
+     * @param moduleContext Module context
+     * @return {@link AwsHubRx}
      *
+     */
+    public static AwsHubRx getInstance(ContextLogger contextLogger, ModuleContext moduleContext) {
+        if (INSTANCE == null) {
+            synchronized (AwsHubRx.class) {
+                if (INSTANCE == null) {
+                    INSTANCE = new AwsHubRx(contextLogger, moduleContext);
+                }
+            }
+        }
+
+        return INSTANCE;
+    }
+
+    /**
+     * Creates and Returns an Rx-enabled Aws S3Client w/ preconfigured DnpContextRx attributes
+     * @param eventHeaders  DnpContextRx EventHeaders {@link EventHeaders}
      * @return {@link S3ClientRx}
      */
-    public S3ClientRx getS3ClientRx() {
+    public S3ClientRx getS3ClientRx(EventHeaders eventHeaders) {
         Region region = clientConfig.getRegion();
         String mapKey = region + eventHeaders.dataSpace();
 

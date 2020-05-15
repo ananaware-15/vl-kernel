@@ -159,10 +159,9 @@ public class S3ClientImpl implements S3Client {
      * @param keyRelative Suffix
      * @return String representation of S3 key path
      */
-    public String generateKey(S3TypeEnum s3TypeEnum, String keyRelative) {
+    private String generateKey(S3TypeEnum s3TypeEnum, String keyRelative) {
 
-        String delimiter = "/";
-        return String.join(delimiter,
+        return String.join("/",
                 s3TypeEnum.toString().toLowerCase(),
                 dataspace,
                 application,

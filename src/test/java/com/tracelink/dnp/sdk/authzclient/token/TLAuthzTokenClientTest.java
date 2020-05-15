@@ -14,6 +14,7 @@ import org.powermock.api.mockito.PowerMockito;
 
 import java.security.KeyPair;
 import java.security.PublicKey;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -86,8 +87,64 @@ public class TLAuthzTokenClientTest {
                 .setExpiration(DateTime.now().plusHours(1).toDate())
                 .setIssuedAt(DateTime.now().toDate())
                 .signWith(keyPair.getPrivate(), SignatureAlgorithm.RS256)
-                .claim(TLAuthzTokenClient.USER, Map.of(TLAuthzTokenClient.USER_ID, uuid()))
+                .claim(TLAuthzTokenClient.USER, getUser())
                 .claim(TLAuthzTokenClient.COMPANIES, List.of(getRandomCompany(), getRandomCompany()))
+                .compact();
+
+        TLAuthzTokenClient client = new TLAuthzTokenClient(() -> keyPair.getPublic(), jwt, logger);
+        assertNull(client);
+    }
+
+    @Test(expected = InternalException.class)
+    public void Token_Missing_User_Claim() {
+        ContextLogger logger  = PowerMockito.mock(ContextLogger.class);
+        KeyPair keyPair = Keys.keyPairFor(SignatureAlgorithm.RS256);
+
+        String jwt = Jwts.builder()
+                .setExpiration(DateTime.now().plusHours(1).toDate())
+                .setIssuedAt(DateTime.now().toDate())
+                .signWith(keyPair.getPrivate(), SignatureAlgorithm.RS256)
+                .claim(TLAuthzTokenClient.COMPANIES, List.of(getRandomCompany()))
+                .compact();
+
+        TLAuthzTokenClient client = new TLAuthzTokenClient(() -> keyPair.getPublic(), jwt, logger);
+        assertNull(client);
+    }
+
+    @Test(expected = InternalException.class)
+    public void Token_Missing_User_Id_Claim() {
+        HashMap user = getUser();
+        // Removing the user id
+        user.remove(TLAuthzTokenClient.USER_ID);
+        ContextLogger logger  = PowerMockito.mock(ContextLogger.class);
+        KeyPair keyPair = Keys.keyPairFor(SignatureAlgorithm.RS256);
+
+        String jwt = Jwts.builder()
+                .setExpiration(DateTime.now().plusHours(1).toDate())
+                .setIssuedAt(DateTime.now().toDate())
+                .signWith(keyPair.getPrivate(), SignatureAlgorithm.RS256)
+                .claim(TLAuthzTokenClient.USER, user)
+                .claim(TLAuthzTokenClient.COMPANIES, List.of(getRandomCompany()))
+                .compact();
+
+        TLAuthzTokenClient client = new TLAuthzTokenClient(() -> keyPair.getPublic(), jwt, logger);
+        assertNull(client);
+    }
+
+    @Test(expected = InternalException.class)
+    public void Token_Missing_User_Email_Claim() {
+        HashMap user = getUser();
+        // Removing the user email
+        user.remove(TLAuthzTokenClient.USER_EMAIL);
+        ContextLogger logger  = PowerMockito.mock(ContextLogger.class);
+        KeyPair keyPair = Keys.keyPairFor(SignatureAlgorithm.RS256);
+
+        String jwt = Jwts.builder()
+                .setExpiration(DateTime.now().plusHours(1).toDate())
+                .setIssuedAt(DateTime.now().toDate())
+                .signWith(keyPair.getPrivate(), SignatureAlgorithm.RS256)
+                .claim(TLAuthzTokenClient.USER, user)
+                .claim(TLAuthzTokenClient.COMPANIES, List.of(getRandomCompany()))
                 .compact();
 
         TLAuthzTokenClient client = new TLAuthzTokenClient(() -> keyPair.getPublic(), jwt, logger);
@@ -103,10 +160,52 @@ public class TLAuthzTokenClientTest {
                 .setExpiration(DateTime.now().plusHours(1).toDate())
                 .setIssuedAt(DateTime.now().toDate())
                 .signWith(keyPair.getPrivate(), SignatureAlgorithm.RS256)
+                .claim(TLAuthzTokenClient.USER, getUser())
                 .compact();
 
         TLAuthzTokenClient client = new TLAuthzTokenClient(() -> keyPair.getPublic(), jwt, logger);
         assertEquals("NetworkNodeId should be empty", StringUtils.EMPTY, client.getNetworkNodeId());
+    }
+
+    @Test
+    public void Token_getUserId_ValidClaim() {
+        Map user = getUser();
+        String expectedUserId = user.get(TLAuthzTokenClient.USER_ID).toString();
+        Map randomCompany = getRandomCompany();
+        ContextLogger logger  = PowerMockito.mock(ContextLogger.class);
+        KeyPair keyPair = Keys.keyPairFor(SignatureAlgorithm.RS256);
+
+        String jwt = Jwts.builder()
+                .setExpiration(DateTime.now().plusHours(1).toDate())
+                .setIssuedAt(DateTime.now().toDate())
+                .signWith(keyPair.getPrivate(), SignatureAlgorithm.RS256)
+                .claim(TLAuthzTokenClient.USER, user)
+                .claim(TLAuthzTokenClient.COMPANIES, List.of(randomCompany))
+                .compact();
+
+        TLAuthzTokenClient client = new TLAuthzTokenClient(() -> keyPair.getPublic(), jwt, logger);
+        assertEquals("UserId should be", expectedUserId, client.getUserId());
+    }
+
+    @Test
+    public void Token_getUserEmail_ValidClaim() {
+        HashMap user = getUser();
+        String expectedUserEmail = user.get(TLAuthzTokenClient.USER_EMAIL).toString();
+
+        Map randomCompany = getRandomCompany();
+        ContextLogger logger  = PowerMockito.mock(ContextLogger.class);
+        KeyPair keyPair = Keys.keyPairFor(SignatureAlgorithm.RS256);
+
+        String jwt = Jwts.builder()
+                .setExpiration(DateTime.now().plusHours(1).toDate())
+                .setIssuedAt(DateTime.now().toDate())
+                .signWith(keyPair.getPrivate(), SignatureAlgorithm.RS256)
+                .claim(TLAuthzTokenClient.USER, user)
+                .claim(TLAuthzTokenClient.COMPANIES, List.of(randomCompany))
+                .compact();
+
+        TLAuthzTokenClient client = new TLAuthzTokenClient(() -> keyPair.getPublic(), jwt, logger);
+        assertEquals("UserEmail should be", expectedUserEmail, client.getUserEmail());
     }
 
     @Test
@@ -120,6 +219,7 @@ public class TLAuthzTokenClientTest {
                 .setExpiration(DateTime.now().plusHours(1).toDate())
                 .setIssuedAt(DateTime.now().toDate())
                 .signWith(keyPair.getPrivate(), SignatureAlgorithm.RS256)
+                .claim(TLAuthzTokenClient.USER, getUser())
                 .claim(TLAuthzTokenClient.COMPANIES, List.of(randomCompany))
                 .compact();
 
@@ -132,5 +232,12 @@ public class TLAuthzTokenClientTest {
                 "id", uuid(),
                 "name", RandomStringUtils.randomAlphabetic(10),
                 "active", true);
+    }
+
+    private HashMap getUser() {
+        HashMap user = new HashMap();
+        user.put(TLAuthzTokenClient.USER_ID, uuid());
+        user.put(TLAuthzTokenClient.USER_EMAIL, "test@tracelink.com");
+        return user;
     }
 }

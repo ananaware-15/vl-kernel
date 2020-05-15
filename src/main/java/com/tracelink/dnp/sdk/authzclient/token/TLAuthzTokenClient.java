@@ -25,6 +25,7 @@ public class TLAuthzTokenClient {
     static final String COMPANY_ACTIVE = "active";
     static final String USER = "User";
     static final String USER_ID = "id";
+    static final String USER_EMAIL = "email";
 
     private ContextLogger defaultLogger;
 
@@ -58,6 +59,22 @@ public class TLAuthzTokenClient {
         }
     }
 
+    /**
+     * The User Id from the AuthZ Token claims.
+     * @return The user identifier.
+     */
+    public String getUserId() {
+        return this.authzClaims.getJsonObject(USER).getString(USER_ID);
+    }
+
+    /**
+     * The User Email from the AuthZ Token claims.
+     * @return The user's email address.
+     */
+    public String getUserEmail() {
+        return this.authzClaims.getJsonObject(USER).getString(USER_EMAIL);
+    }
+
     private JsonObject validateAndDecodeToken(PublicKeyFactory publicKeyFactory, String jwtAuthzToken) {
         // NOTE: Required to handle cases where we do not have a AuthZ token.
         // OPA will attempt to use this empty Json Object and should reject any user activity.
@@ -81,6 +98,19 @@ public class TLAuthzTokenClient {
         }
 
         JsonObject authzToken = JsonObject.mapFrom(claims).get();
+
+        if (!authzToken.containsKey(USER)) {
+            throw new InternalException("Authz Token missing user claim");
+        }
+
+        if (!authzToken.getJsonObject(USER).containsKey(USER_ID)) {
+            throw new InternalException("Authz Token missing user id claim");
+        }
+
+        if (!authzToken.getJsonObject(USER).containsKey(USER_EMAIL)) {
+            throw new InternalException("Authz Token missing user email claim");
+        }
+
         JsonArray companiesInfo = authzToken.getJsonArray(COMPANIES);
         if (companiesInfo == null || companiesInfo.size() <= 1) {
             return authzToken;

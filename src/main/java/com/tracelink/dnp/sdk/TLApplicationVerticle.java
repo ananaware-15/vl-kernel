@@ -78,6 +78,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
         TLConfigRetriever tlConfigRetriever = new TLConfigRetriever(vertx, baseLogger);
         tlConfigRetriever.initialize(this::onConfigChange);
+        tlConfigRetriever.rxGetConfig().subscribe();
 
         return Observable.fromIterable(internalDelegates).flatMapCompletable(InternalDelegate::onStartup)
                 .andThen(Completable.defer(this::initializePolicyClient))
@@ -139,9 +140,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     }
 
     private void onConfigChange(ConfigChange configChange) {
-        baseLogger.info("App config change : new:{}  prev:{}",
-                configChange.getNewConfiguration().toString(),
-                configChange.getPreviousConfiguration().toString());
+        baseLogger.info("App config change : new:{}", configChange.getNewConfiguration().toString());
+        baseLogger.info("App config change : prev:{}", configChange.getPreviousConfiguration().toString());
     }
 
     private Completable createDelegatesAndRegisterConsumers() {

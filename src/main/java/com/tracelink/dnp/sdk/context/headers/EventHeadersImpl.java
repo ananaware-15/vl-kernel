@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.context.headers;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
+import org.apache.commons.lang3.NotImplementedException;
 
 public class EventHeadersImpl implements EventHeaders {
 
@@ -46,6 +47,24 @@ public class EventHeadersImpl implements EventHeaders {
     @Override
     public String networkNodeId() {
         return this.tokenClient.getNetworkNodeId();
+    }
+
+    /**
+     * The User Id.
+     * @return The user identifier.
+     */
+    @Override
+    public String userId() {
+        throw new NotImplementedException("userId is not implemented");
+    }
+
+    /**
+     * The User Email.
+     * @return The user's email address.
+     */
+    @Override
+    public String userEmail() {
+        throw new NotImplementedException("userEmail is not implemented");
     }
 
     @Override

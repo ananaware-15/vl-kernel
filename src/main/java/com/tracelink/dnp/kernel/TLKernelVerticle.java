@@ -224,9 +224,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
     private void onConfigChange(ConfigChange configChange) {
         configChangeItem.setPreviousConfiguration(configChange.getPreviousConfiguration());
         configChangeItem.setNewConfiguration(configChange.getNewConfiguration());
-        kernelLogger.info("Kernel config change : new:{}  prev:{}",
-                configChange.getNewConfiguration().toString(),
-                configChange.getPreviousConfiguration().toString());
+        kernelLogger.info("Kernel config change : new:{}", configChange.getNewConfiguration().toString());
+        kernelLogger.info("Kernel config change : prev:{}", configChange.getPreviousConfiguration().toString());
 
         getKernelConfig(configChange.getNewConfiguration());
 

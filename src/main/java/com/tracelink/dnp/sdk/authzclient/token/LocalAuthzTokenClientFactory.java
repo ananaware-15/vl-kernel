@@ -9,6 +9,7 @@ import org.joda.time.DateTime;
 
 import java.security.KeyPair;
 import java.security.PrivateKey;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -45,12 +46,13 @@ class LocalAuthzTokenClientFactory {
     private String generateToken(PrivateKey privateKey, SignatureAlgorithm signatureAlgorithm) {
         // TODO: Generate JWT claims based on localConfig overrides
         Map devCompany = getRandomCompany();
+        Map user = getUser();
 
         return Jwts.builder()
                 .setExpiration(DateTime.now().plusHours(1).toDate())
                 .setIssuedAt(DateTime.now().toDate())
                 .signWith(privateKey, signatureAlgorithm)
-                .claim(TLAuthzTokenClient.USER, Map.of(TLAuthzTokenClient.USER_ID, uuid()))
+                .claim(TLAuthzTokenClient.USER, user)
                 .claim(TLAuthzTokenClient.COMPANIES, List.of(devCompany))
                 .compact();
     }
@@ -60,5 +62,12 @@ class LocalAuthzTokenClientFactory {
                 TLAuthzTokenClient.COMPANY_ID, uuid(),
                 TLAuthzTokenClient.COMPANY_NAME, RandomStringUtils.randomAlphabetic(10),
                 TLAuthzTokenClient.COMPANY_ACTIVE, true);
+    }
+
+    private HashMap getUser() {
+        HashMap user = new HashMap();
+        user.put(TLAuthzTokenClient.USER_ID, uuid());
+        user.put(TLAuthzTokenClient.USER_EMAIL, "test@tracelink.com");
+        return user;
     }
 }

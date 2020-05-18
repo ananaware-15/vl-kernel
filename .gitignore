@@ -1,0 +1,12 @@
+.settings/
+.project
+.idea/
+.vertx/
+*.iml
+target/
+build/
+.awscreds
+kernel.json
+telepresence.log
+.classpath
+.vscode/

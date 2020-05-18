@@ -1,0 +1,413 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <groupId>com.tracelink</groupId>
+    <artifactId>vl-kernel</artifactId>
+    <version>2.0.0-SNAPSHOT</version>
+
+    <properties>
+        <vertx.version>4.0.0-milestone4</vertx.version>
+        <main.verticle>com.tracelink.dnp.kernel.TLKernelVerticle</main.verticle>
+        <checkstyle.puppycrawl.version>6.18</checkstyle.puppycrawl.version>
+        <checkstyle.maven.version>2.17</checkstyle.maven.version>
+        <tracelink.coverage>0.20</tracelink.coverage>
+        <powermock.version>2.0.0</powermock.version>
+        <shadedServerJarName>${project.artifactId}-${project.version}</shadedServerJarName>
+        <docker.repositoryName>tracelink</docker.repositoryName>
+        <!--
+        For debug use: "-Ddocker.baseImage=gcr.io/distroless/java:11-debug"
+         -->
+        <docker.baseImage>openjdk:11</docker.baseImage>
+        <!--
+        For debug use: "-Ddocker.entrypoint=/busybox/sh -c"
+        -->
+        <docker.entryPoint></docker.entryPoint>
+        <!--
+        For debug use: "-Ddocker.cmd=java -agentlib:jdwp=transport=dt_socket,server=y,address=8000,suspend=n -jar $VERTICLE_FILE -cluster -cp /cluster/"
+        -Xms14g -Xmn3g -Xmx14g -XX:MetaspaceSize=64m -XX:MaxMetaspaceSize=64m -XX:CompressedClassSpaceSize=12m -XX:-UseAdaptiveSizePolicy
+        -->
+        <!--     Turn on Your Kit Profiler -->
+        <!--        <docker.cmd>wget -q http://storage.googleapis.com/kubernetes-helm/helm-v2.10.0-linux-amd64.tar.gz -O - | tar -xzO linux-amd64/helm > /usr/local/bin/helm;chmod +x /usr/local/bin/helm; \-->
+        <!--             java -agentlib:jdwp=transport=dt_socket,server=y,address=8000,suspend=n \-->
+        <!--             -XX:+UseG1GC -Xmx2g -Xms32m -XX:-UseAdaptiveSizePolicy \-->
+        <!--            -agentpath:/usr/local/libyjpagent.so=port=10001,listen=all \-->
+        <!--            -jar $VERTICLE_HOME/$VERTICLE_FILE \-->
+        <!--            -cp /usr/src/app/config/-->
+        <!--        </docker.cmd>-->
+
+        <!--     Turn Off Your Kit Profiler -->
+        <docker.cmd>wget -q http://storage.googleapis.com/kubernetes-helm/helm-v2.10.0-linux-amd64.tar.gz -O - | tar -xzO linux-amd64/helm > /usr/local/bin/helm;chmod +x /usr/local/bin/helm; \
+            wget -P /usr/local/bin https://storage.googleapis.com/kubernetes-release/release/v1.13.12/bin/linux/amd64/kubectl;chmod +x /usr/local/bin/kubectl; \
+            java $JAVA_JVM_ARGS \
+            -XX:+UseG1GC -Xmx2g -Xms32m -XX:-UseAdaptiveSizePolicy -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/data/tmp \
+            -jar $VERTICLE_HOME/$VERTICLE_FILE \
+            -cp /usr/src/app/config/ com.tracelink.dnp.sdk.TLLauncher run $VERTICLE_NAME
+        </docker.cmd>
+        <docker.basedir>/</docker.basedir>
+        <docker.verticle.name>${main.verticle}</docker.verticle.name>
+        <docker.verticle.home>/usr/verticles</docker.verticle.home>
+        <docker.helmclient>/usr/local/bin</docker.helmclient>
+        <docker.verticle.file>${shadedServerJarName}-fat.jar</docker.verticle.file>
+        <docker.container.port>8080</docker.container.port>
+        <lib-dnp-javasdk.version>2.1.3</lib-dnp-javasdk.version>
+    </properties>
+
+    <reporting>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-checkstyle-plugin</artifactId>
+                <version>${checkstyle.maven.version}</version>
+                <reportSets>
+                    <reportSet>
+                        <reports>
+                            <report>checkstyle</report>
+                        </reports>
+                    </reportSet>
+                </reportSets>
+                <configuration>
+                    <configLocation>checkstyle.xml</configLocation>
+                    <suppressionsLocation>suppressions.xml</suppressionsLocation>
+                </configuration>
+            </plugin>
+        </plugins>
+    </reporting>
+
+    <dependencies>
+        <dependency>
+            <groupId>com.tracelink</groupId>
+            <artifactId>api-dnp-java</artifactId>
+            <version>2.1.0</version>
+        </dependency>
+        <dependency>
+            <groupId>com.tracelink</groupId>
+            <artifactId>lib-dnp-javasdk</artifactId>
+            <version>${lib-dnp-javasdk.version}</version>
+            <exclusions>
+                <exclusion>
+                    <groupId>com.tracelink</groupId>
+                    <artifactId>api-dnp-java</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>com.tracelink</groupId>
+                    <artifactId>lib-utils</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <dependency>
+            <groupId>com.puppycrawl.tools</groupId>
+            <artifactId>checkstyle</artifactId>
+            <version>${checkstyle.puppycrawl.version}</version>
+            <scope>test</scope>
+            <exclusions>
+                <exclusion>
+                    <groupId>commons-logging</groupId>
+                    <artifactId>commons-logging</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <dependency>
+            <groupId>io.vertx</groupId>
+            <artifactId>vertx-config-kubernetes-configmap</artifactId>
+            <version>4.0.0-milestone4</version>
+        </dependency>
+        <dependency>
+            <groupId>com.hazelcast</groupId>
+            <artifactId>hazelcast-kubernetes</artifactId>
+            <version>1.5.2</version>
+        </dependency>
+
+        <!-- Test dependencies -->
+        <dependency>
+            <groupId>junit</groupId>
+            <artifactId>junit</artifactId>
+            <version>4.12</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.hamcrest</groupId>
+            <artifactId>hamcrest-junit</artifactId>
+            <version>2.0.0.0</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.powermock</groupId>
+            <artifactId>powermock-module-junit4</artifactId>
+            <version>${powermock.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.powermock</groupId>
+            <artifactId>powermock-module-junit4-rule-agent</artifactId>
+            <version>${powermock.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.powermock</groupId>
+            <artifactId>powermock-api-mockito2</artifactId>
+            <version>${powermock.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.powermock</groupId>
+            <artifactId>powermock-module-javaagent</artifactId>
+            <version>${powermock.version}</version>
+            <scope>test</scope>
+        </dependency>
+
+    </dependencies>
+
+    <build>
+        <sourceDirectory>src/main/java</sourceDirectory>
+        <testSourceDirectory>src/test/java</testSourceDirectory>
+        <plugins>
+            <plugin>
+                <groupId>io.fabric8</groupId>
+                <artifactId>docker-maven-plugin</artifactId>
+                <version>0.23.0</version>
+                <configuration>
+
+                    <verbose>true</verbose>
+                    <images>
+                        <image>
+                            <name>${docker.repositoryName}/${project.artifactId}</name>
+                            <build>
+                                <from>${docker.baseImage}</from>
+                                <tags>
+                                    <tag>${project.version}</tag>
+                                    <tag>latest</tag>
+                                </tags>
+                                <assembly>
+                                    <targetDir>${docker.basedir}</targetDir>
+                                    <inline xmlns="http://maven.apache.org/plugins/maven-assembly-plugin/assembly/1.1.2"
+                                            xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                                            xsi:schemaLocation="http://maven.apache.org/plugins/maven-assembly-plugin/assembly/1.1.2 http://maven.apache.org/xsd/assembly-1.1.2.xsd">
+                                        <files>
+                                            <file>
+                                                <source>${project.build.directory}/${shadedServerJarName}-fat.jar</source>
+                                                <outputDirectory>${docker.verticle.home}/</outputDirectory>
+                                            </file>
+                                            <!--     Turn on Your Kit Profiler -->
+<!--                                            <file>-->
+<!--                                                <source>${project.basedir}/YourKit-JavaProfiler-2019.1/bin/linux-x86-64/libyjpagent.so</source>-->
+<!--                                                 <outputDirectory>/usr/local</outputDirectory>-->
+<!--                                                <destName>libyjpagent.so</destName>-->
+<!--                                            </file>-->
+                                        </files>
+                                    </inline>
+                                </assembly>
+                                <ports>
+                                    <port>${docker.container.port}</port>
+                                </ports>
+                                <env>
+                                    <VERTICLE_NAME>${docker.verticle.name}</VERTICLE_NAME>
+                                    <VERTICLE_FILE>${docker.verticle.file}</VERTICLE_FILE>
+                                    <VERTICLE_HOME>${docker.verticle.home}</VERTICLE_HOME>
+                                    <AWS_CREDENTIAL_PROFILES_FILE>/home/root/.aws/credentials</AWS_CREDENTIAL_PROFILES_FILE>
+                                </env>
+                                <workdir>${docker.verticle.home}</workdir>
+                                <optimise>true</optimise>
+                                <!--<entryPoint><shell>${docker.entryPoint}</shell></entryPoint>-->
+                                <cmd>${docker.cmd}</cmd>
+                            </build>
+                        </image>
+                    </images>
+                </configuration>
+            </plugin>
+            <plugin>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <version>3.8.0</version>
+                <configuration>
+                    <source>11</source>
+                    <target>11</target>
+                    <release>11</release>
+                    <!--<useIncrementalCompilation>false</useIncrementalCompilation>-->
+                </configuration>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-shade-plugin</artifactId>
+                <version>2.4.3</version>
+                <executions>
+                    <execution>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>shade</goal>
+                        </goals>
+                        <configuration>
+                            <filters>
+                                <filter>
+                                    <artifact>*:*</artifact>
+                                    <!-- We need to exclude the signatures for any signed jars otherwise
+                                            we get an exception. -->
+                                    <excludes>
+                                        <exclude>META-INF/*.SF</exclude>
+                                        <exclude>META-INF/*.DSA</exclude>
+                                        <exclude>META-INF/*.RSA</exclude>
+                                    </excludes>
+                                </filter>
+                            </filters>
+                            <transformers>
+                                <transformer
+                                        implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
+                                    <manifestEntries>
+                                        <Main-Class>com.tracelink.dnp.sdk.TLLauncher</Main-Class>
+                                        <Main-Verticle>${main.verticle}</Main-Verticle>
+                                        <Implementation-Version>${lib-dnp-javasdk.version}</Implementation-Version>
+                                    </manifestEntries>
+                                </transformer>
+                                <transformer
+                                        implementation="org.apache.maven.plugins.shade.resource.AppendingTransformer">
+                                    <resource>META-INF/services/io.vertx.core.spi.VerticleFactory</resource>
+                                </transformer>
+                                <transformer implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer"/>
+                            </transformers>
+                            <artifactSet>
+                            </artifactSet>
+                            <outputFile>
+                                ${project.build.directory}/${project.artifactId}-${project.version}-fat.jar
+                            </outputFile>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-checkstyle-plugin</artifactId>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+            </plugin>
+            <plugin>
+                <groupId>org.jacoco</groupId>
+                <artifactId>jacoco-maven-plugin</artifactId>
+            </plugin>
+        </plugins>
+
+        <pluginManagement>
+            <plugins>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-checkstyle-plugin</artifactId>
+                    <version>3.0.0</version>
+                    <executions>
+                        <execution>
+                            <id>checkstyle-compile</id>
+                            <phase>process-sources</phase>
+                            <configuration>
+                                <configLocation>checkstyle.xml</configLocation>
+                                <suppressionsLocation>suppressions.xml</suppressionsLocation>
+                                <encoding>UTF-8</encoding>
+                                <consoleOutput>true</consoleOutput>
+                                <failsOnError>true</failsOnError>
+                                <failOnViolation>true</failOnViolation>
+                                <violationSeverity>warning</violationSeverity>
+                            </configuration>
+                            <goals>
+                                <goal>check</goal>
+                            </goals>
+                        </execution>
+                    </executions>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-surefire-plugin</artifactId>
+                    <version>2.16</version>
+                    <executions>
+                        <execution>
+                            <id>default-test</id>
+                            <phase>test</phase>
+                            <goals>
+                                <goal>test</goal>
+                            </goals>
+                            <configuration>
+                                <forkCount>1</forkCount>
+                                <reuseForks>false</reuseForks>
+                                <!--suppress UnresolvedMavenProperty - jacoco will set this -->
+                                <argLine>${jacoco.argLine}</argLine>
+                            </configuration>
+                        </execution>
+                    </executions>
+                    <configuration>
+                        <argLine>-XX:MaxPermSize=512m</argLine>
+                    </configuration>
+                </plugin>
+                <plugin>
+                    <groupId>org.jacoco</groupId>
+                    <artifactId>jacoco-maven-plugin</artifactId>
+                    <version>0.8.5</version>
+                    <configuration>
+                        <propertyName>jacoco.argLine</propertyName>
+                        <destFile>${jacoco.exec.file}</destFile>
+                        <dataFile>${jacoco.exec.file}</dataFile>
+                    </configuration>
+                    <executions>
+                        <execution>
+                            <id>default-prepare-agent</id>
+                            <goals>
+                                <goal>prepare-agent</goal>
+                            </goals>
+                        </execution>
+                        <execution>
+                            <id>default-report</id>
+                            <phase>prepare-package</phase>
+                            <goals>
+                                <goal>report</goal>
+                            </goals>
+                        </execution>
+                        <execution>
+                            <id>check</id>
+                            <goals>
+                                <goal>check</goal>
+                            </goals>
+                            <configuration>
+                                <rules>
+                                    <rule>
+                                        <element>CLASS</element>
+                                        <limits>
+                                            <limit>
+                                                <counter>INSTRUCTION</counter>
+                                                <value>COVEREDRATIO</value>
+                                                <minimum>0.00</minimum>
+                                            </limit>
+                                            <limit>
+                                                <counter>BRANCH</counter>
+                                                <value>COVEREDRATIO</value>
+                                                <minimum>0.00</minimum>
+                                            </limit>
+                                        </limits>
+                                        <excludes>
+                                            <exclude>*Test</exclude>
+                                        </excludes>
+                                    </rule>
+                                    <rule>
+                                        <element>BUNDLE</element>
+                                        <limits>
+                                            <limit>
+                                                <counter>INSTRUCTION</counter>
+                                                <value>COVEREDRATIO</value>
+                                                <minimum>0.00</minimum>
+                                            </limit>
+                                            <limit>
+                                                <counter>BRANCH</counter>
+                                                <value>COVEREDRATIO</value>
+                                                <minimum>0.00</minimum>
+                                            </limit>
+                                        </limits>
+                                        <excludes>
+                                            <exclude>*Test</exclude>
+                                        </excludes>
+                                    </rule>
+                                </rules>
+                            </configuration>
+                        </execution>
+                    </executions>
+                </plugin>
+            </plugins>
+        </pluginManagement>
+    </build>
+</project>

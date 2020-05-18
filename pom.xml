@@ -81,11 +81,6 @@
     <dependencies>
         <dependency>
             <groupId>com.tracelink</groupId>
-            <artifactId>lib-utils</artifactId>
-            <version>1.4.3</version>
-        </dependency>
-        <dependency>
-            <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
             <version>2.1.0</version>
         </dependency>
@@ -97,10 +92,6 @@
                 <exclusion>
                     <groupId>com.tracelink</groupId>
                     <artifactId>api-dnp-java</artifactId>
-                </exclusion>
-                <exclusion>
-                    <groupId>com.tracelink</groupId>
-                    <artifactId>lib-utils</artifactId>
                 </exclusion>
             </exclusions>
         </dependency>

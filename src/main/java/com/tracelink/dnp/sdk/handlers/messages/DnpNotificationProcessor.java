@@ -8,13 +8,22 @@
 
 package com.tracelink.dnp.sdk.handlers.messages;
 
+import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
+import com.tracelink.dnp.api.context.DnpContext;
+import com.tracelink.dnp.api.context.TLContext;
+import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.handlers.messages.TLNotificationMessageHandler;
+import com.tracelink.dnp.api.messages.TLNotificationMessageReturn;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseNotificationProcessor;
+import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
+import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import io.reactivex.Completable;
+import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 
 import java.util.concurrent.ExecutorService;
@@ -71,7 +80,28 @@ public class DnpNotificationProcessor extends DnpBaseNotificationProcessor {
     }
 
     @Override
+    protected Single<TLNotificationMessageReturn> handleNotification(MPFIntermidateMessage intermidateMessage) {
+        return RxUtils.rxBlocking(()-> handleNotificationNonRx(intermidateMessage), threadPool);
+    }
+
+    @Override
+    public Completable register(TLContext context) {
+        return super.register(context)
+                .andThen(Completable.fromRunnable(() ->
+                        notificationHandlersRepo.addNotificationMessageService(messageService))
+                );
+    }
+
+    @Override
     public String getName() {
         return String.format("%s:%s", messageService, messageType);
+    }
+
+    private TLNotificationMessageReturn handleNotificationNonRx(MPFIntermidateMessage mpfIntermidateMessage) {
+
+        DnpContext dnpContext = (DnpContext)mpfIntermidateMessage.getContext();
+        MPFContext mpfContext = mpfIntermidateMessage.getMpfContext();
+
+        return notificationMessageHandler.processMessage(dnpContext , mpfContext, mpfIntermidateMessage.getPayload());
     }
 }

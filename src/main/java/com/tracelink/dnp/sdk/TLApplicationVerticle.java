@@ -28,6 +28,7 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.healthcheck.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.healthcheck.TldbHealthCheck;
+import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.InitialSettings;
 import com.tracelink.dnp.sdk.utils.VerticleHelper;
@@ -66,6 +67,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
     private LegacyApplicationVerticleDelegate legacyDelegate;
     private List<InternalDelegate> internalDelegates;
+    private TLMessagePipelineManager messagePipelineManager;
 
     @Override
     protected String getVerticleName() {
@@ -160,6 +162,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 new DnpApplicationVerticleDelegate(this),
                 new DnpApplicationVerticleDelegateRx(this));
 
+        messagePipelineManager = new TLMessagePipelineManager(moduleContext, baseLogger, vertx);
+
         AnnotationProcessor annotationProcessor = new AnnotationProcessor(this.getClass().getClassLoader());
         annotationProcessor.setDeployedAt(moduleContext.getDeployedAt());
         Single<ScanResultHelper> scanResultHelperSingle = scanForAnnotations(moduleContext, annotationProcessor);
@@ -169,10 +173,27 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                         Observable.fromIterable(internalDelegates)
                                 .flatMapCompletable(delegate ->
                                         delegate.registerConsumers(moduleContext, scanResultHelper)
+                                                .andThen(this.startMessagePipelineManager(moduleContext, scanResultHelper))
                                                 .onErrorResumeNext(ex -> {
                                                     baseLogger.error("failed to register consumers", ex);
                                                     return Completable.complete();
                                                 })));
+    }
+
+    private Completable startMessagePipelineManager(ModuleContext moduleContext, ScanResultHelper scanResultHelper) {
+
+        if (scanResultHelper.messageHandlersMap.size() == 0) {
+            // No message handler scanned, no need to start message pipeline manager
+            return Completable.complete();
+        } else {
+            return Single.just(new TLMessagePipelineManager(moduleContext, baseLogger, vertx))
+                    .doOnSuccess(msgPipelineManager -> this.messagePipelineManager = msgPipelineManager)
+                    .doOnError(err -> baseLogger.error("Fail to create message pipeline manager", err))
+                    .ignoreElement()
+                    .andThen(messagePipelineManager.start())
+                    .doOnError(err -> baseLogger.error("Fail to start message pipeline manager", err))
+                    .doOnComplete(() -> baseLogger.info("Successfully start the message pipeline"));
+        }
     }
 
     /**

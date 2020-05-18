@@ -9,12 +9,20 @@
 package com.tracelink.dnp.sdk.handlers.messages.rx;
 
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
+import com.tracelink.dnp.api.context.DnpContext;
+import com.tracelink.dnp.api.context.TLContext;
+import com.tracelink.dnp.api.context.messages.MPFContext;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.handlers.messages.rx.TLNotificationMessageHandlerRx;
+import com.tracelink.dnp.api.messages.TLNotificationMessageReturn;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseNotificationProcessor;
+import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import io.reactivex.Completable;
+import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 
 import java.util.concurrent.ExecutorService;
@@ -68,6 +76,22 @@ public class DnpNotificationProcessorRx extends DnpBaseNotificationProcessor {
     @Override
     protected Try<TLMessageHandler> getAnnotationInformation() {
         return AnnotationProcessor.getAnnotation(notificationMessageHandler.getClass(), TLMessageHandler.class);
+    }
+
+    @Override
+    public Completable register(TLContext context) {
+        return super.register(context)
+                .andThen(Completable.fromRunnable(() ->
+                        notificationHandlersRepo.addNotificationMessageService(messageService))
+                );
+    }
+
+    @Override
+    protected Single<TLNotificationMessageReturn> handleNotification(MPFIntermidateMessage mpfIntermidateMessage) {
+        DnpContextRx dnpContextRx = (DnpContextRx)mpfIntermidateMessage.getContext();
+        MPFContext mpfContext = mpfIntermidateMessage.getMpfContext();
+
+        return notificationMessageHandler.processMessage(dnpContextRx , mpfContext, mpfIntermidateMessage.getPayload());
     }
 
     @Override

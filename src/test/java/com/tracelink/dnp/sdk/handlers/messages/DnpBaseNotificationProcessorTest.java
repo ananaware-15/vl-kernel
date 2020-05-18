@@ -10,14 +10,17 @@ package com.tracelink.dnp.sdk.handlers.messages;
 
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.TLContext;
+import com.tracelink.dnp.api.messages.TLNotificationMessageReturn;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseDeciderProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseDeciderProcessorTest;
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseNotificationProcessor;
+import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.repo.TLNotificationHandlersRepo;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.After;
 import org.junit.AfterClass;
@@ -81,6 +84,11 @@ public class DnpBaseNotificationProcessorTest {
 
         @Override
         protected Try<TLMessageHandler> getAnnotationInformation() {
+            return null;
+        }
+
+        @Override
+        protected Single<TLNotificationMessageReturn> handleNotification(MPFIntermidateMessage intermidateMessage) {
             return null;
         }
 

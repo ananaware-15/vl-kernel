@@ -13,11 +13,13 @@ import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
+import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.repo.TLActivityHandlersRepo;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
+import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 
 import java.util.concurrent.ExecutorService;
@@ -27,10 +29,10 @@ public abstract class DnpBaseActivityProcessor implements TLMessageProcessor {
     private TLActivityHandlersRepo activityHandlersRepo;
     protected ContextLogger defaultLogger;
 
-    private final Vertx vertx;
-    private final ExecutorService threadPool;
-    private final JsonObject moduleConfig;
-    private final ModuleContext moduleContext;
+    protected final Vertx vertx;
+    protected final ExecutorService threadPool;
+    protected final JsonObject moduleConfig;
+    protected final ModuleContext moduleContext;
 
     protected DnpBaseActivityProcessor(Vertx vertx,
                                        ExecutorService threadPool,
@@ -74,6 +76,12 @@ public abstract class DnpBaseActivityProcessor implements TLMessageProcessor {
     public String getPrefix() {
 
         return moduleContext.getPrefix();
+    }
+
+    @Override
+    public Single<MPFIntermidateMessage> processMessage(MPFIntermidateMessage mpfIntermidateMessage) {
+        // TODO add logic for activity handler process
+        return null;
     }
 
     /**

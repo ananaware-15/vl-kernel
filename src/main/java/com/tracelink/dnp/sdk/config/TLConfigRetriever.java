@@ -15,6 +15,8 @@ import io.vertx.reactivex.config.ConfigRetriever;
 import io.vertx.reactivex.core.Vertx;
 
 import java.io.File;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Optional;
 
 public class TLConfigRetriever {
@@ -89,6 +91,10 @@ public class TLConfigRetriever {
         ConfigStoreOptions store ;
 
         if (locatorInfo.local) {
+            if (!Files.exists(Path.of(mapName))) {
+                mapName = System.getProperty("user.dir") + "/src/main/resources/localConfig";
+            }
+
             store = new ConfigStoreOptions()
                     .setType("file")
                     .setOptional(false)

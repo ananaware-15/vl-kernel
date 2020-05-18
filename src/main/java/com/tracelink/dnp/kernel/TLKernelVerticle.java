@@ -17,6 +17,7 @@ import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
 import com.tracelink.dnp.sdk.events.client.TLEventClient;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.sdk.utils.TLThreadHelper;
+import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
@@ -54,7 +55,6 @@ import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
-import static com.tracelink.dnp.sdk.utils.Utils.createLogger;
 import static java.lang.String.format;
 
 public class TLKernelVerticle extends TLBaseVerticle {
@@ -82,10 +82,12 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
     @Override
     protected Completable onStartup() {
+
         if (kernelLogger == null) {
-            kernelLogger = createLogger(vertx, "default", "kernelLogger", "prometheus",
-                    TLKernelVerticle.class, baseLogger.getLicensePlate());
+            kernelLogger = Utils.createLogger(vertx, "default", "kernelLogger", "prometheus",
+                    TLKernelVerticle.class, baseLogger.getLicensePlate(), moduleContext);
         }
+
         TLConfigRetriever tlConfigRetriever = new TLConfigRetriever(vertx, kernelLogger);
         tlConfigRetriever.initialize(this::onConfigChange);
         tlConfigRetriever.rxGetConfig()
@@ -214,14 +216,16 @@ public class TLKernelVerticle extends TLBaseVerticle {
     @Override
     public void registerConsumers() {
         if (kernelLogger == null) {
-            kernelLogger = createLogger(vertx, "default", "kernelLogger", "prometheus",
-                    TLKernelVerticle.class, super.baseLogger.getLicensePlate());
+            kernelLogger = Utils.createLogger(vertx, "default", "kernelLogger", "prometheus",
+                    TLKernelVerticle.class, baseLogger.getLicensePlate(), moduleContext);
         }
     }
 
     private void onConfigChange(ConfigChange configChange) {
         configChangeItem.setPreviousConfiguration(configChange.getPreviousConfiguration());
         configChangeItem.setNewConfiguration(configChange.getNewConfiguration());
+        kernelLogger.info("Kernel config change : new:{}", configChange.getNewConfiguration().toString());
+        kernelLogger.info("Kernel config change : prev:{}", configChange.getPreviousConfiguration().toString());
 
         getKernelConfig(configChange.getNewConfiguration());
 
@@ -232,7 +236,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
         List<String> jarList = moduleContextList
                 .stream()
-                .map(moduleContext -> moduleContext.getJar())
+                .map(ModuleContext::getJar)
                 .collect(Collectors.toList());
 
         List<String> undeployList = deploymentIds.keySet().stream()
@@ -252,11 +256,10 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .map(deploymentIds::get)
                 .filter(Objects::nonNull)
                 .forEach(id -> vertx.undeploy(id.getLeft()));
-        undeployList.stream()
-                .forEach(deploymentIds::remove);
+        undeployList.forEach(deploymentIds::remove);
 
         Single.merge(deployList.stream()
-                .map(moduleContext -> deployVerticle(moduleContext))
+                .map(this::deployVerticle)
                 .collect(Collectors.toList()))
                 .subscribe();
     }
@@ -268,7 +271,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
         var deploys = getModuleContextList(obj)
                 .stream()
-                .map(moduleContext -> deployVerticle(moduleContext))
+                .map(this::deployVerticle)
                 .collect(Collectors.toList());
 
         Single.merge(deploys)
@@ -316,7 +319,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
     }
 
     private void processDeploymentResult(String jarName, Pair<String, String> result) {
-        kernelLogger.info("Deployment succeeded");
+        kernelLogger.info("Deployment succeeded for " + jarName);
         storeDeploymentId(jarName, result);
     }
 
@@ -429,8 +432,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
         } else {
             outputFile.getParentFile().mkdirs();
             return vertx.rxExecuteBlocking(promise -> getFile(promise, s3, jarName, outputFile))
-                    .doOnSuccess(item -> kernelLogger.info("Jar downloaded"))
-                    .doOnError(e -> kernelLogger.error("Bad things"))
+                    .doOnSuccess(item -> kernelLogger.info("Downloaded Jar file " + jarName))
+                    .doOnError(e -> kernelLogger.error("Failed to download Jar file " + jarName))
                     .map(item -> jarName)
                     .toSingle();
         }

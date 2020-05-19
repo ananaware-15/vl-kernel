@@ -294,7 +294,7 @@ public class TLPolicyLoader {
      * @param policy policy object
      */
     private static void createUpdatePolicy(AuthorizationManagerPolicyV1 policy) {
-        defaultLogger.debug("createUpdatePolicy(): for policy {}", policy.getId() );
+        defaultLogger.debug("createUpdatePolicy(): for policy {}", policy.getId());
         String packageName = policy.getData().getPolicyType() + "." + policy.getData().getName();
         opaClient.createUpdatePolicy(packageName, policy.getData().getContent())
                 .doOnSuccess(id -> {

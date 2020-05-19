@@ -91,7 +91,7 @@ public class TLPolicyLoader {
     static List<String> searchPolicyEndWith(String policyName) {
         //TODO: this mapping might change during the future impl of policyLoader
         // but there should be a function that supports "searchPolicyEndWith" feature
-        defaultLogger.info("search in map " + policyName);
+        defaultLogger.debug("search in map " + policyName);
         return currentlyLoadedPolicies
                 .values()
                 .stream()
@@ -136,13 +136,13 @@ public class TLPolicyLoader {
      */
     private static Single<AuthorizationManagerQueryApplicationOwnsPolicyResponseV1> queryApplicationOwnsPolicies(
             AuthorizationManagerQueryApplicationOwnsPolicyV1 queryRequest) {
-        defaultLogger.info("queryApplicationOwnsPolicies(): Start .. ");
+        defaultLogger.debug("queryApplicationOwnsPolicies(): Start .. ");
         return Try.of(() ->
                 context.client().events().sendRx(QUERY_APPLICATION_POLICY, AUTHORIZATION_MANAGER_APP_NAME, context,
                         queryRequest, AuthorizationManagerQueryApplicationOwnsPolicyResponseV1.class)
                         .doOnSuccess(res -> {
                             if (res.getDocuments() != null) {
-                                defaultLogger.info("Fetched " + res.getDocuments().size() + " policies");
+                                defaultLogger.debug("Fetched " + res.getDocuments().size() + " policies");
                             }
                         })
                         .doOnError(err ->
@@ -157,7 +157,7 @@ public class TLPolicyLoader {
      * @return List of all the policies that belongs to the queried application.
      */
     private static List<String> handleResponse(AuthorizationManagerQueryApplicationOwnsPolicyResponseV1 queryResult) {
-        defaultLogger.info("handleResponse,total documents fetched ..." + queryResult.getDocuments().size());
+        defaultLogger.debug("handleResponse,total documents fetched ..." + queryResult.getDocuments().size());
         return queryResult.getDocuments().stream()
                 .map(doc -> doc.getPayload().getData().getToId())
                 .collect(Collectors.toList());
@@ -169,7 +169,7 @@ public class TLPolicyLoader {
      * @return Single of all policies response
      */
     private static Single<List<AuthorizationManagerReadPolicyResponseV1>> readPolicies(List<String> policyIds) {
-        defaultLogger.info("read policies: " + policyIds.size());
+        defaultLogger.debug("read policies: " + policyIds.size());
         if (policyIds.size() > 0) {
             return Observable.fromIterable(policyIds)
                     .map(policyId -> new AuthorizationManagerReadPolicyV1().withId(policyId))
@@ -239,7 +239,6 @@ public class TLPolicyLoader {
      * @return Policy object
      */
     private static AuthorizationManagerPolicyV1 buildPolicyObject(AuthorizationManagerReadPolicyResponseV1 readResult) {
-        defaultLogger.info("buildPolicyObject(): start ... ");
         defaultLogger.debug("buildPolicyObject processing id " + readResult.getId());
         return new AuthorizationManagerPolicyV1()
                 .withId(readResult.getId())
@@ -275,7 +274,7 @@ public class TLPolicyLoader {
                                          Map<String,Pair<Integer,OpaOperation>> opaOperationMap) {
 
         if (opaOperationMap.size() == 0) {
-            defaultLogger.info("No policies to update");
+            defaultLogger.debug("No policies to update");
         }
 
         opaOperationMap.forEach((id, value) -> {
@@ -295,7 +294,7 @@ public class TLPolicyLoader {
      * @param policy policy object
      */
     private static void createUpdatePolicy(AuthorizationManagerPolicyV1 policy) {
-        defaultLogger.info("createUpdatePolicy(): start");
+        defaultLogger.debug("createUpdatePolicy(): for policy {}", policy.getId() );
         String packageName = policy.getData().getPolicyType() + "." + policy.getData().getName();
         opaClient.createUpdatePolicy(packageName, policy.getData().getContent())
                 .doOnSuccess(id -> {
@@ -313,7 +312,7 @@ public class TLPolicyLoader {
      */
     private static void deletePolicy(AuthorizationManagerPolicyV1 policy) {
         Assert.notNull(policy);
-        defaultLogger.info("deletePolicy(): start..");
+        defaultLogger.debug("deletePolicy(): for policy id {}", policy.getId());
         String packageName = policy.getData().getPolicyType() + "." + policy.getData().getName();
         opaClient.deletePolicy(packageName)
                 .doOnSuccess(id -> {

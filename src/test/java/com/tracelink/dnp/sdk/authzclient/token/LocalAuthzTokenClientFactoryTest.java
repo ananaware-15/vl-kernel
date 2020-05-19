@@ -15,6 +15,8 @@ public class LocalAuthzTokenClientFactoryTest {
         LocalAuthzTokenClientFactory factory = new LocalAuthzTokenClientFactory();
         TLAuthzTokenClient client = factory.getInstance(logger);
 
+        assertTrue(StringUtils.isNotEmpty(client.getUserId()));
+        assertTrue(StringUtils.isNotEmpty(client.getUserEmail()));
         assertTrue(StringUtils.isNotEmpty(client.getNetworkNodeId()));
     }
 }

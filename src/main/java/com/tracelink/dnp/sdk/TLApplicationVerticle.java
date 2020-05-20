@@ -224,7 +224,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     private Completable initializePolicyClient() {
         if (legacyDelegate.initialSettings.getEnableAuthz()) {
             ContextLogger policyLogger = Utils.createLogger(vertx,
-                    Utils.STARTUP_DATASPACE, "poll-policy", Utils.STARTUP_OWNERID,
+                    Utils.STARTUP_DATASPACE, "authorization-manager:policy", Utils.STARTUP_OWNERID,
                     getClass(), null, moduleContext);
 
             return Single.just(moduleContext)

@@ -9,6 +9,7 @@ import com.tracelink.dnp.api.database.Database;
 import com.tracelink.dnp.api.exceptions.HandlerErrorCode;
 import com.tracelink.dnp.api.exceptions.HttpCodedException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.externalrequestheaderv1.HeadersExternalRequestHeaderV1;
 import com.tracelink.dnp.pojos.headers.externalresponseheaderv1.HeadersExternalResponseHeaderV1;
@@ -389,11 +390,9 @@ public class EventUtils {
      */
     public <T> Try<T> verifyHealthCheck(T input) {
         return ApplicationHealthCheck.isHealthy()
-                ? Try.success(input)
-                : Try.of(() -> {
-                    defaultLogger.warn("IGNORE: ApplicationHealthCheck unhealthy");
-                    return input;
-                });
+               ? Try.success(input)
+               : Try.failure(new ServiceTemporaryUnavailableException(
+                "The service is unavailable at this time. Please try again later"));
     }
 
     private TLAuthzClient createTLAuthzClient(Vertx vertx,

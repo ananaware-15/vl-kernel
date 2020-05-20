@@ -1,7 +1,6 @@
 package com.tracelink.dnp.sdk.events;
 
 import com.google.common.collect.Lists;
-import com.google.common.collect.Maps;
 import com.jayway.jsonpath.Configuration;
 import com.jayway.jsonpath.DocumentContext;
 import com.jayway.jsonpath.JsonPath;
@@ -25,6 +24,7 @@ import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
+import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
 import com.tracelink.dnp.sdk.context.DefaultContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
@@ -95,7 +95,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
     private PropertiesUtils propertiesUtils = new PropertiesUtils();
     private final WorldviewClientsCache wvClients;
     protected final ExecutorService threadPool;
-    private final ModuleContext moduleContext;
+    private ModuleContext moduleContext;
     private Map<String, Object> moduleConfigMap;
     private EventUtils eventUtils;
     private ErrorHandlingUtils exceptionUtils;
@@ -143,9 +143,23 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         this.defaultLogger = createLogger(licensePlate);
         this.eventUtils = new EventUtils(vertx, defaultLogger);
         this.exceptionUtils = new ErrorHandlingUtils(defaultLogger);
+        this.businessContextCfg = parseBusinessContextConfiguration(this.moduleConfigMap);
 
+        ModuleConfigMonitor.register(moduleContext.getModuleName(), this::onConfigChange);
+    }
+
+    private void onConfigChange(Map<String, Object> configMap) {
+        defaultLogger.info("{} onConfigChange : new  : {}", getLoggerName(), Json.encode(configMap));
+        defaultLogger.info("{} onConfigChange : prev : {}", getLoggerName(), Json.encode(moduleConfigMap));
+
+        this.moduleConfigMap = Map.copyOf(configMap);
+        this.moduleContext = ModuleContext.builder(this.moduleContext).withConfigMap(configMap).build();
+        this.businessContextCfg = parseBusinessContextConfiguration(configMap);
+    }
+
+    private BusinessContextConfiguration parseBusinessContextConfiguration(Map<String, Object> configMap) {
         String path = "logging." + ContextKeys.BUSINESS_CONTEXT;
-        businessContextCfg = Try.of(() -> new JsonObject(this.moduleConfigMap))
+        return Try.of(() -> new JsonObject(configMap))
                 .map(obj -> obj.at(path, BusinessContextConfiguration.class))
                 .filter(Objects::nonNull)
                 .getOrElseGet(ex -> {
@@ -198,6 +212,10 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         AnnotationProcessor annotationProcessor = new AnnotationProcessor(
                 this.getClass().getClassLoader());
         return annotationProcessor.getAnnotation(handlerClass, TLHandler.class);
+    }
+
+    private String getLoggerName() {
+        return useReactive ? handlerReactive.getClass().getSimpleName() : handler.getClass().getSimpleName();
     }
 
     /**

@@ -130,7 +130,7 @@ public class DnpEventProcessor<T extends TLObject, V extends TLObject>
     private DnpIntermediateRequest<V> handleNonRxEvent(DnpIntermediateRequest<String> input,
                                                        T request,
                                                        String topic) {
-        return verifyPolicy(input)
+        return verifyPolicy(input, request)
                 .filter(val -> val)
                 .switchIfEmpty(Single.error(new AccessDeniedException("Unauthorized to execute the action")))
                 .flatMap(x -> getContext(input.context())
@@ -141,14 +141,14 @@ public class DnpEventProcessor<T extends TLObject, V extends TLObject>
                 .blockingGet();
     }
 
-    private Single<Boolean> verifyPolicy(DnpIntermediateRequest<String> input) {
+    private Single<Boolean> verifyPolicy(DnpIntermediateRequest<String> input, T request) {
         boolean handlerEnforcement = moduleConfig.getBoolean("enableHandlerEnforcement", false);
-
+        JsonObject payload = JsonObject.mapFrom(request).orElse(new JsonObject());
         if (handlerEnforcement) {
             String topic = input.context().headers().event().eventTopic();
             String policyName = topic.replace("-", ".").replace(":", ".");
             return getContext(input.context())
-                    .flatMap(ctx -> ctx.policy().verify(policyName))
+                    .flatMap(ctx -> ctx.policy().verify(policyName, payload))
                     .onFailure(ex ->
                             input.context().log().error("Policy verify failed [" + policyName + "]", ex))
                     .toSingle();

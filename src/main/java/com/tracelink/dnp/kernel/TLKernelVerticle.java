@@ -1,6 +1,5 @@
 package com.tracelink.dnp.kernel;
 
-import com.google.common.base.Strings;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.Context;
@@ -10,6 +9,7 @@ import com.tracelink.dnp.kernel.cofigs.DeployConfigUtil;
 import com.tracelink.dnp.kernel.cofigs.DeploymentConfig;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.TLBaseVerticle;
+import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
 import com.tracelink.dnp.sdk.config.TLConfigRetriever;
 import com.tracelink.dnp.sdk.context.DefaultContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -224,15 +224,17 @@ public class TLKernelVerticle extends TLBaseVerticle {
     private void onConfigChange(ConfigChange configChange) {
         configChangeItem.setPreviousConfiguration(configChange.getPreviousConfiguration());
         configChangeItem.setNewConfiguration(configChange.getNewConfiguration());
-        kernelLogger.info("Kernel config change : new:{}", configChange.getNewConfiguration().toString());
-        kernelLogger.info("Kernel config change : prev:{}", configChange.getPreviousConfiguration().toString());
+        kernelLogger.info("onConfigChange : new  : {}", configChange.getNewConfiguration().toString());
+        kernelLogger.info("onConfigChange : prev : {}", configChange.getPreviousConfiguration().toString());
 
         getKernelConfig(configChange.getNewConfiguration());
 
-        List<ModuleContext> moduleContextList = Optional.ofNullable(configChange)
+        List<ModuleContext> moduleContextList = Optional.of(configChange)
                 .map(ConfigChange::getNewConfiguration)
                 .map(this::getModuleContextList)
                 .orElse(Lists.newArrayList());
+
+        moduleContextList.forEach(ctx -> ModuleConfigMonitor.notify(ctx.getModuleName(), getModuleConfigMap(ctx)));
 
         List<String> jarList = moduleContextList
                 .stream()
@@ -357,19 +359,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
         String jarLocation = deploymentData.jarLocation();
         Try<Path> paths = deploymentData.expandJarToTempDirectory();
         ModuleContext moduleContext = deploymentData.moduleContext();
-
-        Map<String, Object> moduleConfigMap =
-                Optional.ofNullable(moduleContext.getConfigMap()).orElse(Maps.newHashMap());
-
-        Optional.ofNullable(moduleContext.getConfigs())
-                .orElseGet(Collections::emptyList)
-                .stream()
-                .filter(moduleVerticleConfig ->
-                        !Strings.isNullOrEmpty(moduleVerticleConfig.getName())
-                                && !Strings.isNullOrEmpty(moduleVerticleConfig.getValue())
-                )
-                .forEach(moduleVerticleConfig ->
-                        moduleConfigMap.put(moduleVerticleConfig.getName(), moduleVerticleConfig.getValue()));
+        Map<String, Object> moduleConfigMap = getModuleConfigMap(moduleContext);
 
         JsonObject config = new JsonObject()
                 .put("jar", jarLocation)
@@ -389,6 +379,20 @@ public class TLKernelVerticle extends TLBaseVerticle {
         kernelLogger.info("Config to deploy module is: " + config.toString());
 
         return config;
+    }
+
+    private Map<String, Object> getModuleConfigMap(ModuleContext moduleContext) {
+
+        Map<String, Object> moduleConfigMap =
+                Optional.ofNullable(moduleContext.getConfigMap()).orElse(Maps.newHashMap());
+
+        Optional.ofNullable(moduleContext.getConfigs())
+                .orElseGet(Collections::emptyList)
+                .stream()
+                .filter(cfg -> StringUtils.isNoneEmpty(cfg.getName(), cfg.getValue()))
+                .forEach(cfg -> moduleConfigMap.put(cfg.getName(), cfg.getValue()));
+
+        return moduleConfigMap;
     }
 
     private Single<Pair<String, String>> deployVerticle(ModuleContext moduleContext) {

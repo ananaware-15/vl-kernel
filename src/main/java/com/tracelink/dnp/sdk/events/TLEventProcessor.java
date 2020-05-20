@@ -457,15 +457,16 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         }
     }
 
-    private Single<Boolean> verifyPolicy(IntermediateRequest<String> input) {
+    private Single<Boolean> verifyPolicy(IntermediateRequest<String> input, T request) {
         Boolean handlerEnforcement = Boolean.valueOf(moduleConfigMap
                 .getOrDefault("enableHandlerEnforcement", false).toString());
+        JsonObject payload = JsonObject.mapFrom(request).orElse(new JsonObject());
         if (handlerEnforcement) {
             String policyName = input.handlerContext().eventHeaders().eventTopic().replace("-", ".")
                     .replace(":", ".");
             return input.handlerContext().client()
                     .authzClient().rxPolicyClient().verify(policyName,
-                            input.handlerContext())
+                            input.handlerContext(),payload)
                     .doOnError(err -> defaultLogger.error("policy validation could not be performed" + err));
         } else {
             return Single.just(true);
@@ -477,15 +478,16 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
      * @param input input IntermediateRequest request
      * @return Single of true/false
      */
-    private Single<Boolean> verifyNonRxPolicy(IntermediateRequest<String> input) {
+    private Single<Boolean> verifyNonRxPolicy(IntermediateRequest<String> input, T request) {
         Boolean handlerEnforcement = Boolean.valueOf(moduleConfigMap
                 .getOrDefault("enableHandlerEnforcement", false).toString());
+        JsonObject payload = JsonObject.mapFrom(request).orElse(new JsonObject());
         if (handlerEnforcement) {
             String policyName = input.handlerContext().eventHeaders().eventTopic().replace("-", ".")
                     .replace(":", ".");
             return Single.fromCallable(() -> input.handlerContext().client()
                     .authzClient().policyClient().verify(policyName,
-                            input.handlerContext()));
+                            input.handlerContext(),payload));
         } else {
             return Single.just(true);
         }
@@ -501,7 +503,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
     private IntermediateRequest<V> handleNonRxEvent(IntermediateRequest<String> input,
                                                     T request, String topic) {
         var log = input.handlerContext().log();
-        return verifyNonRxPolicy(input)
+        return verifyNonRxPolicy(input, request)
                 .filter(val -> val)
                 .switchIfEmpty(Single.error(new AccessDeniedException("Unauthorized to execute the action")))
                 .flatMap(x -> Single.fromCallable(() ->
@@ -532,7 +534,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
      * @return Single of Intermediate Request
      */
     private Single<IntermediateRequest<V>> handleRxEvent(IntermediateRequest<String> input, T request) {
-        return verifyPolicy(input)
+        return verifyPolicy(input, request)
                 .filter(val -> val)
                 .switchIfEmpty(Single.error(new AccessDeniedException("Unauthorized to execute the action")))
                 .flatMap(x -> processEventTimer.record(() ->

@@ -18,6 +18,7 @@ import com.tracelink.dnp.sdk.models.s3.StaticS3;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
+import org.apache.commons.collections4.Put;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import software.amazon.awssdk.core.BytesWrapper;
@@ -229,26 +230,27 @@ public class S3ClientRxImpl implements S3ClientRx {
         }
         Long contentLength = available.get();
 
-        // Get SSE
-        ServerSideEncryption sse;
-        if (bucketMap.get(bucket).getServerSideEncryption()) {
-            sse = ServerSideEncryption.AES256;
-        } else {
-            sse = null;
-        }
-
         Maybe<PutObjectResponse> result = Maybe.empty();
         if (!isEmpty(fullKey)) {
             Boolean objectExists = doesObjectExist(bucket, fullKey);
             if (!objectExists) {
-                PutObjectRequest request = PutObjectRequest.builder()
+
+                PutObjectRequest.Builder builderRequest = PutObjectRequest.builder()
                         .bucket(bucket)
                         .key(fullKey)
                         .contentLength(contentLength)
-                        .serverSideEncryption(sse)
-                        .contentEncoding(contentEncoding)
-                        .build();
+                        .contentEncoding(contentEncoding);
 
+                /*
+                    Handle special case for SSE
+                 */
+                String bucketType = StringUtils.substringAfterLast(bucket, "-");
+                if (bucketMap.get(bucketType).getServerSideEncryption()) {
+                    builderRequest
+                            .serverSideEncryption(ServerSideEncryption.AES256);
+
+                }
+                PutObjectRequest request = builderRequest.build();
                 RequestBody body = RequestBody.fromInputStream(inputStream, contentLength);
 
                 result = Maybe.just(Try.ofNullable(s3Client.putObject(request,body)).get());

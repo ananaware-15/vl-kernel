@@ -226,26 +226,27 @@ public class S3ClientImpl implements S3Client {
         }
         Long contentLength = available.get();
 
-        // Get SSE
-        ServerSideEncryption sse;
-        if (bucketMap.get(bucket).getServerSideEncryption()) {
-            sse = ServerSideEncryption.AES256;
-        } else {
-            sse = null;
-        }
-
         Try<PutObjectResponse> result = Try.ofNullable(null);
         if (!isEmpty(fullKey)) {
             Boolean objectExists = doesObjectExist(bucket, fullKey);
             if (!objectExists) {
-                PutObjectRequest request = PutObjectRequest.builder()
+
+                PutObjectRequest.Builder builderRequest = PutObjectRequest.builder()
                         .bucket(bucket)
                         .key(fullKey)
                         .contentLength(contentLength)
-                        .serverSideEncryption(sse)
-                        .contentEncoding(contentEncoding)
-                        .build();
+                        .contentEncoding(contentEncoding);
 
+                /*
+                    Handle special case for SSE
+                 */
+                String bucketType = StringUtils.substringAfterLast(bucket, "-");
+                if (bucketMap.get(bucketType).getServerSideEncryption()) {
+                    builderRequest
+                            .serverSideEncryption(ServerSideEncryption.AES256);
+
+                }
+                PutObjectRequest request = builderRequest.build();
                 RequestBody body = RequestBody.fromInputStream(inputStream, contentLength);
 
                 result = Try.ofNullable(s3Client.putObject(request, body));
@@ -264,6 +265,7 @@ public class S3ClientImpl implements S3Client {
     }
 
     /**
+     * {@inheritDoc}
      * {@inheritDoc}
      */
     @Override

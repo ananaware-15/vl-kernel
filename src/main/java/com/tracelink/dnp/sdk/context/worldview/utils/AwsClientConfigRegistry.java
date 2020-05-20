@@ -6,6 +6,7 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Yaml;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
+import software.amazon.awssdk.services.s3.S3Client;
 
 import java.io.InputStream;
 import java.nio.charset.Charset;
@@ -24,13 +25,16 @@ public class AwsClientConfigRegistry {
      */
     public static AwsClientConfiguration getConfig(ContextLogger contextLogger, ModuleContext moduleContext) {
         if (awsConfig == null) {
+            contextLogger.info("Registering AWS Configuration");
             registerAwsConfig(contextLogger, moduleContext)
                     .onSuccess(config -> awsConfig = config);
+            contextLogger.info("Creating New AWS ClientConfiguration");
             clientConfig = loadClientConfig(contextLogger);
         }
 
         // Weird corner case?
         if (clientConfig == null) {
+            contextLogger.info("Creating New AWS ClientConfiguration");
             clientConfig = loadClientConfig(contextLogger);
         }
 

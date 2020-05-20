@@ -32,7 +32,7 @@ public class S3ClientFactory {
      */
     public static AwsClient getClientInstance(
             ReactiveTypeFlag reactiveTypeFlag, EventHeaders eventHeaders,
-            ModuleContext moduleContext, ContextLogger contextLogger) {
+            ContextLogger contextLogger, ModuleContext moduleContext) {
 
 
         S3ClientsCache s3Clients = S3ClientsCache.getInstance();
@@ -46,12 +46,14 @@ public class S3ClientFactory {
         }
 
         if (reactiveTypeFlag == ReactiveTypeFlag.NON_RX) {
+            contextLogger.info("Creating Non-Rx S3Client");
             client = new S3ClientImpl(
                     eventHeaders.dataSpace(),
                     eventHeaders.appName(),
                     factory.clientConfig,
                     factory.contextLogger);
         } else {
+            contextLogger.info("Creating Rx S3Client");
             client = new S3ClientRxImpl(
                     eventHeaders.dataSpace(),
                     eventHeaders.appName(),

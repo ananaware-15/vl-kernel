@@ -12,7 +12,6 @@ import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.HandlerErrorCode;
 import com.tracelink.dnp.api.exceptions.HttpCodedException;
 import com.tracelink.dnp.api.exceptions.SchemaValidationException;
-import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
@@ -90,6 +89,7 @@ public class TLEventProcessorTest {
 
     private static final long TIMEOUT = 10000;
     private final ExecutorService threadPool = Executors.newFixedThreadPool(20);
+    private final ModuleContext moduleContext = ModuleContext.builder().withModuleName("TLEventProcessorTest").build();
 
     @Mock
     private ContextLogger contextLogger;
@@ -144,6 +144,7 @@ public class TLEventProcessorTest {
                 .withEventHandlerData(createEventHandlerData(handler))
                 .withThreadPool(threadPool)
                 .withModuleConfigMap(moduleConfigMap)
+                .withModuleContext(moduleContext)
                 .build()
                 .blockingGet();
 
@@ -158,6 +159,7 @@ public class TLEventProcessorTest {
                 .withVertx(vertx)
                 .withEventHandlerData(createEventHandlerData(badHandler))
                 .withThreadPool(threadPool)
+                .withModuleContext(moduleContext)
                 .build()
                 .blockingGet();
 
@@ -185,6 +187,7 @@ public class TLEventProcessorTest {
                 .withVertx(vertx)
                 .withEventHandlerData(createEventHandlerData(goodHandler))
                 .withThreadPool(threadPool)
+                .withModuleContext(moduleContext)
                 .build()
                 .blockingGet();
 
@@ -211,6 +214,7 @@ public class TLEventProcessorTest {
                 .withVertx(vertx)
                 .withEventHandlerData(createEventHandlerData(goodHandler))
                 .withThreadPool(threadPool)
+                .withModuleContext(moduleContext)
                 .build()
                 .blockingGet();
 
@@ -266,6 +270,7 @@ public class TLEventProcessorTest {
                 .withVertx(vertx)
                 .withEventHandlerData(createEventHandlerData(goodHandler))
                 .withThreadPool(threadPool)
+                .withModuleContext(moduleContext)
                 .build()
                 .blockingGet();
 
@@ -324,6 +329,7 @@ public class TLEventProcessorTest {
                 .withVertx(vertx)
                 .withEventHandlerData(createEventHandlerData(goodHandler))
                 .withThreadPool(threadPool)
+                .withModuleContext(moduleContext)
                 .build()
                 .blockingGet();
 
@@ -373,6 +379,7 @@ public class TLEventProcessorTest {
                 .withVertx(vertx)
                 .withEventHandlerData(createEventHandlerData(goodHandler))
                 .withThreadPool(threadPool)
+                .withModuleContext(moduleContext)
                 .build()
                 .blockingGet();
 
@@ -428,6 +435,7 @@ public class TLEventProcessorTest {
                 .withVertx(vertx)
                 .withEventHandlerData(createEventHandlerData(goodHandler))
                 .withThreadPool(threadPool)
+                .withModuleContext(moduleContext)
                 .build()
                 .blockingGet();
 
@@ -499,6 +507,7 @@ public class TLEventProcessorTest {
                 .withEventHandlerData(createEventHandlerData(goodHandler))
                 .withThreadPool(threadPool)
                 .withModuleConfigMap(configObj.getMap())
+                .withModuleContext(moduleContext)
                 .build()
                 .blockingGet();
 
@@ -595,6 +604,7 @@ public class TLEventProcessorTest {
                 .withEventHandlerData(createEventHandlerData(goodHandler))
                 .withThreadPool(threadPool)
                 .withModuleConfigMap(moduleConfig)
+                .withModuleContext(moduleContext)
                 .build()
                 .blockingGet();
 
@@ -678,6 +688,7 @@ public class TLEventProcessorTest {
                 .withVertx(vertx)
                 .withEventHandlerData(createEventHandlerData(goodHandler))
                 .withThreadPool(threadPool)
+                .withModuleContext(moduleContext)
                 .build()
                 .blockingGet();
 
@@ -749,6 +760,7 @@ public class TLEventProcessorTest {
                 .withVertx(vertx)
                 .withEventHandlerData(createEventHandlerData(goodHandler))
                 .withThreadPool(threadPool)
+                .withModuleContext(moduleContext)
                 .build()
                 .blockingGet();
 
@@ -836,6 +848,7 @@ public class TLEventProcessorTest {
                 .withVertx(vertx)
                 .withEventHandlerData(createEventHandlerData(goodHandler))
                 .withThreadPool(threadPool)
+                .withModuleContext(moduleContext)
                 .build()
                 .blockingGet();
 
@@ -919,6 +932,7 @@ public class TLEventProcessorTest {
                 .withVertx(vertx)
                 .withEventHandlerData(createEventHandlerData(badHandler))
                 .withThreadPool(threadPool)
+                .withModuleContext(moduleContext)
                 .build()
                 .blockingGet();
 
@@ -1007,6 +1021,7 @@ public class TLEventProcessorTest {
                 .withVertx(vertx)
                 .withEventHandlerData(createEventHandlerData(goodHandler))
                 .withThreadPool(threadPool)
+                .withModuleContext(moduleContext)
                 .build()
                 .blockingGet();
 

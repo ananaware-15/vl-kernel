@@ -17,7 +17,6 @@ import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.OpaConfigurationConstants;
 import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
-import com.tracelink.dnp.sdk.config.TLConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.healthcheck.ApplicationHealthCheck;
@@ -30,7 +29,6 @@ import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
-import io.vertx.config.ConfigChange;
 import io.vertx.core.json.Json;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -75,10 +73,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     protected Completable onStartup() {
         // set vertx instance in VertxUtils (lib-admin-utils)
         VertxUtils.getInstance().init(vertx);
-
-        TLConfigRetriever tlConfigRetriever = new TLConfigRetriever(vertx, baseLogger);
-        tlConfigRetriever.initialize(this::onConfigChange);
-        tlConfigRetriever.rxGetConfig().subscribe();
 
         return Observable.fromIterable(internalDelegates).flatMapCompletable(InternalDelegate::onStartup)
                 .andThen(Completable.defer(this::initializePolicyClient))
@@ -137,11 +131,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
     protected String getBasePackageForHandlers() {
         return "";
-    }
-
-    private void onConfigChange(ConfigChange configChange) {
-        baseLogger.info("App config change : new:{}", configChange.getNewConfiguration().toString());
-        baseLogger.info("App config change : prev:{}", configChange.getPreviousConfiguration().toString());
     }
 
     private Completable createDelegatesAndRegisterConsumers() {

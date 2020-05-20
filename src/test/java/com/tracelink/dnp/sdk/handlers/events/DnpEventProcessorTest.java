@@ -324,26 +324,25 @@ public class DnpEventProcessorTest extends ProcessorTestBase {
         assertThat(header.getErrMsg(), containsString("DEMO"));
     }
 
-    // TODO: Temporarily commented out due to removal of health check
-//    @Test
-//    public void testHandlerServiceUnavailableErrorFullPipe() throws InterruptedException {
-//        PowerMockito.when(ApplicationHealthCheck.isHealthy()).thenReturn(false);
-//        String payloadText = "TEST FULL";
-//        Message<Object> reply = runFullPipelineTest(payloadText, new TLEventHandlerProcessFail(), false, false);
-//
-//        MultiMap replyHeaders = reply.headers();
-//        var optHeaders = Optional.ofNullable(replyHeaders.get("headerJson"));
-//        assertThat(optHeaders.isPresent(), is(true));
-//
-//        var headerTry = Try.of(() -> Json.decodeValue(optHeaders.get(), HeadersInternalResponseHeaderV2.class));
-//        assertThat(headerTry.isSuccess(), is(true));
-//
-//        HeadersInternalResponseHeaderV2 header = headerTry.get();
-//        assertThat(header.getEventName(), is("foo:bar-response:v1"));
-//        assertThat(header.getIsErr(), is(true));
-//        assertThat(header.getExceptionName(), is(ServiceTemporaryUnavailableException.class.getSimpleName()));
-//        assertThat(header.getErrMsg(), containsString("unavailable"));
-//    }
+    @Test
+    public void testHandlerServiceUnavailableErrorFullPipe() throws InterruptedException {
+        PowerMockito.when(ApplicationHealthCheck.isHealthy()).thenReturn(false);
+        String payloadText = "TEST FULL";
+        Message<Object> reply = runFullPipelineTest(payloadText, new TLEventHandlerProcessFail(), false, false);
+
+        MultiMap replyHeaders = reply.headers();
+        var optHeaders = Optional.ofNullable(replyHeaders.get("headerJson"));
+        assertThat(optHeaders.isPresent(), is(true));
+
+        var headerTry = Try.of(() -> Json.decodeValue(optHeaders.get(), HeadersInternalResponseHeaderV2.class));
+        assertThat(headerTry.isSuccess(), is(true));
+
+        HeadersInternalResponseHeaderV2 header = headerTry.get();
+        assertThat(header.getEventName(), is("foo:bar-response:v1"));
+        assertThat(header.getIsErr(), is(true));
+        assertThat(header.getExceptionName(), is(ServiceTemporaryUnavailableException.class.getSimpleName()));
+        assertThat(header.getErrMsg(), containsString("unavailable"));
+    }
 
     private Message<Object> runFullPipelineTest(String payload,
                                                 DnpEventHandler<HelloRequest, HelloResponse> handler,

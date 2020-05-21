@@ -32,7 +32,6 @@ public class OpaUtils {
 
     private static JsonObject generateEnvironmentInfo(Context context) {
         JsonObject envJson = new JsonObject();
-
         envJson.put("environment", Optional.ofNullable(ENVIRONMENT).orElse(EMPTY));
         envJson.put("cluster", Optional.ofNullable(context.configuration().get(CLUSTER))
                 .orElse(EMPTY).toString());

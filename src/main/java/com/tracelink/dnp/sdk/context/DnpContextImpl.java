@@ -75,7 +75,7 @@ public class DnpContextImpl implements DnpContext {
     }
 
     private static S3Client getS3(EventHeaders eventHeaders, ContextLogger logger, ModuleContext moduleContext) {
-        return AwsHub.getInstance(eventHeaders, logger, moduleContext).getS3Client();
+        return AwsHub.getInstance(logger, moduleContext).getS3Client(eventHeaders);
     }
 
     @Override

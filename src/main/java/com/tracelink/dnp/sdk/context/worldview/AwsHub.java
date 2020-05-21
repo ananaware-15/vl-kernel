@@ -13,10 +13,9 @@ import java.util.Map;
 
 public class AwsHub {
 
-    private static volatile AwsHub INSTANCE = null;
+    private static Map<String, AwsHub> hubMap;
 
     private final AwsClientConfiguration clientConfig;
-    private final EventHeaders eventHeaders;
     private final ContextLogger contextLogger;
 
     private final Map<String, S3Client> s3ClientsByRegion;
@@ -24,42 +23,39 @@ public class AwsHub {
     /**
      * AwsHub Constructor
      *
-     * @param eventHeaders  DnpContext EventHeaders {@link EventHeaders}
      * @param contextLogger Shared Logger {@link ContextLogger}
      * @param moduleContext Module context
      */
-    private AwsHub(EventHeaders eventHeaders, ContextLogger contextLogger, ModuleContext moduleContext) {
+    private AwsHub(ContextLogger contextLogger, ModuleContext moduleContext) {
         s3ClientsByRegion = Maps.newHashMap();
         this.clientConfig = AwsClientConfigRegistry.getConfig(contextLogger, moduleContext);
-        this.eventHeaders = eventHeaders;
         this.contextLogger = contextLogger;
     }
 
     /**
      * Static Factory for AwsHub.
-     * @param eventHeaders  DnpContext EventHeaders {@link EventHeaders}
      * @param contextLogger Shared Logger {@link ContextLogger}
      * @param moduleContext Module context
      * @return AwsHub. This is just a control container to manage AWS clients.
      */
-    public static AwsHub getInstance(
-            EventHeaders eventHeaders, ContextLogger contextLogger, ModuleContext moduleContext) {
-        if (INSTANCE == null) {
-            synchronized (AwsHub.class) {
-                if (INSTANCE == null) {
-                    INSTANCE = new AwsHub(eventHeaders, contextLogger, moduleContext);
-                }
-            }
+    public static AwsHub getInstance(ContextLogger contextLogger, ModuleContext moduleContext) {
+        String module = moduleContext.getModuleName();
+        if (hubMap == null) {
+            hubMap = Maps.newConcurrentMap();
         }
-        return INSTANCE;
+
+        if (!hubMap.containsKey(module)) {
+            hubMap.put(module, new AwsHub(contextLogger, moduleContext));
+        }
+        return hubMap.get(module);
     }
 
     /**
      * Creates and Returns an Aws S3Client w/ preconfigured DnpContext attributes
-     *
+     * @param eventHeaders Event specific context*
      * @return {@link S3Client}
      */
-    public S3Client getS3Client() {
+    public S3Client getS3Client(EventHeaders eventHeaders) {
         Region region = clientConfig.getRegion();
         String mapKey = region + eventHeaders.dataSpace();
 

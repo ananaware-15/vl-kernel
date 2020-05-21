@@ -6,7 +6,6 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Yaml;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
-import software.amazon.awssdk.services.s3.S3Client;
 
 import java.io.InputStream;
 import java.nio.charset.Charset;
@@ -19,22 +18,22 @@ public class AwsClientConfigRegistry {
     /**
      * Get client if not exist create a new one.
      *
-     * @param contextLogger Logger to use with registry
-     * @param moduleContext Module context
-     * @return TLAWsclient
+     * @param contextLogger Shared Logger {@link ContextLogger}
+     * @param moduleContext Module context {@link ModuleContext}
+     * @return AwsClientConfiguration
      */
     public static AwsClientConfiguration getConfig(ContextLogger contextLogger, ModuleContext moduleContext) {
         if (awsConfig == null) {
-            contextLogger.info("Registering AWS Configuration");
+            contextLogger.debug("Registering AWS Configuration");
             registerAwsConfig(contextLogger, moduleContext)
                     .onSuccess(config -> awsConfig = config);
-            contextLogger.info("Creating New AWS ClientConfiguration");
+            contextLogger.debug("Creating New AWS ClientConfiguration");
             clientConfig = loadClientConfig(contextLogger);
         }
 
         // Weird corner case?
         if (clientConfig == null) {
-            contextLogger.info("Creating New AWS ClientConfiguration");
+            contextLogger.debug("Creating New AWS ClientConfiguration");
             clientConfig = loadClientConfig(contextLogger);
         }
 

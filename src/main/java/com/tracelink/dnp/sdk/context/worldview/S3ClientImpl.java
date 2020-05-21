@@ -266,7 +266,6 @@ public class S3ClientImpl implements S3Client {
 
     /**
      * {@inheritDoc}
-     * {@inheritDoc}
      */
     @Override
     public Try<PutObjectResponse> putString(S3TypeEnum s3TypeEnum, String keyRelative, String input) {

@@ -77,7 +77,7 @@ public class DnpContextRxImpl implements DnpContextRx {
     }
 
     private static S3ClientRx getS3(EventHeaders eventHeaders, ContextLogger logger, ModuleContext moduleContext) {
-        return AwsHubRx.getInstance(eventHeaders, logger, moduleContext).getS3ClientRx();
+        return AwsHubRx.getInstance(logger, moduleContext).getS3ClientRx(eventHeaders);
     }
 
     @Override

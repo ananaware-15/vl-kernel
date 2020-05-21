@@ -23,10 +23,14 @@ public class S3ClientsCache implements TLCache {
         return INSTANCE;
     }
 
+    //TODO Change "cacheKey" to its components (Region::Dataspace)
+    // This was previously constructed by the S3ClientFactory, which was removed.
     public AwsClient getClient(String cacheKey) {
         return s3clients.getIfPresent(cacheKey);
     }
 
+    //TODO Change "cacheKey" to its components (Region::Dataspace)
+    // This was previously constructed by the S3ClientFactory, which was removed.
     public void putClient(String cacheKey, AwsClient awsClient) {
         s3clients.put(cacheKey, awsClient);
     }

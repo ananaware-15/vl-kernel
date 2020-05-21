@@ -57,7 +57,7 @@ public class DnpPolicyClientImpl implements PolicyClient {
 
     private Boolean verifyMultiplePolicies(DnpOpaInput opaInputJson, String policyName) throws DnpException {
         logger.debug("NonRx-verifyMultiplePolicies(): policy to verify {}", policyName);
-        logger.debug("NonRx-verifyMultiplePolicies(): input to  verify {}", opaInputJson);
+        logger.debug("NonRx-verifyMultiplePolicies(): input to  verify {}", opaInputJson.toJson().toString());
         PolicyUtils policyUtils = initialize();
         List<String> availablePolicies
                 = policyUtils.sortAvailablePolicies(TLPolicyLoader.searchPolicyEndWith(policyName));

@@ -57,7 +57,7 @@ public class DnpPolicyClientRxImpl implements PolicyClientRx {
 
     private Single<Boolean> verifyMultiplePolicies(DnpOpaInput opaInputJson, String policyName) {
         logger.debug("Rx-verifyMultiplePolicies(): policy to verify {}", policyName);
-        logger.debug("Rx-verifyMultiplePolicies(): input to  verify {}", opaInputJson);
+        logger.debug("Rx-verifyMultiplePolicies(): input to  verify {}", opaInputJson.toJson().toString());
         PolicyUtils policyUtils = initialize();
 
         if (opaInputJson == null) {

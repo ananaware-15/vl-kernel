@@ -51,7 +51,7 @@ public class TLRxPolicyClientImpl implements RxPolicyClient {
 
     private Single<Boolean> verifyMultiplePolicies(TLOpaInput opaInputJson, String policyName) {
         defaultLogger.debug("Rx-verifyMultiplePolicies(): policy to verify {}", policyName);
-        defaultLogger.debug("Rx-verifyMultiplePolicies(): input to  verify {}", opaInputJson);
+        defaultLogger.debug("Rx-verifyMultiplePolicies(): input to  verify {}", opaInputJson.toJson().toString());
 
         if (opaInputJson == null) {
             return Single.just(false);

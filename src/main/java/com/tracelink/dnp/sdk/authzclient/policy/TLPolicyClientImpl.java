@@ -52,7 +52,7 @@ public class TLPolicyClientImpl implements PolicyClient {
 
     private Boolean verifyMultiplePolicies(TLOpaInput opaInputJson, String policyName) throws HttpCodedException {
         defaultLogger.debug("NonRx-verifyMultiplePolicies(): policy to verify {}", policyName);
-        defaultLogger.debug("NonRx-verifyMultiplePolicies(): input to  verify {}", opaInputJson);
+        defaultLogger.debug("NonRx-verifyMultiplePolicies(): input to  verify {}", opaInputJson.toJson().toString());
         List<String> availablePolicies
                 = policyUtils.sortAvailablePolicies(TLPolicyLoader.searchPolicyEndWith(policyName));
 

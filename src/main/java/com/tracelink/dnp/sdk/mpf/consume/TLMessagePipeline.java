@@ -74,7 +74,8 @@ public class TLMessagePipeline {
     }
 
     public Completable start() {
-
+        contextLogger.debug("Message pipeline config: {}", config);
+        contextLogger.debug("Consumer config: {}", consumerConfig);
         for (int i = 0; i < numberOfConsumers; i++) {
             mpfConsumers.add(new TLMPFConsumer(vertx, moduleContext, contextLogger, consumerConfig));
         }

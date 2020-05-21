@@ -173,11 +173,10 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                         Observable.fromIterable(internalDelegates)
                                 .flatMapCompletable(delegate ->
                                         delegate.registerConsumers(moduleContext, scanResultHelper)
-                                                .andThen(this.startMessagePipelineManager(moduleContext, scanResultHelper))
                                                 .onErrorResumeNext(ex -> {
                                                     baseLogger.error("failed to register consumers", ex);
                                                     return Completable.complete();
-                                                })));
+                                                })).andThen(startMessagePipelineManager(moduleContext, scanResultHelper)));
     }
 
     private Completable startMessagePipelineManager(ModuleContext moduleContext, ScanResultHelper scanResultHelper) {
@@ -187,10 +186,12 @@ public class TLApplicationVerticle extends TLBaseVerticle {
             return Completable.complete();
         } else {
             return Single.just(new TLMessagePipelineManager(moduleContext, baseLogger, vertx))
-                    .doOnSuccess(msgPipelineManager -> this.messagePipelineManager = msgPipelineManager)
+                    .map(msgPipelineManager -> {
+                        this.messagePipelineManager = msgPipelineManager;
+                        return msgPipelineManager;
+                    })
                     .doOnError(err -> baseLogger.error("Fail to create message pipeline manager", err))
-                    .ignoreElement()
-                    .andThen(messagePipelineManager.start())
+                    .flatMapCompletable(messagePipelineManager -> messagePipelineManager.start())
                     .doOnError(err -> baseLogger.error("Fail to start message pipeline manager", err))
                     .doOnComplete(() -> baseLogger.info("Successfully start the message pipeline"));
         }

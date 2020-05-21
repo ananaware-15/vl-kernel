@@ -56,6 +56,7 @@ public class TLMessagePipelineManager {
     private static final long CONFIG_CHECK_INTERVAL = 5000;
     public Completable start() {
         return getMessagePipelineConfigs()
+                .doOnSuccess(messagePipelineList -> contextLogger.debug("messagePipelineList size is {}", messagePipelineList.size()))
                 .flatMapObservable(Observable::fromIterable)
                 .map(this::createMessagePipeline)
                 .flatMapCompletable(this::startAndStoreMessagePipeline)
@@ -64,7 +65,6 @@ public class TLMessagePipelineManager {
                     vertx.setPeriodic(CONFIG_CHECK_INTERVAL, timerId -> {
                         checkAndConfigChange()
                                 .doOnError(err -> contextLogger.error("Fail to check and apply config"))
-                                .doOnComplete(() -> contextLogger.debug("Successfully check & apply config change"))
                                 .subscribe();
                     });
                 });
@@ -75,6 +75,7 @@ public class TLMessagePipelineManager {
                 .toSingle()
                 .doOnError(err -> contextLogger.error("App name is empty", err))
                 .flatMap(mpfConfigRetriever::getConfigForAppMesssageInfo)
+                .doOnSuccess(appMessageInfo -> contextLogger.debug("appMessageInfo is {}", appMessageInfo))
                 .doOnError(err -> contextLogger.error("Fail to get app message info", err))
                 .map(AppMessageInfo::getMessagePipelineList);
     }

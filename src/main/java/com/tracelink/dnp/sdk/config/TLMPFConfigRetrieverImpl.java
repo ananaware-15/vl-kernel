@@ -46,7 +46,7 @@ public class TLMPFConfigRetrieverImpl extends AbstractRedisWrapper implements TL
     @Override
     public Single<MessageType> getConfigForMessageType(String messageTypeFQN) {
         return super.rxGetHashFieldValue(MESSAGE_TYPE_CONFIG_TABLE, messageTypeFQN)
-                .doOnError(err -> contextLogger.error("Fail to get message type config", err))
+                .doOnError(err -> contextLogger.error("Fail to get message type config for {}", messageTypeFQN, err))
                 .flatMap(messageType -> Json.decodeValue(messageType, MessageType.class)
                         .toSingle());
     }
@@ -54,7 +54,7 @@ public class TLMPFConfigRetrieverImpl extends AbstractRedisWrapper implements TL
     @Override
     public Single<MessageService> getConfigForMessageService(String messageServiceFQN) {
         return super.rxGetHashFieldValue(MESSAGE_SERVICE_CONFIG_TABLE, messageServiceFQN)
-                .doOnError(err -> contextLogger.error("Fail to get message service config", err))
+                .doOnError(err -> contextLogger.error("Fail to get message service config for {}", messageServiceFQN, err))
                 .flatMap(messageService -> Json.decodeValue(messageService, MessageService.class)
                         .toSingle());
     }
@@ -62,7 +62,7 @@ public class TLMPFConfigRetrieverImpl extends AbstractRedisWrapper implements TL
     @Override
     public Single<MessageTopic> getConfigForMessageTopic(String messageTopicFQN) {
         return super.rxGetHashFieldValue(MESSAGE_TOPIC_CONFIG_TABLE, messageTopicFQN)
-                .doOnError(err -> contextLogger.error("Fail to get message topic config", err))
+                .doOnError(err -> contextLogger.error("Fail to get message topic config for {}", messageTopicFQN, err))
                 .flatMap(messageTopic -> Json.decodeValue(messageTopic, MessageTopic.class)
                         .toSingle());
     }
@@ -70,7 +70,7 @@ public class TLMPFConfigRetrieverImpl extends AbstractRedisWrapper implements TL
     @Override
     public Single<AppMessageInfo> getConfigForAppMesssageInfo(String appName) {
         return super.rxGetHashFieldValue(APP_MESSAGE_INFO_TABLE, appName)
-                .doOnError(err -> contextLogger.error("Fail to get app message config", err))
+                .doOnError(err -> contextLogger.error("Fail to get app message config for {}", appName, err))
                 .flatMap(appMessageInfo -> Json.decodeValue(appMessageInfo, AppMessageInfo.class)
                         .toSingle());
     }

@@ -114,7 +114,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                                 createAndRegisterMessageHandlerProcessor(classHandler, configMapAsJsonObject)
                                         // ignore the error if handlers fail to register
                                         .onErrorComplete()))
-                .doOnComplete(() -> defaultLogger.debug("Total {} Message Handlers registered: {}",
+                .doOnComplete(() -> defaultLogger.info("Total {} Message Handlers registered: {}",
                         getType(), messageProcessors.size()));
     }
 

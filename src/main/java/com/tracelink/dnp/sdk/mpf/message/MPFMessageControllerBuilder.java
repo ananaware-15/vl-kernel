@@ -59,7 +59,7 @@ public  class MPFMessageControllerBuilder{
 
     private TLMessageProcessor getMessageProcessor() {
         // TODO get message handler
-        return null;
+        return messageProcessor;
     }
 
     private TLContext buildContext() {

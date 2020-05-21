@@ -89,14 +89,16 @@ public class TLMPFConsumer {
 
     private Completable createKafkaConsumer(String bootstrapServerAddress) {
 
-        return Completable.fromRunnable(() -> {
+        return Single.fromCallable(() -> {
             TLKafkaConsumerConfig kafkaConsumerConfig = TLKafkaConsumerConfig.builder()
                     .withBootstrapServers(bootstrapServerAddress)
                     .withEnableAutoCommit(false)
                     .withGroupId(config.getConsumerGroupName())
                     .build();
             kafkaConsumer = KafkaConsumer.create(vertx, kafkaConsumerConfig.toMap());
-        }).andThen(kafkaConsumer.rxSubscribe(config.topicsToPoll))
+            return kafkaConsumer;
+        }).flatMapCompletable(consumer -> consumer.rxSubscribe(config.topicsToPoll))
+                .doOnComplete(() -> contextLogger.debug("Successfully Subscribe topics: {}", config.topicsToPoll))
                 .doOnError(err -> contextLogger.error("Fail to create kafka consumer", err));
     }
 
@@ -156,6 +158,8 @@ public class TLMPFConsumer {
 
         return Observable.fromIterable(recordList)
                 .flatMapCompletable(this::processConsumerRecord)
+                // TODO make sure will handle all errors and commit messages
+                //.onErrorComplete()
                 .andThen(Completable.defer(() -> kafkaConsumer.rxCommit()))
                 .doOnComplete(() -> contextLogger.info("Successfully processed all {} messages", recordList.size()))
                 .doOnError(err -> contextLogger.error("Fail to processed messages"));
@@ -233,8 +237,8 @@ public class TLMPFConsumer {
 
         return Observable.fromIterable(messageServices)
                 .flatMapSingle(messageService -> {
-                    String messageHandlerName = String.format("%s:%s", mpfHeader.getDestinationMessageService(), mpfHeader.getInputMessageType());
-                    contextLogger.debug("message handler name is messageHandlerName");
+                    String messageHandlerName = String.format("%s:%s", messageService, mpfHeader.getInputMessageType());
+                    contextLogger.debug("message handler name is {}", messageHandlerName);
                     return Single.just("")
                             .flatMap(emptyPrefix -> {
                                 if (PropertiesUtils.disableRouting()) {
@@ -253,7 +257,7 @@ public class TLMPFConsumer {
                 .map(messageHandlerFQN -> {
                     Optional<TLMessageProcessor> messageProcessorOptional = messageHandlersRepo.getMessageHandler(messageHandlerFQN);
                     if (messageProcessorOptional.isEmpty()) {
-                        contextLogger.debug("Message handler {} not found", messageHandlerFQN);
+                        contextLogger.info("Message handler {} not found, message not for this app?", messageHandlerFQN);
                     }
                     return messageProcessorOptional;
                 })
@@ -316,6 +320,10 @@ public class TLMPFConsumer {
             return this;
         }
 
+        @Override
+        public String toString() {
+            return Json.encode(this).orElse("InvalidConfig");
+        }
     }
 
 }

@@ -8,6 +8,8 @@
 
 package com.tracelink.dnp.sdk.mpf.message;
 
+import com.tracelink.dnp.utils.parser.JsonObject;
+
 /**
  * The class to for mpf message that will be saved in S3
  * 
@@ -17,7 +19,7 @@ public class MPFMessageInternal {
     private MPFContextInternal mpfContextInternal;
     private MPFHeaderInternal mpfHeaderInternal;
     private DNPMessageHeaderInternal dnpMessageHeaderInternal;
-    private String payload;
+    private JsonObject payload;
 
     public MPFContextInternal getMpfContextInternal() {
         return mpfContextInternal;
@@ -43,11 +45,11 @@ public class MPFMessageInternal {
         this.dnpMessageHeaderInternal = dnpMessageHeaderInternal;
     }
 
-    public String getPayload() {
+    public JsonObject getPayload() {
         return payload;
     }
 
-    public void setPayload(String payload) {
+    public void setPayload(JsonObject payload) {
         this.payload = payload;
     }
 }

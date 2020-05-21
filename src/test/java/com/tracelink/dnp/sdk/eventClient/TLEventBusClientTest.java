@@ -19,6 +19,7 @@ import com.tracelink.dnp.sdk.events.client.TLEventClient;
 import com.tracelink.dnp.sdk.healthcheck.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.utils.Utils;
+import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
 import io.vertx.core.DeploymentOptions;
 import io.vertx.core.VertxOptions;
@@ -29,6 +30,7 @@ import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.VertxPrometheusOptions;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.spi.cluster.ignite.IgniteClusterManager;
+import org.apache.commons.lang3.reflect.FieldUtils;
 import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Before;
@@ -126,6 +128,8 @@ public class TLEventBusClientTest {
                 Utils.createLogger(vertx, "", "", "", TLEventBusClientTest.class, null, null);
 
         WorldviewClientsCache.getInstance().init(vertx);
+        //Clearing the ApplicationHealthCheck INSTANCE in case it was already initialized.
+        Try.run(() -> FieldUtils.writeDeclaredStaticField(ApplicationHealthCheck.class, "INSTANCE", null, true));
         ApplicationHealthCheck.init(vertx.getDelegate(), 60000L);
         prefixLookupManager = Mockito.mock(PrefixLookupManagerVertex.class);
 

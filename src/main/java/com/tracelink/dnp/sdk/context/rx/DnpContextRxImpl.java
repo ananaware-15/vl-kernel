@@ -20,11 +20,9 @@ import com.tracelink.dnp.sdk.context.configuration.ConfigurationClientImpl;
 import com.tracelink.dnp.sdk.context.headers.HeadersImpl;
 import com.tracelink.dnp.sdk.context.timer.rx.TimerClientRxImpl;
 import com.tracelink.dnp.sdk.context.transport.rx.TransportClientRxImpl;
-import com.tracelink.dnp.sdk.context.worldview.S3ClientFactory;
 import com.tracelink.dnp.sdk.context.worldview.rx.AwsHubRx;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientsRxCache;
 import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewClientRxImpl;
-import com.tracelink.dnp.sdk.utils.ReactiveTypeFlag;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 
 public class DnpContextRxImpl implements DnpContextRx {
@@ -79,9 +77,7 @@ public class DnpContextRxImpl implements DnpContextRx {
     }
 
     private static S3ClientRx getS3(EventHeaders eventHeaders, ContextLogger logger, ModuleContext moduleContext) {
-//        return (S3ClientRx) S3ClientFactory.getClientInstance(
-//                ReactiveTypeFlag.RX, eventHeaders, logger, moduleContext);
-        return AwsHubRx.getInstance(logger, moduleContext).getS3ClientRx(eventHeaders);
+        return AwsHubRx.getInstance(eventHeaders, logger, moduleContext).getS3ClientRx();
     }
 
     @Override

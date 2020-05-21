@@ -19,10 +19,8 @@ import com.tracelink.dnp.sdk.context.headers.HeadersImpl;
 import com.tracelink.dnp.sdk.context.timer.TimerClientImpl;
 import com.tracelink.dnp.sdk.context.transport.TransportClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.AwsHub;
-import com.tracelink.dnp.sdk.context.worldview.S3ClientFactory;
 import com.tracelink.dnp.sdk.context.worldview.TLDBClientsCache;
 import com.tracelink.dnp.sdk.context.worldview.WorldviewClientImpl;
-import com.tracelink.dnp.sdk.utils.ReactiveTypeFlag;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 
 public class DnpContextImpl implements DnpContext {
@@ -77,9 +75,7 @@ public class DnpContextImpl implements DnpContext {
     }
 
     private static S3Client getS3(EventHeaders eventHeaders, ContextLogger logger, ModuleContext moduleContext) {
-        return new AwsHub(eventHeaders, logger, moduleContext).getS3Client();
-//        return (S3Client) S3ClientFactory.getClientInstance(
-//                ReactiveTypeFlag.NON_RX, eventHeaders, logger, moduleContext);
+        return AwsHub.getInstance(eventHeaders, logger, moduleContext).getS3Client();
     }
 
     @Override

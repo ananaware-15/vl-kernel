@@ -13,11 +13,13 @@ import java.util.Map;
 
 public class AwsHub {
 
+    private static volatile AwsHub INSTANCE = null;
+
     private final AwsClientConfiguration clientConfig;
     private final EventHeaders eventHeaders;
     private final ContextLogger contextLogger;
 
-    private final Map<String, S3Client> s3ClientsByRegion = Maps.newHashMap();
+    private final Map<String, S3Client> s3ClientsByRegion;
 
     /**
      * AwsHub Constructor
@@ -26,10 +28,23 @@ public class AwsHub {
      * @param contextLogger Shared Logger {@link ContextLogger}
      * @param moduleContext Module context
      */
-    public AwsHub(EventHeaders eventHeaders, ContextLogger contextLogger, ModuleContext moduleContext) {
+    private AwsHub(EventHeaders eventHeaders, ContextLogger contextLogger, ModuleContext moduleContext) {
+        s3ClientsByRegion = Maps.newHashMap();
         this.clientConfig = AwsClientConfigRegistry.getConfig(contextLogger, moduleContext);
         this.eventHeaders = eventHeaders;
         this.contextLogger = contextLogger;
+    }
+
+    public static AwsHub getInstance(
+            EventHeaders eventHeaders, ContextLogger contextLogger, ModuleContext moduleContext) {
+        if (INSTANCE == null) {
+            synchronized (AwsHub.class) {
+                if (INSTANCE == null) {
+                    INSTANCE = new AwsHub(eventHeaders, contextLogger, moduleContext);
+                }
+            }
+        }
+        return INSTANCE;
     }
 
     /**
@@ -41,7 +56,6 @@ public class AwsHub {
         Region region = clientConfig.getRegion();
         String mapKey = region + eventHeaders.dataSpace();
 
-        // Try to reuse client
         if (s3ClientsByRegion.containsKey(mapKey)) {
             return s3ClientsByRegion.get(mapKey);
         }
@@ -54,6 +68,4 @@ public class AwsHub {
         s3ClientsByRegion.put(mapKey, s3);
         return s3;
     }
-
-
 }

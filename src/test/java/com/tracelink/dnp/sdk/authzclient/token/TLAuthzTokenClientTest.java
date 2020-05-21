@@ -41,7 +41,7 @@ public class TLAuthzTokenClientTest {
         PublicKey key = PowerMockito.mock(PublicKey.class);
         TLAuthzTokenClient client = new TLAuthzTokenClient(() -> key, jwt, logger);
         assertNotNull(client);
-        assertEquals(StringUtils.EMPTY, client.getNetworkNodeId());
+        assertNull(client.getNetworkNodeId());
     }
 
     @Test
@@ -51,7 +51,7 @@ public class TLAuthzTokenClientTest {
         PublicKey key = PowerMockito.mock(PublicKey.class);
         TLAuthzTokenClient client = new TLAuthzTokenClient(() -> key, jwt, logger);
         assertNotNull(client);
-        assertEquals(StringUtils.EMPTY, client.getNetworkNodeId());
+        assertNull(client.getNetworkNodeId());
     }
 
     @Test(expected = UnauthorizedException.class)
@@ -95,23 +95,7 @@ public class TLAuthzTokenClientTest {
         assertNull(client);
     }
 
-    @Test(expected = InternalException.class)
-    public void Token_Missing_User_Claim() {
-        ContextLogger logger  = PowerMockito.mock(ContextLogger.class);
-        KeyPair keyPair = Keys.keyPairFor(SignatureAlgorithm.RS256);
-
-        String jwt = Jwts.builder()
-                .setExpiration(DateTime.now().plusHours(1).toDate())
-                .setIssuedAt(DateTime.now().toDate())
-                .signWith(keyPair.getPrivate(), SignatureAlgorithm.RS256)
-                .claim(TLAuthzTokenClient.COMPANIES, List.of(getRandomCompany()))
-                .compact();
-
-        TLAuthzTokenClient client = new TLAuthzTokenClient(() -> keyPair.getPublic(), jwt, logger);
-        assertNull(client);
-    }
-
-    @Test(expected = InternalException.class)
+    @Test
     public void Token_Missing_User_Id_Claim() {
         HashMap user = getUser();
         // Removing the user id
@@ -128,10 +112,11 @@ public class TLAuthzTokenClientTest {
                 .compact();
 
         TLAuthzTokenClient client = new TLAuthzTokenClient(() -> keyPair.getPublic(), jwt, logger);
-        assertNull(client);
+        assertNotNull(client);
+        assertEquals(StringUtils.EMPTY, client.getUserId());
     }
 
-    @Test(expected = InternalException.class)
+    @Test
     public void Token_Missing_User_Email_Claim() {
         HashMap user = getUser();
         // Removing the user email
@@ -148,11 +133,12 @@ public class TLAuthzTokenClientTest {
                 .compact();
 
         TLAuthzTokenClient client = new TLAuthzTokenClient(() -> keyPair.getPublic(), jwt, logger);
-        assertNull(client);
+        assertNotNull(client);
+        assertEquals(StringUtils.EMPTY, client.getUserEmail());
     }
 
     @Test
-    public void Token_getNetworkNodeId_MissingClaim() {
+    public void Token_getNetworkNodeId_MissingClaim_Companies_Empty() {
         ContextLogger logger  = PowerMockito.mock(ContextLogger.class);
         KeyPair keyPair = Keys.keyPairFor(SignatureAlgorithm.RS256);
 
@@ -161,6 +147,7 @@ public class TLAuthzTokenClientTest {
                 .setIssuedAt(DateTime.now().toDate())
                 .signWith(keyPair.getPrivate(), SignatureAlgorithm.RS256)
                 .claim(TLAuthzTokenClient.USER, getUser())
+                .claim(TLAuthzTokenClient.COMPANIES, List.of())
                 .compact();
 
         TLAuthzTokenClient client = new TLAuthzTokenClient(() -> keyPair.getPublic(), jwt, logger);

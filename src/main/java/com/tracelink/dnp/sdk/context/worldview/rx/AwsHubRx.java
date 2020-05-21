@@ -13,15 +13,13 @@ import java.util.Map;
 
 public class AwsHubRx {
 
-    private static Map<String, AwsHubRx> hubMap;
+    private static final Map<String, AwsHubRx> CONCURRENT_HUBMAP = Maps.newConcurrentMap();
+    private static final Map<String, S3ClientRx> S3CLIENT_MAP = Maps.newConcurrentMap();
 
     private final AwsClientConfiguration clientConfig;
     private final ContextLogger contextLogger;
 
-    private final Map<String, S3ClientRx> s3RxClientsByRegion;
-
     private AwsHubRx(ContextLogger contextLogger, ModuleContext moduleContext) {
-        s3RxClientsByRegion = Maps.newHashMap();
         this.contextLogger = contextLogger;
         this.clientConfig = AwsClientConfigRegistry.getConfig(contextLogger, moduleContext);
     }
@@ -35,14 +33,10 @@ public class AwsHubRx {
     public static AwsHubRx getInstance(ContextLogger contextLogger, ModuleContext moduleContext) {
         String module = moduleContext.getModuleName();
 
-        if (hubMap == null) {
-            hubMap = Maps.newConcurrentMap();
+        if (!CONCURRENT_HUBMAP.containsKey(module)) {
+            CONCURRENT_HUBMAP.put(module, new AwsHubRx(contextLogger, moduleContext));
         }
-
-        if (!hubMap.containsKey(module)) {
-            hubMap.put(module, new AwsHubRx(contextLogger, moduleContext));
-        }
-        return hubMap.get(module);
+        return CONCURRENT_HUBMAP.get(module);
     }
 
     /**
@@ -54,18 +48,15 @@ public class AwsHubRx {
         Region region = clientConfig.getRegion();
         String mapKey = region + eventHeaders.dataSpace();
 
-        contextLogger.info(String.valueOf(s3RxClientsByRegion.values()));
-        if (s3RxClientsByRegion.containsKey(mapKey)) {
-            return s3RxClientsByRegion.get(mapKey);
+        if (!S3CLIENT_MAP.containsKey(mapKey)) {
+            S3ClientRx s3 = new S3ClientRxImpl(
+                    eventHeaders.dataSpace(),
+                    eventHeaders.appName(),
+                    clientConfig,
+                    contextLogger);
+            S3CLIENT_MAP.put(mapKey, s3);
         }
-
-        S3ClientRx s3 = new S3ClientRxImpl(
-                eventHeaders.dataSpace(),
-                eventHeaders.appName(),
-                clientConfig,
-                contextLogger);
-        s3RxClientsByRegion.put(mapKey, s3);
-        return s3;
+        return S3CLIENT_MAP.get(mapKey);
     }
 
 

@@ -90,6 +90,7 @@ public class TLEventProcessorTest {
 
     private static final long TIMEOUT = 10000;
     private final ExecutorService threadPool = Executors.newFixedThreadPool(20);
+    private final ModuleContext moduleContext = ModuleContext.builder().withModuleName("TLEventProcessorTest").build();
 
     @Mock
     private ContextLogger contextLogger;
@@ -144,6 +145,7 @@ public class TLEventProcessorTest {
                 .withEventHandlerData(createEventHandlerData(handler))
                 .withThreadPool(threadPool)
                 .withModuleConfigMap(moduleConfigMap)
+                .withModuleContext(moduleContext)
                 .build()
                 .blockingGet();
 
@@ -158,6 +160,7 @@ public class TLEventProcessorTest {
                 .withVertx(vertx)
                 .withEventHandlerData(createEventHandlerData(badHandler))
                 .withThreadPool(threadPool)
+                .withModuleContext(moduleContext)
                 .build()
                 .blockingGet();
 
@@ -185,6 +188,7 @@ public class TLEventProcessorTest {
                 .withVertx(vertx)
                 .withEventHandlerData(createEventHandlerData(goodHandler))
                 .withThreadPool(threadPool)
+                .withModuleContext(moduleContext)
                 .build()
                 .blockingGet();
 
@@ -211,6 +215,7 @@ public class TLEventProcessorTest {
                 .withVertx(vertx)
                 .withEventHandlerData(createEventHandlerData(goodHandler))
                 .withThreadPool(threadPool)
+                .withModuleContext(moduleContext)
                 .build()
                 .blockingGet();
 
@@ -266,6 +271,7 @@ public class TLEventProcessorTest {
                 .withVertx(vertx)
                 .withEventHandlerData(createEventHandlerData(goodHandler))
                 .withThreadPool(threadPool)
+                .withModuleContext(moduleContext)
                 .build()
                 .blockingGet();
 
@@ -324,6 +330,7 @@ public class TLEventProcessorTest {
                 .withVertx(vertx)
                 .withEventHandlerData(createEventHandlerData(goodHandler))
                 .withThreadPool(threadPool)
+                .withModuleContext(moduleContext)
                 .build()
                 .blockingGet();
 
@@ -373,6 +380,7 @@ public class TLEventProcessorTest {
                 .withVertx(vertx)
                 .withEventHandlerData(createEventHandlerData(goodHandler))
                 .withThreadPool(threadPool)
+                .withModuleContext(moduleContext)
                 .build()
                 .blockingGet();
 
@@ -428,6 +436,7 @@ public class TLEventProcessorTest {
                 .withVertx(vertx)
                 .withEventHandlerData(createEventHandlerData(goodHandler))
                 .withThreadPool(threadPool)
+                .withModuleContext(moduleContext)
                 .build()
                 .blockingGet();
 
@@ -499,6 +508,7 @@ public class TLEventProcessorTest {
                 .withEventHandlerData(createEventHandlerData(goodHandler))
                 .withThreadPool(threadPool)
                 .withModuleConfigMap(configObj.getMap())
+                .withModuleContext(moduleContext)
                 .build()
                 .blockingGet();
 
@@ -595,6 +605,7 @@ public class TLEventProcessorTest {
                 .withEventHandlerData(createEventHandlerData(goodHandler))
                 .withThreadPool(threadPool)
                 .withModuleConfigMap(moduleConfig)
+                .withModuleContext(moduleContext)
                 .build()
                 .blockingGet();
 
@@ -678,6 +689,7 @@ public class TLEventProcessorTest {
                 .withVertx(vertx)
                 .withEventHandlerData(createEventHandlerData(goodHandler))
                 .withThreadPool(threadPool)
+                .withModuleContext(moduleContext)
                 .build()
                 .blockingGet();
 
@@ -749,6 +761,7 @@ public class TLEventProcessorTest {
                 .withVertx(vertx)
                 .withEventHandlerData(createEventHandlerData(goodHandler))
                 .withThreadPool(threadPool)
+                .withModuleContext(moduleContext)
                 .build()
                 .blockingGet();
 
@@ -836,6 +849,7 @@ public class TLEventProcessorTest {
                 .withVertx(vertx)
                 .withEventHandlerData(createEventHandlerData(goodHandler))
                 .withThreadPool(threadPool)
+                .withModuleContext(moduleContext)
                 .build()
                 .blockingGet();
 
@@ -919,6 +933,7 @@ public class TLEventProcessorTest {
                 .withVertx(vertx)
                 .withEventHandlerData(createEventHandlerData(badHandler))
                 .withThreadPool(threadPool)
+                .withModuleContext(moduleContext)
                 .build()
                 .blockingGet();
 
@@ -1007,6 +1022,7 @@ public class TLEventProcessorTest {
                 .withVertx(vertx)
                 .withEventHandlerData(createEventHandlerData(goodHandler))
                 .withThreadPool(threadPool)
+                .withModuleContext(moduleContext)
                 .build()
                 .blockingGet();
 
@@ -1076,14 +1092,13 @@ public class TLEventProcessorTest {
 
         assertTrue("Must have valid headers", optHeaders.isPresent());
 
-        // TODO: Temporarily commented out due to removal of health check
-//        var tryResponseHdrs = Try.of(() -> Json.decodeValue(optHeaders.get(), HeadersInternalResponseHeaderV2.class));
-//        assertTrue("Decode headers must succeed", tryResponseHdrs.isSuccess());
-//        assertEquals("Response topic must match expected", "foo:bar-response:v1", tryResponseHdrs.get().getEventName());
-//        assertTrue("Response must be error", tryResponseHdrs.get().getIsErr());
-//        assertEquals("Exception Name must match", ServiceTemporaryUnavailableException.class.getSimpleName(),
-//                tryResponseHdrs.get().getExceptionName());
-//        Assert.assertTrue(tryResponseHdrs.get().getErrMsg().contains("unavailable"));
+        var tryResponseHdrs = Try.of(() -> Json.decodeValue(optHeaders.get(), HeadersInternalResponseHeaderV2.class));
+        assertTrue("Decode headers must succeed", tryResponseHdrs.isSuccess());
+        assertEquals("Response topic must match expected", "foo:bar-response:v1", tryResponseHdrs.get().getEventName());
+        assertTrue("Response must be error", tryResponseHdrs.get().getIsErr());
+        assertEquals("Exception Name must match", ServiceTemporaryUnavailableException.class.getSimpleName(),
+                tryResponseHdrs.get().getExceptionName());
+        Assert.assertTrue(tryResponseHdrs.get().getErrMsg().contains("unavailable"));
     }
 
     private EventHandlerData<HelloRequest, HelloResponse> createEventHandlerData(

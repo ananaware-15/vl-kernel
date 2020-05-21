@@ -35,6 +35,13 @@ public class AwsHub {
         this.contextLogger = contextLogger;
     }
 
+    /**
+     * Static Factory for AwsHub.
+     * @param eventHeaders  DnpContext EventHeaders {@link EventHeaders}
+     * @param contextLogger Shared Logger {@link ContextLogger}
+     * @param moduleContext Module context
+     * @return AwsHub. This is just a control container to manage AWS clients.
+     */
     public static AwsHub getInstance(
             EventHeaders eventHeaders, ContextLogger contextLogger, ModuleContext moduleContext) {
         if (INSTANCE == null) {

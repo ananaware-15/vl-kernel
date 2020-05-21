@@ -31,6 +31,13 @@ public class AwsHubRx {
         this.clientConfig = AwsClientConfigRegistry.getConfig(contextLogger, moduleContext);
     }
 
+    /**
+     * Static Factory for AwsHubRx.
+     * @param eventHeaders  DnpContext EventHeaders {@link EventHeaders}
+     * @param contextLogger Shared Logger {@link ContextLogger}
+     * @param moduleContext Module context
+     * @return AwsHubRx. This is just a control container to manage AWS clients.
+     */
     public static AwsHubRx getInstance(
             EventHeaders eventHeaders, ContextLogger contextLogger, ModuleContext moduleContext) {
         if (INSTANCE == null) {
@@ -43,6 +50,11 @@ public class AwsHubRx {
         return INSTANCE;
     }
 
+    /**
+     * Creates and Returns an Aws S3Client w/ preconfigured DnpContext attributes
+     *
+     * @return {@link S3ClientRx}
+     */
     public S3ClientRx getS3ClientRx() {
         Region region = clientConfig.getRegion();
         String mapKey = region + eventHeaders.dataSpace();

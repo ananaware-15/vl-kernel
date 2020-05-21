@@ -21,8 +21,10 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.healthcheck.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.healthcheck.TldbHealthCheck;
+import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.InitialSettings;
+import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.sdk.utils.VerticleHelper;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -42,8 +44,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
 import java.util.stream.Collectors;
-
-import static com.tracelink.dnp.sdk.utils.Utils.createStartUpLogger;
 
 @SuppressWarnings("rawtypes")
 public class TLApplicationVerticle extends TLBaseVerticle {
@@ -223,13 +223,17 @@ public class TLApplicationVerticle extends TLBaseVerticle {
      */
     private Completable initializePolicyClient() {
         if (legacyDelegate.initialSettings.getEnableAuthz()) {
+            ContextLogger policyLogger = Utils.createLogger(vertx,
+                    Utils.STARTUP_DATASPACE, "authorization-manager:policy", Utils.STARTUP_OWNERID,
+                    getClass(), null, moduleContext);
+
             return Single.just(moduleContext)
                     .map(ModuleContext::getApplicationId)
                     .map(appId -> TLPolicyLoader.init(legacyDelegate.startupContext, legacyDelegate.getVertex(),
                             OpaConfigurationConstants.OPA_CLIENT_PORT,
                             appId,
                             legacyDelegate.initialSettings.getPolicyLoaderIntervalMs(),
-                            legacyDelegate.defaultLogger))
+                            policyLogger))
                     .flatMapCompletable(TLPolicyLoader::startPolicyLoading);
         } else {
             return Completable.complete();
@@ -254,12 +258,17 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     }
 
     abstract static class InternalDelegate {
+        final TLApplicationVerticle parent;
+        final ContextLogger defaultLogger;
         InitialSettings initialSettings;
-        ContextLogger defaultLogger;
-        TLApplicationVerticle parent;
 
         InternalDelegate(TLApplicationVerticle parent) {
+            LogLicensePlate logLicensePlate = new LogLicensePlate(parent.baseLogger.getLicensePlate());
+
             this.parent = parent;
+            this.defaultLogger = Utils.createLogger(getVertex(),
+                    Utils.STARTUP_DATASPACE, Utils.STARTUP_EVENTNAME, Utils.STARTUP_OWNERID,
+                    this.getClass(), logLicensePlate.generateChildLicensePlate(), parent.moduleContext);
         }
 
         abstract Completable registerEventsAndAppModules(ModuleContext moduleContext,
@@ -304,9 +313,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         Completable registerConsumers(ModuleContext moduleContext,
                                       List<Class> handlersClasses,
                                       List<Class> modulesClasses) {
-
-            defaultLogger = createStartUpLogger(getVertex(), "default", "startup", "prometheus",
-                    this.getClass(), parent.baseLogger.getLicensePlate(), moduleContext);
 
             defaultLogger.info("IS DEBUG ENABLED {}, IS INFO ENABLED {}, IS ERROR ENABLED {}, IS WARN ENABLED {},"
                             + " IS TRACE ENABLED {} ", parent.baseLogger.isDebugEnabled(),

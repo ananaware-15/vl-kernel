@@ -6,20 +6,31 @@ import com.tracelink.dnp.api.context.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.ContextUtils;
 import com.tracelink.dnp.sdk.authzclient.utils.OpaUtils;
+import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import org.apache.commons.lang3.RandomStringUtils;
 import org.junit.Test;
+import org.junit.contrib.java.lang.system.EnvironmentVariables;
 
 import java.util.Map;
 
+import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
+import static org.powermock.api.mockito.PowerMockito.mock;
+import static org.powermock.api.mockito.PowerMockito.when;
 
 public class OpaUtilsTest {
 
     private static final String EMPTY = "empty";
-
+    public final EnvironmentVariables environmentVariables = new EnvironmentVariables();
+    String ns = "local";
+    boolean wvEnabled = true;
+    Map<String, String> env = Map.of(
+            "NAMESPACE", ns,
+            "WV_ENABLE", String.valueOf(wvEnabled)
+    );
     @Test
     public void testGenerateFullAuthorizationInfo() {
         String randomAuthzToken = "{\"User\":\"Authz\"}";
@@ -28,6 +39,9 @@ public class OpaUtilsTest {
         String randomDataspace = RandomStringUtils.randomAlphabetic(10);
         String randomEnvironment = RandomStringUtils.randomAlphabetic(10);
         String randomCluster = RandomStringUtils.randomAlphabetic(10);
+
+
+        env.forEach(environmentVariables::set);
         Context testingContext = new Context() {
             @Override
             public EventHeaders eventHeaders() {
@@ -104,7 +118,7 @@ public class OpaUtilsTest {
         assertEquals(JsonObject.fromJson(fullAuthzInfo).get()
                 .getJsonObject("environment").getString("cluster"), randomCluster);
         assertEquals(JsonObject.fromJson(fullAuthzInfo).get()
-                .getJsonObject("environment").getString("environment"), randomEnvironment);
+                .getJsonObject("environment").getString("environment"),EnvironmentUtils.getNamespace() );
         assertEquals(randomAuthzToken, JsonObject.fromJson(fullAuthzInfo).get()
                 .getJsonObject("principal").toString());
     }
@@ -190,7 +204,7 @@ public class OpaUtilsTest {
         assertEquals(JsonObject.fromJson(fullAuthzInfo).get()
                 .getJsonObject("environment").getString("cluster"), EMPTY);
         assertEquals(JsonObject.fromJson(fullAuthzInfo).get()
-                .getJsonObject("environment").getString("environment"), EMPTY);
+                .getJsonObject("environment").getString("environment"), EnvironmentUtils.getNamespace());
         assertEquals(randomAuthzToken, JsonObject.fromJson(fullAuthzInfo).get()
                 .getJsonObject("principal").toString());
     }

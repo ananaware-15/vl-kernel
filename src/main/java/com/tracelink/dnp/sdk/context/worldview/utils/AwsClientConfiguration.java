@@ -24,7 +24,7 @@ public class AwsClientConfiguration {
      * Constructor for Default Config
      * @param contextLogger {@link ContextLogger}
      */
-    public AwsClientConfiguration(ContextLogger contextLogger) {
+    private AwsClientConfiguration(ContextLogger contextLogger) {
         this.credentialsProvider = null;
         this.clientOverrides = null;
         this.region = Region.US_EAST_1;
@@ -143,6 +143,7 @@ public class AwsClientConfiguration {
             this.awsCredentialsProvider = awsCredentialsProvider;
             return this;
         }
+
 
         public AwsClientConfigBuilder withAwsRegionProvider(AwsRegionProvider regionProvider) {
             this.regionProvider = regionProvider;

@@ -1,12 +1,13 @@
 package com.tracelink.dnp.sdk.context;
 
+import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import io.vertx.core.json.JsonObject;
+import org.apache.commons.lang3.StringUtils;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -28,19 +29,28 @@ public class ModuleContext {
     private final Map<String, Object> configMap;
 
     private ModuleContext(ModuleContextBuilder moduleContextBuilder) {
+        String appName = StringUtils.defaultString(moduleContextBuilder.appName);
+        String applicationId = StringUtils.defaultString(moduleContextBuilder.applicationId);
+
+        Map<String, Object> configMap = Optional.ofNullable(moduleContextBuilder.configMap)
+                .map(Maps::newHashMap)
+                .orElse(Maps.newHashMap());
+        configMap.put("appName", appName);
+        configMap.put("applicationId", applicationId);
+
         this.deploymentName = moduleContextBuilder.deploymentName;
         this.provider = moduleContextBuilder.provider;
         this.moduleName = moduleContextBuilder.moduleName;
         this.buildName = moduleContextBuilder.buildName;
-        this.appName = moduleContextBuilder.appName;
-        this.applicationId = moduleContextBuilder.applicationId;
-        this.manifestIds = moduleContextBuilder.manifestIds;
-        this.appversionIds = moduleContextBuilder.appversionIds;
+        this.appName = appName;
+        this.applicationId = applicationId;
+        this.manifestIds = Optional.ofNullable(moduleContextBuilder.manifestIds).orElse(Lists.newArrayList());
+        this.appversionIds = Optional.ofNullable(moduleContextBuilder.appversionIds).orElse(Lists.newArrayList());
         this.jar = moduleContextBuilder.jar;
         this.deployedAt = moduleContextBuilder.deployedAt;
         this.aws = moduleContextBuilder.aws;
-        this.configs = moduleContextBuilder.configs;
-        this.configMap = moduleContextBuilder.configMap;
+        this.configs = Optional.ofNullable(moduleContextBuilder.configs).orElse(Lists.newArrayList());
+        this.configMap = configMap;
     }
 
     /**
@@ -50,16 +60,13 @@ public class ModuleContext {
      * @return Module context
      */
     public static ModuleContext fromConfig(JsonObject config) {
-        String applicationId = Try.ofNullable(config.getString("applicationId")).orElse("");
-        String appName = Try.ofNullable(config.getString("appName")).orElse("");
-
         return builder()
                 .withDeploymentName(config.getString("deploymentName"))
                 .withProvider(config.getString("provider"))
-                .withApplicationId(applicationId)
+                .withApplicationId(config.getString("applicationId"))
                 .withModuleName(config.getString("moduleName"))
                 .withBuildName(config.getString("buildName"))
-                .withAppName(appName)
+                .withAppName(config.getString("appName"))
                 .withApplicationId(config.getString("applicationId"))
                 .withJar(config.getString("jar"))
                 .withDeployedAt(config.getString("deployedAt"))
@@ -67,14 +74,40 @@ public class ModuleContext {
                 .withConfigMap(Try.ofNullable(config.getJsonObject("moduleConfigMap"))
                         .map(JsonObject::encode)
                         .flatMap(json -> Json.decodeValue(json, TypeReferences.MAP_STRING_OBJECT))
-                        .peek(map -> map.put("applicationId", applicationId))
-                        .peek(map -> map.put("appName", appName))
                         .orElse(Maps.newHashMap()))
                 .build();
     }
 
+    /**
+     * Create an empty builder.
+     *
+     * @return ModuleContextBuilder
+     */
     public static ModuleContextBuilder builder() {
         return new ModuleContextBuilder();
+    }
+
+    /**
+     * Create a builder pre-populated with values from the given module context.
+     *
+     * @param context - Initial values for builder
+     * @return ModuleContextBuilder
+     */
+    public static ModuleContextBuilder builder(ModuleContext context) {
+        return new ModuleContextBuilder()
+                .withDeploymentName(context.deploymentName)
+                .withProvider(context.provider)
+                .withModuleName(context.moduleName)
+                .withBuildName(context.buildName)
+                .withAppName(context.appName)
+                .withApplicationId(context.applicationId)
+                .withManifestIds(context.manifestIds)
+                .withAppversionIds(context.appversionIds)
+                .withJar(context.jar)
+                .withDeployedAt(context.deployedAt)
+                .withAws(context.aws)
+                .withConfigs(context.configs)
+                .withConfigMap(context.configMap);
     }
 
     public String getDeploymentName() {
@@ -94,19 +127,19 @@ public class ModuleContext {
     }
 
     public String getAppName() {
-        return Optional.ofNullable(appName).orElse("");
+        return appName;
     }
 
     public String getApplicationId() {
-        return Optional.ofNullable(applicationId).orElse("");
+        return applicationId;
     }
 
     public List<String> getManifestIds() {
-        return Optional.ofNullable(manifestIds).orElse(new ArrayList<>());
+        return manifestIds;
     }
 
     public List<String> getAppversionIds() {
-        return Optional.ofNullable(appversionIds).orElse(new ArrayList<>());
+        return appversionIds;
     }
 
     public String getJar() {
@@ -136,14 +169,12 @@ public class ModuleContext {
      */
     public String getPrefix() {
 
-        String prefix = String.format("%s:%s:%s:%s:%s:",
+        return String.format("%s:%s:%s:%s:%s:",
                 this.deploymentName,
                 this.provider,
                 this.moduleName,
                 this.buildName,
                 this.appName);
-
-        return prefix;
     }
 
     public static class ModuleContextBuilder {

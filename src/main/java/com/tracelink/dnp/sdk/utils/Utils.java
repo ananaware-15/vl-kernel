@@ -13,6 +13,30 @@ import java.util.Objects;
 
 public class Utils {
 
+    public static final String STARTUP_DATASPACE = "default";
+    public static final String STARTUP_EVENTNAME = "startup";
+    public static final String STARTUP_OWNERID = "prometheus";
+
+    /**
+     * Create context logger.
+     *
+     * @param vertx         - vertx instance
+     * @param dataspace     - dataspace for the context
+     * @param eventName     - Event logger is in context for
+     * @param ownerId       - Owner logger is in context for
+     * @param className     - Class logger is for
+     * @param moduleContext - Module context
+     * @return Logger
+     */
+    public static ContextLogger createLogger(Vertx vertx,
+                                             String dataspace,
+                                             String eventName,
+                                             String ownerId,
+                                             String className,
+                                             ModuleContext moduleContext) {
+        return createLogger(vertx, dataspace, eventName, ownerId, className, null, moduleContext);
+    }
+
     /**
      * Create context logger.
      *
@@ -45,6 +69,26 @@ public class Utils {
      * @param eventName     - Event logger is in context for
      * @param ownerId       - Owner logger is in context for
      * @param className     - Class logger is for
+     * @param moduleContext - Module context
+     * @return Logger
+     */
+    public static ContextLogger createLogger(Vertx vertx,
+                                             String dataspace,
+                                             String eventName,
+                                             String ownerId,
+                                             Class<?> className,
+                                             ModuleContext moduleContext) {
+        return createLogger(vertx, dataspace, eventName, ownerId, className, null, moduleContext);
+    }
+
+    /**
+     * Create context logger.
+     *
+     * @param vertx         - vertx instance
+     * @param dataspace     - dataspace for the context
+     * @param eventName     - Event logger is in context for
+     * @param ownerId       - Owner logger is in context for
+     * @param className     - Class logger is for
      * @param licensePlate  - License plate to create with logger
      * @param moduleContext - Module context
      * @return Logger
@@ -65,31 +109,27 @@ public class Utils {
      * Create context logger for applicationVerticle On Startup.
      *
      * @param vertx         - vertx instance
-     * @param dataspace     - dataspace for the context
-     * @param eventName     - Event logger is in context for
-     * @param ownerId       - Owner logger is in context for
      * @param className     - Class logger is for
-     * @param licensePlate  - License plate to create with logger
      * @param moduleContext - Module context
      * @return Logger
      */
     public static ContextLogger createStartUpLogger(Vertx vertx,
-                                                    String dataspace,
-                                                    String eventName,
-                                                    String ownerId,
                                                     Class<?> className,
-                                                    String licensePlate,
                                                     ModuleContext moduleContext) {
+        String dataspace = STARTUP_DATASPACE;
+        String eventName = STARTUP_EVENTNAME;
+        String ownerId = STARTUP_OWNERID;
+
         return Try.ofNullable(moduleContext)
                 .map(ModuleContext::getConfigMap)
                 .map(x -> new JsonObject(x).getJsonObject(ContextKeys.LOGGING_CONFIGURATION))
                 .filter(Objects::nonNull)
                 .map(entries -> entries.mapTo(LoggingConfiguration.class))
                 .map(loggingConfiguration ->
-                        createBuilder(vertx, dataspace, eventName, ownerId, licensePlate, moduleContext)
+                        createBuilder(vertx, dataspace, eventName, ownerId, null, moduleContext)
                                 .createLoggerWithLevelOnStartup(className, loggingConfiguration))
                 .getOrElseGet(x ->
-                        createBuilder(vertx, dataspace, eventName, ownerId, licensePlate, moduleContext)
+                        createBuilder(vertx, dataspace, eventName, ownerId, null, moduleContext)
                                 .createLogger(className));
     }
 

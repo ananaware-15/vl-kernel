@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk;
 import com.google.common.base.Strings;
 import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
 import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
@@ -86,13 +87,13 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
             ApplicationContext.init(moduleContext);
         }
 
-        baseLogger = Utils.createStartUpLogger(vertx, "default", "startup", "prometheus",
-                this.getClass(), null, moduleContext);
-
+        baseLogger = Utils.createStartUpLogger(vertx, this.getClass(), moduleContext);
         baseLogger.info("Starting module: " + moduleContext.getModuleName());
         baseLogger.info("Loaded config: {}", config.toString());
         baseLogger.info(String.format("Library SDK Version: %s",
                 TLBaseVerticle.class.getPackage().getImplementationVersion()));
+
+        ModuleConfigMonitor.register(moduleContext.getModuleName(), this::onConfigChange);
 
         if (isLocal && disableRouting) {
             return postBuildLookupMgrStage();
@@ -100,6 +101,14 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
             return registerPrefixLookupManager()
                     .flatMapCompletable(lookupManager -> postBuildLookupMgrStage());
         }
+    }
+
+    private void onConfigChange(Map<String, Object> configMap) {
+        baseLogger.info("onConfigChange : new  : {}", Json.encode(configMap).orElse(""));
+        baseLogger.info("onConfigChange : prev : {}", Json.encode(moduleContext.getConfigMap()).orElse(""));
+
+        moduleContext = ModuleContext.builder(moduleContext).withConfigMap(configMap).build();
+        baseLogger = Utils.createStartUpLogger(vertx, this.getClass(), moduleContext);
     }
 
     private synchronized void setupThreadPool() {

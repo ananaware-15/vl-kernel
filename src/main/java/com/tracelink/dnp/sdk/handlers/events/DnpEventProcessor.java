@@ -5,14 +5,13 @@ import com.tracelink.dnp.api.annotation.TLHandler;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.exceptions.AccessDeniedException;
+import com.tracelink.dnp.api.exceptions.ForbiddenException;
 import com.tracelink.dnp.api.handlers.events.DnpEventHandler;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpBaseEventProcessor;
-import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpIntermediateRequest;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.utils.TypeReferenceWrapper;
@@ -130,9 +129,9 @@ public class DnpEventProcessor<T extends TLObject, V extends TLObject>
     private DnpIntermediateRequest<V> handleNonRxEvent(DnpIntermediateRequest<String> input,
                                                        T request,
                                                        String topic) {
-        return verifyPolicy(input)
+        return verifyPolicy(input, request)
                 .filter(val -> val)
-                .switchIfEmpty(Single.error(new AccessDeniedException("Unauthorized to execute the action")))
+                .switchIfEmpty(Single.error(new ForbiddenException("Unauthorized to execute the action")))
                 .flatMap(x -> getContext(input.context())
                         .flatMap(ctx -> processEventTimer.record(() -> handler.processEvent(ctx, request)))
                         .flatMap(resp -> buildResponse(input.event(), input.context(), resp))
@@ -141,14 +140,14 @@ public class DnpEventProcessor<T extends TLObject, V extends TLObject>
                 .blockingGet();
     }
 
-    private Single<Boolean> verifyPolicy(DnpIntermediateRequest<String> input) {
+    private Single<Boolean> verifyPolicy(DnpIntermediateRequest<String> input, T request) {
         boolean handlerEnforcement = moduleConfig.getBoolean("enableHandlerEnforcement", false);
-
+        JsonObject payload = JsonObject.mapFrom(request).orElse(new JsonObject());
         if (handlerEnforcement) {
             String topic = input.context().headers().event().eventTopic();
             String policyName = topic.replace("-", ".").replace(":", ".");
             return getContext(input.context())
-                    .flatMap(ctx -> ctx.policy().verify(policyName))
+                    .flatMap(ctx -> ctx.policy().verify(policyName, payload))
                     .onFailure(ex ->
                             input.context().log().error("Policy verify failed [" + policyName + "]", ex))
                     .toSingle();

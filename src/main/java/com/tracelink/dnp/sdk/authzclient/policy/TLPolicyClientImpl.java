@@ -51,21 +51,22 @@ public class TLPolicyClientImpl implements PolicyClient {
     }
 
     private Boolean verifyMultiplePolicies(TLOpaInput opaInputJson, String policyName) throws HttpCodedException {
-        defaultLogger.info("NonRx- verifyMultiplePolicies(): start ... ");
+        defaultLogger.debug("NonRx-verifyMultiplePolicies(): policy to verify {}", policyName);
+        defaultLogger.debug("NonRx-verifyMultiplePolicies(): input to  verify {}", opaInputJson);
         List<String> availablePolicies
                 = policyUtils.sortAvailablePolicies(TLPolicyLoader.searchPolicyEndWith(policyName));
 
-        defaultLogger.info("Available policies : " + availablePolicies.size());
+        defaultLogger.debug("Available policies {} ", availablePolicies.size());
 
         if (availablePolicies.size() == 0) {
-            defaultLogger.info("No policy found with policy name: " + policyName);
+            defaultLogger.debug("No policy found with policy name {} ", policyName);
             return false;
         }
 
         for (String curPolicy : availablePolicies) {
             Boolean curVerificationRes = Try.of(() -> policyUtils
                     .verifySinglePolicy(curPolicy, opaInputJson.toJson().toString())
-                    .doOnError(err -> defaultLogger.error("failed to verify policy " + err))
+                    .doOnError(err -> defaultLogger.error("Failed to verify policy " + err))
                     .blockingGet())
                     .orElseThrow(ex ->
                             new HttpCodedException(HandlerErrorCode._500_INTERNAL_SERVER_ERROR, ex.getMessage()));

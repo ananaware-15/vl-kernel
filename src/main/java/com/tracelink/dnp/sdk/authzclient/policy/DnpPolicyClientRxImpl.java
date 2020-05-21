@@ -43,7 +43,6 @@ public class DnpPolicyClientRxImpl implements PolicyClientRx {
 
     @Override
     public Single<Boolean> verify(String policyName) {
-        logger.debug("verifyPolicy with name.." + policyName);
         return Single.fromCallable(() ->
                 new DnpOpaInput(DnpOpaUtils.generatePolicyInputPayload(tokenJson, eventInfo, moduleConfig)))
                 .flatMap(opaInputJson -> verifyMultiplePolicies(opaInputJson, policyName));
@@ -51,15 +50,14 @@ public class DnpPolicyClientRxImpl implements PolicyClientRx {
 
     @Override
     public Single<Boolean> verify(String policyName, JsonObject jsonObject) {
-        logger.debug("verifyPolicy with additional data.." + policyName);
         return Single.fromCallable(() ->
                 new DnpOpaInput(DnpOpaUtils.generatePolicyInputPayload(tokenJson, eventInfo, moduleConfig), jsonObject))
                 .flatMap(opaInputJson -> verifyMultiplePolicies(opaInputJson, policyName));
     }
 
     private Single<Boolean> verifyMultiplePolicies(DnpOpaInput opaInputJson, String policyName) {
-        logger.debug("Rx-verifyMultiplePolicies(): start ... ");
-
+        logger.debug("Rx-verifyMultiplePolicies(): policy to verify {}", policyName);
+        logger.debug("Rx-verifyMultiplePolicies(): input to  verify {}", opaInputJson);
         PolicyUtils policyUtils = initialize();
 
         if (opaInputJson == null) {
@@ -69,10 +67,10 @@ public class DnpPolicyClientRxImpl implements PolicyClientRx {
         List<String> availablePolicies
                 = policyUtils.sortAvailablePolicies(TLPolicyLoader.searchPolicyEndWith(policyName));
 
-        logger.info("Available policies : " + availablePolicies.size());
+        logger.debug("Available policies {} ", availablePolicies.size());
 
         if (availablePolicies.size() == 0) {
-            logger.info("No policy found with policy name: " + policyName);
+            logger.debug("No policy found with policy name {} ", policyName);
             return Single.just(false);
         }
 

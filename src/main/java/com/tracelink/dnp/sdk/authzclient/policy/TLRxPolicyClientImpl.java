@@ -50,7 +50,8 @@ public class TLRxPolicyClientImpl implements RxPolicyClient {
     }
 
     private Single<Boolean> verifyMultiplePolicies(TLOpaInput opaInputJson, String policyName) {
-        defaultLogger.info("Rx-verifyMultiplePolicies(): start ... ");
+        defaultLogger.debug("Rx-verifyMultiplePolicies(): policy to verify {}", policyName);
+        defaultLogger.debug("Rx-verifyMultiplePolicies(): input to  verify {}", opaInputJson);
 
         if (opaInputJson == null) {
             return Single.just(false);
@@ -59,10 +60,10 @@ public class TLRxPolicyClientImpl implements RxPolicyClient {
         List<String> availablePolicies
                 = policyUtils.sortAvailablePolicies(TLPolicyLoader.searchPolicyEndWith(policyName));
 
-        defaultLogger.info("Available policies : " + availablePolicies.size());
+        defaultLogger.debug("Available policies {} ", availablePolicies.size());
 
         if (availablePolicies.size() == 0) {
-            defaultLogger.info("No policy found with policy name: " + policyName);
+            defaultLogger.debug("No policy found with policy name {} ", policyName);
             return Single.just(false);
         }
 

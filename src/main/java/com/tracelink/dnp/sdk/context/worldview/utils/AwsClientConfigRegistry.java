@@ -18,19 +18,22 @@ public class AwsClientConfigRegistry {
     /**
      * Get client if not exist create a new one.
      *
-     * @param contextLogger Logger to use with registry
-     * @param moduleContext Module context
-     * @return TLAWsclient
+     * @param contextLogger Shared Logger {@link ContextLogger}
+     * @param moduleContext Module context {@link ModuleContext}
+     * @return AwsClientConfiguration
      */
     public static AwsClientConfiguration getConfig(ContextLogger contextLogger, ModuleContext moduleContext) {
         if (awsConfig == null) {
+            contextLogger.debug("Registering AWS Configuration");
             registerAwsConfig(contextLogger, moduleContext)
                     .onSuccess(config -> awsConfig = config);
+            contextLogger.debug("Creating New AWS ClientConfiguration");
             clientConfig = loadClientConfig(contextLogger);
         }
 
         // Weird corner case?
         if (clientConfig == null) {
+            contextLogger.debug("Creating New AWS ClientConfiguration");
             clientConfig = loadClientConfig(contextLogger);
         }
 

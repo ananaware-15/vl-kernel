@@ -87,9 +87,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
             ApplicationContext.init(moduleContext);
         }
 
-        baseLogger = Utils.createStartUpLogger(vertx, "default", "startup", "prometheus",
-                this.getClass(), null, moduleContext);
-
+        baseLogger = Utils.createStartUpLogger(vertx, this.getClass(), moduleContext);
         baseLogger.info("Starting module: " + moduleContext.getModuleName());
         baseLogger.info("Loaded config: {}", config.toString());
         baseLogger.info(String.format("Library SDK Version: %s",
@@ -110,8 +108,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         baseLogger.info("onConfigChange : prev : {}", Json.encode(moduleContext.getConfigMap()).orElse(""));
 
         moduleContext = ModuleContext.builder(moduleContext).withConfigMap(configMap).build();
-        baseLogger = Utils.createStartUpLogger(vertx, "default", "startup", "prometheus",
-                this.getClass(), null, moduleContext);
+        baseLogger = Utils.createStartUpLogger(vertx, this.getClass(), moduleContext);
     }
 
     private synchronized void setupThreadPool() {

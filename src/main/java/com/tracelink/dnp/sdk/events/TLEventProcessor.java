@@ -15,9 +15,9 @@ import com.tracelink.dnp.api.configuration.BusinessContextConfiguration;
 import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.DnpException;
+import com.tracelink.dnp.api.exceptions.ForbiddenException;
 import com.tracelink.dnp.api.exceptions.HttpCodedException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
@@ -523,7 +523,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         var log = input.handlerContext().log();
         return verifyNonRxPolicy(input, request)
                 .filter(val -> val)
-                .switchIfEmpty(Single.error(new AccessDeniedException("Unauthorized to execute the action")))
+                .switchIfEmpty(Single.error(new ForbiddenException("Unauthorized to execute the action")))
                 .flatMap(x -> Single.fromCallable(() ->
                         processEventTimer.recordCallable(() -> handler.processEvent(input.handlerContext(), request)))
                         .flatMap(payload -> buildRequest(input.event(), input.handlerContext(), payload))
@@ -554,7 +554,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
     private Single<IntermediateRequest<V>> handleRxEvent(IntermediateRequest<String> input, T request) {
         return verifyPolicy(input, request)
                 .filter(val -> val)
-                .switchIfEmpty(Single.error(new AccessDeniedException("Unauthorized to execute the action")))
+                .switchIfEmpty(Single.error(new ForbiddenException("Unauthorized to execute the action")))
                 .flatMap(x -> processEventTimer.record(() ->
                         handlerReactive.processEvent(input.handlerContext(), request))
                         .flatMap(payload -> buildRequest(input.event(), input.handlerContext(), payload)));

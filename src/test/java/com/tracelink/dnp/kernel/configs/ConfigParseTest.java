@@ -313,7 +313,7 @@ public class ConfigParseTest {
 
         Map<String, Object> configMap = moduleContext.getConfigMap();
         assertThat(configMap, is(not(nullValue())));
-        assertThat(configMap.size(), is(1));
+        assertThat(configMap.size(), is(3));
         assertTrue(configMap.containsKey("logging"));
 
         com.tracelink.dnp.utils.parser.JsonObject jsonObject = new com.tracelink.dnp.utils.parser.JsonObject(configMap);

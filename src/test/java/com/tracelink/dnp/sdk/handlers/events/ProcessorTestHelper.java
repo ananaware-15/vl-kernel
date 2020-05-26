@@ -6,6 +6,8 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.handlers.events.DnpEventHandler;
 import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
+import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
 import com.tracelink.dnp.sdk.handlers.events.rx.DnpEventProcessorRx;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
@@ -17,6 +19,8 @@ import io.vertx.reactivex.core.Vertx;
 
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+
+import static com.tracelink.dnp.utils.DnpUtils.uuid;
 
 @SuppressWarnings("rawtypes")
 public class ProcessorTestHelper {
@@ -47,13 +51,14 @@ public class ProcessorTestHelper {
     public static DnpEventProcessor buildProcessor(DnpEventHandler<HelloRequest, HelloResponse> handler,
                                                    Vertx vertx,
                                                    JsonObject config) {
-        return DnpEventProcessor.builder()
+        return new DnpEventProcessorBuilder()
                 .withVertx(vertx)
                 .withThreadPool(threadPool)
                 .withModuleConfig(config)
+                .withModuleContext(buildModuleContext())
                 .withLicensePlate("12345")
                 .withEventHandler(handler)
-                .buildNonRx()
+                .buildNonRx("test")
                 .blockingGet();
     }
 
@@ -74,14 +79,19 @@ public class ProcessorTestHelper {
     public static DnpEventProcessorRx buildProcessor(DnpEventHandlerRx<HelloRequest, HelloResponse> handler,
                                                      Vertx vertx,
                                                      JsonObject config) {
-        return DnpEventProcessor.builder()
+        return new DnpEventProcessorBuilder()
                 .withVertx(vertx)
                 .withThreadPool(threadPool)
                 .withModuleConfig(config)
+                .withModuleContext(buildModuleContext())
                 .withLicensePlate("12345")
                 .withEventHandler(handler)
-                .buildRx()
+                .buildRx("test")
                 .blockingGet();
+    }
+
+    private static ModuleContext buildModuleContext() {
+        return ModuleContext.builder().withApplicationId(uuid()).withAppName("test").build();
     }
 
     public static class TLEventHandlerBad extends DnpEventHandler<HelloRequest, HelloResponse> {

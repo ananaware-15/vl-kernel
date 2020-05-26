@@ -48,6 +48,24 @@ public class EventHeadersImpl implements EventHeaders {
         return this.tokenClient.getNetworkNodeId();
     }
 
+    /**
+     * The User Id.
+     * @return The user identifier.
+     */
+    @Override
+    public String userId() {
+        return this.tokenClient.getUserId();
+    }
+
+    /**
+     * The User Email.
+     * @return The user's email address.
+     */
+    @Override
+    public String userEmail() {
+        return this.tokenClient.getUserEmail();
+    }
+
     @Override
     public String appName() {
         return eventHeaders.getContext().getAppName();

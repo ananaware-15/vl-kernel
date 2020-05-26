@@ -4,6 +4,7 @@ import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.S3Client;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import software.amazon.awssdk.regions.Region;
@@ -12,20 +13,21 @@ import java.util.Map;
 
 public class AwsHub {
 
-    private AwsClientConfiguration clientConfig;
-    private EventHeaders eventHeaders;
-    private ContextLogger contextLogger;
+    private final AwsClientConfiguration clientConfig;
+    private final EventHeaders eventHeaders;
+    private final ContextLogger contextLogger;
 
-    private Map<Region, S3Client> s3ClientsByRegion = Maps.newHashMap();
+    private final Map<Region, S3Client> s3ClientsByRegion = Maps.newHashMap();
 
     /**
      * AwsHub Constructor
      *
      * @param eventHeaders  DnpContext EventHeaders {@link EventHeaders}
      * @param contextLogger Shared Logger {@link ContextLogger}
+     * @param moduleContext Module context
      */
-    public AwsHub(EventHeaders eventHeaders, ContextLogger contextLogger) {
-        clientConfig = AwsClientConfigRegistry.getConfig(contextLogger);
+    public AwsHub(EventHeaders eventHeaders, ContextLogger contextLogger, ModuleContext moduleContext) {
+        this.clientConfig = AwsClientConfigRegistry.getConfig(contextLogger, moduleContext);
         this.eventHeaders = eventHeaders;
         this.contextLogger = contextLogger;
     }

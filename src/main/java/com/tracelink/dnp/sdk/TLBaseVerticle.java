@@ -3,6 +3,8 @@ package com.tracelink.dnp.sdk;
 import com.google.common.base.Strings;
 import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
+import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
@@ -32,16 +34,17 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
 
     public static final String LOCAL_CONFIG_NAME = "localConfig.json";
 
+    protected static ExecutorService threadPool;
+    // A thread pool to handle non-reactive message handlers
+    protected static ExecutorService messageHandlersThreadPool;
     protected String namespace;
     protected JsonObject config;
     protected boolean isLocal;
     protected boolean disableRouting;
     protected Context vertxContext;
     protected PropertiesUtils propertiesUtils = new PropertiesUtils();
-    protected static ContextLogger baseLogger;
-    protected ExecutorService threadPool;
-    // A thread pool to handle non-reactive message handlers
-    protected ExecutorService messageHandlersThreadPool;
+    protected ContextLogger baseLogger;
+    protected ModuleContext moduleContext;
 
     protected abstract String getVerticleName();
 
@@ -56,6 +59,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
      */
     @Override
     public Completable rxStart() {
+
         return startupRoutine()
                 .doOnComplete(() -> baseLogger.info("Completed start up routine"))
                 .doOnError(ex -> baseLogger.error("Failed to start module ! ", ex))
@@ -78,24 +82,21 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         vertxContext = vertx.getOrCreateContext();
         config = vertxContext.config();
         loadLocalConfig();
+        setupThreadPool();
 
-        ModuleContext.initialize(config);
+        moduleContext = ModuleContext.fromConfig(config);
+        if (config.size() > 0) {
+            ApplicationContext.init(moduleContext);
+        }
 
-        baseLogger = Utils.createStartUpLogger(vertx, "default", "startup", "prometheus", this.getClass(), null);
+        baseLogger = Utils.createStartUpLogger(vertx, this.getClass(), moduleContext);
+        baseLogger.info("Starting module: " + moduleContext.getModuleName());
         baseLogger.info("Loaded config: {}", config.toString());
-
         baseLogger.info(String.format("Library SDK Version: %s",
-                TLBaseVerticle.class.getPackage().getImplementationVersion())
-        );
+                TLBaseVerticle.class.getPackage().getImplementationVersion()));
 
-        setupThreadPools();
 
-        TLThreadHelper.setVertxEventLoopScheduler(RxHelper.scheduler(vertx.getDelegate()));
-        TLThreadHelper.setThreadPoolExecutorService(threadPool);
-
-        // create worker scheduler
-        RxJavaPlugins.setComputationSchedulerHandler(scheduler -> TLThreadHelper.getVertxEventLoopScheduler());
-        RxJavaPlugins.setIoSchedulerHandler(scheduler -> TLThreadHelper.getVertxThreadPoolScheduler());
+        ModuleConfigMonitor.register(moduleContext.getModuleName(), this::onConfigChange);
 
         if (isLocal && disableRouting) {
             return postBuildLookupMgrStage();
@@ -105,23 +106,30 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         }
     }
 
-    private static final int DEFAULT_POOL_SIZE = 20;
 
-    /**
-     * Method to setup thread pool to execute event handlers and message handlers
-     * By default event handlers and message handlers will use the same pool,
-     * but it can be configured to use different pool
-     * TODO: Use singleton for thread pools, otherwise each module will create separate thread pools
-     */
-    protected void setupThreadPools() {
-        var threadPoolSize = Integer.parseInt(config.getString("threadPoolSize", "20"));
-        if (threadPoolSize <= 0) {
-            baseLogger.warn("{} is invalid for threadPoolSize, will use the default value {}",
-                    threadPoolSize, DEFAULT_POOL_SIZE);
-            threadPoolSize = DEFAULT_POOL_SIZE;
+    private void onConfigChange(Map<String, Object> configMap) {
+        baseLogger.info("onConfigChange : new  : {}", Json.encode(configMap).orElse(""));
+        baseLogger.info("onConfigChange : prev : {}", Json.encode(moduleContext.getConfigMap()).orElse(""));
+
+        moduleContext = ModuleContext.builder(moduleContext).withConfigMap(configMap).build();
+        baseLogger = Utils.createStartUpLogger(vertx, this.getClass(), moduleContext);
+    }
+
+    private synchronized void setupThreadPool() {
+        if (threadPool == null || threadPool.isShutdown()) {
+            var threadPoolSize = Integer.parseInt(config.getString("threadPoolSize", "20"));
+
+            threadPool = Executors.newFixedThreadPool(threadPoolSize);
+            TLThreadHelper.setThreadPoolExecutorService(threadPool);
+
+            var vertxEventLoopScheduler = RxHelper.scheduler(vertx.getDelegate());
+            RxJavaPlugins.setComputationSchedulerHandler(scheduler -> vertxEventLoopScheduler);
+            RxJavaPlugins.setIoSchedulerHandler(scheduler -> TLThreadHelper.getThreadPoolScheduler());
         }
-        threadPool = Executors.newFixedThreadPool(threadPoolSize);
+        setupMessageThreadPoolIfNecessary();
+    }
 
+    private synchronized void setupMessageThreadPoolIfNecessary() {
         // Get configuration for message handlers threads pool
         int msgThreadPoolSize = Integer.parseInt(config.getString("msgThreadPoolSize", "0"));
         // Use a separate thread pool if configured, otherwise use the default thread pool
@@ -213,7 +221,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         // When a module is deployed locally with sdk
         // When Deployed in the cluster  shutdown will get  triggered in vl-kernel
         if (isLocal) {
-            return Completable.fromAction(() -> vertx.close())
+            return vertx.rxClose()
                     .andThen(Completable.defer(() -> Completable.fromAction(() -> {
                         baseLogger.info("Vertx instance has been closed");
                         TLThreadHelper.terminate();

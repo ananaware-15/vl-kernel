@@ -7,6 +7,7 @@ import io.vertx.core.Vertx;
 import io.vertx.core.VertxOptions;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.VertxPrometheusOptions;
+import org.apache.commons.lang3.reflect.FieldUtils;
 import org.junit.Test;
 
 import static org.junit.Assert.assertFalse;
@@ -25,6 +26,9 @@ public class ApplicationHealthCheckTest {
         VertxOptions options = new VertxOptions().setMetricsOptions(micrometerMetricsOptions);
 
         Vertx vertx = Vertx.vertx(options);
+
+        //Clearing the ApplicationHealthCheck INSTANCE in case it was already initialized.
+        Try.run(() -> FieldUtils.writeDeclaredStaticField(ApplicationHealthCheck.class, "INSTANCE", null, true));
 
         //the ApplicationHealthCheck is not initialized yet so it should return false
         assertFalse(ApplicationHealthCheck.isHealthy());

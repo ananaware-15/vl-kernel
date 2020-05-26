@@ -34,7 +34,7 @@ public class PrefixLookupManagerVertexTest {
         RedisServer redisServer = RedisServer.newRedisServer(PORT);
         redisServer.start();
         ContextLogger contextLogger =
-                Utils.createLogger(vertx, "", "", "", TLEventBusClientTest.class, null);
+                Utils.createLogger(vertx, "", "", "", TLEventBusClientTest.class, null, null);
         prefixLookupManager = new PrefixLookupManagerVertex
                 .PrefixLookupManagerVertexBuilder(SERVERADDR, PORT, vertx, contextLogger)
                 .build().initializeRedisClient().blockingGet();

@@ -1,7 +1,6 @@
 package com.tracelink.dnp.sdk.events;
 
 import com.google.common.collect.Lists;
-import com.google.common.collect.Maps;
 import com.jayway.jsonpath.Configuration;
 import com.jayway.jsonpath.DocumentContext;
 import com.jayway.jsonpath.JsonPath;
@@ -16,16 +15,18 @@ import com.tracelink.dnp.api.configuration.BusinessContextConfiguration;
 import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.DnpException;
+import com.tracelink.dnp.api.exceptions.ForbiddenException;
 import com.tracelink.dnp.api.exceptions.HttpCodedException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
+import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
 import com.tracelink.dnp.sdk.context.DefaultContext;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
 import com.tracelink.dnp.sdk.events.impl.IntermediateRequest;
 import com.tracelink.dnp.sdk.exceptions.HandlerException;
@@ -94,6 +95,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
     private PropertiesUtils propertiesUtils = new PropertiesUtils();
     private final WorldviewClientsCache wvClients;
     protected final ExecutorService threadPool;
+    private ModuleContext moduleContext;
     private Map<String, Object> moduleConfigMap;
     private EventUtils eventUtils;
     private ErrorHandlingUtils exceptionUtils;
@@ -122,7 +124,8 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
      */
 
     TLEventProcessor(Vertx vertx, ExecutorService threadPool,
-                     Map<String, Object> moduleConfigMap, String licensePlate) {
+                     Map<String, Object> moduleConfigMap, String licensePlate,
+                     ModuleContext moduleContext) {
         moduleConfigMap = moduleConfigMap.entrySet()
                 .stream()
                 .filter(Objects::nonNull)
@@ -132,6 +135,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
 
         this.vertx = vertx;
         this.threadPool = threadPool;
+        this.moduleContext = moduleContext;
         this.className = getClass().getSimpleName();
         this.wvClients = WorldviewClientsCache.getInstance();
         this.eventBus = vertx.eventBus();
@@ -139,9 +143,23 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         this.defaultLogger = createLogger(licensePlate);
         this.eventUtils = new EventUtils(vertx, defaultLogger);
         this.exceptionUtils = new ErrorHandlingUtils(defaultLogger);
+        this.businessContextCfg = parseBusinessContextConfiguration(this.moduleConfigMap);
 
+        ModuleConfigMonitor.register(moduleContext.getModuleName(), this::onConfigChange);
+    }
+
+    private void onConfigChange(Map<String, Object> configMap) {
+        defaultLogger.info("{} onConfigChange : new  : {}", getLoggerName(), Json.encode(configMap));
+        defaultLogger.info("{} onConfigChange : prev : {}", getLoggerName(), Json.encode(moduleConfigMap));
+
+        this.moduleConfigMap = Map.copyOf(configMap);
+        this.moduleContext = ModuleContext.builder(this.moduleContext).withConfigMap(configMap).build();
+        this.businessContextCfg = parseBusinessContextConfiguration(configMap);
+    }
+
+    private BusinessContextConfiguration parseBusinessContextConfiguration(Map<String, Object> configMap) {
         String path = "logging." + ContextKeys.BUSINESS_CONTEXT;
-        businessContextCfg = Try.of(() -> new JsonObject(this.moduleConfigMap))
+        return Try.of(() -> new JsonObject(configMap))
                 .map(obj -> obj.at(path, BusinessContextConfiguration.class))
                 .filter(Objects::nonNull)
                 .getOrElseGet(ex -> {
@@ -150,10 +168,6 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                     }
                     return new BusinessContextConfiguration();
                 });
-    }
-
-    TLEventProcessor(Vertx vertx, ExecutorService threadPool, String licensePlate) {
-        this(vertx, threadPool, Maps.newHashMap(), licensePlate);
     }
 
     public static TLEventProcessorBuilder builder() {
@@ -198,6 +212,10 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         AnnotationProcessor annotationProcessor = new AnnotationProcessor(
                 this.getClass().getClassLoader());
         return annotationProcessor.getAnnotation(handlerClass, TLHandler.class);
+    }
+
+    private String getLoggerName() {
+        return useReactive ? handlerReactive.getClass().getSimpleName() : handler.getClass().getSimpleName();
     }
 
     /**
@@ -319,7 +337,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
 
     private ContextLogger createLogger(String licensePlate) {
         return Utils.createLogger(vertx, "default", "startup", "prometheus",
-                TLEventProcessor.class, licensePlate);
+                TLEventProcessor.class, licensePlate, moduleContext);
     }
 
     private ContextLogger createLogger(String dataspace, String eventName, String ownerId, String licensePlate) {
@@ -331,7 +349,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         } else {
             loggerClazz = null;
         }
-        return Utils.createLogger(vertx, dataspace, eventName, ownerId, loggerClazz, licensePlate);
+        return Utils.createLogger(vertx, dataspace, eventName, ownerId, loggerClazz, licensePlate, moduleContext);
     }
 
     private ContextLogger createLogger(HeadersInternalRequestHeaderV2 headers) {
@@ -457,16 +475,37 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         }
     }
 
-    private Single<Boolean> verifyPolicy(IntermediateRequest<String> input) {
+    private Single<Boolean> verifyPolicy(IntermediateRequest<String> input, T request) {
         Boolean handlerEnforcement = Boolean.valueOf(moduleConfigMap
                 .getOrDefault("enableHandlerEnforcement", false).toString());
+        JsonObject payload = JsonObject.mapFrom(request).orElse(new JsonObject());
         if (handlerEnforcement) {
             String policyName = input.handlerContext().eventHeaders().eventTopic().replace("-", ".")
                     .replace(":", ".");
             return input.handlerContext().client()
                     .authzClient().rxPolicyClient().verify(policyName,
-                            input.handlerContext())
+                            input.handlerContext(),payload)
                     .doOnError(err -> defaultLogger.error("policy validation could not be performed" + err));
+        } else {
+            return Single.just(true);
+        }
+    }
+
+    /**
+     *
+     * @param input input IntermediateRequest request
+     * @return Single of true/false
+     */
+    private Single<Boolean> verifyNonRxPolicy(IntermediateRequest<String> input, T request) {
+        Boolean handlerEnforcement = Boolean.valueOf(moduleConfigMap
+                .getOrDefault("enableHandlerEnforcement", false).toString());
+        JsonObject payload = JsonObject.mapFrom(request).orElse(new JsonObject());
+        if (handlerEnforcement) {
+            String policyName = input.handlerContext().eventHeaders().eventTopic().replace("-", ".")
+                    .replace(":", ".");
+            return Single.fromCallable(() -> input.handlerContext().client()
+                    .authzClient().policyClient().verify(policyName,
+                            input.handlerContext(),payload));
         } else {
             return Single.just(true);
         }
@@ -482,9 +521,9 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
     private IntermediateRequest<V> handleNonRxEvent(IntermediateRequest<String> input,
                                                     T request, String topic) {
         var log = input.handlerContext().log();
-        return verifyPolicy(input)
+        return verifyNonRxPolicy(input, request)
                 .filter(val -> val)
-                .switchIfEmpty(Single.error(new AccessDeniedException("Unauthorized to execute the action")))
+                .switchIfEmpty(Single.error(new ForbiddenException("Unauthorized to execute the action")))
                 .flatMap(x -> Single.fromCallable(() ->
                         processEventTimer.recordCallable(() -> handler.processEvent(input.handlerContext(), request)))
                         .flatMap(payload -> buildRequest(input.event(), input.handlerContext(), payload))
@@ -513,9 +552,9 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
      * @return Single of Intermediate Request
      */
     private Single<IntermediateRequest<V>> handleRxEvent(IntermediateRequest<String> input, T request) {
-        return verifyPolicy(input)
+        return verifyPolicy(input, request)
                 .filter(val -> val)
-                .switchIfEmpty(Single.error(new AccessDeniedException("Unauthorized to execute the action")))
+                .switchIfEmpty(Single.error(new ForbiddenException("Unauthorized to execute the action")))
                 .flatMap(x -> processEventTimer.record(() ->
                         handlerReactive.processEvent(input.handlerContext(), request))
                         .flatMap(payload -> buildRequest(input.event(), input.handlerContext(), payload)));

@@ -94,7 +94,7 @@ public abstract class DnpBaseActivityProcessor implements TLMessageProcessor {
 
     private ContextLogger createLogger(String licensePlate) {
         return Utils.createLogger(vertx, "default", "startup", "prometheus",
-                this.getClass(), licensePlate);
+                this.getClass(), licensePlate, moduleContext);
     }
 
     @Override

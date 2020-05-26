@@ -51,6 +51,7 @@ public class DnpMessageProcessorBuilder {
     private TLNotificationMessageHandler notificationMessageHandler;
     private TLNotificationMessageHandlerRx notificationMessageHandlerRx;
     private MessageHandlerType messageHandlerType;
+    private ModuleContext moduleContext;
 
     /**
      * Pass Vertx to message processor
@@ -69,6 +70,16 @@ public class DnpMessageProcessorBuilder {
      */
     public DnpMessageProcessorBuilder withThreadPool(ExecutorService threadPool) {
         this.threadPool = threadPool;
+        return this;
+    }
+
+    /**
+     * Pass Module context to message processor
+     * @param moduleContext - module context
+     * @return  DnpMessageProcessorBuilder
+     */
+    public DnpMessageProcessorBuilder withModuleContext(ModuleContext moduleContext) {
+        this.moduleContext = moduleContext;
         return this;
     }
 
@@ -193,16 +204,14 @@ public class DnpMessageProcessorBuilder {
      * @return Try of TLMessageProcessor
      */
     private Try<TLMessageProcessor> buildProcessor() {
-        return ModuleContext.getModuleContext()
-                .map(this::getTLMessageProcessor);
+        return Try.of(() -> getTLMessageProcessor());
     }
 
     /**
      * Method to create different types of non-reactive message handlers
-     * @param moduleContext     - module context
      * @return  TLMessageProcessor
      */
-    private TLMessageProcessor getTLMessageProcessor(ModuleContext moduleContext) {
+    private TLMessageProcessor getTLMessageProcessor() {
         TLMessageProcessor messageProcessor;
         switch (messageHandlerType) {
             case DECIDER:
@@ -228,16 +237,14 @@ public class DnpMessageProcessorBuilder {
      * @return Try of TLMessageProcessor
      */
     private Try<TLMessageProcessor> buildProcessorRx() {
-        return ModuleContext.getModuleContext()
-                .map(this::getTLMessageProcessorRx);
+        return Try.of(() -> getTLMessageProcessorRx());
     }
 
     /**
      * Method to create different types of reactive message handlers
-     * @param moduleContext     - module context
      * @return  TLMessageProcessor
      */
-    private TLMessageProcessor getTLMessageProcessorRx(ModuleContext moduleContext) {
+    private TLMessageProcessor getTLMessageProcessorRx() {
         TLMessageProcessor messageProcessor;
         switch (messageHandlerType) {
             case DECIDER_RX:
@@ -282,6 +289,9 @@ public class DnpMessageProcessorBuilder {
                 }
                 if (isNull(config)) {
                     missing.add("config");
+                }
+                if (isNull(moduleContext)) {
+                    missing.add("moduleContext");
                 }
                 if (isNull(licensePlate)) {
                     missing.add("licensePlate");

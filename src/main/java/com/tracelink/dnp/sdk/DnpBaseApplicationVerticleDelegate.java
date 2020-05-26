@@ -74,8 +74,6 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .doOnError(err -> defaultLogger.error(errMsg, getType(), "modules", err))
                 .andThen(registerMessageHandlers(configMapAsJsonObject, messageHandlersClasses))
                 .doOnError(err -> defaultLogger.error(errMsg, getType(), "message handlers", err));
-
-
     }
 
     private Completable registerEventHandlers(JsonObject configMapAsJsonObject,
@@ -176,7 +174,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .switchIfEmpty(Observable.empty())
                 .doOnNext(moduleHolder -> defaultLogger.info("Starting {}", moduleHolder.toString()))
                 .flatMapCompletable(moduleHolder ->
-                        RxUtils.rxBlocking(() -> moduleHolder.onStart(startupContext), parent.threadPool)
+                        startModule(moduleHolder)
                                 .doOnError(ex -> defaultLogger.error("Failed to start " + getType()
                                         + " application module", ex))
                                 .onErrorComplete())
@@ -188,10 +186,10 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
         if (appModuleHolders.size() > 0 && startupContext != null) {
             return Observable.fromIterable(appModuleHolders)
                     .doOnNext(moduleHolder -> defaultLogger.info("Stopping {}", moduleHolder.toString()))
-                    .flatMapCompletable(moduleHolder ->
-                            RxUtils.rxBlocking(() -> moduleHolder.onFinish(startupContext), parent.threadPool))
-                    .doOnError(ex -> defaultLogger.error("Failed to stop " + getType()
-                            + " application modules: ", ex))
+                    .flatMapCompletable(this::stopModule)
+                    .doOnError(ex -> defaultLogger.error(
+                            "Failed to stop " + getType() + " application module", ex))
+                    .onErrorComplete()
                     .doOnComplete(() -> defaultLogger.info("Successfully stopped all {} application modules",
                             getType()));
         }
@@ -217,5 +215,13 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .doOnError(ex -> defaultLogger.error("Failed to unregister " + getType()
                         + " event handlers and processors", ex))
                 .onErrorComplete();
+    }
+
+    private Completable startModule(TLApplicationModuleHolder moduleHolder) {
+        return RxUtils.rxBlocking(() -> moduleHolder.onStart(startupContext), TLBaseVerticle.threadPool);
+    }
+
+    private Completable stopModule(TLApplicationModuleHolder moduleHolder) {
+        return RxUtils.rxBlocking(() -> moduleHolder.onFinish(startupContext), TLBaseVerticle.threadPool);
     }
 }

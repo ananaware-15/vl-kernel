@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.authzclient.utils;
 
 import com.tracelink.dnp.api.context.Context;
+import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 
@@ -8,10 +9,10 @@ import java.util.Optional;
 
 public class OpaUtils {
 
-    private static final String ENVIRONMENT = "environment";
     private static final String CLUSTER = "cluster";
     private static final String EMPTY = "empty";
     private static final String APPLICATION_ID = "applicationId";
+    private static final String ENVIRONMENT = EnvironmentUtils.getNamespace();
 
     /**
      * Generate full authorization info from context and current environment, application info
@@ -31,8 +32,7 @@ public class OpaUtils {
 
     private static JsonObject generateEnvironmentInfo(Context context) {
         JsonObject envJson = new JsonObject();
-        envJson.put("environment", Optional.ofNullable(context.configuration().get(ENVIRONMENT))
-                .orElse(EMPTY).toString());
+        envJson.put("environment", Optional.ofNullable(ENVIRONMENT).orElse(EMPTY));
         envJson.put("cluster", Optional.ofNullable(context.configuration().get(CLUSTER))
                 .orElse(EMPTY).toString());
         envJson.put("applicationName", context.eventHeaders().appName());
@@ -52,9 +52,9 @@ public class OpaUtils {
     private static JsonObject generateOriginInformation(String origin) {
         JsonObject originJson = new JsonObject();
         EventUtils.FromMethodInfo fromMethodInfo = EventUtils.parseFromMethod(origin);
-        originJson.put("fromMethod: ", fromMethodInfo.getEventName());
-        originJson.put("appName: ", fromMethodInfo.getAppName());
-        originJson.put("environment: ", fromMethodInfo.getEnvironment());
+        originJson.put("fromMethod", fromMethodInfo.getEventName());
+        originJson.put("appName", fromMethodInfo.getAppName());
+        originJson.put("environment", fromMethodInfo.getEnvironment());
         return originJson;
     }
 }

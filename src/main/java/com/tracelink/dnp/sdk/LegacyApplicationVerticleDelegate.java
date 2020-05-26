@@ -22,7 +22,6 @@ import com.tracelink.dnp.sdk.models.ApplicationModuleData.ApplicationModuleDataB
 import com.tracelink.dnp.sdk.smclient.SMClientManger;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.VerticleHelper;
-import com.tracelink.dnp.sm.Utils;
 import com.tracelink.dnp.sm.VaultClient;
 import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -34,17 +33,17 @@ import org.apache.commons.lang3.BooleanUtils;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
-import static com.tracelink.dnp.sdk.context.ModuleContext.getModuleContext;
-
+@SuppressWarnings("rawtypes")
 final class LegacyApplicationVerticleDelegate extends InternalDelegate {
     private List<EventHandlerData> eventHandlers = Lists.newArrayList();
     private List<ApplicationModuleData> applicationModules = Lists.newArrayList();
     Context startupContext;
     private List<TLEventProcessor> processorList = new ArrayList<>();
+    private static final String ENV_MANAGER_APP_NAME = "environment-manager";
+    private static final String AUTHZ_MANAGER_APP_NAME = "authorization-manager";
 
     LegacyApplicationVerticleDelegate(TLApplicationVerticle parent) {
         super(parent);
@@ -56,7 +55,6 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
         return getModuleContext()
                 .map(moduleContext -> new VerticleHelper(defaultLogger, getVertex(), initialSettings)
                         .getDatabase(moduleContext.getAppName()))
-                .toSingle()
                 .map(db -> {
                     var clients = eventUtils.createClients(initialSettings.getInternalHeader(), db, defaultLogger);
                     return getDefaultContext(clients);
@@ -91,13 +89,10 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
                             .doOnNext(applicationModuleData -> defaultLogger.info("Starting {}",
                                     applicationModuleData.toString()))
                             .map(ApplicationModuleData::applicationModule)
-                            .flatMapCompletable(applicationModule ->
-                                    RxUtils.rxBlocking(() ->
-                                            applicationModule.onStart(startupContext), parent.threadPool)
-                                            .doOnError(ex ->
-                                                    defaultLogger.error("Failed to start Legacy application module",
-                                                            ex))
-                                            .onErrorComplete()))
+                            .flatMapCompletable(module -> startModule(module)
+                                    .doOnError(ex -> defaultLogger.error("Failed to start Legacy application module",
+                                            ex))
+                                    .onErrorComplete()))
                     .doOnComplete(() -> defaultLogger.info("Successfully started all Legacy application modules"));
         } else {
             return createContextResult
@@ -109,23 +104,22 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
     private Context initialSecretClientRx(Context ctx) {
         var builder = DefaultClients.builder();
         var clients = ctx.client();
-        var appName = getModuleContext()
-                .filter(Objects::nonNull)
-                .map(ModuleContext::getAppName)
-                .orElse("");
+        var appName = parent.moduleContext.getAppName();
 
         boolean enableSMClient = Optional.ofNullable(ctx.configuration().get("enableSMClient"))
                 .map(p -> BooleanUtils.toBoolean(p.toString())).orElse(false);
 
-        SecretClientRx secretClientRx = null;
-        if (enableSMClient && !"environment-manager".equalsIgnoreCase(appName)) {
-            // Env-Mgr will skip this step and use a different interface
+        SecretClientRx secretClientRx;
+        if (enableSMClient
+                && !ENV_MANAGER_APP_NAME.equalsIgnoreCase(appName)
+                && !AUTHZ_MANAGER_APP_NAME.equalsIgnoreCase(appName)) {
+            // Env-Mgr and Authz-Mgr will skip this step and use a different interface
             // because the init process here is supported by a running EM
             secretClientRx = new VaultClient(ctx);
             SMClientManger.setSecretClientRx(secretClientRx);
         } else {
             defaultLogger.warn("skip init smClientRx, "
-                    + "appliactionName: " + appName + " enableSMClient: " + enableSMClient);
+                    + "applicationName: " + appName + " enableSMClient: " + enableSMClient);
             return ctx;
         }
 
@@ -151,16 +145,21 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
                     .doOnNext(applicationModuleData -> defaultLogger.info("Stopping {}",
                             applicationModuleData.toString()))
                     .map(ApplicationModuleData::applicationModule)
-                    .flatMapCompletable(m -> stopModule(m, startupContext))
-                    .doOnError(ex -> defaultLogger.error("Failed to stop Legacy application modules: ", ex))
+                    .flatMapCompletable(this::stopModule)
+                    .doOnError(ex -> defaultLogger.error("Failed to stop Legacy application module", ex))
+                    .onErrorComplete()
                     .doOnComplete(() -> defaultLogger.info("Successfully stopped all Legacy application modules"));
         }
         return Completable.complete()
                 .doOnComplete(() -> defaultLogger.info("No Legacy application modules found to stop"));
     }
 
-    private Completable stopModule(ApplicationModule module, Context stopContext) {
-        return RxUtils.rxBlocking(() -> module.onFinish(stopContext), parent.threadPool);
+    private Completable startModule(ApplicationModule module) {
+        return RxUtils.rxBlocking(() -> module.onStart(startupContext), TLBaseVerticle.threadPool);
+    }
+
+    private Completable stopModule(ApplicationModule module) {
+        return RxUtils.rxBlocking(() -> module.onFinish(startupContext), TLBaseVerticle.threadPool);
     }
 
     /**
@@ -175,9 +174,7 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
          * Unregister processors.
          */
 
-        getModuleContext()
-                .flatMap(moduleContext -> WorldviewClientsCache.getInstance()
-                        .removeWvClientsForApp(moduleContext.getAppName()));
+        WorldviewClientsCache.getInstance().removeWvClientsForApp(parent.moduleContext.getAppName());
 
         eventHandlers.forEach(handler -> {
             defaultLogger.debug("Unregistering handler: " + handler.getClass().getName());
@@ -219,10 +216,14 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
     private Completable registerEventHandlers(ModuleContext moduleContext, List<Class> handlersClasses) {
         return Single.just(handlersClasses)
                 .flatMapCompletable(listClasses -> Observable.fromIterable(listClasses)
-                        .flatMapSingle(classHandler -> convertToHandlerData(classHandler, moduleContext))
+                        .flatMapSingle(classHandler -> convertToHandlerData(classHandler, moduleContext)
+                                .doOnError(err -> defaultLogger.error("Error while registering event: ",err)))
+                                .doOnError(err -> defaultLogger.error("Error while registering event: ",err))
                         .flatMapCompletable(this::registerEvent)
+                        .doOnError(err -> defaultLogger.error("Error while registering event: ",err))
                         // ignore the error if handlers fail to register
                         .onErrorComplete())
+                .doOnError(err -> defaultLogger.error("Some event Handlers did not get registered: ", err))
                 .doOnComplete(() -> defaultLogger.debug("Total Legacy Event Handlers registered: {}",
                         eventHandlers.size()));
     }
@@ -252,6 +253,7 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
                 .withVertx(getVertex())
                 .withEventHandlerData(handlerData)
                 .withModuleConfigMap(initialSettings.getModuleConfigMap())
+                .withModuleContext(parent.moduleContext)
                 .withThreadPool(parent.threadPool)
                 .withLicensePlate(defaultLogger.getLicensePlate())
                 .build()
@@ -267,15 +269,22 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
 
     private Single<EventHandlerDataBuilder> createHandler(Class handler, EventHandlerDataBuilder builder) {
         return Single.fromCallable(() -> handler.getDeclaredConstructor().newInstance())
+                .doOnError(err -> defaultLogger.error("The class {} is not a valid event handler",
+                        handler.getSimpleName(), err))
                 .onErrorResumeNext(ex -> Single.error(new IllegalArgumentException("The class "
                         + handler.getSimpleName() + " is not a valid event handler")))
                 .flatMap(instance -> {
                     if (instance instanceof TLEventHandlerReactive) {
                         return Single.fromCallable(() ->
-                                builder.withReactiveInstance((TLEventHandlerReactive) instance));
+                                builder.withReactiveInstance((TLEventHandlerReactive) instance))
+                                .doOnError(err -> defaultLogger.error("The class {} is not a valid event handler",
+                                        handler.getSimpleName(), err));
                     } else if (instance instanceof TLEventHandler) {
-                        return Single.fromCallable(() -> builder.withSyncInstance((TLEventHandler) instance));
+                        return Single.fromCallable(() -> builder.withSyncInstance((TLEventHandler) instance))
+                                .doOnError(err -> defaultLogger.error("The class {} is not a valid event handler",
+                                        handler.getSimpleName(), err));
                     } else {
+                        defaultLogger.error("The class {} is not a valid event handler", handler.getSimpleName());
                         return Single.error(new IllegalArgumentException("The class "
                                 + handler.getSimpleName() + " is not a valid event handler"));
                     }
@@ -306,7 +315,11 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
                                                                         EventHandlerDataBuilder builder) {
         return AnnotationProcessor.getAnnotation(handler, TLHandler.class)
                 .toSingle()
-                .map(annotation -> builder.withInputEvent(annotation.input()).withOutputEvent(annotation.output()));
+                .doOnError(err -> defaultLogger.error("Failed to retrieve annotation for {}:",
+                        handler.getSimpleName(), err))
+                .map(annotation -> builder.withInputEvent(annotation.input()).withOutputEvent(annotation.output()))
+                .doOnError(err -> defaultLogger.error("Failed to set builder for {}:",
+                        handler.getSimpleName(), err));
     }
 
     private Single<EventHandlerData> convertToHandlerData(Class classHandler, ModuleContext moduleContext) {

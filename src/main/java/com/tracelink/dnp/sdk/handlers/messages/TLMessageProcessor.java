@@ -8,18 +8,12 @@
 
 package com.tracelink.dnp.sdk.handlers.messages;
 
-import com.tracelink.dnp.api.annotation.TLHandler;
-import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.TLContext;
-import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
-import com.tracelink.dnp.sdk.mpf.message.MPFMessageInternal;
-import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlersRepo;
+import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
-import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
 import io.reactivex.Single;
-import org.apache.commons.lang3.NotImplementedException;
 
 import java.util.List;
 
@@ -60,7 +54,7 @@ public interface TLMessageProcessor {
      * @param mpfIntermidateMessage - input
      * @return output
      */
-    Single<List<MPFMessageInternal>> processMessage(MPFIntermidateMessage mpfIntermidateMessage);
+    Single<List<MessageInternal>> processMessage(MPFIntermidateMessage mpfIntermidateMessage);
 
     /**
      * Get FQN for message handlers

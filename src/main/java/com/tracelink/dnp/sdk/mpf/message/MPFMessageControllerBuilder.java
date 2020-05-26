@@ -27,7 +27,7 @@ import static java.util.Objects.isNull;
 
 public  class MPFMessageControllerBuilder{
 
-    private MPFMessageInternal mpfMessageInternal;
+    private MessageInternal messageInternal;
     private TLContext context;
     private MPFContext mpfContext;
     private TLObject payload;
@@ -38,8 +38,8 @@ public  class MPFMessageControllerBuilder{
 
     }
 
-    public MPFMessageControllerBuilder withMPFMessageInternal(MPFMessageInternal mpfMessageInternal) {
-        this.mpfMessageInternal = mpfMessageInternal;
+    public MPFMessageControllerBuilder withMPFMessageInternal(MessageInternal messageInternal) {
+        this.messageInternal = messageInternal;
         return this;
     }
 
@@ -61,7 +61,7 @@ public  class MPFMessageControllerBuilder{
         this.mpfContext = buildMpfContext();
         this.payload = decodePayload();
 
-        MPFIntermidateMessage mpfIntermidateMessage = new MPFIntermidateMessage(mpfMessageInternal, context,
+        MPFIntermidateMessage mpfIntermidateMessage = new MPFIntermidateMessage(messageInternal, context,
                 mpfContext, payload);
 
         return new MPFMessageController(mpfIntermidateMessage, messageProcessor);
@@ -94,18 +94,18 @@ public  class MPFMessageControllerBuilder{
     }
 
     private TLObject decodePayload() {
-        return Try.ofNullable(mpfMessageInternal.getMpfHeaderInternal().getPayloadSchemaName())
+        return Try.ofNullable(messageInternal.getMpfHeaderInternal().getPayloadSchemaName())
                 .map(PojoSchemaUtils::getFullClassName)
                 .flatMap(className -> Try.of(() -> Class.forName(className)))
-                .flatMap(clazz -> Json.decodeValue(mpfMessageInternal.getPayload(), clazz))
+                .flatMap(clazz -> Json.decodeValue(messageInternal.getPayload(), clazz))
                 .map(tlObject -> (TLObject) tlObject)
                 .orElseThrow(err -> new RuntimeException(err));
     }
 
     private void preflightCheck() {
         StringBuilder missing = new StringBuilder();
-        if (isNull(mpfMessageInternal)) {
-            missing.append(" mpfMessageInternal");
+        if (isNull(messageInternal)) {
+            missing.append(" messageInternal");
         }
         if (missing.length() != 0) {
             String errMsg = "Missing" + missing.toString();

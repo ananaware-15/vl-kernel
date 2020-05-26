@@ -17,7 +17,7 @@ import com.tracelink.dnp.api.messages.TLActivityMessageReturnSuccess;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
-import com.tracelink.dnp.sdk.mpf.message.MPFMessageInternal;
+import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.repo.TLActivityHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.utils.ActivityMessageUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
@@ -98,7 +98,7 @@ public abstract class DnpBaseActivityProcessor implements TLMessageProcessor {
     }
 
     @Override
-    public Single<List<MPFMessageInternal>> processMessage(MPFIntermidateMessage mpfIntermidateMessage) {
+    public Single<List<MessageInternal>> processMessage(MPFIntermidateMessage mpfIntermidateMessage) {
         return Single.just(mpfIntermidateMessage)
                 .map(this::preProcess)
                 .flatMap(this::handleMessage)
@@ -111,7 +111,7 @@ public abstract class DnpBaseActivityProcessor implements TLMessageProcessor {
         return mpfIntermidateMessage;
     }
 
-    private Single<MPFMessageInternal> postProcess(MPFIntermidateMessage mpfIntermidateMessage, TLActivityMessageReturn activityMessageReturn) {
+    private Single<MessageInternal> postProcess(MPFIntermidateMessage mpfIntermidateMessage, TLActivityMessageReturn activityMessageReturn) {
         if (activityMessageReturn.isError()) {
             return handleErrorReturn(mpfIntermidateMessage, (TLActivityMessageReturnError)activityMessageReturn);
         } else {
@@ -120,15 +120,15 @@ public abstract class DnpBaseActivityProcessor implements TLMessageProcessor {
     }
 
     // TODO handle error
-    protected Single<MPFMessageInternal> handleErrorReturn(MPFIntermidateMessage mpfIntermidateMessage,
-                                                                    TLActivityMessageReturnError activityMessageReturnError) {
+    protected Single<MessageInternal> handleErrorReturn(MPFIntermidateMessage mpfIntermidateMessage,
+                                                        TLActivityMessageReturnError activityMessageReturnError) {
 
-        return Single.just(mpfIntermidateMessage.getMpfMessageInternal());
+        return Single.just(mpfIntermidateMessage.getMessageInternal());
     }
 
     // TODO handle error
-    protected Single<MPFMessageInternal> handleSuccessReturn(MPFIntermidateMessage mpfIntermidateMessage,
-                                                                      TLActivityMessageReturnSuccess activityMessageReturnSuccess) {
-        return ActivityMessageUtils.createActivityMessageInternal(mpfIntermidateMessage.getMpfMessageInternal(), activityMessageReturnSuccess);
+    protected Single<MessageInternal> handleSuccessReturn(MPFIntermidateMessage mpfIntermidateMessage,
+                                                          TLActivityMessageReturnSuccess activityMessageReturnSuccess) {
+        return ActivityMessageUtils.createActivityMessageInternal(mpfIntermidateMessage.getMessageInternal(), activityMessageReturnSuccess);
     }
 }

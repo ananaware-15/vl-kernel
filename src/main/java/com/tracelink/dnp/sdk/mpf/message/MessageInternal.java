@@ -9,14 +9,13 @@
 package com.tracelink.dnp.sdk.mpf.message;
 
 import com.tracelink.dnp.utils.parser.Json;
-import com.tracelink.dnp.utils.parser.JsonObject;
 
 /**
  * The class to for mpf message that will be saved in S3
  * 
  * @author: Andy Nie
  */
-public class MPFMessageInternal {
+public class MessageInternal {
     private MPFContextInternal mpfContextInternal;
     private MPFHeaderInternal mpfHeaderInternal;
     private DNPMessageHeaderInternal dnpMessageHeaderInternal;
@@ -54,10 +53,10 @@ public class MPFMessageInternal {
         this.payload = payload;
     }
 
-    public MPFMessageInternal clone() {
+    public MessageInternal clone() {
         return Json.encode(this)
-                .flatMap(jsonStr -> Json.decodeValue(jsonStr, MPFMessageInternal.class))
-                .orElseThrow(err -> new IllegalStateException("fail to clone MPFMessageInternal", err));
+                .flatMap(jsonStr -> Json.decodeValue(jsonStr, MessageInternal.class))
+                .orElseThrow(err -> new IllegalStateException("fail to clone MessageInternal", err));
     }
 }
 

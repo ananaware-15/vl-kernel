@@ -19,7 +19,7 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.mpf.message.MPFHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFMessageController;
-import com.tracelink.dnp.sdk.mpf.message.MPFMessageInternal;
+import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.repo.TLActivityHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLDecidersRepo;
@@ -184,9 +184,9 @@ public class TLMPFConsumer {
         return Try.ofNullable(consumerRecord.value())
                 .flatMap(recordValue -> {
                     contextLogger.info("message is {}", recordValue);
-                    return Json.decodeValue(recordValue, MPFMessageInternal.class);
+                    return Json.decodeValue(recordValue, MessageInternal.class);
                 })
-                .onFailure(err -> contextLogger.error("Fail to decode MPFMessageInternal", err))
+                .onFailure(err -> contextLogger.error("Fail to decode MessageInternal", err))
                 .toSingle()
                 .map(this::checkIfNeedToBeSkipped)
                 .flatMapCompletable(mpfMessageInternal -> {
@@ -200,21 +200,21 @@ public class TLMPFConsumer {
 
     }
 
-    private MPFMessageInternal checkIfNeedToBeSkipped(MPFMessageInternal mpfMessageInternal) {
+    private MessageInternal checkIfNeedToBeSkipped(MessageInternal messageInternal) {
         //TODO If destination message service is not belong to the current message pipeline,
         // then will skip this message.
-        return mpfMessageInternal;
+        return messageInternal;
     }
 
-    private Completable processRecord(MPFMessageInternal mpfMessageInternal) {
+    private Completable processRecord(MessageInternal messageInternal) {
         // TODO retrieve contents from S3
-        return buildMPFMessageControllers(mpfMessageInternal)
+        return buildMPFMessageControllers(messageInternal)
                 .flatMapObservable(Observable::fromIterable)
                 .flatMapSingle(MPFMessageController::processMessage)
                 .flatMapCompletable(this::handleOutput);
     }
 
-    private Completable handleOutput(List<MPFMessageInternal> outputMessages) {
+    private Completable handleOutput(List<MessageInternal> outputMessages) {
 
         return Observable.fromIterable(outputMessages)
                 .flatMapSingle(this::getKafkaProducerRecord)
@@ -223,43 +223,43 @@ public class TLMPFConsumer {
                 .ignoreElements();
     }
 
-    private Single<KafkaProducerRecord> getKafkaProducerRecord(MPFMessageInternal mpfMessageInternal) {
-        MPFHeaderInternal mpfHeaderInternal = mpfMessageInternal.getMpfHeaderInternal();
+    private Single<KafkaProducerRecord> getKafkaProducerRecord(MessageInternal messageInternal) {
+        MPFHeaderInternal mpfHeaderInternal = messageInternal.getMpfHeaderInternal();
         if (mpfHeaderInternal.getMessageClass().equals(MPFMessageClass.FACT)) {
             return tlmpfConfigRetriever.getConfigForMessageType(mpfHeaderInternal.getInputMessageType())
                     .map(MessageType::getDefaultTopicFqn)
                     .map(TLMPFKafkaUtils::convertMPFTopicFQNToKafkaTopic)
                     .map(topic -> KafkaProducerRecord
-                            .create(topic, Json.encode(mpfMessageInternal)
+                            .create(topic, Json.encode(messageInternal)
                                     .orElseThrow(err -> new IllegalStateException(err))));
         } else {
             return tlmpfConfigRetriever.getConfigForMessageService(mpfHeaderInternal.getDestinationMessageService())
                     .map(MessageService::getDefaultTopicFqn)
                     .map(TLMPFKafkaUtils::convertMPFTopicFQNToKafkaTopic)
                     .map(topic -> KafkaProducerRecord
-                            .create(topic, Json.encode(mpfMessageInternal)
+                            .create(topic, Json.encode(messageInternal)
                                     .orElseThrow(err -> new IllegalStateException(err))));
         }
     }
 
-    private Single<List<MPFMessageController>> buildMPFMessageControllers(MPFMessageInternal mpfMessageInternal) {
+    private Single<List<MPFMessageController>> buildMPFMessageControllers(MessageInternal messageInternal) {
 
-        return getMessageProcessors(mpfMessageInternal)
+        return getMessageProcessors(messageInternal)
                 .flatMapObservable(Observable::fromIterable)
-                .map(messageProcessor -> buildMPFMessageController(mpfMessageInternal, messageProcessor))
+                .map(messageProcessor -> buildMPFMessageController(messageInternal, messageProcessor))
                 .toList();
 
     }
 
-    private MPFMessageController buildMPFMessageController(MPFMessageInternal mpfMessageInternal, TLMessageProcessor messageProcessor) {
+    private MPFMessageController buildMPFMessageController(MessageInternal messageInternal, TLMessageProcessor messageProcessor) {
         return MPFMessageController
                 .builder()
                 .withTLMessageProcessor(messageProcessor)
-                .withMPFMessageInternal(mpfMessageInternal)
+                .withMPFMessageInternal(messageInternal)
                 .build();
     }
 
-    private Single<List<TLMessageProcessor>> getMessageProcessors(MPFMessageInternal mpfMessageInternal) {
+    private Single<List<TLMessageProcessor>> getMessageProcessors(MessageInternal mpfMessageInternal) {
         // TODO Handle default decider
         return Single.just(mpfMessageInternal)
                 .flatMap(messageInternal -> {

@@ -19,7 +19,7 @@ import com.tracelink.dnp.api.messages.TLStartProcessingMessage;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
-import com.tracelink.dnp.sdk.mpf.message.MPFMessageInternal;
+import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.repo.TLNotificationHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.utils.DeciderMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
@@ -103,7 +103,7 @@ public abstract class DnpBaseNotificationProcessor implements TLMessageProcessor
     protected abstract Single<TLNotificationMessageReturn> handleMessage(MPFIntermidateMessage intermidateMessage);
 
     @Override
-    public Single<List<MPFMessageInternal>> processMessage(MPFIntermidateMessage mpfIntermidateMessage) {
+    public Single<List<MessageInternal>> processMessage(MPFIntermidateMessage mpfIntermidateMessage) {
         return Single.just(mpfIntermidateMessage)
                 .map(this::preProcess)
                 .flatMap(this::handleMessage)
@@ -116,8 +116,8 @@ public abstract class DnpBaseNotificationProcessor implements TLMessageProcessor
         return mpfIntermidateMessage;
     }
 
-    private Single<List<MPFMessageInternal>> postProcess(MPFIntermidateMessage mpfIntermidateMessage,
-                                                            TLNotificationMessageReturn notificationMessageReturn) {
+    private Single<List<MessageInternal>> postProcess(MPFIntermidateMessage mpfIntermidateMessage,
+                                                      TLNotificationMessageReturn notificationMessageReturn) {
 
         if (notificationMessageReturn.isError()) {
             return handleErrorReturn(mpfIntermidateMessage, (TLNotificationMessageReturnError) notificationMessageReturn);
@@ -126,35 +126,35 @@ public abstract class DnpBaseNotificationProcessor implements TLMessageProcessor
         }
     }
 
-    private Single<List<MPFMessageInternal>> handleErrorReturn(MPFIntermidateMessage mpfIntermidateMessage,
-                                                                  TLNotificationMessageReturnError notificationMessageReturnError) {
-        return Single.just(List.of(mpfIntermidateMessage.getMpfMessageInternal()));
+    private Single<List<MessageInternal>> handleErrorReturn(MPFIntermidateMessage mpfIntermidateMessage,
+                                                            TLNotificationMessageReturnError notificationMessageReturnError) {
+        return Single.just(List.of(mpfIntermidateMessage.getMessageInternal()));
     }
 
-    private Single<List<MPFMessageInternal>> handleSuccessReturn(MPFIntermidateMessage mpfIntermidateMessage,
-                                                                    TLNotificationMessageReturnSuccess notificationMessageReturnSuccess) {
+    private Single<List<MessageInternal>> handleSuccessReturn(MPFIntermidateMessage mpfIntermidateMessage,
+                                                              TLNotificationMessageReturnSuccess notificationMessageReturnSuccess) {
         List<TLStartProcessingMessage> startProcessingMessages = notificationMessageReturnSuccess.getStartProcessingMessages();
         List<TLFactMessage> factMessages = notificationMessageReturnSuccess.getFacts();
 
-        Single<List<MPFMessageInternal>> startsInternal = Single.just(startProcessingMessages)
+        Single<List<MessageInternal>> startsInternal = Single.just(startProcessingMessages)
                 .flatMapObservable(Observable::fromIterable)
                 .flatMapSingle(tlStartProcessingMessage -> {
-                    MPFMessageInternal mpfMessageInternal = mpfIntermidateMessage.getMpfMessageInternal().clone();
-                    return DeciderMessageUtils.createStartMessageInternal(mpfMessageInternal.getDnpMessageHeaderInternal(),
+                    MessageInternal messageInternal = mpfIntermidateMessage.getMessageInternal().clone();
+                    return DeciderMessageUtils.createStartMessageInternal(messageInternal.getDnpMessageHeaderInternal(),
                             tlStartProcessingMessage.getMessageType(), tlStartProcessingMessage.getMessageService(),
                             tlStartProcessingMessage.getPayload());
                 }).toList();
 
-        Single<List<MPFMessageInternal>> factsInternal = Single.just(factMessages)
+        Single<List<MessageInternal>> factsInternal = Single.just(factMessages)
                 .flatMapObservable(Observable::fromIterable)
                 .flatMapSingle(tlFactMessage -> {
-                    MPFMessageInternal mpfMessageInternal = mpfIntermidateMessage.getMpfMessageInternal().clone();
-                    return NotificationMessageUtils.createFactMessageInternal(mpfMessageInternal.getDnpMessageHeaderInternal(),
+                    MessageInternal messageInternal = mpfIntermidateMessage.getMessageInternal().clone();
+                    return NotificationMessageUtils.createFactMessageInternal(messageInternal.getDnpMessageHeaderInternal(),
                             tlFactMessage.getMessageType(), tlFactMessage.getPayload());
                 }).toList();
 
         return startsInternal.zipWith(factsInternal, (starts, facts) -> {
-            List<MPFMessageInternal> messageInternals = new ArrayList<>();
+            List<MessageInternal> messageInternals = new ArrayList<>();
             messageInternals.addAll(starts);
             messageInternals.addAll(facts);
             return messageInternals;

@@ -13,7 +13,7 @@ import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFContextInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFHeaderInternal;
-import com.tracelink.dnp.sdk.mpf.message.MPFMessageInternal;
+import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.history.MPFHistoryInternal;
 import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackInternal;
 import com.tracelink.dnp.utils.parser.Json;
@@ -22,18 +22,18 @@ import io.reactivex.Single;
 public class NotificationMessageUtils {
 
     //TODO Null check and messageType config check
-    public static Single<MPFMessageInternal> createFactMessageInternal(DNPMessageHeaderInternal dnpMessageHeaderInternal,
-                                                                       String messageType, TLObject payload) {
+    public static Single<MessageInternal> createFactMessageInternal(DNPMessageHeaderInternal dnpMessageHeaderInternal,
+                                                                    String messageType, TLObject payload) {
 
         return Single.just(messageType)
                 .flatMap(NotificationMessageUtils::generateMPFHeaderForFact)
                 .map(mpfHeaderInternal -> {
-                    MPFMessageInternal mpfMessageInternal = new MPFMessageInternal();
-                    mpfMessageInternal.setMpfContextInternal(generateMPFContextForFact(messageType));
-                    mpfMessageInternal.setDnpMessageHeaderInternal(dnpMessageHeaderInternal);
-                    mpfMessageInternal.setPayload(Json.encode(payload).orElseThrow(IllegalArgumentException::new));
-                    mpfMessageInternal.setMpfHeaderInternal(mpfHeaderInternal);
-                    return mpfMessageInternal;
+                    MessageInternal messageInternal = new MessageInternal();
+                    messageInternal.setMpfContextInternal(generateMPFContextForFact(messageType));
+                    messageInternal.setDnpMessageHeaderInternal(dnpMessageHeaderInternal);
+                    messageInternal.setPayload(Json.encode(payload).orElseThrow(IllegalArgumentException::new));
+                    messageInternal.setMpfHeaderInternal(mpfHeaderInternal);
+                    return messageInternal;
                 });
     }
 

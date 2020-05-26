@@ -13,18 +13,18 @@ import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.messages.MPFContext;
 
 public class MPFIntermidateMessage {
-    private MPFMessageInternal mpfMessageInternal;
+    private MessageInternal messageInternal;
     private TLContext context;
     private MPFContext mpfContext;
     private TLObject payload;
 
 
-    public MPFMessageInternal getMpfMessageInternal() {
-        return mpfMessageInternal;
+    public MessageInternal getMessageInternal() {
+        return messageInternal;
     }
 
-    public void setMpfMessageInternal(MPFMessageInternal mpfMessageInternal) {
-        this.mpfMessageInternal = mpfMessageInternal;
+    public void setMessageInternal(MessageInternal messageInternal) {
+        this.messageInternal = messageInternal;
     }
 
     public TLContext getContext() {
@@ -51,14 +51,14 @@ public class MPFIntermidateMessage {
         this.payload = payload;
     }
 
-    public MPFIntermidateMessage(MPFMessageInternal mpfMessageInternal) {
-        this.mpfMessageInternal = mpfMessageInternal;
+    public MPFIntermidateMessage(MessageInternal messageInternal) {
+        this.messageInternal = messageInternal;
     }
 
-    public MPFIntermidateMessage(MPFMessageInternal mpfMessageInternal, TLContext context,
+    public MPFIntermidateMessage(MessageInternal messageInternal, TLContext context,
                                  MPFContext mpfContext, TLObject payload) {
 
-        this.mpfMessageInternal = mpfMessageInternal;
+        this.messageInternal = messageInternal;
         this.context = context;
         this.mpfContext = mpfContext;
         this.payload = payload;

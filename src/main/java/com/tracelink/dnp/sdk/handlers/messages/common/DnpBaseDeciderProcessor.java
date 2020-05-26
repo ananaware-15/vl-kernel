@@ -11,8 +11,6 @@ package com.tracelink.dnp.sdk.handlers.messages.common;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.handlers.messages.TLDeciderMessageHandler;
-import com.tracelink.dnp.api.messages.TLActivityMessageReturn;
 import com.tracelink.dnp.api.messages.TLDeciderMessage;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturn;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturnError;
@@ -20,13 +18,10 @@ import com.tracelink.dnp.api.messages.TLDeciderMessageReturnSuccess;
 import com.tracelink.dnp.api.messages.TLFactMessage;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
-import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
-import com.tracelink.dnp.sdk.mpf.message.MPFHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
-import com.tracelink.dnp.sdk.mpf.message.MPFMessageInternal;
+import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.repo.TLDecidersRepo;
 import com.tracelink.dnp.sdk.mpf.utils.DeciderMessageUtils;
-import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -39,7 +34,6 @@ import io.vertx.reactivex.core.Vertx;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
-import java.util.stream.Collectors;
 
 public abstract class DnpBaseDeciderProcessor implements TLMessageProcessor {
 
@@ -108,7 +102,7 @@ public abstract class DnpBaseDeciderProcessor implements TLMessageProcessor {
     protected abstract Single<TLDeciderMessageReturn> handleMessage(MPFIntermidateMessage intermidateMessage);
 
     @Override
-    public Single<List<MPFMessageInternal>> processMessage(MPFIntermidateMessage mpfIntermidateMessage) {
+    public Single<List<MessageInternal>> processMessage(MPFIntermidateMessage mpfIntermidateMessage) {
         return Single.just(mpfIntermidateMessage)
                 .map(this::preProcess)
                 .flatMap(this::handleMessage)
@@ -120,7 +114,7 @@ public abstract class DnpBaseDeciderProcessor implements TLMessageProcessor {
         return mpfIntermidateMessage;
     }
 
-    private Single<List<MPFMessageInternal>> postProcess(MPFIntermidateMessage mpfIntermidateMessage, TLDeciderMessageReturn deciderMessageReturn) {
+    private Single<List<MessageInternal>> postProcess(MPFIntermidateMessage mpfIntermidateMessage, TLDeciderMessageReturn deciderMessageReturn) {
         if (deciderMessageReturn.isError()) {
             return handleErrorReturn(mpfIntermidateMessage, (TLDeciderMessageReturnError) deciderMessageReturn);
         } else {
@@ -129,35 +123,35 @@ public abstract class DnpBaseDeciderProcessor implements TLMessageProcessor {
     }
 
     // TODO handle error
-    private Single<List<MPFMessageInternal>> handleErrorReturn(MPFIntermidateMessage mpfIntermidateMessage,
-                                                      TLDeciderMessageReturnError deciderMessageReturnError) {
+    private Single<List<MessageInternal>> handleErrorReturn(MPFIntermidateMessage mpfIntermidateMessage,
+                                                            TLDeciderMessageReturnError deciderMessageReturnError) {
 
-        return Single.just(List.of(mpfIntermidateMessage.getMpfMessageInternal()));
+        return Single.just(List.of(mpfIntermidateMessage.getMessageInternal()));
     }
 
-    private Single<List<MPFMessageInternal>> handleSuccessReturn(MPFIntermidateMessage mpfIntermidateMessage,
-                                               TLDeciderMessageReturnSuccess deciderMessageReturnSuccess) {
+    private Single<List<MessageInternal>> handleSuccessReturn(MPFIntermidateMessage mpfIntermidateMessage,
+                                                              TLDeciderMessageReturnSuccess deciderMessageReturnSuccess) {
         // TODO Check null, map to standard error exception
         TLDeciderMessage deciderMessage = deciderMessageReturnSuccess.getDeciderMessage();
         List<TLFactMessage> factMessages = deciderMessageReturnSuccess.getFacts();
 
-        Single<List<MPFMessageInternal>> factsInternal = Single.just(factMessages)
+        Single<List<MessageInternal>> factsInternal = Single.just(factMessages)
                 .flatMapObservable(Observable::fromIterable)
                 .flatMapSingle(tlFactMessage -> {
-                    MPFMessageInternal mpfMessageInternal = mpfIntermidateMessage.getMpfMessageInternal().clone();
-                    return NotificationMessageUtils.createFactMessageInternal(mpfMessageInternal.getDnpMessageHeaderInternal(),
+                    MessageInternal messageInternal = mpfIntermidateMessage.getMessageInternal().clone();
+                    return NotificationMessageUtils.createFactMessageInternal(messageInternal.getDnpMessageHeaderInternal(),
                             tlFactMessage.getMessageType(), tlFactMessage.getPayload());
                 })
                 .toList();
 
-        Single<MPFMessageInternal> decisionInternal = Single.just(deciderMessage)
+        Single<MessageInternal> decisionInternal = Single.just(deciderMessage)
                 .flatMap(tlDeciderMessage -> {
-                    MPFMessageInternal mpfMessageInternal = mpfIntermidateMessage.getMpfMessageInternal().clone();
-                    return DeciderMessageUtils.createDecisionMessageInternal(mpfMessageInternal, tlDeciderMessage);
+                    MessageInternal messageInternal = mpfIntermidateMessage.getMessageInternal().clone();
+                    return DeciderMessageUtils.createDecisionMessageInternal(messageInternal, tlDeciderMessage);
                 });
 
         return decisionInternal.zipWith(factsInternal, (decision, facts) -> {
-            List<MPFMessageInternal> messageInternals = new ArrayList<>();
+            List<MessageInternal> messageInternals = new ArrayList<>();
             messageInternals.addAll(facts);
             messageInternals.add(decision);
             facts.add(decision);

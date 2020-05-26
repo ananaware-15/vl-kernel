@@ -17,14 +17,13 @@ import com.tracelink.dnp.api.messages.TLStartProcessingMessage;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFContextInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFHeaderInternal;
-import com.tracelink.dnp.sdk.mpf.message.MPFMessageInternal;
+import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.history.MPFHistoryEntryInternal;
 import com.tracelink.dnp.sdk.mpf.message.history.MPFHistoryInternal;
 import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackEntryInternal;
 import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackInternal;
 import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Single;
-import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.Comparator;
 import java.util.List;
@@ -32,12 +31,12 @@ import java.util.List;
 public class DeciderMessageUtils {
 
     //TODO Null check and messageType/messageService config check
-    public static Single<MPFMessageInternal> createDecisionMessageInternal(MPFMessageInternal preMpfMessageInternal, TLDeciderMessage deciderMessage) {
+    public static Single<MessageInternal> createDecisionMessageInternal(MessageInternal preMessageInternal, TLDeciderMessage deciderMessage) {
         String messageType = deciderMessage.getMessageType();
         String messageService = deciderMessage.getMessageService();
         TLObject payload = deciderMessage.getPayload();
 
-        return Single.just(updateMPFContextForHistory(preMpfMessageInternal))
+        return Single.just(updateMPFContextForHistory(preMessageInternal))
                 .zipWith(getMessageClassFromReturn(deciderMessage), (mpfMessageInternal, messageClass)
                         -> updateMPFHeaderAndContext(mpfMessageInternal, messageClass))
                 .flatMap(mpfMessageInternal
@@ -74,42 +73,42 @@ public class DeciderMessageUtils {
                 });
     }
 
-    private static Single<MPFMessageInternal> generateMPFMessageForDecision(String messageType, String messageService, MPFMessageInternal mpfMessageInternal, TLObject payload) {
+    private static Single<MessageInternal> generateMPFMessageForDecision(String messageType, String messageService, MessageInternal messageInternal, TLObject payload) {
 
 
         return MessageUtils.getPayloadSchemaNameForMessageType(messageType)
                 .map(payloadSchemaName -> {
-                    MPFHeaderInternal mpfHeaderInternal = mpfMessageInternal.getMpfHeaderInternal();
+                    MPFHeaderInternal mpfHeaderInternal = messageInternal.getMpfHeaderInternal();
                     mpfHeaderInternal.setPayloadSchemaName(payloadSchemaName);
                     mpfHeaderInternal.setInputMessageType(messageType);
                     if (!mpfHeaderInternal.getMessageClass().equals(MPFMessageClass.END_MESSAGE_PROCESSING)) {
                         // for END_MESSAGE_PROCESSING, it has been set from the stack information
                         mpfHeaderInternal.setDestinationMessageService(messageService);
                     }
-                    mpfMessageInternal.setPayload(Json.encode(payload).orElseThrow(IllegalArgumentException::new));
-                    return mpfMessageInternal;
+                    messageInternal.setPayload(Json.encode(payload).orElseThrow(IllegalArgumentException::new));
+                    return messageInternal;
                 });
     }
 
-    private static MPFMessageInternal updateMPFContextForHistory(MPFMessageInternal mpfMessageInternal) {
-        MPFContextInternal mpfContextInternal = mpfMessageInternal.getMpfContextInternal();
+    private static MessageInternal updateMPFContextForHistory(MessageInternal messageInternal) {
+        MPFContextInternal mpfContextInternal = messageInternal.getMpfContextInternal();
         MPFHistoryInternal historyInternal = mpfContextInternal.getMpfHistoryInternal();
         //Update history
-        MPFHeaderInternal mpfHeaderInternal = mpfMessageInternal.getMpfHeaderInternal();
+        MPFHeaderInternal mpfHeaderInternal = messageInternal.getMpfHeaderInternal();
         int historySequenceNumber = historyInternal.getHistory().size() + 1;
         //TODO Update all the timestamp
         MPFHistoryEntryInternal historyEntryInternal = new MPFHistoryEntryInternal();
         historyEntryInternal.setSequenceNumber(historySequenceNumber);
         historyEntryInternal.setMpfHeader(mpfHeaderInternal.clone());
         historyInternal.getHistory().add(historyEntryInternal);
-        return mpfMessageInternal;
+        return messageInternal;
     }
 
     // Update history and push/pop stack if necessary
-    private static MPFMessageInternal updateMPFHeaderAndContext(MPFMessageInternal mpfMessageInternal, MPFMessageClass messageClass) {
+    private static MessageInternal updateMPFHeaderAndContext(MessageInternal messageInternal, MPFMessageClass messageClass) {
 
-        MPFContextInternal mpfContextInternal = mpfMessageInternal.getMpfContextInternal();
-        MPFHeaderInternal mpfHeaderInternal = mpfMessageInternal.getMpfHeaderInternal();
+        MPFContextInternal mpfContextInternal = messageInternal.getMpfContextInternal();
+        MPFHeaderInternal mpfHeaderInternal = messageInternal.getMpfHeaderInternal();
         List<MPFStackEntryInternal> stack = mpfContextInternal.getMpfStackInternal().getStack();
         mpfHeaderInternal.setMessageClass(messageClass);
         // Push current information to stack if next step is activity request or sub message processing
@@ -127,7 +126,7 @@ public class DeciderMessageUtils {
             if (stack.size() == 0) {
                 // Add history and set skip flag because the top level end won't invoke message handler anymore
                 mpfHeaderInternal.setNeedSkip(true);
-                return updateMPFContextForHistory(mpfMessageInternal);
+                return updateMPFContextForHistory(messageInternal);
             } else {
                 // Sub processing is done, get the destination message service from stack
                 stack.sort(Comparator.comparingInt(MPFStackEntryInternal::getSequenceNumber));
@@ -138,22 +137,22 @@ public class DeciderMessageUtils {
             }
             //TODO Error message class
         }
-        return mpfMessageInternal;
+        return messageInternal;
     }
 
     //TODO Null check and messageType/messageService config check
-    public static Single<MPFMessageInternal> createStartMessageInternal(DNPMessageHeaderInternal dnpMessageHeaderInternal,
-                                                                        String messageType, String messageService, TLObject payload) {
+    public static Single<MessageInternal> createStartMessageInternal(DNPMessageHeaderInternal dnpMessageHeaderInternal,
+                                                                     String messageType, String messageService, TLObject payload) {
         return Single.just(generateMessageProcessingId(messageService))
                 .flatMap(processingId -> generateMPFHeaderForDecision(messageType, messageService,
                         MPFMessageClass.START_MESSAGE_PROCESSING, processingId))
                 .map(mpfHeaderInternal -> {
-                    MPFMessageInternal mpfMessageInternal = new MPFMessageInternal();
-                    mpfMessageInternal.setMpfContextInternal(generateMPFContextForStartProcessing(mpfHeaderInternal));
-                    mpfMessageInternal.setDnpMessageHeaderInternal(dnpMessageHeaderInternal);
-                    mpfMessageInternal.setPayload(Json.encode(payload).orElseThrow(IllegalArgumentException::new));
-                    mpfMessageInternal.setMpfHeaderInternal(mpfHeaderInternal);
-                    return mpfMessageInternal;
+                    MessageInternal messageInternal = new MessageInternal();
+                    messageInternal.setMpfContextInternal(generateMPFContextForStartProcessing(mpfHeaderInternal));
+                    messageInternal.setDnpMessageHeaderInternal(dnpMessageHeaderInternal);
+                    messageInternal.setPayload(Json.encode(payload).orElseThrow(IllegalArgumentException::new));
+                    messageInternal.setMpfHeaderInternal(mpfHeaderInternal);
+                    return messageInternal;
                 });
     }
 

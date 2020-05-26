@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.authzclient.utils;
 
 import com.tracelink.dnp.sdk.authzclient.policy.EventInfo;
+import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 
@@ -8,7 +9,7 @@ import java.util.Map;
 import java.util.Optional;
 
 public class DnpOpaUtils {
-    private static final String ENVIRONMENT = "environment";
+    private static final String ENVIRONMENT = EnvironmentUtils.getNamespace();
     private static final String CLUSTER = "cluster";
     private static final String EMPTY = "empty";
     private static final String APPLICATION_ID = "applicationId";
@@ -36,7 +37,7 @@ public class DnpOpaUtils {
 
     private static JsonObject buildEnvironmentObject(Map<String, Object> config, EventInfo info) {
         JsonObject envJson = new JsonObject();
-        envJson.put("environment", Optional.ofNullable(config.get(ENVIRONMENT)).orElse(EMPTY).toString());
+        envJson.put("environment", Optional.ofNullable(ENVIRONMENT).orElse(EMPTY));
         envJson.put("cluster", Optional.ofNullable(config.get(CLUSTER)).orElse(EMPTY).toString());
         envJson.put("applicationName", config.get("appName"));
         envJson.put("dataspace", info.getRequestDataspace());

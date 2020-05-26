@@ -42,6 +42,8 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
     private List<ApplicationModuleData> applicationModules = Lists.newArrayList();
     Context startupContext;
     private List<TLEventProcessor> processorList = new ArrayList<>();
+    private static final String ENV_MANAGER_APP_NAME = "environment-manager";
+    private static final String AUTHZ_MANAGER_APP_NAME = "authorization-manager";
 
     LegacyApplicationVerticleDelegate(TLApplicationVerticle parent) {
         super(parent);
@@ -108,14 +110,16 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
                 .map(p -> BooleanUtils.toBoolean(p.toString())).orElse(false);
 
         SecretClientRx secretClientRx;
-        if (enableSMClient && !"environment-manager".equalsIgnoreCase(appName)) {
-            // Env-Mgr will skip this step and use a different interface
+        if (enableSMClient
+                && !ENV_MANAGER_APP_NAME.equalsIgnoreCase(appName)
+                && !AUTHZ_MANAGER_APP_NAME.equalsIgnoreCase(appName)) {
+            // Env-Mgr and Authz-Mgr will skip this step and use a different interface
             // because the init process here is supported by a running EM
             secretClientRx = new VaultClient(ctx);
             SMClientManger.setSecretClientRx(secretClientRx);
         } else {
             defaultLogger.warn("skip init smClientRx, "
-                    + "appliactionName: " + appName + " enableSMClient: " + enableSMClient);
+                    + "applicationName: " + appName + " enableSMClient: " + enableSMClient);
             return ctx;
         }
 

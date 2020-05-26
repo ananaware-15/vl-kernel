@@ -272,16 +272,16 @@ public class TLMPFConsumer {
                             .flatMap(msgHandlerFQNs -> {
                                 if (MPFMessageClass.FACT.equals(messageClass)) {
                                     // look for notification handler
-                                    return getMessageProcessorsFromRepo(msgHandlerFQNs, notificationHandlersRepo);
+                                    return getMessageProcessorsFromRepo(msgHandlerFQNs, notificationHandlersRepo, mpfHeader.getInputMessageType());
                                 } else if (MPFMessageClass.REQUEST.equals(messageClass)) {
                                     // look for activity handler
-                                    return getMessageProcessorsFromRepo(msgHandlerFQNs, activityHandlersRepo);
+                                    return getMessageProcessorsFromRepo(msgHandlerFQNs, activityHandlersRepo, mpfHeader.getInputMessageType());
                                 } else if (MPFMessageClass.RESPONSE.equals(messageClass)
                                         || MPFMessageClass.END_MESSAGE_PROCESSING.equals(messageClass)
                                         || MPFMessageClass.ERR_RESPONSE.equals(messageClass)
                                         || MPFMessageClass.START_MESSAGE_PROCESSING.equals(messageClass)) {
                                     // look for decider handler
-                                    return getMessageProcessorsFromRepo(msgHandlerFQNs, decidersRepo);
+                                    return getMessageProcessorsFromRepo(msgHandlerFQNs, decidersRepo, mpfHeader.getInputMessageType());
                                 } else {
                                     throw new IllegalArgumentException("Invalid message class: " + messageClass);
                                 }
@@ -289,7 +289,9 @@ public class TLMPFConsumer {
                 });
     }
 
-    private Single<List<String>> getMessageHandlerFQNs(MPFHeaderInternal mpfHeader, DNPMessageHeaderInternal messageHeader) {
+    private static final String DEFAULT_DECIDER_MESSAGE_TYPE = "*";
+
+    private Single<List<String>> getMessageHandlerFQNs(MPFHeaderInternal mpfHeader, DNPMessageHeaderInternal dnpMessageHeaderInternal) {
         MPFMessageClass messageClass = mpfHeader.getMessageClass();
         Set<String> messageServices;
         // Means this is pub sub for fact
@@ -304,23 +306,35 @@ public class TLMPFConsumer {
                 .flatMapSingle(messageService -> {
                     String messageHandlerName = String.format("%s:%s", messageService, mpfHeader.getInputMessageType());
                     contextLogger.debug("message handler name is {}", messageHandlerName);
-                    return Single.just("")
-                            .flatMap(emptyPrefix -> {
-                                if (PropertiesUtils.disableRouting()) {
-                                    return  Single.just(emptyPrefix);
-                                } else {
-                                    return prefixLookupManager.getMsgHandlerPrefix(moduleContext.getAppName(), messageHeader.getOwnerId(), messageHandlerName);
-                                }
-                            }).map(prefix -> String.format("%s%s", prefix, messageHandlerName));
-                })
-                .toList();
+                    return includePrefixForFQN(dnpMessageHeaderInternal, messageHandlerName);
+                }).toList();
     }
 
-    private Single<List<TLMessageProcessor>> getMessageProcessorsFromRepo(List<String> messageHandlerFQNs, TLMessageHandlersRepo messageHandlersRepo) {
+    private Single<String> includePrefixForFQN(DNPMessageHeaderInternal dnpMessageHeaderInternal, String messageHandlerName) {
+        return Single.just("")
+                .flatMap(emptyPrefix -> {
+                    if (PropertiesUtils.disableRouting()) {
+                        return Single.just(emptyPrefix);
+                    } else {
+                        return prefixLookupManager.getMsgHandlerPrefix(moduleContext.getAppName(), dnpMessageHeaderInternal.getOwnerId(), messageHandlerName);
+                    }
+                }).map(prefix -> String.format("%s%s", prefix, messageHandlerName));
+    }
+
+    private Single<List<TLMessageProcessor>> getMessageProcessorsFromRepo(List<String> messageHandlerFQNs,
+                                                                          TLMessageHandlersRepo messageHandlersRepo, String messageType) {
 
         return Observable.fromIterable(messageHandlerFQNs)
                 .map(messageHandlerFQN -> {
                     Optional<TLMessageProcessor> messageProcessorOptional = messageHandlersRepo.getMessageHandler(messageHandlerFQN);
+                    if (messageProcessorOptional.isEmpty()) {
+                        if (messageHandlersRepo instanceof TLDecidersRepo) {
+                            contextLogger.debug("Lookup default decider for {}", messageHandlerFQN);
+                            // look up if there is a default decider
+                            String defaultDeciderFQN = messageHandlerFQN.replace(messageType, "*");
+                            messageProcessorOptional = messageHandlersRepo.getMessageHandler(defaultDeciderFQN);
+                        }
+                    }
                     if (messageProcessorOptional.isEmpty()) {
                         contextLogger.info("Message handler {} not found, the message is not for this app?", messageHandlerFQN);
                     }

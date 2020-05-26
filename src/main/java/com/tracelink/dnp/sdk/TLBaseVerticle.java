@@ -136,7 +136,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         if (msgThreadPoolSize > 0) {
             messageHandlersThreadPool = Executors.newFixedThreadPool(msgThreadPoolSize);
         } else {
-            baseLogger.debug("Use the same thread pool for message handlers");
+            // Use the event handler thread pool by default
             messageHandlersThreadPool = threadPool;
         }
     }

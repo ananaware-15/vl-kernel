@@ -11,10 +11,15 @@ package com.tracelink.dnp.sdk.handlers.messages.common;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.messages.TLActivityMessageReturn;
+import com.tracelink.dnp.api.messages.TLActivityMessageReturnError;
+import com.tracelink.dnp.api.messages.TLActivityMessageReturnSuccess;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
+import com.tracelink.dnp.sdk.mpf.message.MPFMessageInternal;
 import com.tracelink.dnp.sdk.mpf.repo.TLActivityHandlersRepo;
+import com.tracelink.dnp.sdk.mpf.utils.ActivityMessageUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -22,6 +27,7 @@ import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 
+import java.util.List;
 import java.util.concurrent.ExecutorService;
 
 public abstract class DnpBaseActivityProcessor implements TLMessageProcessor {
@@ -78,11 +84,7 @@ public abstract class DnpBaseActivityProcessor implements TLMessageProcessor {
         return moduleContext.getPrefix();
     }
 
-    @Override
-    public Single<MPFIntermidateMessage> processMessage(MPFIntermidateMessage mpfIntermidateMessage) {
-        // TODO add logic for activity handler process
-        return null;
-    }
+    protected abstract Single<TLActivityMessageReturn> handleMessage(MPFIntermidateMessage intermidateMessage);
 
     /**
      * Abstract method to get annotations for reactive or nonreactive activity handlers
@@ -95,4 +97,38 @@ public abstract class DnpBaseActivityProcessor implements TLMessageProcessor {
                 this.getClass(), licensePlate);
     }
 
+    @Override
+    public Single<List<MPFMessageInternal>> processMessage(MPFIntermidateMessage mpfIntermidateMessage) {
+        return Single.just(mpfIntermidateMessage)
+                .map(this::preProcess)
+                .flatMap(this::handleMessage)
+                .flatMap(activityMessageReturn -> postProcess(mpfIntermidateMessage, activityMessageReturn))
+                .map(List::of);
+    }
+
+    // TODO pre process
+    private MPFIntermidateMessage preProcess(MPFIntermidateMessage mpfIntermidateMessage) {
+        return mpfIntermidateMessage;
+    }
+
+    private Single<MPFMessageInternal> postProcess(MPFIntermidateMessage mpfIntermidateMessage, TLActivityMessageReturn activityMessageReturn) {
+        if (activityMessageReturn.isError()) {
+            return handleErrorReturn(mpfIntermidateMessage, (TLActivityMessageReturnError)activityMessageReturn);
+        } else {
+            return handleSuccessReturn(mpfIntermidateMessage, (TLActivityMessageReturnSuccess)activityMessageReturn);
+        }
+    }
+
+    // TODO handle error
+    protected Single<MPFMessageInternal> handleErrorReturn(MPFIntermidateMessage mpfIntermidateMessage,
+                                                                    TLActivityMessageReturnError activityMessageReturnError) {
+
+        return Single.just(mpfIntermidateMessage.getMpfMessageInternal());
+    }
+
+    // TODO handle error
+    protected Single<MPFMessageInternal> handleSuccessReturn(MPFIntermidateMessage mpfIntermidateMessage,
+                                                                      TLActivityMessageReturnSuccess activityMessageReturnSuccess) {
+        return ActivityMessageUtils.createActivityMessageInternal(mpfIntermidateMessage.getMpfMessageInternal(), activityMessageReturnSuccess);
+    }
 }

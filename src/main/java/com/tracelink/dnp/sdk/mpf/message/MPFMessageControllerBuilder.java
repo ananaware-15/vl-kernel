@@ -11,6 +11,7 @@ package com.tracelink.dnp.sdk.mpf.message;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.messages.MPFContext;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.DnpActivityProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.DnpDeciderProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.DnpNotificationProcessor;
@@ -18,6 +19,9 @@ import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.rx.DnpActivityProcessorRx;
 import com.tracelink.dnp.sdk.handlers.messages.rx.DnpDeciderProcessorRx;
 import com.tracelink.dnp.sdk.handlers.messages.rx.DnpNotificationProcessorRx;
+import com.tracelink.dnp.sdk.utils.PojoSchemaUtils;
+import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.Json;
 
 import static java.util.Objects.isNull;
 
@@ -28,6 +32,7 @@ public  class MPFMessageControllerBuilder{
     private MPFContext mpfContext;
     private TLObject payload;
     private TLMessageProcessor messageProcessor;
+    private ModuleContext moduleContext;
 
     public MPFMessageControllerBuilder(){
 
@@ -40,6 +45,11 @@ public  class MPFMessageControllerBuilder{
 
     public MPFMessageControllerBuilder withTLMessageProcessor(TLMessageProcessor messageProcessor) {
         this.messageProcessor = messageProcessor;
+        return this;
+    }
+
+    public MPFMessageControllerBuilder withModuleContext(ModuleContext moduleContext) {
+        this.moduleContext = moduleContext;
         return this;
     }
 
@@ -84,8 +94,12 @@ public  class MPFMessageControllerBuilder{
     }
 
     private TLObject decodePayload() {
-        // TODO decode payload
-        return null;
+        return Try.ofNullable(mpfMessageInternal.getMpfHeaderInternal().getPayloadSchemaName())
+                .map(PojoSchemaUtils::getFullClassName)
+                .flatMap(className -> Try.of(() -> Class.forName(className)))
+                .flatMap(clazz -> Json.decodeValue(mpfMessageInternal.getPayload(), clazz))
+                .map(tlObject -> (TLObject) tlObject)
+                .orElseThrow(err -> new RuntimeException(err));
     }
 
     private void preflightCheck() {

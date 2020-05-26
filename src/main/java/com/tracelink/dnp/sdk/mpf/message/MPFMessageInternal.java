@@ -8,6 +8,7 @@
 
 package com.tracelink.dnp.sdk.mpf.message;
 
+import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 
 /**
@@ -19,7 +20,7 @@ public class MPFMessageInternal {
     private MPFContextInternal mpfContextInternal;
     private MPFHeaderInternal mpfHeaderInternal;
     private DNPMessageHeaderInternal dnpMessageHeaderInternal;
-    private JsonObject payload;
+    private String payload;
 
     public MPFContextInternal getMpfContextInternal() {
         return mpfContextInternal;
@@ -45,12 +46,18 @@ public class MPFMessageInternal {
         this.dnpMessageHeaderInternal = dnpMessageHeaderInternal;
     }
 
-    public JsonObject getPayload() {
+    public String getPayload() {
         return payload;
     }
 
-    public void setPayload(JsonObject payload) {
+    public void setPayload(String payload) {
         this.payload = payload;
+    }
+
+    public MPFMessageInternal clone() {
+        return Json.encode(this)
+                .flatMap(jsonStr -> Json.decodeValue(jsonStr, MPFMessageInternal.class))
+                .orElseThrow(err -> new IllegalStateException("fail to clone MPFMessageInternal", err));
     }
 }
 

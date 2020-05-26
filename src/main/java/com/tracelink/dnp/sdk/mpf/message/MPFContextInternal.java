@@ -13,7 +13,6 @@ import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackInternal;
 
 public class MPFContextInternal {
     private String messageProcessingId;
-    private String inputMessageType;
     private MPFHistoryInternal mpfHistoryInternal;
     private MPFStackInternal mpfStackInternal;
     // TODO: Add extended object for MAT
@@ -24,14 +23,6 @@ public class MPFContextInternal {
 
     public void setMessageProcessingId(String messageProcessingId) {
         this.messageProcessingId = messageProcessingId;
-    }
-
-    public String getInputMessageType() {
-        return inputMessageType;
-    }
-
-    public void setInputMessageType(String inputMessageType) {
-        this.inputMessageType = inputMessageType;
     }
 
     public MPFHistoryInternal getMpfHistoryInternal() {

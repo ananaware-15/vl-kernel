@@ -11,6 +11,10 @@ package com.tracelink.dnp.sdk.mpf.consume;
 import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
+import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.MessageService;
+import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev1.MessageType;
+import com.tracelink.dnp.sdk.config.TLMPFConfigRetriever;
+import com.tracelink.dnp.sdk.config.TLMPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.mpf.message.MPFHeaderInternal;
@@ -28,6 +32,7 @@ import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.kafka.client.config.TLKafkaConsumerConfig;
 import com.tracelink.kafka.client.config.TLKafkaProducerConfig;
 import com.tracelink.kafka.client.util.AWSKafkaUtil;
+import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
@@ -36,6 +41,7 @@ import io.vertx.reactivex.kafka.client.consumer.KafkaConsumer;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecords;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
+import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -58,6 +64,7 @@ public class TLMPFConsumer {
     private TLActivityHandlersRepo activityHandlersRepo;
     private TLNotificationHandlersRepo notificationHandlersRepo;
     private PrefixLookupManager prefixLookupManager;
+    private TLMPFConfigRetriever tlmpfConfigRetriever;
 
     private KafkaConsumer kafkaConsumer;
     private KafkaProducer kafkaProducer;
@@ -74,6 +81,7 @@ public class TLMPFConsumer {
         this.activityHandlersRepo = TLActivityHandlersRepo.getInstance();
         this.notificationHandlersRepo = TLNotificationHandlersRepo.getInstance();
         this.prefixLookupManager = PrefixLookupRegistry.getPrefixLookupManager();
+        this.tlmpfConfigRetriever = TLMPFConfigRetrieverRegistry.getTlmpfConfigRetriever();
     }
 
     public Completable init() {
@@ -83,7 +91,7 @@ public class TLMPFConsumer {
                 .doOnError(err -> contextLogger.error("Fail to get bootstrap address", err))
                 .flatMapCompletable(bootstrapServerAddress ->
                         createKafkaConsumer(bootstrapServerAddress)
-                                .andThen(createKafkaConsumer(bootstrapServerAddress))
+                                .andThen(createKafkaProducer(bootstrapServerAddress))
                 );
     }
 
@@ -106,9 +114,10 @@ public class TLMPFConsumer {
         return Completable.fromRunnable(() -> {
             TLKafkaProducerConfig kafkaProducerConfig = TLKafkaProducerConfig.builder()
                     .withBootstrapServers(bootstrapServerAddress)
+                    .withRetries(3)
                     .build();
             kafkaProducer = KafkaProducer.create(vertx, kafkaProducerConfig.toMap());
-        }).doOnError(err -> contextLogger.error("Fail to create kafka consumer", err));
+        }).doOnError(err -> contextLogger.error("Fail to create kafka producer", err));
     }
 
     public Completable startPoll() {
@@ -159,22 +168,78 @@ public class TLMPFConsumer {
         return Observable.fromIterable(recordList)
                 .flatMapCompletable(this::processConsumerRecord)
                 // TODO make sure will handle all errors and commit messages
-                //.onErrorComplete()
+                // TODO For notification handlers, only retry those failed ones
+                .onErrorResumeNext(err -> {
+                    contextLogger.error("Something bad, exception not handled by the system.", err);
+                    // TODO Store the message into dead letter queue?                                                                                                                                  letter queue to make sure no data lost?
+                    return Completable.complete();
+                })
                 .andThen(Completable.defer(() -> kafkaConsumer.rxCommit()))
-                .doOnComplete(() -> contextLogger.info("Successfully processed all {} messages", recordList.size()))
+                .doOnComplete(() -> contextLogger.info("Successfully processed {} message/messages", recordList.size()))
                 .doOnError(err -> contextLogger.error("Fail to processed messages"));
     }
 
     private Completable processConsumerRecord(KafkaConsumerRecord<String, String> consumerRecord) {
 
         return Try.ofNullable(consumerRecord.value())
-                // TODO Retrieve message content from s3
-                .flatMap(recordValue -> Json.decodeValue(recordValue, MPFMessageInternal.class))
+                .flatMap(recordValue -> {
+                    contextLogger.info("message is {}", recordValue);
+                    return Json.decodeValue(recordValue, MPFMessageInternal.class);
+                })
                 .onFailure(err -> contextLogger.error("Fail to decode MPFMessageInternal", err))
                 .toSingle()
-                .flatMap(this::buildMPFMessageControllers)
+                .map(this::checkIfNeedToBeSkipped)
+                .flatMapCompletable(mpfMessageInternal -> {
+                    if (mpfMessageInternal.getMpfHeaderInternal().getNeedSkip()) {
+                        // skip the record
+                        return Completable.complete();
+                    } else {
+                        return processRecord(mpfMessageInternal);
+                    }
+                });
+
+    }
+
+    private MPFMessageInternal checkIfNeedToBeSkipped(MPFMessageInternal mpfMessageInternal) {
+        //TODO If destination message service is not belong to the current message pipeline,
+        // then will skip this message.
+        return mpfMessageInternal;
+    }
+
+    private Completable processRecord(MPFMessageInternal mpfMessageInternal) {
+        // TODO retrieve contents from S3
+        return buildMPFMessageControllers(mpfMessageInternal)
                 .flatMapObservable(Observable::fromIterable)
-                .flatMapCompletable(MPFMessageController::processMessage);
+                .flatMapSingle(MPFMessageController::processMessage)
+                .flatMapCompletable(this::handleOutput);
+    }
+
+    private Completable handleOutput(List<MPFMessageInternal> outputMessages) {
+
+        return Observable.fromIterable(outputMessages)
+                .flatMapSingle(this::getKafkaProducerRecord)
+                //TODO Send in one transaction
+                .flatMapSingle(kafkaProducer::rxSend)
+                .ignoreElements();
+    }
+
+    private Single<KafkaProducerRecord> getKafkaProducerRecord(MPFMessageInternal mpfMessageInternal) {
+        MPFHeaderInternal mpfHeaderInternal = mpfMessageInternal.getMpfHeaderInternal();
+        if (mpfHeaderInternal.getMessageClass().equals(MPFMessageClass.FACT)) {
+            return tlmpfConfigRetriever.getConfigForMessageType(mpfHeaderInternal.getInputMessageType())
+                    .map(MessageType::getDefaultTopicFqn)
+                    .map(TLMPFKafkaUtils::convertMPFTopicFQNToKafkaTopic)
+                    .map(topic -> KafkaProducerRecord
+                            .create(topic, Json.encode(mpfMessageInternal)
+                                    .orElseThrow(err -> new IllegalStateException(err))));
+        } else {
+            return tlmpfConfigRetriever.getConfigForMessageService(mpfHeaderInternal.getDestinationMessageService())
+                    .map(MessageService::getDefaultTopicFqn)
+                    .map(TLMPFKafkaUtils::convertMPFTopicFQNToKafkaTopic)
+                    .map(topic -> KafkaProducerRecord
+                            .create(topic, Json.encode(mpfMessageInternal)
+                                    .orElseThrow(err -> new IllegalStateException(err))));
+        }
     }
 
     private Single<List<MPFMessageController>> buildMPFMessageControllers(MPFMessageInternal mpfMessageInternal) {
@@ -195,7 +260,7 @@ public class TLMPFConsumer {
     }
 
     private Single<List<TLMessageProcessor>> getMessageProcessors(MPFMessageInternal mpfMessageInternal) {
-
+        // TODO Handle default decider
         return Single.just(mpfMessageInternal)
                 .flatMap(messageInternal -> {
 
@@ -257,7 +322,7 @@ public class TLMPFConsumer {
                 .map(messageHandlerFQN -> {
                     Optional<TLMessageProcessor> messageProcessorOptional = messageHandlersRepo.getMessageHandler(messageHandlerFQN);
                     if (messageProcessorOptional.isEmpty()) {
-                        contextLogger.info("Message handler {} not found, message not for this app?", messageHandlerFQN);
+                        contextLogger.info("Message handler {} not found, the message is not for this app?", messageHandlerFQN);
                     }
                     return messageProcessorOptional;
                 })

@@ -14,6 +14,7 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.
 import com.tracelink.dnp.sdk.config.TLConfigRetriever;
 import com.tracelink.dnp.sdk.config.TLMPFConfigRetriever;
 import com.tracelink.dnp.sdk.config.TLMPFConfigRetrieverImpl;
+import com.tracelink.dnp.sdk.config.TLMPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.redisclient.utils.RedisEnvironment;
@@ -48,9 +49,18 @@ public class TLMessagePipelineManager {
         this.moduleContext = moduleContext;
         this.contextLogger = contextLogger;
         this.vertx = vertx;
+        this.mpfConfigRetriever = createConfigRetriever(vertx, contextLogger);
+    }
+
+    private TLMPFConfigRetriever createConfigRetriever(Vertx vertx, ContextLogger contextLogger) {
+
         String redisAddr = RedisEnvironment.getRedisAddr();
         int redisPort = RedisEnvironment.getRedisPort();
-        this.mpfConfigRetriever = new TLMPFConfigRetrieverImpl(redisAddr, redisPort, vertx, contextLogger);
+        TLMPFConfigRetriever tlmpfConfigRetriever = new TLMPFConfigRetrieverImpl(redisAddr, redisPort, vertx, contextLogger);
+        if (TLMPFConfigRetrieverRegistry.getTlmpfConfigRetriever() == null) {
+            TLMPFConfigRetrieverRegistry.setTlmpfConfigRetriever(tlmpfConfigRetriever);
+        }
+        return tlmpfConfigRetriever;
     }
 
     private static final long CONFIG_CHECK_INTERVAL = 5000;

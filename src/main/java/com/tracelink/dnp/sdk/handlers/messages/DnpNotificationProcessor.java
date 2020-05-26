@@ -8,7 +8,6 @@
 
 package com.tracelink.dnp.sdk.handlers.messages;
 
-import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.TLContext;
@@ -80,8 +79,9 @@ public class DnpNotificationProcessor extends DnpBaseNotificationProcessor {
     }
 
     @Override
-    protected Single<TLNotificationMessageReturn> handleNotification(MPFIntermidateMessage intermidateMessage) {
-        return RxUtils.rxBlocking(()-> handleNotificationNonRx(intermidateMessage), threadPool);
+    protected Single<TLNotificationMessageReturn> handleMessage(MPFIntermidateMessage mpfIntermidateMessage) {
+        return RxUtils.rxBlocking(()-> handleMessageNonRx(mpfIntermidateMessage), threadPool)
+                .flatMap(Try::toSingle);
     }
 
     @Override
@@ -97,11 +97,14 @@ public class DnpNotificationProcessor extends DnpBaseNotificationProcessor {
         return String.format("%s:%s", messageService, messageType);
     }
 
-    private TLNotificationMessageReturn handleNotificationNonRx(MPFIntermidateMessage mpfIntermidateMessage) {
+    private Try<TLNotificationMessageReturn> handleMessageNonRx(MPFIntermidateMessage mpfIntermidateMessage) {
 
         DnpContext dnpContext = (DnpContext)mpfIntermidateMessage.getContext();
         MPFContext mpfContext = mpfIntermidateMessage.getMpfContext();
 
-        return notificationMessageHandler.processMessage(dnpContext , mpfContext, mpfIntermidateMessage.getPayload());
+        return Try.of(() ->
+                notificationMessageHandler
+                        .processMessage(dnpContext , mpfContext, mpfIntermidateMessage.getPayload())
+        );
     }
 }

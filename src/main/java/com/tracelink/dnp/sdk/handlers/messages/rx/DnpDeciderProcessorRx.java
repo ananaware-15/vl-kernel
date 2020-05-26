@@ -9,12 +9,17 @@
 package com.tracelink.dnp.sdk.handlers.messages.rx;
 
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
+import com.tracelink.dnp.api.context.messages.MPFContext;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.handlers.messages.rx.TLDeciderMessageHandlerRx;
+import com.tracelink.dnp.api.messages.TLDeciderMessageReturn;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseDeciderProcessor;
+import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 
 import java.util.concurrent.ExecutorService;
@@ -75,5 +80,14 @@ public class DnpDeciderProcessorRx extends DnpBaseDeciderProcessor {
     @Override
     public String getName() {
         return String.format("%s:%s", messageService, messageType);
+    }
+
+
+    @Override
+    protected Single<TLDeciderMessageReturn> handleMessage(MPFIntermidateMessage mpfIntermidateMessage) {
+        DnpContextRx dnpContextRx = (DnpContextRx)mpfIntermidateMessage.getContext();
+        MPFContext mpfContext = mpfIntermidateMessage.getMpfContext();
+
+        return deciderMessageHandler.processMessage(dnpContextRx , mpfContext, mpfIntermidateMessage.getPayload());
     }
 }

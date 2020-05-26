@@ -87,7 +87,7 @@ public class DnpNotificationProcessorRx extends DnpBaseNotificationProcessor {
     }
 
     @Override
-    protected Single<TLNotificationMessageReturn> handleNotification(MPFIntermidateMessage mpfIntermidateMessage) {
+    protected Single<TLNotificationMessageReturn> handleMessage(MPFIntermidateMessage mpfIntermidateMessage) {
         DnpContextRx dnpContextRx = (DnpContextRx)mpfIntermidateMessage.getContext();
         MPFContext mpfContext = mpfIntermidateMessage.getMpfContext();
 

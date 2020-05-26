@@ -88,7 +88,7 @@ public class DnpBaseNotificationProcessorTest {
         }
 
         @Override
-        protected Single<TLNotificationMessageReturn> handleNotification(MPFIntermidateMessage intermidateMessage) {
+        protected Single<TLNotificationMessageReturn> handleMessage(MPFIntermidateMessage intermidateMessage) {
             return null;
         }
 

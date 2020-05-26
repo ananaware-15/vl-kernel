@@ -1,0 +1,66 @@
+/*
+ *
+ *  * Copyright (C) 2020. TraceLink Inc.
+ *  * All rights reserved.
+ *  * www.tracelink.com
+ *
+ */
+
+package com.tracelink.dnp.sdk.mpf.utils;
+
+import com.tracelink.dnp.api.TLObject;
+import com.tracelink.dnp.api.context.messages.MPFMessageClass;
+import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
+import com.tracelink.dnp.sdk.mpf.message.MPFContextInternal;
+import com.tracelink.dnp.sdk.mpf.message.MPFHeaderInternal;
+import com.tracelink.dnp.sdk.mpf.message.MPFMessageInternal;
+import com.tracelink.dnp.sdk.mpf.message.history.MPFHistoryInternal;
+import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackInternal;
+import com.tracelink.dnp.utils.parser.Json;
+import io.reactivex.Single;
+
+public class NotificationMessageUtils {
+
+    //TODO Null check and messageType config check
+    public static Single<MPFMessageInternal> createFactMessageInternal(DNPMessageHeaderInternal dnpMessageHeaderInternal,
+                                                                       String messageType, TLObject payload) {
+
+        return Single.just(messageType)
+                .flatMap(NotificationMessageUtils::generateMPFHeaderForFact)
+                .map(mpfHeaderInternal -> {
+                    MPFMessageInternal mpfMessageInternal = new MPFMessageInternal();
+                    mpfMessageInternal.setMpfContextInternal(generateMPFContextForFact(messageType));
+                    mpfMessageInternal.setDnpMessageHeaderInternal(dnpMessageHeaderInternal);
+                    mpfMessageInternal.setPayload(Json.encode(payload).orElseThrow(IllegalArgumentException::new));
+                    mpfMessageInternal.setMpfHeaderInternal(mpfHeaderInternal);
+                    return mpfMessageInternal;
+                });
+    }
+
+    private static String generateFactMessageId(String messageType) {
+        return String.format("%s-%s-%s", messageType, "FACT", String.valueOf(System.currentTimeMillis()));
+    }
+
+    private static MPFContextInternal generateMPFContextForFact(String messageType) {
+
+        MPFContextInternal mpfContextInternal = new MPFContextInternal();
+        mpfContextInternal.setMessageProcessingId(generateFactMessageId(messageType));
+        mpfContextInternal.setMpfHistoryInternal(new MPFHistoryInternal());
+        mpfContextInternal.setMpfStackInternal(new MPFStackInternal());
+        return mpfContextInternal;
+    }
+
+    private static Single<MPFHeaderInternal> generateMPFHeaderForFact(String messageType) {
+
+        return Single.just(messageType)
+                .flatMap(MessageUtils::getPayloadSchemaNameForMessageType)
+                .map(payloadSchemaName -> {
+                    MPFHeaderInternal mpfHeaderInternal = new MPFHeaderInternal();
+                    mpfHeaderInternal.setMessageClass(MPFMessageClass.FACT);
+                    mpfHeaderInternal.setInputMessageType(messageType);
+                    mpfHeaderInternal.setMessageKeyId(generateFactMessageId(messageType));
+                    mpfHeaderInternal.setPayloadSchemaName(payloadSchemaName);
+                    return mpfHeaderInternal;
+                });
+    }
+}

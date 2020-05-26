@@ -50,6 +50,8 @@ public class TLMessagePipeline {
         this.config = config;
         this.contextLogger = contextLogger;
         this.name = config.getMessagePipelineName();
+        //TODO Message pipeline is in scope of app,
+        // number of consumers need to be divided by the number of modules
         this.numberOfConsumers = config.getNumberOfConsumers();
         this.consumerConfig = createMPFConsumerConfig(config);
         this.shutdownCheckMaxWaitingTime = consumerConfig.getConsumerPollIntervalMs()

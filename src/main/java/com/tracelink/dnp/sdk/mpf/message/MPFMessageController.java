@@ -11,6 +11,8 @@ package com.tracelink.dnp.sdk.mpf.message;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFContext;
+import com.tracelink.dnp.sdk.config.TLMPFConfigRetriever;
+import com.tracelink.dnp.sdk.config.TLMPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.handlers.messages.DnpActivityProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.DnpDeciderProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.DnpNotificationProcessor;
@@ -21,15 +23,14 @@ import com.tracelink.dnp.sdk.handlers.messages.rx.DnpNotificationProcessorRx;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 
+import java.util.List;
+
 import static java.util.Objects.isNull;
 
 public class MPFMessageController {
 
     private TLMessageProcessor messageProcessor;
     private MPFIntermidateMessage  inputIntermidateMessage;
-    private MPFIntermidateMessage  outputIntermidateMessage;
-
-
 
     protected MPFMessageController(MPFIntermidateMessage inputIntermediateMessage, TLMessageProcessor messageProcessor) {
 
@@ -45,17 +46,7 @@ public class MPFMessageController {
         return new MPFMessageControllerBuilder();
     }
 
-    public Completable processMessage() {
-        return messageProcessor.processMessage(inputIntermidateMessage)
-                .doOnSuccess(output -> this.outputIntermidateMessage = output)
-                .ignoreElement()
-                .andThen(Completable.defer(this::handleOutputIntermidateMessage));
-
-
-    }
-
-    private Completable handleOutputIntermidateMessage() {
-        // TODO publish message back to kafka or dead letter queue
-        return Completable.complete();
+    public Single<List<MPFMessageInternal>> processMessage() {
+        return messageProcessor.processMessage(inputIntermidateMessage);
     }
 }

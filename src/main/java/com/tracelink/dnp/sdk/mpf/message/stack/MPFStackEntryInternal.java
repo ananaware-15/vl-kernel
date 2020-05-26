@@ -12,16 +12,16 @@ import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 
 public class MPFStackEntryInternal {
 
-    private String sequenceNumber;
+    private int sequenceNumber;
     private MPFMessageClass messageClass;
     private String inputMessgeType;
     private String returnMessageService;
 
-    public String getSequenceNumber() {
+    public int getSequenceNumber() {
         return sequenceNumber;
     }
 
-    public void setSequenceNumber(String sequenceNumber) {
+    public void setSequenceNumber(int sequenceNumber) {
         this.sequenceNumber = sequenceNumber;
     }
 

@@ -23,14 +23,14 @@ import java.util.Map;
  *
  * @author: Andy Nie
  */
-public abstract class AbstractRedisWrapper {
+public class RedisWrapper {
     private TLRedisClient redisClient;
     private String redisServerAddr;
     private int redisServerPort;
     private Vertx vertx;
     private volatile boolean initialized = false;
 
-    public AbstractRedisWrapper(String redisServerAddr, int redisServerPort, Vertx vertx) {
+    public RedisWrapper(String redisServerAddr, int redisServerPort, Vertx vertx) {
         this.redisServerAddr = redisServerAddr;
         this.redisServerPort = redisServerPort;
         this.vertx = vertx;
@@ -60,7 +60,7 @@ public abstract class AbstractRedisWrapper {
      * @param field the key of the hash
      * @return the value associated with field
      */
-    protected Single<String> rxGetHashFieldValue(String hashKey, String field) {
+    public Single<String> rxGetHashFieldValue(String hashKey, String field) {
         return init()
                 .flatMap(client -> client.rxGetHashFieldValue(hashKey, field));
     }
@@ -73,7 +73,7 @@ public abstract class AbstractRedisWrapper {
      * @param value the value to be set against the key
      * @return OK if successful
      */
-    protected Single<String> rxSetKey(String key, String value) {
+    public Single<String> rxSetKey(String key, String value) {
         return init()
                 .flatMap(client -> client.rxSetKey(key, value));
     }
@@ -83,7 +83,7 @@ public abstract class AbstractRedisWrapper {
      * @param key key to fetch from redis
      * @return String value stored at the key else return 'nil'
      */
-    protected Single<String> rxGetKey(String key) {
+    public Single<String> rxGetKey(String key) {
         return init()
                 .flatMap(client -> client.rxGetKey(key));
     }
@@ -95,7 +95,7 @@ public abstract class AbstractRedisWrapper {
      * @param value value to be stored at the key
      * @return 1 if key is set, 0 otherwise
      */
-    protected Single<String> rxSetKeyIfNotExist(String key, String value) {
+    public Single<String> rxSetKeyIfNotExist(String key, String value) {
         return init()
                 .flatMap(client -> client.rxSetKeyIfNotExist(key, value));
     }
@@ -105,7 +105,7 @@ public abstract class AbstractRedisWrapper {
      * @param key input the key to delete
      * @return integer representing number of keys deleted
      */
-    protected Single<String> rxDeleteKey(String key) {
+    public Single<String> rxDeleteKey(String key) {
         return init()
                 .flatMap(client -> client.rxDeleteKey(key));
     }
@@ -122,7 +122,7 @@ public abstract class AbstractRedisWrapper {
      *     ).flatMap(client -> client.);
      * } 0 if field already exists in the hash
      */
-    protected Single<String> rxSetHashWithKeyValue(String hkey,String fkey, String value) {
+    public Single<String> rxSetHashWithKeyValue(String hkey,String fkey, String value) {
         return init()
                 .flatMap(client -> client.rxSetHashWithKeyValue(hkey, fkey, value));
     }
@@ -136,7 +136,7 @@ public abstract class AbstractRedisWrapper {
      * @param value value to be stored at sub-key/field key
      * @return boolean value of operation
      */
-    protected Single<String> rxSetHashWithKeyValueIfNotExist(String hkey, String fkey, String value) {
+    public Single<String> rxSetHashWithKeyValueIfNotExist(String hkey, String fkey, String value) {
         return init()
                 .flatMap(client -> client.rxSetHashWithKeyValueIfNotExist(hkey, fkey, value));
     }
@@ -147,7 +147,7 @@ public abstract class AbstractRedisWrapper {
      * @param args list containing keys values
      * @return string reply OK.
      */
-    protected Single<String> rxSetMultipleKeys(List<String> args) {
+    public Single<String> rxSetMultipleKeys(List<String> args) {
         return init()
                 .flatMap(client -> client.rxSetMultipleKeys(args));
     }
@@ -159,7 +159,7 @@ public abstract class AbstractRedisWrapper {
      * @param value the value that is appended
      * @return the length of the string after the append operation
      */
-    protected Single<String> rxAppendValue(String key,String value) {
+    public Single<String> rxAppendValue(String key,String value) {
         return init()
                 .flatMap(client -> client.rxAppendValue(key, value));
     }
@@ -172,7 +172,7 @@ public abstract class AbstractRedisWrapper {
      * @param map the map of values
      * @return OK if successful
      */
-    protected Single<String> rxSetMultipleHashFields(String key, Map<String, String> map) {
+    public Single<String> rxSetMultipleHashFields(String key, Map<String, String> map) {
         return init()
                 .flatMap(client -> client.rxSetMultipleHashFields(key, map));
     }
@@ -184,7 +184,7 @@ public abstract class AbstractRedisWrapper {
      * @param keyList list of keys
      * @return list of values at the specified keys
      */
-    protected Single<List<String>> rxGetMultipleKeyValues(List<String> keyList) {
+    public Single<List<String>> rxGetMultipleKeyValues(List<String> keyList) {
         return init()
                 .flatMap(client -> client.rxGetMultipleKeyValues(keyList));
     }
@@ -195,7 +195,7 @@ public abstract class AbstractRedisWrapper {
      * @param hashKey the hash key
      * @return all fields and values of the hash stored at key, or an empty list when key does not exist
      */
-    protected Single<List<String>> rxHashGetAllKeyValues(String hashKey) {
+    public Single<List<String>> rxHashGetAllKeyValues(String hashKey) {
         return init()
                 .flatMap(client -> client.rxHashGetAllKeyValues(hashKey));
     }
@@ -205,7 +205,7 @@ public abstract class AbstractRedisWrapper {
      * @param hashKey the hash key
      * @return list of keys in the hash, or an empty list when key does not exist
      */
-    protected Single<List<String>> rxHashGetAllKeys(String hashKey) {
+    public Single<List<String>> rxHashGetAllKeys(String hashKey) {
         return init()
                 .flatMap(client -> client.rxHashGetAllKeys(hashKey));
     }
@@ -216,7 +216,7 @@ public abstract class AbstractRedisWrapper {
      * @param key the key
      * @return value of key after the increment
      */
-    protected Single<String> rxIncrementKey(String key) {
+    public Single<String> rxIncrementKey(String key) {
         return init()
                 .flatMap(client -> client.rxIncrementKey(key));
     }
@@ -228,7 +228,7 @@ public abstract class AbstractRedisWrapper {
      * @param subkey key to be dropped
      * @return returns integer specifying number of fields deleted
      */
-    protected Single<String> rxDeleteKeyInHash(String hashKey,String subkey) {
+    public Single<String> rxDeleteKeyInHash(String hashKey,String subkey) {
         return init()
                 .flatMap(client -> client.rxDeleteKeyInHash(hashKey, subkey));
     }
@@ -237,7 +237,7 @@ public abstract class AbstractRedisWrapper {
      *  Deletes everything in the current DB, never fails.
      * @return Ok on success.
      */
-    protected Single<String> rxFlushDb() {
+    public Single<String> rxFlushDb() {
         return init()
                 .flatMap(client -> client.rxFlushDb());
     }
@@ -248,7 +248,7 @@ public abstract class AbstractRedisWrapper {
      * @param args list of keys that are to be deleted.
      * @return Integer specifying the number of keys deleted.
      */
-    protected Single<String> rxDeleteMultipleHashFields(String hashKey, List<String> args) {
+    public Single<String> rxDeleteMultipleHashFields(String hashKey, List<String> args) {
         return init()
                 .flatMap(client -> client.rxDeleteMultipleHashFields(hashKey, args));
     }
@@ -258,7 +258,7 @@ public abstract class AbstractRedisWrapper {
      * @param key check if a given key exists
      * @return 1 if it exists else 0
      */
-    protected Single<Long> rxKeyExists(String key) {
+    public Single<Long> rxKeyExists(String key) {
         return init()
                 .flatMap(client -> client.rxKeyExists(key));
     }
@@ -269,7 +269,7 @@ public abstract class AbstractRedisWrapper {
      * @param seconds time in seconds to set for ttl
      * @return 1 is time is set, 0 if key does not exist
      */
-    protected Single<Boolean> rxExpireKey(String key,long seconds) {
+    public Single<Boolean> rxExpireKey(String key,long seconds) {
         return init()
                 .flatMap(client -> client.rxExpireKey(key, seconds));
     }
@@ -281,7 +281,7 @@ public abstract class AbstractRedisWrapper {
      * @param value the value to be set for the key
      * @return OK for success
      */
-    protected Single<String> setKeyWithExpiry(String key, long secs, String value) {
+    public Single<String> setKeyWithExpiry(String key, long secs, String value) {
         return init()
                 .flatMap(client -> client.setKeyWithExpiry(key, secs, value));
     }
@@ -292,7 +292,7 @@ public abstract class AbstractRedisWrapper {
      * @param fieldKey field key in hash
      * @return 1 if exist 0 if doesn't
      */
-    protected Single<Long> rxKeyExistInHash(String key, String fieldKey) {
+    public Single<Long> rxKeyExistInHash(String key, String fieldKey) {
         return init()
                 .flatMap(client -> client.rxKeyExistInHash(key, fieldKey));
     }

@@ -9,14 +9,24 @@
 package com.tracelink.dnp.sdk.mpf.message;
 
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
+import com.tracelink.dnp.utils.parser.Json;
 
 public class MPFHeaderInternal {
     private String inputMessageType;
     private String messageKeyId;
     private MPFMessageClass messageClass;
     private String destinationMessageService;
-    private String payloadType;
+    private String payloadSchemaName;
     private long publishTime;
+    private boolean needSkip = false;
+
+    public boolean getNeedSkip() {
+        return needSkip;
+    }
+
+    public void setNeedSkip(boolean needSkip) {
+        this.needSkip = needSkip;
+    }
 
     public String getInputMessageType() {
         return inputMessageType;
@@ -50,12 +60,12 @@ public class MPFHeaderInternal {
         this.destinationMessageService = destinationMessageService;
     }
 
-    public String getPayloadType() {
-        return payloadType;
+    public String getPayloadSchemaName() {
+        return payloadSchemaName;
     }
 
-    public void setPayloadType(String payloadType) {
-        this.payloadType = payloadType;
+    public void setPayloadSchemaName(String payloadSchemaName) {
+        this.payloadSchemaName = payloadSchemaName;
     }
 
     public long getPublishTime() {
@@ -64,5 +74,11 @@ public class MPFHeaderInternal {
 
     public void setPublishTime(long publishTime) {
         this.publishTime = publishTime;
+    }
+
+    public MPFHeaderInternal clone() {
+        return Json.encode(this)
+                .flatMap(jsonStr -> Json.decodeValue(jsonStr, MPFHeaderInternal.class))
+                .orElseThrow(err -> new IllegalStateException("fail to clone MPFHeaderInternal", err));
     }
 }

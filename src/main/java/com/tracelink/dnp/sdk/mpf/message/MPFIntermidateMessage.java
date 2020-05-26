@@ -18,20 +18,41 @@ public class MPFIntermidateMessage {
     private MPFContext mpfContext;
     private TLObject payload;
 
+
     public MPFMessageInternal getMpfMessageInternal() {
         return mpfMessageInternal;
+    }
+
+    public void setMpfMessageInternal(MPFMessageInternal mpfMessageInternal) {
+        this.mpfMessageInternal = mpfMessageInternal;
     }
 
     public TLContext getContext() {
         return context;
     }
 
+    public void setContext(TLContext context) {
+        this.context = context;
+    }
+
     public MPFContext getMpfContext() {
         return mpfContext;
     }
 
+    public void setMpfContext(MPFContext mpfContext) {
+        this.mpfContext = mpfContext;
+    }
+
     public TLObject getPayload() {
         return payload;
+    }
+
+    public void setPayload(TLObject payload) {
+        this.payload = payload;
+    }
+
+    public MPFIntermidateMessage(MPFMessageInternal mpfMessageInternal) {
+        this.mpfMessageInternal = mpfMessageInternal;
     }
 
     public MPFIntermidateMessage(MPFMessageInternal mpfMessageInternal, TLContext context,

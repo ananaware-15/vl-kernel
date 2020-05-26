@@ -8,8 +8,17 @@
 
 package com.tracelink.dnp.sdk.mpf.message.stack;
 
+import java.util.ArrayList;
 import java.util.List;
 
 public class MPFStackInternal {
-    List<MPFStackEntryInternal> mpfStackEntryInternals;
+    private List<MPFStackEntryInternal> stack = new ArrayList<>();
+
+    public List<MPFStackEntryInternal> getStack() {
+        return stack;
+    }
+
+    public void setStack(List<MPFStackEntryInternal> stack) {
+        this.stack = stack;
+    }
 }

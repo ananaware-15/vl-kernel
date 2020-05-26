@@ -8,22 +8,31 @@
 
 package com.tracelink.dnp.sdk.handlers.messages.common;
 
-import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.messages.TLFactMessage;
 import com.tracelink.dnp.api.messages.TLNotificationMessageReturn;
+import com.tracelink.dnp.api.messages.TLNotificationMessageReturnError;
+import com.tracelink.dnp.api.messages.TLNotificationMessageReturnSuccess;
+import com.tracelink.dnp.api.messages.TLStartProcessingMessage;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
+import com.tracelink.dnp.sdk.mpf.message.MPFMessageInternal;
 import com.tracelink.dnp.sdk.mpf.repo.TLNotificationHandlersRepo;
+import com.tracelink.dnp.sdk.mpf.utils.DeciderMessageUtils;
+import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
+import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.ExecutorService;
 
 public abstract class DnpBaseNotificationProcessor implements TLMessageProcessor {
@@ -80,20 +89,25 @@ public abstract class DnpBaseNotificationProcessor implements TLMessageProcessor
         return moduleContext.getPrefix();
     }
 
+    private ContextLogger createLogger(String licensePlate) {
+        return Utils.createLogger(vertx, "default", "startup", "prometheus",
+                this.getClass(), licensePlate);
+    }
+
     /**
      * Abstract method to get annotations for reactive or nonreactive notification handlers
      * @return Try of TLMessageHandler
      */
     protected abstract Try<TLMessageHandler> getAnnotationInformation();
 
-    protected abstract Single<TLNotificationMessageReturn> handleNotification(MPFIntermidateMessage intermidateMessage);
+    protected abstract Single<TLNotificationMessageReturn> handleMessage(MPFIntermidateMessage intermidateMessage);
 
     @Override
-    public Single<MPFIntermidateMessage> processMessage(MPFIntermidateMessage mpfIntermidateMessage) {
+    public Single<List<MPFMessageInternal>> processMessage(MPFIntermidateMessage mpfIntermidateMessage) {
         return Single.just(mpfIntermidateMessage)
                 .map(this::preProcess)
-                .flatMap(this::handleNotification)
-                .map(notificationMessageReturn -> postProcess(mpfIntermidateMessage, notificationMessageReturn));
+                .flatMap(this::handleMessage)
+                .flatMap(notificationMessageReturn -> postProcess(mpfIntermidateMessage, notificationMessageReturn));
 
     }
 
@@ -102,13 +116,48 @@ public abstract class DnpBaseNotificationProcessor implements TLMessageProcessor
         return mpfIntermidateMessage;
     }
 
-    // TODO post process
-    private MPFIntermidateMessage postProcess(MPFIntermidateMessage mpfIntermidateMessage, TLNotificationMessageReturn notificationMessageReturn) {
-        return mpfIntermidateMessage;
+    private Single<List<MPFMessageInternal>> postProcess(MPFIntermidateMessage mpfIntermidateMessage,
+                                                            TLNotificationMessageReturn notificationMessageReturn) {
+
+        if (notificationMessageReturn.isError()) {
+            return handleErrorReturn(mpfIntermidateMessage, (TLNotificationMessageReturnError) notificationMessageReturn);
+        } else {
+            return handleSuccessReturn(mpfIntermidateMessage, (TLNotificationMessageReturnSuccess) notificationMessageReturn);
+        }
     }
 
-    private ContextLogger createLogger(String licensePlate) {
-        return Utils.createLogger(vertx, "default", "startup", "prometheus",
-                this.getClass(), licensePlate);
+    private Single<List<MPFMessageInternal>> handleErrorReturn(MPFIntermidateMessage mpfIntermidateMessage,
+                                                                  TLNotificationMessageReturnError notificationMessageReturnError) {
+        return Single.just(List.of(mpfIntermidateMessage.getMpfMessageInternal()));
+    }
+
+    private Single<List<MPFMessageInternal>> handleSuccessReturn(MPFIntermidateMessage mpfIntermidateMessage,
+                                                                    TLNotificationMessageReturnSuccess notificationMessageReturnSuccess) {
+        List<TLStartProcessingMessage> startProcessingMessages = notificationMessageReturnSuccess.getStartProcessingMessages();
+        List<TLFactMessage> factMessages = notificationMessageReturnSuccess.getFacts();
+
+        Single<List<MPFMessageInternal>> startsInternal = Single.just(startProcessingMessages)
+                .flatMapObservable(Observable::fromIterable)
+                .flatMapSingle(tlStartProcessingMessage -> {
+                    MPFMessageInternal mpfMessageInternal = mpfIntermidateMessage.getMpfMessageInternal().clone();
+                    return DeciderMessageUtils.createStartMessageInternal(mpfMessageInternal.getDnpMessageHeaderInternal(),
+                            tlStartProcessingMessage.getMessageType(), tlStartProcessingMessage.getMessageService(),
+                            tlStartProcessingMessage.getPayload());
+                }).toList();
+
+        Single<List<MPFMessageInternal>> factsInternal = Single.just(factMessages)
+                .flatMapObservable(Observable::fromIterable)
+                .flatMapSingle(tlFactMessage -> {
+                    MPFMessageInternal mpfMessageInternal = mpfIntermidateMessage.getMpfMessageInternal().clone();
+                    return NotificationMessageUtils.createFactMessageInternal(mpfMessageInternal.getDnpMessageHeaderInternal(),
+                            tlFactMessage.getMessageType(), tlFactMessage.getPayload());
+                }).toList();
+
+        return startsInternal.zipWith(factsInternal, (starts, facts) -> {
+            List<MPFMessageInternal> messageInternals = new ArrayList<>();
+            messageInternals.addAll(starts);
+            messageInternals.addAll(facts);
+            return messageInternals;
+        });
     }
 }

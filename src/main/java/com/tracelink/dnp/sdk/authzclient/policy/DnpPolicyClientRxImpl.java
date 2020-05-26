@@ -1,6 +1,5 @@
 package com.tracelink.dnp.sdk.authzclient.policy;
 
-
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.policy.rx.PolicyClientRx;
@@ -17,13 +16,15 @@ import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 
 import java.util.List;
+import java.util.Map;
 
 public class DnpPolicyClientRxImpl implements PolicyClientRx {
 
-    private ContextLogger logger;
-    private EventInfo eventInfo;
-    private Vertx vertx;
-    private JsonObject tokenJson;
+    private final ContextLogger logger;
+    private final EventInfo eventInfo;
+    private final Vertx vertx;
+    private final JsonObject tokenJson;
+    private final Map<String, Object> moduleConfig;
 
     /**
      *
@@ -37,27 +38,26 @@ public class DnpPolicyClientRxImpl implements PolicyClientRx {
                 .withRequestDataspace(builder.getHeader().getDataspace()).build();
         this.vertx = builder.getVertx();
         this.tokenJson = tokenClient.getAuthzClaims();
+        this.moduleConfig = builder.getModuleContext().getConfigMap();
     }
 
     @Override
     public Single<Boolean> verify(String policyName) {
-        logger.debug("verifyPolicy with name.." + policyName);
         return Single.fromCallable(() ->
-                new DnpOpaInput(DnpOpaUtils.generatePolicyInputPayload(tokenJson, eventInfo)))
+                new DnpOpaInput(DnpOpaUtils.generatePolicyInputPayload(tokenJson, eventInfo, moduleConfig)))
                 .flatMap(opaInputJson -> verifyMultiplePolicies(opaInputJson, policyName));
     }
 
     @Override
     public Single<Boolean> verify(String policyName, JsonObject jsonObject) {
-        logger.debug("verifyPolicy with additional data.." + policyName);
         return Single.fromCallable(() ->
-                new DnpOpaInput(DnpOpaUtils.generatePolicyInputPayload(tokenJson, eventInfo), jsonObject))
+                new DnpOpaInput(DnpOpaUtils.generatePolicyInputPayload(tokenJson, eventInfo, moduleConfig), jsonObject))
                 .flatMap(opaInputJson -> verifyMultiplePolicies(opaInputJson, policyName));
     }
 
     private Single<Boolean> verifyMultiplePolicies(DnpOpaInput opaInputJson, String policyName) {
-        logger.debug("Rx-verifyMultiplePolicies(): start ... ");
-
+        logger.debug("Rx-verifyMultiplePolicies(): policy to verify {}", policyName);
+        logger.debug("Rx-verifyMultiplePolicies(): input to  verify {}", opaInputJson.toJson().toString());
         PolicyUtils policyUtils = initialize();
 
         if (opaInputJson == null) {
@@ -67,10 +67,10 @@ public class DnpPolicyClientRxImpl implements PolicyClientRx {
         List<String> availablePolicies
                 = policyUtils.sortAvailablePolicies(TLPolicyLoader.searchPolicyEndWith(policyName));
 
-        logger.info("Available policies : " + availablePolicies.size());
+        logger.debug("Available policies {} ", availablePolicies.size());
 
         if (availablePolicies.size() == 0) {
-            logger.info("No policy found with policy name: " + policyName);
+            logger.debug("No policy found with policy name {} ", policyName);
             return Single.just(false);
         }
 

@@ -64,7 +64,7 @@ public class TLAuthzClient implements AuthzClient {
     }
 
     private String validateAndDecodeToken(String jwtAuthzToken) {
-        defaultLogger.info("validateAndDecodeToken():..");
+        defaultLogger.debug("validateAndDecodeToken(): {}", jwtAuthzToken);
         if (StringUtils.isEmpty(jwtAuthzToken) || jwtAuthzToken.equalsIgnoreCase("Authz")) {
             return new JsonObject().toString();
         }

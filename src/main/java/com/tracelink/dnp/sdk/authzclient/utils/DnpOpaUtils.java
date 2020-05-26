@@ -1,44 +1,43 @@
 package com.tracelink.dnp.sdk.authzclient.utils;
 
-
 import com.tracelink.dnp.sdk.authzclient.policy.EventInfo;
-import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 
 import java.util.Map;
 import java.util.Optional;
 
-import static com.tracelink.dnp.sdk.context.ModuleContext.getModuleContext;
-
 public class DnpOpaUtils {
-    private static final String ENVIRONMENT = "environment";
+    private static final String ENVIRONMENT = EnvironmentUtils.getNamespace();
     private static final String CLUSTER = "cluster";
     private static final String EMPTY = "empty";
     private static final String APPLICATION_ID = "applicationId";
 
     /**
      * Generate full authorization info from context and current environment, application info
-     * @param token authzToken from incoming request
-     * @param eventInfo event information instance
+     * @param token     - authzToken from incoming request
+     * @param eventInfo - Event information instance
+     * @param configMap - Module configuration
      * @return full authorization info in json format
      */
-    public static String generatePolicyInputPayload(JsonObject token, EventInfo eventInfo) {
+    public static String generatePolicyInputPayload(JsonObject token,
+                                                    EventInfo eventInfo,
+                                                    Map<String, Object> configMap) {
         JsonObject policyPayload = new JsonObject();
-        policyPayload.put("environment", generateEnvironmentInfo(eventInfo));
+        policyPayload.put("environment", generateEnvironmentInfo(eventInfo, configMap));
         policyPayload.put("action", generateActionInfo(eventInfo));
         policyPayload.put("principal", token);
         return policyPayload.toString();
     }
 
-    private static JsonObject generateEnvironmentInfo(EventInfo info) {
-        return getModuleContext()
-                .map(ModuleContext::getConfigMap)
-                .map(config -> buildEnvironmentObject(config,info)).orElse(new JsonObject());
+    private static JsonObject generateEnvironmentInfo(EventInfo info, Map<String, Object> configMap) {
+        return Try.of(() -> buildEnvironmentObject(configMap, info)).orElse(new JsonObject());
     }
 
     private static JsonObject buildEnvironmentObject(Map<String, Object> config, EventInfo info) {
         JsonObject envJson = new JsonObject();
-        envJson.put("environment", Optional.ofNullable(config.get(ENVIRONMENT)).orElse(EMPTY).toString());
+        envJson.put("environment", Optional.ofNullable(ENVIRONMENT).orElse(EMPTY));
         envJson.put("cluster", Optional.ofNullable(config.get(CLUSTER)).orElse(EMPTY).toString());
         envJson.put("applicationName", config.get("appName"));
         envJson.put("dataspace", info.getRequestDataspace());

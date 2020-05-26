@@ -10,6 +10,7 @@ import com.tracelink.dnp.api.database.request.WriteOptions;
 import com.tracelink.dnp.api.database.result.ReadResult;
 import com.tracelink.dnp.api.database.result.ReadResultEntry;
 import com.tracelink.dnp.sdk.awsclient.TLAwsRegistry;
+import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.ModuleSeedData;
 import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
@@ -140,8 +141,7 @@ public class VerticleHelper {
      * @return Completable
      */
     private Completable saveModuleSaveDataToWv(ModuleSeedData moduleSeedData) {
-        return ModuleContext.getModuleContext()
-                .map(ModuleContext::getAppName)
+        return ApplicationContext.getAppName()
                 .toSingle()
                 .map(this::getDatabase)
                 .flatMapCompletable(wvclient -> {

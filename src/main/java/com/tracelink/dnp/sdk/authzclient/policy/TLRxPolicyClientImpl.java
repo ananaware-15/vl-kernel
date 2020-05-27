@@ -65,30 +65,61 @@ public class TLRxPolicyClientImpl implements RxPolicyClient {
             return Single.just(false);
         }
 
-        Map<String, String> currPolicyMap = TLPolicyLoader.getCurrentPolicies();
-        defaultLogger.info("Size before update ", TLPolicyLoader.getCurrentPolicies().size());
-        if (currPolicyMap.size() == 0) {
-            opaClient.getAllPolicies()
-                    .doOnError(err -> defaultLogger.error("Error in calling opa", err))
-                    .map(x -> getPoliciesFromOpa(x, currPolicyMap))
-                    .ignoreElement()
-                    .subscribe();
-        }
-        defaultLogger.info("Size after update ", TLPolicyLoader.getCurrentPolicies().size());
+        return Single.just(TLPolicyLoader.getCurrentPolicies())
+                .flatMap(currPolicyMap -> {
+                    defaultLogger.info("Available policies {} " + currPolicyMap.size());
+                    if (currPolicyMap.size() == 0) {
+                        return opaClient.getAllPolicies()
+                                .doOnError(err -> defaultLogger.error("Error in calling opa", err))
+                                .flatMap(x -> getPoliciesFromOpa(x, currPolicyMap))
+                                .doOnSuccess(resp -> defaultLogger.info("response is :"));
+                    } else {
+                        return Single.just(currPolicyMap);
+                    }
+                })
+                .doOnSuccess(TLPolicyLoader::setCurrentPolicies)
+                .map(currPolicyMap -> policyUtils.sortAvailablePolicies(TLPolicyLoader.searchPolicyEndWith(policyName)))
+                .flatMap(availablePolicies -> {
+                    defaultLogger.info("Available policies {} " + availablePolicies.size());
+                    if (availablePolicies.size() != 0) {
+                        return Observable.fromIterable(genMultiCalls(availablePolicies, opaInputJson))
+                                .concatMapEager(this::processSingleCall)
+                                .all(result -> result);
+                    } else {
+                        defaultLogger.info("Available policies {} " + availablePolicies.size());
+                        return Single.just(false);
+                    }
+                });
 
-        List<String> availablePolicies = policyUtils.sortAvailablePolicies(
-                TLPolicyLoader.searchPolicyEndWith(policyName));
-
-        defaultLogger.info("Available policies {} ", availablePolicies.size());
-
-        if (availablePolicies.size() == 0) {
-            defaultLogger.debug("No policy found with policy name {} ", policyName);
-            return Single.just(false);
-        }
-
-        return Observable.fromIterable(genMultiCalls(availablePolicies, opaInputJson))
-                .concatMapEager(this::processSingleCall)
-                .all(result -> result);
+//
+//        Map<String, String> currPolicyMap = TLPolicyLoader.getCurrentPolicies();
+//        defaultLogger.info("Size before update " +  TLPolicyLoader.getCurrentPolicies().size());
+//        if (currPolicyMap.size() == 0) {
+//            opaClient.getAllPolicies()
+//                    .doOnError(err -> defaultLogger.error("Error in calling opa", err))
+//                    .flatMap(x -> getPoliciesFromOpa(x, currPolicyMap))
+//                    .doOnSuccess(resp -> defaultLogger.info("response is :"))
+//                    .ignoreElement()
+//                    .subscribe();
+//        }
+//
+//
+//        TLPolicyLoader.setCurrentPolicies(currPolicyMap);
+//        defaultLogger.info("Size after update " + TLPolicyLoader.getCurrentPolicies().size());
+//
+//        List<String> availablePolicies = policyUtils.sortAvailablePolicies(
+//                TLPolicyLoader.searchPolicyEndWith(policyName));
+//
+//        defaultLogger.info("Available policies {} " + availablePolicies.size());
+//
+//        if (availablePolicies.size() == 0) {
+//            defaultLogger.info("No policy found with policy name {} ", policyName);
+//            return Single.just(false);
+//        }
+//
+//        return Observable.fromIterable(genMultiCalls(availablePolicies, opaInputJson))
+//                .concatMapEager(this::processSingleCall)
+//                .all(result -> result);
     }
 
     /**
@@ -97,26 +128,18 @@ public class TLRxPolicyClientImpl implements RxPolicyClient {
      * @param currPolicyMap  the current policy map from TLPolicyLoader
      * @return completable
      */
-    private Completable getPoliciesFromOpa(io.vertx.core.json.JsonObject policies, Map<String, String> currPolicyMap) {
+    private Single<Map<String, String>> getPoliciesFromOpa(io.vertx.core.json.JsonObject policies,
+                                                           Map<String, String> currPolicyMap) {
         defaultLogger.info("getPoliciesFromOpa(): initial map size" + currPolicyMap.size());
-
-
         io.vertx.core.json.JsonObject object = io.vertx.core.json.JsonObject.mapFrom(policies);
-        List<io.vertx.core.json.JsonObject> results = object.getJsonArray("result").getList();
+        JsonArray results = object.getJsonArray("result");
         defaultLogger.info("Json Array size:" + results.size());
         return Observable.fromIterable(results)
-                .flatMapSingle(result -> {
-                    defaultLogger.info("instance of: " + result.getClass().getName());
-                    if (result instanceof io.vertx.core.json.JsonObject) {
-                        defaultLogger.info("I am in if instance of method");
-                        var id = ((io.vertx.core.json.JsonObject) result).getString("id");
-                        return Single.just(Objects.requireNonNull(
-                                currPolicyMap.put(UUID.randomUUID().toString(), id)));
-                    } else {
-                        return Single.just(new JsonObject());
-                    }
-                }).toList()
-                .ignoreElement();
+                .filter(Objects::nonNull)
+                .doOnNext(doc -> {
+                    var id = ((io.vertx.core.json.JsonObject) doc).getString("id");
+                    currPolicyMap.put(UUID.randomUUID().toString(), id);
+                }).ignoreElements().andThen(Single.defer(() -> Single.just(currPolicyMap)));
     }
 
     private Iterable<Observable<Boolean>> genMultiCalls(List<String> availablePolicies, TLOpaInput opaInputJson) {

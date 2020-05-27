@@ -87,8 +87,7 @@ public class DnpPolicyClientRxImpl implements PolicyClientRx {
                 .doOnSuccess(TLPolicyLoader::setCurrentPolicies)
                 .map(currPolicyMap -> policyUtils.sortAvailablePolicies(TLPolicyLoader.searchPolicyEndWith(policyName)))
                 .flatMap(availablePolicies -> {
-                    logger.info("Available policies {} "
-                            + availablePolicies.size());
+                    logger.info("Available policies {} " + availablePolicies.size());
                     if (availablePolicies.size() != 0) {
                         return Observable.fromIterable(genMultiCalls(availablePolicies, opaInputJson, policyUtils))
                                 .concatMapEager(this::processSingleCall)

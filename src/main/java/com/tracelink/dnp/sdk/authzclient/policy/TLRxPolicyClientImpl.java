@@ -9,7 +9,6 @@ import com.tracelink.dnp.sdk.authzclient.opa.TLOpaInput;
 import com.tracelink.dnp.sdk.authzclient.utils.OpaUtils;
 import com.tracelink.dnp.sdk.authzclient.utils.PolicyUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
-import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.vertx.core.json.JsonArray;
@@ -90,36 +89,6 @@ public class TLRxPolicyClientImpl implements RxPolicyClient {
                         return Single.just(false);
                     }
                 });
-
-//
-//        Map<String, String> currPolicyMap = TLPolicyLoader.getCurrentPolicies();
-//        defaultLogger.info("Size before update " +  TLPolicyLoader.getCurrentPolicies().size());
-//        if (currPolicyMap.size() == 0) {
-//            opaClient.getAllPolicies()
-//                    .doOnError(err -> defaultLogger.error("Error in calling opa", err))
-//                    .flatMap(x -> getPoliciesFromOpa(x, currPolicyMap))
-//                    .doOnSuccess(resp -> defaultLogger.info("response is :"))
-//                    .ignoreElement()
-//                    .subscribe();
-//        }
-//
-//
-//        TLPolicyLoader.setCurrentPolicies(currPolicyMap);
-//        defaultLogger.info("Size after update " + TLPolicyLoader.getCurrentPolicies().size());
-//
-//        List<String> availablePolicies = policyUtils.sortAvailablePolicies(
-//                TLPolicyLoader.searchPolicyEndWith(policyName));
-//
-//        defaultLogger.info("Available policies {} " + availablePolicies.size());
-//
-//        if (availablePolicies.size() == 0) {
-//            defaultLogger.info("No policy found with policy name {} ", policyName);
-//            return Single.just(false);
-//        }
-//
-//        return Observable.fromIterable(genMultiCalls(availablePolicies, opaInputJson))
-//                .concatMapEager(this::processSingleCall)
-//                .all(result -> result);
     }
 
     /**

@@ -2,7 +2,6 @@ package com.tracelink.dnp.sdk.authzclient.policy;
 
 import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.pojos.authorizationmanager.policyv1.AuthorizationManagerPolicyV1;
 import com.tracelink.dnp.pojos.authorizationmanager.policyv1.Data;
@@ -102,17 +101,6 @@ public class TLPolicyLoader {
     static List<String> searchPolicyEndWith(String policyName) {
         //TODO: this mapping might change during the future impl of policyLoader
         // but there should be a function that supports "searchPolicyEndWith" feature
-//        defaultLogger.debug("search in map " + policyName);
-//        return currentlyLoadedPolicies
-//                .values()
-//                .stream()
-//                .filter(policyV1 -> {
-//                    String fullName = policyV1.getData().getPolicyType() + "." + policyV1.getData().getName();
-//                    return fullName.endsWith(policyName);
-//                })
-//                .map(policyV1 -> policyV1.getData().getPolicyType() + "." + policyV1.getData().getName())
-//                .collect(Collectors.toList());
-
         return currentPolicies
                 .values()
                 .stream()
@@ -220,36 +208,6 @@ public class TLPolicyLoader {
      * Based on policy status and version, map an operation to be performed in OPA
      * @param policy policy
      */
-//    private static void buildPolicyOperationMap(AuthorizationManagerReadPolicyResponseV1 policy) {
-//        Assert.notNull(policy);
-//        int policyVersion = policy.getDataVersion();
-//        String policyStatus = policy.getData().getStatus().value();
-//        String policyId = policy.getId();
-//        defaultLogger.debug(" buildPolicyOperationMap processing policy: " + policyId);
-//        if (policyStatus.equalsIgnoreCase(Status.ACTIVE.toString()) && policyDataVersionMap.containsKey(policyId)
-//                &&  policyVersion > policyDataVersionMap.get(policyId)) {
-//
-//            opaPolicyOperationMap.put(policy.getId(), Pair.of(policyVersion,OpaOperation.UPDATE));
-//            policyDataVersionMap.remove(policyId);
-//        } else if (policyStatus.equalsIgnoreCase(Status.ACTIVE.toString()) && policyDataVersionMap.
-//        containsKey(policyId)
-//                && policyVersion == policyDataVersionMap.get(policyId)) {
-//
-//            opaPolicyOperationMap.put(policy.getId(), Pair.of(policyVersion,OpaOperation.IGNORE));
-//        } else if (policyStatus.equalsIgnoreCase(Status.INACTIVE.toString())
-//                && policyDataVersionMap.containsKey(policyId)) {
-//
-//            opaPolicyOperationMap.put(policy.getId(), Pair.of(policyVersion,OpaOperation.DELETE));
-//        } else if (policyStatus.equalsIgnoreCase(Status.INACTIVE.toString())
-//                && !policyDataVersionMap.containsKey(policy.getId())) {
-//
-//            opaPolicyOperationMap.put(policy.getId(), Pair.of(policyVersion,OpaOperation.IGNORE));
-//        } else {
-//            opaPolicyOperationMap.put(policy.getId(), Pair.of(policyVersion,OpaOperation.CREATE));
-//        }
-//    }
-
-
     private static OpaOperation buildPolicyOperationMap(AuthorizationManagerReadPolicyResponseV1 policy) {
         Assert.notNull(policy);
         int policyVersion = policy.getDataVersion();

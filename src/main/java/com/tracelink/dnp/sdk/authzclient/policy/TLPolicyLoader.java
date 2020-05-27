@@ -194,7 +194,7 @@ public class TLPolicyLoader {
      */
     private static Completable buildResult(List<AuthorizationManagerReadPolicyResponseV1> policies) {
         if (!policies.isEmpty()) {
-            ;        return Observable.fromIterable(policies)
+            return Observable.fromIterable(policies)
                     .map(TLPolicyLoader::createPolicyOperationPair)
                     .flatMapSingle(pair -> updateOpa(pair.getLeft(), pair.getRight()))
                     .toList().ignoreElement();

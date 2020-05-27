@@ -222,11 +222,10 @@ public class TLApplicationVerticle extends TLBaseVerticle {
      * since it relies on the legacy context
      */
     private Completable initializePolicyClient() {
+        ContextLogger policyLogger = Utils.createLogger(vertx,
+                Utils.STARTUP_DATASPACE, "authorization-manager:policy", Utils.STARTUP_OWNERID,
+                getClass(), null, moduleContext);
         if (legacyDelegate.initialSettings.getEnableAuthz()) {
-            ContextLogger policyLogger = Utils.createLogger(vertx,
-                    Utils.STARTUP_DATASPACE, "authorization-manager:policy", Utils.STARTUP_OWNERID,
-                    getClass(), null, moduleContext);
-
             return Single.just(moduleContext)
                     .map(ModuleContext::getApplicationId)
                     .map(appId -> TLPolicyLoader.init(legacyDelegate.startupContext, legacyDelegate.getVertex(),
@@ -235,6 +234,12 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                             legacyDelegate.initialSettings.getPolicyLoaderIntervalMs(),
                             policyLogger))
                     .flatMapCompletable(TLPolicyLoader::startPolicyLoading);
+        } else if (moduleContext.getAppName().equalsIgnoreCase("authorization-manager")) {
+            TLPolicyLoader.init(legacyDelegate.startupContext, legacyDelegate.getVertex(),
+                    OpaConfigurationConstants.OPA_CLIENT_PORT,moduleContext.getApplicationId(),
+                    legacyDelegate.initialSettings.getPolicyLoaderIntervalMs(),
+                    policyLogger);
+            return Completable.complete();
         } else {
             return Completable.complete();
         }

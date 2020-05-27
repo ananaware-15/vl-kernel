@@ -9,10 +9,12 @@ import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.authzclient.opa.TLOpaInput;
 import com.tracelink.dnp.sdk.authzclient.utils.OpaUtils;
 import com.tracelink.dnp.sdk.authzclient.utils.PolicyUtils;
+import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
-import java.util.Iterator;
+
 import java.util.List;
+import java.util.Map;
 
 public class TLPolicyClientImpl implements PolicyClient {
 
@@ -21,6 +23,9 @@ public class TLPolicyClientImpl implements PolicyClient {
     private String authzToken;
 
     private String fromMethod = null;
+    private TLOpaClient opaClient;
+    private String appName;
+    private static final String AUTHZ_MANAGER_APP_NAME = "authorization-manager";
 
     /**
      *
@@ -34,6 +39,8 @@ public class TLPolicyClientImpl implements PolicyClient {
         this.fromMethod = src;
         this.policyUtils = new PolicyUtils(opaClient,logger);
         this.authzToken = authzToken;
+        this.opaClient = opaClient;
+        this.appName = EventUtils.parseFromMethod(src).getAppName();
     }
 
     @Override
@@ -52,7 +59,24 @@ public class TLPolicyClientImpl implements PolicyClient {
 
     private Boolean verifyMultiplePolicies(TLOpaInput opaInputJson, String policyName) throws HttpCodedException {
         defaultLogger.debug("NonRx-verifyMultiplePolicies(): policy to verify {}", policyName);
-        defaultLogger.debug("NonRx-verifyMultiplePolicies(): input to  verify {}", opaInputJson.toJson().toString());
+        defaultLogger.debug("NonRx-verifyMultiplePolicies(): input to verify {}", opaInputJson.toJson().toString());
+
+        if (opaInputJson == null) {
+            return false;
+        }
+
+        Map<String, String> currPolicyMap = TLPolicyLoader.getCurrentPolicies();
+        if (appName.equals(AUTHZ_MANAGER_APP_NAME) && currPolicyMap.size() == 0) {
+            opaClient.getAllPolicies()
+                    .doOnError(err ->
+                            defaultLogger.error("Error in calling opa", err)
+                    )
+                    .flatMap(policies -> OpaUtils.getPoliciesFromOpa(policies, currPolicyMap))
+                    .doOnSuccess(resp ->
+                            defaultLogger.info("loaded {} policies" + resp.size())
+                    ).blockingGet();
+        }
+
         List<String> availablePolicies
                 = policyUtils.sortAvailablePolicies(TLPolicyLoader.searchPolicyEndWith(policyName));
 

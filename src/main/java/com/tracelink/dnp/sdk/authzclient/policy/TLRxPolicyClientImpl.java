@@ -8,6 +8,8 @@ import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.authzclient.opa.TLOpaInput;
 import com.tracelink.dnp.sdk.authzclient.utils.OpaUtils;
 import com.tracelink.dnp.sdk.authzclient.utils.PolicyUtils;
+import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Observable;
@@ -34,13 +36,14 @@ public class TLRxPolicyClientImpl implements RxPolicyClient {
      * @param src source method
      * @param logger logger
      */
-    public TLRxPolicyClientImpl(TLOpaClient opaClient, String authzToken, String src, ContextLogger logger) {
+    public TLRxPolicyClientImpl(TLOpaClient opaClient, String authzToken, String src, ContextLogger logger,
+                                String appName) {
         this.defaultLogger = logger;
         this.fromMethod = src;
         this.policyUtils = new PolicyUtils(opaClient,logger);
         this.authzToken = authzToken;
         this.opaClient = opaClient;
-        this.appName = EventUtils.parseFromMethod(src).getAppName();
+        this.appName = appName;
     }
 
     @Override
@@ -67,31 +70,31 @@ public class TLRxPolicyClientImpl implements RxPolicyClient {
 
         return Single.just(TLPolicyLoader.getCurrentPolicies())
                 .flatMap(currPolicyMap -> {
-                    defaultLogger.debug("Currently loaded policies map size: " + currPolicyMap.size());
-                    defaultLogger.debug("Currently running app name is: " + appName);
-                    if (appName.equals(AUTHZ_MANAGER_APP_NAME) && currPolicyMap.size() == 0) {
-                        defaultLogger.debug("Going to fetch policies from OPA");
+                    defaultLogger.info("Currently loaded policies map size: " + currPolicyMap.size());
+                    defaultLogger.info("Currently running app name is: " + appName);
+                    if (appName.equalsIgnoreCase(AUTHZ_MANAGER_APP_NAME) && currPolicyMap.size() == 0) {
+                        defaultLogger.info("Going to fetch policies from OPA");
                         return opaClient.getAllPolicies()
                                 .doOnError(err -> defaultLogger.error("Error in calling OPA client", err))
                                 .flatMap(policies -> OpaUtils.getPoliciesFromOpa(policies, currPolicyMap))
                                 .doOnError(err -> defaultLogger.error("Failed to fetch policies from OPA", err))
                                 .doOnSuccess(resp -> defaultLogger.debug("loaded policies from OPA: " + resp.size()));
                     } else {
-                        defaultLogger.debug("Map already has policies: " + currPolicyMap.size());
+                        defaultLogger.info("Map already has policies: " + currPolicyMap.size());
                         return Single.just(currPolicyMap);
                     }
                 })
                 .doOnSuccess(TLPolicyLoader::setCurrentPolicies)
                 .map(currPolicyMap -> policyUtils.sortAvailablePolicies(TLPolicyLoader.searchPolicyEndWith(policyName)))
                 .flatMap(availablePolicies -> {
-                    defaultLogger.debug("Available policies:" + availablePolicies.size());
+                    defaultLogger.info("Available policies:" + availablePolicies.size());
                     if (availablePolicies.size() != 0) {
-                        defaultLogger.debug("Available policies shouldn't be zero:" + availablePolicies.size());
+                        defaultLogger.info("Available policies shouldn't be zero:" + availablePolicies.size());
                         return Observable.fromIterable(genMultiCalls(availablePolicies, opaInputJson))
                                 .concatMapEager(this::processSingleCall)
                                 .all(result -> result);
                     } else {
-                        defaultLogger.debug("No policies found returning default FALSE:");
+                        defaultLogger.info("No policies found returning default FALSE:");
                         return Single.just(false);
                     }
                 });

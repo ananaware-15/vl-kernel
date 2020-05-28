@@ -34,12 +34,12 @@ public class TLAuthzClient implements AuthzClient {
      * @param jwtAuthzToken authz token from incoming request
      * @param logger logger
      */
-    public TLAuthzClient(Vertx vertx, String jwtAuthzToken, String src, ContextLogger logger) {
+    public TLAuthzClient(Vertx vertx, String jwtAuthzToken, String src, ContextLogger logger, String appName) {
         this.defaultLogger = logger;
         opaClient = new TLOpaClient(OpaConfigurationConstants.OPA_CLIENT_PORT, vertx);
         String authzToken = validateAndDecodeToken(jwtAuthzToken);
-        policyClient = new TLPolicyClientImpl(opaClient, authzToken, src, logger);
-        rxPolicyClient = new TLRxPolicyClientImpl(opaClient, authzToken, src, logger);
+        policyClient = new TLPolicyClientImpl(opaClient, authzToken, src, logger, appName);
+        rxPolicyClient = new TLRxPolicyClientImpl(opaClient, authzToken, src, logger, appName);
     }
 
     /**

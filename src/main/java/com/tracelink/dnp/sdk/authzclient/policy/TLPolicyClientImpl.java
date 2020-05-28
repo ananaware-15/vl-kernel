@@ -68,13 +68,10 @@ public class TLPolicyClientImpl implements PolicyClient {
         Map<String, String> currPolicyMap = TLPolicyLoader.getCurrentPolicies();
         if (appName.equals(AUTHZ_MANAGER_APP_NAME) && currPolicyMap.size() == 0) {
             opaClient.getAllPolicies()
-                    .doOnError(err ->
-                            defaultLogger.error("Error in calling opa", err)
-                    )
+                    .doOnError(err -> defaultLogger.error("Error in calling opa", err))
                     .flatMap(policies -> OpaUtils.getPoliciesFromOpa(policies, currPolicyMap))
-                    .doOnSuccess(resp ->
-                            defaultLogger.info("loaded {} policies" + resp.size())
-                    ).blockingGet();
+                    .doOnSuccess(TLPolicyLoader::setCurrentPolicies)
+                    .doOnSuccess(resp -> defaultLogger.info("loaded {} policies" + resp.size())).blockingGet();
         }
 
         List<String> availablePolicies

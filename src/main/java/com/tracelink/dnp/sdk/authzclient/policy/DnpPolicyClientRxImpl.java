@@ -72,27 +72,29 @@ public class DnpPolicyClientRxImpl implements PolicyClientRx {
         return Single.just(TLPolicyLoader.getCurrentPolicies())
                 .flatMap(currPolicyMap -> {
                     if (appName.equals(AUTHZ_MANAGER_APP_NAME) && currPolicyMap.size() == 0) {
+                        logger.debug("Going to fetch policies from OPA");
                         return opaClient.getAllPolicies()
-                                .doOnError(err ->
-                                        logger.error("Error in calling opa", err)
-                                )
-                                .flatMap(policies -> OpaUtils.parsePolicies(policies, currPolicyMap))
-                                .doOnSuccess(resp ->
-                                        logger.info("loaded {} policies" + resp.size())
-                                );
+                                .doOnSuccess(resp -> logger.debug("Policies from OPA dump: " + resp.encode()))
+                                .doOnError(err -> logger.error("Error in calling OPA client", err))
+                                .flatMap(OpaUtils::parsePolicies)
+                                .doOnError(err -> logger.error("Failed to fetch policies from OPA", err))
+                                .doOnSuccess(resp -> logger.debug("loaded policies from OPA: " + resp.size()))
+                                .doOnSuccess(TLPolicyLoader::addCurrentPolicies);
                     } else {
+                        logger.debug("Map already has policies: " + currPolicyMap.size());
                         return Single.just(currPolicyMap);
                     }
                 })
-                .doOnSuccess(TLPolicyLoader::setCurrentPolicies)
                 .map(currPolicyMap -> policyUtils.sortAvailablePolicies(TLPolicyLoader.searchPolicyEndWith(policyName)))
                 .flatMap(availablePolicies -> {
-                    logger.info("Available policies {} " + availablePolicies.size());
+                    logger.debug("Available policies:" + availablePolicies.size());
                     if (availablePolicies.size() != 0) {
+                        logger.debug("Available policies shouldn't be zero:" + availablePolicies.size());
                         return Observable.fromIterable(genMultiCalls(availablePolicies, opaInputJson, policyUtils))
                                 .concatMapEager(this::processSingleCall)
                                 .all(result -> result);
                     } else {
+                        logger.debug("No policies found returning default FALSE:");
                         return Single.just(false);
                     }
                 });

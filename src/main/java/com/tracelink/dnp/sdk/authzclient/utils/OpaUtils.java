@@ -76,7 +76,7 @@ public class OpaUtils {
                 .filter(Objects::nonNull)
                 .map(io.vertx.core.json.JsonObject.class::cast)
                 .map(policy -> policy.getString("id"))
-                .collect(Collectors.toMap(id -> UUID.randomUUID().toString(), id-> id));
+                .collect(Collectors.toMap(id -> UUID.randomUUID().toString(), id -> id));
         return Single.just(output);
     }
 }

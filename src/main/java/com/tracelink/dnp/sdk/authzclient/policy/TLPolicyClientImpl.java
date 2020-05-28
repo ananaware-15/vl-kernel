@@ -70,8 +70,8 @@ public class TLPolicyClientImpl implements PolicyClient {
         if (appName.equals(AUTHZ_MANAGER_APP_NAME) && currPolicyMap.size() == 0) {
             opaClient.getAllPolicies()
                     .doOnError(err -> defaultLogger.error("Error in calling opa", err))
-                    .flatMap(policies -> OpaUtils.parsePolicies(policies, currPolicyMap))
-                    .doOnSuccess(TLPolicyLoader::setCurrentPolicies)
+                    .flatMap(policies -> OpaUtils.parsePolicies(policies))
+                    .doOnSuccess(TLPolicyLoader::addCurrentPolicies)
                     .doOnSuccess(resp -> defaultLogger.info("loaded {} policies" + resp.size())).blockingGet();
         }
 

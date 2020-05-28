@@ -27,8 +27,6 @@ public class DnpPolicyClientRxImpl implements PolicyClientRx {
     private final JsonObject tokenJson;
     private final Map<String, Object> moduleConfig;
     private TLOpaClient opaClient;
-    private String appName;
-    private static final String AUTHZ_MANAGER_APP_NAME = "authorization-manager";
 
     /**
      *
@@ -43,7 +41,6 @@ public class DnpPolicyClientRxImpl implements PolicyClientRx {
         this.vertx = builder.getVertx();
         this.tokenJson = tokenClient.getAuthzClaims();
         this.moduleConfig = builder.getModuleContext().getConfigMap();
-        this.appName = builder.getModuleContext().getAppName();
     }
 
     @Override
@@ -69,35 +66,19 @@ public class DnpPolicyClientRxImpl implements PolicyClientRx {
             return Single.just(false);
         }
 
-        return Single.just(TLPolicyLoader.getCurrentPolicies())
-                .flatMap(currPolicyMap -> {
-                    if (appName.equals(AUTHZ_MANAGER_APP_NAME) && currPolicyMap.size() == 0) {
-                        logger.debug("Going to fetch policies from OPA");
-                        return opaClient.getAllPolicies()
-                                .doOnSuccess(resp -> logger.debug("Policies from OPA dump: " + resp.encode()))
-                                .doOnError(err -> logger.error("Error in calling OPA client", err))
-                                .flatMap(OpaUtils::parsePolicies)
-                                .doOnError(err -> logger.error("Failed to fetch policies from OPA", err))
-                                .doOnSuccess(resp -> logger.debug("loaded policies from OPA: " + resp.size()))
-                                .doOnSuccess(TLPolicyLoader::addCurrentPolicies);
-                    } else {
-                        logger.debug("Map already has policies: " + currPolicyMap.size());
-                        return Single.just(currPolicyMap);
-                    }
-                })
-                .map(currPolicyMap -> policyUtils.sortAvailablePolicies(TLPolicyLoader.searchPolicyEndWith(policyName)))
-                .flatMap(availablePolicies -> {
-                    logger.debug("Available policies:" + availablePolicies.size());
-                    if (availablePolicies.size() != 0) {
-                        logger.debug("Available policies shouldn't be zero:" + availablePolicies.size());
-                        return Observable.fromIterable(genMultiCalls(availablePolicies, opaInputJson, policyUtils))
-                                .concatMapEager(this::processSingleCall)
-                                .all(result -> result);
-                    } else {
-                        logger.debug("No policies found returning default FALSE:");
-                        return Single.just(false);
-                    }
-                });
+        List<String> availablePolicies
+                = policyUtils.sortAvailablePolicies(TLPolicyLoader.searchPolicyEndWith(policyName));
+
+        logger.debug("Available policies {} ", availablePolicies.size());
+
+        if (availablePolicies.size() == 0) {
+            logger.debug("No policy found with policy name {} ", policyName);
+            return Single.just(false);
+        }
+
+        return Observable.fromIterable(genMultiCalls(availablePolicies, opaInputJson, policyUtils))
+                .concatMapEager(this::processSingleCall)
+                .all(result -> result);
     }
 
     private Iterable<Observable<Boolean>> genMultiCalls(List<String> availablePolicies, DnpOpaInput opaInputJson,

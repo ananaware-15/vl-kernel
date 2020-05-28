@@ -192,21 +192,15 @@ public class TLPolicyLoader {
                                                                                        Context context) {
         defaultLogger.debug("read policies: " + policyIds.size());
         if (policyIds.size() > 0) {
-            var readPolicies = policyIds.stream()
+            var observable = Observable.fromIterable(policyIds)
                     .map(policyId -> new AuthorizationManagerReadPolicyV1().withId(policyId))
-                    .map(readRequest -> Single.just(readRequest)
-                            .observeOn(Schedulers.io())
-                            .flatMap(rr -> context.client().events()
-                                    .sendRx(READ_POLICY_ADDR, AUTHORIZATION_MANAGER_APP_NAME, context, readRequest,
+                    .observeOn(Schedulers.io())
+                    .flatMapSingle(readRequest -> context.client().events()
+                            .sendRx(READ_POLICY_ADDR, AUTHORIZATION_MANAGER_APP_NAME, context, readRequest,
                                             AuthorizationManagerReadPolicyResponseV1.class))
-                            .doOnError(e -> context.log().error("Failed to read policy", e))
-                    )
-                    .collect(Collectors.toList());
+                    .doOnError(e -> context.log().error("Failed to read policy", e));
 
-            List<AuthorizationManagerReadPolicyResponseV1> output = Lists.newArrayList();
-            return Single.merge(readPolicies)
-                    .observeOn(Schedulers.computation())
-                    .collect(() -> output, List::add);
+            return observable.toList();
         }
         return Single.just(new ArrayList<>());
     }

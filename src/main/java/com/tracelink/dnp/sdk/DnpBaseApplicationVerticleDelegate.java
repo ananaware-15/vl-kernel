@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk;
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.sdk.TLApplicationVerticle.InternalDelegate;
+import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
@@ -107,6 +108,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                                 .doOnError(ex -> defaultLogger.error("Failed to start " + getType()
                                         + " application module", ex))
                                 .onErrorComplete())
+                .andThen(Completable.defer(TLPolicyLoader::initializePolicyMapFromOpa))
                 .doOnComplete(() -> defaultLogger.info("Successfully started all {} application modules", getType()));
     }
 

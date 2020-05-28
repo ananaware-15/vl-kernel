@@ -75,7 +75,7 @@ public class TLRxPolicyClientImpl implements RxPolicyClient {
                                 .doOnError(err -> defaultLogger.error("Error in calling OPA client", err))
                                 .flatMap(policies -> OpaUtils.getPoliciesFromOpa(policies, currPolicyMap))
                                 .doOnError(err -> defaultLogger.error("Failed to fetch policies from OPA", err))
-                                .doOnSuccess(resp -> defaultLogger.info("loaded policies from OPA: " + resp.size()));
+                                .doOnSuccess(resp -> defaultLogger.debug("loaded policies from OPA: " + resp.size()));
                     } else {
                         defaultLogger.debug("Map already has policies: " + currPolicyMap.size());
                         return Single.just(currPolicyMap);

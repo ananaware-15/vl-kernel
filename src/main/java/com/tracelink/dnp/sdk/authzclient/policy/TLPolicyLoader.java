@@ -361,6 +361,8 @@ public class TLPolicyLoader {
      * @return completable
      */
     public static Completable initializePolicyMapFromOpa() {
+        defaultLogger.debug("current application name" + applicationName);
+        defaultLogger.debug("current size of currentPolicyMap" + currentPolicies.size());
         if (applicationName.equalsIgnoreCase("authorization-manager") && currentPolicies.size() == 0) {
             defaultLogger.debug("Going to fetch policies from OPA");
             return opaClient.getAllPolicies()
@@ -368,10 +370,13 @@ public class TLPolicyLoader {
                     .doOnError(err -> defaultLogger.error("Error in calling OPA client", err))
                     .flatMap(OpaUtils::parsePolicies)
                     .doOnError(err -> defaultLogger.error("Failed to fetch policies from OPA", err))
-                    .doOnSuccess(resp -> defaultLogger.debug("loaded policies from OPA: " + resp.size()))
-                    .doOnSuccess(TLPolicyLoader::addCurrentPolicies)
+                    .doOnSuccess(resp -> {
+                        defaultLogger.debug("loaded policies from OPA: " + resp.size());
+                        TLPolicyLoader.addCurrentPolicies(resp);
+                    })
                     .ignoreElement();
         } else {
+            defaultLogger.debug("currentPolicies map size is not zero, or app is not authorization manager");
             return Completable.complete();
         }
     }

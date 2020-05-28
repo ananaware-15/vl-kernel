@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.authzclient.utils;
 import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Observable;
 import io.reactivex.Single;
@@ -12,6 +13,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collector;
 
 public class OpaUtils {
 
@@ -70,15 +72,17 @@ public class OpaUtils {
      * @param currPolicyMap  the current policy map from TLPolicyLoader
      * @return completable
      */
-    public static Single<Map<String, String>> getPoliciesFromOpa(io.vertx.core.json.JsonObject policies,
-                                                           Map<String, String> currPolicyMap) {
-        io.vertx.core.json.JsonObject object = io.vertx.core.json.JsonObject.mapFrom(policies);
-        JsonArray results = object.getJsonArray("result");
-        return Observable.fromIterable(results)
+    public static Single<Map<String, String>> parsePolicies(io.vertx.core.json.JsonObject policies,
+                                                            Map<String, String> currPolicyMap) {
+        JsonArray results = policies.getJsonArray("result");
+
+        return results.stream()
                 .filter(Objects::nonNull)
-                .doOnNext(doc -> {
-                    var id = ((io.vertx.core.json.JsonObject) doc).getString("id");
-                    currPolicyMap.put(UUID.randomUUID().toString(), id);
-                }).ignoreElements().andThen(Single.defer(() -> Single.just(currPolicyMap)));
+                .map(io.vertx.core.json.JsonObject.class::cast)
+                .map(policy -> policy.getString("id"))
+                .peek(id -> currPolicyMap.put(UUID.randomUUID().toString(), id))
+                .findAny()
+                .map(x -> Single.defer(() -> Single.just(currPolicyMap)))
+                .orElseGet(() -> Single.error(new IllegalArgumentException("No policies found in OPA")));
     }
 }

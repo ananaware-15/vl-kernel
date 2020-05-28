@@ -76,7 +76,7 @@ public class DnpPolicyClientRxImpl implements PolicyClientRx {
                                 .doOnError(err ->
                                         logger.error("Error in calling opa", err)
                                 )
-                                .flatMap(policies -> OpaUtils.getPoliciesFromOpa(policies, currPolicyMap))
+                                .flatMap(policies -> OpaUtils.parsePolicies(policies, currPolicyMap))
                                 .doOnSuccess(resp ->
                                         logger.info("loaded {} policies" + resp.size())
                                 );

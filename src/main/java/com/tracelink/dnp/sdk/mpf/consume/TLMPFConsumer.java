@@ -25,6 +25,7 @@ import com.tracelink.dnp.sdk.mpf.repo.TLActivityHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLDecidersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLNotificationHandlersRepo;
+import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -81,7 +82,7 @@ public class TLMPFConsumer {
         this.activityHandlersRepo = TLActivityHandlersRepo.getInstance();
         this.notificationHandlersRepo = TLNotificationHandlersRepo.getInstance();
         this.prefixLookupManager = PrefixLookupRegistry.getPrefixLookupManager();
-        this.tlmpfConfigRetriever = TLMPFConfigRetrieverRegistry.getTlmpfConfigRetriever();
+        this.tlmpfConfigRetriever = TLMPFConfigRetrieverRegistry.getTlMpfConfigRetriever();
     }
 
     public Completable init() {
@@ -175,6 +176,7 @@ public class TLMPFConsumer {
                     return Completable.complete();
                 })
                 .andThen(Completable.defer(() -> kafkaConsumer.rxCommit()))
+                // TODO change info to debug after wrapping up
                 .doOnComplete(() -> contextLogger.info("Successfully processed {} message/messages", recordList.size()))
                 .doOnError(err -> contextLogger.error("Fail to processed messages"));
     }
@@ -183,6 +185,7 @@ public class TLMPFConsumer {
 
         return Try.ofNullable(consumerRecord.value())
                 .flatMap(recordValue -> {
+                    // TODO Change info to debug after wrapping up
                     contextLogger.info("message is {}", recordValue);
                     return Json.decodeValue(recordValue, MessageInternal.class);
                 })
@@ -217,29 +220,10 @@ public class TLMPFConsumer {
     private Completable handleOutput(List<MessageInternal> outputMessages) {
 
         return Observable.fromIterable(outputMessages)
-                .flatMapSingle(this::getKafkaProducerRecord)
+                .flatMapSingle(MessageUtils::getKafkaProducerRecord)
                 //TODO Send in one transaction
                 .flatMapSingle(kafkaProducer::rxSend)
                 .ignoreElements();
-    }
-
-    private Single<KafkaProducerRecord> getKafkaProducerRecord(MessageInternal messageInternal) {
-        MPFHeaderInternal mpfHeaderInternal = messageInternal.getMpfHeaderInternal();
-        if (mpfHeaderInternal.getMessageClass().equals(MPFMessageClass.FACT)) {
-            return tlmpfConfigRetriever.getConfigForMessageType(mpfHeaderInternal.getInputMessageType())
-                    .map(MessageType::getDefaultTopicFqn)
-                    .map(TLMPFKafkaUtils::convertMPFTopicFQNToKafkaTopic)
-                    .map(topic -> KafkaProducerRecord
-                            .create(topic, Json.encode(messageInternal)
-                                    .orElseThrow(err -> new IllegalStateException(err))));
-        } else {
-            return tlmpfConfigRetriever.getConfigForMessageService(mpfHeaderInternal.getDestinationMessageService())
-                    .map(MessageService::getDefaultTopicFqn)
-                    .map(TLMPFKafkaUtils::convertMPFTopicFQNToKafkaTopic)
-                    .map(topic -> KafkaProducerRecord
-                            .create(topic, Json.encode(messageInternal)
-                                    .orElseThrow(err -> new IllegalStateException(err))));
-        }
     }
 
     private Single<List<MPFMessageController>> buildMPFMessageControllers(MessageInternal messageInternal) {
@@ -289,8 +273,6 @@ public class TLMPFConsumer {
                 });
     }
 
-    private static final String DEFAULT_DECIDER_MESSAGE_TYPE = "*";
-
     private Single<List<String>> getMessageHandlerFQNs(MPFHeaderInternal mpfHeader, DNPMessageHeaderInternal dnpMessageHeaderInternal) {
         MPFMessageClass messageClass = mpfHeader.getMessageClass();
         Set<String> messageServices;
@@ -321,6 +303,8 @@ public class TLMPFConsumer {
                 }).map(prefix -> String.format("%s%s", prefix, messageHandlerName));
     }
 
+    private static final String DEFAULT_DECIDER_MESSAGE_TYPE = "*";
+
     private Single<List<TLMessageProcessor>> getMessageProcessorsFromRepo(List<String> messageHandlerFQNs,
                                                                           TLMessageHandlersRepo messageHandlersRepo, String messageType) {
 
@@ -331,7 +315,7 @@ public class TLMPFConsumer {
                         if (messageHandlersRepo instanceof TLDecidersRepo) {
                             contextLogger.debug("Lookup default decider for {}", messageHandlerFQN);
                             // look up if there is a default decider
-                            String defaultDeciderFQN = messageHandlerFQN.replace(messageType, "*");
+                            String defaultDeciderFQN = messageHandlerFQN.replace(messageType, DEFAULT_DECIDER_MESSAGE_TYPE);
                             messageProcessorOptional = messageHandlersRepo.getMessageHandler(defaultDeciderFQN);
                         }
                     }

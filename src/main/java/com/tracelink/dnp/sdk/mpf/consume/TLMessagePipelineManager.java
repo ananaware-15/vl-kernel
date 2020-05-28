@@ -11,13 +11,10 @@ package com.tracelink.dnp.sdk.mpf.consume;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.AppMessageInfo;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.MessagePipeline;
-import com.tracelink.dnp.sdk.config.TLConfigRetriever;
 import com.tracelink.dnp.sdk.config.TLMPFConfigRetriever;
-import com.tracelink.dnp.sdk.config.TLMPFConfigRetrieverImpl;
 import com.tracelink.dnp.sdk.config.TLMPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.redisclient.utils.RedisEnvironment;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
@@ -27,7 +24,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Map.Entry;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -49,18 +45,7 @@ public class TLMessagePipelineManager {
         this.moduleContext = moduleContext;
         this.contextLogger = contextLogger;
         this.vertx = vertx;
-        this.mpfConfigRetriever = createConfigRetriever(vertx, contextLogger);
-    }
-
-    private TLMPFConfigRetriever createConfigRetriever(Vertx vertx, ContextLogger contextLogger) {
-
-        String redisAddr = RedisEnvironment.getRedisAddr();
-        int redisPort = RedisEnvironment.getRedisPort();
-        TLMPFConfigRetriever tlmpfConfigRetriever = new TLMPFConfigRetrieverImpl(redisAddr, redisPort, vertx, contextLogger);
-        if (TLMPFConfigRetrieverRegistry.getTlmpfConfigRetriever() == null) {
-            TLMPFConfigRetrieverRegistry.setTlmpfConfigRetriever(tlmpfConfigRetriever);
-        }
-        return tlmpfConfigRetriever;
+        this.mpfConfigRetriever = TLMPFConfigRetrieverRegistry.getInstance().getTlMpfConfigRetriever();
     }
 
     private static final long CONFIG_CHECK_INTERVAL = 5000;

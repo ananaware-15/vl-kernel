@@ -14,12 +14,16 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.messages.TLActivityMessageReturn;
 import com.tracelink.dnp.api.messages.TLActivityMessageReturnError;
 import com.tracelink.dnp.api.messages.TLActivityMessageReturnSuccess;
+import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.handlers.messages.DnpActivityProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
+import com.tracelink.dnp.sdk.handlers.messages.rx.DnpActivityProcessorRx;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.repo.TLActivityHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.utils.ActivityMessageUtils;
+import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -105,9 +109,31 @@ public abstract class DnpBaseActivityProcessor implements TLMessageProcessor {
                 .flatMap(activityMessageReturn -> postProcess(mpfIntermidateMessage, activityMessageReturn))
                 .map(List::of);
     }
+    // TODO remove message client for message handler
+    private TLContext buildContext(MessageInternal messageInternal) {
+        if (this instanceof DnpActivityProcessor) {
+            return DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.NON_RX)
+                    .withConfig(moduleConfig)
+                    .withHeader(MessageUtils.getHeadersFromMessage(messageInternal.getDnpMessageHeaderInternal()))
+                    .withLogger(defaultLogger)
+                    .withModuleContext(moduleContext)
+                    .withVertx(vertx)
+                    .build();
+        } else if (this instanceof DnpActivityProcessorRx) {
+            return DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
+                    .withConfig(moduleConfig)
+                    .withHeader(MessageUtils.getHeadersFromMessage(messageInternal.getDnpMessageHeaderInternal()))
+                    .withLogger(defaultLogger)
+                    .withModuleContext(moduleContext)
+                    .withVertx(vertx)
+                    .build();
+        } else {
+            throw new IllegalArgumentException("invalid message processor");
+        }
+    }
 
-    // TODO pre process
     private MPFIntermidateMessage preProcess(MPFIntermidateMessage mpfIntermidateMessage) {
+        mpfIntermidateMessage.setContext(buildContext(mpfIntermidateMessage.getMessageInternal()));
         return mpfIntermidateMessage;
     }
 
@@ -126,7 +152,6 @@ public abstract class DnpBaseActivityProcessor implements TLMessageProcessor {
         return Single.just(mpfIntermidateMessage.getMessageInternal());
     }
 
-    // TODO handle error
     protected Single<MessageInternal> handleSuccessReturn(MPFIntermidateMessage mpfIntermidateMessage,
                                                           TLActivityMessageReturnSuccess activityMessageReturnSuccess) {
         return ActivityMessageUtils.createActivityMessageInternal(mpfIntermidateMessage.getMessageInternal(), activityMessageReturnSuccess);

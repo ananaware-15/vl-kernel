@@ -15,6 +15,7 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev1.M
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev1.MessageType;
 import com.tracelink.dnp.sdk.redis.RedisWrapper;
 import com.tracelink.dnp.utils.parser.Json;
+import com.tracelink.redisclient.exception.KeyNotFoundException;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 
@@ -35,18 +36,20 @@ public class TLMPFConfigRetrieverImpl implements TLMPFConfigRetriever{
      * @param redisServerAddr   - redis server address
      * @param redisServerPort   - redis server port
      * @param vertx             - vertx
-     * @param contextLogger     - contextLogger
      */
     public TLMPFConfigRetrieverImpl(String redisServerAddr, int redisServerPort,
-                                    Vertx vertx, ContextLogger contextLogger) {
+                                    Vertx vertx) {
         this.redisWrapper = new RedisWrapper(redisServerAddr, redisServerPort, vertx);
-        this.contextLogger = contextLogger;
     }
 
     @Override
     public Single<MessageType> getConfigForMessageType(String messageTypeFQN) {
         return redisWrapper.rxGetHashFieldValue(MESSAGE_TYPE_CONFIG_TABLE, messageTypeFQN)
-                .doOnError(err -> contextLogger.error("Fail to get message type config for {}", messageTypeFQN, err))
+                .doOnError(err -> {
+                    if (err instanceof KeyNotFoundException) {
+                        throw new IllegalArgumentException(String.format("The config for Message Type: %s doesn't exist.", messageTypeFQN), err);
+                    }
+                })
                 .flatMap(messageType -> Json.decodeValue(messageType, MessageType.class)
                         .toSingle());
     }
@@ -54,7 +57,11 @@ public class TLMPFConfigRetrieverImpl implements TLMPFConfigRetriever{
     @Override
     public Single<MessageService> getConfigForMessageService(String messageServiceFQN) {
         return redisWrapper.rxGetHashFieldValue(MESSAGE_SERVICE_CONFIG_TABLE, messageServiceFQN)
-                .doOnError(err -> contextLogger.error("Fail to get message service config for {}", messageServiceFQN, err))
+                .doOnError(err -> {
+                    if (err instanceof KeyNotFoundException) {
+                        throw new IllegalArgumentException(String.format("The config for Message Service: %s doesn't exist.", messageServiceFQN), err);
+                    }
+                })
                 .flatMap(messageService -> Json.decodeValue(messageService, MessageService.class)
                         .toSingle());
     }
@@ -62,7 +69,11 @@ public class TLMPFConfigRetrieverImpl implements TLMPFConfigRetriever{
     @Override
     public Single<MessageTopic> getConfigForMessageTopic(String messageTopicFQN) {
         return redisWrapper.rxGetHashFieldValue(MESSAGE_TOPIC_CONFIG_TABLE, messageTopicFQN)
-                .doOnError(err -> contextLogger.error("Fail to get message topic config for {}", messageTopicFQN, err))
+                .doOnError(err -> {
+                    if (err instanceof KeyNotFoundException) {
+                        throw new IllegalArgumentException(String.format("The config for Message Topic: %s doesn't exist.", messageTopicFQN), err);
+                    }
+                })
                 .flatMap(messageTopic -> Json.decodeValue(messageTopic, MessageTopic.class)
                         .toSingle());
     }
@@ -70,7 +81,11 @@ public class TLMPFConfigRetrieverImpl implements TLMPFConfigRetriever{
     @Override
     public Single<AppMessageInfo> getConfigForAppMesssageInfo(String appName) {
         return redisWrapper.rxGetHashFieldValue(APP_MESSAGE_INFO_TABLE, appName)
-                .doOnError(err -> contextLogger.error("Fail to get app message config for {}", appName, err))
+                .doOnError(err -> {
+                    if (err instanceof KeyNotFoundException) {
+                        throw new IllegalArgumentException(String.format("The Message config for App: %s doesn't exist.", appName), err);
+                    }
+                })
                 .flatMap(appMessageInfo -> Json.decodeValue(appMessageInfo, AppMessageInfo.class)
                         .toSingle());
     }

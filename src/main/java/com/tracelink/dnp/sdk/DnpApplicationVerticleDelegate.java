@@ -4,6 +4,8 @@ import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.handlers.events.DnpEventHandler;
 import com.tracelink.dnp.api.module.DnpApplicationModule;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.sdk.config.TLMPFConfigRetriever;
+import com.tracelink.dnp.sdk.config.TLMPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.TLDBClientsCache;
@@ -13,6 +15,7 @@ import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpMessageProcessorBuilder;
 import com.tracelink.dnp.sdk.module.DnpApplicationModuleHolder;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
+import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Single;
@@ -24,6 +27,8 @@ final class DnpApplicationVerticleDelegate extends DnpBaseApplicationVerticleDel
         //All singletons, caches specific to this type are initialized here
         // and uninitialized in rxUnRegisterConsumers method
         TLDBClientsCache.getInstance().init(getVertex());
+        ProducerRegistry.getInstance().init(getVertex());
+        TLMPFConfigRetrieverRegistry.getInstance().init(getVertex());
     }
 
     @Override
@@ -76,6 +81,7 @@ final class DnpApplicationVerticleDelegate extends DnpBaseApplicationVerticleDel
                             .withMessageHandler(messageHandler)
                             .withVertx(getVertex())
                             .withModuleConfig(configMapAsJsonObject)
+                            .withModuleContext(parent.moduleContext)
                             .withThreadPool(parent.messageHandlersThreadPool)
                             .withLicensePlate(defaultLogger.getLicensePlate())
                             .buildNonRx());

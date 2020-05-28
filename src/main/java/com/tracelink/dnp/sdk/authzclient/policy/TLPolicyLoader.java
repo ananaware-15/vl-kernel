@@ -78,6 +78,11 @@ public class TLPolicyLoader {
         TLPolicyLoader.currentPolicies = currentPolicies;
     }
 
+    public static void addCurrentPolicies(Map<String, String> currentPolicies) {
+        defaultLogger.info("Currently setting the policies: " + currentPolicies.size());
+        TLPolicyLoader.currentPolicies.putAll(currentPolicies);
+    }
+
     /**
      * init policyLoader by setting context
      * @param context - The context for init

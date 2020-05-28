@@ -3,9 +3,7 @@ package com.tracelink.dnp.sdk.authzclient.utils;
 import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
-import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
-import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.vertx.core.json.JsonArray;
 
@@ -13,7 +11,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.stream.Collector;
+import java.util.stream.Collectors;
 
 public class OpaUtils {
 
@@ -69,20 +67,16 @@ public class OpaUtils {
     /**
      *
      * @param policies policies from opa
-     * @param currPolicyMap  the current policy map from TLPolicyLoader
      * @return completable
      */
-    public static Single<Map<String, String>> parsePolicies(io.vertx.core.json.JsonObject policies,
-                                                            Map<String, String> currPolicyMap) {
+    public static Single<Map<String, String>> parsePolicies(io.vertx.core.json.JsonObject policies) {
         JsonArray results = policies.getJsonArray("result");
 
-        return results.stream()
+        var output = results.stream()
                 .filter(Objects::nonNull)
                 .map(io.vertx.core.json.JsonObject.class::cast)
                 .map(policy -> policy.getString("id"))
-                .peek(id -> currPolicyMap.put(UUID.randomUUID().toString(), id))
-                .findAny()
-                .map(x -> Single.defer(() -> Single.just(currPolicyMap)))
-                .orElseGet(() -> Single.error(new IllegalArgumentException("No policies found in OPA")));
+                .collect(Collectors.toMap(id -> UUID.randomUUID().toString(), id-> id));
+        return Single.just(output);
     }
 }

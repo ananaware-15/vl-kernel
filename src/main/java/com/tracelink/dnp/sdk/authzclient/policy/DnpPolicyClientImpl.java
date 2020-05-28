@@ -69,7 +69,7 @@ public class DnpPolicyClientImpl implements PolicyClient {
         if (appName.equals(AUTHZ_MANAGER_APP_NAME) && currPolicyMap.size() == 0) {
             opaClient.getAllPolicies()
                     .doOnError(err -> logger.error("Error in calling opa", err))
-                    .flatMap(policies -> OpaUtils.getPoliciesFromOpa(policies, currPolicyMap))
+                    .flatMap(policies -> OpaUtils.parsePolicies(policies, currPolicyMap))
                     .doOnSuccess(TLPolicyLoader::setCurrentPolicies)
                     .doOnSuccess(resp -> logger.info("loaded {} policies" + resp.size())).blockingGet();
         }

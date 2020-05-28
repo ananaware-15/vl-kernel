@@ -9,7 +9,6 @@ import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.authzclient.opa.TLOpaInput;
 import com.tracelink.dnp.sdk.authzclient.utils.OpaUtils;
 import com.tracelink.dnp.sdk.authzclient.utils.PolicyUtils;
-import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 
@@ -71,7 +70,7 @@ public class TLPolicyClientImpl implements PolicyClient {
         if (appName.equals(AUTHZ_MANAGER_APP_NAME) && currPolicyMap.size() == 0) {
             opaClient.getAllPolicies()
                     .doOnError(err -> defaultLogger.error("Error in calling opa", err))
-                    .flatMap(policies -> OpaUtils.getPoliciesFromOpa(policies, currPolicyMap))
+                    .flatMap(policies -> OpaUtils.parsePolicies(policies, currPolicyMap))
                     .doOnSuccess(TLPolicyLoader::setCurrentPolicies)
                     .doOnSuccess(resp -> defaultLogger.info("loaded {} policies" + resp.size())).blockingGet();
         }

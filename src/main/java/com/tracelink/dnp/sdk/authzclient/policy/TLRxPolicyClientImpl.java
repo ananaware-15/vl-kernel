@@ -8,9 +8,6 @@ import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.authzclient.opa.TLOpaInput;
 import com.tracelink.dnp.sdk.authzclient.utils.OpaUtils;
 import com.tracelink.dnp.sdk.authzclient.utils.PolicyUtils;
-import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
-import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Observable;
 import io.reactivex.Single;
@@ -76,8 +73,9 @@ public class TLRxPolicyClientImpl implements RxPolicyClient {
                     if (appName.equalsIgnoreCase(AUTHZ_MANAGER_APP_NAME) && currPolicyMap.size() == 0) {
                         defaultLogger.debug("Going to fetch policies from OPA");
                         return opaClient.getAllPolicies()
+                                .doOnSuccess(resp -> defaultLogger.debug("Policies from OPA dump: " + resp.encode()))
                                 .doOnError(err -> defaultLogger.error("Error in calling OPA client", err))
-                                .flatMap(policies -> OpaUtils.getPoliciesFromOpa(policies, currPolicyMap))
+                                .flatMap(policies -> OpaUtils.parsePolicies(policies, currPolicyMap))
                                 .doOnError(err -> defaultLogger.error("Failed to fetch policies from OPA", err))
                                 .doOnSuccess(resp -> defaultLogger.debug("loaded policies from OPA: " + resp.size()));
                     } else {

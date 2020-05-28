@@ -122,7 +122,7 @@ public class RxPolicyClientTest {
         TLRxPolicyClientImpl policyClient = new TLRxPolicyClientImpl(
                 mockOpaClient,
                 authzToken,
-                "testEnv:testApp:tesApp:TestMethod:v1",logger, "dummyApp"
+                "testEnv:testApp:tesApp:TestMethod:v1",logger
         );
 
         List<String> mockPolicies = Lists.newArrayList(
@@ -145,8 +145,7 @@ public class RxPolicyClientTest {
 
         TLPolicyClientImpl policyClient = new TLPolicyClientImpl(
                 new TLOpaClient(8181, Vertx.vertx()),
-                "{\"User\": \"Authz\"}", "testEnv:testApp:tesApp:TestMethod:v1",logger,
-                "dummyApp"
+                "{\"User\": \"Authz\"}", "testEnv:testApp:tesApp:TestMethod:v1",logger
         );
 
         Boolean authzResult = policyClient.verify(RandomStringUtils.randomAlphabetic(10), testingContext);

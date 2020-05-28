@@ -33,6 +33,7 @@ public class TLAuthzClient implements AuthzClient {
      * @param src source method
      * @param jwtAuthzToken authz token from incoming request
      * @param logger logger
+     * @param appName current appName
      */
     public TLAuthzClient(Vertx vertx, String jwtAuthzToken, String src, ContextLogger logger, String appName) {
         this.defaultLogger = logger;

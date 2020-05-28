@@ -127,7 +127,7 @@ public class PolicyClientTest {
         TLPolicyClientImpl policyClient = new TLPolicyClientImpl(
                 mockOpaClient,
                 authzToken,
-                "testEnv:testApp:tesApp:TestMethod:v1",logger
+                "testEnv:testApp:tesApp:TestMethod:v1",logger, "dummyAPP"
         );
 
         PowerMockito.mockStatic(TLPolicyLoader.class);
@@ -144,7 +144,8 @@ public class PolicyClientTest {
 
         TLPolicyClientImpl policyClient = new TLPolicyClientImpl(
                 new TLOpaClient(8181, Vertx.vertx()),
-                "{\"User\":\"Authz\"}", "testEnv:testApp:tesApp:TestMethod:v1",logger
+                "{\"User\":\"Authz\"}", "testEnv:testApp:tesApp:TestMethod:v1",logger,
+                "dumyApp"
         );
 
         Boolean authzResult = policyClient.verify(RandomStringUtils.randomAlphabetic(10), testingContext);

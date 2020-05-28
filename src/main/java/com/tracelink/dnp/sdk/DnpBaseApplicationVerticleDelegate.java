@@ -100,14 +100,16 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
             return Completable.complete();
         }
 
-        return Observable.fromIterable(appModuleHolders)
-                .switchIfEmpty(Observable.empty())
-                .doOnNext(moduleHolder -> defaultLogger.info("Starting {}", moduleHolder.toString()))
-                .flatMapCompletable(moduleHolder ->
+        var appStarters = appModuleHolders.stream()
+                .peek(moduleHolder -> defaultLogger.info("Starting {}", moduleHolder.toString()))
+                .map(moduleHolder ->
                         startModule(moduleHolder)
                                 .doOnError(ex -> defaultLogger.error("Failed to start " + getType()
                                         + " application module", ex))
                                 .onErrorComplete())
+                .collect(Collectors.toList());
+
+        return Completable.merge(appStarters)
                 .andThen(Completable.defer(TLPolicyLoader::initializePolicyMapFromOpa))
                 .doOnComplete(() -> defaultLogger.info("Successfully started all {} application modules", getType()));
     }

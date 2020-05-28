@@ -11,6 +11,7 @@ import com.tracelink.dnp.pojos.authorizationmanager.readpolicyresponsev1.Authori
 import com.tracelink.dnp.pojos.authorizationmanager.readpolicyv1.AuthorizationManagerReadPolicyV1;
 import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.authzclient.utils.AuthQueryUtils;
+import com.tracelink.dnp.sdk.authzclient.utils.OpaUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import io.jsonwebtoken.lang.Assert;
@@ -33,18 +34,16 @@ public class TLPolicyLoader {
     private static TLPolicyLoader tlPolicyLoader = null;
     private static TLOpaClient opaClient = null;
     private static Vertx vertx = null;
-    private static Context context;
     private static final String QUERY_APPLICATION_POLICY = "authorization-manager:query-applicationOwnsPolicy:v1";
     private static final String READ_POLICY_ADDR = "authorization-manager:read-policy:v1";
     private static String applicationId;
-    private static Map<String,AuthorizationManagerPolicyV1> currentlyLoadedPolicies = new HashMap<>();
     private static Map<String, String> currentPolicies = new HashMap<>();
-    private static Map<String, Pair<Integer, OpaOperation>> opaPolicyOperationMap;
     private static Map<String, Integer> policyDataVersionMap = new HashMap<>();
     private static Long loadingInterval;
     private static ContextLogger defaultLogger;
     private static final String QUERY_SCHEMA_ID = "authorization-manager:applicationOwnsPolicy:v1.json";
     private static final String AUTHORIZATION_MANAGER_APP_NAME = "authorization-manager";
+    private static String applicationName;
 
 
     private enum OpaOperation {
@@ -59,14 +58,14 @@ public class TLPolicyLoader {
         INACTIVE
     }
 
-    private TLPolicyLoader(Context con, Vertx ver, Integer opaClientPort,String appId, Long interval,
-                           ContextLogger logger) {
+    private TLPolicyLoader(Vertx ver, Integer opaClientPort,String appId, Long interval,
+                           ContextLogger logger, String appName) {
         defaultLogger = logger;
         vertx = ver;
         opaClient = new TLOpaClient(opaClientPort, vertx);
-        context = con;
         applicationId = appId;
         loadingInterval = interval;
+        applicationName = appName;
     }
 
     public static Map<String, String> getCurrentPolicies() {
@@ -80,17 +79,29 @@ public class TLPolicyLoader {
 
     /**
      * init policyLoader by setting context
-     * @param context - The context for init
      * @param vertx - The vertx
      * @param opaClientPort - The port number of opa web client
      * @param appId - current application id for which policies to be loaded from auth-manager
      * @param delay time interval between polling calls to authorization-manager for policy updates
      * @param defaultLogger default logger
+     * @param appName application name
      * @return policyLoader instance
      */
-    public static TLPolicyLoader init(Context context, Vertx vertx, Integer opaClientPort, String appId, Long delay,
-                                      ContextLogger defaultLogger) {
-        tlPolicyLoader = new TLPolicyLoader(context, vertx, opaClientPort, appId, delay, defaultLogger);
+    public static TLPolicyLoader init(Vertx vertx, Integer opaClientPort, String appId, Long delay,
+                                      ContextLogger defaultLogger, String appName) {
+        tlPolicyLoader = new TLPolicyLoader(vertx, opaClientPort, appId, delay, defaultLogger, appName);
+        return tlPolicyLoader;
+    }
+
+    /**
+     *
+     * @return policyloader
+     */
+    public static TLPolicyLoader getTlPolicyLoader() {
+        if (tlPolicyLoader == null) {
+            defaultLogger.error("PolicyLoader not initialized");
+            return null;
+        }
         return tlPolicyLoader;
     }
 
@@ -111,10 +122,11 @@ public class TLPolicyLoader {
 
     /**
      * invokes the periodic polling and loading of policies for application.
+     * @param context context
      * @return completable
      */
-    public Completable startPolicyLoading() {
-        vertx.setPeriodic(loadingInterval, ar -> periodicPolling().subscribe());
+    public Completable startPolicyLoading(Context context) {
+        vertx.setPeriodic(loadingInterval, ar -> periodicPolling(context).subscribe());
         return Completable.complete();
     }
 
@@ -123,15 +135,14 @@ public class TLPolicyLoader {
      * operations based on the status of the policy
      * @return completable
      */
-    private Completable periodicPolling() {
-        opaPolicyOperationMap = new HashMap<>();
+    private Completable periodicPolling(Context context) {
         String applicationOwnsPolicyQuery = AuthQueryUtils.getQuery(QUERY_SCHEMA_ID,applicationId).toString();
         return Json.decodeValue(applicationOwnsPolicyQuery, AuthorizationManagerQueryApplicationOwnsPolicyV1.class)
                 .map(Single::just)
                 .getOrElseGet(Single::error)
-                .flatMap(TLPolicyLoader::queryApplicationOwnsPolicies)
+                .flatMap(query -> TLPolicyLoader.queryApplicationOwnsPolicies(query, context))
                 .flatMap(s -> Single.fromCallable(() -> handleResponse(s)))
-                .flatMap(TLPolicyLoader::readPolicies)
+                .flatMap(x -> TLPolicyLoader.readPolicies(x, context))
                 .flatMapCompletable(TLPolicyLoader::buildResult);
     }
 
@@ -141,7 +152,7 @@ public class TLPolicyLoader {
      * @return response consisting of the query results, containing all linked policy ids to this application.
      */
     private static Single<AuthorizationManagerQueryApplicationOwnsPolicyResponseV1> queryApplicationOwnsPolicies(
-            AuthorizationManagerQueryApplicationOwnsPolicyV1 queryRequest) {
+            AuthorizationManagerQueryApplicationOwnsPolicyV1 queryRequest, Context context) {
         defaultLogger.debug("queryApplicationOwnsPolicies(): Start .. ");
         return Try.of(() ->
                 context.client().events().sendRx(QUERY_APPLICATION_POLICY, AUTHORIZATION_MANAGER_APP_NAME, context,
@@ -174,7 +185,8 @@ public class TLPolicyLoader {
      * @param policyIds list of policy ids
      * @return Single of all policies response
      */
-    private static Single<List<AuthorizationManagerReadPolicyResponseV1>> readPolicies(List<String> policyIds) {
+    private static Single<List<AuthorizationManagerReadPolicyResponseV1>> readPolicies(List<String> policyIds,
+                                                                                       Context context) {
         defaultLogger.debug("read policies: " + policyIds.size());
         if (policyIds.size() > 0) {
             return Observable.fromIterable(policyIds)
@@ -341,5 +353,26 @@ public class TLPolicyLoader {
                     defaultLogger.debug("Policy removed from OPA engine");
                 })
                 .doOnError(err -> defaultLogger.error("Error in deleting policy:  " + packageName + err));
+    }
+
+
+    /**
+     *
+     * @return completable
+     */
+    public static Completable initializePolicyMapFromOpa() {
+        if (applicationName.equalsIgnoreCase("authorization-manager") && currentPolicies.size() == 0) {
+            defaultLogger.debug("Going to fetch policies from OPA");
+            return opaClient.getAllPolicies()
+                    .doOnSuccess(resp -> defaultLogger.debug("Policies from OPA dump: " + resp.encode()))
+                    .doOnError(err -> defaultLogger.error("Error in calling OPA client", err))
+                    .flatMap(OpaUtils::parsePolicies)
+                    .doOnError(err -> defaultLogger.error("Failed to fetch policies from OPA", err))
+                    .doOnSuccess(resp -> defaultLogger.debug("loaded policies from OPA: " + resp.size()))
+                    .doOnSuccess(TLPolicyLoader::addCurrentPolicies)
+                    .ignoreElement();
+        } else {
+            return Completable.complete();
+        }
     }
 }

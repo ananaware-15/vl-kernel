@@ -139,8 +139,8 @@ public class PolicyClientTest {
 
     @Test
     public void testVerifyWithoutNonExistPolicy() throws HttpCodedException {
-        TLPolicyLoader loader = TLPolicyLoader.init(testingContext, Vertx.vertx(),
-                8181, "testId", 12L, logger);
+        TLPolicyLoader loader = TLPolicyLoader.init(Vertx.vertx(),
+                8181, "testId", 12L, logger, "testApp");
 
         TLPolicyClientImpl policyClient = new TLPolicyClientImpl(
                 new TLOpaClient(8181, Vertx.vertx()),

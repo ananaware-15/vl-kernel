@@ -10,6 +10,7 @@ import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.secret.rx.SecretClientRx;
 import com.tracelink.dnp.sdk.TLApplicationVerticle.InternalDelegate;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
+import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.context.DefaultClients;
 import com.tracelink.dnp.sdk.context.DefaultContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -155,7 +156,8 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
     }
 
     private Completable startModule(ApplicationModule module) {
-        return RxUtils.rxBlocking(() -> module.onStart(startupContext), TLBaseVerticle.threadPool);
+        return RxUtils.rxBlocking(() -> module.onStart(startupContext), TLBaseVerticle.threadPool)
+                .andThen(Completable.defer(TLPolicyLoader::initializePolicyMapFromOpa));
     }
 
     private Completable stopModule(ApplicationModule module) {

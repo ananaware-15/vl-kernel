@@ -16,7 +16,9 @@ import com.tracelink.dnp.api.module.rx.DnpApplicationModuleRx;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.OpaConfigurationConstants;
+import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
+import com.tracelink.dnp.sdk.authzclient.utils.OpaUtils;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.healthcheck.ApplicationHealthCheck;
@@ -239,6 +241,18 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                     OpaConfigurationConstants.OPA_CLIENT_PORT,moduleContext.getApplicationId(),
                     legacyDelegate.initialSettings.getPolicyLoaderIntervalMs(),
                     policyLogger);
+            if (TLPolicyLoader.getCurrentPolicies().size() == 0) {
+                baseLogger.debug("Going to fetch policies from OPA");
+                TLOpaClient opaClient = new TLOpaClient(OpaConfigurationConstants.OPA_CLIENT_PORT, vertx);
+                return opaClient.getAllPolicies()
+                        .doOnSuccess(resp -> baseLogger.debug("Policies from OPA dump: " + resp.encode()))
+                        .doOnError(err -> baseLogger.error("Error in calling OPA client", err))
+                        .flatMap(OpaUtils::parsePolicies)
+                        .doOnError(err -> baseLogger.error("Failed to fetch policies from OPA", err))
+                        .doOnSuccess(resp -> baseLogger.debug("loaded policies from OPA: " + resp.size()))
+                        .doOnSuccess(TLPolicyLoader::addCurrentPolicies)
+                        .ignoreElement();
+            }
             return Completable.complete();
         } else {
             return Completable.complete();

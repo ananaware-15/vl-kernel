@@ -9,7 +9,6 @@ import com.tracelink.dnp.sdk.authzclient.opa.OpaConfigurationConstants;
 import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.authzclient.utils.DnpOpaUtils;
-import com.tracelink.dnp.sdk.authzclient.utils.OpaUtils;
 import com.tracelink.dnp.sdk.authzclient.utils.PolicyUtils;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.utils.functional.Try;
@@ -26,9 +25,6 @@ public class DnpPolicyClientImpl implements PolicyClient {
     private final Vertx vertx;
     private final JsonObject tokenJson;
     private final Map<String, Object> moduleConfig;
-    private TLOpaClient opaClient;
-    private String appName;
-    private static final String AUTHZ_MANAGER_APP_NAME = "authorization-manager";
 
     /**
      *
@@ -43,7 +39,6 @@ public class DnpPolicyClientImpl implements PolicyClient {
         this.vertx = builder.getVertx();
         this.tokenJson = tokenClient.getAuthzClaims();
         this.moduleConfig = builder.getModuleContext().getConfigMap();
-        this.appName = builder.getModuleContext().getAppName();
     }
 
     @Override
@@ -62,18 +57,8 @@ public class DnpPolicyClientImpl implements PolicyClient {
 
     private Boolean verifyMultiplePolicies(DnpOpaInput opaInputJson, String policyName) throws DnpException {
         logger.debug("NonRx-verifyMultiplePolicies(): policy to verify {}", policyName);
-        logger.debug("NonRx-verifyMultiplePolicies(): input to verify {}", opaInputJson.toJson().toString());
+        logger.debug("NonRx-verifyMultiplePolicies(): input to  verify {}", opaInputJson.toJson().toString());
         PolicyUtils policyUtils = initialize();
-
-        Map<String, String> currPolicyMap = TLPolicyLoader.getCurrentPolicies();
-        if (appName.equals(AUTHZ_MANAGER_APP_NAME) && currPolicyMap.size() == 0) {
-            opaClient.getAllPolicies()
-                    .doOnError(err -> logger.error("Error in calling opa", err))
-                    .flatMap(OpaUtils::parsePolicies)
-                    .doOnSuccess(TLPolicyLoader::addCurrentPolicies)
-                    .doOnSuccess(resp -> logger.info("loaded {} policies" + resp.size())).blockingGet();
-        }
-
         List<String> availablePolicies
                 = policyUtils.sortAvailablePolicies(TLPolicyLoader.searchPolicyEndWith(policyName));
 
@@ -99,7 +84,7 @@ public class DnpPolicyClientImpl implements PolicyClient {
 
     private PolicyUtils initialize() {
         logger.debug("initialize the OPA Client ..");
-        opaClient = new TLOpaClient(OpaConfigurationConstants.OPA_CLIENT_PORT, vertx);
+        TLOpaClient opaClient =  new TLOpaClient(OpaConfigurationConstants.OPA_CLIENT_PORT, vertx);
         return new PolicyUtils(opaClient,logger);
     }
 }

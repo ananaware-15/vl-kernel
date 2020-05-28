@@ -326,7 +326,7 @@ public class EventUtils {
 
         builder.withSecretClientRx(SMClientManger.getSecretClientRx());
 
-        return builder.withAuthzClient(createTLAuthzClient(vertx, headers, contextLogger, appName)).build();
+        return builder.withAuthzClient(createTLAuthzClient(vertx, headers, contextLogger)).build();
     }
 
     /**
@@ -342,12 +342,12 @@ public class EventUtils {
         var builder = DefaultClients.builder();
         Try.of(() -> new TLEventClient(vertx, PrefixLookupRegistry.getPrefixLookupManager(), headers, contextLogger))
                 .onSuccess(builder::withEvents);
-        var appName = headers.getContext().getAppName();
+
         TLAwsRegistry.getClient(contextLogger)
                 .onSuccess(builder::withAWSClient);
 
         return builder.withDatabase(wvDatabase)
-                .withAuthzClient(createTLAuthzClient(vertx, headers, contextLogger, appName))
+                .withAuthzClient(createTLAuthzClient(vertx, headers, contextLogger))
                 .build();
     }
 
@@ -397,13 +397,12 @@ public class EventUtils {
 
     private TLAuthzClient createTLAuthzClient(Vertx vertx,
                                               HeadersInternalRequestHeaderV2 headers,
-                                              ContextLogger contextLogger, String appName) {
-
+                                              ContextLogger contextLogger) {
         return new TLAuthzClient(vertx,
                 defaultIfEmpty(headers.getContext().getAuthzToken(), "Authz"),
                 defaultIfEmpty(headers.getFromMethod(),
                         createFromMethod(headers.getContext().getAppName(), headers.getEventName())),
-                contextLogger, appName);
+                contextLogger);
     }
 
     public static class FromMethodInfo {

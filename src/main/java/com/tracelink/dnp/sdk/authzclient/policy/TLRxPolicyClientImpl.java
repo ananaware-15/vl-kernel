@@ -67,35 +67,39 @@ public class TLRxPolicyClientImpl implements RxPolicyClient {
 
         return Single.just(TLPolicyLoader.getCurrentPolicies())
                 .flatMap(currPolicyMap -> {
+                    defaultLogger.debug("Currently loaded policies map size: " + currPolicyMap.size());
+                    defaultLogger.debug("Currently running app name is: " + appName);
                     if (appName.equals(AUTHZ_MANAGER_APP_NAME) && currPolicyMap.size() == 0) {
+                        defaultLogger.debug("Going to fetch policies from OPA");
                         return opaClient.getAllPolicies()
-                                .doOnError(err ->
-                                        defaultLogger.error("Error in calling opa", err)
-                                )
+                                .doOnError(err -> defaultLogger.error("Error in calling OPA client", err))
                                 .flatMap(policies -> OpaUtils.getPoliciesFromOpa(policies, currPolicyMap))
-                                .doOnSuccess(resp ->
-                                        defaultLogger.info("loaded {} policies" + resp.size())
-                                );
+                                .doOnError(err -> defaultLogger.error("Failed to fetch policies from OPA", err))
+                                .doOnSuccess(resp -> defaultLogger.info("loaded policies from OPA: " + resp.size()));
                     } else {
+                        defaultLogger.debug("Map already has policies: " + currPolicyMap.size());
                         return Single.just(currPolicyMap);
                     }
                 })
                 .doOnSuccess(TLPolicyLoader::setCurrentPolicies)
                 .map(currPolicyMap -> policyUtils.sortAvailablePolicies(TLPolicyLoader.searchPolicyEndWith(policyName)))
                 .flatMap(availablePolicies -> {
-                    defaultLogger.info("Available policies {} "
-                            + availablePolicies.size());
+                    defaultLogger.info("Available policies:" + availablePolicies.size());
                     if (availablePolicies.size() != 0) {
+                        defaultLogger.debug("Available policies shouldn't be zero:" + availablePolicies.size());
                         return Observable.fromIterable(genMultiCalls(availablePolicies, opaInputJson))
                                 .concatMapEager(this::processSingleCall)
                                 .all(result -> result);
                     } else {
+                        defaultLogger.debug("No policies found returning default FALSE:");
                         return Single.just(false);
                     }
                 });
     }
 
     private Iterable<Observable<Boolean>> genMultiCalls(List<String> availablePolicies, TLOpaInput opaInputJson) {
+        defaultLogger.debug("genMultiCalls(): with input: " + opaInputJson.toJson());
+        defaultLogger.debug("genMultiCalls(): with total policies to verify: " + availablePolicies.size());
         List<Observable<Boolean>> multiVerifications = Lists.newArrayList();
         availablePolicies.forEach(policy -> multiVerifications
                 .add(policyUtils.verifySinglePolicy(policy, opaInputJson.toJson().toString()).toObservable()));
@@ -103,6 +107,7 @@ public class TLRxPolicyClientImpl implements RxPolicyClient {
     }
 
     private Observable<Boolean> processSingleCall(Observable<Boolean> singleCall) {
+        defaultLogger.debug("processSingleCall(): single call");
         return singleCall
                 .map(callResult -> callResult);
     }

@@ -84,7 +84,7 @@ public class TLRxPolicyClientImpl implements RxPolicyClient {
                 .doOnSuccess(TLPolicyLoader::setCurrentPolicies)
                 .map(currPolicyMap -> policyUtils.sortAvailablePolicies(TLPolicyLoader.searchPolicyEndWith(policyName)))
                 .flatMap(availablePolicies -> {
-                    defaultLogger.info("Available policies:" + availablePolicies.size());
+                    defaultLogger.debug("Available policies:" + availablePolicies.size());
                     if (availablePolicies.size() != 0) {
                         defaultLogger.debug("Available policies shouldn't be zero:" + availablePolicies.size());
                         return Observable.fromIterable(genMultiCalls(availablePolicies, opaInputJson))

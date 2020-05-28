@@ -75,6 +75,14 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     protected Completable onStartup() {
         // set vertx instance in VertxUtils (lib-admin-utils)
         VertxUtils.getInstance().init(vertx);
+        ContextLogger policyLogger = Utils.createLogger(vertx,
+                Utils.STARTUP_DATASPACE, "authorization-manager:policy", Utils.STARTUP_OWNERID,
+                getClass(), null, moduleContext);
+
+        TLPolicyLoader.init(legacyDelegate.getVertex(),
+                OpaConfigurationConstants.OPA_CLIENT_PORT,moduleContext.getApplicationId(),
+                legacyDelegate.initialSettings.getPolicyLoaderIntervalMs(),
+                policyLogger, moduleContext.getAppName());
 
         return Observable.fromIterable(internalDelegates).flatMapCompletable(InternalDelegate::onStartup)
                 .andThen(Completable.defer(this::initializePolicyClient))
@@ -224,36 +232,9 @@ public class TLApplicationVerticle extends TLBaseVerticle {
      * since it relies on the legacy context
      */
     private Completable initializePolicyClient() {
-        ContextLogger policyLogger = Utils.createLogger(vertx,
-                Utils.STARTUP_DATASPACE, "authorization-manager:policy", Utils.STARTUP_OWNERID,
-                getClass(), null, moduleContext);
         if (legacyDelegate.initialSettings.getEnableAuthz()) {
-            return Single.just(moduleContext)
-                    .map(ModuleContext::getApplicationId)
-                    .map(appId -> TLPolicyLoader.init(legacyDelegate.startupContext, legacyDelegate.getVertex(),
-                            OpaConfigurationConstants.OPA_CLIENT_PORT,
-                            appId,
-                            legacyDelegate.initialSettings.getPolicyLoaderIntervalMs(),
-                            policyLogger))
-                    .flatMapCompletable(TLPolicyLoader::startPolicyLoading);
-        } else if (moduleContext.getAppName().equalsIgnoreCase("authorization-manager")) {
-            TLPolicyLoader.init(legacyDelegate.startupContext, legacyDelegate.getVertex(),
-                    OpaConfigurationConstants.OPA_CLIENT_PORT,moduleContext.getApplicationId(),
-                    legacyDelegate.initialSettings.getPolicyLoaderIntervalMs(),
-                    policyLogger);
-            if (TLPolicyLoader.getCurrentPolicies().size() == 0) {
-                baseLogger.debug("Going to fetch policies from OPA");
-                TLOpaClient opaClient = new TLOpaClient(OpaConfigurationConstants.OPA_CLIENT_PORT, vertx);
-                return opaClient.getAllPolicies()
-                        .doOnSuccess(resp -> baseLogger.debug("Policies from OPA dump: " + resp.encode()))
-                        .doOnError(err -> baseLogger.error("Error in calling OPA client", err))
-                        .flatMap(OpaUtils::parsePolicies)
-                        .doOnError(err -> baseLogger.error("Failed to fetch policies from OPA", err))
-                        .doOnSuccess(resp -> baseLogger.debug("loaded policies from OPA: " + resp.size()))
-                        .doOnSuccess(TLPolicyLoader::addCurrentPolicies)
-                        .ignoreElement();
-            }
-            return Completable.complete();
+            return Objects.requireNonNull(TLPolicyLoader.getTlPolicyLoader())
+                    .startPolicyLoading(legacyDelegate.startupContext);
         } else {
             return Completable.complete();
         }

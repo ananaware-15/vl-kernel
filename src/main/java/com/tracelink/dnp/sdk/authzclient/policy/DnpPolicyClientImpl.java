@@ -71,7 +71,6 @@ public class DnpPolicyClientImpl implements PolicyClient {
                     .doOnError(err -> logger.error("Error in calling opa", err))
                     .flatMap(OpaUtils::parsePolicies)
                     .doOnSuccess(TLPolicyLoader::addCurrentPolicies)
-                    .doOnSuccess(TLPolicyLoader::setCurrentPolicies)
                     .doOnSuccess(resp -> logger.info("loaded {} policies" + resp.size())).blockingGet();
         }
 

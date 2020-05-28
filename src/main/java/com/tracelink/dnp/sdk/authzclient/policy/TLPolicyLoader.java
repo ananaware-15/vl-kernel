@@ -73,9 +73,9 @@ public class TLPolicyLoader {
         return currentPolicies;
     }
 
-    public static void setCurrentPolicies(Map<String, String> currentPolicies) {
+    public static void addCurrentPolicies(Map<String, String> currentPolicies) {
         defaultLogger.info("Currently setting the policies: " + currentPolicies.size());
-        TLPolicyLoader.currentPolicies = currentPolicies;
+        TLPolicyLoader.currentPolicies.putAll(currentPolicies);
     }
 
     /**

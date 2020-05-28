@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.authzclient.policy;
 
+import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
@@ -189,13 +190,19 @@ public class TLPolicyLoader {
                                                                                        Context context) {
         defaultLogger.debug("read policies: " + policyIds.size());
         if (policyIds.size() > 0) {
-            return Observable.fromIterable(policyIds)
+            var readPolicies = policyIds.stream()
                     .map(policyId -> new AuthorizationManagerReadPolicyV1().withId(policyId))
-                    .flatMapSingle(readRequest -> context.client().events()
+                    .map(readRequest -> Try.of(() -> context.client().events()
                             .sendRx(READ_POLICY_ADDR, AUTHORIZATION_MANAGER_APP_NAME, context, readRequest,
-                                    AuthorizationManagerReadPolicyResponseV1.class))
-                    .doOnError(err -> defaultLogger.error("failed to read policy from authz: " , err))
-                    .toList();
+                                    AuthorizationManagerReadPolicyResponseV1.class)))
+                    .peek(resp -> resp.onFailure(e -> context.log().error("Failed to read policy", e)))
+                    .filter(Try::isSuccess)
+                    .map(Try::get)
+                    .collect(Collectors.toList());
+
+            List<AuthorizationManagerReadPolicyResponseV1> output = Lists.newArrayList();
+            return Single.merge(readPolicies)
+                    .collect(() -> output, List::add);
         }
         return Single.just(new ArrayList<>());
     }
@@ -207,10 +214,12 @@ public class TLPolicyLoader {
      */
     private static Completable buildResult(List<AuthorizationManagerReadPolicyResponseV1> policies) {
         if (!policies.isEmpty()) {
-            return Observable.fromIterable(policies)
+            var policyOperations = policies.stream()
                     .map(TLPolicyLoader::createPolicyOperationPair)
-                    .flatMapSingle(pair -> updateOpa(pair.getLeft(), pair.getRight()))
-                    .toList().ignoreElement();
+                    .map(pair -> updateOpa(pair.getLeft(), pair.getRight()))
+                    .collect(Collectors.toList());
+
+            return Completable.merge(policyOperations);
         } else {
             defaultLogger.debug("No policies to process");
         }
@@ -285,39 +294,14 @@ public class TLPolicyLoader {
                                         .orElse(Data.Status.INACTIVE)));
     }
 
-    /**
-     *
-     * @param policies currently loaded policies map
-     * @param opaOperationMap Map of operation to be performed on loaded policies.
-     * @return Completable
-     */
-    private static Completable updateOpa(Map<String, AuthorizationManagerPolicyV1> policies,
-                                         Map<String,Pair<Integer,OpaOperation>> opaOperationMap) {
-
-        if (opaOperationMap.size() == 0) {
-            defaultLogger.debug("No policies to update");
-        }
-
-        opaOperationMap.forEach((id, value) -> {
-            if (value.getRight().equals(OpaOperation.CREATE) || value.getRight().equals(OpaOperation.UPDATE)) {
-                createUpdatePolicy(policies.get(id));
-            } else if (value.getRight().equals(OpaOperation.DELETE)) {
-                deletePolicy(policies.get(id));
-            } else {
-                defaultLogger.debug(String.format("Policy with id: %s get ignored from OPA engine", id));
-            }
-        });
-        return Completable.complete();
-    }
-
-    private static Single<JsonObject> updateOpa(AuthorizationManagerPolicyV1 policy, OpaOperation operation) {
-        if (operation .equals(OpaOperation.CREATE) || operation.equals(OpaOperation.UPDATE)) {
-            return createUpdatePolicy(policy);
+    private static Completable updateOpa(AuthorizationManagerPolicyV1 policy, OpaOperation operation) {
+        if (operation.equals(OpaOperation.CREATE) || operation.equals(OpaOperation.UPDATE)) {
+            return createUpdatePolicy(policy).ignoreElement();
         } else if (operation.equals(OpaOperation.DELETE)) {
-            return deletePolicy(policy);
+            return deletePolicy(policy).ignoreElement();
         } else {
-            defaultLogger.debug("Policy with id {} get ignored from OPA engine",policy.getId());
-            return Single.just(new JsonObject());
+            defaultLogger.debug("Policy with id {} get ignored from OPA engine", policy.getId());
+            return Completable.complete();
         }
     }
 
@@ -330,7 +314,7 @@ public class TLPolicyLoader {
         String packageName = policy.getData().getPolicyType() + "." + policy.getData().getName();
         return opaClient.createUpdatePolicy(packageName, policy.getData().getContent())
                 .doOnSuccess(id -> {
-                    defaultLogger.debug("Policy successfully loaded into opa");
+                    defaultLogger.debug("Policy successfully loaded into opa {}", policy.getId());
                     policyDataVersionMap.put(policy.getId(), policy.getDataVersion());
                     currentPolicies.put(policy.getId(), policy.getData().getPolicyType().value()
                             + "." + policy.getData().getName());
@@ -361,17 +345,20 @@ public class TLPolicyLoader {
      * @return completable
      */
     public static Completable initializePolicyMapFromOpa() {
+        defaultLogger.debug("Initial size of currentPolicyMap", currentPolicies.size());
         if (applicationName.equalsIgnoreCase("authorization-manager") && currentPolicies.size() == 0) {
             defaultLogger.debug("Going to fetch policies from OPA");
             return opaClient.getAllPolicies()
-                    .doOnSuccess(resp -> defaultLogger.debug("Policies from OPA dump: " + resp.encode()))
                     .doOnError(err -> defaultLogger.error("Error in calling OPA client", err))
                     .flatMap(OpaUtils::parsePolicies)
                     .doOnError(err -> defaultLogger.error("Failed to fetch policies from OPA", err))
-                    .doOnSuccess(resp -> defaultLogger.debug("loaded policies from OPA: " + resp.size()))
-                    .doOnSuccess(TLPolicyLoader::addCurrentPolicies)
+                    .doOnSuccess(resp -> {
+                        defaultLogger.debug("loaded policies from OPA: " + resp.size());
+                        TLPolicyLoader.addCurrentPolicies(resp);
+                    })
                     .ignoreElement();
         } else {
+            defaultLogger.debug("currentPolicies map size is not zero, or app is not authorization manager");
             return Completable.complete();
         }
     }

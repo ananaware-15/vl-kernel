@@ -217,6 +217,8 @@ public class TLPolicyLoader {
         if (!policies.isEmpty()) {
             Map<String, Pair<Integer,OpaOperation>> opMap = policies.stream()
                     .flatMap(policy -> {
+                        currentPolicies.put(policy.getId(), policy.getData().getPolicyType().value()
+                                + "." + policy.getData().getName());
                         currentlyLoadedPolicies.put(policy.getId(), buildPolicyObject(policy));
                         return buildPolicyOperationMap(policy).entrySet().stream();
                     })
@@ -331,8 +333,6 @@ public class TLPolicyLoader {
                 .doOnSuccess(id -> {
                     defaultLogger.debug("Policy successfully loaded into opa {}", policy.getId());
                     policyDataVersionMap.put(policy.getId(), policy.getDataVersion());
-                    currentPolicies.put(policy.getId(), policy.getData().getPolicyType().value()
-                            + "." + policy.getData().getName());
                 })
                 .doOnError(err -> defaultLogger.error("Error inserting policy : " + policy.getId() + " into OPA "
                         + err));

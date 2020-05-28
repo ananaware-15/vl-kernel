@@ -19,6 +19,7 @@ import io.jsonwebtoken.lang.Assert;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.tuple.Pair;
@@ -193,16 +194,18 @@ public class TLPolicyLoader {
         if (policyIds.size() > 0) {
             var readPolicies = policyIds.stream()
                     .map(policyId -> new AuthorizationManagerReadPolicyV1().withId(policyId))
-                    .map(readRequest -> Try.of(() -> context.client().events()
-                            .sendRx(READ_POLICY_ADDR, AUTHORIZATION_MANAGER_APP_NAME, context, readRequest,
-                                    AuthorizationManagerReadPolicyResponseV1.class)))
-                    .peek(resp -> resp.onFailure(e -> context.log().error("Failed to read policy", e)))
-                    .filter(Try::isSuccess)
-                    .map(Try::get)
+                    .map(readRequest -> Single.just(readRequest)
+                            .observeOn(Schedulers.io())
+                            .flatMap(rr -> context.client().events()
+                                    .sendRx(READ_POLICY_ADDR, AUTHORIZATION_MANAGER_APP_NAME, context, readRequest,
+                                            AuthorizationManagerReadPolicyResponseV1.class))
+                            .doOnError(e -> context.log().error("Failed to read policy", e))
+                    )
                     .collect(Collectors.toList());
 
             List<AuthorizationManagerReadPolicyResponseV1> output = Lists.newArrayList();
             return Single.merge(readPolicies)
+                    .observeOn(Schedulers.computation())
                     .collect(() -> output, List::add);
         }
         return Single.just(new ArrayList<>());

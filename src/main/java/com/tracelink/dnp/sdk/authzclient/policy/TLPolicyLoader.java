@@ -361,8 +361,7 @@ public class TLPolicyLoader {
      * @return completable
      */
     public static Completable initializePolicyMapFromOpa() {
-        defaultLogger.debug("current application name" + applicationName);
-        defaultLogger.debug("current size of currentPolicyMap" + currentPolicies.size());
+        defaultLogger.debug("Initial size of currentPolicyMap", currentPolicies.size());
         if (applicationName.equalsIgnoreCase("authorization-manager") && currentPolicies.size() == 0) {
             defaultLogger.debug("Going to fetch policies from OPA");
             return opaClient.getAllPolicies()

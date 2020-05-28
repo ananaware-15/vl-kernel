@@ -156,15 +156,8 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
     }
 
     private Completable startModule(ApplicationModule module) {
-        return getVertex().rxExecuteBlocking(future ->
-                Try.run(() -> module.onStart(startupContext))
-                        .onSuccess((Runnable) future::complete)
-                        .onFailure(future::fail)
-        ).flatMapCompletable(ign -> TLPolicyLoader.initializePolicyMapFromOpa());
-
-        // Previous code
-//        return RxUtils.rxBlocking(() -> module.onStart(startupContext), TLBaseVerticle.threadPool)
-//                .andThen(Completable.defer(TLPolicyLoader::initializePolicyMapFromOpa));
+        return RxUtils.rxBlocking(() -> module.onStart(startupContext), TLBaseVerticle.threadPool)
+                .andThen(Completable.defer(TLPolicyLoader::initializePolicyMapFromOpa));
     }
 
     private Completable stopModule(ApplicationModule module) {

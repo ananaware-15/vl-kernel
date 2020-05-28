@@ -8,6 +8,8 @@ import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.authzclient.opa.TLOpaInput;
 import com.tracelink.dnp.sdk.authzclient.utils.OpaUtils;
 import com.tracelink.dnp.sdk.authzclient.utils.PolicyUtils;
+import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Observable;
@@ -33,14 +35,16 @@ public class TLRxPolicyClientImpl implements RxPolicyClient {
      * @param authzToken authz token
      * @param src source method
      * @param logger logger
+     * @param appName current appName
      */
-    public TLRxPolicyClientImpl(TLOpaClient opaClient, String authzToken, String src, ContextLogger logger) {
+    public TLRxPolicyClientImpl(TLOpaClient opaClient, String authzToken, String src, ContextLogger logger,
+                                String appName) {
         this.defaultLogger = logger;
         this.fromMethod = src;
         this.policyUtils = new PolicyUtils(opaClient,logger);
         this.authzToken = authzToken;
         this.opaClient = opaClient;
-        this.appName = EventUtils.parseFromMethod(src).getAppName();
+        this.appName = appName;
     }
 
     @Override
@@ -69,7 +73,7 @@ public class TLRxPolicyClientImpl implements RxPolicyClient {
                 .flatMap(currPolicyMap -> {
                     defaultLogger.debug("Currently loaded policies map size: " + currPolicyMap.size());
                     defaultLogger.debug("Currently running app name is: " + appName);
-                    if (appName.equals(AUTHZ_MANAGER_APP_NAME) && currPolicyMap.size() == 0) {
+                    if (appName.equalsIgnoreCase(AUTHZ_MANAGER_APP_NAME) && currPolicyMap.size() == 0) {
                         defaultLogger.debug("Going to fetch policies from OPA");
                         return opaClient.getAllPolicies()
                                 .doOnError(err -> defaultLogger.error("Error in calling OPA client", err))

@@ -3,7 +3,6 @@ package com.tracelink.dnp.sdk.authzclient.token;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.exceptions.InternalException;
 import com.tracelink.dnp.sdk.exceptions.UnauthorizedException;
-import com.tracelink.dnp.utils.functional.Try;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.SignatureAlgorithm;
 import io.jsonwebtoken.security.Keys;
@@ -13,7 +12,6 @@ import org.joda.time.DateTime;
 import org.junit.Test;
 import org.powermock.api.mockito.PowerMockito;
 
-import javax.validation.constraints.AssertFalse;
 import java.security.KeyPair;
 import java.security.PublicKey;
 import java.util.HashMap;
@@ -21,11 +19,9 @@ import java.util.List;
 import java.util.Map;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
-import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
 
 public class TLAuthzTokenClientTest {
     @Test(expected = IllegalArgumentException.class)

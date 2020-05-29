@@ -8,10 +8,10 @@ import com.tracelink.dnp.sdk.utils.PropertiesUtils;
  */
 public class TLAuthzTokenFactory {
 
-    private static final boolean IS_LOCAL;
+    private PropertiesUtils propertiesUtils;
 
-    static {
-        IS_LOCAL = new PropertiesUtils().isLocal();
+    public TLAuthzTokenFactory() {
+        propertiesUtils = new PropertiesUtils();
     }
 
     /**
@@ -21,7 +21,7 @@ public class TLAuthzTokenFactory {
      * @return - The authz token client for decoding tokens.
      */
     public TLAuthzTokenClient getTokenClient(DnpContextBuilder builder) {
-        if (IS_LOCAL) {
+        if (propertiesUtils.isLocal()) {
             LocalAuthzTokenClientFactory tokenProvider = new LocalAuthzTokenClientFactory();
             return tokenProvider.getInstance(builder.getLogger());
         }

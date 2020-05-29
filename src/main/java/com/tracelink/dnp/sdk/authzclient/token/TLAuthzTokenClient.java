@@ -85,13 +85,20 @@ public class TLAuthzTokenClient {
 
         PublicKey publicKey = publicKeyFactory.getPublicKey();
 
-        io.vertx.core.json.JsonObject token =  Try.ofNullable(publicKey)
-                .map(x -> Jwts.parser().setSigningKey(publicKey).parseClaimsJws(jwtAuthzToken).getBody())
-                .mapException(this::mapDecodeExceptions)
-                .map(io.vertx.core.json.JsonObject::mapFrom)
-                .get();
+        Claims claims = Jwts.claims();
+        try {
+            claims = Jwts.parser().setSigningKey(publicKey).parseClaimsJws(jwtAuthzToken).getBody();
+        } catch (ExpiredJwtException e) {
+            defaultLogger.error(
+                    "Authz Token Expired: Issued at " + claims.getIssuedAt() + "with expiry time "
+                            + claims.getExpiration(), e);
+            throw new UnauthorizedException("Authz Token Issue");
+        } catch (JwtException | ClassCastException e) {
+            defaultLogger.error("Authz Token Parse Failure: ", e);
+            throw new UnauthorizedException("Authz Token Issue");
+        }
 
-        JsonObject authzToken = JsonObject.fromJson(token.toString()).get();
+        JsonObject authzToken = JsonObject.mapFrom(claims).get();
 
         // NOTE: USER claim is optional
         if (authzToken.containsKey(USER)) {
@@ -127,17 +134,4 @@ public class TLAuthzTokenClient {
 
         return authzToken;
     }
-
-    private Throwable mapDecodeExceptions(Throwable throwable) {
-        if (throwable instanceof ExpiredJwtException) {
-            defaultLogger.error("Token Expired", throwable);
-            return new UnauthorizedException("Authorization token expired");
-        } else if (throwable instanceof JwtException || throwable instanceof ClassCastException) {
-            defaultLogger.error("Failed to parse the token: ", throwable);
-            return new UnauthorizedException("Invalid Authz Token in request");
-        } else {
-            return throwable;
-        }
-    }
-
 }

@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.authzclient.token;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.exceptions.InternalException;
 import com.tracelink.dnp.sdk.exceptions.UnauthorizedException;
+import com.tracelink.dnp.utils.functional.Try;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.SignatureAlgorithm;
 import io.jsonwebtoken.security.Keys;
@@ -12,6 +13,7 @@ import org.joda.time.DateTime;
 import org.junit.Test;
 import org.powermock.api.mockito.PowerMockito;
 
+import javax.validation.constraints.AssertFalse;
 import java.security.KeyPair;
 import java.security.PublicKey;
 import java.util.HashMap;
@@ -19,9 +21,11 @@ import java.util.List;
 import java.util.Map;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 
 public class TLAuthzTokenClientTest {
     @Test(expected = IllegalArgumentException.class)
@@ -54,16 +58,17 @@ public class TLAuthzTokenClientTest {
         assertNull(client.getNetworkNodeId());
     }
 
-    @Test(expected = UnauthorizedException.class)
+    @Test
     public void Token_Malformed() {
         ContextLogger logger  = PowerMockito.mock(ContextLogger.class);
         String jwt = "I'm an evil hacker. In a tea pot.!";
         PublicKey key = PowerMockito.mock(PublicKey.class);
-        TLAuthzTokenClient client = new TLAuthzTokenClient(() -> key, jwt, logger);
-        assertNull(client);
+        Try<TLAuthzTokenClient> client =  Try.of(()-> new TLAuthzTokenClient(() -> key, jwt, logger));
+        assertTrue(client.isFailure());
+        assertEquals(client.getCause().getMessage(), "Invalid Authz Token in request");
     }
 
-    @Test(expected = UnauthorizedException.class)
+    @Test
     public void Token_Expired() {
         ContextLogger logger  = PowerMockito.mock(ContextLogger.class);
         KeyPair keyPair = Keys.keyPairFor(SignatureAlgorithm.RS256);
@@ -74,8 +79,9 @@ public class TLAuthzTokenClientTest {
                 .signWith(keyPair.getPrivate(), SignatureAlgorithm.RS256)
                 .compact();
 
-        TLAuthzTokenClient client = new TLAuthzTokenClient(() -> keyPair.getPublic(), jwt, logger);
-        assertNull(client);
+        Try<TLAuthzTokenClient> client =  Try.of(()-> new TLAuthzTokenClient(() -> keyPair.getPublic(), jwt, logger));
+        assertTrue(client.isFailure());
+        assertEquals(client.getCause().getMessage(), "Authorization token expired");
     }
 
     @Test(expected = InternalException.class)

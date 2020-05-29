@@ -86,9 +86,9 @@ public class TLAuthzTokenClient {
         PublicKey publicKey = publicKeyFactory.getPublicKey();
 
         io.vertx.core.json.JsonObject token =  Try.ofNullable(publicKey)
-                .map(x -> Jwts.parser().setSigningKey(publicKey).parseClaimsJws(jwtAuthzToken).getBody())
+                .mapTry(x -> Jwts.parser().setSigningKey(publicKey).parseClaimsJws(jwtAuthzToken).getBody())
                 .mapException(this::mapDecodeExceptions)
-                .map(io.vertx.core.json.JsonObject::mapFrom)
+                .mapTry(io.vertx.core.json.JsonObject::mapFrom)
                 .get();
 
         JsonObject authzToken = JsonObject.fromJson(token.toString()).get();

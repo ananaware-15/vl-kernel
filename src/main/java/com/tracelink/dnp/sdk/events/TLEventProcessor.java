@@ -385,7 +385,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                 .map(Message::body)
                 .onFailure(e -> defaultLogger.error("Message has no body for topic: " + topic + " error", e))
                 .mapException(e -> new RuntimeException("Invalid event received: " + event.toString()))
-                .map(payload -> Pair.of(buildContext(headers), payload))
+                .mapTry(payload -> Pair.of(buildContext(headers), payload))
                 .flatMap(pair -> doesTopicMatch(pair, event, topic))
                 .flatMap(pair -> buildRequest(event, pair));
     }

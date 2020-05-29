@@ -19,6 +19,7 @@ import io.jsonwebtoken.lang.Assert;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.tuple.Pair;
@@ -191,19 +192,15 @@ public class TLPolicyLoader {
                                                                                        Context context) {
         defaultLogger.debug("read policies: " + policyIds.size());
         if (policyIds.size() > 0) {
-            var readPolicies = policyIds.stream()
+            var observable = Observable.fromIterable(policyIds)
                     .map(policyId -> new AuthorizationManagerReadPolicyV1().withId(policyId))
-                    .map(readRequest -> Try.of(() -> context.client().events()
+                    .observeOn(Schedulers.io())
+                    .flatMapSingle(readRequest -> context.client().events()
                             .sendRx(READ_POLICY_ADDR, AUTHORIZATION_MANAGER_APP_NAME, context, readRequest,
-                                    AuthorizationManagerReadPolicyResponseV1.class)))
-                    .peek(resp -> resp.onFailure(e -> context.log().error("Failed to read policy", e)))
-                    .filter(Try::isSuccess)
-                    .map(Try::get)
-                    .collect(Collectors.toList());
+                                            AuthorizationManagerReadPolicyResponseV1.class))
+                    .doOnError(e -> context.log().error("Failed to read policy", e));
 
-            List<AuthorizationManagerReadPolicyResponseV1> output = Lists.newArrayList();
-            return Single.merge(readPolicies)
-                    .collect(() -> output, List::add);
+            return observable.toList();
         }
         return Single.just(new ArrayList<>());
     }
@@ -214,6 +211,7 @@ public class TLPolicyLoader {
      * @return Completable
      */
     private static Completable buildResult(List<AuthorizationManagerReadPolicyResponseV1> policies) {
+        defaultLogger.debug("buildResult(): total policies" + policies.size());
         if (!policies.isEmpty()) {
             Map<String, Pair<Integer,OpaOperation>> opMap = policies.stream()
                     .flatMap(policy -> {
@@ -305,21 +303,22 @@ public class TLPolicyLoader {
             defaultLogger.debug("No policies to update");
         }
 
-        var operationsList = opaOperationMap.entrySet().stream().map(entry -> {
-            var id = entry.getKey();
-            var value = entry.getValue();
-            if (value.getRight().equals(OpaOperation.CREATE) || value.getRight().equals(OpaOperation.UPDATE)) {
-                return createUpdatePolicy(policies.get(id)).ignoreElement();
-            } else if (value.getRight().equals(OpaOperation.DELETE)) {
-                return deletePolicy(policies.get(id)).ignoreElement();
-            } else {
-                defaultLogger.debug("Policy with id {} get ignored from OPA engine", id);
-                return Completable.complete();
-            }
-        })
-                .collect(Collectors.toList());
-
-        return Completable.merge(operationsList);
+        return Observable.fromIterable(opaOperationMap.entrySet())
+                .observeOn(Schedulers.io())
+                .flatMapSingle(entry -> {
+                    var id = entry.getKey();
+                    var value = entry.getValue();
+                    if (value.getRight().equals(OpaOperation.CREATE) || value.getRight().equals(OpaOperation.UPDATE)) {
+                        return createUpdatePolicy(policies.get(id));
+                    } else if (value.getRight().equals(OpaOperation.DELETE)) {
+                        return deletePolicy(policies.get(id));
+                    } else {
+                        defaultLogger.debug("Policy with id {} get ignored from OPA engine", id);
+                        return Single.just("");
+                    }
+                })
+                .toList()
+                .ignoreElement();
     }
 
     /**

@@ -211,6 +211,7 @@ public class TLPolicyLoader {
      * @return Completable
      */
     private static Completable buildResult(List<AuthorizationManagerReadPolicyResponseV1> policies) {
+        defaultLogger.debug("buildResult(): total policies" + policies.size());
         if (!policies.isEmpty()) {
             Map<String, Pair<Integer,OpaOperation>> opMap = policies.stream()
                     .flatMap(policy -> {

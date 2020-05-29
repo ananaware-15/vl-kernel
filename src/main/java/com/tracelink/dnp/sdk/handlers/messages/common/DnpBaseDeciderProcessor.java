@@ -141,7 +141,8 @@ public abstract class DnpBaseDeciderProcessor implements TLMessageProcessor {
         return mpfIntermidateMessage;
     }
 
-    private Single<List<MessageInternal>> postProcess(MPFIntermidateMessage mpfIntermidateMessage, TLDeciderMessageReturn deciderMessageReturn) {
+    private Single<List<MessageInternal>> postProcess(MPFIntermidateMessage mpfIntermidateMessage,
+                                                      TLDeciderMessageReturn deciderMessageReturn) {
         if (deciderMessageReturn.isError()) {
             return handleErrorReturn(mpfIntermidateMessage, (TLDeciderMessageReturnError) deciderMessageReturn);
         } else {
@@ -157,7 +158,8 @@ public abstract class DnpBaseDeciderProcessor implements TLMessageProcessor {
     }
 
     private Single<List<MessageInternal>> handleSuccessReturn(MPFIntermidateMessage mpfIntermidateMessage,
-                                                              TLDeciderMessageReturnSuccess deciderMessageReturnSuccess) {
+                                                              TLDeciderMessageReturnSuccess
+                                                                      deciderMessageReturnSuccess) {
         // TODO Check null, map to standard error exception
         TLDeciderMessage deciderMessage = deciderMessageReturnSuccess.getDeciderMessage();
         List<TLFactMessage> factMessages = deciderMessageReturnSuccess.getFacts();
@@ -166,8 +168,11 @@ public abstract class DnpBaseDeciderProcessor implements TLMessageProcessor {
                 .flatMapObservable(Observable::fromIterable)
                 .flatMapSingle(tlFactMessage -> {
                     MessageInternal messageInternal = mpfIntermidateMessage.getMessageInternal().clone();
-                    return NotificationMessageUtils.createFactMessageInternal(messageInternal.getDnpMessageHeaderInternal(),
-                            tlFactMessage.getMessageType(), tlFactMessage.getPayload());
+                    return NotificationMessageUtils.createFactMessageInternal(
+                            messageInternal.getDnpMessageHeaderInternal(),
+                            tlFactMessage.getMessageType(),
+                            tlFactMessage.getPayload()
+                    );
                 })
                 .toList();
 

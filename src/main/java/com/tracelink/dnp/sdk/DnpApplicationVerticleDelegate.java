@@ -4,8 +4,7 @@ import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.handlers.events.DnpEventHandler;
 import com.tracelink.dnp.api.module.DnpApplicationModule;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
-import com.tracelink.dnp.sdk.config.TLMPFConfigRetriever;
-import com.tracelink.dnp.sdk.config.TLMPFConfigRetrieverRegistry;
+import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.TLDBClientsCache;
@@ -28,7 +27,7 @@ final class DnpApplicationVerticleDelegate extends DnpBaseApplicationVerticleDel
         // and uninitialized in rxUnRegisterConsumers method
         TLDBClientsCache.getInstance().init(getVertex());
         ProducerRegistry.getInstance().init(getVertex());
-        TLMPFConfigRetrieverRegistry.getInstance().init(getVertex());
+        MPFConfigRetrieverRegistry.getInstance().init(getVertex());
     }
 
     @Override

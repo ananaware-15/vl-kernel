@@ -20,7 +20,6 @@ import java.util.List;
 /**
  * The interface for message processor
  *
- * @author: Andy Nie
  */
 public interface TLMessageProcessor {
     /**

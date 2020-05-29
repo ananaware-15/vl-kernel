@@ -178,7 +178,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                                                 .onErrorResumeNext(ex -> {
                                                     baseLogger.error("failed to register consumers", ex);
                                                     return Completable.complete();
-                                                })).andThen(startMessagePipelineManager(moduleContext, scanResultHelper)));
+                                                }))
+                                .andThen(startMessagePipelineManager(moduleContext, scanResultHelper)));
     }
 
     private Completable startMessagePipelineManager(ModuleContext moduleContext, ScanResultHelper scanResultHelper) {

@@ -29,7 +29,6 @@ import java.util.concurrent.ExecutorService;
 /**
  * The class for non-reactive decider processor
  *
- * @author: Andy Nie
  */
 public class DnpDeciderProcessor extends DnpBaseDeciderProcessor {
 
@@ -74,6 +73,7 @@ public class DnpDeciderProcessor extends DnpBaseDeciderProcessor {
     public String getName() {
         return String.format("%s:%s", messageService, messageType);
     }
+
     /**
      * Get annotation for non-reactive decider handler
      * @return Try of TLMessageHandler
@@ -85,7 +85,7 @@ public class DnpDeciderProcessor extends DnpBaseDeciderProcessor {
 
     @Override
     protected Single<TLDeciderMessageReturn> handleMessage(MPFIntermidateMessage mpfIntermidateMessage) {
-        return RxUtils.rxBlocking(()-> handleMessageNonRx(mpfIntermidateMessage), threadPool)
+        return RxUtils.rxBlocking(() -> handleMessageNonRx(mpfIntermidateMessage), threadPool)
                 .flatMap(Try::toSingle);
     }
 

@@ -23,7 +23,6 @@ import org.mockito.Mockito;
 /**
  * The test class for TLDecidersRepo
  *
- * @author: Andy Nie
  */
 public class TLDecidersRepoTest {
 

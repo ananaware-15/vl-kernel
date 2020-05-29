@@ -8,12 +8,14 @@ import com.tracelink.dnp.api.handlers.events.DnpEventHandler;
 import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.worldview.TLDBClientsCache;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientsRxCache;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
+import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Single;
@@ -28,6 +30,7 @@ import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
+import org.powermock.reflect.Whitebox;
 
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -73,6 +76,9 @@ public class DnpContextBuilderTest extends ContextTestHelper {
         vertx = PowerMockito.mock(Vertx.class);
         eventBus = PowerMockito.mock(EventBus.class);
         PowerMockito.when(vertx.eventBus()).thenReturn(eventBus);
+        Whitebox.setInternalState(MPFConfigRetrieverRegistry.class, "initialized", true);
+        ProducerRegistry producerRegistry = ProducerRegistry.getInstance();
+        Whitebox.setInternalState(producerRegistry, "initialized", true);
 
         defaultConfig = new JsonObject();
         defaultConfig.put("initialOwner", "test");

@@ -76,6 +76,10 @@ public class MPFHeaderInternal {
         this.publishTime = publishTime;
     }
 
+    /**
+     * The clone method to create a new instance of MPFHeaderInternal that has the same content
+     * @return  - a new object that has the same content for this MPFHeaderInternal instance
+     */
     public MPFHeaderInternal clone() {
         return Json.encode(this)
                 .flatMap(jsonStr -> Json.decodeValue(jsonStr, MPFHeaderInternal.class))

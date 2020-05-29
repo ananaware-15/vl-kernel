@@ -25,7 +25,10 @@ import com.tracelink.dnp.utils.parser.Json;
 
 import static java.util.Objects.isNull;
 
-public  class MPFMessageControllerBuilder{
+/**
+ * The class to to build MPFMessageController
+ */
+public  class MPFMessageControllerBuilder {
 
     private MessageInternal messageInternal;
     private TLContext context;
@@ -53,6 +56,10 @@ public  class MPFMessageControllerBuilder{
         return this;
     }
 
+    /**
+     * The method to build MPFMessageController
+     * @return      - a MPFMessageController instance for the incoming message
+     */
     public MPFMessageController build() {
 
         preflightCheck();

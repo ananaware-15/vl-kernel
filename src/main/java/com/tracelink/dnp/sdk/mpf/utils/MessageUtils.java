@@ -13,8 +13,7 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev1.MessageType;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
-import com.tracelink.dnp.sdk.config.TLMPFConfigRetriever;
-import com.tracelink.dnp.sdk.config.TLMPFConfigRetrieverRegistry;
+import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
@@ -26,21 +25,29 @@ import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
 public class MessageUtils {
 
     public static Single<String> getPayloadSchemaNameForMessageType(String messageType) {
-        return TLMPFConfigRetrieverRegistry.getTlMpfConfigRetriever().getConfigForMessageType(messageType)
+        return MPFConfigRetrieverRegistry.getTlMpfConfigRetriever().getConfigForMessageType(messageType)
                 .map(MessageType::getPayloadSchemaName);
     }
 
+    /**
+     * The method to create Kafka Producer record based on MessageInternal
+     *
+     * @param messageInternal   - MessageInternal
+     * @return  Single of KafkaProducerRecord
+     */
     public static Single<KafkaProducerRecord> getKafkaProducerRecord(MessageInternal messageInternal) {
         MPFHeaderInternal mpfHeaderInternal = messageInternal.getMpfHeaderInternal();
         if (mpfHeaderInternal.getMessageClass().equals(MPFMessageClass.FACT)) {
-            return TLMPFConfigRetrieverRegistry.getTlMpfConfigRetriever().getConfigForMessageType(mpfHeaderInternal.getInputMessageType())
+            return MPFConfigRetrieverRegistry.getTlMpfConfigRetriever()
+                    .getConfigForMessageType(mpfHeaderInternal.getInputMessageType())
                     .map(MessageType::getDefaultTopicFqn)
                     .map(TLMPFKafkaUtils::convertMPFTopicFQNToKafkaTopic)
                     .map(topic -> KafkaProducerRecord
                             .create(topic, Json.encode(messageInternal)
                                     .orElseThrow(err -> new IllegalStateException(err))));
         } else {
-            return TLMPFConfigRetrieverRegistry.getTlMpfConfigRetriever().getConfigForMessageService(mpfHeaderInternal.getDestinationMessageService())
+            return MPFConfigRetrieverRegistry.getTlMpfConfigRetriever()
+                    .getConfigForMessageService(mpfHeaderInternal.getDestinationMessageService())
                     .map(MessageService::getDefaultTopicFqn)
                     .map(TLMPFKafkaUtils::convertMPFTopicFQNToKafkaTopic)
                     .map(topic -> KafkaProducerRecord
@@ -49,8 +56,14 @@ public class MessageUtils {
         }
     }
 
-    // TODO Check if DNPMessageHeaderInternal can be totally replaced by HeadersInternalRequestHeaderV2 ?
-    public static HeadersInternalRequestHeaderV2 getHeadersFromMessage(DNPMessageHeaderInternal dnpMessageHeaderInternal) {
+    /**
+     * The method to create HeadersInternalRequestHeaderV2 based on DNP message header
+     * @param dnpMessageHeaderInternal  - dnp message header
+     * @return  HeadersInternalRequestHeaderV2
+     */
+    public static HeadersInternalRequestHeaderV2 getHeadersFromMessage(DNPMessageHeaderInternal
+                                                                               dnpMessageHeaderInternal) {
+        // TODO Check if DNPMessageHeaderInternal can be totally replaced by HeadersInternalRequestHeaderV2 ?
         HeadersInternalRequestHeaderV2 headerV2 = new HeadersInternalRequestHeaderV2();
 
         HeaderContextV2 contextV2 = new HeaderContextV2();
@@ -65,6 +78,11 @@ public class MessageUtils {
         return headerV2;
     }
 
+    /**
+     * The method to create DNP message header based on HeadersInternalRequestHeaderV2
+     * @param headerV2  - HeadersInternalRequestHeaderV2
+     * @return  DNP Message header
+     */
     public static DNPMessageHeaderInternal createDNPMessageHeader(HeadersInternalRequestHeaderV2 headerV2) {
         DNPMessageHeaderInternal dnpMessageHeaderInternal = new DNPMessageHeaderInternal();
         HeaderContextV2 contextV2 = headerV2.getContext();

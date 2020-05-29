@@ -11,8 +11,8 @@ package com.tracelink.dnp.sdk.context.transport;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
-import com.tracelink.dnp.sdk.config.TLMPFConfigRetriever;
-import com.tracelink.dnp.sdk.config.TLMPFConfigRetrieverRegistry;
+import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
+import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.DeciderMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
@@ -23,17 +23,28 @@ import org.apache.commons.lang3.StringUtils;
 
 public class MessageClientBase {
     protected final ContextLogger logger;
-    protected final TLMPFConfigRetriever tlmpfConfigRetriever;
+    protected final MPFConfigRetriever mpfConfigRetriever;
     protected final KafkaProducer kafkaProducer;
     protected final HeadersInternalRequestHeaderV2 header;
 
+    /**
+     * The constructor for MessageClientBase
+     * @param logger    - logger
+     * @param header    - internal header
+     */
     public MessageClientBase(ContextLogger logger, HeadersInternalRequestHeaderV2 header) {
         this.logger = logger;
-        this.tlmpfConfigRetriever = TLMPFConfigRetrieverRegistry.getTlMpfConfigRetriever();
+        this.mpfConfigRetriever = MPFConfigRetrieverRegistry.getTlMpfConfigRetriever();
         this.header = header;
         this.kafkaProducer = ProducerRegistry.getInstance().getKafkaProducer();
     }
 
+    /**
+     * The general method to publish Fact, which can be used by both rx and nonRx message client
+     * @param messageType   - message type
+     * @param payload       - payload
+     * @return              - Completable
+     */
     public Completable publishFactBase(String messageType, TLObject payload) {
         if (StringUtils.isEmpty(messageType) || payload == null) {
             throw new IllegalArgumentException("messageType or payload is empty");
@@ -45,8 +56,15 @@ public class MessageClientBase {
                 .ignoreElement();
     }
 
+    /**
+     * The general method to start a message processing, which can be used by both rx and nonRx message client
+     * @param messageType       - message type
+     * @param payload           - payload
+     * @param messageService    - message service
+     * @return                  - Completable
+     */
     public Completable startProcessingBase(String messageType, TLObject payload, String messageService) {
-        if (StringUtils.isEmpty(messageType) || StringUtils.isEmpty(messageService) ||payload == null) {
+        if (StringUtils.isEmpty(messageType) || StringUtils.isEmpty(messageService) || payload == null) {
             throw new IllegalArgumentException("messageType or payload is empty");
         }
         return DeciderMessageUtils

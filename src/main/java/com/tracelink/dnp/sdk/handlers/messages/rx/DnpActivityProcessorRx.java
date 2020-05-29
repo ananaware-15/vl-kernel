@@ -27,8 +27,6 @@ import java.util.concurrent.ExecutorService;
 
 /**
  * The class for reactive activity processor
- *
- * @author: Andy Nie
  */
 public class DnpActivityProcessorRx extends DnpBaseActivityProcessor {
 

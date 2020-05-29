@@ -20,7 +20,6 @@ import org.mockito.Mockito;
 /**
  * The test class for TLMessageHandlersRepo
  *
- * @author: Andy Nie
  */
 public class TLMessageHandlersRepoTest {
 

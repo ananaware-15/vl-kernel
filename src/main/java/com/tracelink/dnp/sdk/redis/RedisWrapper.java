@@ -19,9 +19,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Abstract wrapper class for redis client, it takes care all common logic
+ * Wrapper class for redis client, it takes care all common logic
  *
- * @author: Andy Nie
  */
 public class RedisWrapper {
     private TLRedisClient redisClient;
@@ -30,12 +29,22 @@ public class RedisWrapper {
     private Vertx vertx;
     private volatile boolean initialized = false;
 
+    /**
+     * The constructor of RedisWrapper
+     * @param redisServerAddr   - redis server addresss
+     * @param redisServerPort   - redis server port
+     * @param vertx             - vertx
+     */
     public RedisWrapper(String redisServerAddr, int redisServerPort, Vertx vertx) {
         this.redisServerAddr = redisServerAddr;
         this.redisServerPort = redisServerPort;
         this.vertx = vertx;
     }
 
+    /**
+     * The method to initialize the RedisWrapper
+     * @return  A single of TLRedisClient
+     */
     public Single<TLRedisClient> init() {
 
         if (initialized) {
@@ -117,10 +126,7 @@ public class RedisWrapper {
      * @param hkey key of the hash to be created/or hash in which key has to be added
      * @param fkey sub-key or the field key to be stored inside the hash
      * @param value value to be stored at sub-key/field key
-     * @return 1 if field is a new field in the hash {
-     *     return init(
-     *     ).flatMap(client -> client.);
-     * } 0 if field already exists in the hash
+     * @return 1 if field is a new field in the hash, 0 if field already exists in the hash
      */
     public Single<String> rxSetHashWithKeyValue(String hkey,String fkey, String value) {
         return init()

@@ -21,10 +21,17 @@ import io.reactivex.Single;
 
 public class NotificationMessageUtils {
 
-    //TODO Null check and messageType config check
+
+    /**
+     * The method to create a MessageInternal instance for fact message
+     * @param dnpMessageHeaderInternal      - dnp message header
+     * @param messageType                   - message type
+     * @param payload                       - payload
+     * @return  a single of MessageInternal
+     */
     public static Single<MessageInternal> createFactMessageInternal(DNPMessageHeaderInternal dnpMessageHeaderInternal,
                                                                     String messageType, TLObject payload) {
-
+        //TODO Null check and messageType config check
         return Single.just(messageType)
                 .flatMap(NotificationMessageUtils::generateMPFHeaderForFact)
                 .map(mpfHeaderInternal -> {

@@ -17,9 +17,8 @@ import io.reactivex.Single;
 /**
  * The interface for MPF config retriever
  *
- * @author: Andy Nie
  */
-public interface TLMPFConfigRetriever {
+public interface MPFConfigRetriever {
 
     Single<MessageType> getConfigForMessageType(String messageTypeFQN);
 

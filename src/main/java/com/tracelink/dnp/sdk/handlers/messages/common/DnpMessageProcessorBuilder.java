@@ -37,7 +37,6 @@ import static java.util.Objects.isNull;
 /**
  * The builder class to create different types of message handler processors
  *
- * @author: Andy Nie
  */
 public class DnpMessageProcessorBuilder {
     private Vertx vertx;

@@ -15,7 +15,6 @@ import java.util.Optional;
 /**
  * The singleton class to store all the activity message handler processor
  *
- * @author: Andy Nie
  */
 public class TLActivityHandlersRepo extends TLMessageHandlersRepo {
 

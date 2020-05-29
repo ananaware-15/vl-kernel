@@ -11,7 +11,7 @@ package com.tracelink.dnp.sdk.mpf.consume;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.MessagePipeline;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.mpf.consume.TLMPFConsumer.MPFConsumerConfig;
+import com.tracelink.dnp.sdk.mpf.consume.MPFConsumer.MPFConsumerConfig;
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
 import io.reactivex.Completable;
 import io.vertx.reactivex.core.Vertx;
@@ -25,7 +25,6 @@ import java.util.stream.Collectors;
 /**
  * The class for message pipeline
  *
- * @author: Andy Nie
  */
 public class TLMessagePipeline {
 
@@ -39,10 +38,17 @@ public class TLMessagePipeline {
     private MPFConsumerConfig consumerConfig;
 
     // List of mpfConsumers
-    private List<TLMPFConsumer> mpfConsumers;
+    private List<MPFConsumer> mpfConsumers;
     // a 30 second buffer
     private static final int SHUTDOWN_WAIT_BUFFER_MS = 30 * 60 * 1000;
 
+    /**
+     * The constructor for TLMessagePipeline
+     * @param vertx             - vertx
+     * @param moduleContext     - module context
+     * @param config            - MessagePipeline config
+     * @param contextLogger     - context logger
+     */
     public TLMessagePipeline(Vertx vertx, ModuleContext moduleContext,
                              MessagePipeline config, ContextLogger contextLogger) {
         this.vertx = vertx;
@@ -75,16 +81,24 @@ public class TLMessagePipeline {
                 .withTopicsToPoll(kafkaTopics);
     }
 
+    /**
+     * The method to start message pipeline
+     * @return  Completable
+     */
     public Completable start() {
         contextLogger.debug("Message pipeline config: {}", config);
         contextLogger.debug("Consumer config: {}", consumerConfig);
         for (int i = 0; i < numberOfConsumers; i++) {
-            mpfConsumers.add(new TLMPFConsumer(vertx, moduleContext, contextLogger, consumerConfig));
+            mpfConsumers.add(new MPFConsumer(vertx, moduleContext, contextLogger, consumerConfig));
         }
 
         return startPolls();
     }
 
+    /**
+     * The method to shutdown message pipeline
+     * @return  Completable
+     */
     public Completable shutdown() {
 
         return stopPolls()
@@ -100,7 +114,7 @@ public class TLMessagePipeline {
     private Completable startPolls() {
 
         List<Completable> consumerStarts = mpfConsumers.stream()
-                .map(TLMPFConsumer::startPoll)
+                .map(MPFConsumer::startPoll)
                 .collect(Collectors.toList());
 
         return Completable.merge(consumerStarts);
@@ -111,7 +125,7 @@ public class TLMessagePipeline {
     private Completable stopPolls() {
 
         List<Completable> consumerStops = mpfConsumers.stream()
-                .map(TLMPFConsumer::stopPoll)
+                .map(MPFConsumer::stopPoll)
                 .collect(Collectors.toList());
 
         return Completable.merge(consumerStops);

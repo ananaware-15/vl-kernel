@@ -27,8 +27,6 @@ import java.util.concurrent.ExecutorService;
 
 /**
  * The class for non-reactive activity processor
- *
- * @author: Andy Nie
  */
 public class DnpActivityProcessor extends DnpBaseActivityProcessor {
 
@@ -83,7 +81,7 @@ public class DnpActivityProcessor extends DnpBaseActivityProcessor {
 
     @Override
     protected Single<TLActivityMessageReturn> handleMessage(MPFIntermidateMessage mpfIntermidateMessage) {
-        return RxUtils.rxBlocking(()-> handleMessageNonRx(mpfIntermidateMessage), threadPool)
+        return RxUtils.rxBlocking(() -> handleMessageNonRx(mpfIntermidateMessage), threadPool)
                 .flatMap(Try::toSingle);
     }
 

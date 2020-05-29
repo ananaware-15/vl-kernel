@@ -23,23 +23,37 @@ import java.util.Comparator;
 import java.util.List;
 
 public class ActivityMessageUtils {
-    //TODO Null check and messageType/messageService config check
-    public static Single<MessageInternal> createActivityMessageInternal(MessageInternal preMessageInternal,
-                                                                        TLActivityMessageReturnSuccess activityMessage) {
 
+    /**
+     * The method to create a new MessageInternal instance according to the previous MessageInternal
+     * and the TLActivityMessageReturnSuccess
+     * @param preMessageInternal    - the previous MessageInternal instance
+     * @param successMsg            - TLActivityMessageReturnSuccess
+     * @return  a new MessageInternal instance
+     */
+    public static Single<MessageInternal> createActivityMessageInternal(MessageInternal preMessageInternal,
+                                                                        TLActivityMessageReturnSuccess successMsg) {
+        //TODO Null check and messageType/messageService config check
         return updateMPFContextForHistory(preMessageInternal)
-                .flatMap(messageInternal -> generateMPFHeaderForActivity(messageInternal, activityMessage.getMessageType()))
+                .flatMap(messageInternal ->
+                        generateMPFHeaderForActivity(messageInternal, successMsg.getMessageType()))
                 .map(mpfHeaderInternal -> {
                     MessageInternal messageInternal = new MessageInternal();
                     messageInternal.setMpfHeaderInternal(mpfHeaderInternal);
                     messageInternal.setDnpMessageHeaderInternal(preMessageInternal.getDnpMessageHeaderInternal());
-                    messageInternal.setPayload(Json.encode(activityMessage.getResponsePayload()).orElseThrow(IllegalArgumentException::new));
+                    messageInternal.setPayload(Json.encode(successMsg.getResponsePayload())
+                            .orElseThrow(IllegalArgumentException::new));
                     messageInternal.setMpfContextInternal(preMessageInternal.getMpfContextInternal());
                     return messageInternal;
                 });
     }
 
-    private static Single<MessageInternal> updateMPFContextForHistory(MessageInternal messageInternal){
+    /**
+     * Update the history section for MessageInternal
+     * @param messageInternal   - MessageInternal
+     * @return  - the same MessageInternal instance with a updated history section
+     */
+    private static Single<MessageInternal> updateMPFContextForHistory(MessageInternal messageInternal) {
         MPFContextInternal mpfContextInternal = messageInternal.getMpfContextInternal();
         MPFHistoryInternal historyInternal = mpfContextInternal.getMpfHistoryInternal();
         //Update history
@@ -53,7 +67,14 @@ public class ActivityMessageUtils {
         return Single.just(messageInternal);
     }
 
-    private static Single<MPFHeaderInternal> generateMPFHeaderForActivity(MessageInternal messageInternal, String messageType) {
+    /**
+     * The method to create MPF header from activity return
+     * @param messageInternal   - MessageInternal
+     * @param messageType       - message type
+     * @return  Single of a new MPFHeaderInternal object
+     */
+    private static Single<MPFHeaderInternal> generateMPFHeaderForActivity(MessageInternal messageInternal,
+                                                                          String messageType) {
         MPFContextInternal mpfContextInternal = messageInternal.getMpfContextInternal();
         // Pop the latest entry from stack for the caller
         List<MPFStackEntryInternal> stack = mpfContextInternal.getMpfStackInternal().getStack();

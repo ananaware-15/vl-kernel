@@ -27,7 +27,6 @@ import org.junit.Test;
 /**
  * The test class for DnpDeciderProcessor
  *
- * @author: Andy Nie
  */
 public class DnpDeciderProcessorTest extends DnpBaseDeciderProcessorTest {
 

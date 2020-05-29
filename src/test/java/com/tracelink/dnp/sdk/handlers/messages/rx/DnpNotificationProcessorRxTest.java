@@ -24,7 +24,6 @@ import org.junit.Test;
 /**
  * The test class for DnpNotificationProcessor
  *
- * @author: Andy Nie
  */
 public class DnpNotificationProcessorRxTest extends DnpBaseNotificationProcessorTest {
 

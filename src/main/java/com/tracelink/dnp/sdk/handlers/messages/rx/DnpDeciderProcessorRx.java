@@ -27,7 +27,6 @@ import java.util.concurrent.ExecutorService;
 /**
  * The class for reactive decider processor
  *
- * @author: Andy Nie
  */
 public class DnpDeciderProcessorRx extends DnpBaseDeciderProcessor {
 

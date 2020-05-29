@@ -73,8 +73,6 @@ import static java.lang.String.format;
 
 /**
  * The test class for TLApplicationVerticle
- *
- * @author: Andy Nie
  */
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)

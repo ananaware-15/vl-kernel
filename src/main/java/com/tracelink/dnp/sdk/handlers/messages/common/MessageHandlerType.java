@@ -10,8 +10,6 @@ package com.tracelink.dnp.sdk.handlers.messages.common;
 
 /**
  * enum for the different message handler types
- *
- * @author: Andy Nie
  */
 public enum MessageHandlerType {
     /**

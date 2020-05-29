@@ -109,6 +109,7 @@ public abstract class DnpBaseActivityProcessor implements TLMessageProcessor {
                 .flatMap(activityMessageReturn -> postProcess(mpfIntermidateMessage, activityMessageReturn))
                 .map(List::of);
     }
+
     // TODO remove message client for message handler
     private TLContext buildContext(MessageInternal messageInternal) {
         if (this instanceof DnpActivityProcessor) {
@@ -137,7 +138,8 @@ public abstract class DnpBaseActivityProcessor implements TLMessageProcessor {
         return mpfIntermidateMessage;
     }
 
-    private Single<MessageInternal> postProcess(MPFIntermidateMessage mpfIntermidateMessage, TLActivityMessageReturn activityMessageReturn) {
+    private Single<MessageInternal> postProcess(MPFIntermidateMessage mpfIntermidateMessage,
+                                                TLActivityMessageReturn activityMessageReturn) {
         if (activityMessageReturn.isError()) {
             return handleErrorReturn(mpfIntermidateMessage, (TLActivityMessageReturnError)activityMessageReturn);
         } else {
@@ -154,6 +156,9 @@ public abstract class DnpBaseActivityProcessor implements TLMessageProcessor {
 
     protected Single<MessageInternal> handleSuccessReturn(MPFIntermidateMessage mpfIntermidateMessage,
                                                           TLActivityMessageReturnSuccess activityMessageReturnSuccess) {
-        return ActivityMessageUtils.createActivityMessageInternal(mpfIntermidateMessage.getMessageInternal(), activityMessageReturnSuccess);
+        return ActivityMessageUtils.createActivityMessageInternal(
+                mpfIntermidateMessage.getMessageInternal(),
+                activityMessageReturnSuccess
+        );
     }
 }

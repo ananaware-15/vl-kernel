@@ -18,7 +18,8 @@ public class MPFMessageController {
     private TLMessageProcessor messageProcessor;
     private MPFIntermidateMessage  inputIntermidateMessage;
 
-    protected MPFMessageController(MPFIntermidateMessage inputIntermediateMessage, TLMessageProcessor messageProcessor) {
+    protected MPFMessageController(MPFIntermidateMessage inputIntermediateMessage,
+                                   TLMessageProcessor messageProcessor) {
 
         this.inputIntermidateMessage = inputIntermediateMessage;
         this.messageProcessor = messageProcessor;

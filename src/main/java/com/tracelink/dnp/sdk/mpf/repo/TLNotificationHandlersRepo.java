@@ -18,7 +18,6 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * The singleton class to store all the notification message handler processor
  *
- * @author: Andy Nie
  */
 public class TLNotificationHandlersRepo extends TLMessageHandlersRepo {
 
@@ -65,6 +64,10 @@ public class TLNotificationHandlersRepo extends TLMessageHandlersRepo {
         return notificationMessageServices;
     }
 
+    /**
+     * The method to add a notification message service
+     * @param messageService    - message service FQN
+     */
     public void addNotificationMessageService(String messageService) {
         if (StringUtils.isEmpty(messageService)) {
             throw new IllegalArgumentException("messageService is empty!");

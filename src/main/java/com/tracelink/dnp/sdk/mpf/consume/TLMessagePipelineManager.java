@@ -11,8 +11,8 @@ package com.tracelink.dnp.sdk.mpf.consume;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.AppMessageInfo;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.MessagePipeline;
-import com.tracelink.dnp.sdk.config.TLMPFConfigRetriever;
-import com.tracelink.dnp.sdk.config.TLMPFConfigRetrieverRegistry;
+import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
+import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
@@ -30,28 +30,38 @@ import java.util.concurrent.ConcurrentHashMap;
  * The class for message pipeline manager, it responsible to start and stop message pipelines,
  * and update the message pipeline if there is any configuration change
  * 
- * @author: Andy Nie
  */
 public class TLMessagePipelineManager {
 
     Map<String, TLMessagePipeline> messagePipelines = new ConcurrentHashMap<>();
-    TLMPFConfigRetriever mpfConfigRetriever;
+    MPFConfigRetriever mpfConfigRetriever;
     ModuleContext moduleContext;
     ContextLogger contextLogger;
     Vertx vertx;
 
-
+    /**
+     * The constructor for TLMessagePipelineManager
+     * @param moduleContext     - module context
+     * @param contextLogger     - context logger
+     * @param vertx             - vertx
+     */
     public TLMessagePipelineManager(ModuleContext moduleContext, ContextLogger contextLogger, Vertx vertx) {
         this.moduleContext = moduleContext;
         this.contextLogger = contextLogger;
         this.vertx = vertx;
-        this.mpfConfigRetriever = TLMPFConfigRetrieverRegistry.getInstance().getTlMpfConfigRetriever();
+        this.mpfConfigRetriever = MPFConfigRetrieverRegistry.getInstance().getTlMpfConfigRetriever();
     }
 
     private static final long CONFIG_CHECK_INTERVAL = 5000;
+
+    /**
+     * The method to start TLMessagePipelineManager
+     * @return  Completable
+     */
     public Completable start() {
         return getMessagePipelineConfigs()
-                .doOnSuccess(messagePipelineList -> contextLogger.debug("messagePipelineList size is {}", messagePipelineList.size()))
+                .doOnSuccess(messagePipelineList -> contextLogger.debug("messagePipelineList size is {}",
+                        messagePipelineList.size()))
                 .flatMapObservable(Observable::fromIterable)
                 .map(this::createMessagePipeline)
                 .flatMapCompletable(this::startAndStoreMessagePipeline)
@@ -87,14 +97,16 @@ public class TLMessagePipelineManager {
 
     private Completable shutdownAndDeleteMessagePipeline(TLMessagePipeline tlMessagePipeline) {
         return tlMessagePipeline.shutdown()
-                .doOnError(err -> contextLogger.error("Fail to shutdown message pipeline {}", tlMessagePipeline.getName()))
+                .doOnError(err -> contextLogger.error("Fail to shutdown message pipeline {}",
+                        tlMessagePipeline.getName()))
                 .doFinally(() -> messagePipelines.remove(tlMessagePipeline.getName()));
     }
 
     private Completable updateMessagePipeline(TLMessagePipeline tlMessagePipeline) {
         return shutdownAndDeleteMessagePipeline(tlMessagePipeline)
                 .onErrorResumeNext(err -> {
-                    contextLogger.error("Failed to stop {} for the update, will continue and delete the old instance",
+                    contextLogger.error("Failed to stop {} for the update, "
+                                    + "will continue and delete the old instance",
                             tlMessagePipeline.getName(), err);
                     return Completable.complete();
                 })

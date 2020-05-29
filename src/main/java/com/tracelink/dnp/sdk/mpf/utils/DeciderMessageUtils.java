@@ -30,8 +30,15 @@ import java.util.List;
 
 public class DeciderMessageUtils {
 
-    //TODO Null check and messageType/messageService config check
-    public static Single<MessageInternal> createDecisionMessageInternal(MessageInternal preMessageInternal, TLDeciderMessage deciderMessage) {
+    /**
+     * The method to create a instance of MessageInternal according to the decider return
+     * @param preMessageInternal        - the previous MessageInternal
+     * @param deciderMessage            - the return of decider
+     * @return  an MessageInternal instance
+     */
+    public static Single<MessageInternal> createDecisionMessageInternal(MessageInternal preMessageInternal,
+                                                                        TLDeciderMessage deciderMessage) {
+        //TODO Null check and messageType/messageService config check
         String messageType = deciderMessage.getMessageType();
         String messageService = deciderMessage.getMessageService();
         TLObject payload = deciderMessage.getPayload();
@@ -57,8 +64,10 @@ public class DeciderMessageUtils {
         });
     }
 
-    private static Single<MPFHeaderInternal> generateMPFHeaderForDecision(String messageType, String messageService,
-                                                                          MPFMessageClass messageClass, String messageKeyId) {
+    private static Single<MPFHeaderInternal> generateMPFHeaderForDecision(String messageType,
+                                                                          String messageService,
+                                                                          MPFMessageClass messageClass,
+                                                                          String messageKeyId) {
 
 
         return MessageUtils.getPayloadSchemaNameForMessageType(messageType)
@@ -73,7 +82,10 @@ public class DeciderMessageUtils {
                 });
     }
 
-    private static Single<MessageInternal> generateMPFMessageForDecision(String messageType, String messageService, MessageInternal messageInternal, TLObject payload) {
+    private static Single<MessageInternal> generateMPFMessageForDecision(String messageType,
+                                                                         String messageService,
+                                                                         MessageInternal messageInternal,
+                                                                         TLObject payload) {
 
 
         return MessageUtils.getPayloadSchemaNameForMessageType(messageType)
@@ -105,14 +117,16 @@ public class DeciderMessageUtils {
     }
 
     // Update history and push/pop stack if necessary
-    private static MessageInternal updateMPFHeaderAndContext(MessageInternal messageInternal, MPFMessageClass messageClass) {
+    private static MessageInternal updateMPFHeaderAndContext(MessageInternal messageInternal,
+                                                             MPFMessageClass messageClass) {
 
         MPFContextInternal mpfContextInternal = messageInternal.getMpfContextInternal();
         MPFHeaderInternal mpfHeaderInternal = messageInternal.getMpfHeaderInternal();
         List<MPFStackEntryInternal> stack = mpfContextInternal.getMpfStackInternal().getStack();
         mpfHeaderInternal.setMessageClass(messageClass);
         // Push current information to stack if next step is activity request or sub message processing
-        if (messageClass.equals(MPFMessageClass.REQUEST) || messageClass.equals(MPFMessageClass.START_MESSAGE_PROCESSING)) {
+        if (messageClass.equals(MPFMessageClass.REQUEST)
+                || messageClass.equals(MPFMessageClass.START_MESSAGE_PROCESSING)) {
 
             int stackSequenceNumber = stack.size() + 1;
             MPFStackEntryInternal stackEntryInternal = new MPFStackEntryInternal();
@@ -140,9 +154,18 @@ public class DeciderMessageUtils {
         return messageInternal;
     }
 
-    //TODO Null check and messageType/messageService config check
+    /**
+     * The method to create a MessageInternal instance for start processing message
+     * @param dnpMessageHeaderInternal      - dnp message header
+     * @param messageType                   - message type
+     * @param messageService                - message service
+     * @param payload                       - payload
+     * @return  a instance of MessageInternal for start processing message
+     */
     public static Single<MessageInternal> createStartMessageInternal(DNPMessageHeaderInternal dnpMessageHeaderInternal,
-                                                                     String messageType, String messageService, TLObject payload) {
+                                                                     String messageType, String messageService,
+                                                                     TLObject payload) {
+        //TODO Null check and messageType/messageService config check
         return Single.just(generateMessageProcessingId(messageService))
                 .flatMap(processingId -> generateMPFHeaderForDecision(messageType, messageService,
                         MPFMessageClass.START_MESSAGE_PROCESSING, processingId))

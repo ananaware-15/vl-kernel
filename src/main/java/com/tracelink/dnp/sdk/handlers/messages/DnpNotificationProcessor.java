@@ -29,8 +29,6 @@ import java.util.concurrent.ExecutorService;
 
 /**
  * The class for non-reactive notification processor
- *
- * @author: Andy Nie
  */
 public class DnpNotificationProcessor extends DnpBaseNotificationProcessor {
 
@@ -80,7 +78,7 @@ public class DnpNotificationProcessor extends DnpBaseNotificationProcessor {
 
     @Override
     protected Single<TLNotificationMessageReturn> handleMessage(MPFIntermidateMessage mpfIntermidateMessage) {
-        return RxUtils.rxBlocking(()-> handleMessageNonRx(mpfIntermidateMessage), threadPool)
+        return RxUtils.rxBlocking(() -> handleMessageNonRx(mpfIntermidateMessage), threadPool)
                 .flatMap(Try::toSingle);
     }
 

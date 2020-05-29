@@ -13,6 +13,9 @@ import com.tracelink.kafka.client.util.AWSKafkaUtil;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
 
+/**
+ * The class for ProducerRegistry
+ */
 public class ProducerRegistry {
     private KafkaProducer kafkaProducer;
     private volatile boolean initialized = false;
@@ -23,6 +26,10 @@ public class ProducerRegistry {
         return ProducerRegistryInner.INSTANCE;
     }
 
+    /**
+     * The method to initialize the  ProducerRegistry
+     * @param vertx - vertx
+     */
     public synchronized void init(Vertx vertx) {
         // This is one time thing, we don't want it proceed if not succeed,
         // so using blocking get here
@@ -37,6 +44,10 @@ public class ProducerRegistry {
         initialized = true;
     }
 
+    /**
+     * The method to get a KafkaProducer
+     * @return  a Vertx KafkaProducer
+     */
     public KafkaProducer getKafkaProducer() {
         if (!initialized) {
             throw new IllegalStateException("ProducerRegistry not initialized");

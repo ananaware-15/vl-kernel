@@ -19,7 +19,6 @@ import java.util.concurrent.ConcurrentHashMap;
  *
  * The parent class for singleton message handlers map
  *
- * @author: Andy Nie
  */
 public class TLMessageHandlersRepo {
 

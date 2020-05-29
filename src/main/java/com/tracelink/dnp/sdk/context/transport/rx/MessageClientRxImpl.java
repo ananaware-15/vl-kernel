@@ -75,7 +75,8 @@ public class MessageClientRxImpl extends MessageClientBase implements MessageCli
      * @return Completable will indicate successful publishing of message or error
      */
     @Override
-    public Completable startMessageProcessing(String messageType, TLObject payload, String messageService, String environment) {
+    public Completable startMessageProcessing(String messageType, TLObject payload,
+                                              String messageService, String environment) {
         return Completable.error(new NotImplementedException("Cross Region has not been implemented"));
     }
 }

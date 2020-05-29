@@ -29,8 +29,6 @@ import java.util.concurrent.ExecutorService;
 
 /**
  * The class for reactive notification processor
- *
- * @author: Andy Nie
  */
 public class DnpNotificationProcessorRx extends DnpBaseNotificationProcessor {
 

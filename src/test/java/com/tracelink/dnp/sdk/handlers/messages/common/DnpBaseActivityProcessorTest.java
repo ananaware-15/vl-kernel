@@ -34,7 +34,6 @@ import java.util.concurrent.Executors;
 /**
  * The test class for DnpBaseActivityProcessor
  *
- * @author: Andy Nie
  */
 public class DnpBaseActivityProcessorTest {
 

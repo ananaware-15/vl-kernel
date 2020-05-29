@@ -79,10 +79,10 @@ public class TLAuthzClient implements AuthzClient {
         }
 
         return Try.ofNullable(VaultKeyLoader.getInstance().getPublicKey())
-                .map(x -> publicKey = x)
-                .map(x -> Jwts.parser().setSigningKey(publicKey).parseClaimsJws(jwtAuthzToken).getBody())
+                .onSuccess(x -> publicKey = x)
+                .mapTry(x -> Jwts.parser().setSigningKey(publicKey).parseClaimsJws(jwtAuthzToken).getBody())
                 .mapException(this::mapDecodeExceptions)
-                .map(x -> JsonObject.mapFrom(x).toString());
+                .mapTry(x -> JsonObject.mapFrom(x).toString());
     }
 
     private Throwable mapDecodeExceptions(Throwable throwable) {

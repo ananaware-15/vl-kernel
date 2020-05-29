@@ -58,17 +58,16 @@ public class TLAuthzTokenClientTest {
         assertNull(client.getNetworkNodeId());
     }
 
-    @Test
+    @Test(expected = UnauthorizedException.class)
     public void Token_Malformed() {
         ContextLogger logger  = PowerMockito.mock(ContextLogger.class);
         String jwt = "I'm an evil hacker. In a tea pot.!";
         PublicKey key = PowerMockito.mock(PublicKey.class);
-        Try<TLAuthzTokenClient> client =  Try.of(()-> new TLAuthzTokenClient(() -> key, jwt, logger));
-        assertTrue(client.isFailure());
-        assertEquals(client.getCause().getMessage(), "Invalid Authz Token in request");
+        TLAuthzTokenClient client = new TLAuthzTokenClient(() -> key, jwt, logger);
+        assertNull(client);
     }
 
-    @Test
+    @Test(expected = UnauthorizedException.class)
     public void Token_Expired() {
         ContextLogger logger  = PowerMockito.mock(ContextLogger.class);
         KeyPair keyPair = Keys.keyPairFor(SignatureAlgorithm.RS256);
@@ -79,9 +78,8 @@ public class TLAuthzTokenClientTest {
                 .signWith(keyPair.getPrivate(), SignatureAlgorithm.RS256)
                 .compact();
 
-        Try<TLAuthzTokenClient> client =  Try.of(()-> new TLAuthzTokenClient(() -> keyPair.getPublic(), jwt, logger));
-        assertTrue(client.isFailure());
-        assertEquals(client.getCause().getMessage(), "Authorization token expired");
+        TLAuthzTokenClient client = new TLAuthzTokenClient(() -> keyPair.getPublic(), jwt, logger);
+        assertNull(client);
     }
 
     @Test(expected = InternalException.class)

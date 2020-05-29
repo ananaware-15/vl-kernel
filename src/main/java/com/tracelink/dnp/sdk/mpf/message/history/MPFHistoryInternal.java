@@ -11,6 +11,9 @@ package com.tracelink.dnp.sdk.mpf.message.history;
 import java.util.ArrayList;
 import java.util.List;
 
+/**
+ * The class for MPF history
+ */
 public class MPFHistoryInternal {
     private List<MPFHistoryEntryInternal> history = new ArrayList<>();
 

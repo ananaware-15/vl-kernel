@@ -12,6 +12,9 @@ import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.messages.MPFContext;
 
+/**
+ * The Intermidate class that contains required information and clients that can be used to execute message handlers
+ */
 public class MPFIntermidateMessage {
     private MessageInternal messageInternal;
     private TLContext context;

@@ -34,6 +34,9 @@ import io.vertx.reactivex.core.Vertx;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 
+/**
+ * The class for BaseActivityProcessor that has common methods for both rx and non-rx ActivityProcessor
+ */
 public abstract class DnpBaseActivityProcessor implements TLMessageProcessor {
 
     private TLActivityHandlersRepo activityHandlersRepo;

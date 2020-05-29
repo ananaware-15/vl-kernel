@@ -19,6 +19,9 @@ import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackInternal;
 import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Single;
 
+/**
+ * Util class for notification message
+ */
 public class NotificationMessageUtils {
 
 

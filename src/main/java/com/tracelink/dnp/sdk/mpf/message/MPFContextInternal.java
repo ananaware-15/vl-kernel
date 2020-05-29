@@ -11,6 +11,9 @@ package com.tracelink.dnp.sdk.mpf.message;
 import com.tracelink.dnp.sdk.mpf.message.history.MPFHistoryInternal;
 import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackInternal;
 
+/**
+ * The class for MPF context content
+ */
 public class MPFContextInternal {
     private String messageProcessingId;
     private MPFHistoryInternal mpfHistoryInternal;

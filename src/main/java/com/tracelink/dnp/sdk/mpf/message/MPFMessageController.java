@@ -13,6 +13,9 @@ import io.reactivex.Single;
 
 import java.util.List;
 
+/**
+ * The controller class that contains TLMessageProcessor and MPFIntermidateMessage to execute message handler
+ */
 public class MPFMessageController {
 
     private TLMessageProcessor messageProcessor;

@@ -22,6 +22,9 @@ import io.reactivex.Single;
 import java.util.Comparator;
 import java.util.List;
 
+/**
+ * Util class for activity message
+ */
 public class ActivityMessageUtils {
 
     /**

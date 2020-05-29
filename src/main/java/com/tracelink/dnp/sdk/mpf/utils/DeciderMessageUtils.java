@@ -28,6 +28,9 @@ import io.reactivex.Single;
 import java.util.Comparator;
 import java.util.List;
 
+/**
+ * Util class for decider message
+ */
 public class DeciderMessageUtils {
 
     /**

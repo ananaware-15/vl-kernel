@@ -11,6 +11,9 @@ package com.tracelink.dnp.sdk.mpf.message;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.utils.parser.Json;
 
+/**
+ * The class for MPF header
+ */
 public class MPFHeaderInternal {
     private String inputMessageType;
     private String messageKeyId;

@@ -39,6 +39,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 
+/**
+ * The class for BaseDeciderProcessor that has common methods for both rx and non-rx DeciderProcessor
+ */
 public abstract class DnpBaseDeciderProcessor implements TLMessageProcessor {
 
     private TLDecidersRepo decidersRepo;

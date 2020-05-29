@@ -15,6 +15,9 @@ import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRe
 import com.tracelink.dnp.utils.functional.Try;
 import jdk.jshell.spi.ExecutionControl.NotImplementedException;
 
+/**
+ * The implementation class for non-rx message client
+ */
 public class MessageClientImpl extends MessageClientBase implements MessageClient {
 
     public MessageClientImpl(ContextLogger logger, HeadersInternalRequestHeaderV2 header) {

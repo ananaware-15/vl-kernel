@@ -21,6 +21,9 @@ import io.reactivex.Completable;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
 import org.apache.commons.lang3.StringUtils;
 
+/**
+ * The class for MessageClientBase that has common methods for rx and non-rx message client
+ */
 public class MessageClientBase {
     protected final ContextLogger logger;
     protected final MPFConfigRetriever mpfConfigRetriever;

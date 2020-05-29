@@ -10,6 +10,9 @@ package com.tracelink.dnp.sdk.mpf.message.stack;
 
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 
+/**
+ * The class for MPF stack entry
+ */
 public class MPFStackEntryInternal {
 
     private int sequenceNumber;

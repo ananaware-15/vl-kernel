@@ -11,6 +11,9 @@ package com.tracelink.dnp.sdk.config;
 import com.tracelink.redisclient.utils.RedisEnvironment;
 import io.vertx.reactivex.core.Vertx;
 
+/**
+ * The class for MPFConfigRetrieverRegistry
+ */
 public class MPFConfigRetrieverRegistry {
 
     private static MPFConfigRetriever tlMpfConfigRetriever;

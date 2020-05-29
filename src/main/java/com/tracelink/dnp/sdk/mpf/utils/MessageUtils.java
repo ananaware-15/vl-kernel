@@ -22,6 +22,9 @@ import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
 import io.reactivex.Single;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
 
+/**
+ * Util class for message
+ */
 public class MessageUtils {
 
     public static Single<String> getPayloadSchemaNameForMessageType(String messageType) {

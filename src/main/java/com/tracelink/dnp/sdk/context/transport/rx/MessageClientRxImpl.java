@@ -17,6 +17,9 @@ import com.tracelink.dnp.sdk.context.transport.MessageClientBase;
 import io.reactivex.Completable;
 import jdk.jshell.spi.ExecutionControl.NotImplementedException;
 
+/**
+ * The implementation class for rx message client
+ */
 public class MessageClientRxImpl extends MessageClientBase implements MessageClientRx {
 
     public MessageClientRxImpl(ContextLogger logger, HeadersInternalRequestHeaderV2 header) {

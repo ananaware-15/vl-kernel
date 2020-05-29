@@ -8,6 +8,9 @@
 
 package com.tracelink.dnp.sdk.mpf.message;
 
+/**
+ * The class for dnp message header
+ */
 public class DNPMessageHeaderInternal {
 
     private String licensePlate;

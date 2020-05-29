@@ -10,6 +10,9 @@ package com.tracelink.dnp.sdk.mpf.message.history;
 
 import com.tracelink.dnp.sdk.mpf.message.MPFHeaderInternal;
 
+/**
+ * The class for MPF history entry
+ */
 public class MPFHistoryEntryInternal {
     private int sequenceNumber;
     private MPFHeaderInternal mpfHeader;

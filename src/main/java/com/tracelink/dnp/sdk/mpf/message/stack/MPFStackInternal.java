@@ -11,6 +11,9 @@ package com.tracelink.dnp.sdk.mpf.message.stack;
 import java.util.ArrayList;
 import java.util.List;
 
+/**
+ * The class for MPF stack
+ */
 public class MPFStackInternal {
     private List<MPFStackEntryInternal> stack = new ArrayList<>();
 

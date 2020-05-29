@@ -33,7 +33,6 @@ public class VaultKeyLoader {
     public PublicKey getPublicKey() {
         return publicKey;
     }
-
     private PublicKey publicKey;
 
     private VaultKeyLoader(){}

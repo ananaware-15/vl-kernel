@@ -1,15 +1,18 @@
 package com.tracelink.dnp.sdk.authzclient.token;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.vault.PublicKeyFactory;
 import com.tracelink.dnp.sdk.exceptions.InternalException;
 import com.tracelink.dnp.sdk.exceptions.UnauthorizedException;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonArray;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
+import io.vertx.core.json.Json;
 import org.apache.commons.lang3.StringUtils;
 
 import java.security.PublicKey;
@@ -82,20 +85,13 @@ public class TLAuthzTokenClient {
 
         PublicKey publicKey = publicKeyFactory.getPublicKey();
 
-        Claims claims = Jwts.claims();
-        try {
-            claims = Jwts.parser().setSigningKey(publicKey).parseClaimsJws(jwtAuthzToken).getBody();
-        } catch (ExpiredJwtException e) {
-            defaultLogger.error(
-                    "Authz Token Expired: Issued at " + claims.getIssuedAt() + "with expiry time "
-                            + claims.getExpiration(), e);
-            throw new UnauthorizedException("Authz Token Issue");
-        } catch (JwtException | ClassCastException e) {
-            defaultLogger.error("Authz Token Parse Failure: ", e);
-            throw new UnauthorizedException("Authz Token Issue");
-        }
+        io.vertx.core.json.JsonObject token =  Try.ofNullable(publicKey)
+                .map(x -> Jwts.parser().setSigningKey(publicKey).parseClaimsJws(jwtAuthzToken).getBody())
+                .mapException(this::mapDecodeExceptions)
+                .map(io.vertx.core.json.JsonObject::mapFrom)
+                .get();
 
-        JsonObject authzToken = JsonObject.mapFrom(claims).get();
+        JsonObject authzToken = JsonObject.fromJson(token.toString()).get();
 
         // NOTE: USER claim is optional
         if (authzToken.containsKey(USER)) {
@@ -131,4 +127,17 @@ public class TLAuthzTokenClient {
 
         return authzToken;
     }
+
+    private Throwable mapDecodeExceptions(Throwable throwable) {
+        if (throwable instanceof ExpiredJwtException) {
+            defaultLogger.error("Token Expired", throwable);
+            return new UnauthorizedException("Authorization token expired");
+        } else if (throwable instanceof JwtException || throwable instanceof ClassCastException) {
+            defaultLogger.error("Failed to parse the token: ", throwable);
+            return new UnauthorizedException("Invalid Authz Token in request");
+        } else {
+            return throwable;
+        }
+    }
+
 }

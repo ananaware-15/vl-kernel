@@ -20,7 +20,7 @@ public class TransportClientRxImpl implements TransportClientRx {
      */
     public TransportClientRxImpl(DnpContextBuilder builder) {
         this.eventClient = createEventClient(builder);
-        this.messageClient = null;  // TODO
+        this.messageClient = new MessageClientRxImpl(builder.getLogger(), builder.getHeader());
         this.sqsSubscriberClient = null;    // TODO
     }
 

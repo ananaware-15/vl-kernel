@@ -10,12 +10,15 @@ package com.tracelink.dnp.sdk.handlers.messages.common;
 
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.TLContext;
+import com.tracelink.dnp.api.messages.TLActivityMessageReturn;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.repo.TLActivityHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLDecidersRepo;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.After;
 import org.junit.AfterClass;
@@ -31,7 +34,6 @@ import java.util.concurrent.Executors;
 /**
  * The test class for DnpBaseActivityProcessor
  *
- * @author: Andy Nie
  */
 public class DnpBaseActivityProcessorTest {
 
@@ -75,6 +77,11 @@ public class DnpBaseActivityProcessorTest {
         protected ActivityTestProcessor(Vertx vertx, ExecutorService threadPool, JsonObject moduleConfig, ModuleContext moduleContext, String licensePlate, String name) {
             super(vertx, threadPool, moduleConfig, moduleContext, licensePlate);
             this.name = name;
+        }
+
+        @Override
+        protected Single<TLActivityMessageReturn> handleMessage(MPFIntermidateMessage intermidateMessage) {
+            return null;
         }
 
         @Override

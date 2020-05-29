@@ -4,6 +4,7 @@ import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.handlers.events.DnpEventHandler;
 import com.tracelink.dnp.api.module.DnpApplicationModule;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.TLDBClientsCache;
@@ -13,11 +14,10 @@ import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpMessageProcessorBuilder;
 import com.tracelink.dnp.sdk.module.DnpApplicationModuleHolder;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
+import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Single;
-
-import static com.tracelink.dnp.sdk.context.ModuleContext.getModuleContext;
 
 final class DnpApplicationVerticleDelegate extends DnpBaseApplicationVerticleDelegate {
 
@@ -26,6 +26,8 @@ final class DnpApplicationVerticleDelegate extends DnpBaseApplicationVerticleDel
         //All singletons, caches specific to this type are initialized here
         // and uninitialized in rxUnRegisterConsumers method
         TLDBClientsCache.getInstance().init(getVertex());
+        ProducerRegistry.getInstance().init(getVertex());
+        MPFConfigRetrieverRegistry.getInstance().init(getVertex());
     }
 
     @Override
@@ -43,6 +45,7 @@ final class DnpApplicationVerticleDelegate extends DnpBaseApplicationVerticleDel
                 .withConfig(configMapAsJsonObject)
                 .withLogger(defaultLogger)
                 .withHeader(headers)
+                .withModuleContext(moduleContext)
                 .buildNonRx();
     }
 
@@ -57,9 +60,10 @@ final class DnpApplicationVerticleDelegate extends DnpBaseApplicationVerticleDel
                                 .withEventHandler(handler)
                                 .withVertx(getVertex())
                                 .withModuleConfig(configMapAsJsonObject)
-                                .withThreadPool(parent.threadPool)
+                                .withModuleContext(parent.moduleContext)
+                                .withThreadPool(TLBaseVerticle.threadPool)
                                 .withLicensePlate(defaultLogger.getLicensePlate())
-                                .buildNonRx());
+                                .buildNonRx(parent.moduleContext.getPrefix()));
     }
 
     /**
@@ -76,6 +80,7 @@ final class DnpApplicationVerticleDelegate extends DnpBaseApplicationVerticleDel
                             .withMessageHandler(messageHandler)
                             .withVertx(getVertex())
                             .withModuleConfig(configMapAsJsonObject)
+                            .withModuleContext(parent.moduleContext)
                             .withThreadPool(parent.messageHandlersThreadPool)
                             .withLicensePlate(defaultLogger.getLicensePlate())
                             .buildNonRx());
@@ -95,13 +100,13 @@ final class DnpApplicationVerticleDelegate extends DnpBaseApplicationVerticleDel
     @Override
     Completable rxUnRegisterConsumers() {
         //All singletons, caches specific to this type are uninitialized here in this method
-        getModuleContext()
+        return getModuleContext()
                 //removing tldb client from cache
-                .peek(moduleContext ->
-                        TLDBClientsCache.getInstance().removeClientsForApp(moduleContext.getAppName()))
-                .onSuccess(mdCtx ->
+                .doOnSuccess(mdCtx ->
+                        TLDBClientsCache.getInstance().removeClientsForApp(mdCtx.getAppName()))
+                .doOnSuccess(mdCtx ->
                         defaultLogger.info("Application {} successfully removed tldb client from cache ... ",
-                                mdCtx.getAppName()));
-        return super.rxUnRegisterConsumers();
+                                mdCtx.getAppName()))
+                .flatMapCompletable(mdCtx -> super.rxUnRegisterConsumers());
     }
 }

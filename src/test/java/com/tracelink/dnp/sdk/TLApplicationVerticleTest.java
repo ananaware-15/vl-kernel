@@ -11,6 +11,7 @@ package com.tracelink.dnp.sdk;
 import com.google.common.cache.CacheBuilder;
 import com.tracelink.dnp.api.TLEventHandler;
 import com.tracelink.dnp.api.TLEventHandlerReactive;
+import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLHandler;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.Context;
@@ -72,8 +73,6 @@ import static java.lang.String.format;
 
 /**
  * The test class for TLApplicationVerticle
- *
- * @author: Andy Nie
  */
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
@@ -234,7 +233,7 @@ public class TLApplicationVerticleTest {
         Assert.assertEquals(1, notificationRx);
 
     }
-    
+
 
     @TLHandler(
             input = "app1:event:v1",
@@ -297,10 +296,10 @@ public class TLApplicationVerticleTest {
             messageType = "app1:decider-message-type:v1",
             messageService = "app1:decider-message-service:v1"
     )
-    public static class TLDeciderTest extends TLDeciderMessageHandler<HelloRequest> {
+    public static class TLDeciderTest extends TLDeciderMessageHandler {
 
         @Override
-        public TLDeciderMessageReturn processMessage(DnpContext dnpContext, MPFContext mpfContext, HelloRequest payload) {
+        public TLDeciderMessageReturn processMessage(DnpContext dnpContext, MPFContext mpfContext, TLObject payload) {
             return null;
         }
     }
@@ -333,10 +332,10 @@ public class TLApplicationVerticleTest {
             messageType = "app1:decider-message-type:v1",
             messageService = "app1:decider-message-service:v1"
     )
-    public static class TLDeciderTestRx extends TLDeciderMessageHandlerRx<HelloRequest> {
+    public static class TLDeciderTestRx extends TLDeciderMessageHandlerRx {
 
         @Override
-        public Single<TLDeciderMessageReturn> processMessage(DnpContextRx dnpContext, MPFContext mpfContext, HelloRequest payload) {
+        public Single<TLDeciderMessageReturn> processMessage(DnpContextRx dnpContextRx, MPFContext mpfContext, TLObject payload) {
             return null;
         }
     }

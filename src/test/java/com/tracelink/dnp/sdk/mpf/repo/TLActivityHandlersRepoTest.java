@@ -23,7 +23,6 @@ import org.mockito.Mockito;
 /**
  * The test class for TLActivityHandlersRepo
  *
- * @author: Andy Nie
  */
 public class TLActivityHandlersRepoTest {
 

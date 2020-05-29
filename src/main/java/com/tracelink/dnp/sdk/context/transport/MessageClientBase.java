@@ -1,0 +1,80 @@
+/*
+ *
+ *  * Copyright (C) 2020. TraceLink Inc.
+ *  * All rights reserved.
+ *  * www.tracelink.com
+ *
+ */
+
+package com.tracelink.dnp.sdk.context.transport;
+
+import com.tracelink.dnp.api.TLObject;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
+import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
+import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
+import com.tracelink.dnp.sdk.mpf.utils.DeciderMessageUtils;
+import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
+import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
+import io.reactivex.Completable;
+import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
+import org.apache.commons.lang3.StringUtils;
+
+/**
+ * The class for MessageClientBase that has common methods for rx and non-rx message client
+ */
+public class MessageClientBase {
+    protected final ContextLogger logger;
+    protected final MPFConfigRetriever mpfConfigRetriever;
+    protected final KafkaProducer kafkaProducer;
+    protected final HeadersInternalRequestHeaderV2 header;
+
+    /**
+     * The constructor for MessageClientBase
+     * @param logger    - logger
+     * @param header    - internal header
+     */
+    public MessageClientBase(ContextLogger logger, HeadersInternalRequestHeaderV2 header) {
+        this.logger = logger;
+        this.mpfConfigRetriever = MPFConfigRetrieverRegistry.getTlMpfConfigRetriever();
+        this.header = header;
+        this.kafkaProducer = ProducerRegistry.getInstance().getKafkaProducer();
+    }
+
+    /**
+     * The general method to publish Fact, which can be used by both rx and nonRx message client
+     * @param messageType   - message type
+     * @param payload       - payload
+     * @return              - Completable
+     */
+    public Completable publishFactBase(String messageType, TLObject payload) {
+        if (StringUtils.isEmpty(messageType) || payload == null) {
+            throw new IllegalArgumentException("messageType or payload is empty");
+        }
+        return NotificationMessageUtils
+                .createFactMessageInternal(MessageUtils.createDNPMessageHeader(header), messageType, payload)
+                .flatMap(MessageUtils::getKafkaProducerRecord)
+                .flatMap(kafkaProducer::rxSend)
+                .ignoreElement();
+    }
+
+    /**
+     * The general method to start a message processing, which can be used by both rx and nonRx message client
+     * @param messageType       - message type
+     * @param payload           - payload
+     * @param messageService    - message service
+     * @return                  - Completable
+     */
+    public Completable startProcessingBase(String messageType, TLObject payload, String messageService) {
+        if (StringUtils.isEmpty(messageType) || StringUtils.isEmpty(messageService) || payload == null) {
+            throw new IllegalArgumentException("messageType or payload is empty");
+        }
+        return DeciderMessageUtils
+                .createStartMessageInternal(MessageUtils.createDNPMessageHeader(header),
+                        messageType, messageService, payload)
+                .flatMap(MessageUtils::getKafkaProducerRecord)
+                .flatMap(kafkaProducer::rxSend)
+                .ignoreElement();
+    }
+}

@@ -28,8 +28,11 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.healthcheck.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.healthcheck.TldbHealthCheck;
+import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
+import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.InitialSettings;
+import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.sdk.utils.VerticleHelper;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -50,10 +53,9 @@ import java.util.Objects;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-import static com.tracelink.dnp.sdk.context.ModuleContext.getModuleContext;
-import static com.tracelink.dnp.sdk.utils.Utils.createStartUpLogger;
 import static com.tracelink.dnp.sdk.TLApplicationVerticle.InternalDelegate.ScanResultHelper;
 
+@SuppressWarnings("rawtypes")
 public class TLApplicationVerticle extends TLBaseVerticle {
     public static final String EVENTS_KEY = "events";
     public static final String TYPES_KEY = "types";
@@ -66,6 +68,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
     private LegacyApplicationVerticleDelegate legacyDelegate;
     private List<InternalDelegate> internalDelegates;
+    private TLMessagePipelineManager messagePipelineManager;
 
     @Override
     protected String getVerticleName() {
@@ -85,7 +88,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         return Observable.fromIterable(internalDelegates).flatMapCompletable(InternalDelegate::onStartup)
                 .andThen(Completable.defer(this::initializePolicyClient))
                 .andThen(Completable.defer(this::loadAuthzSecretKeyFromVault))
-                .andThen(Completable.defer(this::startHealthChecks));
+                .andThen(Completable.defer(this::startHealthChecks))
+                .andThen(Completable.fromAction(() -> baseLogger.info("Application module onStartup complete")));
     }
 
     /**
@@ -95,7 +99,9 @@ public class TLApplicationVerticle extends TLBaseVerticle {
      */
     @Override
     protected Completable onStop() {
-        return Observable.fromIterable(internalDelegates).flatMapCompletable(InternalDelegate::onStop);
+        return Observable.fromIterable(internalDelegates)
+                .flatMapCompletable(InternalDelegate::onStop)
+                .andThen(Completable.fromAction(() -> baseLogger.info("Application module onStop complete")));
     }
 
     /**
@@ -105,26 +111,23 @@ public class TLApplicationVerticle extends TLBaseVerticle {
      */
     @Override
     public Completable rxUnRegisterConsumers() {
-        return getModuleContext()
-                .onSuccess(mdCtx -> baseLogger.info("Shutting down app {}, releasing resources ... ",
+        return Single.just(moduleContext)
+                .doOnSuccess(mdCtx -> baseLogger.info("Shutting down app {}, releasing resources ... ",
                         mdCtx.getAppName()))
                 //removing schemas
                 //TODO remove schemas per module as an enhancement
                 // JIRA -> https://tracelink.jira.com/browse/TLNK-14144
 //                .peek(mdCtx ->
 //                        Try.run(() -> SchemasRepo.getInstance(baseLogger).removeSchemasForApp(mdCtx.getAppName())))
-                .onSuccess(mdCtx -> baseLogger.info("Application {} successfully removed schemas ... ",
+                .doOnSuccess(mdCtx -> baseLogger.info("Application {} successfully removed schemas ... ",
                         mdCtx.getAppName()))
-                .toSingle()
                 .flatMapObservable(moduleContext -> Observable.fromIterable(internalDelegates))
                 .flatMapCompletable(InternalDelegate::rxUnRegisterConsumers);
     }
 
     @Override
     public void registerConsumers() {
-        getModuleContext()
-                .toSingle()
-                .flatMapCompletable(this::createDelegatesAndRegisterConsumers)
+        createDelegatesAndRegisterConsumers()
                 .doOnError(err -> baseLogger.error("Failed to register handlers and modules", err))
                 .andThen(Completable.defer(() -> new VerticleHelper(legacyDelegate.defaultLogger,
                         legacyDelegate.getVertex(),
@@ -144,12 +147,13 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         return "";
     }
 
-    private Completable createDelegatesAndRegisterConsumers(ModuleContext moduleContext) {
-        baseLogger.info(StringUtils.join("Module Context Formed For Module: ",
-                moduleContext.getModuleName(), " applicationName: ", moduleContext.getAppName(),
-                " applicationId: ", moduleContext.getApplicationId(), " manifestIds: ",
-                moduleContext.getManifestIds(), " appversionIds: ", moduleContext.getAppversionIds(),
-                " deploymentName: ", moduleContext.getDeploymentName()));
+    private Completable createDelegatesAndRegisterConsumers() {
+        baseLogger.info(StringUtils.join("Module Context Formed For Module: ", moduleContext.getModuleName(),
+                ", applicationName: ", moduleContext.getAppName(),
+                ", applicationId: ", moduleContext.getApplicationId(),
+                ", manifestIds: ", moduleContext.getManifestIds(),
+                ", appversionIds: ", moduleContext.getAppversionIds(),
+                ", deploymentName: ", moduleContext.getDeploymentName()));
         if (!this.disableRouting) {
             baseLogger.info("Routing is enabled, prefix is: " + moduleContext.getPrefix());
         }
@@ -159,6 +163,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 legacyDelegate,
                 new DnpApplicationVerticleDelegate(this),
                 new DnpApplicationVerticleDelegateRx(this));
+
+        messagePipelineManager = new TLMessagePipelineManager(moduleContext, baseLogger, vertx);
 
         AnnotationProcessor annotationProcessor = new AnnotationProcessor(this.getClass().getClassLoader());
         annotationProcessor.setDeployedAt(moduleContext.getDeployedAt());
@@ -172,7 +178,26 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                                                 .onErrorResumeNext(ex -> {
                                                     baseLogger.error("failed to register consumers", ex);
                                                     return Completable.complete();
-                                                })));
+                                                }))
+                                .andThen(startMessagePipelineManager(moduleContext, scanResultHelper)));
+    }
+
+    private Completable startMessagePipelineManager(ModuleContext moduleContext, ScanResultHelper scanResultHelper) {
+
+        if (scanResultHelper.messageHandlersMap.size() == 0) {
+            // No message handler scanned, no need to start message pipeline manager
+            return Completable.complete();
+        } else {
+            return Single.just(new TLMessagePipelineManager(moduleContext, baseLogger, vertx))
+                    .map(msgPipelineManager -> {
+                        this.messagePipelineManager = msgPipelineManager;
+                        return msgPipelineManager;
+                    })
+                    .doOnError(err -> baseLogger.error("Fail to create message pipeline manager", err))
+                    .flatMapCompletable(messagePipelineManager -> messagePipelineManager.start())
+                    .doOnError(err -> baseLogger.error("Fail to start message pipeline manager", err))
+                    .doOnComplete(() -> baseLogger.info("Successfully start the message pipeline"));
+        }
     }
 
     /**
@@ -285,14 +310,17 @@ public class TLApplicationVerticle extends TLBaseVerticle {
      */
     private Completable initializePolicyClient() {
         if (legacyDelegate.initialSettings.getEnableAuthz()) {
-            return ModuleContext.getModuleContext()
+            ContextLogger policyLogger = Utils.createLogger(vertx,
+                    Utils.STARTUP_DATASPACE, "authorization-manager:policy", Utils.STARTUP_OWNERID,
+                    getClass(), null, moduleContext);
+
+            return Single.just(moduleContext)
                     .map(ModuleContext::getApplicationId)
-                    .toSingle()
                     .map(appId -> TLPolicyLoader.init(legacyDelegate.startupContext, legacyDelegate.getVertex(),
                             OpaConfigurationConstants.OPA_CLIENT_PORT,
                             appId,
                             legacyDelegate.initialSettings.getPolicyLoaderIntervalMs(),
-                            legacyDelegate.defaultLogger))
+                            policyLogger))
                     .flatMapCompletable(TLPolicyLoader::startPolicyLoading);
         } else {
             return Completable.complete();
@@ -317,12 +345,17 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     }
 
     abstract static class InternalDelegate {
+        final TLApplicationVerticle parent;
+        final ContextLogger defaultLogger;
         InitialSettings initialSettings;
-        ContextLogger defaultLogger;
-        TLApplicationVerticle parent;
 
         InternalDelegate(TLApplicationVerticle parent) {
+            LogLicensePlate logLicensePlate = new LogLicensePlate(parent.baseLogger.getLicensePlate());
+
             this.parent = parent;
+            this.defaultLogger = Utils.createLogger(getVertex(),
+                    Utils.STARTUP_DATASPACE, Utils.STARTUP_EVENTNAME, Utils.STARTUP_OWNERID,
+                    this.getClass(), logLicensePlate.generateChildLicensePlate(), parent.moduleContext);
         }
 
         abstract Completable registerHandlersAndAppModules(ModuleContext moduleContext,
@@ -354,6 +387,10 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
         io.vertx.reactivex.core.Vertx getVertex() {
             return parent.vertx;
+        }
+
+        Single<ModuleContext> getModuleContext() {
+            return Single.just(parent.moduleContext);
         }
 
         /**
@@ -397,11 +434,11 @@ public class TLApplicationVerticle extends TLBaseVerticle {
          */
         Completable registerConsumers(ModuleContext moduleContext, ScanResultHelper scanResultHelper) {
 
-            defaultLogger = createStartUpLogger(getVertex(), "default", "startup", "prometheus",
-                    this.getClass(), baseLogger.getLicensePlate());
             defaultLogger.info("IS DEBUG ENABLED {}, IS INFO ENABLED {}, IS ERROR ENABLED {}, IS WARN ENABLED {},"
-                            + " IS TRACE ENABLED {} ", baseLogger.isDebugEnabled(), baseLogger.isInfoEnabled(),
-                    baseLogger.isErrorEnabled(), baseLogger.isWarnEnabled(), baseLogger.isTraceEnabled());
+                            + " IS TRACE ENABLED {} ", parent.baseLogger.isDebugEnabled(),
+                    parent.baseLogger.isInfoEnabled(), parent.baseLogger.isErrorEnabled(),
+                    parent.baseLogger.isWarnEnabled(), parent.baseLogger.isTraceEnabled());
+
             return Try.run(() -> {
                 initialSettings = new InitialSettings(moduleContext.getConfigMap(), moduleContext);
                 if (Objects.isNull(initialSettings.getInternalHeader())) {

@@ -15,16 +15,18 @@ import io.vertx.reactivex.config.ConfigRetriever;
 import io.vertx.reactivex.core.Vertx;
 
 import java.io.File;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Optional;
 
 public class TLConfigRetriever {
 
-    private Vertx vertx;
+    private final Vertx vertx;
+    private final ContextLogger contextLogger;
     private Single<ConfigRetriever> k8sRetrieverRx;
     private ConfigRetriever k8sRetriever;
     private String mapName = ":";
     private Handler<ConfigChange> onChangeHandler = null;
-    private ContextLogger contextLogger;
 
     public TLConfigRetriever(Vertx vertx, ContextLogger contextLogger) {
         this.vertx = vertx;
@@ -89,6 +91,10 @@ public class TLConfigRetriever {
         ConfigStoreOptions store ;
 
         if (locatorInfo.local) {
+            if (!Files.exists(Path.of(mapName))) {
+                mapName = System.getProperty("user.dir") + "/src/main/resources/localConfig";
+            }
+
             store = new ConfigStoreOptions()
                     .setType("file")
                     .setOptional(false)
@@ -121,7 +127,7 @@ public class TLConfigRetriever {
         info.deploymentName = jsonObject.getString("DEPLOYMENT_NAME", info.deploymentName);
         info.deploymentTag = jsonObject.getString("DEPLOYMENT_TAG", info.deploymentTag);
         info.namespace = jsonObject.getString("NAMESPACE", info.namespace);
-        contextLogger.info(Json.encodePrettily(info));
+        contextLogger.info("LocatorInfo: {}", Json.encode(info));
         return info;
     }
 }

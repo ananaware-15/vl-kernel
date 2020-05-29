@@ -9,13 +9,19 @@
 package com.tracelink.dnp.sdk.handlers.messages;
 
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
+import com.tracelink.dnp.api.context.DnpContext;
+import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.handlers.messages.TLDeciderMessageHandler;
+import com.tracelink.dnp.api.messages.TLDeciderMessageReturn;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseDeciderProcessor;
+import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.repo.TLDecidersRepo;
+import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 
 import java.util.concurrent.ExecutorService;
@@ -23,7 +29,6 @@ import java.util.concurrent.ExecutorService;
 /**
  * The class for non-reactive decider processor
  *
- * @author: Andy Nie
  */
 public class DnpDeciderProcessor extends DnpBaseDeciderProcessor {
 
@@ -64,6 +69,11 @@ public class DnpDeciderProcessor extends DnpBaseDeciderProcessor {
                 });
     }
 
+    @Override
+    public String getName() {
+        return String.format("%s:%s", messageService, messageType);
+    }
+
     /**
      * Get annotation for non-reactive decider handler
      * @return Try of TLMessageHandler
@@ -74,7 +84,19 @@ public class DnpDeciderProcessor extends DnpBaseDeciderProcessor {
     }
 
     @Override
-    public String getName() {
-        return String.format("%s:%s", messageService, messageType);
+    protected Single<TLDeciderMessageReturn> handleMessage(MPFIntermidateMessage mpfIntermidateMessage) {
+        return RxUtils.rxBlocking(() -> handleMessageNonRx(mpfIntermidateMessage), threadPool)
+                .flatMap(Try::toSingle);
     }
+
+    private Try<TLDeciderMessageReturn> handleMessageNonRx(MPFIntermidateMessage mpfIntermidateMessage) {
+        DnpContext dnpContext = (DnpContext)mpfIntermidateMessage.getContext();
+        MPFContext mpfContext = mpfIntermidateMessage.getMpfContext();
+
+        return Try.of(() ->
+                deciderMessageHandler
+                        .processMessage(dnpContext , mpfContext, mpfIntermidateMessage.getPayload())
+        );
+    }
+
 }

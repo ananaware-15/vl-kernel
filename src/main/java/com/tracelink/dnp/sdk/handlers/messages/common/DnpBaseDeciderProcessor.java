@@ -11,27 +11,46 @@ package com.tracelink.dnp.sdk.handlers.messages.common;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.handlers.messages.TLDeciderMessageHandler;
+import com.tracelink.dnp.api.messages.TLDeciderMessage;
+import com.tracelink.dnp.api.messages.TLDeciderMessageReturn;
+import com.tracelink.dnp.api.messages.TLDeciderMessageReturnError;
+import com.tracelink.dnp.api.messages.TLDeciderMessageReturnSuccess;
+import com.tracelink.dnp.api.messages.TLFactMessage;
+import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.handlers.messages.DnpDeciderProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
+import com.tracelink.dnp.sdk.handlers.messages.rx.DnpDeciderProcessorRx;
+import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
+import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.repo.TLDecidersRepo;
+import com.tracelink.dnp.sdk.mpf.utils.DeciderMessageUtils;
+import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
+import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
+import io.reactivex.Observable;
+import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.ExecutorService;
 
+/**
+ * The class for BaseDeciderProcessor that has common methods for both rx and non-rx DeciderProcessor
+ */
 public abstract class DnpBaseDeciderProcessor implements TLMessageProcessor {
 
     private TLDecidersRepo decidersRepo;
     protected ContextLogger defaultLogger;
 
-    private final Vertx vertx;
-    private final ExecutorService threadPool;
-    private final JsonObject moduleConfig;
-    private final ModuleContext moduleContext;
+    protected final Vertx vertx;
+    protected final ExecutorService threadPool;
+    protected final JsonObject moduleConfig;
+    protected final ModuleContext moduleContext;
 
     protected DnpBaseDeciderProcessor(Vertx vertx,
                                       ExecutorService threadPool,
@@ -68,6 +87,17 @@ public abstract class DnpBaseDeciderProcessor implements TLMessageProcessor {
     }
 
     /**
+     * Abstract method to get annotations for reactive or nonreactive deciders
+     * @return Try of TLMessageHandler
+     */
+    protected abstract Try<TLMessageHandler> getAnnotationInformation();
+
+    private ContextLogger createLogger(String licensePlate) {
+        return Utils.createLogger(vertx, "default", "startup", "prometheus",
+                this.getClass(), licensePlate, moduleContext);
+    }
+
+    /**
      * Get prefix for decider
      * @return prefix
      */
@@ -76,14 +106,91 @@ public abstract class DnpBaseDeciderProcessor implements TLMessageProcessor {
         return moduleContext.getPrefix();
     }
 
-    /**
-     * Abstract method to get annotations for reactive or nonreactive deciders
-     * @return Try of TLMessageHandler
-     */
-    protected abstract Try<TLMessageHandler> getAnnotationInformation();
+    protected abstract Single<TLDeciderMessageReturn> handleMessage(MPFIntermidateMessage intermidateMessage);
 
-    private ContextLogger createLogger(String licensePlate) {
-        return Utils.createLogger(vertx, "default", "startup", "prometheus",
-                this.getClass(), licensePlate);
+    @Override
+    public Single<List<MessageInternal>> processMessage(MPFIntermidateMessage mpfIntermidateMessage) {
+        return Single.just(mpfIntermidateMessage)
+                .map(this::preProcess)
+                .flatMap(this::handleMessage)
+                .flatMap(deciderMessageReturn -> postProcess(mpfIntermidateMessage, deciderMessageReturn));
+    }
+
+    // TODO remove message client for message handler
+    private TLContext buildContext(MessageInternal messageInternal) {
+        if (this instanceof DnpDeciderProcessor) {
+            return DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.NON_RX)
+                    .withConfig(moduleConfig)
+                    .withHeader(MessageUtils.getHeadersFromMessage(messageInternal.getDnpMessageHeaderInternal()))
+                    .withLogger(defaultLogger)
+                    .withModuleContext(moduleContext)
+                    .withVertx(vertx)
+                    .build();
+        } else if (this instanceof DnpDeciderProcessorRx) {
+            return DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
+                    .withConfig(moduleConfig)
+                    .withHeader(MessageUtils.getHeadersFromMessage(messageInternal.getDnpMessageHeaderInternal()))
+                    .withLogger(defaultLogger)
+                    .withModuleContext(moduleContext)
+                    .withVertx(vertx)
+                    .build();
+        } else {
+            throw new IllegalArgumentException("invalid message processor");
+        }
+    }
+
+    private MPFIntermidateMessage preProcess(MPFIntermidateMessage mpfIntermidateMessage) {
+        mpfIntermidateMessage.setContext(buildContext(mpfIntermidateMessage.getMessageInternal()));
+        return mpfIntermidateMessage;
+    }
+
+    private Single<List<MessageInternal>> postProcess(MPFIntermidateMessage mpfIntermidateMessage,
+                                                      TLDeciderMessageReturn deciderMessageReturn) {
+        if (deciderMessageReturn.isError()) {
+            return handleErrorReturn(mpfIntermidateMessage, (TLDeciderMessageReturnError) deciderMessageReturn);
+        } else {
+            return handleSuccessReturn(mpfIntermidateMessage, (TLDeciderMessageReturnSuccess) deciderMessageReturn);
+        }
+    }
+
+    // TODO handle error
+    private Single<List<MessageInternal>> handleErrorReturn(MPFIntermidateMessage mpfIntermidateMessage,
+                                                            TLDeciderMessageReturnError deciderMessageReturnError) {
+
+        return Single.just(List.of(mpfIntermidateMessage.getMessageInternal()));
+    }
+
+    private Single<List<MessageInternal>> handleSuccessReturn(MPFIntermidateMessage mpfIntermidateMessage,
+                                                              TLDeciderMessageReturnSuccess
+                                                                      deciderMessageReturnSuccess) {
+        // TODO Check null, map to standard error exception
+        TLDeciderMessage deciderMessage = deciderMessageReturnSuccess.getDeciderMessage();
+        List<TLFactMessage> factMessages = deciderMessageReturnSuccess.getFacts();
+
+        Single<List<MessageInternal>> factsInternal = Single.just(factMessages)
+                .flatMapObservable(Observable::fromIterable)
+                .flatMapSingle(tlFactMessage -> {
+                    MessageInternal messageInternal = mpfIntermidateMessage.getMessageInternal().clone();
+                    return NotificationMessageUtils.createFactMessageInternal(
+                            messageInternal.getDnpMessageHeaderInternal(),
+                            tlFactMessage.getMessageType(),
+                            tlFactMessage.getPayload()
+                    );
+                })
+                .toList();
+
+        Single<MessageInternal> decisionInternal = Single.just(deciderMessage)
+                .flatMap(tlDeciderMessage -> {
+                    MessageInternal messageInternal = mpfIntermidateMessage.getMessageInternal().clone();
+                    return DeciderMessageUtils.createDecisionMessageInternal(messageInternal, tlDeciderMessage);
+                });
+
+        return decisionInternal.zipWith(factsInternal, (decision, facts) -> {
+            List<MessageInternal> messageInternals = new ArrayList<>();
+            messageInternals.addAll(facts);
+            messageInternals.add(decision);
+            facts.add(decision);
+            return messageInternals;
+        });
     }
 }

@@ -9,21 +9,24 @@
 package com.tracelink.dnp.sdk.handlers.messages.rx;
 
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
+import com.tracelink.dnp.api.context.messages.MPFContext;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.handlers.messages.TLActivityMessageHandler;
 import com.tracelink.dnp.api.handlers.messages.rx.TLActivityMessageHandlerRx;
+import com.tracelink.dnp.api.messages.TLActivityMessageReturn;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseActivityProcessor;
+import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 
 import java.util.concurrent.ExecutorService;
 
 /**
  * The class for reactive activity processor
- *
- * @author: Andy Nie
  */
 public class DnpActivityProcessorRx extends DnpBaseActivityProcessor {
 
@@ -74,5 +77,13 @@ public class DnpActivityProcessorRx extends DnpBaseActivityProcessor {
     @Override
     public String getName() {
         return String.format("%s:%s", messageService, messageType);
+    }
+
+    @Override
+    protected Single<TLActivityMessageReturn> handleMessage(MPFIntermidateMessage mpfIntermidateMessage) {
+        DnpContextRx dnpContextRx = (DnpContextRx)mpfIntermidateMessage.getContext();
+        MPFContext mpfContext = mpfIntermidateMessage.getMpfContext();
+
+        return activityMessageHandler.processMessage(dnpContextRx , mpfContext, mpfIntermidateMessage.getPayload());
     }
 }

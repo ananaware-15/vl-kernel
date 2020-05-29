@@ -8,6 +8,7 @@
 
 package com.tracelink.dnp.sdk.handlers.messages;
 
+import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.messages.MPFContext;
@@ -26,7 +27,6 @@ import org.junit.Test;
 /**
  * The test class for DnpDeciderProcessor
  *
- * @author: Andy Nie
  */
 public class DnpDeciderProcessorTest extends DnpBaseDeciderProcessorTest {
 
@@ -60,10 +60,10 @@ public class DnpDeciderProcessorTest extends DnpBaseDeciderProcessorTest {
             messageType = PROCESSOR_MSG_TYPE,
             messageService = PROCESSOR_MSG_SERVICE
     )
-    public static class Decider1 extends TLDeciderMessageHandler<HelloRequest> {
+    public static class Decider1 extends TLDeciderMessageHandler {
 
         @Override
-        public TLDeciderMessageReturn processMessage(DnpContext dnpContext, MPFContext mpfContext, HelloRequest payload) {
+        public TLDeciderMessageReturn processMessage(DnpContext dnpContext, MPFContext mpfContext, TLObject payload) {
             return null;
         }
     }

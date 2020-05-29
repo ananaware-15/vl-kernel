@@ -12,12 +12,15 @@ import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.handlers.messages.TLDeciderMessageHandler;
 import com.tracelink.dnp.api.handlers.messages.rx.TLDeciderMessageHandlerRx;
+import com.tracelink.dnp.api.messages.TLDeciderMessageReturn;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.DnpDeciderProcessor;
+import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.repo.TLDecidersRepo;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.After;
 import org.junit.AfterClass;
@@ -35,7 +38,6 @@ import static org.junit.Assume.assumeTrue;
 /**
  * The test class for DnpBaseDeciderProcessor
  *
- * @author: Andy Nie
  */
 public class DnpBaseDeciderProcessorTest {
 
@@ -83,6 +85,11 @@ public class DnpBaseDeciderProcessorTest {
 
         @Override
         protected Try<TLMessageHandler> getAnnotationInformation() {
+            return null;
+        }
+
+        @Override
+        protected Single<TLDeciderMessageReturn> handleMessage(MPFIntermidateMessage intermidateMessage) {
             return null;
         }
 

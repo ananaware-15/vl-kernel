@@ -20,6 +20,8 @@ import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
+import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.exceptions.HandlerException;
 import com.tracelink.dnp.sdk.handlers.events.DnpEventProcessor;
 import com.tracelink.dnp.sdk.logging.ContextKeys;
@@ -47,6 +49,7 @@ import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
@@ -70,7 +73,8 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
 
     protected final ExecutorService threadPool;
     protected final Vertx vertx;
-    protected final JsonObject moduleConfig;
+    protected JsonObject moduleConfig;
+    protected ModuleContext moduleContext;
     protected TypeReferenceWrapper<T> requestClass;
     protected TypeReferenceWrapper<V> responseClass;
     protected ContextLogger defaultLogger;
@@ -81,32 +85,48 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     private final EventBus eventBus;
     private final EventUtils eventUtils;
     private final ErrorHandlingUtils exceptionUtils;
-    private final BusinessContextConfiguration businessContextCfg;
     private final PropertiesUtils propertiesUtils = new PropertiesUtils();
     private final String prefix;
 
     private final String className;
     private MessageConsumer<String> messageConsumer;
     private Disposable consumerDisposable;
+    private BusinessContextConfiguration businessContextCfg;
 
     protected DnpBaseEventProcessor(Vertx vertx,
                                     ExecutorService threadPool,
                                     JsonObject moduleConfig,
                                     String licensePlate,
-                                    String prefix) {
+                                    String prefix,
+                                    ModuleContext moduleContext) {
         this.vertx = vertx;
         this.threadPool = threadPool;
         this.moduleConfig = JsonObject.of(moduleConfig.getMap());
-        this.defaultLogger = createLogger(licensePlate);
         this.prefix = prefix;
+        this.moduleContext = moduleContext;
+        this.defaultLogger = createLogger(licensePlate);
 
         this.className = getClass().getSimpleName();
         this.eventBus = vertx.eventBus();
         this.eventUtils = new EventUtils(vertx, defaultLogger);
         this.exceptionUtils = new ErrorHandlingUtils();
+        this.businessContextCfg = parseBusinessContextConfiguration(moduleConfig);
 
+        ModuleConfigMonitor.register(moduleContext.getModuleName(), this::onConfigChange);
+    }
+
+    private void onConfigChange(Map<String, Object> configMap) {
+        defaultLogger.info("{} onConfigChange : new  : {}", getLoggerName(), Json.encode(configMap));
+        defaultLogger.info("{} onConfigChange : prev : {}", getLoggerName(), moduleConfig.toString());
+
+        this.moduleConfig = JsonObject.of(configMap);
+        this.moduleContext = ModuleContext.builder(this.moduleContext).withConfigMap(configMap).build();
+        this.businessContextCfg = parseBusinessContextConfiguration(moduleConfig);
+    }
+
+    private BusinessContextConfiguration parseBusinessContextConfiguration(JsonObject config) {
         String path = "logging." + ContextKeys.BUSINESS_CONTEXT;
-        businessContextCfg = Try.of(() -> moduleConfig.at(path, BusinessContextConfiguration.class))
+        return Try.of(() -> config.at(path, BusinessContextConfiguration.class))
                 .filter(Objects::nonNull)
                 .getOrElseGet(ex -> {
                     if (!(ex instanceof NoSuchElementException)) {
@@ -142,12 +162,13 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
 
     private ContextLogger createLogger(String licensePlate) {
         return Utils.createLogger(vertx, "default", "startup", "prometheus",
-                this.getClass(), licensePlate);
+                this.getClass(), licensePlate, moduleContext);
     }
 
     private ContextLogger createLogger(HeadersInternalRequestHeaderV2 headers) {
         return Utils.createLogger(vertx, headers.getDataspace(), headers.getEventName(),
-                headers.getContext().getOwnerId(), getLoggerName(), headers.getLicensePlate());
+                headers.getContext().getOwnerId(), getLoggerName(), headers.getLicensePlate(),
+                moduleContext);
     }
 
     private Try<MessageConsumer<String>> registerTry() {

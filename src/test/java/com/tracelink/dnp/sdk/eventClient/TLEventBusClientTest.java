@@ -8,6 +8,7 @@ import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.annotations.testCases.schema.HelloResponseSchema;
 import com.tracelink.dnp.sdk.annotations.testCases.schema.HelloSchema;
+import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.DefaultClients;
 import com.tracelink.dnp.sdk.context.DefaultContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -18,6 +19,7 @@ import com.tracelink.dnp.sdk.events.client.TLEventClient;
 import com.tracelink.dnp.sdk.healthcheck.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.utils.Utils;
+import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
 import io.vertx.core.DeploymentOptions;
 import io.vertx.core.VertxOptions;
@@ -27,7 +29,8 @@ import io.vertx.ext.unit.junit.VertxUnitRunner;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.VertxPrometheusOptions;
 import io.vertx.reactivex.core.Vertx;
-import io.vertx.spi.cluster.hazelcast.HazelcastClusterManager;
+import io.vertx.spi.cluster.ignite.IgniteClusterManager;
+import org.apache.commons.lang3.reflect.FieldUtils;
 import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Before;
@@ -53,6 +56,7 @@ import static org.hamcrest.Matchers.is;
 import static org.hamcrest.junit.MatcherAssert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 
+//TODO FIX THIS
 @SuppressWarnings("deprecation")
 @RunWith(VertxUnitRunner.class)
 public class TLEventBusClientTest {
@@ -100,6 +104,7 @@ public class TLEventBusClientTest {
                 .withAppName("app1")
                 .withConfigMap(configMap)
                 .build();
+        ApplicationContext.init(moduleContext);
 
         JsonObject deployConfig = new JsonObject()
                 .put("deploymentName", moduleContext.getDeploymentName())
@@ -116,13 +121,15 @@ public class TLEventBusClientTest {
                         .setPrometheusOptions(new VertxPrometheusOptions().setEnabled(true))
                         .setEnabled(true);
 
-        ClusterManager mgr = new HazelcastClusterManager();
+        ClusterManager mgr = new IgniteClusterManager();
         VertxOptions vertxOptions = new VertxOptions().setClusterManager(mgr).setMetricsOptions(micrometerMetricsOptions);
         vertx = Vertx.rxClusteredVertx(vertxOptions).blockingGet();
         contextLogger =
-                Utils.createLogger(vertx, "", "", "", TLEventBusClientTest.class, null);
+                Utils.createLogger(vertx, "", "", "", TLEventBusClientTest.class, null, null);
 
         WorldviewClientsCache.getInstance().init(vertx);
+        //Clearing the ApplicationHealthCheck INSTANCE in case it was already initialized.
+        Try.run(() -> FieldUtils.writeDeclaredStaticField(ApplicationHealthCheck.class, "INSTANCE", null, true));
         ApplicationHealthCheck.init(vertx.getDelegate(), 60000L);
         prefixLookupManager = Mockito.mock(PrefixLookupManagerVertex.class);
 

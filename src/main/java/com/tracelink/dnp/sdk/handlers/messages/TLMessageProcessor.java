@@ -8,20 +8,18 @@
 
 package com.tracelink.dnp.sdk.handlers.messages;
 
-import com.tracelink.dnp.api.annotation.TLHandler;
-import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.TLContext;
-import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
-import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlersRepo;
+import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
+import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
-import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
-import org.apache.commons.lang3.NotImplementedException;
+import io.reactivex.Single;
+
+import java.util.List;
 
 /**
  * The interface for message processor
  *
- * @author: Andy Nie
  */
 public interface TLMessageProcessor {
     /**
@@ -51,6 +49,13 @@ public interface TLMessageProcessor {
     String getName();
 
     /**
+     * Handle message
+     * @param mpfIntermidateMessage - input
+     * @return output
+     */
+    Single<List<MessageInternal>> processMessage(MPFIntermidateMessage mpfIntermidateMessage);
+
+    /**
      * Get FQN for message handlers
      * @return FQN(fullyQualifiedName)
      */
@@ -65,4 +70,6 @@ public interface TLMessageProcessor {
     default boolean disableRouting() {
         return PropertiesUtils.disableRouting();
     }
+
+
 }

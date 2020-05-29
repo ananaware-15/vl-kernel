@@ -26,6 +26,9 @@ import static java.lang.String.format;
  */
 public class TLBaseVerticleTest {
 
+    Vertx vertx;
+    ContextLogger baselogger;
+
     @BeforeClass
     public static void before() {
         System.out.println("*************************************************************");
@@ -42,16 +45,16 @@ public class TLBaseVerticleTest {
 
     @Before
     public void init() {
-        ContextLogger baseLogger = Utils.createStartUpLogger(Vertx.vertx(), "default", "startup", "prometheus", this.getClass(), null);
-        Whitebox.setInternalState(TLBaseVerticle.class, "baseLogger", baseLogger);
+        vertx = Vertx.vertx();
+        baselogger = Utils.createLogger(vertx, "default", "startup", "promethus", this.getClass(), null);
     }
 
     @Test
-    public void testThreadPoolSettings() {
-
-
+    public void testThreadPoolSettings() throws Exception{
 
         TLBaseVerticle baseVerticle = new TLApplicationVerticle();
+        Whitebox.setInternalState(baseVerticle, "vertx", vertx);
+        Whitebox.setInternalState(baseVerticle, "baseLogger", baselogger);
 
         String noThreadPoolConfig = "{\n" +
                 "  \"deploymentName\": \"dep1\",\n" +
@@ -74,9 +77,16 @@ public class TLBaseVerticleTest {
 
         JsonObject config = new JsonObject(noThreadPoolConfig);
         Whitebox.setInternalState(baseVerticle, "config", config);
-        baseVerticle.setupThreadPools();
+        Whitebox.invokeMethod(baseVerticle, "setupThreadPool");
         Assert.assertEquals(baseVerticle.threadPool, baseVerticle.messageHandlersThreadPool);
         Assert.assertTrue(baseVerticle.threadPool != null);
+    }
+
+    @Test
+    public void messageThreadPoolTest2() throws Exception{
+        TLBaseVerticle baseVerticle = new TLApplicationVerticle();
+        Whitebox.setInternalState(baseVerticle, "vertx", vertx);
+        Whitebox.setInternalState(baseVerticle, "baseLogger", baselogger);
 
         String eventThreadPoolConfig = "{\n" +
                 "  \"deploymentName\": \"dep1\",\n" +
@@ -98,11 +108,18 @@ public class TLBaseVerticleTest {
                 "  }\n" +
                 "}";
 
-        config = new JsonObject(eventThreadPoolConfig);
+        JsonObject config = new JsonObject(eventThreadPoolConfig);
         Whitebox.setInternalState(baseVerticle, "config", config);
-        baseVerticle.setupThreadPools();
+        Whitebox.invokeMethod(baseVerticle, "setupThreadPool");
         Assert.assertEquals(baseVerticle.threadPool, baseVerticle.messageHandlersThreadPool);
         Assert.assertTrue(baseVerticle.threadPool != null);
+    }
+
+    @Test
+    public void messageThreadPoolTest3() throws Exception{
+        TLBaseVerticle baseVerticle = new TLApplicationVerticle();
+        Whitebox.setInternalState(baseVerticle, "vertx", vertx);
+        Whitebox.setInternalState(baseVerticle, "baseLogger", baselogger);
 
         String inValidEventThreadPoolConfig = "{\n" +
                 "  \"deploymentName\": \"dep1\",\n" +
@@ -124,11 +141,18 @@ public class TLBaseVerticleTest {
                 "  }\n" +
                 "}";
 
-        config = new JsonObject(inValidEventThreadPoolConfig);
+        JsonObject config = new JsonObject(inValidEventThreadPoolConfig);
         Whitebox.setInternalState(baseVerticle, "config", config);
-        baseVerticle.setupThreadPools();
+        Whitebox.invokeMethod(baseVerticle, "setupThreadPool");
         Assert.assertEquals(baseVerticle.threadPool, baseVerticle.messageHandlersThreadPool);
         Assert.assertTrue(baseVerticle.threadPool != null);
+    }
+
+    @Test
+    public void messageThreadPoolTest4() throws Exception{
+        TLBaseVerticle baseVerticle = new TLApplicationVerticle();
+        Whitebox.setInternalState(baseVerticle, "vertx", vertx);
+        Whitebox.setInternalState(baseVerticle, "baseLogger", baselogger);
 
         String messageThreadPoolConfig = "{\n" +
                 "  \"deploymentName\": \"dep1\",\n" +
@@ -151,9 +175,9 @@ public class TLBaseVerticleTest {
                 "  }\n" +
                 "}";
 
-        config = new JsonObject(messageThreadPoolConfig);
+        JsonObject config = new JsonObject(messageThreadPoolConfig);
         Whitebox.setInternalState(baseVerticle, "config", config);
-        baseVerticle.setupThreadPools();
+        Whitebox.invokeMethod(baseVerticle, "setupThreadPool");
         Assert.assertTrue(baseVerticle.threadPool != baseVerticle.messageHandlersThreadPool);
         Assert.assertTrue(baseVerticle.threadPool != null);
         Assert.assertTrue(baseVerticle.messageHandlersThreadPool != null);

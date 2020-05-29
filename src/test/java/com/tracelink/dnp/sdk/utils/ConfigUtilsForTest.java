@@ -18,7 +18,6 @@ import java.util.Map;
 /**
  * Test Util calss for config
  *
- * @author: Andy Nie
  */
 public class ConfigUtilsForTest {
     public static JsonObject getGeneralConfig() {

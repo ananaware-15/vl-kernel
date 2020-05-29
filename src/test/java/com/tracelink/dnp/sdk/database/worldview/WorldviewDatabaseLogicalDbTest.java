@@ -61,7 +61,7 @@ public class WorldviewDatabaseLogicalDbTest {
         mockingWorldview = new MockingWorldview();
         schemaManager = mockingWorldview.wv.getSchemaManager();
         contextLogger = Utils
-                .createLogger(mockingWorldview.vertx, "", "", "", WorldviewDatabaseLogicalDbTest.class, null);
+                .createLogger(mockingWorldview.vertx, "", "", "", WorldviewDatabaseLogicalDbTest.class, null, null);
         /**
          * Load the schemas that will be used in these test cases.
          * Customize more load schemas functions for other tests.

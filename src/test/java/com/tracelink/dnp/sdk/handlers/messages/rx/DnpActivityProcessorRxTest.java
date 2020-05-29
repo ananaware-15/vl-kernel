@@ -30,7 +30,6 @@ import org.junit.Test;
 /**
  * The class for DnpActivityProcessor
  *
- * @author: Andy Nie
  */
 public class DnpActivityProcessorRxTest extends DnpBaseActivityProcessorTest {
 

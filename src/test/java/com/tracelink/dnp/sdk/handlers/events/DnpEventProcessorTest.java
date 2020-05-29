@@ -9,6 +9,7 @@ import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.api.handlers.events.DnpEventHandler;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
+import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.exceptions.HandlerException;
@@ -21,6 +22,7 @@ import com.tracelink.dnp.sdk.healthcheck.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.logging.ContextKeys;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
+import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.dnp.utils.parser.TypeReferences;
@@ -36,6 +38,10 @@ import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.Message;
 import io.vertx.reactivex.core.eventbus.MessageConsumer;
 import org.hamcrest.junit.MatcherAssert;
+import org.junit.After;
+import org.junit.AfterClass;
+import org.junit.Before;
+import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
@@ -69,8 +75,31 @@ import static org.mockito.ArgumentMatchers.anyString;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
-@PrepareForTest({})
 public class DnpEventProcessorTest extends ProcessorTestBase {
+    
+    @BeforeClass
+    public static void before() {
+        System.out.println("*************************************************************");
+        System.out.println(String.format("**** Begin Test %s", DnpEventProcessorTest.class));
+        System.out.println("**** Any warning and errors after this point are expected");
+        System.out.println("*************************************************************");
+    }
+    @AfterClass
+    public static void after() {
+        System.out.println("*************************************************************");
+        System.out.println(String.format("**** End Test %s", DnpEventProcessorTest.class));
+        System.out.println("*************************************************************");
+    }
+
+    @Before
+    public void init() {
+        Whitebox.setInternalState(MPFConfigRetrieverRegistry.class, "initialized", true);
+        ProducerRegistry producerRegistry = ProducerRegistry.getInstance();
+        Whitebox.setInternalState(producerRegistry, "initialized", true);
+    }
+
+    @After
+    public void clean() {}
 
     @Test
     public void testRegister() {
@@ -154,6 +183,7 @@ public class DnpEventProcessorTest extends ProcessorTestBase {
                 .withHeader(header)
                 .withConfig(configObj)
                 .withLogger(contextLogger)
+                .withModuleContext(moduleContext)
                 .withVertx(vertx)
                 .buildNonRx();
 
@@ -216,6 +246,7 @@ public class DnpEventProcessorTest extends ProcessorTestBase {
                 .withHeader(header)
                 .withConfig(defaultConfig)
                 .withLogger(contextLogger)
+                .withModuleContext(moduleContext)
                 .withVertx(vertx)
                 .buildNonRx();
 
@@ -323,26 +354,25 @@ public class DnpEventProcessorTest extends ProcessorTestBase {
         assertThat(header.getErrMsg(), containsString("DEMO"));
     }
 
-    // TODO: Temporarily commented out due to removal of health check
-//    @Test
-//    public void testHandlerServiceUnavailableErrorFullPipe() throws InterruptedException {
-//        PowerMockito.when(ApplicationHealthCheck.isHealthy()).thenReturn(false);
-//        String payloadText = "TEST FULL";
-//        Message<Object> reply = runFullPipelineTest(payloadText, new TLEventHandlerProcessFail(), false, false);
-//
-//        MultiMap replyHeaders = reply.headers();
-//        var optHeaders = Optional.ofNullable(replyHeaders.get("headerJson"));
-//        assertThat(optHeaders.isPresent(), is(true));
-//
-//        var headerTry = Try.of(() -> Json.decodeValue(optHeaders.get(), HeadersInternalResponseHeaderV2.class));
-//        assertThat(headerTry.isSuccess(), is(true));
-//
-//        HeadersInternalResponseHeaderV2 header = headerTry.get();
-//        assertThat(header.getEventName(), is("foo:bar-response:v1"));
-//        assertThat(header.getIsErr(), is(true));
-//        assertThat(header.getExceptionName(), is(ServiceTemporaryUnavailableException.class.getSimpleName()));
-//        assertThat(header.getErrMsg(), containsString("unavailable"));
-//    }
+    @Test
+    public void testHandlerServiceUnavailableErrorFullPipe() throws InterruptedException {
+        PowerMockito.when(ApplicationHealthCheck.isHealthy()).thenReturn(false);
+        String payloadText = "TEST FULL";
+        Message<Object> reply = runFullPipelineTest(payloadText, new TLEventHandlerProcessFail(), false, false);
+
+        MultiMap replyHeaders = reply.headers();
+        var optHeaders = Optional.ofNullable(replyHeaders.get("headerJson"));
+        assertThat(optHeaders.isPresent(), is(true));
+
+        var headerTry = Try.of(() -> Json.decodeValue(optHeaders.get(), HeadersInternalResponseHeaderV2.class));
+        assertThat(headerTry.isSuccess(), is(true));
+
+        HeadersInternalResponseHeaderV2 header = headerTry.get();
+        assertThat(header.getEventName(), is("foo:bar-response:v1"));
+        assertThat(header.getIsErr(), is(true));
+        assertThat(header.getExceptionName(), is(ServiceTemporaryUnavailableException.class.getSimpleName()));
+        assertThat(header.getErrMsg(), containsString("unavailable"));
+    }
 
     private Message<Object> runFullPipelineTest(String payload,
                                                 DnpEventHandler<HelloRequest, HelloResponse> handler,
@@ -361,6 +391,7 @@ public class DnpEventProcessorTest extends ProcessorTestBase {
                 .withHeader(header)
                 .withConfig(defaultConfig)
                 .withLogger(contextLogger)
+                .withModuleContext(moduleContext)
                 .withVertx(vertx)
                 .buildNonRx();
         processor.register(context);

@@ -22,7 +22,6 @@ import org.mockito.Mockito;
 /**
  * The test class for TLNotificationHandlersRepo
  *
- * @author: Andy Nie
  */
 public class TLNotificationHandlersRepoTest {
 

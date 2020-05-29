@@ -9,21 +9,24 @@
 package com.tracelink.dnp.sdk.handlers.messages;
 
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
+import com.tracelink.dnp.api.context.DnpContext;
+import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.handlers.messages.TLActivityMessageHandler;
-import com.tracelink.dnp.api.handlers.messages.TLDeciderMessageHandler;
+import com.tracelink.dnp.api.messages.TLActivityMessageReturn;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseActivityProcessor;
+import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
+import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 
 import java.util.concurrent.ExecutorService;
 
 /**
  * The class for non-reactive activity processor
- *
- * @author: Andy Nie
  */
 public class DnpActivityProcessor extends DnpBaseActivityProcessor {
 
@@ -74,5 +77,22 @@ public class DnpActivityProcessor extends DnpBaseActivityProcessor {
     @Override
     public String getName() {
         return String.format("%s:%s", messageService, messageType);
+    }
+
+    @Override
+    protected Single<TLActivityMessageReturn> handleMessage(MPFIntermidateMessage mpfIntermidateMessage) {
+        return RxUtils.rxBlocking(() -> handleMessageNonRx(mpfIntermidateMessage), threadPool)
+                .flatMap(Try::toSingle);
+    }
+
+    private Try<TLActivityMessageReturn> handleMessageNonRx(MPFIntermidateMessage mpfIntermidateMessage) {
+
+        DnpContext dnpContext = (DnpContext)mpfIntermidateMessage.getContext();
+        MPFContext mpfContext = mpfIntermidateMessage.getMpfContext();
+
+        return Try.of(() ->
+                activityMessageHandler
+                        .processMessage(dnpContext , mpfContext, mpfIntermidateMessage.getPayload())
+        );
     }
 }

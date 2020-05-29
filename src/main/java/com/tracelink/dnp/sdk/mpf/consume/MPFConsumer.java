@@ -1,0 +1,415 @@
+/*
+ *
+ *  * Copyright (C) 2020. TraceLink Inc.
+ *  * All rights reserved.
+ *  * www.tracelink.com
+ *
+ */
+
+package com.tracelink.dnp.sdk.mpf.consume;
+
+import com.tracelink.dnp.api.context.PrefixLookupManager;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.messages.MPFMessageClass;
+import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
+import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
+import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
+import com.tracelink.dnp.sdk.mpf.message.MPFHeaderInternal;
+import com.tracelink.dnp.sdk.mpf.message.MPFMessageController;
+import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
+import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
+import com.tracelink.dnp.sdk.mpf.repo.TLActivityHandlersRepo;
+import com.tracelink.dnp.sdk.mpf.repo.TLDecidersRepo;
+import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlersRepo;
+import com.tracelink.dnp.sdk.mpf.repo.TLNotificationHandlersRepo;
+import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
+import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
+import com.tracelink.dnp.sdk.utils.PropertiesUtils;
+import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.Json;
+import com.tracelink.kafka.client.config.TLKafkaConsumerConfig;
+import com.tracelink.kafka.client.config.TLKafkaProducerConfig;
+import com.tracelink.kafka.client.util.AWSKafkaUtil;
+import io.reactivex.Completable;
+import io.reactivex.Observable;
+import io.reactivex.Single;
+import io.vertx.reactivex.core.Vertx;
+import io.vertx.reactivex.kafka.client.consumer.KafkaConsumer;
+import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
+import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecords;
+import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+
+/**
+ * The class for mpf consumer
+ *
+ */
+public class MPFConsumer {
+
+    private Vertx vertx;
+    private ModuleContext moduleContext;
+    private ContextLogger contextLogger;
+    private MPFConsumerConfig config;
+    private TLDecidersRepo decidersRepo;
+    private TLActivityHandlersRepo activityHandlersRepo;
+    private TLNotificationHandlersRepo notificationHandlersRepo;
+    private PrefixLookupManager prefixLookupManager;
+    private MPFConfigRetriever mpfConfigRetriever;
+
+    private KafkaConsumer kafkaConsumer;
+    private KafkaProducer kafkaProducer;
+    private CountDownLatch shutdownLatch = new CountDownLatch(1);
+    private volatile boolean shuttingdown = false;
+
+    /**
+     * Constructor for MPFConsumer
+     * @param vertx             - vertx
+     * @param moduleContext     - module context
+     * @param contextLogger     - context logger
+     * @param config            - MPFConsumerConfig
+     */
+    public MPFConsumer(Vertx vertx, ModuleContext moduleContext,
+                       ContextLogger contextLogger, MPFConsumerConfig config) {
+        this.vertx = vertx;
+        this.moduleContext = moduleContext;
+        this.contextLogger = contextLogger;
+        this.config = config;
+        this.decidersRepo = TLDecidersRepo.getInstance();
+        this.activityHandlersRepo = TLActivityHandlersRepo.getInstance();
+        this.notificationHandlersRepo = TLNotificationHandlersRepo.getInstance();
+        this.prefixLookupManager = PrefixLookupRegistry.getPrefixLookupManager();
+        this.mpfConfigRetriever = MPFConfigRetrieverRegistry.getTlMpfConfigRetriever();
+    }
+
+    /**
+     * The method to initialize the MPFConsumer
+     * @return Completable
+     */
+    public Completable init() {
+
+        return AWSKafkaUtil.getInstance()
+                .getBootstrapServerAddresses()
+                .doOnError(err -> contextLogger.error("Fail to get bootstrap address", err))
+                .flatMapCompletable(bootstrapServerAddress ->
+                        createKafkaConsumer(bootstrapServerAddress)
+                                .andThen(createKafkaProducer(bootstrapServerAddress))
+                );
+    }
+
+    private Completable createKafkaConsumer(String bootstrapServerAddress) {
+
+        return Single.fromCallable(() -> {
+            TLKafkaConsumerConfig kafkaConsumerConfig = TLKafkaConsumerConfig.builder()
+                    .withBootstrapServers(bootstrapServerAddress)
+                    .withEnableAutoCommit(false)
+                    .withGroupId(config.getConsumerGroupName())
+                    .build();
+            kafkaConsumer = KafkaConsumer.create(vertx, kafkaConsumerConfig.toMap());
+            return kafkaConsumer;
+        }).flatMapCompletable(consumer -> consumer.rxSubscribe(config.topicsToPoll))
+                .doOnComplete(() -> contextLogger.debug("Successfully Subscribe topics: {}", config.topicsToPoll))
+                .doOnError(err -> contextLogger.error("Fail to create kafka consumer", err));
+    }
+
+    private Completable createKafkaProducer(String bootstrapServerAddress) {
+        return Completable.fromRunnable(() -> {
+            TLKafkaProducerConfig kafkaProducerConfig = TLKafkaProducerConfig.builder()
+                    .withBootstrapServers(bootstrapServerAddress)
+                    .withRetries(3)
+                    .build();
+            kafkaProducer = KafkaProducer.create(vertx, kafkaProducerConfig.toMap());
+        }).doOnError(err -> contextLogger.error("Fail to create kafka producer", err));
+    }
+
+    /**
+     * The method to start poll
+     * @return  Completable
+     */
+    public Completable startPoll() {
+        return init()
+                .doOnComplete(() -> {
+                    vertx.setPeriodic(config.getConsumerPollIntervalMs(), timerId -> {
+                        poll().subscribe();
+                        if (shuttingdown) {
+                            vertx.cancelTimer(timerId);
+                            shutdownLatch.countDown();
+                        }
+                    });
+                })
+                .doOnError(err -> contextLogger.error("Fail to init consumer", err))
+                .doOnComplete(() -> contextLogger.debug("Successfully init MPFConsumer"));
+
+    }
+
+    /**
+     * The method to stop poll
+     * @return Completable
+     */
+    public Completable stopPoll() {
+        return Completable.fromRunnable(() -> {
+            shuttingdown = true;
+            Try.run(() -> shutdownLatch.await());
+        });
+    }
+
+    private Completable poll() {
+
+        return kafkaConsumer.rxPoll(config.getConsumerPollIntervalMs())
+                .flatMapCompletable(records -> {
+                    KafkaConsumerRecords kafkaConsumerRecords = (KafkaConsumerRecords<String, String>) records;
+                    if (kafkaConsumerRecords.isEmpty()) {
+                        contextLogger.debug("There is no records available, will skip and go for next poll.");
+                        return Completable.complete();
+                    } else {
+                        return processConsumerRecords(kafkaConsumerRecords);
+                    }
+                });
+    }
+
+    private Completable processConsumerRecords(KafkaConsumerRecords kafkaConsumerRecords) {
+
+        List<KafkaConsumerRecord<String, String>> recordList = new ArrayList<>();
+
+        for (int i = 0; i < kafkaConsumerRecords.size(); i++) {
+            recordList.add(kafkaConsumerRecords.recordAt(i));
+        }
+
+        return Observable.fromIterable(recordList)
+                .flatMapCompletable(this::processConsumerRecord)
+                // TODO make sure handled all errors and commit messages
+                // TODO For notification handlers, only retry those failed ones
+                .onErrorResumeNext(err -> {
+                    contextLogger.error("Something bad, exception not handled by the system.", err);
+                    return Completable.complete();
+                })
+                .andThen(Completable.defer(() -> kafkaConsumer.rxCommit()))
+                // TODO change info to debug after wrapping up
+                .doOnComplete(() -> contextLogger.info("Successfully processed {} message/messages", recordList.size()))
+                .doOnError(err -> contextLogger.error("Fail to processed messages"));
+    }
+
+    private Completable processConsumerRecord(KafkaConsumerRecord<String, String> consumerRecord) {
+
+        return Try.ofNullable(consumerRecord.value())
+                .flatMap(recordValue -> {
+                    // TODO Change info to debug after wrapping up
+                    contextLogger.info("message is {}", recordValue);
+                    return Json.decodeValue(recordValue, MessageInternal.class);
+                })
+                .onFailure(err -> contextLogger.error("Fail to decode MessageInternal", err))
+                .toSingle()
+                .map(this::checkIfNeedToBeSkipped)
+                .flatMapCompletable(mpfMessageInternal -> {
+                    if (mpfMessageInternal.getMpfHeaderInternal().getNeedSkip()) {
+                        // skip the record
+                        return Completable.complete();
+                    } else {
+                        return processRecord(mpfMessageInternal);
+                    }
+                });
+
+    }
+
+    private MessageInternal checkIfNeedToBeSkipped(MessageInternal messageInternal) {
+        //TODO If destination message service is not belong to the current message pipeline,
+        // then will skip this message.
+        return messageInternal;
+    }
+
+    private Completable processRecord(MessageInternal messageInternal) {
+        // TODO retrieve contents from S3
+        return buildMPFMessageControllers(messageInternal)
+                .flatMapObservable(Observable::fromIterable)
+                .flatMapSingle(MPFMessageController::processMessage)
+                .flatMapCompletable(this::handleOutput);
+    }
+
+    private Completable handleOutput(List<MessageInternal> outputMessages) {
+
+        return Observable.fromIterable(outputMessages)
+                .flatMapSingle(MessageUtils::getKafkaProducerRecord)
+                //TODO Send in one transaction
+                .flatMapSingle(kafkaProducer::rxSend)
+                .ignoreElements();
+    }
+
+    private Single<List<MPFMessageController>> buildMPFMessageControllers(MessageInternal messageInternal) {
+
+        return getMessageProcessors(messageInternal)
+                .flatMapObservable(Observable::fromIterable)
+                .map(messageProcessor -> buildMPFMessageController(messageInternal, messageProcessor))
+                .toList();
+
+    }
+
+    private MPFMessageController buildMPFMessageController(MessageInternal messageInternal,
+                                                           TLMessageProcessor messageProcessor) {
+        return MPFMessageController
+                .builder()
+                .withTLMessageProcessor(messageProcessor)
+                .withMPFMessageInternal(messageInternal)
+                .build();
+    }
+
+    private Single<List<TLMessageProcessor>> getMessageProcessors(MessageInternal mpfMessageInternal) {
+        return Single.just(mpfMessageInternal)
+                .flatMap(messageInternal -> {
+
+                    MPFHeaderInternal mpfHeader = mpfMessageInternal.getMpfHeaderInternal();
+                    DNPMessageHeaderInternal messageHeader = mpfMessageInternal.getDnpMessageHeaderInternal();
+                    MPFMessageClass messageClass = mpfHeader.getMessageClass();
+
+                    return getMessageHandlerFQNs(mpfHeader, messageHeader)
+                            .flatMap(msgHandlerFQNs -> {
+                                if (MPFMessageClass.FACT.equals(messageClass)) {
+                                    // look for notification handler
+                                    return getMessageProcessorsFromRepo(msgHandlerFQNs, notificationHandlersRepo,
+                                            mpfHeader.getInputMessageType());
+                                } else if (MPFMessageClass.REQUEST.equals(messageClass)) {
+                                    // look for activity handler
+                                    return getMessageProcessorsFromRepo(msgHandlerFQNs, activityHandlersRepo,
+                                            mpfHeader.getInputMessageType());
+                                } else if (MPFMessageClass.RESPONSE.equals(messageClass)
+                                        || MPFMessageClass.END_MESSAGE_PROCESSING.equals(messageClass)
+                                        || MPFMessageClass.ERR_RESPONSE.equals(messageClass)
+                                        || MPFMessageClass.START_MESSAGE_PROCESSING.equals(messageClass)) {
+                                    // look for decider handler
+                                    return getMessageProcessorsFromRepo(msgHandlerFQNs, decidersRepo,
+                                            mpfHeader.getInputMessageType());
+                                } else {
+                                    throw new IllegalArgumentException("Invalid message class: " + messageClass);
+                                }
+                            });
+                });
+    }
+
+    private Single<List<String>> getMessageHandlerFQNs(MPFHeaderInternal mpfHeader,
+                                                       DNPMessageHeaderInternal dnpMessageHeaderInternal) {
+        MPFMessageClass messageClass = mpfHeader.getMessageClass();
+        Set<String> messageServices;
+        // Means this is pub sub for fact
+        if (MPFMessageClass.FACT.equals(messageClass) && mpfHeader.getDestinationMessageService() == null) {
+            messageServices = notificationHandlersRepo.getNotificationMessageServices();
+        } else {
+            // For fact it could also has a destination service if it's a retry not the first time publish
+            messageServices = Set.of(mpfHeader.getDestinationMessageService());
+        }
+
+        return Observable.fromIterable(messageServices)
+                .flatMapSingle(messageService -> {
+                    String messageHandlerName = String.format("%s:%s", messageService, mpfHeader.getInputMessageType());
+                    contextLogger.debug("message handler name is {}", messageHandlerName);
+                    return includePrefixForFQN(dnpMessageHeaderInternal, messageHandlerName);
+                }).toList();
+    }
+
+    private Single<String> includePrefixForFQN(DNPMessageHeaderInternal dnpMessageHeaderInternal,
+                                               String messageHandlerName) {
+        return Single.just("")
+                .flatMap(emptyPrefix -> {
+                    if (PropertiesUtils.disableRouting()) {
+                        return Single.just(emptyPrefix);
+                    } else {
+                        return prefixLookupManager.getMsgHandlerPrefix(moduleContext.getAppName(),
+                                dnpMessageHeaderInternal.getOwnerId(), messageHandlerName);
+                    }
+                }).map(prefix -> String.format("%s%s", prefix, messageHandlerName));
+    }
+
+    private static final String DEFAULT_DECIDER_MESSAGE_TYPE = "*";
+
+    private Single<List<TLMessageProcessor>> getMessageProcessorsFromRepo(List<String> messageHandlerFQNs,
+                                                                          TLMessageHandlersRepo messageHandlersRepo,
+                                                                          String messageType) {
+
+        return Observable.fromIterable(messageHandlerFQNs)
+                .map(messageHandlerFQN -> {
+                    Optional<TLMessageProcessor> messageProcessorOptional =
+                            messageHandlersRepo.getMessageHandler(messageHandlerFQN);
+                    if (messageProcessorOptional.isEmpty()) {
+                        if (messageHandlersRepo instanceof TLDecidersRepo) {
+                            contextLogger.debug("Lookup default decider for {}", messageHandlerFQN);
+                            // look up if there is a default decider
+                            String defaultDeciderFQN = messageHandlerFQN
+                                    .replace(messageType, DEFAULT_DECIDER_MESSAGE_TYPE);
+                            messageProcessorOptional = messageHandlersRepo.getMessageHandler(defaultDeciderFQN);
+                        }
+                    }
+                    if (messageProcessorOptional.isEmpty()) {
+                        contextLogger.info("Message handler {} not found, "
+                                + "the message is not for this app?", messageHandlerFQN);
+                    }
+                    return messageProcessorOptional;
+                })
+                .filter(Optional::isPresent)
+                .map(Optional::get)
+                .toList();
+    }
+
+    public static class MPFConsumerConfig {
+        private int consumerPollIntervalMs;
+        private int consumerMaxPollRecords;
+        private int maxMessageProcessingTimeInMins;
+        private String consumerGroupName;
+        private Set<String> topicsToPoll;
+
+        public int getConsumerPollIntervalMs() {
+            return consumerPollIntervalMs;
+        }
+
+        public MPFConsumerConfig withConsumerPollIntervalMs(int consumerPollIntervalMs) {
+            this.consumerPollIntervalMs = consumerPollIntervalMs;
+            return this;
+        }
+
+        public int getConsumerMaxPollRecords() {
+            return consumerMaxPollRecords;
+        }
+
+        public MPFConsumerConfig withConsumerMaxPollRecords(int consumerMaxPollRecords) {
+            this.consumerMaxPollRecords = consumerMaxPollRecords;
+            return this;
+        }
+
+        public int getMaxMessageProcessingTimeInMins() {
+            return maxMessageProcessingTimeInMins;
+        }
+
+        public MPFConsumerConfig withMaxMessageProcessingTimeInMins(int maxMessageProcessingTimeInMins) {
+            this.maxMessageProcessingTimeInMins = maxMessageProcessingTimeInMins;
+            return this;
+        }
+
+
+        public String getConsumerGroupName() {
+            return consumerGroupName;
+        }
+
+        public MPFConsumerConfig withConsumerGroupName(String consumerGroupName) {
+            this.consumerGroupName = consumerGroupName;
+            return this;
+        }
+
+
+        public Set<String> getTopicsToPoll() {
+            return topicsToPoll;
+        }
+
+        public MPFConsumerConfig withTopicsToPoll(Set<String> topicsToPoll) {
+            this.topicsToPoll = topicsToPoll;
+            return this;
+        }
+
+        @Override
+        public String toString() {
+            return Json.encode(this).orElse("InvalidConfig");
+        }
+    }
+
+}

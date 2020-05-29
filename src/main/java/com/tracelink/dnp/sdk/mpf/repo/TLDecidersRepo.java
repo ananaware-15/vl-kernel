@@ -15,7 +15,6 @@ import java.util.Optional;
 /**
  * The singleton class to store all the decider message handler processor
  *
- * @author: Andy Nie
  */
 public class TLDecidersRepo extends TLMessageHandlersRepo {
 

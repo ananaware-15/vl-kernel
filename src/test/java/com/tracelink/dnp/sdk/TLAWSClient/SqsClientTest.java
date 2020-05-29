@@ -53,7 +53,7 @@ public class SqsClientTest {
         System.out.println(format("**** Begin Test %s", SqsRequestQueuePollingTask.class.getSimpleName()));
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
-        contextLogger = Utils.createLogger(Vertx.vertx(), "", "", "", SqsClientTest.class, null);
+        contextLogger = Utils.createLogger(Vertx.vertx(), "", "", "", SqsClientTest.class, null, null);
         function = mock(Function.class);
         voidOb = mock(Void.class);
         request = ReceiveMessageRequest.builder()

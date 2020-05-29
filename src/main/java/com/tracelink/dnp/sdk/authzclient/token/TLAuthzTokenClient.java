@@ -25,8 +25,12 @@ public class TLAuthzTokenClient {
     static final String COMPANY_ACTIVE = "active";
     static final String USER = "User";
     static final String USER_ID = "id";
+    static final String USER_EMAIL = "email";
 
     private ContextLogger defaultLogger;
+    private String userId;
+    private String userEmail;
+    private String networkNodeId;
 
     public JsonObject getAuthzClaims() {
         return authzClaims;
@@ -50,12 +54,23 @@ public class TLAuthzTokenClient {
      * @return the Network Node Id.
      */
     public String getNetworkNodeId() {
-        JsonArray companiesInfo = this.authzClaims.getJsonArray(COMPANIES);
-        if (companiesInfo == null || companiesInfo.size() == 0) {
-            return StringUtils.EMPTY;
-        } else {
-            return companiesInfo.getJsonObject(0).getString(NETWORK_NODE_ID);
-        }
+        return networkNodeId;
+    }
+
+    /**
+     * The User Id from the AuthZ Token claims.
+     * @return The user identifier.
+     */
+    public String getUserId() {
+        return userId;
+    }
+
+    /**
+     * The User Email from the AuthZ Token claims.
+     * @return The user's email address.
+     */
+    public String getUserEmail() {
+        return userEmail;
     }
 
     private JsonObject validateAndDecodeToken(PublicKeyFactory publicKeyFactory, String jwtAuthzToken) {
@@ -81,13 +96,39 @@ public class TLAuthzTokenClient {
         }
 
         JsonObject authzToken = JsonObject.mapFrom(claims).get();
-        JsonArray companiesInfo = authzToken.getJsonArray(COMPANIES);
-        if (companiesInfo == null || companiesInfo.size() <= 1) {
-            return authzToken;
-        } else {
-            defaultLogger.error("Authz Token contains more than one company information. User id: "
-                    + authzToken.getJsonObject(USER).getString(USER_ID));
-            throw new InternalException("Authz Token contains more than one company information");
+
+        // NOTE: USER claim is optional
+        if (authzToken.containsKey(USER)) {
+            JsonObject user = authzToken.getJsonObject(USER);
+
+            // NOTE: USER_ID claim is optional
+            userId = user.containsKey(USER_ID) ? user.getString(USER_ID) : StringUtils.EMPTY;
+
+            // NOTE: USER_EMAIL claim is optional
+            userEmail = user.containsKey(USER_EMAIL) ? user.getString(USER_EMAIL) : StringUtils.EMPTY;
+
+            // NOTE: A User may not be associated with any COMPANIES. The claim is optional
+            if (authzToken.containsKey(COMPANIES)) {
+                JsonArray companiesInfo = authzToken.getJsonArray(COMPANIES);
+
+                // NOTE: A user should never be associated with more than one company.
+                if (companiesInfo != null && companiesInfo.size() > 1) {
+                    defaultLogger.error("Authz Token contains more than one company information. User id: "
+                            + authzToken.getJsonObject(USER).getString(USER_ID));
+                    throw new InternalException("Authz Token contains more than one company information");
+                }
+
+                // NOTE: If a user has no companies, it does not have a networkNodeId
+                if (companiesInfo == null || companiesInfo.size() == 0) {
+                    networkNodeId = StringUtils.EMPTY;
+                } else {
+                    networkNodeId = companiesInfo.getJsonObject(0).containsKey(NETWORK_NODE_ID)
+                            ? companiesInfo.getJsonObject(0).getString(NETWORK_NODE_ID)
+                            : StringUtils.EMPTY;
+                }
+            }
         }
+
+        return authzToken;
     }
 }

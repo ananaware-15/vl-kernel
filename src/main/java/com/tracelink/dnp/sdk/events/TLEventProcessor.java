@@ -284,7 +284,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         var extractedRequest = extractHeadersAndBuildContext(request, topic);
         if (extractedRequest.isFailure()) {
             defaultLogger.error("Error while extracting header information", extractedRequest.getCause());
-            return Completable.error(extractedRequest.getCause());
+            return Completable.complete();
         }
 
         return extractedRequest

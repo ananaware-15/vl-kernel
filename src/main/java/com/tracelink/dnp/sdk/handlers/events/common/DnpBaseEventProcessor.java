@@ -215,7 +215,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
         Try<DnpIntermediateRequest<String>> extractedRequest = extractHeadersAndBuildContext(request, topic);
         if (extractedRequest.isFailure()) {
             defaultLogger.error("Error while extracting header information", extractedRequest.getCause());
-            return Completable.error(extractedRequest.getCause());
+            return Completable.complete();
         }
 
         return extractedRequest

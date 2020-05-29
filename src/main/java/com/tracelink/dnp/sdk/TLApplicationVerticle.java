@@ -16,7 +16,9 @@ import com.tracelink.dnp.api.module.rx.DnpApplicationModuleRx;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.OpaConfigurationConstants;
+import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
+import com.tracelink.dnp.sdk.authzclient.utils.OpaUtils;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.healthcheck.ApplicationHealthCheck;
@@ -73,6 +75,14 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     protected Completable onStartup() {
         // set vertx instance in VertxUtils (lib-admin-utils)
         VertxUtils.getInstance().init(vertx);
+        ContextLogger policyLogger = Utils.createLogger(vertx,
+                Utils.STARTUP_DATASPACE, "authorization-manager:policy", Utils.STARTUP_OWNERID,
+                getClass(), null, moduleContext);
+
+        TLPolicyLoader.init(legacyDelegate.getVertex(),
+                OpaConfigurationConstants.OPA_CLIENT_PORT,moduleContext.getApplicationId(),
+                legacyDelegate.initialSettings.getPolicyLoaderIntervalMs(),
+                policyLogger, moduleContext.getAppName());
 
         return Observable.fromIterable(internalDelegates).flatMapCompletable(InternalDelegate::onStartup)
                 .andThen(Completable.defer(this::initializePolicyClient))
@@ -223,18 +233,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
      */
     private Completable initializePolicyClient() {
         if (legacyDelegate.initialSettings.getEnableAuthz()) {
-            ContextLogger policyLogger = Utils.createLogger(vertx,
-                    Utils.STARTUP_DATASPACE, "authorization-manager:policy", Utils.STARTUP_OWNERID,
-                    getClass(), null, moduleContext);
-
-            return Single.just(moduleContext)
-                    .map(ModuleContext::getApplicationId)
-                    .map(appId -> TLPolicyLoader.init(legacyDelegate.startupContext, legacyDelegate.getVertex(),
-                            OpaConfigurationConstants.OPA_CLIENT_PORT,
-                            appId,
-                            legacyDelegate.initialSettings.getPolicyLoaderIntervalMs(),
-                            policyLogger))
-                    .flatMapCompletable(TLPolicyLoader::startPolicyLoading);
+            return Objects.requireNonNull(TLPolicyLoader.getTlPolicyLoader())
+                    .startPolicyLoading(legacyDelegate.startupContext);
         } else {
             return Completable.complete();
         }

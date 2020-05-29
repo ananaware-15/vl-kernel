@@ -10,17 +10,14 @@ import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyClientImpl;
 import com.tracelink.dnp.sdk.authzclient.policy.TLRxPolicyClientImpl;
 import com.tracelink.dnp.sdk.exceptions.UnauthorizedException;
 import com.tracelink.dnp.utils.functional.Try;
-import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
-import io.vertx.core.json.Json;
 import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.StringUtils;
 
 import java.security.PublicKey;
-import java.util.Optional;
 
 public class TLAuthzClient implements AuthzClient {
     private PolicyClient policyClient;
@@ -80,18 +77,17 @@ public class TLAuthzClient implements AuthzClient {
         if (StringUtils.isEmpty(jwtAuthzToken) || jwtAuthzToken.equalsIgnoreCase("Authz")) {
             return Try.success(new JsonObject().toString());
         }
-        var claims = Jwts.claims();
+
         return Try.ofNullable(VaultKeyLoader.getInstance().getPublicKey())
                 .onSuccess(x -> publicKey = x)
                 .mapTry(x -> Jwts.parser().setSigningKey(publicKey).parseClaimsJws(jwtAuthzToken).getBody())
-                .mapException(e -> mapDecodeExceptions(e, claims))
-                .mapTry(x -> JsonObject.mapFrom(claims).toString());
+                .mapException(this::mapDecodeExceptions)
+                .mapTry(x -> JsonObject.mapFrom(x).toString());
     }
 
-    private Throwable mapDecodeExceptions(Throwable throwable, Claims claims) {
+    private Throwable mapDecodeExceptions(Throwable throwable) {
         if (throwable instanceof ExpiredJwtException) {
-            defaultLogger.error("issued at " + claims.getIssuedAt()
-                    + "expiry time: " + claims.getExpiration(), throwable);
+            defaultLogger.error("Token Expired", throwable);
             return new UnauthorizedException("Authorization token expired");
         } else if (throwable instanceof JwtException || throwable instanceof ClassCastException) {
             defaultLogger.error("Failed to parse the token: ", throwable);

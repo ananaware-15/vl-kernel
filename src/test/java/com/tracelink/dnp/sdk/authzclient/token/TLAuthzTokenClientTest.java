@@ -19,9 +19,9 @@ import java.util.List;
 import java.util.Map;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertEquals;
 
 public class TLAuthzTokenClientTest {
     @Test(expected = IllegalArgumentException.class)

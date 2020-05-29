@@ -242,7 +242,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                 .map(Message::body)
                 .onFailure(ex -> defaultLogger.error("Message has no body for topic: " + topic, ex))
                 .mapException(ex -> new RuntimeException("Invalid event received: " + event.toString()))
-                .map(payload -> Pair.of(buildContext(headers), payload))
+                .mapTry(payload -> Pair.of(buildContext(headers), payload))
                 .flatMap(pair -> doesTopicMatch(pair, event, topic))
                 .flatMap(pair -> buildRequest(pair, event));
     }

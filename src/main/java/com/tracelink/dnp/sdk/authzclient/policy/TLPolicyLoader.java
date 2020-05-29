@@ -302,21 +302,22 @@ public class TLPolicyLoader {
             defaultLogger.debug("No policies to update");
         }
 
-        var operationsList = opaOperationMap.entrySet().stream().map(entry -> {
-            var id = entry.getKey();
-            var value = entry.getValue();
-            if (value.getRight().equals(OpaOperation.CREATE) || value.getRight().equals(OpaOperation.UPDATE)) {
-                return createUpdatePolicy(policies.get(id)).ignoreElement();
-            } else if (value.getRight().equals(OpaOperation.DELETE)) {
-                return deletePolicy(policies.get(id)).ignoreElement();
-            } else {
-                defaultLogger.debug("Policy with id {} get ignored from OPA engine", id);
-                return Completable.complete();
-            }
-        })
-                .collect(Collectors.toList());
-
-        return Completable.merge(operationsList);
+        return Observable.fromIterable(opaOperationMap.entrySet())
+                .observeOn(Schedulers.io())
+                .flatMapSingle(entry -> {
+                    var id = entry.getKey();
+                    var value = entry.getValue();
+                    if (value.getRight().equals(OpaOperation.CREATE) || value.getRight().equals(OpaOperation.UPDATE)) {
+                        return createUpdatePolicy(policies.get(id));
+                    } else if (value.getRight().equals(OpaOperation.DELETE)) {
+                        return deletePolicy(policies.get(id));
+                    } else {
+                        defaultLogger.debug("Policy with id {} get ignored from OPA engine", id);
+                        return Single.just("");
+                    }
+                })
+                .toList()
+                .ignoreElement();
     }
 
     /**

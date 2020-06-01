@@ -15,6 +15,8 @@ public class TldbHealthCheck extends HttpHealthCheck {
                 .withName("TldbHealthCheck")
                 .withVertx(vertx)
                 .withRequestOptions(new RequestOptions().setHost("localhost").setPort(8888).setURI("/health-check"))
+                .withMillisecondsFrequency(60000L)
+                .withRequestTimeout(30000L)
                 .withLogger(logger));
     }
 }

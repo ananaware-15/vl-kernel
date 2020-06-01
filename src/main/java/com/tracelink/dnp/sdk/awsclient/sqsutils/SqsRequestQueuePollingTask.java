@@ -33,31 +33,34 @@ public class SqsRequestQueuePollingTask {
      * @return Completable
      */
     public static Completable pollAndProcess(ReceiveMessageRequest requestQueueRequest,
-                                      SQSClient sqsClient, int retryTimes,
-                                      SQSSubscriberIml.SQSSubscriberMetrics metrics,
-                                      Function<Message, Try<Void>> processFunction,
-                                      ConcurrentHashMap<String, Integer> errorCounter,
-                                      ContextLogger contextLogger) {
+                                             SQSClient sqsClient, int retryTimes,
+                                             SQSSubscriberIml.SQSSubscriberMetrics metrics,
+                                             Function<Message, Try<Void>> processFunction,
+                                             ConcurrentHashMap<String, Integer> errorCounter,
+                                             ContextLogger contextLogger) {
 
         return Single.fromCallable(() -> sqsClient.getMessagesFromSQS(requestQueueRequest, retryTimes))
-                       .flatMapCompletable(messages -> {
-                           if (messages.size() == 0) {
-                               contextLogger.debug("no msg received from this poll...");
-                               return Completable.complete();
-                           } else {
-                               return Observable.fromIterable(messages)
-                                              .doOnNext(ign -> metrics.msgPolled.incrementAndGet())
-                                              .flatMapCompletable(msg -> processAndDeleteMessage(msg, processFunction,
-                                                      retryTimes, errorCounter, metrics, requestQueueRequest,
-                                                      sqsClient, contextLogger))
-                                              // process every single message on a different thread to achieve
-                                              // concurrency
-                                              .subscribeOn(Schedulers.io())
-                                              .observeOn(Schedulers.computation());
-                           }
-                       })
-                       .doOnError(ex -> contextLogger.error("getting errors when polling sqs queue ", ex))
-                       .onErrorComplete();
+                .flatMapCompletable(messages -> {
+                    if (messages.size() == 0) {
+                        contextLogger.debug("no msg received from this poll...");
+                        return Completable.complete();
+                    } else {
+                        return Observable.fromIterable(messages)
+                                // using the window operator to process 5 sqs message at a time
+                                .window(5)
+                                .flatMap(messagesOb -> messagesOb)
+                                .doOnNext(ign -> metrics.msgPolled.incrementAndGet())
+                                .flatMapCompletable(msg -> processAndDeleteMessage(msg, processFunction,
+                                        retryTimes, errorCounter, metrics, requestQueueRequest,
+                                        sqsClient, contextLogger)
+                                        // process every single message on a different thread to achieve
+                                        // concurrency
+                                        .subscribeOn(Schedulers.io()))
+                                .observeOn(Schedulers.computation());
+                    }
+                })
+                .doOnError(ex -> contextLogger.error("getting errors when polling sqs queue ", ex))
+                .onErrorComplete();
     }
 
     /**
@@ -82,8 +85,8 @@ public class SqsRequestQueuePollingTask {
                                                        SQSClient sqsClient,
                                                        ContextLogger contextLogger) {
         return processMessage(message, processFunction, retryTimes, errorCounter, metrics, contextLogger)
-                       .andThen(Completable.defer(() -> deleteMessage(message, requestQueueRequest,
-                               retryTimes, sqsClient, metrics, contextLogger)));
+                .andThen(Completable.defer(() -> deleteMessage(message, requestQueueRequest,
+                        retryTimes, sqsClient, metrics, contextLogger)));
     }
 
     /**
@@ -104,23 +107,23 @@ public class SqsRequestQueuePollingTask {
                                               SQSSubscriberIml.SQSSubscriberMetrics metrics,
                                               ContextLogger contextLogger) {
         return Single.just(message)
-                       .flatMapCompletable(ign -> Completable.fromAction(() -> processFunction.apply(message)))
-                       .doOnComplete(() -> {
-                           contextLogger.debug(format("message: %s has been successfully processed",
-                                   message.messageId()));
-                           metrics.msgProcessed.incrementAndGet();
-                       })
-                       .doOnError(error -> contextLogger.error(format("failed to process the message: %s",
-                               message.messageId()), error))
-                       .doOnError(ign -> {
-                           metrics.msgProcessFailedTimes.incrementAndGet();
-                       })
-                       .retry(retryTimes)
-                       .doOnError(ign -> errorCounter.put(message.messageId(), retryTimes))
-                       .doOnError(ex -> contextLogger.warn(format(
-                               "Msg %s failed %d times, will give up retry and delete it...",
-                               message.messageId(), retryTimes)))
-                       .onErrorComplete();
+                .flatMapCompletable(ign -> Completable.fromAction(() -> processFunction.apply(message)))
+                .doOnComplete(() -> {
+                    contextLogger.debug(format("message: %s has been successfully processed",
+                            message.messageId()));
+                    metrics.msgProcessed.incrementAndGet();
+                })
+                .doOnError(error -> contextLogger.error(format("failed to process the message: %s",
+                        message.messageId()), error))
+                .doOnError(ign -> {
+                    metrics.msgProcessFailedTimes.incrementAndGet();
+                })
+                .retry(retryTimes)
+                .doOnError(ign -> errorCounter.put(message.messageId(), retryTimes))
+                .doOnError(ex -> contextLogger.warn(format(
+                        "Msg %s failed %d times, will give up retry and delete it...",
+                        message.messageId(), retryTimes)))
+                .onErrorComplete();
     }
 
 
@@ -142,20 +145,20 @@ public class SqsRequestQueuePollingTask {
                                              SQSSubscriberIml.SQSSubscriberMetrics metrics,
                                              ContextLogger contextLogger) {
         return Single.just(message)
-                       .doOnSuccess(ign -> contextLogger.debug(format("Delete message from SQS [%s]",
-                               requestQueueRequest.queueUrl())))
-                       .flatMapCompletable(ign -> Completable.fromAction(() -> sqsClient.deleteMessageFromSQS(
-                               requestQueueRequest.queueUrl(), message.receiptHandle())))
-                       .doOnComplete(() -> {
-                           metrics.msgDeleted.incrementAndGet();
-                           contextLogger.debug("successfully deleted the message: " + message.messageId());
-                       })
-                       .retry(retryTimes)
-                       .doOnError(error -> {
-                           contextLogger.error(format("failed to delete message %s from sqs",
-                                   message.messageId()), error);
-                           metrics.msgDeleteFailedTimes.incrementAndGet();
-                       })
-                       .onErrorComplete();
+                .doOnSuccess(ign -> contextLogger.debug(format("Delete message from SQS [%s]",
+                        requestQueueRequest.queueUrl())))
+                .flatMapCompletable(ign -> Completable.fromAction(() -> sqsClient.deleteMessageFromSQS(
+                        requestQueueRequest.queueUrl(), message.receiptHandle())))
+                .doOnComplete(() -> {
+                    metrics.msgDeleted.incrementAndGet();
+                    contextLogger.debug("successfully deleted the message: " + message.messageId());
+                })
+                .retry(retryTimes)
+                .doOnError(error -> {
+                    contextLogger.error(format("failed to delete message %s from sqs",
+                            message.messageId()), error);
+                    metrics.msgDeleteFailedTimes.incrementAndGet();
+                })
+                .onErrorComplete();
     }
 }

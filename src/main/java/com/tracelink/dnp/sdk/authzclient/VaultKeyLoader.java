@@ -1,11 +1,9 @@
 package com.tracelink.dnp.sdk.authzclient;
 
-
 import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.secret.rx.SecretClientRx;
 import com.tracelink.dnp.sdk.context.ApplicationContext;
-import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sm.VaultAdminClient;
 import com.tracelink.dnp.sm.VaultClient;
 import com.tracelink.dnp.utils.functional.Try;
@@ -16,7 +14,6 @@ import org.bouncycastle.asn1.x509.SubjectPublicKeyInfo;
 import org.bouncycastle.openssl.PEMParser;
 import org.bouncycastle.openssl.jcajce.JcaPEMKeyConverter;
 
-import java.io.IOException;
 import java.io.StringReader;
 import java.security.PublicKey;
 
@@ -24,21 +21,18 @@ public class VaultKeyLoader {
 
     private static final String AUTH_SM_PUBLIC_KEY_PATH = "/keys";
     private static final String AUTH_SM_PUBLIC_KEY_NAME = "authzPublicKey";
-    private static VaultKeyLoader INSTANCE = null;
     private static final int RETRY_FOR_KEY = 2;
-    private ContextLogger logger;
     private static final String ENV_MANAGER_APP_NAME = "environment-manager";
     private static final String AUTHZ_MANAGER_APP_NAME = "authorization-manager";
-
-    public PublicKey getPublicKey() {
-        return publicKey;
-    }
-
+    private static VaultKeyLoader INSTANCE = null;
+    private Context defaultContext;
     private PublicKey publicKey;
 
-    private VaultKeyLoader(){}
+    private VaultKeyLoader() {
+    }
 
     /**
+     * Get singleton instance.
      *
      * @return instance of the class
      */
@@ -50,12 +44,42 @@ public class VaultKeyLoader {
     }
 
     /**
+     * Get the current public key.
      *
-     * @param context context
-     * @return Single of secret key from the vault
+     * @return Public key
      */
-    public Single<String> getSecretFromVault(Context context) {
-        logger = context.log();
+    public PublicKey getPublicKey() {
+        return publicKey;
+    }
+
+    /**
+     * Set the default API context for any future calls.
+     *
+     * @param context - Default API context
+     * @return The current instance
+     */
+    public VaultKeyLoader setDefaultContext(Context context) {
+        defaultContext = context;
+        return this;
+    }
+
+    /**
+     * Load public key from vault.
+     *
+     * @return The newly loaded public key
+     */
+    public Single<PublicKey> loadSecretFromVault() {
+        return loadSecretFromVault(defaultContext);
+    }
+
+    /**
+     * Load public key from vault.
+     *
+     * @param context - API context
+     * @return The newly loaded public key
+     */
+    public Single<PublicKey> loadSecretFromVault(Context context) {
+        ContextLogger logger = context.log();
         logger.info("getSecretFromVault(): start");
         String app = ApplicationContext.getAppName().orElse("");
         if (ENV_MANAGER_APP_NAME.equalsIgnoreCase(app) || AUTHZ_MANAGER_APP_NAME.equalsIgnoreCase(app)) {
@@ -63,43 +87,38 @@ public class VaultKeyLoader {
                     .map(Single::just)
                     .getOrElseGet(Single::error)
                     .doOnError(err -> logger.error("failed to get vaultAdminClient", err))
-                    .flatMap(this::getKey);
+                    .flatMap(client -> getKey(client, logger));
         } else {
             return Try.of(() -> new VaultClient(context))
                     .map(Single::just)
                     .getOrElseGet(Single::error)
                     .doOnError(err -> logger.error("failed to get vaultClient", err))
-                    .flatMap(this::getKey);
+                    .flatMap(client -> getKey(client, logger));
         }
     }
 
-    private Single<String> getKey(SecretClientRx client) {
-        logger.info("getKey(): received client");
+    private Single<PublicKey> getKey(SecretClientRx client, ContextLogger logger) {
         return client.getGlobalSecret(AUTH_SM_PUBLIC_KEY_PATH, AUTH_SM_PUBLIC_KEY_NAME)
                 .retry(RETRY_FOR_KEY)
-                .doOnSuccess(this::decodeSecretKey)
-                .doOnError(err -> logger.error("decodeSecretKey: failed to load secret key from vault", err));
+                .doOnError(err -> logger.error("decodeSecretKey: failed to load public key from vault", err))
+                .flatMap(key -> decodeSecretKey(key, logger))
+                .doOnSuccess(pk -> publicKey = pk);
     }
 
-    /**
-     *
-     * @param pemKey input pem key
-     */
-    void decodeSecretKey(String pemKey) {
-        if (StringUtils.isNotEmpty(pemKey)) {
-            logger.info("decodeSecretKey: secret key length" + pemKey.length());
-            pemKey = StringEscapeUtils.unescapeJava(pemKey.trim());
-            try (PEMParser pemParser = new PEMParser(new StringReader(pemKey))) {
-                SubjectPublicKeyInfo subjectPublicKeyInfo = (SubjectPublicKeyInfo) pemParser.readObject();
-                JcaPEMKeyConverter converter = new JcaPEMKeyConverter();
-                publicKey = converter.getPublicKey(subjectPublicKeyInfo);
-                logger.info("decodeSecretKey: successfully parsed the key");
-            } catch (IOException e) {
-                logger.error("decodeSecretKey: Failed to decode the public key", e);
-            }
-        } else {
-            logger.error("decodeSecretKey: public key not found");
-        }
+    private Single<PublicKey> decodeSecretKey(String pemKey, ContextLogger logger) {
+        return Try.success(pemKey)
+                .filter(StringUtils::isNotEmpty)
+                .peek(key -> logger.info("decodeSecretKey: secret key length: {}", key.length()))
+                .map(key -> StringEscapeUtils.unescapeJava(key.trim()))
+                .mapTry(key -> {
+                    try (PEMParser pemParser = new PEMParser(new StringReader(key))) {
+                        SubjectPublicKeyInfo subjectPublicKeyInfo = (SubjectPublicKeyInfo) pemParser.readObject();
+                        JcaPEMKeyConverter converter = new JcaPEMKeyConverter();
+                        logger.info("decodeSecretKey: successfully parsed public key");
+                        return converter.getPublicKey(subjectPublicKeyInfo);
+                    }
+                })
+                .onFailure(ex -> logger.error("decodeSecretKey: failed to decode public key", ex))
+                .toSingle();
     }
-
 }

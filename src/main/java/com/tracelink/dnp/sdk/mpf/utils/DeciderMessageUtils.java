@@ -48,7 +48,7 @@ public class DeciderMessageUtils {
 
         return Single.just(updateMPFContextForHistory(preMessageInternal))
                 .zipWith(getMessageClassFromReturn(deciderMessage), (mpfMessageInternal, messageClass)
-                        -> updateMPFHeaderAndContext(mpfMessageInternal, messageClass))
+                        -> updateMPFHeaderAndContext(mpfMessageInternal, messageClass, payload))
                 .flatMap(mpfMessageInternal
                         -> generateMPFMessageForDecision(messageType, messageService, mpfMessageInternal, payload));
     }
@@ -70,7 +70,8 @@ public class DeciderMessageUtils {
     private static Single<MPFHeaderInternal> generateMPFHeaderForDecision(String messageType,
                                                                           String messageService,
                                                                           MPFMessageClass messageClass,
-                                                                          String messageKeyId) {
+                                                                          String messageKeyId,
+                                                                          TLObject payload) {
 
 
         return MessageUtils.getPayloadSchemaNameForMessageType(messageType)
@@ -81,6 +82,7 @@ public class DeciderMessageUtils {
                     mpfHeaderInternal.setDestinationMessageService(messageService);
                     mpfHeaderInternal.setInputMessageType(messageType);
                     mpfHeaderInternal.setMessageClass(messageClass);
+                    mpfHeaderInternal.setPayload(payload);
                     return mpfHeaderInternal;
                 });
     }
@@ -121,7 +123,8 @@ public class DeciderMessageUtils {
 
     // Update history and push/pop stack if necessary
     private static MessageInternal updateMPFHeaderAndContext(MessageInternal messageInternal,
-                                                             MPFMessageClass messageClass) {
+                                                             MPFMessageClass messageClass,
+                                                             TLObject payload) {
 
         MPFContextInternal mpfContextInternal = messageInternal.getMpfContextInternal();
         MPFHeaderInternal mpfHeaderInternal = messageInternal.getMpfHeaderInternal();
@@ -171,7 +174,7 @@ public class DeciderMessageUtils {
         //TODO Null check and messageType/messageService config check
         return Single.just(generateMessageProcessingId(messageService))
                 .flatMap(processingId -> generateMPFHeaderForDecision(messageType, messageService,
-                        MPFMessageClass.START_MESSAGE_PROCESSING, processingId))
+                        MPFMessageClass.START_MESSAGE_PROCESSING, processingId, payload))
                 .map(mpfHeaderInternal -> {
                     MessageInternal messageInternal = new MessageInternal();
                     messageInternal.setMpfContextInternal(generateMPFContextForStartProcessing(mpfHeaderInternal));

@@ -1,0 +1,98 @@
+/*
+ *
+ *  * Copyright (C) 2020. TraceLink Inc.
+ *  * All rights reserved.
+ *  * www.tracelink.com
+ *
+ */
+
+package com.tracelink.dnp.sdk.mpf.message.history;
+
+import com.tracelink.dnp.api.context.messages.MPFHeader;
+import com.tracelink.dnp.api.context.messages.MPFHistoryEntry;
+import com.tracelink.dnp.sdk.mpf.message.MPFHeaderInternal;
+
+/**
+ * The class for MPF history entry
+ */
+public class MPFHistoryEntryImpl implements MPFHistoryEntry {
+    private int sequenceNumber;
+    private MPFHeader mpfHeader;
+    private long publishTime;
+    private long consumedTime;
+    private long processTime;
+
+    private MPFHistoryEntryImpl(MPFHistoryEntryBuilder builder) {
+        this.sequenceNumber = builder.sequenceNumber;
+        this.mpfHeader = builder.mpfHeader;
+        this.publishTime = builder.publishTime;
+        this.consumedTime = builder.consumedTime;
+        this.processTime = builder.processTime;
+    }
+
+    @Override
+    public int sequenceNumber() {
+        return sequenceNumber;
+    }
+
+    @Override
+    public MPFHeader mpfHeader() {
+        return mpfHeader;
+    }
+
+    @Override
+    public long publishTime() {
+        return publishTime;
+    }
+
+    @Override
+    public long consumedTime() {
+        return consumedTime;
+    }
+
+    @Override
+    public long processTime() {
+        return processTime;
+    }
+
+    public static MPFHistoryEntryBuilder builder() {
+        return new MPFHistoryEntryBuilder();
+    }
+
+    public static class MPFHistoryEntryBuilder {
+        private int sequenceNumber;
+        private MPFHeader mpfHeader;
+        private long publishTime;
+        private long consumedTime;
+        private long processTime;
+
+        public MPFHistoryEntryBuilder withSequenceNumber(int sequenceNumber) {
+            this.sequenceNumber = sequenceNumber;
+            return this;
+        }
+
+        public MPFHistoryEntryBuilder withMpfHeader(MPFHeader mpfHeader) {
+            this.mpfHeader = mpfHeader;
+            return this;
+        }
+
+        public MPFHistoryEntryBuilder withPublishTime(long publishTime) {
+            this.publishTime = publishTime;
+            return this;
+        }
+
+        public MPFHistoryEntryBuilder withConsumedTime(long consumedTime) {
+            this.consumedTime = consumedTime;
+            return this;
+        }
+
+        public MPFHistoryEntryBuilder withProcessTime(long processTime) {
+            this.processTime = processTime;
+            return this;
+        }
+
+        public MPFHistoryEntryImpl build() {
+            return new MPFHistoryEntryImpl(this);
+        }
+    }
+}

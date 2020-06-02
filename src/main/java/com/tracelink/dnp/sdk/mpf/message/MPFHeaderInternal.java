@@ -8,6 +8,7 @@
 
 package com.tracelink.dnp.sdk.mpf.message;
 
+import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.utils.parser.Json;
 
@@ -22,6 +23,7 @@ public class MPFHeaderInternal {
     private String payloadSchemaName;
     private long publishTime;
     private boolean needSkip = false;
+    private TLObject payload;
 
     public boolean getNeedSkip() {
         return needSkip;
@@ -77,6 +79,24 @@ public class MPFHeaderInternal {
 
     public void setPublishTime(long publishTime) {
         this.publishTime = publishTime;
+    }
+
+    /**
+     * Get the payload.
+     *
+     * @return the payload
+     */
+    public TLObject getPayload() {
+        return payload;
+    }
+
+    /**
+     * Sets payload.
+     *
+     * @param payload the payload
+     */
+    public void setPayload(TLObject payload) {
+        this.payload = payload;
     }
 
     /**

@@ -39,6 +39,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.buildMpfContext;
+
 /**
  * The class for BaseNotificationProcessor that has common methods for both rx and non-rx NotificationProcessor
  */
@@ -153,6 +155,7 @@ public abstract class DnpBaseNotificationProcessor implements TLMessageProcessor
 
     private MPFIntermidateMessage preProcess(MPFIntermidateMessage mpfIntermidateMessage) {
         mpfIntermidateMessage.setContext(buildContext(mpfIntermidateMessage.getMessageInternal()));
+        mpfIntermidateMessage.setMpfContext(buildMpfContext(mpfIntermidateMessage));
         return mpfIntermidateMessage;
     }
 

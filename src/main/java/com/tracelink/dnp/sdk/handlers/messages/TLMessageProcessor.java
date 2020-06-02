@@ -9,11 +9,16 @@
 package com.tracelink.dnp.sdk.handlers.messages;
 
 import com.tracelink.dnp.api.context.TLContext;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
+import com.tracelink.dnp.sdk.utils.Utils;
 import io.reactivex.Completable;
 import io.reactivex.Single;
+import io.vertx.reactivex.core.Vertx;
 
 import java.util.List;
 
@@ -71,5 +76,9 @@ public interface TLMessageProcessor {
         return PropertiesUtils.disableRouting();
     }
 
-
+    default ContextLogger createLoggerForHandler(HeadersInternalRequestHeaderV2 headers, Vertx vertx,
+                                                 String handlerClassName, ModuleContext moduleContext) {
+        return Utils.createLogger(vertx, headers.getDataspace(), headers.getEventName(),
+                headers.getContext().getOwnerId(), handlerClassName, headers.getLicensePlate(), moduleContext);
+    }
 }

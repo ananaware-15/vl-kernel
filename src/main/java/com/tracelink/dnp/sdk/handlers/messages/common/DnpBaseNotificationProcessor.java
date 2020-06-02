@@ -125,18 +125,24 @@ public abstract class DnpBaseNotificationProcessor implements TLMessageProcessor
     // TODO remove message client for message handler
     private TLContext buildContext(MessageInternal messageInternal) {
         if (this instanceof DnpNotificationProcessor) {
+            var headers = MessageUtils.getHeadersFromMessage(messageInternal.getDnpMessageHeaderInternal());
             return DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.NON_RX)
                     .withConfig(moduleConfig)
-                    .withHeader(MessageUtils.getHeadersFromMessage(messageInternal.getDnpMessageHeaderInternal()))
-                    .withLogger(defaultLogger)
+                    .withHeader(headers)
+                    .withLogger(createLoggerForHandler(headers, vertx,
+                            notificationHandlersRepo.getNotificationHandler(getFQN()).getClass().getSimpleName(),
+                            moduleContext))
                     .withModuleContext(moduleContext)
                     .withVertx(vertx)
                     .build();
         } else if (this instanceof DnpNotificationProcessorRx) {
+            var headers = MessageUtils.getHeadersFromMessage(messageInternal.getDnpMessageHeaderInternal());
             return DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
                     .withConfig(moduleConfig)
                     .withHeader(MessageUtils.getHeadersFromMessage(messageInternal.getDnpMessageHeaderInternal()))
-                    .withLogger(defaultLogger)
+                    .withLogger(createLoggerForHandler(headers, vertx,
+                            notificationHandlersRepo.getNotificationHandler(getFQN()).getClass().getSimpleName(),
+                            moduleContext))
                     .withModuleContext(moduleContext)
                     .withVertx(vertx)
                     .build();

@@ -14,6 +14,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.messages.TLActivityMessageReturn;
 import com.tracelink.dnp.api.messages.TLActivityMessageReturnError;
 import com.tracelink.dnp.api.messages.TLActivityMessageReturnSuccess;
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.DnpActivityProcessor;
@@ -58,7 +59,7 @@ public abstract class DnpBaseActivityProcessor implements TLMessageProcessor {
         this.threadPool = threadPool;
         this.moduleConfig = moduleConfig;
         this.moduleContext = moduleContext;
-        this.defaultLogger = createLogger(licensePlate);
+        this.defaultLogger = createDefaultLogger(licensePlate);
     }
 
     /**
@@ -99,7 +100,7 @@ public abstract class DnpBaseActivityProcessor implements TLMessageProcessor {
      */
     protected abstract Try<TLMessageHandler> getAnnotationInformation();
 
-    private ContextLogger createLogger(String licensePlate) {
+    private ContextLogger createDefaultLogger(String licensePlate) {
         return Utils.createLogger(vertx, "default", "startup", "prometheus",
                 this.getClass(), licensePlate, moduleContext);
     }
@@ -116,18 +117,24 @@ public abstract class DnpBaseActivityProcessor implements TLMessageProcessor {
     // TODO remove message client for message handler
     private TLContext buildContext(MessageInternal messageInternal) {
         if (this instanceof DnpActivityProcessor) {
+            var headers = MessageUtils.getHeadersFromMessage(messageInternal.getDnpMessageHeaderInternal());
             return DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.NON_RX)
                     .withConfig(moduleConfig)
-                    .withHeader(MessageUtils.getHeadersFromMessage(messageInternal.getDnpMessageHeaderInternal()))
-                    .withLogger(defaultLogger)
+                    .withHeader(headers)
+                    .withLogger(createLoggerForHandler(headers, vertx,
+                            activityHandlersRepo.getActivityHandler(getFQN()).getClass().getSimpleName(),
+                            moduleContext))
                     .withModuleContext(moduleContext)
                     .withVertx(vertx)
                     .build();
         } else if (this instanceof DnpActivityProcessorRx) {
+            var headers = MessageUtils.getHeadersFromMessage(messageInternal.getDnpMessageHeaderInternal());
             return DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
                     .withConfig(moduleConfig)
-                    .withHeader(MessageUtils.getHeadersFromMessage(messageInternal.getDnpMessageHeaderInternal()))
-                    .withLogger(defaultLogger)
+                    .withHeader(headers)
+                    .withLogger(createLoggerForHandler(headers, vertx,
+                            activityHandlersRepo.getActivityHandler(getFQN()).getClass().getSimpleName(),
+                            moduleContext))
                     .withModuleContext(moduleContext)
                     .withVertx(vertx)
                     .build();

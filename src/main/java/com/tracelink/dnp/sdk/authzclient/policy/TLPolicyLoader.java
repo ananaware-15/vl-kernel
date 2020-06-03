@@ -33,6 +33,7 @@ public class TLPolicyLoader {
     private static Map<String, Integer> policyDataVersionMap = new HashMap<>();
     private static Long loadingInterval;
     private static ContextLogger defaultLogger;
+    private static final String NAME_DELIMITER = ".";
     private static final String AUTHORIZATION_MANAGER_APP_NAME = "authorization-manager";
     private static String applicationName;
     private static Map<String, Policy> currentlyLoadedPolicies = new HashMap<>();
@@ -160,7 +161,7 @@ public class TLPolicyLoader {
                         Try.ofNullable(policy.getPolicy())
                                 .onSuccess(p -> {
                                     currentPolicies.put(policy.getId(), policy.getPolicy().getPolicyType().value()
-                                            + policy.getPolicy().getName());
+                                        + NAME_DELIMITER + policy.getPolicy().getName());
                                     currentlyLoadedPolicies.put(policy.getId(), policy);
                                 });
                         return buildPolicyOperationMap(policy).entrySet().stream();

@@ -161,7 +161,7 @@ public class TLPolicyLoader {
                         Try.ofNullable(policy.getPolicy())
                                 .onSuccess(p -> {
                                     currentPolicies.put(policy.getId(), policy.getPolicy().getPolicyType().value()
-                                        + NAME_DELIMITER + policy.getPolicy().getName());
+                                            + NAME_DELIMITER + policy.getPolicy().getName());
                                     currentlyLoadedPolicies.put(policy.getId(), policy);
                                 });
                         return buildPolicyOperationMap(policy).entrySet().stream();

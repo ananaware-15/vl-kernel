@@ -33,10 +33,13 @@ import com.tracelink.dnp.utils.functional.Try;
 import io.micrometer.core.instrument.Counter;
 import io.reactivex.Single;
 import io.reactivex.observers.TestObserver;
+import io.reactivex.plugins.RxJavaPlugins;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.eventbus.DeliveryOptions;
 import io.vertx.core.json.Json;
 import io.vertx.core.json.JsonObject;
 import io.vertx.micrometer.backends.BackendRegistries;
+import io.vertx.reactivex.RxHelper;
 import io.vertx.reactivex.core.MultiMap;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.Message;
@@ -747,6 +750,7 @@ public class TLEventProcessorTest {
     public void testInvokeHandlerRxThrowFailure() {
         Vertx vertx = Vertx.vertx();
         TLEventHandlerRxAlwaysThrow goodHandler = new TLEventHandlerRxAlwaysThrow();
+        RxJavaPlugins.setIoSchedulerHandler(scheduler -> Schedulers.trampoline());
         TLEventProcessor processor = TLEventProcessor.builder()
                 .withVertx(vertx)
                 .withEventHandlerData(createEventHandlerData(goodHandler))

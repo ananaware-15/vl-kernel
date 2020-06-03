@@ -9,6 +9,7 @@
 package com.tracelink.dnp.sdk.mpf.utils;
 
 import com.tracelink.dnp.api.TLObject;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFHeader;
 import com.tracelink.dnp.api.context.messages.MPFHistory;
 import com.tracelink.dnp.api.context.messages.MPFHistoryEntry;
@@ -18,6 +19,7 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev1.Me
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFContextImpl;
 import com.tracelink.dnp.sdk.mpf.message.MPFHeaderImpl;
@@ -28,9 +30,11 @@ import com.tracelink.dnp.sdk.mpf.message.history.MPFHistoryEntryImpl;
 import com.tracelink.dnp.sdk.mpf.message.history.MPFHistoryEntryInternal;
 import com.tracelink.dnp.sdk.mpf.message.history.MPFHistoryImpl;
 import com.tracelink.dnp.sdk.mpf.message.history.MPFHistoryInternal;
+import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
 import io.reactivex.Single;
+import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
 
 import java.util.stream.Collectors;
@@ -150,5 +154,11 @@ public class MessageUtils {
                 .build();
 
 
+    }
+
+    public static ContextLogger createLoggerForHandler(HeadersInternalRequestHeaderV2 headers, Vertx vertx,
+                                                 String handlerClassName, ModuleContext moduleContext) {
+        return Utils.createLogger(vertx, headers.getDataspace(), headers.getEventName(),
+                headers.getContext().getOwnerId(), handlerClassName, headers.getLicensePlate(), moduleContext);
     }
 }

@@ -75,10 +75,4 @@ public interface TLMessageProcessor {
     default boolean disableRouting() {
         return PropertiesUtils.disableRouting();
     }
-
-    default ContextLogger createLoggerForHandler(HeadersInternalRequestHeaderV2 headers, Vertx vertx,
-                                                 String handlerClassName, ModuleContext moduleContext) {
-        return Utils.createLogger(vertx, headers.getDataspace(), headers.getEventName(),
-                headers.getContext().getOwnerId(), handlerClassName, headers.getLicensePlate(), moduleContext);
-    }
 }

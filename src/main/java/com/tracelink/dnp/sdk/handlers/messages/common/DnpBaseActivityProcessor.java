@@ -36,6 +36,7 @@ import java.util.List;
 import java.util.concurrent.ExecutorService;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.buildMpfContext;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.createLoggerForHandler;
 
 /**
  * The class for BaseActivityProcessor that has common methods for both rx and non-rx ActivityProcessor

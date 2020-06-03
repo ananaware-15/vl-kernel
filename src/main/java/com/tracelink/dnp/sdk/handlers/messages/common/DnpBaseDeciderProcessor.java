@@ -151,7 +151,7 @@ public abstract class DnpBaseDeciderProcessor implements TLMessageProcessor {
 
     private MPFIntermidateMessage preProcess(MPFIntermidateMessage mpfIntermidateMessage) {
         mpfIntermidateMessage.setContext(buildContext(mpfIntermidateMessage.getMessageInternal()));
-        mpfIntermidateMessage.setMpfContext(buildMpfContext(mpfIntermidateMessage));
+        mpfIntermidateMessage.setMpfContext(buildMpfContext(mpfIntermidateMessage.getMessageInternal()));
         return mpfIntermidateMessage;
     }
 

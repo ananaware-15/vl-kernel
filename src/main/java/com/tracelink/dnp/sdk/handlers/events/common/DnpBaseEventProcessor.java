@@ -356,8 +356,8 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                                                               String topic) {
 
         return Single.just(input)
-                .observeOn(Schedulers.io())
                 .doOnSuccess(in -> logRequest(in.context().log(), topic, request))
+                .observeOn(Schedulers.io())
                 .flatMap(in -> handleEvent(in, request, topic))
                 .doOnSuccess(req -> {
                     logResponse(input.context().log(), topic, req.payload());

@@ -45,6 +45,7 @@ import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.reactivex.disposables.Disposable;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.eventbus.DeliveryOptions;
 import io.vertx.core.json.Json;
 import io.vertx.core.json.jackson.JacksonCodec;
@@ -564,6 +565,8 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                                                        T request, String topic) {
 
         return Single.just(input)
+                //TODO This is the scheduler offload
+                .observeOn(Schedulers.io())
                 .doOnSuccess(in -> logRequest(in.handlerContext().log(), topic, request))
                 .flatMap(in -> useReactive
                                ? handleRxEvent(in, request)

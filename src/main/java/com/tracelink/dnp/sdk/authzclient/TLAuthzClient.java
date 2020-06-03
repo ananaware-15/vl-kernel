@@ -8,11 +8,13 @@ import com.tracelink.dnp.sdk.authzclient.opa.OpaConfigurationConstants;
 import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyClientImpl;
 import com.tracelink.dnp.sdk.authzclient.policy.TLRxPolicyClientImpl;
+import com.tracelink.dnp.sdk.exceptions.InternalKeyMismatchException;
 import com.tracelink.dnp.sdk.exceptions.UnauthorizedException;
 import com.tracelink.dnp.utils.functional.Try;
 import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.security.SignatureException;
 import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.StringUtils;
@@ -20,11 +22,10 @@ import org.apache.commons.lang3.StringUtils;
 import java.security.PublicKey;
 
 public class TLAuthzClient implements AuthzClient {
+    private final TLOpaClient opaClient;
+    private final ContextLogger defaultLogger;
     private PolicyClient policyClient;
     private RxPolicyClient rxPolicyClient;
-    private TLOpaClient opaClient;
-    private ContextLogger defaultLogger;
-    private PublicKey publicKey;
 
     /**
      * Constructor initialize values
@@ -33,7 +34,7 @@ public class TLAuthzClient implements AuthzClient {
      */
     public TLAuthzClient(Vertx vertx, ContextLogger logger) {
         this.defaultLogger = logger;
-        opaClient = new TLOpaClient(OpaConfigurationConstants.OPA_CLIENT_PORT, vertx);
+        this.opaClient = new TLOpaClient(OpaConfigurationConstants.OPA_CLIENT_PORT, vertx);
 
     }
 
@@ -73,25 +74,41 @@ public class TLAuthzClient implements AuthzClient {
     }
 
     private Try<String> validateAndDecodeToken(String jwtAuthzToken) {
+        return validateAndDecodeToken(jwtAuthzToken, VaultKeyLoader.getInstance().getPublicKey())
+                .recoverWith(ex -> {
+                    defaultLogger.error("Failed to validate and decode token", ex);
+                    if (ex instanceof InternalKeyMismatchException) {
+                        return validateAndDecodeTokenRetry(jwtAuthzToken);
+                    } else {
+                        return Try.failure(ex);
+                    }
+                });
+    }
+
+    private Try<String> validateAndDecodeToken(String jwtAuthzToken, PublicKey publicKey) {
         defaultLogger.debug("validateAndDecodeToken(): {}", jwtAuthzToken);
         if (StringUtils.isEmpty(jwtAuthzToken) || jwtAuthzToken.equalsIgnoreCase("Authz")) {
             return Try.success(new JsonObject().toString());
         }
 
-        return Try.ofNullable(VaultKeyLoader.getInstance().getPublicKey())
-                .onSuccess(x -> publicKey = x)
-                .mapTry(x -> Jwts.parser().setSigningKey(publicKey).parseClaimsJws(jwtAuthzToken).getBody())
+        return Try.ofNullable(publicKey)
+                .mapTry(pk -> Jwts.parser().setSigningKey(pk).parseClaimsJws(jwtAuthzToken).getBody())
                 .mapException(this::mapDecodeExceptions)
                 .mapTry(x -> JsonObject.mapFrom(x).toString());
     }
 
+    private Try<String> validateAndDecodeTokenRetry(String jwtAuthzToken) {
+        return Try.of(() -> VaultKeyLoader.getInstance().loadSecretFromVault().blockingGet())
+                .flatMap(pk -> validateAndDecodeToken(jwtAuthzToken, pk));
+    }
+
     private Throwable mapDecodeExceptions(Throwable throwable) {
         if (throwable instanceof ExpiredJwtException) {
-            defaultLogger.error("Token Expired", throwable);
-            return new UnauthorizedException("Authorization token expired");
+            return new UnauthorizedException("Authorization token expired", throwable);
+        } else if (throwable instanceof SignatureException) {
+            return new InternalKeyMismatchException("PublicKey mismatch decoding token", throwable);
         } else if (throwable instanceof JwtException || throwable instanceof ClassCastException) {
-            defaultLogger.error("Failed to parse the token: ", throwable);
-            return new UnauthorizedException("Invalid Authz Token in request");
+            return new UnauthorizedException("Invalid Authz Token in request", throwable);
         } else {
             return throwable;
         }

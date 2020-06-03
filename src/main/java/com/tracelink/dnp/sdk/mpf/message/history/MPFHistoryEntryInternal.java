@@ -8,7 +8,6 @@
 
 package com.tracelink.dnp.sdk.mpf.message.history;
 
-import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.sdk.mpf.message.MPFHeaderInternal;
 
 /**

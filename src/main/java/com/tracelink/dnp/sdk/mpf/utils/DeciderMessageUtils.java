@@ -28,6 +28,8 @@ import io.reactivex.Single;
 import java.util.Comparator;
 import java.util.List;
 
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.updateMPFContextForHistory;
+
 /**
  * Util class for decider message
  */
@@ -46,7 +48,7 @@ public class DeciderMessageUtils {
         String messageService = deciderMessage.getMessageService();
         TLObject payload = deciderMessage.getPayload();
 
-        return Single.just(updateMPFContextForHistory(preMessageInternal))
+        return Single.just(updateMPFContextForHistory(preMessageInternal, true))
                 .zipWith(getMessageClassFromReturn(deciderMessage), (mpfMessageInternal, messageClass)
                         -> updateMPFHeaderAndContext(mpfMessageInternal, messageClass, payload))
                 .flatMap(mpfMessageInternal
@@ -107,20 +109,6 @@ public class DeciderMessageUtils {
                 });
     }
 
-    private static MessageInternal updateMPFContextForHistory(MessageInternal messageInternal) {
-        MPFContextInternal mpfContextInternal = messageInternal.getMpfContextInternal();
-        MPFHistoryInternal historyInternal = mpfContextInternal.getMpfHistoryInternal();
-        //Update history
-        MPFHeaderInternal mpfHeaderInternal = messageInternal.getMpfHeaderInternal();
-        int historySequenceNumber = historyInternal.getHistory().size() + 1;
-        //TODO Update all the timestamp
-        MPFHistoryEntryInternal historyEntryInternal = new MPFHistoryEntryInternal();
-        historyEntryInternal.setSequenceNumber(historySequenceNumber);
-        historyEntryInternal.setMpfHeader(mpfHeaderInternal.clone());
-        historyInternal.getHistory().add(historyEntryInternal);
-        return messageInternal;
-    }
-
     // Update history and push/pop stack if necessary
     private static MessageInternal updateMPFHeaderAndContext(MessageInternal messageInternal,
                                                              MPFMessageClass messageClass,
@@ -146,7 +134,7 @@ public class DeciderMessageUtils {
             if (stack.size() == 0) {
                 // Add history and set skip flag because the top level end won't invoke message handler anymore
                 mpfHeaderInternal.setNeedSkip(true);
-                return updateMPFContextForHistory(messageInternal);
+                return updateMPFContextForHistory(messageInternal, true);
             } else {
                 // Sub processing is done, get the destination message service from stack
                 stack.sort(Comparator.comparingInt(MPFStackEntryInternal::getSequenceNumber));

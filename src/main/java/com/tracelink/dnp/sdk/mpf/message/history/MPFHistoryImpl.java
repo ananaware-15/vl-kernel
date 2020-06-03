@@ -20,7 +20,7 @@ import java.util.List;
 public class MPFHistoryImpl implements MPFHistory {
     private final List<MPFHistoryEntry> history;
 
-    private MPFHistoryImpl (MPFHistoryBuilder builder) {
+    private MPFHistoryImpl(MPFHistoryBuilder builder) {
         this.history = builder.history;
     }
 

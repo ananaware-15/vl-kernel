@@ -9,6 +9,7 @@
 package com.tracelink.dnp.sdk.mpf.utils;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.context.messages.MPFHeader;
 import com.tracelink.dnp.api.context.messages.MPFHistory;
 import com.tracelink.dnp.api.context.messages.MPFHistoryEntry;
@@ -23,6 +24,7 @@ import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFContextImpl;
+import com.tracelink.dnp.sdk.mpf.message.MPFContextInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFHeaderImpl;
 import com.tracelink.dnp.sdk.mpf.message.MPFHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
@@ -38,10 +40,12 @@ import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackInternal;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
+import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
 
+import java.time.Instant;
 import java.util.stream.Collectors;
 
 /**
@@ -121,7 +125,13 @@ public class MessageUtils {
         return dnpMessageHeaderInternal;
     }
 
-    public static MPFContextImpl buildMpfContext(MessageInternal messageInternal) {
+    /**
+     * Build MPF context from the message internal.
+     *
+     * @param messageInternal Message to build context from
+     * @return MPFContext
+     */
+    public static MPFContext buildMpfContext(MessageInternal messageInternal) {
         return MPFContextImpl.builder()
                 .withInputMessageType(messageInternal.getMpfHeaderInternal().getInputMessageType())
                 .withMessageProcessingId(messageInternal.getMpfContextInternal().getMessageProcessingId())
@@ -177,9 +187,62 @@ public class MessageUtils {
                 .build();
     }
 
+    /**
+     * Creates a logger to be used for message handler processing.
+     *
+     * @param headers          Internal Headers
+     * @param vertx            Vertx instance
+     * @param handlerClassName Simple class name of the handler to build the object from
+     * @param moduleContext    ModuleContext
+     * @return ContextLogger
+     */
     public static ContextLogger createLoggerForHandler(HeadersInternalRequestHeaderV2 headers, Vertx vertx,
-                                                 String handlerClassName, ModuleContext moduleContext) {
+                                                       String handlerClassName, ModuleContext moduleContext) {
         return Utils.createLogger(vertx, headers.getDataspace(), headers.getEventName(),
                 headers.getContext().getOwnerId(), handlerClassName, headers.getLicensePlate(), moduleContext);
+    }
+
+    /**
+     * Update the history section for MessageInternal
+     *
+     * @param messageInternal - MessageInternal
+     * @param isDecider       - boolean for whether it is a decider message or not
+     * @return - the same MessageInternal instance with a updated history section
+     */
+    public static MessageInternal updateMPFContextForHistory(MessageInternal messageInternal, boolean isDecider) {
+        MPFContextInternal mpfContextInternal = messageInternal.getMpfContextInternal();
+        MPFHistoryInternal historyInternal = mpfContextInternal.getMpfHistoryInternal();
+        //Update history
+        MPFHeaderInternal mpfHeaderInternal = messageInternal.getMpfHeaderInternal();
+        var historySize = historyInternal.getHistory().size();
+        int historySequenceNumber = historySize + 1;
+        MPFHistoryEntryInternal historyEntryInternal = new MPFHistoryEntryInternal();
+        historyEntryInternal.setSequenceNumber(historySequenceNumber);
+        historyEntryInternal.setMpfHeader(isDecider ? mpfHeaderInternal.clone() : mpfHeaderInternal);
+        long publishTime = getTimeNow();
+        if (historySize > 0) {
+            historyInternal.getHistory().get(historySize - 1)
+                    .setProcessTime(publishTime - historyEntryInternal.getConsumedTime());
+        }
+        historyEntryInternal.setPublishTime(publishTime);
+        historyInternal.getHistory().add(historyEntryInternal);
+        return messageInternal;
+    }
+
+    private static long getTimeNow() {
+        return Instant.now().toEpochMilli();
+    }
+
+    /**
+     * Sets the consumedTIme on the last history entry if the history is populated.
+     *
+     * @param messageInternal Consumed message.
+     */
+    public static void setConsumedTime(MessageInternal messageInternal) {
+        var historySize = messageInternal.getMpfContextInternal().getMpfHistoryInternal().getHistory().size();
+        if (historySize > 0) {
+            messageInternal.getMpfContextInternal().getMpfHistoryInternal().getHistory().get(historySize - 1)
+                    .setConsumedTime(getTimeNow());
+        }
     }
 }

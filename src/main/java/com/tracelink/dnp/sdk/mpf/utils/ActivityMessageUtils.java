@@ -19,8 +19,11 @@ import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackEntryInternal;
 import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Single;
 
+import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
+
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.updateMPFContextForHistory;
 
 /**
  * Util class for activity message
@@ -37,7 +40,7 @@ public class ActivityMessageUtils {
     public static Single<MessageInternal> createActivityMessageInternal(MessageInternal preMessageInternal,
                                                                         TLActivityMessageReturnSuccess successMsg) {
         //TODO Null check and messageType/messageService config check
-        return updateMPFContextForHistory(preMessageInternal)
+        return Single.just(updateMPFContextForHistory(preMessageInternal, false))
                 .flatMap(messageInternal ->
                         generateMPFHeaderForActivity(messageInternal, successMsg.getMessageType()))
                 .map(mpfHeaderInternal -> {
@@ -49,25 +52,6 @@ public class ActivityMessageUtils {
                     messageInternal.setMpfContextInternal(preMessageInternal.getMpfContextInternal());
                     return messageInternal;
                 });
-    }
-
-    /**
-     * Update the history section for MessageInternal
-     * @param messageInternal   - MessageInternal
-     * @return  - the same MessageInternal instance with a updated history section
-     */
-    private static Single<MessageInternal> updateMPFContextForHistory(MessageInternal messageInternal) {
-        MPFContextInternal mpfContextInternal = messageInternal.getMpfContextInternal();
-        MPFHistoryInternal historyInternal = mpfContextInternal.getMpfHistoryInternal();
-        //Update history
-        MPFHeaderInternal mpfHeaderInternal = messageInternal.getMpfHeaderInternal();
-        int historySequenceNumber = historyInternal.getHistory().size() + 1;
-        //TODO Update all the timestamp
-        MPFHistoryEntryInternal historyEntryInternal = new MPFHistoryEntryInternal();
-        historyEntryInternal.setSequenceNumber(historySequenceNumber);
-        historyEntryInternal.setMpfHeader(mpfHeaderInternal);
-        historyInternal.getHistory().add(historyEntryInternal);
-        return Single.just(messageInternal);
     }
 
     /**
@@ -96,4 +80,5 @@ public class ActivityMessageUtils {
                     return mpfHeaderInternal;
                 });
     }
+
 }

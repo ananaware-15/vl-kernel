@@ -1,20 +1,13 @@
 package com.tracelink.dnp.sdk.authzclient.policy;
 
-import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
-import com.tracelink.dnp.pojos.authorizationmanager.policyv1.AuthorizationManagerPolicyV1;
-import com.tracelink.dnp.pojos.authorizationmanager.policyv1.Data;
-import com.tracelink.dnp.pojos.authorizationmanager.queryapplicationownspolicyresponsev1.AuthorizationManagerQueryApplicationOwnsPolicyResponseV1;
-import com.tracelink.dnp.pojos.authorizationmanager.queryapplicationownspolicyv1.AuthorizationManagerQueryApplicationOwnsPolicyV1;
-import com.tracelink.dnp.pojos.authorizationmanager.readpolicyresponsev1.AuthorizationManagerReadPolicyResponseV1;
-import com.tracelink.dnp.pojos.authorizationmanager.readpolicyv1.AuthorizationManagerReadPolicyV1;
+import com.tracelink.dnp.pojos.authorizationmanager.getpoliciesforapplicationresponsev1.AuthorizationManagerGetPoliciesForApplicationResponseV1;
+import com.tracelink.dnp.pojos.authorizationmanager.getpoliciesforapplicationresponsev1.Policy;
+import com.tracelink.dnp.pojos.authorizationmanager.getpoliciesforapplicationv1.AuthorizationManagerGetPoliciesForApplicationV1;
 import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
-import com.tracelink.dnp.sdk.authzclient.utils.AuthQueryUtils;
 import com.tracelink.dnp.sdk.authzclient.utils.OpaUtils;
 import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.dnp.utils.parser.Json;
 import io.jsonwebtoken.lang.Assert;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
@@ -24,11 +17,9 @@ import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.tuple.Pair;
 
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.stream.Collectors;
 
 public class TLPolicyLoader {
@@ -36,17 +27,15 @@ public class TLPolicyLoader {
     private static TLPolicyLoader tlPolicyLoader = null;
     private static TLOpaClient opaClient = null;
     private static Vertx vertx = null;
-    private static final String QUERY_APPLICATION_POLICY = "authorization-manager:query-applicationOwnsPolicy:v1";
-    private static final String READ_POLICY_ADDR = "authorization-manager:read-policy:v1";
+    private static final String GET_ALL_POLICY_ADDR = "authorization-manager:get-policies-for-application:v1";
     private static String applicationId;
     private static Map<String, String> currentPolicies = new HashMap<>();
     private static Map<String, Integer> policyDataVersionMap = new HashMap<>();
     private static Long loadingInterval;
     private static ContextLogger defaultLogger;
-    private static final String QUERY_SCHEMA_ID = "authorization-manager:applicationOwnsPolicy:v1.json";
     private static final String AUTHORIZATION_MANAGER_APP_NAME = "authorization-manager";
     private static String applicationName;
-    private static Map<String, AuthorizationManagerPolicyV1> currentlyLoadedPolicies = new HashMap<>();
+    private static Map<String, Policy> currentlyLoadedPolicies = new HashMap<>();
 
 
     private enum OpaOperation {
@@ -129,95 +118,51 @@ public class TLPolicyLoader {
      * @return completable
      */
     public Completable startPolicyLoading(Context context) {
-        vertx.setPeriodic(loadingInterval, ar -> periodicPolling(context).subscribe());
+        vertx.setPeriodic(loadingInterval, ar -> periodicPolling(context));
+        periodicPolling(context);
         return Completable.complete();
     }
 
     /**
      * performs querying authorization for application policies, parsing result , fetching policies and building
      * operations based on the status of the policy
-     * @return completable
      */
-    private Completable periodicPolling(Context context) {
-        String applicationOwnsPolicyQuery = AuthQueryUtils.getQuery(QUERY_SCHEMA_ID,applicationId).toString();
-        return Json.decodeValue(applicationOwnsPolicyQuery, AuthorizationManagerQueryApplicationOwnsPolicyV1.class)
-                .map(Single::just)
-                .getOrElseGet(Single::error)
-                .flatMap(query -> TLPolicyLoader.queryApplicationOwnsPolicies(query, context))
-                .flatMap(s -> Single.fromCallable(() -> handleResponse(s)))
-                .flatMap(x -> TLPolicyLoader.readPolicies(x, context))
-                .flatMapCompletable(TLPolicyLoader::buildResult);
+    private void periodicPolling(Context context) {
+        getAllPolicies(applicationId, context)
+                .flatMapCompletable(TLPolicyLoader::buildResult)
+                .subscribe(
+                        () -> defaultLogger.info("Successfully polled authorization-manager for policies"),
+                        err -> defaultLogger.error("Error in polling for policy updates", err));
     }
 
-    /**
-     *
-     * @param queryRequest input query request for the relationship appOwnsPolicy in authorization-manager.
-     * @return response consisting of the query results, containing all linked policy ids to this application.
-     */
-    private static Single<AuthorizationManagerQueryApplicationOwnsPolicyResponseV1> queryApplicationOwnsPolicies(
-            AuthorizationManagerQueryApplicationOwnsPolicyV1 queryRequest, Context context) {
-        defaultLogger.debug("queryApplicationOwnsPolicies(): Start .. ");
-        return Try.of(() ->
-                context.client().events().sendRx(QUERY_APPLICATION_POLICY, AUTHORIZATION_MANAGER_APP_NAME, context,
-                        queryRequest, AuthorizationManagerQueryApplicationOwnsPolicyResponseV1.class)
-                        .doOnSuccess(res -> {
-                            if (res.getDocuments() != null) {
-                                defaultLogger.debug("Fetched " + res.getDocuments().size() + " policies");
-                            }
-                        })
-                        .doOnError(err ->
-                                defaultLogger.error("Error querying policies from authorization-manager." + err))
-                        .onErrorResumeNext(err -> Single.error(new InternalServerErrorException(err.getMessage())
-                        ))).getOrElseGet(Single::error);
+    private static Single<AuthorizationManagerGetPoliciesForApplicationResponseV1> getAllPolicies(
+            String applicationIdentifier, Context context) {
+        defaultLogger.debug("Get policy for application: " + applicationIdentifier);
+
+        var readRequest = new AuthorizationManagerGetPoliciesForApplicationV1();
+        readRequest.setApplicationIdentifier(applicationIdentifier);
+
+        return Try.of(() -> context.client().events()
+                .sendRx(GET_ALL_POLICY_ADDR, AUTHORIZATION_MANAGER_APP_NAME, context, readRequest,
+                        AuthorizationManagerGetPoliciesForApplicationResponseV1.class)
+                .doOnSuccess(resp -> context.log().debug("Successfully retrieved {} policies: ",
+                        resp.getPolicies().size()))
+                .doOnError(e -> context.log().error("Failed to read policies: ", e)))
+                .getOrElseGet(Single::error);
     }
 
-    /**
-     *
-     * @param queryResult handle the result of appOwnsPolicy query and return the list of policy ids.
-     * @return List of all the policies that belongs to the queried application.
-     */
-    private static List<String> handleResponse(AuthorizationManagerQueryApplicationOwnsPolicyResponseV1 queryResult) {
-        defaultLogger.debug("handleResponse,total documents fetched ..." + queryResult.getDocuments().size());
-        return queryResult.getDocuments().stream()
-                .map(doc -> doc.getPayload().getData().getToId())
-                .collect(Collectors.toList());
-    }
-
-    /**
-     * Read the authorization manager for the policies and build the policy object for each policy to be stored in OPA
-     * @param policyIds list of policy ids
-     * @return Single of all policies response
-     */
-    private static Single<List<AuthorizationManagerReadPolicyResponseV1>> readPolicies(List<String> policyIds,
-                                                                                       Context context) {
-        defaultLogger.debug("read policies: " + policyIds.size());
-        if (policyIds.size() > 0) {
-            var observable = Observable.fromIterable(policyIds)
-                    .map(policyId -> new AuthorizationManagerReadPolicyV1().withId(policyId))
-                    .observeOn(Schedulers.io())
-                    .flatMapSingle(readRequest -> context.client().events()
-                            .sendRx(READ_POLICY_ADDR, AUTHORIZATION_MANAGER_APP_NAME, context, readRequest,
-                                            AuthorizationManagerReadPolicyResponseV1.class))
-                    .doOnError(e -> context.log().error("Failed to read policy", e));
-
-            return observable.toList();
-        }
-        return Single.just(new ArrayList<>());
-    }
-
-    /**
-     * Build a list of currently loaded polices and operationMap for OPA operation to be performed on policy
-     * @param policies list of policies
-     * @return Completable
-     */
-    private static Completable buildResult(List<AuthorizationManagerReadPolicyResponseV1> policies) {
-        defaultLogger.debug("buildResult(): total policies" + policies.size());
+    private static Completable buildResult(AuthorizationManagerGetPoliciesForApplicationResponseV1 getPolicyResponse) {
+        defaultLogger.debug("buildResult(): total policies" + getPolicyResponse.getPolicies().size());
+        List<Policy> policies = getPolicyResponse.getPolicies();
         if (!policies.isEmpty()) {
             Map<String, Pair<Integer,OpaOperation>> opMap = policies.stream()
                     .flatMap(policy -> {
-                        currentPolicies.put(policy.getId(), policy.getData().getPolicyType().value()
-                                + "." + policy.getData().getName());
-                        currentlyLoadedPolicies.put(policy.getId(), buildPolicyObject(policy));
+                        Try.ofNullable(policy.getPolicy())
+                                .onSuccess(p -> {
+                                    currentPolicies.put(policy.getId(), policy.getPolicy().getPolicyType().value()
+                                            + policy.getPolicy().getName());
+                                    currentlyLoadedPolicies.put(policy.getId(), policy);
+                                });
                         return buildPolicyOperationMap(policy).entrySet().stream();
                     })
                     .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
@@ -228,11 +173,11 @@ public class TLPolicyLoader {
         return Completable.complete();
     }
 
-    private static Map<String, Pair<Integer,OpaOperation>>
-            buildPolicyOperationMap(AuthorizationManagerReadPolicyResponseV1 policy) {
-        Assert.notNull(policy);
+
+
+    private static Map<String, Pair<Integer,OpaOperation>> buildPolicyOperationMap(Policy policy) {
         int policyVersion = policy.getDataVersion();
-        String policyStatus = policy.getData().getStatus().value();
+        String policyStatus = policy.getPolicy().getStatus().value();
         String policyId = policy.getId();
         var opMap = new HashMap<String, Pair<Integer,OpaOperation>>();
         defaultLogger.debug(" buildPolicyOperationMap processing policy: " + policyId);
@@ -261,43 +206,12 @@ public class TLPolicyLoader {
 
     /**
      *
-     * @param readResult read response of reading a policy
-     * @return Policy object
-     */
-    private static AuthorizationManagerPolicyV1 buildPolicyObject(AuthorizationManagerReadPolicyResponseV1 readResult) {
-        defaultLogger.debug("buildPolicyObject processing id " + readResult.getId());
-        return new AuthorizationManagerPolicyV1()
-                .withId(readResult.getId())
-                .withCreatedByUserId(readResult.getCreatedByUserId())
-                .withCreationDateTime(readResult.getCreationDateTime())
-                .withLastUpdatedByUserId(readResult.getLastUpdatedByUserId())
-                .withLastUpdatedDateTime(readResult.getLastUpdatedDateTime())
-                .withObjectType(readResult.getObjectType())
-                .withSchemaId(readResult.getSchemaId())
-                .withOwningModule(readResult.getOwningModule())
-                .withDataVersion(readResult.getDataVersion())
-                .withData(
-                        new Data()
-                                .withName(readResult.getData().getName())
-                                .withContent(readResult.getData().getContent())
-                                .withPolicyType(Data.PolicyType.fromValue(readResult.getData().getPolicyType().value()))
-                                .withEnforcementPoint(Optional.ofNullable(readResult.getData().getEnforcementPoint())
-                                        .map(policyEnforcementPoint -> Data.EnforcementPoint
-                                                .fromValue(policyEnforcementPoint.value()))
-                                        .orElse(null))
-                                .withStatus(Optional.ofNullable(readResult.getData().getStatus())
-                                        .map(policyStatus -> Data.Status.fromValue(policyStatus.value()))
-                                        .orElse(Data.Status.INACTIVE)));
-    }
-
-    /**
-     *
      * @param policies currently loaded policies map
      * @param opaOperationMap Map of operation to be performed on loaded policies.
      * @return Completable
      */
-    private static Completable updateOpa(Map<String, AuthorizationManagerPolicyV1> policies,
-            Map<String,Pair<Integer,OpaOperation>> opaOperationMap) {
+    private static Completable updateOpa(Map<String, Policy> policies,
+                                         Map<String,Pair<Integer,OpaOperation>> opaOperationMap) {
 
         if (opaOperationMap.size() == 0) {
             defaultLogger.debug("No policies to update");
@@ -325,10 +239,10 @@ public class TLPolicyLoader {
      * Create if doesn't exist in OPA or update the existing with new content.
      * @param policy policy object
      */
-    private static Single<JsonObject> createUpdatePolicy(AuthorizationManagerPolicyV1 policy) {
+    private static Single<JsonObject> createUpdatePolicy(Policy policy) {
         defaultLogger.debug("createUpdatePolicy(): for policy {}", policy.getId());
-        String packageName = policy.getData().getPolicyType() + "." + policy.getData().getName();
-        return opaClient.createUpdatePolicy(packageName, policy.getData().getContent())
+        String packageName = policy.getPolicy().getPolicyType() + "." + policy.getPolicy().getName();
+        return opaClient.createUpdatePolicy(packageName, policy.getPolicy().getContent())
                 .doOnSuccess(id -> {
                     defaultLogger.debug("Policy successfully loaded into opa {}", policy.getId());
                     policyDataVersionMap.put(policy.getId(), policy.getDataVersion());
@@ -341,10 +255,10 @@ public class TLPolicyLoader {
      * Delete the policy from OPA.
      * @param policy policy object
      */
-    private static Single<JsonObject> deletePolicy(AuthorizationManagerPolicyV1 policy) {
+    private static Single<JsonObject> deletePolicy(Policy policy) {
         Assert.notNull(policy);
         defaultLogger.debug("deletePolicy(): for policy id {}", policy.getId());
-        String packageName = policy.getData().getPolicyType() + "." + policy.getData().getName();
+        String packageName = policy.getPolicy().getPolicyType() + "." + policy.getPolicy().getName();
         return opaClient.deletePolicy(packageName)
                 .doOnSuccess(id -> {
                     policyDataVersionMap.remove(policy.getId());

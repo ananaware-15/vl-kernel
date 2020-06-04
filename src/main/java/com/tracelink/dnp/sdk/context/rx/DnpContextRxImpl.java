@@ -57,8 +57,7 @@ public class DnpContextRxImpl implements DnpContextRx {
      * @return The DnpContextRx
      */
     public Try<DnpContextRx> initialize(DnpContextBuilder builder) {
-        TLAuthzTokenFactory tlAuthzTokenFactory = new TLAuthzTokenFactory();
-        return tlAuthzTokenFactory.getTokenClient(builder)
+        return TLAuthzTokenFactory.getInstance().getTokenClient(builder)
                 .onSuccess(tokenClient -> {
                     this.headers = new HeadersImpl(builder.getHeader(), tokenClient);
                     this.policyClient = new DnpPolicyClientRxImpl(builder, tokenClient);

@@ -13,16 +13,26 @@ import java.util.Optional;
  */
 public class TLAuthzTokenFactory {
 
+    private static final TLAuthzTokenFactory INSTANCE = new TLAuthzTokenFactory();
     private final AuthzTokenClientFactory clientFactory;
 
     /**
      * Construct TLAuthzTokenFactory.
      */
-    public TLAuthzTokenFactory() {
+    TLAuthzTokenFactory() {
         PropertiesUtils propertiesUtils = new PropertiesUtils();
         clientFactory = propertiesUtils.isLocal()
                 ? new LocalAuthzTokenClientFactory()
                 : new RemoteAuthzTokenClientFactory();
+    }
+
+    /**
+     * Get the global instance of the factory.
+     *
+     * @return Global TLAuthzTokenFactory
+     */
+    public static TLAuthzTokenFactory getInstance() {
+        return INSTANCE;
     }
 
     /**

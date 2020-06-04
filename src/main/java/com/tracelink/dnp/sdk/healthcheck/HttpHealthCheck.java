@@ -7,7 +7,6 @@ import io.vertx.core.Handler;
 import io.vertx.core.Promise;
 import io.vertx.core.http.HttpClient;
 import io.vertx.core.http.HttpClientResponse;
-import io.vertx.core.http.HttpMethod;
 import io.vertx.core.http.RequestOptions;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.ObjectUtils;
@@ -49,19 +48,20 @@ public class HttpHealthCheck extends HealthCheck<HttpClientResponse> {
         return promise -> {
             String id = UUID.randomUUID().toString();
             logger.debug("{} sending HTTP request with id : {} to {}", this.name, id, this.requestOptions.toJson());
-            httpClient.request(HttpMethod.GET, requestOptions, response -> {
-                logger.debug("{} received HTTP response with id : {} that is {}",
-                        this.name,
-                        id,
-                        response.succeeded() ? "success" : "failure");
-                if (response.succeeded()
-                        && response.result() != null
-                        && acceptedStatusCodesSet.contains(response.result().statusCode())) {
-                    promise.complete(response.result());
-                } else {
-                    promise.fail(response.cause());
-                }
-            }).setTimeout(requestTimeout).end();
+
+            httpClient.request(requestOptions)
+                    .onSuccess(response -> {
+                        logger.debug("{} received HTTP response with id : {} that is {}", this.name, id,
+                                response.request().succeeded() ? "success" : "failure");
+                        var result = response.request().result();
+                        if (result != null && acceptedStatusCodesSet.contains(result.statusCode())) {
+                            promise.complete(response);
+                        } else {
+                            promise.fail(response.request().cause());
+                        }
+                    }).onFailure(promise::fail)
+                    .setTimeout(requestTimeout)
+                    .end();
         };
     }
 

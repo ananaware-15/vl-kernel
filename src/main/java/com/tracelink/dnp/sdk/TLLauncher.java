@@ -1,8 +1,8 @@
 package com.tracelink.dnp.sdk;
 
+import com.google.common.collect.Lists;
 import io.vertx.core.Launcher;
 import io.vertx.core.VertxOptions;
-import io.vertx.core.eventbus.EventBusOptions;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.VertxPrometheusOptions;
 import io.vertx.micrometer.impl.VertxMetricsFactoryImpl;
@@ -18,7 +18,9 @@ public class TLLauncher extends Launcher {
     public static void main(String[] args) {
         System.setProperty("vertx.logger-delegate-factory-class-name", "io.vertx.core.logging.SLF4JLogDelegateFactory");
         System.setProperty("hazelcast.logging.type", "slf4j");
-        new TLLauncher().dispatch(args);
+        var argsList = Lists.newArrayList(args);
+        argsList.add("-cluster");
+        new TLLauncher().dispatch(argsList.toArray(new String[argsList.size()]));
     }
 
     @Override
@@ -36,14 +38,9 @@ public class TLLauncher extends Launcher {
                 new MicrometerMetricsOptions()
                         .setPrometheusOptions(new VertxPrometheusOptions().setEnabled(true))
                         .setEnabled(true);
-
         micrometerMetricsOptions.setFactory(new VertxMetricsFactoryImpl());
 
-        EventBusOptions eventBusOptions = options.getEventBusOptions();
-        eventBusOptions.setClustered(true);
-
-        options.setEventBusOptions(eventBusOptions)
-                .setMetricsOptions(micrometerMetricsOptions)
+        options.setMetricsOptions(micrometerMetricsOptions)
                 .setClusterManager(getIgniteClusterManager());
     }
 

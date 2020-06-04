@@ -45,8 +45,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
-@PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "sun.security.ssl" +
-        ".*"})
+@PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 @PrepareForTest({TLAuthzClient.class, TLOpaClient.class,
         TLPolicyClientImpl.class, TLRxPolicyClientImpl.class,
         VaultKeyLoader.class, Jwts.class})
@@ -124,7 +123,7 @@ public class TLAuthzClientTest {
     }
 
     @Test
-    public void testInitializeFailSignatureOnce() {
+    public void testInitializeSuccessFailSignatureOnce() {
         Claims claims = new DefaultClaims(Map.of("exp", 1591198212, "iat", 1591194612));
         PowerMockito.when(jwsClaims.getBody()).thenThrow(new SignatureException("Expected")).thenReturn(claims);
 

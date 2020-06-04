@@ -28,9 +28,10 @@ public class TLAuthzClient implements AuthzClient {
     private RxPolicyClient rxPolicyClient;
 
     /**
-     * Constructor initialize values
-     * @param vertx vertx from application
-     * @param logger logger
+     * Construct TLAuthzClient.
+     *
+     * @param vertx  - vertx from application
+     * @param logger - logger
      */
     public TLAuthzClient(Vertx vertx, ContextLogger logger) {
         this.defaultLogger = logger;
@@ -39,10 +40,11 @@ public class TLAuthzClient implements AuthzClient {
     }
 
     /**
-     * Initialize the TLAuthzClient
-     * @param jwtAuthzToken authz token from incoming request
-     * @param src source method
-     * @return The try of the initialized context
+     * Initialize the TLAuthzClient.
+     *
+     * @param jwtAuthzToken - AuthZ token from incoming request
+     * @param src           - Source method
+     * @return This client, for chaining
      */
     public Try<TLAuthzClient> initialize(String jwtAuthzToken, String src) {
         return validateAndDecodeToken(jwtAuthzToken)
@@ -54,7 +56,7 @@ public class TLAuthzClient implements AuthzClient {
     }
 
     /**
-     * Get Non-Reactive policy client
+     * Get Non-Reactive policy client.
      *
      * @return non reactive policy Client
      */
@@ -64,7 +66,7 @@ public class TLAuthzClient implements AuthzClient {
     }
 
     /**
-     * Get Reactive policy client
+     * Get Reactive policy client.
      *
      * @return Rx policy Client
      */

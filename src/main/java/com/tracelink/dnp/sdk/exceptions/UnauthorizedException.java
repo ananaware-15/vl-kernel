@@ -1,6 +1,8 @@
 package com.tracelink.dnp.sdk.exceptions;
 
-public class UnauthorizedException extends SecurityException {
+import com.tracelink.dnp.api.exceptions.AccessDeniedException;
+
+public class UnauthorizedException extends AccessDeniedException {
 
     /**
      * Creates an UnauthorizedException, specifying the user is not authorized for the current action.

@@ -21,8 +21,10 @@ import com.tracelink.dnp.sdk.mpf.message.history.MPFHistoryInternal;
 import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackEntryInternal;
 import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackInternal;
 import com.tracelink.dnp.sdk.utils.Utils;
+import com.tracelink.dnp.utils.parser.Json;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.AfterClass;
+import org.junit.Assert;
 import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
@@ -46,6 +48,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.any;
 import static org.powermock.api.mockito.PowerMockito.doNothing;
@@ -119,7 +122,7 @@ public class MessageUtilsTest {
         assertEquals(MESSAGE_SERVICE, historyHeader.destinationMessageService());
         assertEquals(MESSAGE_TYPE_1, historyHeader.inputMessageType());
         assertEquals(REQUEST, historyHeader.messageClass());
-        assertTrue(historyHeader.payload() instanceof PayloadTestObject);
+        Json.decodeValue(historyHeader.payload(), PayloadTestObject.class).onFailure((Runnable) Assert::fail).get();
         assertFalse(contextImpl.mpfStack().isEmpty());
         var stackEntry = contextImpl.mpfStack().peek();
         verifyStackEntry(stackEntry);
@@ -155,7 +158,7 @@ public class MessageUtilsTest {
     }
 
     @Test
-    public void testUpdateMpfContextForHistory() {
+    public void testUpdateMpfContextForHistoryDeciderFalse() {
         var msgInternal = getMessage();
         var history = msgInternal.getMpfContextInternal().getMpfHistoryInternal().getHistory();
         history.get(0).setProcessTime(0);
@@ -169,7 +172,7 @@ public class MessageUtilsTest {
     }
 
     @Test
-    public void testUpdateMpfContextForHistoryTrue() {
+    public void testUpdateMpfContextForHistoryDeciderTrue() {
         var msgInternal = getMessage();
         var history = msgInternal.getMpfContextInternal().getMpfHistoryInternal().getHistory();
         history.get(0).setProcessTime(0);
@@ -224,7 +227,7 @@ public class MessageUtilsTest {
 
     private MPFHeaderInternal getHeader() {
         var header = new MPFHeaderInternal();
-        header.setPayload(new PayloadTestObject("test"));
+        header.setPayload(Json.encode(new PayloadTestObject()).get());
         header.setDestinationMessageService(MESSAGE_SERVICE);
         header.setInputMessageType(MESSAGE_TYPE_1);
         header.setMessageClass(REQUEST);

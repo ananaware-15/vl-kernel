@@ -84,7 +84,7 @@ public class DeciderMessageUtils {
                     mpfHeaderInternal.setDestinationMessageService(messageService);
                     mpfHeaderInternal.setInputMessageType(messageType);
                     mpfHeaderInternal.setMessageClass(messageClass);
-                    mpfHeaderInternal.setPayload(payload);
+                    mpfHeaderInternal.setPayload(Json.encode(payload).orElseThrow(IllegalArgumentException::new));
                     return mpfHeaderInternal;
                 });
     }
@@ -167,7 +167,7 @@ public class DeciderMessageUtils {
                     MessageInternal messageInternal = new MessageInternal();
                     messageInternal.setMpfContextInternal(generateMPFContextForStartProcessing(mpfHeaderInternal));
                     messageInternal.setDnpMessageHeaderInternal(dnpMessageHeaderInternal);
-                    messageInternal.setPayload(Json.encode(payload).orElseThrow(IllegalArgumentException::new));
+                    messageInternal.setPayload(mpfHeaderInternal.getPayload());
                     messageInternal.setMpfHeaderInternal(mpfHeaderInternal);
                     return messageInternal;
                 });

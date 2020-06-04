@@ -8,7 +8,6 @@
 
 package com.tracelink.dnp.sdk.mpf.message;
 
-import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.messages.MPFHeader;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 
@@ -19,7 +18,7 @@ public class MPFHeaderImpl implements MPFHeader {
     private final String inputMessageType;
     private final MPFMessageClass messageClass;
     private final String destinationMessageService;
-    private final TLObject payload;
+    private final String payload;
 
     private MPFHeaderImpl(MPFHeaderBuilder builder) {
         this.inputMessageType = builder.inputMessageType;
@@ -44,7 +43,7 @@ public class MPFHeaderImpl implements MPFHeader {
     }
 
     @Override
-    public TLObject payload() {
+    public String payload() {
         return payload;
     }
 
@@ -57,7 +56,7 @@ public class MPFHeaderImpl implements MPFHeader {
         private String inputMessageType;
         private String destinationMessageService;
         private MPFMessageClass mpfMessageClass;
-        private TLObject payload;
+        private String payload;
 
         public MPFHeaderBuilder withInputMessageType(String inputMessageType) {
             this.inputMessageType = inputMessageType;
@@ -74,7 +73,7 @@ public class MPFHeaderImpl implements MPFHeader {
             return this;
         }
 
-        public MPFHeaderBuilder withPayload(TLObject payloadType) {
+        public MPFHeaderBuilder withPayload(String payloadType) {
             this.payload = payloadType;
             return this;
         }

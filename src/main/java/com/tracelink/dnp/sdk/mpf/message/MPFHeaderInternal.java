@@ -23,7 +23,7 @@ public class MPFHeaderInternal {
     private String payloadSchemaName;
     private long publishTime;
     private boolean needSkip = false;
-    private TLObject payload;
+    private String payload;
 
     public boolean getNeedSkip() {
         return needSkip;
@@ -86,7 +86,7 @@ public class MPFHeaderInternal {
      *
      * @return the payload
      */
-    public TLObject getPayload() {
+    public String getPayload() {
         return payload;
     }
 
@@ -95,7 +95,7 @@ public class MPFHeaderInternal {
      *
      * @param payload the payload
      */
-    public void setPayload(TLObject payload) {
+    public void setPayload(String payload) {
         this.payload = payload;
     }
 

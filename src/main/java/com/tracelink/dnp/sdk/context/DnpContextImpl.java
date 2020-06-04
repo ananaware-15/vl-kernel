@@ -13,7 +13,7 @@ import com.tracelink.dnp.api.context.worldview.S3Client;
 import com.tracelink.dnp.api.context.worldview.TLDBClient;
 import com.tracelink.dnp.api.context.worldview.WorldviewClient;
 import com.tracelink.dnp.sdk.authzclient.policy.DnpPolicyClientImpl;
-import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
+import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
 import com.tracelink.dnp.sdk.context.configuration.ConfigurationClientImpl;
 import com.tracelink.dnp.sdk.context.headers.HeadersImpl;
 import com.tracelink.dnp.sdk.context.timer.TimerClientImpl;
@@ -21,18 +21,19 @@ import com.tracelink.dnp.sdk.context.transport.TransportClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.AwsHub;
 import com.tracelink.dnp.sdk.context.worldview.TLDBClientsCache;
 import com.tracelink.dnp.sdk.context.worldview.WorldviewClientImpl;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 
 public class DnpContextImpl implements DnpContext {
 
     private final ConfigurationClient configurationClient;
-    private final Headers headers;
+    private Headers headers;
     private final ContextLogger logger;
-    private final PolicyClient policyClient;
+    private PolicyClient policyClient;
     private final TimerClient timerClient;
     private final SecretClient secretClient;
     private final TransportClient transportClient;
-    private final WorldviewClient worldviewClient;
+    private WorldviewClient worldviewClient;
 
     /**
      * Construct new DnpContextImpl.
@@ -40,19 +41,28 @@ public class DnpContextImpl implements DnpContext {
      * @param builder - Builder to use for construction
      */
     public DnpContextImpl(DnpContextBuilder builder) {
-        // Create standalone clients first
         this.configurationClient = new ConfigurationClientImpl(builder.getConfig());
         this.logger = builder.getLogger();
-        TLAuthzTokenClient tokenClient = builder.getTokenClient();
-        this.headers = new HeadersImpl(tokenClient, builder.getHeader());
-
         this.timerClient = new TimerClientImpl(builder);
         this.transportClient = new TransportClientImpl(builder);
-
-        // Remaining clients depend on previous clients being created
-        this.policyClient = new DnpPolicyClientImpl(builder, tokenClient);
         this.secretClient = null;       // TODO
-        this.worldviewClient = initWorldview(this.headers, builder.getModuleContext());
+    }
+
+    /**
+     * Initialize the DnpContext.
+     *
+     * @param builder - Builder to use for construction
+     * @return The DnpContext
+     */
+    public Try<DnpContext> initialize(DnpContextBuilder builder) {
+        TLAuthzTokenFactory tlAuthzTokenFactory = new TLAuthzTokenFactory();
+        return tlAuthzTokenFactory.getTokenClient(builder)
+                .onSuccess(tokenClient -> {
+                    this.headers = new HeadersImpl(builder.getHeader(), tokenClient);
+                    this.policyClient = new DnpPolicyClientImpl(builder, tokenClient);
+                    this.worldviewClient = initWorldview(this.headers, builder.getModuleContext());
+                })
+                .map(x -> this);
     }
 
     private WorldviewClient initWorldview(Headers headers, ModuleContext moduleContext) {

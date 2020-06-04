@@ -15,6 +15,9 @@ public class TLAuthzTokenFactory {
 
     private final AuthzTokenClientFactory clientFactory;
 
+    /**
+     * Construct TLAuthzTokenFactory.
+     */
     public TLAuthzTokenFactory() {
         PropertiesUtils propertiesUtils = new PropertiesUtils();
         clientFactory = propertiesUtils.isLocal()

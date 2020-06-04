@@ -1,17 +1,25 @@
 package com.tracelink.dnp.sdk.authzclient.token;
 
+import com.tracelink.dnp.pojos.headers.HeaderContextV2;
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
+import com.tracelink.dnp.utils.functional.Try;
+
+import java.util.Optional;
 
 /**
  * The Authz Token Factory
  */
 public class TLAuthzTokenFactory {
 
-    private PropertiesUtils propertiesUtils;
+    private final AuthzTokenClientFactory clientFactory;
 
     public TLAuthzTokenFactory() {
-        propertiesUtils = new PropertiesUtils();
+        PropertiesUtils propertiesUtils = new PropertiesUtils();
+        clientFactory = propertiesUtils.isLocal()
+                ? new LocalAuthzTokenClientFactory()
+                : new RemoteAuthzTokenClientFactory();
     }
 
     /**
@@ -20,15 +28,15 @@ public class TLAuthzTokenFactory {
      * @param builder - The dnp context builder.
      * @return - The authz token client for decoding tokens.
      */
-    public TLAuthzTokenClient getTokenClient(DnpContextBuilder builder) {
-        if (propertiesUtils.isLocal()) {
-            LocalAuthzTokenClientFactory tokenProvider = new LocalAuthzTokenClientFactory();
-            return tokenProvider.getInstance(builder.getLogger());
-        }
+    public Try<TLAuthzTokenClient> getTokenClient(DnpContextBuilder builder) {
+        return clientFactory.getInstance(builder.getLogger(), getAuthzToken(builder));
+    }
 
-        RemoteAuthzTokenClientFactory remoteAuthzTokenClientFactory = new RemoteAuthzTokenClientFactory();
-        return remoteAuthzTokenClientFactory.getInstance(
-                builder.getLogger(),
-                builder.getHeader().getContext().getAuthzToken());
+    private String getAuthzToken(DnpContextBuilder builder) {
+        return Optional.ofNullable(builder)
+                .map(DnpContextBuilder::getHeader)
+                .map(HeadersInternalRequestHeaderV2::getContext)
+                .map(HeaderContextV2::getAuthzToken)
+                .orElse("<Token Not Found>");
     }
 }

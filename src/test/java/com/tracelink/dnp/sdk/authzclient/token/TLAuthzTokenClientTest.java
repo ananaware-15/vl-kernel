@@ -41,7 +41,6 @@ import static org.junit.Assert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 
-
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
@@ -248,9 +247,9 @@ public class TLAuthzTokenClientTest {
 
     private Map<String, Object> generateCompany() {
         return Map.of(TLAuthzTokenClient.NETWORK_NODE_ID, uuid(),
-                "id", uuid(),
-                "name", RandomStringUtils.randomAlphabetic(10),
-                "active", true);
+                TLAuthzTokenClient.COMPANY_ID, uuid(),
+                TLAuthzTokenClient.COMPANY_NAME, RandomStringUtils.randomAlphabetic(10),
+                TLAuthzTokenClient.COMPANY_ACTIVE, true);
     }
 
     private Map<String, Object> generateUser() {

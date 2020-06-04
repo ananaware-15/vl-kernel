@@ -2,26 +2,32 @@ package com.tracelink.dnp.sdk.authzclient.token;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.utils.functional.Try;
 
-import java.util.Optional;
+import java.security.PublicKey;
 
 /**
  * The remote authz client factory.
  */
-class RemoteAuthzTokenClientFactory {
+class RemoteAuthzTokenClientFactory implements AuthzTokenClientFactory {
 
     /**
      * Returns an instance of TLAuthzTokenClient configured for remote deployment.
-     * @param logger - The dnp context logger.
-     * @param authzToken -
-     * @return - TLAuthzTokenClient
+     *
+     * @param logger     - Context logger
+     * @param authzToken - AuthZ token
+     * @return An initialized TLAuthzTokenClient instance
      */
-    public TLAuthzTokenClient getInstance(ContextLogger logger, String authzToken) {
-        return new TLAuthzTokenClient(
-                () -> Optional.ofNullable(VaultKeyLoader.getInstance().getPublicKey())
-                        .orElseThrow(() -> new IllegalArgumentException("Vault Public Key not found")),
-                authzToken,
-                logger
-        );
+    public Try<TLAuthzTokenClient> getInstance(ContextLogger logger, String authzToken) {
+        return new TLAuthzTokenClient(this::getCachedKeyFactory, this::getRefreshKeyFactory, logger)
+                .initialize(authzToken);
+    }
+
+    private Try<PublicKey> getCachedKeyFactory() {
+        return Try.ofNullable(VaultKeyLoader.getInstance().getPublicKey());
+    }
+
+    private Try<PublicKey> getRefreshKeyFactory() {
+        return Try.of(() -> VaultKeyLoader.getInstance().loadSecretFromVault().blockingGet());
     }
 }

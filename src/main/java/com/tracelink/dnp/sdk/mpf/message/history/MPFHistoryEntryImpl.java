@@ -16,11 +16,11 @@ import com.tracelink.dnp.sdk.mpf.message.MPFHeaderInternal;
  * The class for MPF history entry
  */
 public class MPFHistoryEntryImpl implements MPFHistoryEntry {
-    private int sequenceNumber;
-    private MPFHeader mpfHeader;
-    private long publishTime;
-    private long consumedTime;
-    private long processTime;
+    private final int sequenceNumber;
+    private final MPFHeader mpfHeader;
+    private final long publishTime;
+    private final long consumedTime;
+    private final long processTime;
 
     private MPFHistoryEntryImpl(MPFHistoryEntryBuilder builder) {
         this.sequenceNumber = builder.sequenceNumber;

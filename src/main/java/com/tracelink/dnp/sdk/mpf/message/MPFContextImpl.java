@@ -22,12 +22,14 @@ public class MPFContextImpl implements MPFContext {
     private final String inputMessageType;
     private final MPFHistory mpfHistory;
     private final MPFStack mpfStack;
+    private TLObject matExtendedObject;
 
     private MPFContextImpl(MPFContextBuilder builder) {
         this.messageProcessingId = builder.messageProcessingId;
         this.inputMessageType = builder.inputMessageType;
         this.mpfHistory = builder.mpfHistory;
         this.mpfStack = builder.mpfStack;
+        this.matExtendedObject = builder.matExtendedObject;
     }
 
     public static MPFContextBuilder builder() {
@@ -36,27 +38,27 @@ public class MPFContextImpl implements MPFContext {
 
     @Override
     public String messageProcessingId() {
-        return null;
+        return messageProcessingId;
     }
 
     @Override
     public String inputMessageType() {
-        return null;
+        return inputMessageType;
     }
 
     @Override
     public MPFHistory mpfHistory() {
-        return null;
+        return mpfHistory;
     }
 
     @Override
     public MPFStack mpfStack() {
-        return null;
+        return mpfStack;
     }
 
     @Override
     public void setMATExtendedObject(TLObject tlObject) {
-
+        this.matExtendedObject = tlObject;
     }
 
     public static class MPFContextBuilder {
@@ -65,6 +67,7 @@ public class MPFContextImpl implements MPFContext {
         private String inputMessageType;
         private MPFHistory mpfHistory;
         private MPFStack mpfStack;
+        private TLObject matExtendedObject;
 
         public MPFContextBuilder withMessageProcessingId(String messageProcessingId) {
             this.messageProcessingId = messageProcessingId;
@@ -83,6 +86,11 @@ public class MPFContextImpl implements MPFContext {
 
         public MPFContextBuilder withMpfStack(MPFStack mpfStack) {
             this.mpfStack = mpfStack;
+            return this;
+        }
+
+        public MPFContextBuilder withMatExtendedObject(TLObject object) {
+            this.matExtendedObject = object;
             return this;
         }
 

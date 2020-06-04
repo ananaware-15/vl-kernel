@@ -221,8 +221,8 @@ public class MessageUtils {
         historyEntryInternal.setMpfHeader(isDecider ? mpfHeaderInternal.clone() : mpfHeaderInternal);
         long publishTime = getTimeNow();
         if (historySize > 0) {
-            historyInternal.getHistory().get(historySize - 1)
-                    .setProcessTime(publishTime - historyEntryInternal.getConsumedTime());
+            var previousEntry = historyInternal.getHistory().get(historySize - 1);
+            previousEntry.setProcessTime(publishTime - previousEntry.getConsumedTime());
         }
         historyEntryInternal.setPublishTime(publishTime);
         historyInternal.getHistory().add(historyEntryInternal);

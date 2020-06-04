@@ -276,7 +276,7 @@ public class DnpMessageProcessorBuilder {
      */
     private Try<Void> preflightCheck() {
         return Try.run(() -> {
-            if (!ObjectUtils.allNotNull(vertx, threadPool, config, licensePlate)
+            if (!ObjectUtils.allNotNull(vertx, threadPool, config, licensePlate, moduleContext)
                     || (isNull(messageHandlerType))) {
 
                 List<String> missing = Lists.newArrayList();

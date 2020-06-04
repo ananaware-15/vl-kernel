@@ -76,7 +76,8 @@ public class TLAuthzClient implements AuthzClient {
     }
 
     private Try<String> validateAndDecodeToken(String jwtAuthzToken) {
-        return validateAndDecodeToken(jwtAuthzToken, VaultKeyLoader.getInstance().getPublicKey())
+        return VaultKeyLoader.getInstance().getPublicKey()
+                .flatMap(pk -> validateAndDecodeToken(jwtAuthzToken, pk))
                 .recoverWith(ex -> {
                     defaultLogger.error("Failed to validate and decode token", ex);
                     if (ex instanceof InternalKeyMismatchException) {
@@ -100,7 +101,7 @@ public class TLAuthzClient implements AuthzClient {
     }
 
     private Try<String> validateAndDecodeTokenRetry(String jwtAuthzToken) {
-        return Try.of(() -> VaultKeyLoader.getInstance().loadSecretFromVault().blockingGet())
+        return VaultKeyLoader.getInstance().loadSecretFromVault()
                 .flatMap(pk -> validateAndDecodeToken(jwtAuthzToken, pk));
     }
 

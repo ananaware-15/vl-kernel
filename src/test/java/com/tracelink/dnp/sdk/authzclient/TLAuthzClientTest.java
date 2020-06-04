@@ -80,8 +80,8 @@ public class TLAuthzClientTest {
 
         vaultKeyLoader = PowerMockito.mock(VaultKeyLoader.class);
         KeyPair keyPair = Keys.keyPairFor(SignatureAlgorithm.RS256);
-        PowerMockito.when(vaultKeyLoader.getPublicKey()).thenReturn(keyPair.getPublic());
-        PowerMockito.when(vaultKeyLoader.loadSecretFromVault()).thenReturn(Single.just(keyPair.getPublic()));
+        PowerMockito.when(vaultKeyLoader.getPublicKey()).thenReturn(Try.success(keyPair.getPublic()));
+        PowerMockito.when(vaultKeyLoader.loadSecretFromVault()).thenReturn(Try.success(keyPair.getPublic()));
 
         PowerMockito.mockStatic(VaultKeyLoader.class);
         PowerMockito.when(VaultKeyLoader.getInstance()).thenReturn(vaultKeyLoader);

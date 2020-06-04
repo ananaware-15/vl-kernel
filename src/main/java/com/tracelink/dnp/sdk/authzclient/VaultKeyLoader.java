@@ -48,8 +48,8 @@ public class VaultKeyLoader {
      *
      * @return Public key
      */
-    public PublicKey getPublicKey() {
-        return publicKey;
+    public Try<PublicKey> getPublicKey() {
+        return Try.ofNullable(publicKey);
     }
 
     /**
@@ -68,8 +68,9 @@ public class VaultKeyLoader {
      *
      * @return The newly loaded public key
      */
-    public Single<PublicKey> loadSecretFromVault() {
-        return loadSecretFromVault(defaultContext);
+    public Try<PublicKey> loadSecretFromVault() {
+        return Try.of(() -> loadSecretFromVault(defaultContext).blockingGet())
+                .mapException(Throwable::getCause);
     }
 
     /**
@@ -83,15 +84,11 @@ public class VaultKeyLoader {
         logger.info("getSecretFromVault(): start");
         String app = ApplicationContext.getAppName().orElse("");
         if (ENV_MANAGER_APP_NAME.equalsIgnoreCase(app) || AUTHZ_MANAGER_APP_NAME.equalsIgnoreCase(app)) {
-            return Try.of(() -> new VaultAdminClient(context))
-                    .map(Single::just)
-                    .getOrElseGet(Single::error)
+            return Single.fromCallable(() -> new VaultAdminClient(context))
                     .doOnError(err -> logger.error("failed to get vaultAdminClient", err))
                     .flatMap(client -> getKey(client, logger));
         } else {
-            return Try.of(() -> new VaultClient(context))
-                    .map(Single::just)
-                    .getOrElseGet(Single::error)
+            return Single.fromCallable(() -> new VaultClient(context))
                     .doOnError(err -> logger.error("failed to get vaultClient", err))
                     .flatMap(client -> getKey(client, logger));
         }

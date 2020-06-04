@@ -242,7 +242,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         if (!propertiesUtils.skipVaultInit()) {
             VaultKeyLoader vaultKeyLoader =
                     VaultKeyLoader.getInstance().setDefaultContext(legacyDelegate.startupContext);
-            return Completable.fromSingle(vaultKeyLoader.loadSecretFromVault());
+            return Completable.fromSingle(vaultKeyLoader.loadSecretFromVault(legacyDelegate.startupContext));
         } else {
             return Completable.complete();
         }

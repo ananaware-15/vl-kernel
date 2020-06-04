@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.authzclient;
 import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sm.VaultClient;
+import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
 import org.bouncycastle.jce.provider.BouncyCastleProvider;
 import org.bouncycastle.openssl.jcajce.JcaPEMWriter;
@@ -24,6 +25,7 @@ import java.security.InvalidAlgorithmParameterException;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.NoSuchAlgorithmException;
+import java.security.PublicKey;
 import java.security.spec.ECGenParameterSpec;
 
 import static org.hamcrest.Matchers.emptyOrNullString;
@@ -64,13 +66,9 @@ public class VaultKeyLoaderTest {
         String pemKey = createPEM(pair);
         PowerMockito.when(vaultClient.getGlobalSecret(anyString(), anyString())).thenReturn(Single.just(pemKey));
 
-        VaultKeyLoader.getInstance().loadSecretFromVault()
-                .doOnSuccess(publicKey -> {
-                    assertThat(publicKey, is(not(nullValue())));
-                    assertThat(publicKey.getAlgorithm(), is(not(emptyOrNullString())));
-                })
-                .test()
-                .assertNoErrors();
+        Try<PublicKey> publicKeyTry = VaultKeyLoader.getInstance().loadSecretFromVault();
+        assertThat(publicKeyTry.isSuccess(), is(true));
+        assertThat(publicKeyTry.get().getAlgorithm(), is(not(emptyOrNullString())));
     }
 
     private KeyPair createECDSAKeyPair() throws InvalidAlgorithmParameterException, NoSuchAlgorithmException {

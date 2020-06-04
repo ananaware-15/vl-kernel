@@ -24,10 +24,10 @@ class RemoteAuthzTokenClientFactory implements AuthzTokenClientFactory {
     }
 
     private Try<PublicKey> getCachedKeyFactory() {
-        return Try.ofNullable(VaultKeyLoader.getInstance().getPublicKey());
+        return VaultKeyLoader.getInstance().getPublicKey();
     }
 
     private Try<PublicKey> getRefreshKeyFactory() {
-        return Try.of(() -> VaultKeyLoader.getInstance().loadSecretFromVault().blockingGet());
+        return VaultKeyLoader.getInstance().loadSecretFromVault();
     }
 }

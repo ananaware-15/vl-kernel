@@ -158,7 +158,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-client</artifactId>
-            <version>5.0.0-integration-5.0.0-SNAPSHOT</version>
+            <version>5.0.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.hazelcast</groupId>

@@ -1,230 +1,275 @@
 package com.tracelink.dnp.sdk.authzclient.token;
 
+import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.sdk.exceptions.InternalException;
-import com.tracelink.dnp.sdk.exceptions.UnauthorizedException;
+import com.tracelink.dnp.api.exceptions.AccessDeniedException;
+import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.sdk.authzclient.vault.PublicKeyFactory;
+import com.tracelink.dnp.sdk.exceptions.InternalKeyMismatchException;
+import com.tracelink.dnp.utils.functional.Try;
+import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.Jws;
+import io.jsonwebtoken.JwtParser;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.SignatureAlgorithm;
+import io.jsonwebtoken.impl.DefaultClaims;
 import io.jsonwebtoken.security.Keys;
+import io.jsonwebtoken.security.SignatureException;
 import org.apache.commons.lang3.RandomStringUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.joda.time.DateTime;
+import org.junit.Before;
 import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.junit.runners.BlockJUnit4ClassRunner;
+import org.mockito.Mock;
 import org.powermock.api.mockito.PowerMockito;
+import org.powermock.core.classloader.annotations.PowerMockIgnore;
+import org.powermock.core.classloader.annotations.PrepareForTest;
+import org.powermock.modules.junit4.PowerMockRunner;
+import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
+import java.security.Key;
 import java.security.KeyPair;
-import java.security.PublicKey;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertNull;
+import static org.hamcrest.Matchers.instanceOf;
+import static org.hamcrest.Matchers.is;
+import static org.junit.Assert.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 
+@RunWith(PowerMockRunner.class)
+@PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
+@PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
+@PrepareForTest({Jwts.class})
 public class TLAuthzTokenClientTest {
-    @Test(expected = IllegalArgumentException.class)
-    public void InitializeTLAuthzTokenClient_MissingPublicKey() {
-        ContextLogger logger  = PowerMockito.mock(ContextLogger.class);
-        String jwt = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiaWF0IjoxNTE2MjM5MDIyfQ.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c";
 
+    @Mock
+    private ContextLogger logger;
+
+    private KeyPair defaultKeyPair;
+    private PublicKeyFactory defaultKeyFactory;
+
+    @Before
+    public void beforeEach() {
+        logger = PowerMockito.mock(ContextLogger.class);
+
+        defaultKeyPair = Keys.keyPairFor(SignatureAlgorithm.RS256);
+        defaultKeyFactory = (() -> Try.success(defaultKeyPair.getPublic()));
+    }
+
+    @Test
+    public void testInitializeSuccessFull() {
+        Map<String, Object> user = generateUser();
+        Map<String, Object> company = generateCompany();
+
+        String jwt = Jwts.builder()
+                .setExpiration(DateTime.now().plusHours(1).toDate())
+                .setIssuedAt(DateTime.now().toDate())
+                .signWith(defaultKeyPair.getPrivate(), SignatureAlgorithm.RS256)
+                .claim(TLAuthzTokenClient.USER, user)
+                .claim(TLAuthzTokenClient.COMPANIES, List.of(company))
+                .compact();
+
+        TLAuthzTokenClient client = new TLAuthzTokenClient(defaultKeyFactory, defaultKeyFactory, logger);
+        Try<TLAuthzTokenClient> clientTry = client.initialize(jwt);
+        assertThat(clientTry.isSuccess(), is(true));
+        assertThat(clientTry.get(), is(client));
+        assertThat(client.getUserId(), is(user.get(TLAuthzTokenClient.USER_ID)));
+        assertThat(client.getUserEmail(), is(user.get(TLAuthzTokenClient.USER_EMAIL)));
+        assertThat(client.getNetworkNodeId(), is(company.get(TLAuthzTokenClient.NETWORK_NODE_ID)));
+    }
+
+    @Test
+    public void testInitializeSuccessEmptyToken() {
+        TLAuthzTokenClient client = new TLAuthzTokenClient(defaultKeyFactory, defaultKeyFactory, logger);
+        Try<TLAuthzTokenClient> clientTry = client.initialize(StringUtils.EMPTY);
+        assertThat(clientTry.isSuccess(), is(true));
+        assertThat(clientTry.get(), is(client));
+        assertThat(client.getUserId(), is(StringUtils.EMPTY));
+        assertThat(client.getUserEmail(), is(StringUtils.EMPTY));
+        assertThat(client.getNetworkNodeId(), is(StringUtils.EMPTY));
+    }
+
+    @Test
+    public void testInitializeSuccessUserInfoOnly() {
+        Map<String, Object> user = generateUser();
+
+        String jwt = Jwts.builder()
+                .setExpiration(DateTime.now().plusHours(1).toDate())
+                .setIssuedAt(DateTime.now().toDate())
+                .signWith(defaultKeyPair.getPrivate(), SignatureAlgorithm.RS256)
+                .claim(TLAuthzTokenClient.USER, user)
+                .compact();
+
+        TLAuthzTokenClient client = new TLAuthzTokenClient(defaultKeyFactory, defaultKeyFactory, logger);
+        Try<TLAuthzTokenClient> clientTry = client.initialize(jwt);
+        assertThat(clientTry.isSuccess(), is(true));
+        assertThat(clientTry.get(), is(client));
+        assertThat(client.getUserId(), is(user.get(TLAuthzTokenClient.USER_ID)));
+        assertThat(client.getUserEmail(), is(user.get(TLAuthzTokenClient.USER_EMAIL)));
+        assertThat(client.getNetworkNodeId(), is(StringUtils.EMPTY));
+    }
+
+    @Test
+    public void testInitializeSuccessUserIdOnly() {
+        Map<String, Object> user = generateUser();
+        user.remove(TLAuthzTokenClient.USER_EMAIL);
+
+        String jwt = Jwts.builder()
+                .setExpiration(DateTime.now().plusHours(1).toDate())
+                .setIssuedAt(DateTime.now().toDate())
+                .signWith(defaultKeyPair.getPrivate(), SignatureAlgorithm.RS256)
+                .claim(TLAuthzTokenClient.USER, user)
+                .compact();
+
+        TLAuthzTokenClient client = new TLAuthzTokenClient(defaultKeyFactory, defaultKeyFactory, logger);
+        Try<TLAuthzTokenClient> clientTry = client.initialize(jwt);
+        assertThat(clientTry.isSuccess(), is(true));
+        assertThat(clientTry.get(), is(client));
+        assertThat(client.getUserId(), is(user.get(TLAuthzTokenClient.USER_ID)));
+        assertThat(client.getUserEmail(), is(StringUtils.EMPTY));
+        assertThat(client.getNetworkNodeId(), is(StringUtils.EMPTY));
+    }
+
+    @Test
+    public void testInitializeSuccessUserEmailOnly() {
+        Map<String, Object> user = generateUser();
+        user.remove(TLAuthzTokenClient.USER_ID);
+
+        String jwt = Jwts.builder()
+                .setExpiration(DateTime.now().plusHours(1).toDate())
+                .setIssuedAt(DateTime.now().toDate())
+                .signWith(defaultKeyPair.getPrivate(), SignatureAlgorithm.RS256)
+                .claim(TLAuthzTokenClient.USER, user)
+                .compact();
+
+        TLAuthzTokenClient client = new TLAuthzTokenClient(defaultKeyFactory, defaultKeyFactory, logger);
+        Try<TLAuthzTokenClient> clientTry = client.initialize(jwt);
+        assertThat(clientTry.isSuccess(), is(true));
+        assertThat(clientTry.get(), is(client));
+        assertThat(client.getUserId(), is(StringUtils.EMPTY));
+        assertThat(client.getUserEmail(), is(user.get(TLAuthzTokenClient.USER_EMAIL)));
+        assertThat(client.getNetworkNodeId(), is(StringUtils.EMPTY));
+    }
+
+    @Test
+    public void testInitializeFailMissingPublicKey() {
         TLAuthzTokenClient client = new TLAuthzTokenClient(
-                () -> { throw new IllegalArgumentException("Public key not found"); }, jwt, logger);
-        assertNull(client);
+                () -> Try.failure(new IllegalArgumentException("Expected")),
+                defaultKeyFactory,
+                logger);
+
+        Try<TLAuthzTokenClient> clientTry = client.initialize("token");
+        assertThat(clientTry.isSuccess(), is(false));
+        assertThat(clientTry.getCause(), is(instanceOf(IllegalArgumentException.class)));
     }
 
     @Test
-    public void Token_Is_Null() {
-        ContextLogger logger  = PowerMockito.mock(ContextLogger.class);
-        String jwt = null;
-        PublicKey key = PowerMockito.mock(PublicKey.class);
-        TLAuthzTokenClient client = new TLAuthzTokenClient(() -> key, jwt, logger);
-        assertNotNull(client);
-        assertNull(client.getNetworkNodeId());
+    public void testInitializeFailInvalidToken() {
+        Try<TLAuthzTokenClient> clientTry = new TLAuthzTokenClient(defaultKeyFactory, defaultKeyFactory, logger)
+                .initialize("I'm an evil hacker. In a tea pot!");
+
+        assertThat(clientTry.isSuccess(), is(false));
+        assertThat(clientTry.getCause(), is(instanceOf(AccessDeniedException.class)));
     }
 
     @Test
-    public void Token_Is_Empty() {
-        ContextLogger logger  = PowerMockito.mock(ContextLogger.class);
-        String jwt = StringUtils.EMPTY;
-        PublicKey key = PowerMockito.mock(PublicKey.class);
-        TLAuthzTokenClient client = new TLAuthzTokenClient(() -> key, jwt, logger);
-        assertNotNull(client);
-        assertNull(client.getNetworkNodeId());
-    }
-
-    @Test(expected = UnauthorizedException.class)
-    public void Token_Malformed() {
-        ContextLogger logger  = PowerMockito.mock(ContextLogger.class);
-        String jwt = "I'm an evil hacker. In a tea pot.!";
-        PublicKey key = PowerMockito.mock(PublicKey.class);
-        TLAuthzTokenClient client = new TLAuthzTokenClient(() -> key, jwt, logger);
-        assertNull(client);
-    }
-
-    @Test(expected = UnauthorizedException.class)
-    public void Token_Expired() {
-        ContextLogger logger  = PowerMockito.mock(ContextLogger.class);
-        KeyPair keyPair = Keys.keyPairFor(SignatureAlgorithm.RS256);
-
+    public void testInitializeFailExpiredToken() {
         String jwt = Jwts.builder()
                 .setExpiration(DateTime.now().minusHours(1).toDate())
                 .setIssuedAt(DateTime.now().minusHours(2).toDate())
-                .signWith(keyPair.getPrivate(), SignatureAlgorithm.RS256)
+                .signWith(defaultKeyPair.getPrivate(), SignatureAlgorithm.RS256)
                 .compact();
 
-        TLAuthzTokenClient client = new TLAuthzTokenClient(() -> keyPair.getPublic(), jwt, logger);
-        assertNull(client);
-    }
+        Try<TLAuthzTokenClient> clientTry = new TLAuthzTokenClient(defaultKeyFactory, defaultKeyFactory, logger)
+                .initialize(jwt);
 
-    @Test(expected = InternalException.class)
-    public void Token_Contains_More_Than_One_Company() {
-        ContextLogger logger  = PowerMockito.mock(ContextLogger.class);
-        KeyPair keyPair = Keys.keyPairFor(SignatureAlgorithm.RS256);
-
-        String jwt = Jwts.builder()
-                .setExpiration(DateTime.now().plusHours(1).toDate())
-                .setIssuedAt(DateTime.now().toDate())
-                .signWith(keyPair.getPrivate(), SignatureAlgorithm.RS256)
-                .claim(TLAuthzTokenClient.USER, getUser())
-                .claim(TLAuthzTokenClient.COMPANIES, List.of(getRandomCompany(), getRandomCompany()))
-                .compact();
-
-        TLAuthzTokenClient client = new TLAuthzTokenClient(() -> keyPair.getPublic(), jwt, logger);
-        assertNull(client);
+        assertThat(clientTry.isSuccess(), is(false));
+        assertThat(clientTry.getCause(), is(instanceOf(AccessDeniedException.class)));
     }
 
     @Test
-    public void Token_Missing_User_Id_Claim() {
-        HashMap user = getUser();
-        // Removing the user id
-        user.remove(TLAuthzTokenClient.USER_ID);
-        ContextLogger logger  = PowerMockito.mock(ContextLogger.class);
-        KeyPair keyPair = Keys.keyPairFor(SignatureAlgorithm.RS256);
-
+    public void testInitializeFailTooManyCompanies() {
         String jwt = Jwts.builder()
                 .setExpiration(DateTime.now().plusHours(1).toDate())
                 .setIssuedAt(DateTime.now().toDate())
-                .signWith(keyPair.getPrivate(), SignatureAlgorithm.RS256)
-                .claim(TLAuthzTokenClient.USER, user)
-                .claim(TLAuthzTokenClient.COMPANIES, List.of(getRandomCompany()))
+                .signWith(defaultKeyPair.getPrivate(), SignatureAlgorithm.RS256)
+                .claim(TLAuthzTokenClient.USER, generateUser())
+                .claim(TLAuthzTokenClient.COMPANIES, List.of(generateCompany(), generateCompany()))
                 .compact();
 
-        TLAuthzTokenClient client = new TLAuthzTokenClient(() -> keyPair.getPublic(), jwt, logger);
-        assertNotNull(client);
-        assertEquals(StringUtils.EMPTY, client.getUserId());
+        Try<TLAuthzTokenClient> clientTry = new TLAuthzTokenClient(defaultKeyFactory, defaultKeyFactory, logger)
+                .initialize(jwt);
+
+        assertThat(clientTry.isSuccess(), is(false));
+        assertThat(clientTry.getCause(), is(instanceOf(InternalServerErrorException.class)));
     }
 
     @Test
-    public void Token_Missing_User_Email_Claim() {
-        HashMap user = getUser();
-        // Removing the user email
-        user.remove(TLAuthzTokenClient.USER_EMAIL);
-        ContextLogger logger  = PowerMockito.mock(ContextLogger.class);
-        KeyPair keyPair = Keys.keyPairFor(SignatureAlgorithm.RS256);
+    public void testInitializeSuccessFailSignatureOnce() {
+        Map<String, Object> user = generateUser();
+        Map<String, Object> company = generateCompany();
 
-        String jwt = Jwts.builder()
-                .setExpiration(DateTime.now().plusHours(1).toDate())
-                .setIssuedAt(DateTime.now().toDate())
-                .signWith(keyPair.getPrivate(), SignatureAlgorithm.RS256)
-                .claim(TLAuthzTokenClient.USER, user)
-                .claim(TLAuthzTokenClient.COMPANIES, List.of(getRandomCompany()))
-                .compact();
+        Jws<Claims> jwsClaims = setupJwtMocking();
+        Claims claims = new DefaultClaims(Map.of(
+                "exp", 1591198212,
+                "iat", 1591194612,
+                TLAuthzTokenClient.USER, user,
+                TLAuthzTokenClient.COMPANIES, List.of(company)));
+        PowerMockito.when(jwsClaims.getBody()).thenThrow(new SignatureException("Expected")).thenReturn(claims);
 
-        TLAuthzTokenClient client = new TLAuthzTokenClient(() -> keyPair.getPublic(), jwt, logger);
-        assertNotNull(client);
-        assertEquals(StringUtils.EMPTY, client.getUserEmail());
+        Try<TLAuthzTokenClient> clientTry = new TLAuthzTokenClient(defaultKeyFactory, defaultKeyFactory, logger)
+                .initialize("token");
+
+        assertThat(clientTry.isSuccess(), is(true));
+
+        TLAuthzTokenClient client = clientTry.get();
+        assertThat(client.getUserId(), is(user.get(TLAuthzTokenClient.USER_ID)));
+        assertThat(client.getUserEmail(), is(user.get(TLAuthzTokenClient.USER_EMAIL)));
+        assertThat(client.getNetworkNodeId(), is(company.get(TLAuthzTokenClient.NETWORK_NODE_ID)));
     }
 
     @Test
-    public void Token_getNetworkNodeId_MissingClaim_Companies_Empty() {
-        ContextLogger logger  = PowerMockito.mock(ContextLogger.class);
-        KeyPair keyPair = Keys.keyPairFor(SignatureAlgorithm.RS256);
+    public void testInitializeFailSignatureTwice() {
+        Jws<Claims> jwsClaims = setupJwtMocking();
+        PowerMockito.when(jwsClaims.getBody()).thenThrow(new SignatureException("Expected")).thenThrow(new SignatureException("Expected"));
 
-        String jwt = Jwts.builder()
-                .setExpiration(DateTime.now().plusHours(1).toDate())
-                .setIssuedAt(DateTime.now().toDate())
-                .signWith(keyPair.getPrivate(), SignatureAlgorithm.RS256)
-                .claim(TLAuthzTokenClient.USER, getUser())
-                .claim(TLAuthzTokenClient.COMPANIES, List.of())
-                .compact();
+        Try<TLAuthzTokenClient> clientTry = new TLAuthzTokenClient(defaultKeyFactory, defaultKeyFactory, logger)
+                .initialize("token");
 
-        TLAuthzTokenClient client = new TLAuthzTokenClient(() -> keyPair.getPublic(), jwt, logger);
-        assertEquals("NetworkNodeId should be empty", StringUtils.EMPTY, client.getNetworkNodeId());
+        assertThat(clientTry.isSuccess(), is(false));
+        assertThat(clientTry.getCause(), is(instanceOf(InternalKeyMismatchException.class)));
     }
 
-    @Test
-    public void Token_getUserId_ValidClaim() {
-        Map user = getUser();
-        String expectedUserId = user.get(TLAuthzTokenClient.USER_ID).toString();
-        Map randomCompany = getRandomCompany();
-        ContextLogger logger  = PowerMockito.mock(ContextLogger.class);
-        KeyPair keyPair = Keys.keyPairFor(SignatureAlgorithm.RS256);
-
-        String jwt = Jwts.builder()
-                .setExpiration(DateTime.now().plusHours(1).toDate())
-                .setIssuedAt(DateTime.now().toDate())
-                .signWith(keyPair.getPrivate(), SignatureAlgorithm.RS256)
-                .claim(TLAuthzTokenClient.USER, user)
-                .claim(TLAuthzTokenClient.COMPANIES, List.of(randomCompany))
-                .compact();
-
-        TLAuthzTokenClient client = new TLAuthzTokenClient(() -> keyPair.getPublic(), jwt, logger);
-        assertEquals("UserId should be", expectedUserId, client.getUserId());
-    }
-
-    @Test
-    public void Token_getUserEmail_ValidClaim() {
-        HashMap user = getUser();
-        String expectedUserEmail = user.get(TLAuthzTokenClient.USER_EMAIL).toString();
-
-        Map randomCompany = getRandomCompany();
-        ContextLogger logger  = PowerMockito.mock(ContextLogger.class);
-        KeyPair keyPair = Keys.keyPairFor(SignatureAlgorithm.RS256);
-
-        String jwt = Jwts.builder()
-                .setExpiration(DateTime.now().plusHours(1).toDate())
-                .setIssuedAt(DateTime.now().toDate())
-                .signWith(keyPair.getPrivate(), SignatureAlgorithm.RS256)
-                .claim(TLAuthzTokenClient.USER, user)
-                .claim(TLAuthzTokenClient.COMPANIES, List.of(randomCompany))
-                .compact();
-
-        TLAuthzTokenClient client = new TLAuthzTokenClient(() -> keyPair.getPublic(), jwt, logger);
-        assertEquals("UserEmail should be", expectedUserEmail, client.getUserEmail());
-    }
-
-    @Test
-    public void Token_getNetworkNodeId_ValidClaim() {
-        Map randomCompany = getRandomCompany();
-        String expectedNetworkNodeId = randomCompany.get(TLAuthzTokenClient.NETWORK_NODE_ID).toString();
-        ContextLogger logger  = PowerMockito.mock(ContextLogger.class);
-        KeyPair keyPair = Keys.keyPairFor(SignatureAlgorithm.RS256);
-
-        String jwt = Jwts.builder()
-                .setExpiration(DateTime.now().plusHours(1).toDate())
-                .setIssuedAt(DateTime.now().toDate())
-                .signWith(keyPair.getPrivate(), SignatureAlgorithm.RS256)
-                .claim(TLAuthzTokenClient.USER, getUser())
-                .claim(TLAuthzTokenClient.COMPANIES, List.of(randomCompany))
-                .compact();
-
-        TLAuthzTokenClient client = new TLAuthzTokenClient(() -> keyPair.getPublic(), jwt, logger);
-        assertEquals("NetworkNodeId should be", expectedNetworkNodeId, client.getNetworkNodeId());
-    }
-
-    private Map getRandomCompany() {
+    private Map<String, Object> generateCompany() {
         return Map.of(TLAuthzTokenClient.NETWORK_NODE_ID, uuid(),
-                "id", uuid(),
-                "name", RandomStringUtils.randomAlphabetic(10),
-                "active", true);
+                TLAuthzTokenClient.COMPANY_ID, uuid(),
+                TLAuthzTokenClient.COMPANY_NAME, RandomStringUtils.randomAlphabetic(10),
+                TLAuthzTokenClient.COMPANY_ACTIVE, true);
     }
 
-    private HashMap getUser() {
-        HashMap user = new HashMap();
+    private Map<String, Object> generateUser() {
+        Map<String, Object> user = Maps.newHashMap();
         user.put(TLAuthzTokenClient.USER_ID, uuid());
         user.put(TLAuthzTokenClient.USER_EMAIL, "test@tracelink.com");
         return user;
+    }
+
+    @SuppressWarnings("unchecked")
+    private Jws<Claims> setupJwtMocking() {
+        JwtParser jwtParser = PowerMockito.mock(JwtParser.class);
+        PowerMockito.when(jwtParser.setSigningKey(any(Key.class))).thenReturn(jwtParser);
+
+        PowerMockito.mockStatic(Jwts.class);
+        PowerMockito.when(Jwts.parser()).thenReturn(jwtParser);
+
+        Jws<Claims> jwsClaims = PowerMockito.mock(Jws.class);
+        PowerMockito.when(jwtParser.parseClaimsJws(anyString())).thenReturn(jwsClaims);
+
+        return jwsClaims;
     }
 }

@@ -1,15 +1,18 @@
 package com.tracelink.dnp.sdk.authzclient.vault;
 
+import com.tracelink.dnp.utils.functional.Try;
+
 import java.security.PublicKey;
 
 /**
  * The public key factory
  */
 public interface PublicKeyFactory {
+
     /**
      * Returns a public key.
-     * @return PublicKey the public key.
-     * @throws IllegalArgumentException - Throws if the public key is missing.
+     *
+     * @return PublicKey - The public key
      */
-    PublicKey getPublicKey() throws IllegalArgumentException;
+    Try<PublicKey> getPublicKey();
 }

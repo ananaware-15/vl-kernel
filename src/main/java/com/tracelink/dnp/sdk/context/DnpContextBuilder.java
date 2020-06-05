@@ -5,9 +5,8 @@ import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
-import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
-import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
 import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
+import com.tracelink.dnp.sdk.exceptions.DnpContextInitializationException;
 import com.tracelink.dnp.sdk.handlers.events.DnpEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.rx.DnpEventProcessorRx;
@@ -18,7 +17,6 @@ import io.vertx.reactivex.core.Vertx;
 public class DnpContextBuilder {
 
     private final BuilderType builderType;
-    private final TLAuthzTokenFactory tokenFactory;
     private JsonObject config;
     private HeadersInternalRequestHeaderV2 header;
     private ContextLogger logger;
@@ -74,7 +72,6 @@ public class DnpContextBuilder {
 
     private DnpContextBuilder(BuilderType builderType) {
         this.builderType = builderType;
-        this.tokenFactory = new TLAuthzTokenFactory();
     }
 
     /**
@@ -135,23 +132,29 @@ public class DnpContextBuilder {
         return this;
     }
 
-    /**
-     * Returns the token client.
-     * @return - The token client.
-     */
-    public TLAuthzTokenClient getTokenClient() {
-        return tokenFactory.getTokenClient(this);
-    }
-
     public TLContext build() {
         return builderType == BuilderType.RX ? buildRx() : buildNonRx();
     }
 
+    /**
+     * Build a new DnpContextRx.
+     *
+     * @return Instance of DnpContextRx
+     */
     public DnpContextRx buildRx() {
-        return new DnpContextRxImpl(this);
+        return new DnpContextRxImpl(this)
+                .initialize(this)
+                .orElseThrow(ex -> new DnpContextInitializationException(BuilderType.RX, ex));
     }
 
+    /**
+     * Build a new DnpContext.
+     *
+     * @return Instance of DnpContext
+     */
     public DnpContext buildNonRx() {
-        return new DnpContextImpl(this);
+        return new DnpContextImpl(this)
+                .initialize(this)
+                .orElseThrow(ex -> new DnpContextInitializationException(BuilderType.NON_RX, ex));
     }
 }

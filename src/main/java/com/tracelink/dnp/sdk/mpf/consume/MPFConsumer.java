@@ -235,6 +235,10 @@ public class MPFConsumer {
 
     private Completable handleOutput(List<MessageInternal> outputMessages) {
 
+        outputMessages.forEach(msg -> {
+            System.out.println("SENDING: " + msg.getMpfHeaderInternal().getMessageClass());
+        });
+
         return Observable.fromIterable(outputMessages)
                 .flatMapSingle(MessageUtils::getKafkaProducerRecord)
                 //TODO Send in one transaction

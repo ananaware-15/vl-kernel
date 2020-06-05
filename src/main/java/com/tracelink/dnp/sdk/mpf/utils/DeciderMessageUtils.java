@@ -28,6 +28,7 @@ import io.reactivex.Single;
 import java.util.Comparator;
 import java.util.List;
 
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.updateMPFContextForHistory;
 
 /**
@@ -85,6 +86,10 @@ public class DeciderMessageUtils {
                     mpfHeaderInternal.setInputMessageType(messageType);
                     mpfHeaderInternal.setMessageClass(messageClass);
                     mpfHeaderInternal.setPayload(Json.encode(payload).orElseThrow(IllegalArgumentException::new));
+                    var time = getTimeNow();
+                    System.out.println("decider pubTime: " + time);
+                    System.out.println("class: " + messageClass);
+                    mpfHeaderInternal.setPublishTime(time);
                     return mpfHeaderInternal;
                 });
     }

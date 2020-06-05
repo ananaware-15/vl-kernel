@@ -22,6 +22,7 @@ public class MPFHeaderInternal {
     private String destinationMessageService;
     private String payloadSchemaName;
     private long publishTime;
+    private long consumedTime;
     private boolean needSkip = false;
     private String payload;
 
@@ -79,6 +80,24 @@ public class MPFHeaderInternal {
 
     public void setPublishTime(long publishTime) {
         this.publishTime = publishTime;
+    }
+
+    /**
+     * Get the consumedTime.
+     *
+     * @return the consumedTime
+     */
+    public long getConsumedTime() {
+        return consumedTime;
+    }
+
+    /**
+     * Sets consumedTime.
+     *
+     * @param consumedTime the consumedTime
+     */
+    public void setConsumedTime(long consumedTime) {
+        this.consumedTime = consumedTime;
     }
 
     /**

@@ -12,8 +12,8 @@ import com.tracelink.dnp.api.context.messages.MPFHistory;
 import com.tracelink.dnp.api.context.messages.MPFStack;
 
 /**
+ * Implementation class for MPFContext.
  * Created on 6/2/20
- *
  * @author Alex Stucki
  */
 public class MPFContextImpl implements MPFContext {
@@ -24,6 +24,11 @@ public class MPFContextImpl implements MPFContext {
     private final MPFStack mpfStack;
     private TLObject matExtendedObject;
 
+    /**
+     * Constructor.
+     *
+     * @param builder Builder to construct from.
+     */
     private MPFContextImpl(MPFContextBuilder builder) {
         this.messageProcessingId = builder.messageProcessingId;
         this.inputMessageType = builder.inputMessageType;

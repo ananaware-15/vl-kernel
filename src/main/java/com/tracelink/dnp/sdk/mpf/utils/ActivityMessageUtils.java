@@ -13,8 +13,6 @@ import com.tracelink.dnp.api.messages.TLActivityMessageReturnSuccess;
 import com.tracelink.dnp.sdk.mpf.message.MPFContextInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
-import com.tracelink.dnp.sdk.mpf.message.history.MPFHistoryEntryInternal;
-import com.tracelink.dnp.sdk.mpf.message.history.MPFHistoryInternal;
 import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackEntryInternal;
 import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Single;
@@ -23,6 +21,7 @@ import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
 
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.updateMPFContextForHistory;
 
 /**
@@ -78,8 +77,20 @@ public class ActivityMessageUtils {
                     mpfHeaderInternal.setInputMessageType(messageType);
                     mpfHeaderInternal.setMessageClass(MPFMessageClass.RESPONSE);
                     mpfHeaderInternal.setPayload(messageInternal.getPayload());
+                    setPublishedTime(mpfContextInternal, mpfHeaderInternal);
                     return mpfHeaderInternal;
                 });
     }
 
+    private static void setPublishedTime(MPFContextInternal mpfContextInternal, MPFHeaderInternal mpfHeaderInternal) {
+        var pubTime = getTimeNow();
+        System.out.println("activity pubTime: " + pubTime);
+        System.out.println("class: " + mpfHeaderInternal.getMessageClass());
+        mpfHeaderInternal.setPublishTime(pubTime);
+//        var historySize = mpfContextInternal.getMpfHistoryInternal().getHistory().size();
+//        if (historySize > 0) {
+//            mpfContextInternal.getMpfHistoryInternal().getHistory().get(historySize - 1)
+//                    .setPublishTime(getTimeNow());
+//        }
+    }
 }

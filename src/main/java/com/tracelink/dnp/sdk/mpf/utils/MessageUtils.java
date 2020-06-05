@@ -218,18 +218,20 @@ public class MessageUtils {
         int historySequenceNumber = historySize + 1;
         MPFHistoryEntryInternal historyEntryInternal = new MPFHistoryEntryInternal();
         historyEntryInternal.setSequenceNumber(historySequenceNumber);
+        //historyEntryInternal.setMpfHeader(mpfHeaderInternal.clone());
         historyEntryInternal.setMpfHeader(isDecider ? mpfHeaderInternal.clone() : mpfHeaderInternal);
         long publishTime = getTimeNow();
         if (historySize > 0) {
             var previousEntry = historyInternal.getHistory().get(historySize - 1);
             previousEntry.setProcessTime(publishTime - previousEntry.getConsumedTime());
         }
-        historyEntryInternal.setPublishTime(publishTime);
+        historyEntryInternal.setConsumedTime(mpfHeaderInternal.getConsumedTime());
+        historyEntryInternal.setPublishTime(mpfHeaderInternal.getPublishTime());
         historyInternal.getHistory().add(historyEntryInternal);
         return messageInternal;
     }
 
-    private static long getTimeNow() {
+    public static long getTimeNow() {
         return Instant.now().toEpochMilli();
     }
 
@@ -239,10 +241,9 @@ public class MessageUtils {
      * @param messageInternal Consumed message.
      */
     public static void setConsumedTime(MessageInternal messageInternal) {
-        var historySize = messageInternal.getMpfContextInternal().getMpfHistoryInternal().getHistory().size();
-        if (historySize > 0) {
-            messageInternal.getMpfContextInternal().getMpfHistoryInternal().getHistory().get(historySize - 1)
-                    .setConsumedTime(getTimeNow());
-        }
+        var time = getTimeNow();
+        System.out.println("consuming time: " + time);
+        System.out.println("class: " + messageInternal.getMpfHeaderInternal().getMessageClass());
+        messageInternal.getMpfHeaderInternal().setConsumedTime(time);
     }
 }

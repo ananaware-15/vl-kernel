@@ -8,7 +8,6 @@ import org.apache.ignite.cache.CacheMode;
 import org.apache.ignite.cache.CacheWriteSynchronizationMode;
 import org.apache.ignite.configuration.CacheConfiguration;
 import org.apache.ignite.configuration.IgniteConfiguration;
-import org.apache.ignite.events.EventType;
 import org.apache.ignite.spi.communication.tcp.TcpCommunicationSpi;
 import org.apache.ignite.spi.discovery.zk.ZookeeperDiscoverySpi;
 
@@ -106,12 +105,12 @@ public class IgniteConfigUtils {
         if (!local_zk_enable && IS_LOCAL) {
             return new IgniteConfiguration()
                     //.setCacheConfiguration(getGeneralCacheConfiguration(), getVertxCacheConfiguration())
-                    .setIncludeEventTypes(EventType.EVT_CACHE_OBJECT_REMOVED)
+                    //.setIncludeEventTypes(EventType.EVT_CACHE_OBJECT_REMOVED)
                     .setCommunicationSpi(getTcpCommunicationSpi());
         }
         return new IgniteConfiguration()
                 //.setCacheConfiguration(getGeneralCacheConfiguration(), getVertxCacheConfiguration())
-                .setIncludeEventTypes(EventType.EVT_CACHE_OBJECT_REMOVED)
+                //.setIncludeEventTypes(EventType.EVT_CACHE_OBJECT_REMOVED)
                 .setCommunicationSpi(getTcpCommunicationSpi())
                 .setDiscoverySpi(getDiscoverySpi());
 

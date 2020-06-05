@@ -77,6 +77,7 @@ public class ActivityMessageUtils {
                     mpfHeaderInternal.setDestinationMessageService(latestEntry.getReturnMessageService());
                     mpfHeaderInternal.setInputMessageType(messageType);
                     mpfHeaderInternal.setMessageClass(MPFMessageClass.RESPONSE);
+                    mpfHeaderInternal.setPayload(messageInternal.getPayload());
                     return mpfHeaderInternal;
                 });
     }

@@ -8,7 +8,6 @@ import org.apache.ignite.cache.CacheMode;
 import org.apache.ignite.cache.CacheWriteSynchronizationMode;
 import org.apache.ignite.configuration.CacheConfiguration;
 import org.apache.ignite.configuration.IgniteConfiguration;
-import org.apache.ignite.events.EventType;
 import org.apache.ignite.spi.communication.tcp.TcpCommunicationSpi;
 import org.apache.ignite.spi.discovery.zk.ZookeeperDiscoverySpi;
 
@@ -33,9 +32,30 @@ public class IgniteConfigUtils {
      *
      * @return CacheConfiguration to set for Ignite Configuration
      */
-    private static CacheConfiguration getCacheConfiguration() {
+    private static CacheConfiguration getGeneralCacheConfiguration() {
         return new CacheConfiguration()
                 .setName("*")
+                .setCacheMode(CacheMode.PARTITIONED)
+                .setBackups(1) // TODO Set backups to 0 and observe the effects
+                .setReadFromBackup(false) // TODO if backups are 1, then set true and observe effects
+                .setWriteSynchronizationMode(CacheWriteSynchronizationMode.FULL_SYNC); // TODO set to FULL_SYNC, observe
+    }
+
+    /**
+     * Vertx Cache Configuration for Ignite CLuster Manager
+     * Name - In general the Cache Name should be * so that this is defaulted to all Caches Cannot be NUll / Empty
+     * CacheMode - CacheMode.PARTITIONED which is the DEFAULT caching mode.
+     * backup - Set Number of backups, DEFAULT is 0
+     * ReadFromBackup - Allows ICM to read from backups, DEFAULT is true
+     * CacheWriteSynchronizationMode ->  FULL_SYNC indicates ignite should wait for write or commit replies from all
+     * nodes, it guarantees that whenever any of the atomic or transactional writes,
+     * DEFAULT is PRIMARY_SYNC
+     *
+     * @return CacheConfiguration to set for Ignite Configuration
+     */
+    private static CacheConfiguration getVertxCacheConfiguration() {
+        return new CacheConfiguration()
+                .setName("__vertx.*")
                 .setCacheMode(CacheMode.PARTITIONED)
                 .setBackups(1) // TODO Set backups to 0 and observe the effects
                 .setReadFromBackup(false) // TODO if backups are 1, then set true and observe effects
@@ -84,13 +104,13 @@ public class IgniteConfigUtils {
         final boolean local_zk_enable = EnvironmentUtils.getValue("LOCAL_ZK_ENABLE", false);
         if (!local_zk_enable && IS_LOCAL) {
             return new IgniteConfiguration()
-                    .setCacheConfiguration(getCacheConfiguration())
-                    .setIncludeEventTypes(EventType.EVT_CACHE_OBJECT_REMOVED)
+                    //.setCacheConfiguration(getGeneralCacheConfiguration(), getVertxCacheConfiguration())
+                    //.setIncludeEventTypes(EventType.EVT_CACHE_OBJECT_REMOVED)
                     .setCommunicationSpi(getTcpCommunicationSpi());
         }
         return new IgniteConfiguration()
-                .setCacheConfiguration(getCacheConfiguration())
-                .setIncludeEventTypes(EventType.EVT_CACHE_OBJECT_REMOVED)
+                //.setCacheConfiguration(getGeneralCacheConfiguration(), getVertxCacheConfiguration())
+                //.setIncludeEventTypes(EventType.EVT_CACHE_OBJECT_REMOVED)
                 .setCommunicationSpi(getTcpCommunicationSpi())
                 .setDiscoverySpi(getDiscoverySpi());
 

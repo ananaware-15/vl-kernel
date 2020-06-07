@@ -4,9 +4,6 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.spi.cluster.ignite.IgniteClusterManager;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.ignite.cache.CacheMode;
-import org.apache.ignite.cache.CacheWriteSynchronizationMode;
-import org.apache.ignite.configuration.CacheConfiguration;
 import org.apache.ignite.configuration.IgniteConfiguration;
 import org.apache.ignite.spi.communication.tcp.TcpCommunicationSpi;
 import org.apache.ignite.spi.discovery.zk.ZookeeperDiscoverySpi;
@@ -19,64 +16,6 @@ public class IgniteConfigUtils {
     private static final String ENVIRONMENT = EnvironmentUtils.getNamespace();
     private static final boolean IS_LOCAL = new PropertiesUtils().isLocal();
     private static final ContextLogger LOGGER = createLogger();
-
-    /**
-     * Cache Configuration for Ignite CLuster Manager
-     * Name - In general the Cache Name should be * so that this is defaulted to all Caches Cannot be NUll / Empty
-     * CacheMode - CacheMode.PARTITIONED which is the DEFAULT caching mode.
-     * backup - Set Number of backups, DEFAULT is 0
-     * ReadFromBackup - Allows ICM to read from backups, DEFAULT is true
-     * CacheWriteSynchronizationMode ->  FULL_SYNC indicates ignite should wait for write or commit replies from all
-     * nodes, it guarantees that whenever any of the atomic or transactional writes,
-     * DEFAULT is PRIMARY_SYNC
-     *
-     * @return CacheConfiguration to set for Ignite Configuration
-     */
-    private static CacheConfiguration getGeneralCacheConfiguration() {
-        return new CacheConfiguration()
-                .setName("*")
-                .setCacheMode(CacheMode.PARTITIONED)
-                .setBackups(1) // TODO Set backups to 0 and observe the effects
-                .setReadFromBackup(false) // TODO if backups are 1, then set true and observe effects
-                .setWriteSynchronizationMode(CacheWriteSynchronizationMode.FULL_SYNC); // TODO set to FULL_SYNC, observe
-    }
-
-    /**
-     * Vertx Cache Configuration for Ignite CLuster Manager
-     * Name - In general the Cache Name should be * so that this is defaulted to all Caches Cannot be NUll / Empty
-     * CacheMode - CacheMode.PARTITIONED which is the DEFAULT caching mode.
-     * backup - Set Number of backups, DEFAULT is 0
-     * ReadFromBackup - Allows ICM to read from backups, DEFAULT is true
-     * CacheWriteSynchronizationMode ->  FULL_SYNC indicates ignite should wait for write or commit replies from all
-     * nodes, it guarantees that whenever any of the atomic or transactional writes,
-     * DEFAULT is PRIMARY_SYNC
-     *
-     * @return CacheConfiguration to set for Ignite Configuration
-     */
-    private static CacheConfiguration getVertxCacheConfiguration() {
-        return new CacheConfiguration()
-                .setName("__vertx.*")
-                .setCacheMode(CacheMode.PARTITIONED)
-                .setBackups(1) // TODO Set backups to 0 and observe the effects
-                .setReadFromBackup(false) // TODO if backups are 1, then set true and observe effects
-                .setWriteSynchronizationMode(CacheWriteSynchronizationMode.FULL_SYNC); // TODO set to FULL_SYNC, observe
-    }
-
-    /**
-     * Sets Up the defaults TCPCommunicationSpi for the Ignite Cluster Manager
-     * <p>
-     * SocketWriteTimeout is set to 4000, DEFAULT is 2000;
-     * All the other parameters are the defaults set in TcpCommunicationSpi.class
-     *
-     * @return TcpCommunicationSpi to set for Ignite Configuration
-     */
-    private static TcpCommunicationSpi getTcpCommunicationSpi() {
-        return new TcpCommunicationSpi()
-                .setUsePairedConnections(true)
-                .setSocketWriteTimeout(4000)
-                .setLocalPort(47100)
-                .setLocalPortRange(100);
-    }
 
     /**
      * Sets up the discoverySpi for IgniteClusterManager
@@ -101,17 +40,14 @@ public class IgniteConfigUtils {
      * @return IgniteConfiguration to be used by thr cluster manager
      */
     private static IgniteConfiguration getIgniteConfiguration() {
+        TcpCommunicationSpi communicationSpi = new TcpCommunicationSpi();
         final boolean local_zk_enable = EnvironmentUtils.getValue("LOCAL_ZK_ENABLE", false);
         if (!local_zk_enable && IS_LOCAL) {
             return new IgniteConfiguration()
-                    //.setCacheConfiguration(getGeneralCacheConfiguration(), getVertxCacheConfiguration())
-                    //.setIncludeEventTypes(EventType.EVT_CACHE_OBJECT_REMOVED)
-                    .setCommunicationSpi(getTcpCommunicationSpi());
+                    .setCommunicationSpi(communicationSpi);
         }
         return new IgniteConfiguration()
-                //.setCacheConfiguration(getGeneralCacheConfiguration(), getVertxCacheConfiguration())
-                //.setIncludeEventTypes(EventType.EVT_CACHE_OBJECT_REMOVED)
-                .setCommunicationSpi(getTcpCommunicationSpi())
+                .setCommunicationSpi(communicationSpi)
                 .setDiscoverySpi(getDiscoverySpi());
 
     }

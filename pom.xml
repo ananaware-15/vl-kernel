@@ -151,9 +151,9 @@
         </dependency>
 
         <dependency>
-            <groupId>io.vertx</groupId>
+            <groupId>com.tracelink</groupId>
             <artifactId>dnp-vertx-ignite</artifactId>
-            <version>4.0.0-SNAPSHOT</version>
+            <version>4.0.0-milestone5-integration-vertx-ignite-ms5-SNAPSHOT</version>
         </dependency>
 
         <dependency>

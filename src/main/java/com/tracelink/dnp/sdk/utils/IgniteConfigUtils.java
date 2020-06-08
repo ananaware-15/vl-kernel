@@ -4,7 +4,11 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.spi.cluster.ignite.IgniteClusterManager;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.ignite.cache.CacheMode;
+import org.apache.ignite.cache.CacheWriteSynchronizationMode;
+import org.apache.ignite.configuration.CacheConfiguration;
 import org.apache.ignite.configuration.IgniteConfiguration;
+import org.apache.ignite.events.EventType;
 import org.apache.ignite.spi.communication.tcp.TcpCommunicationSpi;
 import org.apache.ignite.spi.discovery.zk.ZookeeperDiscoverySpi;
 
@@ -26,10 +30,10 @@ public class IgniteConfigUtils {
         String zkIP = setUpZookeeperIp();
         return new ZookeeperDiscoverySpi()
                 .setClientReconnectDisabled(false)
-                .setSessionTimeout(30_0000)
+//                .setSessionTimeout(30_0000)
                 .setZkRootPath("/data")
-                .setZkConnectionString(zkIP)
-                .setJoinTimeout(10_000);
+                .setZkConnectionString(zkIP);
+//                .setJoinTimeout(10_000);
     }
 
     /**
@@ -40,14 +44,27 @@ public class IgniteConfigUtils {
      * @return IgniteConfiguration to be used by thr cluster manager
      */
     private static IgniteConfiguration getIgniteConfiguration() {
-        TcpCommunicationSpi communicationSpi = new TcpCommunicationSpi();
         final boolean local_zk_enable = EnvironmentUtils.getValue("LOCAL_ZK_ENABLE", false);
         if (!local_zk_enable && IS_LOCAL) {
             return new IgniteConfiguration()
-                    .setCommunicationSpi(communicationSpi);
+                    .setFailureDetectionTimeout(10 * 10_000); // Setting this to 100 seconds
+            /*
+            If one of the nodes (client or server) leaves or fails, discovery component will notify everyone else
+            about this. However, this is not happening momentarily, so there is a time gap between actual failure
+            and discovery notification. If a message is sent within this gap, it will end up with exception like this.
+            Having said that, there is nothing additional required from your side,
+            but you can probably handle the exception.
+             */
         }
         return new IgniteConfiguration()
-                .setCommunicationSpi(communicationSpi)
+                .setFailureDetectionTimeout(10 * 10_000) // Setting this to 100 seconds
+                /*
+                  If one of the nodes (client or server) leaves or fails, discovery component will notify everyone else
+                  about this. However, this is not happening momentarily, so there is a time gap between actual failure
+                  and discovery notification. If a message is sent within this gap, it will end up with exception like
+                  this. Having said that, there is nothing additional required from your side,
+                  but you can probably handle the exception.
+               */
                 .setDiscoverySpi(getDiscoverySpi());
 
     }

@@ -168,7 +168,6 @@ public class MessageUtils {
                 .withInputMessageType(mpfHeaderInternal.getInputMessageType())
                 .withInputMessageType(mpfHeaderInternal.getInputMessageType())
                 .withMpfMessageClass(mpfHeaderInternal.getMessageClass())
-                .withPayload(mpfHeaderInternal.getPayload())
                 .build();
     }
 

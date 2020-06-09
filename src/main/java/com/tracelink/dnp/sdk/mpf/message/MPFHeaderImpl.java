@@ -20,7 +20,6 @@ public class MPFHeaderImpl implements MPFHeader {
     private final String inputMessageType;
     private final MPFMessageClass messageClass;
     private final String destinationMessageService;
-    private final String payload;
 
     /**
      * Constructor.
@@ -31,7 +30,6 @@ public class MPFHeaderImpl implements MPFHeader {
         this.inputMessageType = builder.inputMessageType;
         this.messageClass = builder.mpfMessageClass;
         this.destinationMessageService = builder.destinationMessageService;
-        this.payload = builder.payload;
     }
 
     @Override
@@ -47,11 +45,6 @@ public class MPFHeaderImpl implements MPFHeader {
     @Override
     public String destinationMessageService() {
         return destinationMessageService;
-    }
-
-    @Override
-    public String payload() {
-        return payload;
     }
 
     /**
@@ -71,7 +64,6 @@ public class MPFHeaderImpl implements MPFHeader {
         private String inputMessageType;
         private String destinationMessageService;
         private MPFMessageClass mpfMessageClass;
-        private String payload;
 
         public MPFHeaderBuilder withInputMessageType(String inputMessageType) {
             this.inputMessageType = inputMessageType;
@@ -85,11 +77,6 @@ public class MPFHeaderImpl implements MPFHeader {
 
         public MPFHeaderBuilder withMpfMessageClass(MPFMessageClass mpfMessageClass) {
             this.mpfMessageClass = mpfMessageClass;
-            return this;
-        }
-
-        public MPFHeaderBuilder withPayload(String payloadType) {
-            this.payload = payloadType;
             return this;
         }
 

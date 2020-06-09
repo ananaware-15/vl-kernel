@@ -131,7 +131,6 @@ public class MessageUtilsTest {
         assertEquals(MESSAGE_SERVICE, historyHeader.destinationMessageService());
         assertEquals(MESSAGE_TYPE_1, historyHeader.inputMessageType());
         assertEquals(REQUEST, historyHeader.messageClass());
-        Json.decodeValue(historyHeader.payload(), PayloadTestObject.class).onFailure((Runnable) Assert::fail).get();
         assertFalse(contextImpl.mpfStack().isEmpty());
         var stackEntry = contextImpl.mpfStack().peek();
         verifyStackEntry(stackEntry);
@@ -277,7 +276,6 @@ public class MessageUtilsTest {
 
     private MPFHeaderInternal getHeader() {
         var header = new MPFHeaderInternal();
-        header.setPayload(Json.encode(new PayloadTestObject()).get());
         header.setDestinationMessageService(MESSAGE_SERVICE);
         header.setInputMessageType(MESSAGE_TYPE_1);
         header.setMessageClass(REQUEST);

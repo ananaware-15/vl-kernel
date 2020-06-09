@@ -159,10 +159,9 @@ public class S3ClientImpl implements S3Client {
      * @param keyRelative Suffix
      * @return String representation of S3 key path
      */
-    public String generateKey(S3TypeEnum s3TypeEnum, String keyRelative) {
+    private String generateKey(S3TypeEnum s3TypeEnum, String keyRelative) {
 
-        String delimiter = "/";
-        return String.join(delimiter,
+        return String.join("/",
                 s3TypeEnum.toString().toLowerCase(),
                 dataspace,
                 application,
@@ -171,7 +170,8 @@ public class S3ClientImpl implements S3Client {
     }
 
 
-    /**
+    /*
+    * *
      * Internal implementation to check if object exists.
      *
      * NOTE: this should be used for all internal calls, so we aren't double dipping to get bucket or build key
@@ -226,26 +226,27 @@ public class S3ClientImpl implements S3Client {
         }
         Long contentLength = available.get();
 
-        // Get SSE
-        ServerSideEncryption sse;
-        if (bucketMap.get(bucket).getServerSideEncryption()) {
-            sse = ServerSideEncryption.AES256;
-        } else {
-            sse = null;
-        }
-
         Try<PutObjectResponse> result = Try.ofNullable(null);
         if (!isEmpty(fullKey)) {
             Boolean objectExists = doesObjectExist(bucket, fullKey);
             if (!objectExists) {
-                PutObjectRequest request = PutObjectRequest.builder()
+
+                PutObjectRequest.Builder builderRequest = PutObjectRequest.builder()
                         .bucket(bucket)
                         .key(fullKey)
                         .contentLength(contentLength)
-                        .serverSideEncryption(sse)
-                        .contentEncoding(contentEncoding)
-                        .build();
+                        .contentEncoding(contentEncoding);
 
+                /*
+                    Handle special case for SSE
+                 */
+                String bucketType = StringUtils.substringAfterLast(bucket, "-");
+                if (bucketMap.get(bucketType).getServerSideEncryption()) {
+                    builderRequest
+                            .serverSideEncryption(ServerSideEncryption.AES256);
+
+                }
+                PutObjectRequest request = builderRequest.build();
                 RequestBody body = RequestBody.fromInputStream(inputStream, contentLength);
 
                 result = Try.ofNullable(s3Client.putObject(request, body));

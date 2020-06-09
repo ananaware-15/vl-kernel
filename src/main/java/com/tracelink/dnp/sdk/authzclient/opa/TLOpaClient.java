@@ -9,6 +9,8 @@ import io.vertx.reactivex.ext.web.client.HttpResponse;
 import io.vertx.reactivex.ext.web.client.WebClient;
 import io.vertx.reactivex.ext.web.codec.BodyCodec;
 
+import java.util.List;
+
 public class TLOpaClient {
 
     private WebClient httpClient;
@@ -100,5 +102,18 @@ public class TLOpaClient {
 
     private boolean checkNoContentSuccess(HttpResponse<JsonObject> response) {
         return response.getDelegate().statusCode() == OpaConfigurationConstants.HttpResponseCode.NO_CONTENT.getCode();
+    }
+
+    /**
+     *
+     * @return json object of all policies
+     */
+    public Single<JsonObject> getAllPolicies() {
+        return Try.of(() -> httpClient
+                .get(portNumber, OpaConfigurationConstants.BASE_URL, VERSION_PREFIX + POLICY_OPERATION)
+                .as(BodyCodec.jsonObject())
+                .rxSend()
+                .map(HttpResponse::body))
+                .getOrElseGet(Single::error);
     }
 }

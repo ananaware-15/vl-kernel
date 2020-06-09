@@ -1,12 +1,18 @@
 package com.tracelink.dnp.sdk.authzclient.token;
 
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
-import org.apache.commons.lang3.StringUtils;
+import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 
 /**
  * The Authz Token Factory
  */
 public class TLAuthzTokenFactory {
+
+    private PropertiesUtils propertiesUtils;
+
+    public TLAuthzTokenFactory() {
+        propertiesUtils = new PropertiesUtils();
+    }
 
     /**
      * Returns a Authz Token Client instance based on the runtime environment.
@@ -15,10 +21,8 @@ public class TLAuthzTokenFactory {
      * @return - The authz token client for decoding tokens.
      */
     public TLAuthzTokenClient getTokenClient(DnpContextBuilder builder) {
-        String useLocalPublicKey = System.getProperty("local", "false");
-        if (StringUtils.isNotEmpty(useLocalPublicKey) && Boolean.parseBoolean(useLocalPublicKey)) {
+        if (propertiesUtils.isLocal()) {
             LocalAuthzTokenClientFactory tokenProvider = new LocalAuthzTokenClientFactory();
-
             return tokenProvider.getInstance(builder.getLogger());
         }
 

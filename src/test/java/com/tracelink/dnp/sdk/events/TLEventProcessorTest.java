@@ -31,13 +31,15 @@ import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
 import com.tracelink.dnp.utils.functional.Try;
 import io.micrometer.core.instrument.Counter;
-import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.reactivex.observers.TestObserver;
+import io.reactivex.plugins.RxJavaPlugins;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.eventbus.DeliveryOptions;
 import io.vertx.core.json.Json;
 import io.vertx.core.json.JsonObject;
 import io.vertx.micrometer.backends.BackendRegistries;
+import io.vertx.reactivex.RxHelper;
 import io.vertx.reactivex.core.MultiMap;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.Message;
@@ -70,6 +72,7 @@ import java.util.concurrent.TimeUnit;
 
 import static java.lang.String.format;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
@@ -465,26 +468,16 @@ public class TLEventProcessorTest {
         when(event.body()).thenReturn("DEMO PAYLOAD");
 
         // Test private method
-        Try<Completable> whiteBoxResult =
-                Try.of(() -> Whitebox.invokeMethod(processor, "processEvent",
-                        event, "foo:bar:v1", "foo:bar2:v1"));
+        Try<Try<IntermediateRequest<String>>> whiteBoxResult =
+                Try.of(() -> Whitebox.invokeMethod(processor, "extractHeadersAndBuildContext",
+                        event, "foo:bar:v1"));
 
-        Completable iRequest = whiteBoxResult.get();
+        assertThat(whiteBoxResult.isSuccess(), is(true));
 
-        assertFalse("Private method invocation should fail", whiteBoxResult.isFailure());
-//
-//        iRequest
-//                .test()
-//                .assertError(ProcessingException.class)
-//                .dispose();
-        // TODO fix when schema validation is enabled
-
-        iRequest
-                .test()
-                .assertError(SchemaValidationException.class)
-                .assertError(e ->
-                        ((SchemaValidationException) e).getMessage().contains("validation-failed"))
-                .dispose();
+        Try<IntermediateRequest<String>> result = whiteBoxResult.get();
+        assertThat(result.isFailure(), is(true));
+        assertThat(result.getCause(), is(instanceOf(SchemaValidationException.class)));
+        assertThat(result.getCause().getMessage(), containsString("validation-failed"));
     }
 
     @Test(timeout = TIMEOUT)
@@ -757,6 +750,7 @@ public class TLEventProcessorTest {
     public void testInvokeHandlerRxThrowFailure() {
         Vertx vertx = Vertx.vertx();
         TLEventHandlerRxAlwaysThrow goodHandler = new TLEventHandlerRxAlwaysThrow();
+        RxJavaPlugins.setIoSchedulerHandler(scheduler -> Schedulers.trampoline());
         TLEventProcessor processor = TLEventProcessor.builder()
                 .withVertx(vertx)
                 .withEventHandlerData(createEventHandlerData(goodHandler))

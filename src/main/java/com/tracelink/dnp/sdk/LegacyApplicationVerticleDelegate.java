@@ -10,6 +10,7 @@ import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.secret.rx.SecretClientRx;
 import com.tracelink.dnp.sdk.TLApplicationVerticle.InternalDelegate;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
+import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.context.DefaultClients;
 import com.tracelink.dnp.sdk.context.DefaultContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -84,15 +85,20 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
         if (applicationModules.size() > 0) {
             return createContextResult
                     .map(this::initialSecretClientRx)
-                    .flatMapCompletable(startupContext -> Observable.fromIterable(applicationModules)
-                            .switchIfEmpty(Observable.empty())
-                            .doOnNext(applicationModuleData -> defaultLogger.info("Starting {}",
-                                    applicationModuleData.toString()))
-                            .map(ApplicationModuleData::applicationModule)
-                            .flatMapCompletable(module -> startModule(module)
-                                    .doOnError(ex -> defaultLogger.error("Failed to start Legacy application module",
-                                            ex))
-                                    .onErrorComplete()))
+                    .flatMapCompletable(startupContext -> {
+                        var appStarters = applicationModules.stream()
+                                .peek(applicationModuleData -> defaultLogger.info("Starting {}",
+                                        applicationModuleData.toString()))
+                                .map(ApplicationModuleData::applicationModule)
+                                .map(module -> startModule(module)
+                                        .doOnError(ex ->
+                                                defaultLogger.error("Failed to start Legacy application module", ex)
+                                        )
+                                        .onErrorComplete())
+                                .collect(Collectors.toList());
+                        return Completable.merge(appStarters)
+                                .andThen(Completable.defer(TLPolicyLoader::initializePolicyMapFromOpa));
+                    })
                     .doOnComplete(() -> defaultLogger.info("Successfully started all Legacy application modules"));
         } else {
             return createContextResult

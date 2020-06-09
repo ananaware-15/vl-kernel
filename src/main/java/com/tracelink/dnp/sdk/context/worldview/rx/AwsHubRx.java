@@ -13,45 +13,50 @@ import java.util.Map;
 
 public class AwsHubRx {
 
+    private static final Map<String, AwsHubRx> CONCURRENT_HUBMAP = Maps.newConcurrentMap();
+    private static final Map<String, S3ClientRx> S3CLIENT_MAP = Maps.newConcurrentMap();
+
     private final AwsClientConfiguration clientConfig;
-    private final EventHeaders eventHeaders;
     private final ContextLogger contextLogger;
 
-    private final Map<Region, S3ClientRx> s3RxClientsByRegion = Maps.newHashMap();
-
-    /**
-     * AwsHub Constructor
-     *
-     * @param eventHeaders  DnpContext EventHeaders {@link EventHeaders}
-     * @param contextLogger Shared Logger {@link ContextLogger}
-     * @param moduleContext Module context
-     */
-    public AwsHubRx(EventHeaders eventHeaders, ContextLogger contextLogger, ModuleContext moduleContext) {
-        this.clientConfig = AwsClientConfigRegistry.getConfig(contextLogger, moduleContext);
-        this.eventHeaders = eventHeaders;
+    private AwsHubRx(ContextLogger contextLogger, ModuleContext moduleContext) {
         this.contextLogger = contextLogger;
+        this.clientConfig = AwsClientConfigRegistry.getConfig(contextLogger, moduleContext);
     }
 
     /**
-     * Creates and Returns an Rx-enabled Aws S3Client w/ preconfigured DnpContextRx attributes
-     *
+     * Static Factory for AwsHubRx.
+     * @param contextLogger Shared Logger {@link ContextLogger}
+     * @param moduleContext Module context
+     * @return AwsHubRx. This is just a control container to manage AWS clients.
+     */
+    public static AwsHubRx getInstance(ContextLogger contextLogger, ModuleContext moduleContext) {
+        String module = moduleContext.getModuleName();
+
+        if (!CONCURRENT_HUBMAP.containsKey(module)) {
+            CONCURRENT_HUBMAP.put(module, new AwsHubRx(contextLogger, moduleContext));
+        }
+        return CONCURRENT_HUBMAP.get(module);
+    }
+
+    /**
+     * Creates and Returns an Aws S3Client w/ preconfigured DnpContext attributes
+     * @param eventHeaders Event specific context
      * @return {@link S3ClientRx}
      */
-    public S3ClientRx getS3ClientRx() {
+    public S3ClientRx getS3ClientRx(EventHeaders eventHeaders) {
         Region region = clientConfig.getRegion();
+        String mapKey = region + eventHeaders.dataSpace();
 
-        // Try to reuse client
-        if (s3RxClientsByRegion.containsKey(region)) {
-            return s3RxClientsByRegion.get(region);
+        if (!S3CLIENT_MAP.containsKey(mapKey)) {
+            S3ClientRx s3 = new S3ClientRxImpl(
+                    eventHeaders.dataSpace(),
+                    eventHeaders.appName(),
+                    clientConfig,
+                    contextLogger);
+            S3CLIENT_MAP.put(mapKey, s3);
         }
-
-        S3ClientRx s3 = new S3ClientRxImpl(
-                eventHeaders.dataSpace(),
-                eventHeaders.appName(),
-                clientConfig,
-                contextLogger);
-        s3RxClientsByRegion.put(region, s3);
-        return s3;
+        return S3CLIENT_MAP.get(mapKey);
     }
 
 

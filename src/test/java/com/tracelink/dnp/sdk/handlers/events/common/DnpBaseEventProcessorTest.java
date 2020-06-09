@@ -11,7 +11,6 @@ import com.tracelink.dnp.sdk.handlers.events.ProcessorTestBase;
 import com.tracelink.dnp.sdk.handlers.events.ProcessorTestHelper.TLEventHandlerGood;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.utils.functional.Try;
-import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.eventbus.Message;
 import org.junit.After;
@@ -173,15 +172,15 @@ public class DnpBaseEventProcessorTest extends ProcessorTestBase {
         Message<String> event = buildMockEvent(eventName, eventBody, false);
 
         // Test private method
-        Try<Completable> whiteBoxResult =
-                Try.of(() -> Whitebox.invokeMethod(processor, "processEvent",
-                        event, eventName, "foo:bar2:v1"));
+        Try<Try<DnpIntermediateRequest<String>>> whiteBoxResult =
+                Try.of(() -> Whitebox.invokeMethod(processor, "extractHeadersAndBuildContext",
+                        event, eventName));
 
         assertThat(whiteBoxResult.isSuccess(), is(true));
-        Completable result = whiteBoxResult.get();
-        result.test()
-                .assertError(SchemaValidationException.class)
-                .assertError(ex -> ex.getMessage().contains("validation-failed"))
-                .dispose();
+
+        Try<DnpIntermediateRequest<String>> result = whiteBoxResult.get();
+        assertThat(result.isFailure(), is(true));
+        assertThat(result.getCause(), is(instanceOf(SchemaValidationException.class)));
+        assertThat(result.getCause().getMessage(), containsString("validation-failed"));
     }
 }

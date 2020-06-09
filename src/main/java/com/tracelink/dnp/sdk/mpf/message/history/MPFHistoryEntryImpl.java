@@ -13,7 +13,9 @@ import com.tracelink.dnp.api.context.messages.MPFHistoryEntry;
 import com.tracelink.dnp.sdk.mpf.message.MPFHeaderInternal;
 
 /**
- * The class for MPF history entry
+ * Implementation class for MPFHistoryEntry.
+ * Created on 09JUN2020
+ * @author Alex Stucki
  */
 public class MPFHistoryEntryImpl implements MPFHistoryEntry {
     private final int sequenceNumber;
@@ -22,6 +24,11 @@ public class MPFHistoryEntryImpl implements MPFHistoryEntry {
     private final long consumedTime;
     private final long processTime;
 
+    /**
+     * Constructor.
+     *
+     * @param builder Object to build from
+     */
     private MPFHistoryEntryImpl(MPFHistoryEntryBuilder builder) {
         this.sequenceNumber = builder.sequenceNumber;
         this.mpfHeader = builder.mpfHeader;
@@ -55,10 +62,18 @@ public class MPFHistoryEntryImpl implements MPFHistoryEntry {
         return processTime;
     }
 
+    /**
+     * Get the builder.
+     *
+     * @return MPFHistoryEntryBuilder
+     */
     public static MPFHistoryEntryBuilder builder() {
         return new MPFHistoryEntryBuilder();
     }
 
+    /**
+     * Builder class for MPFHistoryEntryImpl
+     */
     public static class MPFHistoryEntryBuilder {
         private int sequenceNumber;
         private MPFHeader mpfHeader;

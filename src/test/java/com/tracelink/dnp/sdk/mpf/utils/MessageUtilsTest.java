@@ -56,8 +56,8 @@ import static org.powermock.api.mockito.PowerMockito.mock;
 import static org.powermock.api.mockito.PowerMockito.when;
 
 /**
+ * Test class for message utils.
  * Created on 6/3/20
- *
  * @author Alex Stucki
  */
 @RunWith(PowerMockRunner.class)

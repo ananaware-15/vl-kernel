@@ -12,7 +12,9 @@ import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.messages.MPFStackEntry;
 
 /**
- * The class for MPF stack entry
+ * Implementation class for MPF stack entry.
+ * Created on 09JUN2020
+ * @author Alex Stucki
  */
 public class MPFStackEntryImpl implements MPFStackEntry {
 
@@ -20,6 +22,11 @@ public class MPFStackEntryImpl implements MPFStackEntry {
     private final String inputMessgeType;
     private final String returnMessageService;
 
+    /**
+     * Constructor.
+     *
+     * @param builder Object to build from.
+     */
     private MPFStackEntryImpl(MPFStackEntryBuilder builder) {
         this.messageClass = builder.messageClass;
         this.inputMessgeType = builder.inputMessageType;
@@ -41,10 +48,18 @@ public class MPFStackEntryImpl implements MPFStackEntry {
         return returnMessageService;
     }
 
+    /**
+     * Get a builder object.
+     *
+     * @return MPFStackEntryBuilder
+     */
     public static MPFStackEntryBuilder builder() {
         return new MPFStackEntryBuilder();
     }
 
+    /**
+     * Builder class for MPFStackEntryImpl.
+     */
     public static class MPFStackEntryBuilder {
         private MPFMessageClass messageClass;
         private String inputMessageType;

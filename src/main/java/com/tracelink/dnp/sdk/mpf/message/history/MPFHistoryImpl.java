@@ -15,11 +15,18 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The class for MPF history
+ * Implementation class for MPFHistory.
+ * Created on 09JUN2020
+ * @author Alex Stucki
  */
 public class MPFHistoryImpl implements MPFHistory {
     private final List<MPFHistoryEntry> history;
 
+    /**
+     * Constructor.
+     *
+     * @param builder Object to build from.
+     */
     private MPFHistoryImpl(MPFHistoryBuilder builder) {
         this.history = builder.history;
     }
@@ -29,10 +36,17 @@ public class MPFHistoryImpl implements MPFHistory {
         return history;
     }
 
+    /**
+     * Get the builder object.
+     * @return MPFHistoryBuilder
+     */
     public static MPFHistoryBuilder builder() {
         return new MPFHistoryBuilder();
     }
 
+    /**
+     * Builder class for MPFHistoryImpl.
+     */
     public static class MPFHistoryBuilder {
         private List<MPFHistoryEntry> history;
 

@@ -37,6 +37,11 @@ public class MPFContextImpl implements MPFContext {
         this.matExtendedObject = builder.matExtendedObject;
     }
 
+    /**
+     * Get a builder object.
+     *
+     * @return MPFContextBuilder
+     */
     public static MPFContextBuilder builder() {
         return new MPFContextBuilder();
     }
@@ -66,6 +71,9 @@ public class MPFContextImpl implements MPFContext {
         this.matExtendedObject = tlObject;
     }
 
+    /**
+     * Builder for MPFContext.
+     */
     public static class MPFContextBuilder {
 
         private String messageProcessingId;

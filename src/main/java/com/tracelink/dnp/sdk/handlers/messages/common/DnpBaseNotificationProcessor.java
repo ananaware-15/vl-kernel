@@ -66,7 +66,7 @@ public abstract class DnpBaseNotificationProcessor implements TLMessageProcessor
         this.threadPool = threadPool;
         this.moduleConfig = moduleConfig;
         this.moduleContext = moduleContext;
-        this.defaultLogger = createLogger(licensePlate);
+        this.defaultLogger = createStartupLogger(licensePlate);
     }
 
     /**
@@ -103,7 +103,13 @@ public abstract class DnpBaseNotificationProcessor implements TLMessageProcessor
         return moduleContext.getPrefix();
     }
 
-    private ContextLogger createLogger(String licensePlate) {
+    /**
+     * Create logger to be used on start up.
+     *
+     * @param licensePlate License plate
+     * @return ContextLogger
+     */
+    private ContextLogger createStartupLogger(String licensePlate) {
         return Utils.createLogger(vertx, "default", "startup", "prometheus",
                 this.getClass(), licensePlate, moduleContext);
     }

@@ -15,11 +15,18 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The class for MPF stack
+ * Implementation class for MPFStack.
+ * Created on 09JUN2020
+ * @author Alex Stucki
  */
 public class MPFStackImpl implements MPFStack {
     private final List<MPFStackEntry> stack;
 
+    /**
+     * Constructor.
+     *
+     * @param builder Object to build from.
+     */
     private MPFStackImpl(MPFStackBuilder builder) {
         this.stack = builder.stack;
     }
@@ -39,10 +46,18 @@ public class MPFStackImpl implements MPFStack {
         return stack.remove(stack.size() - 1);
     }
 
+    /**
+     * Get a builder object.
+     *
+     * @return MPFStackBuilder
+     */
     public static MPFStackBuilder builder() {
         return new MPFStackBuilder();
     }
 
+    /**
+     * Builder class for MPFStackImpl.
+     */
     public static class MPFStackBuilder {
         private List<MPFStackEntry> stack = new ArrayList<>();
 

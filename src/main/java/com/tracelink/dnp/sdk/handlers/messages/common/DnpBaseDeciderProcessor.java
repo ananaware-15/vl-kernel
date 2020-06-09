@@ -11,7 +11,6 @@ package com.tracelink.dnp.sdk.handlers.messages.common;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.messages.MPFHistory;
 import com.tracelink.dnp.api.messages.TLDeciderMessage;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturn;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturnError;
@@ -22,10 +21,8 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.DnpDeciderProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.rx.DnpDeciderProcessorRx;
-import com.tracelink.dnp.sdk.mpf.message.MPFContextImpl;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
-import com.tracelink.dnp.sdk.mpf.message.history.MPFHistoryInternal;
 import com.tracelink.dnp.sdk.mpf.repo.TLDecidersRepo;
 import com.tracelink.dnp.sdk.mpf.utils.DeciderMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
@@ -69,7 +66,7 @@ public abstract class DnpBaseDeciderProcessor implements TLMessageProcessor {
         this.threadPool = threadPool;
         this.moduleConfig = moduleConfig;
         this.moduleContext = moduleContext;
-        this.defaultLogger = createLogger(licensePlate);
+        this.defaultLogger = createStartupLogger(licensePlate);
     }
 
     /**
@@ -98,7 +95,13 @@ public abstract class DnpBaseDeciderProcessor implements TLMessageProcessor {
      */
     protected abstract Try<TLMessageHandler> getAnnotationInformation();
 
-    private ContextLogger createLogger(String licensePlate) {
+    /**
+     * Create logger to be used on start up.
+     *
+     * @param licensePlate License plate
+     * @return ContextLogger
+     */
+    private ContextLogger createStartupLogger(String licensePlate) {
         return Utils.createLogger(vertx, "default", "startup", "prometheus",
                 this.getClass(), licensePlate, moduleContext);
     }

@@ -72,9 +72,7 @@ public class NotificationMessageUtils {
                     mpfHeaderInternal.setInputMessageType(messageType);
                     mpfHeaderInternal.setMessageKeyId(generateFactMessageId(messageType));
                     mpfHeaderInternal.setPayloadSchemaName(payloadSchemaName);
-                    var time = getTimeNow();
-                    System.out.println("notification pubTime: " + time);
-                    mpfHeaderInternal.setPublishTime(time);
+                    mpfHeaderInternal.setPublishTime(getTimeNow());
                     return mpfHeaderInternal;
                 });
     }

@@ -14,7 +14,6 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.messages.TLActivityMessageReturn;
 import com.tracelink.dnp.api.messages.TLActivityMessageReturnError;
 import com.tracelink.dnp.api.messages.TLActivityMessageReturnSuccess;
-import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.DnpActivityProcessor;
@@ -62,7 +61,7 @@ public abstract class DnpBaseActivityProcessor implements TLMessageProcessor {
         this.threadPool = threadPool;
         this.moduleConfig = moduleConfig;
         this.moduleContext = moduleContext;
-        this.defaultLogger = createDefaultLogger(licensePlate);
+        this.defaultLogger = createStartupLogger(licensePlate);
     }
 
     /**
@@ -103,7 +102,13 @@ public abstract class DnpBaseActivityProcessor implements TLMessageProcessor {
      */
     protected abstract Try<TLMessageHandler> getAnnotationInformation();
 
-    private ContextLogger createDefaultLogger(String licensePlate) {
+    /**
+     * Create logger to be used on start up.
+     *
+     * @param licensePlate License plate
+     * @return ContextLogger
+     */
+    private ContextLogger createStartupLogger(String licensePlate) {
         return Utils.createLogger(vertx, "default", "startup", "prometheus",
                 this.getClass(), licensePlate, moduleContext);
     }

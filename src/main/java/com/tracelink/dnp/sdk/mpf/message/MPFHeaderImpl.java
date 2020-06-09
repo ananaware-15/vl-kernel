@@ -12,7 +12,9 @@ import com.tracelink.dnp.api.context.messages.MPFHeader;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 
 /**
- * The class for MPF header
+ * Implementation class for MPFHeader.
+ * Created on 09JUN2020
+ * @author Alex Stucki
  */
 public class MPFHeaderImpl implements MPFHeader {
     private final String inputMessageType;
@@ -20,6 +22,11 @@ public class MPFHeaderImpl implements MPFHeader {
     private final String destinationMessageService;
     private final String payload;
 
+    /**
+     * Constructor.
+     *
+     * @param builder Builder object to build from.
+     */
     private MPFHeaderImpl(MPFHeaderBuilder builder) {
         this.inputMessageType = builder.inputMessageType;
         this.messageClass = builder.mpfMessageClass;
@@ -47,10 +54,18 @@ public class MPFHeaderImpl implements MPFHeader {
         return payload;
     }
 
+    /**
+     * Get the builder object.
+     *
+     * @return MPFHeaderBuilder
+     */
     public static MPFHeaderBuilder builder() {
         return new MPFHeaderBuilder();
     }
 
+    /**
+     * Builder class for MPFHeaderImpl.
+     */
     public static class MPFHeaderBuilder {
 
         private String inputMessageType;

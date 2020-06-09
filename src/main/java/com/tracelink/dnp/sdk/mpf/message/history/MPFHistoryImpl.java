@@ -12,6 +12,7 @@ import com.tracelink.dnp.api.context.messages.MPFHistory;
 import com.tracelink.dnp.api.context.messages.MPFHistoryEntry;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 
 /**
@@ -29,6 +30,7 @@ public class MPFHistoryImpl implements MPFHistory {
      */
     private MPFHistoryImpl(MPFHistoryBuilder builder) {
         this.history = builder.history;
+        this.history.sort(Comparator.comparingInt(MPFHistoryEntry::sequenceNumber));
     }
 
     @Override

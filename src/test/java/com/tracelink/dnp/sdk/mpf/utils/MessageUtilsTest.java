@@ -9,6 +9,8 @@ package com.tracelink.dnp.sdk.mpf.utils;
 import com.tracelink.dnp.api.context.Clients;
 import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.messages.MPFHistory;
+import com.tracelink.dnp.api.context.messages.MPFHistoryEntry;
 import com.tracelink.dnp.api.context.messages.MPFStackEntry;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
@@ -17,9 +19,13 @@ import com.tracelink.dnp.sdk.exceptions.StackEmptyException;
 import com.tracelink.dnp.sdk.mpf.message.MPFContextInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
+import com.tracelink.dnp.sdk.mpf.message.history.MPFHistoryEntryImpl;
 import com.tracelink.dnp.sdk.mpf.message.history.MPFHistoryEntryInternal;
+import com.tracelink.dnp.sdk.mpf.message.history.MPFHistoryImpl;
 import com.tracelink.dnp.sdk.mpf.message.history.MPFHistoryInternal;
+import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackEntryImpl;
 import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackEntryInternal;
+import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackImpl;
 import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackInternal;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.parser.Json;
@@ -41,6 +47,7 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
@@ -199,10 +206,38 @@ public class MessageUtilsTest {
         }
     }
 
+    @Test
+    public void testSortStackEntries() {
+        var list = new ArrayList<MPFStackEntry>();
+        list.add(MPFStackEntryImpl.builder().withSequenceNumber(3).build());
+        list.add(MPFStackEntryImpl.builder().withSequenceNumber(1).build());
+        list.add(MPFStackEntryImpl.builder().withSequenceNumber(2).build());
+        var stack = MPFStackImpl.builder().withStack(list).build();
+
+        assertEquals(3, stack.pop().sequenceNumber());
+        assertEquals(2, stack.pop().sequenceNumber());
+        assertEquals(1, stack.pop().sequenceNumber());
+        assertTrue(stack.isEmpty());
+    }
+
+    @Test
+    public void testSortHistoryEntries() {
+        var list = new ArrayList<MPFHistoryEntry>();
+        list.add(MPFHistoryEntryImpl.builder().withSequenceNumber(2).build());
+        list.add(MPFHistoryEntryImpl.builder().withSequenceNumber(1).build());
+        list.add(MPFHistoryEntryImpl.builder().withSequenceNumber(3).build());
+        var history = MPFHistoryImpl.builder().withHistory(list).build();
+
+        assertEquals(1, history.history().get(0).sequenceNumber());
+        assertEquals(2, history.history().get(1).sequenceNumber());
+        assertEquals(3, history.history().get(2).sequenceNumber());
+    }
+
     private void verifyStackEntry(MPFStackEntry stackEntry) {
         assertEquals(MESSAGE_TYPE_1, stackEntry.inputMessgeType());
         assertEquals(MESSAGE_SERVICE, stackEntry.returnMessageService());
         assertEquals(RESPONSE, stackEntry.messageClass());
+        assertEquals(SEQUENCE_NUMBER, stackEntry.sequenceNumber());
     }
 
     private List<MPFStackEntryInternal> getStackEntries() {
@@ -211,6 +246,7 @@ public class MessageUtilsTest {
         stackEntry.setInputMessgeType(MESSAGE_TYPE_1);
         stackEntry.setMessageClass(RESPONSE);
         stackEntry.setReturnMessageService(MESSAGE_SERVICE);
+        stackEntry.setSequenceNumber(SEQUENCE_NUMBER);
         list.add(stackEntry);
         return list;
     }

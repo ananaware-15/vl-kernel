@@ -46,6 +46,7 @@ import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
 
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.stream.Collectors;
 
 /**
@@ -211,6 +212,7 @@ public class MessageUtils {
      */
     private static MPFStackEntry buildMpfStackEntryFromInternal(MPFStackEntryInternal mpfStackEntryInternal) {
         return MPFStackEntryImpl.builder()
+                .withSequenceNumber(mpfStackEntryInternal.getSequenceNumber())
                 .withInputMessageType(mpfStackEntryInternal.getInputMessgeType())
                 .withMessageClass(mpfStackEntryInternal.getMessageClass())
                 .withReturnMessageService(mpfStackEntryInternal.getReturnMessageService())

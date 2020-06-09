@@ -11,6 +11,8 @@ package com.tracelink.dnp.sdk.mpf.message.stack;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.messages.MPFStackEntry;
 
+import java.util.Comparator;
+
 /**
  * Implementation class for MPF stack entry.
  * Created on 09JUN2020
@@ -21,6 +23,7 @@ public class MPFStackEntryImpl implements MPFStackEntry {
     private final MPFMessageClass messageClass;
     private final String inputMessgeType;
     private final String returnMessageService;
+    private final int sequenceNumber;
 
     /**
      * Constructor.
@@ -28,9 +31,15 @@ public class MPFStackEntryImpl implements MPFStackEntry {
      * @param builder Object to build from.
      */
     private MPFStackEntryImpl(MPFStackEntryBuilder builder) {
+        this.sequenceNumber = builder.sequenceNumber;
         this.messageClass = builder.messageClass;
         this.inputMessgeType = builder.inputMessageType;
         this.returnMessageService = builder.returnMessageService;
+    }
+
+    @Override
+    public int sequenceNumber() {
+        return sequenceNumber;
     }
 
     @Override
@@ -64,6 +73,12 @@ public class MPFStackEntryImpl implements MPFStackEntry {
         private MPFMessageClass messageClass;
         private String inputMessageType;
         private String returnMessageService;
+        private int sequenceNumber;
+
+        public MPFStackEntryBuilder withSequenceNumber(int sequenceNumber) {
+            this.sequenceNumber = sequenceNumber;
+            return this;
+        }
 
         public MPFStackEntryBuilder withMessageClass(MPFMessageClass messageClass) {
             this.messageClass = messageClass;

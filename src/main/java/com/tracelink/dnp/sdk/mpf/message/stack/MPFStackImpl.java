@@ -13,6 +13,8 @@ import com.tracelink.dnp.api.context.messages.MPFStackEntry;
 import com.tracelink.dnp.sdk.exceptions.StackEmptyException;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 
 /**
@@ -30,6 +32,7 @@ public class MPFStackImpl implements MPFStack {
      */
     private MPFStackImpl(MPFStackBuilder builder) {
         this.stack = builder.stack;
+        this.stack.sort(Comparator.comparingInt(MPFStackEntry::sequenceNumber));
     }
 
     @Override

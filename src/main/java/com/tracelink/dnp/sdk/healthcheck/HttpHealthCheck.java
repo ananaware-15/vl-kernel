@@ -8,6 +8,7 @@ import io.vertx.core.Promise;
 import io.vertx.core.http.HttpClient;
 import io.vertx.core.http.HttpClientResponse;
 import io.vertx.core.http.RequestOptions;
+import io.vertx.core.json.Json;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.ObjectUtils;
 
@@ -47,7 +48,7 @@ public class HttpHealthCheck extends HealthCheck<HttpClientResponse> {
     protected Handler<Promise<HttpClientResponse>> getCheckCommand() {
         return promise -> {
             String id = UUID.randomUUID().toString();
-            logger.debug("{} sending HTTP request with id : {} to {}", this.name, id, this.requestOptions.toJson());
+            logger.debug("{} sending HTTP request with id : {} to {}", this.name, id, Json.encode(this.requestOptions));
 
             httpClient.request(requestOptions)
                     .onSuccess(response -> {

@@ -58,16 +58,21 @@ class LocalAuthzTokenClientFactory {
     }
 
     private Map getRandomCompany() {
-        return Map.of(TLAuthzTokenClient.NETWORK_NODE_ID, uuid(),
+        String companyId = System.getProperty("companyId", uuid());
+
+        return Map.of(TLAuthzTokenClient.NETWORK_NODE_ID, companyId,
                 TLAuthzTokenClient.COMPANY_ID, uuid(),
                 TLAuthzTokenClient.COMPANY_NAME, RandomStringUtils.randomAlphabetic(10),
                 TLAuthzTokenClient.COMPANY_ACTIVE, true);
     }
 
     private HashMap getUser() {
+        String userId = System.getProperty("userId", uuid());
+        String userEmail = System.getProperty("userEmail", "test@tracelink.com");
+
         HashMap user = new HashMap();
-        user.put(TLAuthzTokenClient.USER_ID, uuid());
-        user.put(TLAuthzTokenClient.USER_EMAIL, "test@tracelink.com");
+        user.put(TLAuthzTokenClient.USER_ID, userId);
+        user.put(TLAuthzTokenClient.USER_EMAIL, userEmail);
         return user;
     }
 }

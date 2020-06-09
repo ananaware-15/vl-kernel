@@ -150,36 +150,14 @@ public class MessageUtilsTest {
     }
 
     @Test
-    public void testSetConsumedTime() {
-        var msgInternal = getMessage();
-        msgInternal.getMpfContextInternal().getMpfHistoryInternal().getHistory().get(0).setConsumedTime(0);
-        MessageUtils.setConsumedTime(msgInternal);
-        assertTrue(0 < msgInternal.getMpfContextInternal().getMpfHistoryInternal().getHistory().get(0).getConsumedTime());
-    }
-
-    @Test
-    public void testUpdateMpfContextForHistoryDeciderFalse() {
+    public void testUpdateMpfContextForHistory() {
         var msgInternal = getMessage();
         var history = msgInternal.getMpfContextInternal().getMpfHistoryInternal().getHistory();
         history.get(0).setProcessTime(0);
         history.get(0).setPublishTime(0);
         var consumedTime = Instant.now().toEpochMilli();
         history.get(0).setConsumedTime(consumedTime);
-        var updateMsgInternal = MessageUtils.updateMPFContextForHistory(msgInternal, false);
-        var historyEntry1 = updateMsgInternal.getMpfContextInternal().getMpfHistoryInternal().getHistory().get(0);
-        var historyEntry2 = updateMsgInternal.getMpfContextInternal().getMpfHistoryInternal().getHistory().get(1);
-        assertEquals(historyEntry1.getProcessTime(), historyEntry2.getPublishTime() - historyEntry1.getConsumedTime());
-    }
-
-    @Test
-    public void testUpdateMpfContextForHistoryDeciderTrue() {
-        var msgInternal = getMessage();
-        var history = msgInternal.getMpfContextInternal().getMpfHistoryInternal().getHistory();
-        history.get(0).setProcessTime(0);
-        history.get(0).setPublishTime(0);
-        var consumedTime = Instant.now().toEpochMilli();
-        history.get(0).setConsumedTime(consumedTime);
-        var updateMsgInternal = MessageUtils.updateMPFContextForHistory(msgInternal, true);
+        var updateMsgInternal = MessageUtils.updateMPFContextForHistory(msgInternal);
         var historyEntry1 = updateMsgInternal.getMpfContextInternal().getMpfHistoryInternal().getHistory().get(0);
         var historyEntry2 = updateMsgInternal.getMpfContextInternal().getMpfHistoryInternal().getHistory().get(1);
         assertEquals(historyEntry1.getProcessTime(), historyEntry2.getPublishTime() - historyEntry1.getConsumedTime());

@@ -141,6 +141,12 @@ public class MessageUtils {
                 .build();
     }
 
+    /**
+     * Build a MPFHistoryImpl from MPFHistoryInternal.
+     *
+     * @param mpfHistoryInternal Object to build Impl from.
+     * @return MPFHistory
+     */
     private static MPFHistory buildMpfHistoryFromInternal(MPFHistoryInternal mpfHistoryInternal) {
         return MPFHistoryImpl.builder()
                 .withHistory(mpfHistoryInternal.getHistory().stream()
@@ -149,6 +155,12 @@ public class MessageUtils {
                 .build();
     }
 
+    /**
+     * Build MPFHeaderImpl from MPFHeaderInternal.
+     *
+     * @param mpfHeaderInternal Object to build Impl from
+     * @return MPFHeader
+     */
     private static MPFHeader buildMpfHeaderFromInternal(MPFHeaderInternal mpfHeaderInternal) {
         return MPFHeaderImpl.builder()
                 .withDestinationMessageService(mpfHeaderInternal.getDestinationMessageService())
@@ -159,6 +171,12 @@ public class MessageUtils {
                 .build();
     }
 
+    /**
+     * Build MPFHistoryEntryImpl from MPFHistoryInternal.
+     *
+     * @param mpfHistoryEntryInternal Object to build Impl from
+     * @return MPFHistoryEntry
+     */
     private static MPFHistoryEntry buildHistoryEntryFromInternal(MPFHistoryEntryInternal mpfHistoryEntryInternal) {
         return MPFHistoryEntryImpl.builder()
                 .withConsumedTime(mpfHistoryEntryInternal.getConsumedTime())
@@ -171,6 +189,12 @@ public class MessageUtils {
 
     }
 
+    /**
+     * Build MPFStackImpl from MPFStackInternal.
+     *
+     * @param mpfStackInternal Object to build Impl from
+     * @return MPFStack
+     */
     private static MPFStack buildMpfStack(MPFStackInternal mpfStackInternal) {
         return MPFStackImpl.builder()
                 .withStack(mpfStackInternal.getStack().stream()
@@ -179,6 +203,12 @@ public class MessageUtils {
                 .build();
     }
 
+    /**
+     * Build MPFStackEntryImpl from MPFStackEntryInternal
+     *
+     * @param mpfStackEntryInternal Object to build Impl from
+     * @return MPFStackEntry
+     */
     private static MPFStackEntry buildMpfStackEntryFromInternal(MPFStackEntryInternal mpfStackEntryInternal) {
         return MPFStackEntryImpl.builder()
                 .withInputMessageType(mpfStackEntryInternal.getInputMessgeType())
@@ -203,13 +233,12 @@ public class MessageUtils {
     }
 
     /**
-     * Update the history section for MessageInternal
+     * Update the history section for MessageInternal.
      *
      * @param messageInternal - MessageInternal
-     * @param isDecider       - boolean for whether it is a decider message or not
      * @return - the same MessageInternal instance with a updated history section
      */
-    public static MessageInternal updateMPFContextForHistory(MessageInternal messageInternal, boolean isDecider) {
+    public static MessageInternal updateMPFContextForHistory(MessageInternal messageInternal) {
         MPFContextInternal mpfContextInternal = messageInternal.getMpfContextInternal();
         MPFHistoryInternal historyInternal = mpfContextInternal.getMpfHistoryInternal();
         //Update history
@@ -218,12 +247,10 @@ public class MessageUtils {
         int historySequenceNumber = historySize + 1;
         MPFHistoryEntryInternal historyEntryInternal = new MPFHistoryEntryInternal();
         historyEntryInternal.setSequenceNumber(historySequenceNumber);
-        //historyEntryInternal.setMpfHeader(mpfHeaderInternal.clone());
-        historyEntryInternal.setMpfHeader(isDecider ? mpfHeaderInternal.clone() : mpfHeaderInternal);
-        long publishTime = getTimeNow();
-        if (historySize > 0) {
+        historyEntryInternal.setMpfHeader(mpfHeaderInternal.clone());
+        if (historySize > 0 && mpfHeaderInternal.getMessageClass() != MPFMessageClass.END_MESSAGE_PROCESSING) {
             var previousEntry = historyInternal.getHistory().get(historySize - 1);
-            previousEntry.setProcessTime(publishTime - previousEntry.getConsumedTime());
+            previousEntry.setProcessTime(mpfHeaderInternal.getPublishTime() - previousEntry.getConsumedTime());
         }
         historyEntryInternal.setConsumedTime(mpfHeaderInternal.getConsumedTime());
         historyEntryInternal.setPublishTime(mpfHeaderInternal.getPublishTime());
@@ -231,19 +258,12 @@ public class MessageUtils {
         return messageInternal;
     }
 
+    /**
+     * Get epoch mili from Instant.
+     *
+     * @return long epoch mili
+     */
     public static long getTimeNow() {
         return Instant.now().toEpochMilli();
-    }
-
-    /**
-     * Sets the consumedTIme on the last history entry if the history is populated.
-     *
-     * @param messageInternal Consumed message.
-     */
-    public static void setConsumedTime(MessageInternal messageInternal) {
-        var time = getTimeNow();
-        System.out.println("consuming time: " + time);
-        System.out.println("class: " + messageInternal.getMpfHeaderInternal().getMessageClass());
-        messageInternal.getMpfHeaderInternal().setConsumedTime(time);
     }
 }

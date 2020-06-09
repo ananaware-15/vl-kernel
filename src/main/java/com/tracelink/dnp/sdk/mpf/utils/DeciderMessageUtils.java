@@ -24,6 +24,7 @@ import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackEntryInternal;
 import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackInternal;
 import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Single;
+import org.apache.commons.lang3.tuple.ImmutablePair;
 
 import java.util.Comparator;
 import java.util.List;
@@ -49,7 +50,7 @@ public class DeciderMessageUtils {
         String messageService = deciderMessage.getMessageService();
         TLObject payload = deciderMessage.getPayload();
 
-        return Single.just(updateMPFContextForHistory(preMessageInternal, true))
+        return Single.just(updateMPFContextForHistory(preMessageInternal))
                 .zipWith(getMessageClassFromReturn(deciderMessage), (mpfMessageInternal, messageClass)
                         -> updateMPFHeaderAndContext(mpfMessageInternal, messageClass, payload))
                 .flatMap(mpfMessageInternal
@@ -70,6 +71,16 @@ public class DeciderMessageUtils {
         });
     }
 
+    /**
+     * Generate MPFHeaderInternal for start message processing.
+     *
+     * @param messageType MessageType
+     * @param messageService MessageService
+     * @param messageClass MessageClass
+     * @param messageKeyId MessageKeyId
+     * @param payload Payload
+     * @return MPFHeaderInternal
+     */
     private static Single<MPFHeaderInternal> generateMPFHeaderForDecision(String messageType,
                                                                           String messageService,
                                                                           MPFMessageClass messageClass,
@@ -86,14 +97,20 @@ public class DeciderMessageUtils {
                     mpfHeaderInternal.setInputMessageType(messageType);
                     mpfHeaderInternal.setMessageClass(messageClass);
                     mpfHeaderInternal.setPayload(Json.encode(payload).orElseThrow(IllegalArgumentException::new));
-                    var time = getTimeNow();
-                    System.out.println("decider pubTime: " + time);
-                    System.out.println("class: " + messageClass);
-                    mpfHeaderInternal.setPublishTime(time);
+                    mpfHeaderInternal.setPublishTime(getTimeNow());
                     return mpfHeaderInternal;
                 });
     }
 
+    /**
+     * Generate a MPF message for a decision point.
+     *
+     * @param messageType MessageType
+     * @param messageService MessageService
+     * @param messageInternal MessageInternal to build new MessageInternal from
+     * @param payload Payload
+     * @return Single of MessageInternal
+     */
     private static Single<MessageInternal> generateMPFMessageForDecision(String messageType,
                                                                          String messageService,
                                                                          MessageInternal messageInternal,
@@ -105,9 +122,15 @@ public class DeciderMessageUtils {
                     MPFHeaderInternal mpfHeaderInternal = messageInternal.getMpfHeaderInternal();
                     mpfHeaderInternal.setPayloadSchemaName(payloadSchemaName);
                     mpfHeaderInternal.setInputMessageType(messageType);
+                    var time = getTimeNow();
+                    mpfHeaderInternal.setPublishTime(time);
                     if (!mpfHeaderInternal.getMessageClass().equals(MPFMessageClass.END_MESSAGE_PROCESSING)) {
                         // for END_MESSAGE_PROCESSING, it has been set from the stack information
                         mpfHeaderInternal.setDestinationMessageService(messageService);
+                    } else {
+                        var history = messageInternal.getMpfContextInternal().getMpfHistoryInternal().getHistory();
+                        var lastEntry = history.get(history.size() - 2);
+                        lastEntry.setProcessTime(time - lastEntry.getConsumedTime());
                     }
                     messageInternal.setPayload(Json.encode(payload).orElseThrow(IllegalArgumentException::new));
                     return messageInternal;
@@ -139,7 +162,7 @@ public class DeciderMessageUtils {
             if (stack.size() == 0) {
                 // Add history and set skip flag because the top level end won't invoke message handler anymore
                 mpfHeaderInternal.setNeedSkip(true);
-                return updateMPFContextForHistory(messageInternal, true);
+                return updateMPFContextForHistory(messageInternal);
             } else {
                 // Sub processing is done, get the destination message service from stack
                 stack.sort(Comparator.comparingInt(MPFStackEntryInternal::getSequenceNumber));

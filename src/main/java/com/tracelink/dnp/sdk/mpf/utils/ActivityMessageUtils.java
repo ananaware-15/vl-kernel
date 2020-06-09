@@ -39,7 +39,7 @@ public class ActivityMessageUtils {
     public static Single<MessageInternal> createActivityMessageInternal(MessageInternal preMessageInternal,
                                                                         TLActivityMessageReturnSuccess successMsg) {
         //TODO Null check and messageType/messageService config check
-        return Single.just(updateMPFContextForHistory(preMessageInternal, false))
+        return Single.just(updateMPFContextForHistory(preMessageInternal))
                 .flatMap(messageInternal ->
                         generateMPFHeaderForActivity(messageInternal, successMsg.getMessageType()))
                 .map(mpfHeaderInternal -> {
@@ -77,20 +77,8 @@ public class ActivityMessageUtils {
                     mpfHeaderInternal.setInputMessageType(messageType);
                     mpfHeaderInternal.setMessageClass(MPFMessageClass.RESPONSE);
                     mpfHeaderInternal.setPayload(messageInternal.getPayload());
-                    setPublishedTime(mpfContextInternal, mpfHeaderInternal);
+                    mpfHeaderInternal.setPublishTime(getTimeNow());
                     return mpfHeaderInternal;
                 });
-    }
-
-    private static void setPublishedTime(MPFContextInternal mpfContextInternal, MPFHeaderInternal mpfHeaderInternal) {
-        var pubTime = getTimeNow();
-        System.out.println("activity pubTime: " + pubTime);
-        System.out.println("class: " + mpfHeaderInternal.getMessageClass());
-        mpfHeaderInternal.setPublishTime(pubTime);
-//        var historySize = mpfContextInternal.getMpfHistoryInternal().getHistory().size();
-//        if (historySize > 0) {
-//            mpfContextInternal.getMpfHistoryInternal().getHistory().get(historySize - 1)
-//                    .setPublishTime(getTimeNow());
-//        }
     }
 }

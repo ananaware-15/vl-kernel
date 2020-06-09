@@ -46,7 +46,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 
-import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.setConsumedTime;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
 
 /**
  * The class for mpf consumer
@@ -212,7 +212,7 @@ public class MPFConsumer {
                         // skip the record
                         return Completable.complete();
                     } else {
-                        setConsumedTime(mpfMessageInternal);
+                        mpfMessageInternal.getMpfHeaderInternal().setConsumedTime(getTimeNow());
                         return processRecord(mpfMessageInternal);
                     }
                 });

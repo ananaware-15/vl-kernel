@@ -33,7 +33,7 @@ public class TLLauncher extends Launcher {
 
     @Override
     public void beforeStartingVertx(VertxOptions options) {
-        final boolean IS_LOCAL = new PropertiesUtils().isLocal();
+        final boolean isLocal = new PropertiesUtils().isLocal();
         URL url;
         super.beforeStartingVertx(options);
 
@@ -52,7 +52,7 @@ public class TLLauncher extends Launcher {
 
         InputStream content;
         try {
-            if (IS_LOCAL) {
+            if (isLocal) {
                 url = TLLauncher.this.getClass().getResource("/ignite.xml");
                 content = TLLauncher.this.getClass().getResourceAsStream("/ignite.xml");
             } else {

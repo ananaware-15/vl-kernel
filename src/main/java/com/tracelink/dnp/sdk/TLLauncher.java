@@ -34,6 +34,8 @@ public class TLLauncher extends Launcher {
     @Override
     public void beforeStartingVertx(VertxOptions options) {
         final boolean isLocal = new PropertiesUtils().isLocal();
+        final String clusterIgnitePath = "/usr/src/app/config/ignite.xml";
+        final String localIgnitePath = "/ignite.xml";
         URL url;
         super.beforeStartingVertx(options);
 
@@ -53,12 +55,12 @@ public class TLLauncher extends Launcher {
         InputStream content;
         try {
             if (isLocal) {
-                url = TLLauncher.this.getClass().getResource("/ignite.xml");
-                content = TLLauncher.this.getClass().getResourceAsStream("/ignite.xml");
+                url = TLLauncher.this.getClass().getResource(localIgnitePath);
+                content = TLLauncher.this.getClass().getResourceAsStream(localIgnitePath);
             } else {
-                url = Try.of(() -> Paths.get("/usr/src/app/config/ignite.xml").toUri().toURL())
+                url = Try.of(() -> Paths.get(clusterIgnitePath).toUri().toURL())
                         .getOrElseGet(ign -> null);
-                content = new FileInputStream("src/test/resources/fileTest.txt");
+                content = new FileInputStream(clusterIgnitePath);
             }
 
             System.out.printf("Ignite FIle URL: %s \n\t Ignite File Content: %s", url,

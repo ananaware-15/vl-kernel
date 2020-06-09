@@ -206,15 +206,14 @@ public class EventUtils {
                 InternalServerErrorException.class.getSimpleName())) {
             internalHeader.setErrMsg(genericMessage);
         }
-        String erCode = Try.of(internalHeader::getErrCode)
-                .filter(StringUtils::isNoneEmpty)
-                .map(x -> internalHeader.getErrCode())
-                .orElse(errorCode);
+
+        String erCode = StringUtils.defaultIfEmpty(internalHeader.getErrCode(),
+                StringUtils.defaultIfEmpty(errorCode, HandlerErrorCode._200_OK.toString()));
 
         header.withEventName(internalHeader.getEventName())
                 .withCorrelationId(internalHeader.getCorrelationId())
                 .withDataspace(internalHeader.getDataspace())
-                .withErrCode(erCode.isBlank() ? HandlerErrorCode._200_OK.toString() : erCode)
+                .withErrCode(erCode)
                 .withExceptionName(internalHeader.getExceptionName())
                 .withLicensePlate(internalHeader.getLicensePlate())
                 .withIsErr(internalHeader.getIsErr())

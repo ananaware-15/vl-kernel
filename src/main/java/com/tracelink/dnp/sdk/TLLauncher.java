@@ -9,11 +9,12 @@ import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.VertxPrometheusOptions;
 import io.vertx.micrometer.impl.VertxMetricsFactoryImpl;
 import io.vertx.spi.cluster.ignite.IgniteClusterManager;
+import org.apache.commons.io.IOUtils;
 
+import java.io.FileInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.URL;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.nio.file.Paths;
 
 public class TLLauncher extends Launcher {
@@ -48,25 +49,27 @@ public class TLLauncher extends Launcher {
                         .setPrometheusOptions(new VertxPrometheusOptions().setEnabled(true))
                         .setEnabled(true);
         micrometerMetricsOptions.setFactory(new VertxMetricsFactoryImpl());
-        if (IS_LOCAL) {
-            var i = TLLauncher.this.getClass().getName();
-            url = TLLauncher.this.getClass().getResource("/ignite.xml");
-        } else {
-            url = Try.of(() -> Paths.get("/usr/src/app/config/ignite.xml").toUri().toURL())
-                    .getOrElseGet(ign -> null);
-        }
-        // TODO DEBUG STATEMENTS REMOVE THEM
+
+        InputStream content;
         try {
+            if (IS_LOCAL) {
+                url = TLLauncher.this.getClass().getResource("/ignite.xml");
+                content = TLLauncher.this.getClass().getResourceAsStream("/ignite.xml");
+            } else {
+                url = Try.of(() -> Paths.get("/usr/src/app/config/ignite.xml").toUri().toURL())
+                        .getOrElseGet(ign -> null);
+                content = new FileInputStream("src/test/resources/fileTest.txt");
+            }
+
             System.out.printf("Ignite FIle URL: %s \n\t Ignite File Content: %s", url,
-                    Files.readString(Path.of(url.getPath())));
+                    IOUtils.toString(content, "UTF-8"));
+            options.setMetricsOptions(micrometerMetricsOptions)
+                    .setClusterManager(new IgniteClusterManager(url))
+                    .setHAEnabled(false)
+                    .setQuorumSize(20);
         } catch (IOException e) {
             e.printStackTrace();
         }
-        // TODO ABOVE DEBUG STATEMENTS REMOVE THEM
-        options.setMetricsOptions(micrometerMetricsOptions)
-                .setClusterManager(new IgniteClusterManager(url))
-                .setHAEnabled(false)
-                .setQuorumSize(20);
     }
 
 }

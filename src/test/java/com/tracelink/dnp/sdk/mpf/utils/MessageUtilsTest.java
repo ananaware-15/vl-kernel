@@ -13,6 +13,7 @@ import com.tracelink.dnp.api.context.messages.MPFStackEntry;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.exceptions.StackEmptyException;
 import com.tracelink.dnp.sdk.mpf.message.MPFContextInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
@@ -40,6 +41,7 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.REQUEST;
@@ -161,6 +163,40 @@ public class MessageUtilsTest {
         var historyEntry1 = updateMsgInternal.getMpfContextInternal().getMpfHistoryInternal().getHistory().get(0);
         var historyEntry2 = updateMsgInternal.getMpfContextInternal().getMpfHistoryInternal().getHistory().get(1);
         assertEquals(historyEntry1.getProcessTime(), historyEntry2.getPublishTime() - historyEntry1.getConsumedTime());
+    }
+
+    @Test
+    public void testPopEmptyStack() {
+        var stack = new MPFStackInternal();
+        stack.setStack(Collections.emptyList());
+        var internalMsg = getMessage();
+        internalMsg.getMpfContextInternal().setMpfStackInternal(stack);
+        var contextImpl = MessageUtils.buildMpfContext(internalMsg);
+
+        try {
+            assertTrue(contextImpl.mpfStack().isEmpty());
+            contextImpl.mpfStack().pop();
+            fail();
+        } catch (StackEmptyException e) {
+            assertEquals("Cannot pop on an empty stack", e.getMessage());
+        }
+    }
+
+    @Test
+    public void testPeekEmptyStack() {
+        var stack = new MPFStackInternal();
+        stack.setStack(Collections.emptyList());
+        var internalMsg = getMessage();
+        internalMsg.getMpfContextInternal().setMpfStackInternal(stack);
+        var contextImpl = MessageUtils.buildMpfContext(internalMsg);
+
+        try {
+            assertTrue(contextImpl.mpfStack().isEmpty());
+            contextImpl.mpfStack().peek();
+            fail();
+        } catch (StackEmptyException e) {
+            assertEquals("Cannot peek on an empty stack", e.getMessage());
+        }
     }
 
     private void verifyStackEntry(MPFStackEntry stackEntry) {

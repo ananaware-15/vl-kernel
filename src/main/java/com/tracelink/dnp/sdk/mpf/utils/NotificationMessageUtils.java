@@ -19,6 +19,8 @@ import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackInternal;
 import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Single;
 
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
+
 /**
  * Util class for notification message
  */
@@ -70,6 +72,7 @@ public class NotificationMessageUtils {
                     mpfHeaderInternal.setInputMessageType(messageType);
                     mpfHeaderInternal.setMessageKeyId(generateFactMessageId(messageType));
                     mpfHeaderInternal.setPayloadSchemaName(payloadSchemaName);
+                    mpfHeaderInternal.setPublishTime(getTimeNow());
                     return mpfHeaderInternal;
                 });
     }

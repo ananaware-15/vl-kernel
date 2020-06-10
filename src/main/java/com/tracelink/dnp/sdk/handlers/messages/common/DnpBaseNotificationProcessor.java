@@ -39,6 +39,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.buildMpfContext;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.createLoggerForHandler;
+
 /**
  * The class for BaseNotificationProcessor that has common methods for both rx and non-rx NotificationProcessor
  */
@@ -63,7 +66,7 @@ public abstract class DnpBaseNotificationProcessor implements TLMessageProcessor
         this.threadPool = threadPool;
         this.moduleConfig = moduleConfig;
         this.moduleContext = moduleContext;
-        this.defaultLogger = createLogger(licensePlate);
+        this.defaultLogger = createStartupLogger(licensePlate);
     }
 
     /**
@@ -100,7 +103,13 @@ public abstract class DnpBaseNotificationProcessor implements TLMessageProcessor
         return moduleContext.getPrefix();
     }
 
-    private ContextLogger createLogger(String licensePlate) {
+    /**
+     * Create logger to be used on start up.
+     *
+     * @param licensePlate License plate
+     * @return ContextLogger
+     */
+    private ContextLogger createStartupLogger(String licensePlate) {
         return Utils.createLogger(vertx, "default", "startup", "prometheus",
                 this.getClass(), licensePlate, moduleContext);
     }
@@ -125,18 +134,24 @@ public abstract class DnpBaseNotificationProcessor implements TLMessageProcessor
     // TODO remove message client for message handler
     private TLContext buildContext(MessageInternal messageInternal) {
         if (this instanceof DnpNotificationProcessor) {
+            var headers = MessageUtils.getHeadersFromMessage(messageInternal.getDnpMessageHeaderInternal());
             return DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.NON_RX)
                     .withConfig(moduleConfig)
-                    .withHeader(MessageUtils.getHeadersFromMessage(messageInternal.getDnpMessageHeaderInternal()))
-                    .withLogger(defaultLogger)
+                    .withHeader(headers)
+                    .withLogger(createLoggerForHandler(headers, vertx,
+                            notificationHandlersRepo.getNotificationHandler(getFQN()).getClass().getSimpleName(),
+                            moduleContext))
                     .withModuleContext(moduleContext)
                     .withVertx(vertx)
                     .build();
         } else if (this instanceof DnpNotificationProcessorRx) {
+            var headers = MessageUtils.getHeadersFromMessage(messageInternal.getDnpMessageHeaderInternal());
             return DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
                     .withConfig(moduleConfig)
                     .withHeader(MessageUtils.getHeadersFromMessage(messageInternal.getDnpMessageHeaderInternal()))
-                    .withLogger(defaultLogger)
+                    .withLogger(createLoggerForHandler(headers, vertx,
+                            notificationHandlersRepo.getNotificationHandler(getFQN()).getClass().getSimpleName(),
+                            moduleContext))
                     .withModuleContext(moduleContext)
                     .withVertx(vertx)
                     .build();
@@ -147,6 +162,7 @@ public abstract class DnpBaseNotificationProcessor implements TLMessageProcessor
 
     private MPFIntermidateMessage preProcess(MPFIntermidateMessage mpfIntermidateMessage) {
         mpfIntermidateMessage.setContext(buildContext(mpfIntermidateMessage.getMessageInternal()));
+        mpfIntermidateMessage.setMpfContext(buildMpfContext(mpfIntermidateMessage.getMessageInternal()));
         return mpfIntermidateMessage;
     }
 

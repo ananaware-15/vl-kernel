@@ -326,7 +326,11 @@ public class EventUtils {
 
         builder.withSecretClientRx(SMClientManger.getSecretClientRx());
 
-        return builder.withAuthzClient(createTLAuthzClient(vertx, headers, contextLogger)).build();
+        createTLAuthzClient(vertx, headers, contextLogger)
+                .onSuccess(builder::withAuthzClient)
+                .onFailure(e -> contextLogger.error("Failed to construct authz client", e));
+
+        return builder.build();
     }
 
     /**
@@ -346,9 +350,12 @@ public class EventUtils {
         TLAwsRegistry.getClient(contextLogger)
                 .onSuccess(builder::withAWSClient);
 
-        return builder.withDatabase(wvDatabase)
-                .withAuthzClient(createTLAuthzClient(vertx, headers, contextLogger))
-                .build();
+        builder.withDatabase(wvDatabase);
+
+        createTLAuthzClient(vertx, headers, contextLogger)
+                .onSuccess(builder::withAuthzClient);
+
+        return builder.build();
     }
 
     /**
@@ -395,14 +402,13 @@ public class EventUtils {
                 "The service is unavailable at this time. Please try again later"));
     }
 
-    private TLAuthzClient createTLAuthzClient(Vertx vertx,
+    private Try<TLAuthzClient> createTLAuthzClient(Vertx vertx,
                                               HeadersInternalRequestHeaderV2 headers,
                                               ContextLogger contextLogger) {
-        return new TLAuthzClient(vertx,
-                defaultIfEmpty(headers.getContext().getAuthzToken(), "Authz"),
+        var client = new TLAuthzClient(vertx, contextLogger);
+        return client.initialize(defaultIfEmpty(headers.getContext().getAuthzToken(), "Authz"),
                 defaultIfEmpty(headers.getFromMethod(),
-                        createFromMethod(headers.getContext().getAppName(), headers.getEventName())),
-                contextLogger);
+                        createFromMethod(headers.getContext().getAppName(), headers.getEventName())));
     }
 
     public static class FromMethodInfo {

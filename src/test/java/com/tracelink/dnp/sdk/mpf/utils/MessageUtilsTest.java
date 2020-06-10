@@ -1,0 +1,304 @@
+/*
+ * Copyright (C) 2020. TraceLink Inc.
+ * All rights reserved.
+ * www.tracelink.com
+ */
+
+package com.tracelink.dnp.sdk.mpf.utils;
+
+import com.tracelink.dnp.api.context.Clients;
+import com.tracelink.dnp.api.context.Context;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.messages.MPFHistory;
+import com.tracelink.dnp.api.context.messages.MPFHistoryEntry;
+import com.tracelink.dnp.api.context.messages.MPFStackEntry;
+import com.tracelink.dnp.pojos.headers.HeaderContextV2;
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.exceptions.StackEmptyException;
+import com.tracelink.dnp.sdk.mpf.message.MPFContextInternal;
+import com.tracelink.dnp.sdk.mpf.message.MPFHeaderInternal;
+import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
+import com.tracelink.dnp.sdk.mpf.message.history.MPFHistoryEntryImpl;
+import com.tracelink.dnp.sdk.mpf.message.history.MPFHistoryEntryInternal;
+import com.tracelink.dnp.sdk.mpf.message.history.MPFHistoryImpl;
+import com.tracelink.dnp.sdk.mpf.message.history.MPFHistoryInternal;
+import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackEntryImpl;
+import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackEntryInternal;
+import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackImpl;
+import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackInternal;
+import com.tracelink.dnp.sdk.utils.Utils;
+import com.tracelink.dnp.utils.parser.Json;
+import io.vertx.reactivex.core.Vertx;
+import org.junit.AfterClass;
+import org.junit.Assert;
+import org.junit.Before;
+import org.junit.BeforeClass;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.junit.runners.BlockJUnit4ClassRunner;
+import org.mockito.Mockito;
+import org.mockito.internal.verification.VerificationModeFactory;
+import org.powermock.api.mockito.PowerMockito;
+import org.powermock.core.classloader.annotations.PowerMockIgnore;
+import org.powermock.core.classloader.annotations.PrepareForTest;
+import org.powermock.modules.junit4.PowerMockRunner;
+import org.powermock.modules.junit4.PowerMockRunnerDelegate;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+
+import static com.tracelink.dnp.api.context.messages.MPFMessageClass.REQUEST;
+import static com.tracelink.dnp.api.context.messages.MPFMessageClass.RESPONSE;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.any;
+import static org.powermock.api.mockito.PowerMockito.doNothing;
+import static org.powermock.api.mockito.PowerMockito.mock;
+import static org.powermock.api.mockito.PowerMockito.when;
+
+/**
+ * Test class for message utils.
+ * Created on 6/3/20
+ * @author Alex Stucki
+ */
+@RunWith(PowerMockRunner.class)
+@PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
+@PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
+@PrepareForTest({Utils.class})
+public class MessageUtilsTest {
+
+    private ModuleContext moduleContext;
+    private ContextLogger contextLogger;
+    private Vertx vertx;
+
+    private static final String MESSAGE_TYPE_1 = "messageType1";
+    private static final String MESSAGE_TYPE_2 = "messageType2";
+    private static final String MESSAGE_SERVICE = "messageService";
+    private static final String KEY_ID = "keyID";
+    private static final String TEST_SCHEMA = "testSchema";
+    private static final String MPF_ID_1 = "mpfId1";
+    private static final long CONSUMED_TIME = 1L;
+    private static final long PROCESS_TIME = 10L;
+    private static final long PUBLISH_TIME = 11L;
+    private static final int SEQUENCE_NUMBER = 1;
+
+    @BeforeClass
+    public static void beforeClass() {
+        System.out.println("*************************************************************");
+        System.out.println(String.format("**** Begin Test %s", MessageUtilsTest.class));
+        System.out.println("**** Any warning and errors after this point are expected");
+        System.out.println("*************************************************************");
+    }
+    @AfterClass
+    public static void after() {
+        System.out.println("*************************************************************");
+        System.out.println(String.format("**** End Test %s", MessageUtilsTest.class));
+        System.out.println("*************************************************************");
+    }
+
+    @Before
+    public void before() throws Exception {
+        vertx = Vertx.vertx();
+        contextLogger = mock(ContextLogger.class);
+        PowerMockito.mockStatic(Utils.class);
+        when(Utils.createLogger(any(Vertx.class), anyString(), anyString(), anyString(), anyString(),
+                anyString(), any(ModuleContext.class))).thenReturn(contextLogger);
+
+        moduleContext = mock(ModuleContext.class);
+    }
+
+    @Test
+    public void testBuildMpfContext() {
+        var contextImpl = MessageUtils.buildMpfContext(getMessage());
+        assertNotNull(contextImpl);
+        assertEquals(MESSAGE_TYPE_2, contextImpl.inputMessageType());
+        assertEquals(MPF_ID_1, contextImpl.messageProcessingId());
+        assertEquals(1, contextImpl.mpfHistory().history().size());
+        var historyEntry = contextImpl.mpfHistory().history().get(0);
+        assertEquals(CONSUMED_TIME, historyEntry.consumedTime());
+        assertEquals(PUBLISH_TIME, historyEntry.publishTime());
+        assertEquals(PROCESS_TIME, historyEntry.processTime());
+        assertEquals(SEQUENCE_NUMBER, historyEntry.sequenceNumber());
+        var historyHeader = historyEntry.mpfHeader();
+        assertEquals(MESSAGE_SERVICE, historyHeader.destinationMessageService());
+        assertEquals(MESSAGE_TYPE_1, historyHeader.inputMessageType());
+        assertEquals(REQUEST, historyHeader.messageClass());
+        assertFalse(contextImpl.mpfStack().isEmpty());
+        var stackEntry = contextImpl.mpfStack().peek();
+        verifyStackEntry(stackEntry);
+        assertFalse(contextImpl.mpfStack().isEmpty());
+        stackEntry = contextImpl.mpfStack().pop();
+        verifyStackEntry(stackEntry);
+        assertTrue(contextImpl.mpfStack().isEmpty());
+    }
+
+    @Test
+    public void testCreateLoggerForHandlers() {
+        var headers = new HeadersInternalRequestHeaderV2();
+        headers.setEventName("event");
+        headers.setDataspace("default");
+        headers.setLicensePlate("lp");
+        var context = new HeaderContextV2();
+        context.setOwnerId("owner");
+        headers.setContext(context);
+        assertNotNull(MessageUtils.createLoggerForHandler(headers, vertx,
+                "handlerclass", moduleContext));
+
+        PowerMockito.verifyStatic(Utils.class, VerificationModeFactory.times(1));
+        Utils.createLogger(vertx, "default", "event", "owner",
+                "handlerclass", "lp", moduleContext);
+    }
+
+    @Test
+    public void testUpdateMpfContextForHistory() {
+        var msgInternal = getMessage();
+        var history = msgInternal.getMpfContextInternal().getMpfHistoryInternal().getHistory();
+        history.get(0).setProcessTime(0);
+        history.get(0).setPublishTime(0);
+        var consumedTime = Instant.now().toEpochMilli();
+        history.get(0).setConsumedTime(consumedTime);
+        var updateMsgInternal = MessageUtils.updateMPFContextForHistory(msgInternal);
+        var historyEntry1 = updateMsgInternal.getMpfContextInternal().getMpfHistoryInternal().getHistory().get(0);
+        var historyEntry2 = updateMsgInternal.getMpfContextInternal().getMpfHistoryInternal().getHistory().get(1);
+        assertEquals(historyEntry1.getProcessTime(), historyEntry2.getPublishTime() - historyEntry1.getConsumedTime());
+    }
+
+    @Test
+    public void testPopEmptyStack() {
+        var stack = new MPFStackInternal();
+        stack.setStack(Collections.emptyList());
+        var internalMsg = getMessage();
+        internalMsg.getMpfContextInternal().setMpfStackInternal(stack);
+        var contextImpl = MessageUtils.buildMpfContext(internalMsg);
+
+        try {
+            assertTrue(contextImpl.mpfStack().isEmpty());
+            contextImpl.mpfStack().pop();
+            fail();
+        } catch (StackEmptyException e) {
+            assertEquals("Cannot pop on an empty stack", e.getMessage());
+        }
+    }
+
+    @Test
+    public void testPeekEmptyStack() {
+        var stack = new MPFStackInternal();
+        stack.setStack(Collections.emptyList());
+        var internalMsg = getMessage();
+        internalMsg.getMpfContextInternal().setMpfStackInternal(stack);
+        var contextImpl = MessageUtils.buildMpfContext(internalMsg);
+
+        try {
+            assertTrue(contextImpl.mpfStack().isEmpty());
+            contextImpl.mpfStack().peek();
+            fail();
+        } catch (StackEmptyException e) {
+            assertEquals("Cannot peek on an empty stack", e.getMessage());
+        }
+    }
+
+    @Test
+    public void testSortStackEntries() {
+        var list = new ArrayList<MPFStackEntry>();
+        list.add(MPFStackEntryImpl.builder().withSequenceNumber(3).build());
+        list.add(MPFStackEntryImpl.builder().withSequenceNumber(1).build());
+        list.add(MPFStackEntryImpl.builder().withSequenceNumber(2).build());
+        var stack = MPFStackImpl.builder().withStack(list).build();
+
+        assertEquals(3, stack.pop().sequenceNumber());
+        assertEquals(2, stack.pop().sequenceNumber());
+        assertEquals(1, stack.pop().sequenceNumber());
+        assertTrue(stack.isEmpty());
+    }
+
+    @Test
+    public void testSortHistoryEntries() {
+        var list = new ArrayList<MPFHistoryEntry>();
+        list.add(MPFHistoryEntryImpl.builder().withSequenceNumber(2).build());
+        list.add(MPFHistoryEntryImpl.builder().withSequenceNumber(1).build());
+        list.add(MPFHistoryEntryImpl.builder().withSequenceNumber(3).build());
+        var history = MPFHistoryImpl.builder().withHistory(list).build();
+
+        assertEquals(1, history.history().get(0).sequenceNumber());
+        assertEquals(2, history.history().get(1).sequenceNumber());
+        assertEquals(3, history.history().get(2).sequenceNumber());
+    }
+
+    private void verifyStackEntry(MPFStackEntry stackEntry) {
+        assertEquals(MESSAGE_TYPE_1, stackEntry.inputMessgeType());
+        assertEquals(MESSAGE_SERVICE, stackEntry.returnMessageService());
+        assertEquals(RESPONSE, stackEntry.messageClass());
+        assertEquals(SEQUENCE_NUMBER, stackEntry.sequenceNumber());
+    }
+
+    private List<MPFStackEntryInternal> getStackEntries() {
+        var list = new ArrayList<MPFStackEntryInternal>();
+        var stackEntry = new MPFStackEntryInternal();
+        stackEntry.setInputMessgeType(MESSAGE_TYPE_1);
+        stackEntry.setMessageClass(RESPONSE);
+        stackEntry.setReturnMessageService(MESSAGE_SERVICE);
+        stackEntry.setSequenceNumber(SEQUENCE_NUMBER);
+        list.add(stackEntry);
+        return list;
+    }
+
+    private MPFStackInternal getStack() {
+        var stack = new MPFStackInternal();
+        stack.setStack(getStackEntries());
+        return stack;
+    }
+
+    private List<MPFHistoryEntryInternal> getHistoryEntries() {
+        var list = new ArrayList<MPFHistoryEntryInternal>();
+        var entry = new MPFHistoryEntryInternal();
+        entry.setConsumedTime(CONSUMED_TIME);
+        entry.setProcessTime(PROCESS_TIME);
+        entry.setPublishTime(PUBLISH_TIME);
+        entry.setSequenceNumber(SEQUENCE_NUMBER);
+        entry.setMpfHeader(getHeader());
+        list.add(entry);
+        return list;
+    }
+
+    private MPFHistoryInternal getHistory() {
+        var history = new MPFHistoryInternal();
+        history.setHistory(getHistoryEntries());
+        return history;
+    }
+
+    private MPFHeaderInternal getHeader() {
+        var header = new MPFHeaderInternal();
+        header.setDestinationMessageService(MESSAGE_SERVICE);
+        header.setInputMessageType(MESSAGE_TYPE_1);
+        header.setMessageClass(REQUEST);
+        header.setMessageKeyId(KEY_ID);
+        header.setNeedSkip(false);
+        header.setPayloadSchemaName(TEST_SCHEMA);
+        return header;
+    }
+
+    private MPFContextInternal getContext() {
+        var context = new MPFContextInternal();
+        context.setMessageProcessingId(MPF_ID_1);
+        context.setMpfHistoryInternal(getHistory());
+        context.setMpfStackInternal(getStack());
+        return context;
+    }
+
+    private MessageInternal getMessage() {
+        var msg = new MessageInternal();
+        msg.setMpfContextInternal(getContext());
+        var header = getHeader();
+        header.setInputMessageType(MESSAGE_TYPE_2);
+        msg.setMpfHeaderInternal(header);
+        return msg;
+    }
+}

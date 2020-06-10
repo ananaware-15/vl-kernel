@@ -70,6 +70,4 @@ public interface TLMessageProcessor {
     default boolean disableRouting() {
         return PropertiesUtils.disableRouting();
     }
-
-
 }

@@ -8,19 +8,46 @@
 
 package com.tracelink.dnp.sdk.mpf.utils;
 
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.messages.MPFContext;
+import com.tracelink.dnp.api.context.messages.MPFHeader;
+import com.tracelink.dnp.api.context.messages.MPFHistory;
+import com.tracelink.dnp.api.context.messages.MPFHistoryEntry;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
+import com.tracelink.dnp.api.context.messages.MPFStack;
+import com.tracelink.dnp.api.context.messages.MPFStackEntry;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.MessageService;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev1.MessageType;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
+import com.tracelink.dnp.sdk.mpf.message.MPFContextImpl;
+import com.tracelink.dnp.sdk.mpf.message.MPFContextInternal;
+import com.tracelink.dnp.sdk.mpf.message.MPFHeaderImpl;
 import com.tracelink.dnp.sdk.mpf.message.MPFHeaderInternal;
+import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
+import com.tracelink.dnp.sdk.mpf.message.history.MPFHistoryEntryImpl;
+import com.tracelink.dnp.sdk.mpf.message.history.MPFHistoryEntryInternal;
+import com.tracelink.dnp.sdk.mpf.message.history.MPFHistoryImpl;
+import com.tracelink.dnp.sdk.mpf.message.history.MPFHistoryInternal;
+import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackEntryImpl;
+import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackEntryInternal;
+import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackImpl;
+import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackInternal;
+import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
+import io.reactivex.Completable;
 import io.reactivex.Single;
+import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
+
+import java.time.Instant;
+import java.util.Comparator;
+import java.util.stream.Collectors;
 
 /**
  * Util class for message
@@ -97,5 +124,147 @@ public class MessageUtils {
         dnpMessageHeaderInternal.setDataSpace(headerV2.getDataspace());
         dnpMessageHeaderInternal.setLocalizationCode(headerV2.getLocalizationCode());
         return dnpMessageHeaderInternal;
+    }
+
+    /**
+     * Build MPF context from the message internal.
+     *
+     * @param messageInternal Message to build context from
+     * @return MPFContext
+     */
+    public static MPFContext buildMpfContext(MessageInternal messageInternal) {
+        return MPFContextImpl.builder()
+                .withInputMessageType(messageInternal.getMpfHeaderInternal().getInputMessageType())
+                .withMessageProcessingId(messageInternal.getMpfContextInternal().getMessageProcessingId())
+                .withMpfHistory(MessageUtils.buildMpfHistoryFromInternal(messageInternal.getMpfContextInternal()
+                        .getMpfHistoryInternal()))
+                .withMpfStack(buildMpfStack(messageInternal.getMpfContextInternal().getMpfStackInternal()))
+                .build();
+    }
+
+    /**
+     * Build a MPFHistoryImpl from MPFHistoryInternal.
+     *
+     * @param mpfHistoryInternal Object to build Impl from.
+     * @return MPFHistory
+     */
+    private static MPFHistory buildMpfHistoryFromInternal(MPFHistoryInternal mpfHistoryInternal) {
+        return MPFHistoryImpl.builder()
+                .withHistory(mpfHistoryInternal.getHistory().stream()
+                        .map(MessageUtils::buildHistoryEntryFromInternal)
+                        .collect(Collectors.toList()))
+                .build();
+    }
+
+    /**
+     * Build MPFHeaderImpl from MPFHeaderInternal.
+     *
+     * @param mpfHeaderInternal Object to build Impl from
+     * @return MPFHeader
+     */
+    private static MPFHeader buildMpfHeaderFromInternal(MPFHeaderInternal mpfHeaderInternal) {
+        return MPFHeaderImpl.builder()
+                .withDestinationMessageService(mpfHeaderInternal.getDestinationMessageService())
+                .withInputMessageType(mpfHeaderInternal.getInputMessageType())
+                .withInputMessageType(mpfHeaderInternal.getInputMessageType())
+                .withMpfMessageClass(mpfHeaderInternal.getMessageClass())
+                .build();
+    }
+
+    /**
+     * Build MPFHistoryEntryImpl from MPFHistoryInternal.
+     *
+     * @param mpfHistoryEntryInternal Object to build Impl from
+     * @return MPFHistoryEntry
+     */
+    private static MPFHistoryEntry buildHistoryEntryFromInternal(MPFHistoryEntryInternal mpfHistoryEntryInternal) {
+        return MPFHistoryEntryImpl.builder()
+                .withConsumedTime(mpfHistoryEntryInternal.getConsumedTime())
+                .withPublishTime(mpfHistoryEntryInternal.getPublishTime())
+                .withProcessTime(mpfHistoryEntryInternal.getProcessTime())
+                .withSequenceNumber(mpfHistoryEntryInternal.getSequenceNumber())
+                .withMpfHeader(buildMpfHeaderFromInternal(mpfHistoryEntryInternal.getMpfHeader()))
+                .build();
+
+
+    }
+
+    /**
+     * Build MPFStackImpl from MPFStackInternal.
+     *
+     * @param mpfStackInternal Object to build Impl from
+     * @return MPFStack
+     */
+    private static MPFStack buildMpfStack(MPFStackInternal mpfStackInternal) {
+        return MPFStackImpl.builder()
+                .withStack(mpfStackInternal.getStack().stream()
+                        .map(MessageUtils::buildMpfStackEntryFromInternal)
+                        .collect(Collectors.toList()))
+                .build();
+    }
+
+    /**
+     * Build MPFStackEntryImpl from MPFStackEntryInternal
+     *
+     * @param mpfStackEntryInternal Object to build Impl from
+     * @return MPFStackEntry
+     */
+    private static MPFStackEntry buildMpfStackEntryFromInternal(MPFStackEntryInternal mpfStackEntryInternal) {
+        return MPFStackEntryImpl.builder()
+                .withSequenceNumber(mpfStackEntryInternal.getSequenceNumber())
+                .withInputMessageType(mpfStackEntryInternal.getInputMessgeType())
+                .withMessageClass(mpfStackEntryInternal.getMessageClass())
+                .withReturnMessageService(mpfStackEntryInternal.getReturnMessageService())
+                .build();
+    }
+
+    /**
+     * Creates a logger to be used for message handler processing.
+     *
+     * @param headers          Internal Headers
+     * @param vertx            Vertx instance
+     * @param handlerClassName Simple class name of the handler to build the object from
+     * @param moduleContext    ModuleContext
+     * @return ContextLogger
+     */
+    public static ContextLogger createLoggerForHandler(HeadersInternalRequestHeaderV2 headers, Vertx vertx,
+                                                       String handlerClassName, ModuleContext moduleContext) {
+        return Utils.createLogger(vertx, headers.getDataspace(), headers.getEventName(),
+                headers.getContext().getOwnerId(), handlerClassName, headers.getLicensePlate(), moduleContext);
+    }
+
+    /**
+     * Update the history section for MessageInternal.
+     *
+     * @param messageInternal - MessageInternal
+     * @return - the same MessageInternal instance with a updated history section
+     */
+    public static MessageInternal updateMPFContextForHistory(MessageInternal messageInternal) {
+        MPFContextInternal mpfContextInternal = messageInternal.getMpfContextInternal();
+        MPFHistoryInternal historyInternal = mpfContextInternal.getMpfHistoryInternal();
+        //Update history
+        MPFHeaderInternal mpfHeaderInternal = messageInternal.getMpfHeaderInternal();
+        var historySize = historyInternal.getHistory().size();
+        int historySequenceNumber = historySize + 1;
+        MPFHistoryEntryInternal historyEntryInternal = new MPFHistoryEntryInternal();
+        historyEntryInternal.setSequenceNumber(historySequenceNumber);
+        historyEntryInternal.setMpfHeader(mpfHeaderInternal.clone());
+        if (historySize > 0 && mpfHeaderInternal.getMessageClass() != MPFMessageClass.END_MESSAGE_PROCESSING) {
+            var previousEntry = historyInternal.getHistory().get(historySize - 1);
+            previousEntry.setProcessTime(mpfHeaderInternal.getPublishTime() - previousEntry.getConsumedTime());
+        }
+        historyEntryInternal.setConsumedTime(mpfHeaderInternal.getConsumedTime());
+        historyEntryInternal.setPublishTime(mpfHeaderInternal.getPublishTime());
+        historyInternal.getHistory().add(historyEntryInternal);
+        return messageInternal;
+    }
+
+    /**
+     * Get epoch mili from Instant.
+     *
+     * @return long epoch mili
+     */
+    public static long getTimeNow() {
+        return Instant.now().toEpochMilli();
     }
 }

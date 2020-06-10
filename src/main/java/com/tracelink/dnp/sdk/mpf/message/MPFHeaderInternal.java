@@ -24,7 +24,6 @@ public class MPFHeaderInternal {
     private long publishTime;
     private long consumedTime;
     private boolean needSkip = false;
-    private String payload;
 
     public boolean getNeedSkip() {
         return needSkip;
@@ -98,24 +97,6 @@ public class MPFHeaderInternal {
      */
     public void setConsumedTime(long consumedTime) {
         this.consumedTime = consumedTime;
-    }
-
-    /**
-     * Get the payload.
-     *
-     * @return the payload
-     */
-    public String getPayload() {
-        return payload;
-    }
-
-    /**
-     * Sets payload.
-     *
-     * @param payload the payload
-     */
-    public void setPayload(String payload) {
-        this.payload = payload;
     }
 
     /**

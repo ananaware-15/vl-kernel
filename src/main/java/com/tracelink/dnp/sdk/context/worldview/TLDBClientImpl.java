@@ -458,20 +458,23 @@ public class TLDBClientImpl implements TLDBClient {
                 .blockingGet();
     }
 
+    private Single<Try<WriteResult>> insertSchema(WorldviewDatabase db, List<String> schemas, ContextLogger logger) {
+        Pair<List<String>, com.tracelink.wv.common.model.context.WriteContext> params = Pair.of(schemas,
+                new com.tracelink.wv.common.model.context.WriteContext(logger));
+        return insertSchemaWithDb(db, params);
+    }
+
     /**
      * Insert Schemas with worldview api.
      *
      * "Admin" method, not used by users.
      *
-     * @param db db loading schemas into
      * @param schemas to be inserted
      * @param logger logger received
      * @return WriteResult from insertSchema
      */
-    public Single<Try<WriteResult>> insertSchema(WorldviewDatabase db, List<String> schemas, ContextLogger logger) {
-        Pair<List<String>, com.tracelink.wv.common.model.context.WriteContext> params = Pair.of(schemas,
-                new com.tracelink.wv.common.model.context.WriteContext(logger));
-        return insertSchemaWithDb(db, params);
+    public Single<Try<WriteResult>> insertSchema(List<String> schemas, ContextLogger logger) {
+        return insertSchema(internalDatabase, schemas, logger);
     }
 
     @Override

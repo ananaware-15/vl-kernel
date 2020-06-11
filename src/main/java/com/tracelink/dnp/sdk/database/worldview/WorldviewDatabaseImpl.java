@@ -431,17 +431,20 @@ public class WorldviewDatabaseImpl implements Database {
                 .flatMap(worldviewDatabase -> chainAsync(worldviewDatabase, params, this::insertManyWithDb));
     }
 
-    /**
-     * Insert Schemas with worldview api.
-     *
-     * @param db db loading schemas into
-     * @param schemas to be inserted
-     * @return WriteResult from insertSchema
-     */
-    public Single<Try<WriteResult>> insertSchema(WorldviewDatabase db, List<String> schemas) {
+    private Single<Try<WriteResult>> insertSchema(WorldviewDatabase db, List<String> schemas) {
         Pair<List<String>, com.tracelink.wv.common.model.context.WriteContext> params = Pair.of(schemas,
                 new com.tracelink.wv.common.model.context.WriteContext());
         return insertSchemaWithDb(db, params);
+    }
+
+    /**
+     * Insert Schemas with worldview api.
+     *
+     * @param schemas to be inserted
+     * @return WriteResult from insertSchema
+     */
+    public Single<Try<WriteResult>> insertSchema(List<String> schemas) {
+        return insertSchema(internalDatabase, schemas);
     }
 
     @Override

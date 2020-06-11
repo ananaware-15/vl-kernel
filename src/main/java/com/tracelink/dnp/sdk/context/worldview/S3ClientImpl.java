@@ -32,6 +32,7 @@ import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
+import software.amazon.awssdk.services.s3.model.PutObjectRequest.Builder;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 import software.amazon.awssdk.services.s3.model.ServerSideEncryption;
 
@@ -49,7 +50,6 @@ import java.util.stream.Collectors;
 import static java.util.Objects.isNull;
 import static org.apache.commons.lang3.StringUtils.isEmpty;
 import static org.apache.commons.lang3.StringUtils.join;
-import static software.amazon.awssdk.services.s3.model.PutObjectRequest.*;
 
 
 @SuppressWarnings({"unused", "WeakerAccess"})
@@ -232,7 +232,7 @@ public class S3ClientImpl implements S3Client {
             Boolean objectExists = doesObjectExist(bucket, fullKey);
             if (!objectExists || update) {
 
-                PutObjectRequest.Builder builderRequest = builder()
+                Builder builderRequest = PutObjectRequest.builder()
                         .bucket(bucket)
                         .key(fullKey)
                         .contentLength(contentLength)
@@ -585,7 +585,7 @@ public class S3ClientImpl implements S3Client {
         gor.key(key).bucket(bucketName);
     }
 
-    private void porBuilder(String bucketName, String key, PutObjectRequest.Builder por) {
+    private void porBuilder(String bucketName, String key, Builder por) {
         por.key(key).bucket(bucketName);
     }
 

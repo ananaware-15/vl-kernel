@@ -16,6 +16,7 @@ import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.mpf.message.MPFHeaderInternal;
+import com.tracelink.dnp.sdk.mpf.message.MPFKafkaMessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFMessageController;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
@@ -23,6 +24,8 @@ import com.tracelink.dnp.sdk.mpf.repo.TLActivityHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLDecidersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLNotificationHandlersRepo;
+import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
+import com.tracelink.dnp.sdk.mpf.utils.MPFS3HelperImpl;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
@@ -63,9 +66,9 @@ public class MPFConsumer {
     private TLNotificationHandlersRepo notificationHandlersRepo;
     private PrefixLookupManager prefixLookupManager;
     private MPFConfigRetriever mpfConfigRetriever;
-
     private KafkaConsumer kafkaConsumer;
     private KafkaProducer kafkaProducer;
+    private MPFS3Helper mpfs3Helper;
     private CountDownLatch shutdownLatch = new CountDownLatch(1);
     private volatile boolean shuttingdown = false;
 
@@ -87,6 +90,7 @@ public class MPFConsumer {
         this.notificationHandlersRepo = TLNotificationHandlersRepo.getInstance();
         this.prefixLookupManager = PrefixLookupRegistry.getPrefixLookupManager();
         this.mpfConfigRetriever = MPFConfigRetrieverRegistry.getTlMpfConfigRetriever();
+        this.mpfs3Helper = new MPFS3HelperImpl(contextLogger, moduleContext);
     }
 
     /**
@@ -114,8 +118,8 @@ public class MPFConsumer {
                     .build();
             kafkaConsumer = KafkaConsumer.create(vertx, kafkaConsumerConfig.toMap());
             return kafkaConsumer;
-        }).flatMapCompletable(consumer -> consumer.rxSubscribe(config.topicsToPoll))
-                .doOnComplete(() -> contextLogger.debug("Successfully Subscribe topics: {}", config.topicsToPoll))
+        }).flatMapCompletable(consumer -> consumer.rxSubscribe(config.getTopicsToPoll()))
+                .doOnComplete(() -> contextLogger.debug("Successfully Subscribe topics: {}", config.getTopicsToPoll()))
                 .doOnError(err -> contextLogger.error("Fail to create kafka consumer", err));
     }
 
@@ -202,10 +206,16 @@ public class MPFConsumer {
                 .flatMap(recordValue -> {
                     // TODO Change info to debug after wrapping up
                     contextLogger.info("message is {}", recordValue);
-                    return Json.decodeValue(recordValue, MessageInternal.class);
+                    return Json.decodeValue(recordValue, MPFKafkaMessageInternal.class);
                 })
-                .onFailure(err -> contextLogger.error("Fail to decode MessageInternal", err))
-                .toSingle()
+                .onFailure(err -> contextLogger.error("Fail to decode MPFKafkaMessageInternal", err))
+                .map(mpfKafkaMessageInternal -> {
+                    // TODO Change info to debug after wrapping up
+                    contextLogger.info("retrieving message from s3 with object id: " +
+                            mpfKafkaMessageInternal.getS3ObjectId());
+                    return mpfs3Helper.getMPFMessageFromS3(mpfKafkaMessageInternal);
+                })
+                .get()
                 .map(this::checkIfNeedToBeSkipped)
                 .flatMapCompletable(mpfMessageInternal -> {
                     if (mpfMessageInternal.getMpfHeaderInternal().getNeedSkip()) {
@@ -226,15 +236,20 @@ public class MPFConsumer {
     }
 
     private Completable processRecord(MessageInternal messageInternal) {
-        // TODO retrieve contents from S3
         return buildMPFMessageControllers(messageInternal)
                 .flatMapObservable(Observable::fromIterable)
                 .flatMapSingle(MPFMessageController::processMessage)
+                .flatMapSingle(this::uploadTos3)
                 .flatMapCompletable(this::handleOutput);
     }
 
-    private Completable handleOutput(List<MessageInternal> outputMessages) {
+    private Single<List<MPFKafkaMessageInternal>> uploadTos3(List<MessageInternal> messageInternals) {
+        return Observable.fromIterable(messageInternals)
+                .flatMapSingle(messageInternal -> mpfs3Helper.saveMPFMessageToS3(messageInternal))
+                .toSortedList();
+    }
 
+    private Completable handleOutput(List<MPFKafkaMessageInternal> outputMessages) {
         return Observable.fromIterable(outputMessages)
                 .flatMapSingle(MessageUtils::getKafkaProducerRecord)
                 //TODO Send in one transaction
@@ -330,7 +345,6 @@ public class MPFConsumer {
     private Single<List<TLMessageProcessor>> getMessageProcessorsFromRepo(List<String> messageHandlerFQNs,
                                                                           TLMessageHandlersRepo messageHandlersRepo,
                                                                           String messageType) {
-
         return Observable.fromIterable(messageHandlerFQNs)
                 .map(messageHandlerFQN -> {
                     Optional<TLMessageProcessor> messageProcessorOptional =

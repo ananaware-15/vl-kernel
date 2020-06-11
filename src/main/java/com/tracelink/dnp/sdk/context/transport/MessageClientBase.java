@@ -13,8 +13,11 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.DeciderMessageUtils;
+import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
+import com.tracelink.dnp.sdk.mpf.utils.MPFS3HelperImpl;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import io.reactivex.Completable;
@@ -29,17 +32,20 @@ public class MessageClientBase {
     protected final MPFConfigRetriever mpfConfigRetriever;
     protected final KafkaProducer kafkaProducer;
     protected final HeadersInternalRequestHeaderV2 header;
+    protected final MPFS3Helper mpfs3Helper;
 
     /**
      * The constructor for MessageClientBase
      * @param logger    - logger
      * @param header    - internal header
      */
-    public MessageClientBase(ContextLogger logger, HeadersInternalRequestHeaderV2 header) {
+    public MessageClientBase(ContextLogger logger, HeadersInternalRequestHeaderV2 header,
+                             ModuleContext moduleContext) {
         this.logger = logger;
         this.mpfConfigRetriever = MPFConfigRetrieverRegistry.getTlMpfConfigRetriever();
         this.header = header;
         this.kafkaProducer = ProducerRegistry.getInstance().getKafkaProducer();
+        this.mpfs3Helper = new MPFS3HelperImpl(logger, moduleContext);
     }
 
     /**
@@ -54,6 +60,7 @@ public class MessageClientBase {
         }
         return NotificationMessageUtils
                 .createFactMessageInternal(MessageUtils.createDNPMessageHeader(header), messageType, payload)
+                .flatMap(mpfs3Helper::saveMPFMessageToS3)
                 .flatMap(MessageUtils::getKafkaProducerRecord)
                 .flatMap(kafkaProducer::rxSend)
                 .ignoreElement();
@@ -73,6 +80,7 @@ public class MessageClientBase {
         return DeciderMessageUtils
                 .createStartMessageInternal(MessageUtils.createDNPMessageHeader(header),
                         messageType, messageService, payload)
+                .flatMap(mpfs3Helper::saveMPFMessageToS3)
                 .flatMap(MessageUtils::getKafkaProducerRecord)
                 .flatMap(kafkaProducer::rxSend)
                 .ignoreElement();

@@ -25,7 +25,6 @@ public class TLLauncher extends Launcher {
      */
     public static void main(String[] args) {
         System.setProperty("vertx.logger-delegate-factory-class-name", "io.vertx.core.logging.SLF4JLogDelegateFactory");
-        System.setProperty("hazelcast.logging.type", "slf4j");
         var argsList = Lists.newArrayList(args);
         argsList.add("-cluster");
         new TLLauncher().dispatch(argsList.toArray(new String[argsList.size()]));
@@ -57,6 +56,10 @@ public class TLLauncher extends Launcher {
             if (isLocal) {
                 url = TLLauncher.this.getClass().getResource(localIgnitePath);
                 content = TLLauncher.this.getClass().getResourceAsStream(localIgnitePath);
+                System.out.println("When running an app locally start Zookeeper Server before the app starts!\n"
+                        + "In order to do that first install the Zookeeper Server by running on a terminal "
+                        + "the command \"brew install zookeeper\" and then run \"zkServer start\"\n"
+                        + "In order to stop Zookeeper Server run \"zkServer stop\"");
             } else {
                 url = Try.of(() -> Paths.get(clusterIgnitePath).toUri().toURL())
                         .getOrElseGet(ign -> null);
@@ -73,5 +76,4 @@ public class TLLauncher extends Launcher {
             e.printStackTrace();
         }
     }
-
 }

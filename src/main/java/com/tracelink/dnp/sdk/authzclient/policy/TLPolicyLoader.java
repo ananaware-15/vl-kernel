@@ -132,7 +132,7 @@ public class TLPolicyLoader {
         getAllPolicies(applicationId, context)
                 .flatMapCompletable(TLPolicyLoader::buildResult)
                 .subscribe(
-                        () -> defaultLogger.info("Successfully polled authorization-manager for policies"),
+                        () -> defaultLogger.trace("Successfully polled authorization-manager for policies"),
                         err -> defaultLogger.error("Error in polling for policy updates", err));
     }
 

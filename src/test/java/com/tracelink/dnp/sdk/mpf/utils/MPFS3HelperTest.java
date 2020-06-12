@@ -13,6 +13,7 @@ import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.worldview.rx.AwsHubRx;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFContextInternal;
@@ -30,7 +31,6 @@ import io.reactivex.Single;
 import io.vertx.core.VertxOptions;
 import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.core.Vertx;
-import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -46,17 +46,16 @@ import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
-import software.amazon.awssdk.core.ResponseBytes;
-import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 
+import static com.tracelink.dnp.sdk.mpf.utils.MPFS3HelperImpl.S3_RETURNED_EMPTY_RESPONSE;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 import static org.powermock.api.mockito.PowerMockito.doNothing;
-import static org.powermock.api.mockito.PowerMockito.doReturn;
+import static org.powermock.api.mockito.PowerMockito.mockStatic;
 
 /**
  * Test class for MPFS3HelperImpl.
@@ -68,7 +67,7 @@ import static org.powermock.api.mockito.PowerMockito.doReturn;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "javax.crypto.*", "javax.security.*",
         "javax.xml.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
-@PrepareForTest({Context.class, Clients.class})
+@PrepareForTest({Context.class, Clients.class, AwsHubRx.class})
 public class MPFS3HelperTest {
 
     private static final String MOCK_DEPLOYMENT_ID = "mockDeploymentId";
@@ -100,6 +99,7 @@ public class MPFS3HelperTest {
     private static MPFS3HelperImpl mpfs3Helper;
     private static MPFS3HelperImpl spiedMpfs3Helper;
     private static S3ClientRx s3ClientRx;
+    private static AwsHubRx awsHubRx;
 
     @BeforeClass
     public static void before() {
@@ -124,13 +124,17 @@ public class MPFS3HelperTest {
         doNothing().when(contextLogger).info(anyString(), any(Object.class));
 
         s3ClientRx = mock(S3ClientRxImpl.class);
-        when(s3ClientRx.putObject(any(S3TypeEnum.class), anyString(), any(InputStream.class))).thenReturn(getMockMaybePutObjectResponse());
-        when(s3ClientRx.getObject(any(S3TypeEnum.class), anyString())).thenReturn(getMockMaybeResponseBytes());
+
+        when(s3ClientRx.putStringWithoutCheckingForExistingObject(any(S3TypeEnum.class), anyString(), anyString())).thenReturn(getMockMaybePutObjectResponse());
+        when(s3ClientRx.getString(any(S3TypeEnum.class), anyString())).thenReturn(getMockMaybeString());
+
+        awsHubRx = mock(AwsHubRx.class);
+        when(awsHubRx.getS3ClientRx(any(DNPMessageHeaderInternal.class))).thenReturn(s3ClientRx);
+        mockStatic(AwsHubRx.class);
+        when(AwsHubRx.getInstance(any(ContextLogger.class), any(ModuleContext.class))).thenReturn(awsHubRx);
 
         mpfs3Helper = new MPFS3HelperImpl(contextLogger, moduleContext);
         spiedMpfs3Helper = spy(mpfs3Helper);
-
-        doReturn(s3ClientRx).when(spiedMpfs3Helper).getS3ClientRx(any(DNPMessageHeaderInternal.class));
     }
 
     @Test
@@ -160,12 +164,11 @@ public class MPFS3HelperTest {
                 .test()
                 .assertNoErrors()
                 .assertValue(km -> km.getS3ObjectId().contains(messageProcessingId));
-
     }
 
     @Test
     public void testRetrieveFromS3Failure() {
-        when(s3ClientRx.getObject(any(S3TypeEnum.class), anyString())).thenReturn(getMockEmptyMaybeResponseBytes());
+        when(s3ClientRx.getString(any(S3TypeEnum.class), anyString())).thenReturn(getMockEmptyMaybeString());
 
         MessageInternal messageInternal = createMockMessageInternal();
 
@@ -179,31 +182,25 @@ public class MPFS3HelperTest {
                 .doOnSuccess(s -> System.out.println("retrieve succeeded: messageInternal: " + Json.encode(s).get()))
                 .doOnError(e -> System.out.println("error encountered: " + e))
                 .test()
-                .assertFailure(err -> {
-                    System.out.println("error encountered: " + err.toString());
-                    return "java.util.NoSuchElementException".equals(err.toString());
-                });
+                .assertFailure(err -> "java.util.NoSuchElementException".equals(err.toString()));
     }
 
     @Test
     public void testSaveToS3Failure() {
-        when(s3ClientRx.putObject(any(S3TypeEnum.class), anyString(), any(InputStream.class))).thenReturn(getMockEmptyMaybePutObjectResponse());
+        when(s3ClientRx.putStringWithoutCheckingForExistingObject
+                (any(S3TypeEnum.class), anyString(), anyString())).thenReturn(getMockEmptyMaybePutObjectResponse());
 
         spiedMpfs3Helper.saveMPFMessageToS3(createMockMessageInternal())
                 .flatMap(Single::just)
                 .doOnSuccess(s -> System.out.println("save succeeded: s3Id: " + s.getS3ObjectId() + " - kafkaMessage: " + s))
                 .doOnError(e -> System.out.println("error encountered: " + e))
                 .test()
-                .assertFailure(err -> {
-                    System.out.println("error encountered: " + err.toString());
-                    return "java.util.NoSuchElementException".equals(err.toString());
-                });
+                .assertFailure(err -> S3_RETURNED_EMPTY_RESPONSE.equals(err.getMessage()));
     }
-
 
     /**
      * Tests against a real s3 bucket.
-     * Need to point to a valid s3 bucket that is accessible.
+     * Need to point to a valid s3 bucket that is accessible and need to comment out before each section.
      */
     @Ignore
     @Test
@@ -220,7 +217,7 @@ public class MPFS3HelperTest {
         MPFKafkaMessageInternal kafkaMessageInternal = new MPFKafkaMessageInternal();
         kafkaMessageInternal.setDnpMessageHeaderInternal(messageInternal.getDnpMessageHeaderInternal());
         kafkaMessageInternal.setMpfHeaderInternal(messageInternal.getMpfHeaderInternal());
-        kafkaMessageInternal.setS3ObjectId("123456789-1591904768144");
+        kafkaMessageInternal.setS3ObjectId("123456789-1591994540476");
         kafkaMessageInternal.setS3ObjectVersion("");
         mpfs3Helper.getMPFMessageFromS3(kafkaMessageInternal)
         .flatMap(Single::just)
@@ -231,7 +228,7 @@ public class MPFS3HelperTest {
 
     /**
      * Tests against a real s3 bucket.
-     * Need to point to a valid s3 bucket that is accessible.
+     * Need to point to a valid s3 bucket that is accessible and need to comment out before each section.
      */
     @Ignore
     @Test
@@ -278,19 +275,15 @@ public class MPFS3HelperTest {
         return Maybe.just(putObjectResponse);
     }
 
-    private static Maybe<ResponseBytes<GetObjectResponse>>getMockMaybeResponseBytes() {
-        GetObjectResponse getObjectResponse = GetObjectResponse.builder()
-                .eTag("123")
-                .build();
-        ResponseBytes<GetObjectResponse> responseBytes = ResponseBytes.fromByteArray(getObjectResponse, messageInternalAsBytes);
-        return Maybe.just(responseBytes);
+    private static Maybe<String>getMockMaybeString() {
+        return Maybe.just(messageInternalAsString);
     }
 
     private static Maybe<PutObjectResponse> getMockEmptyMaybePutObjectResponse(){
         return Maybe.empty();
     }
 
-    private static Maybe<ResponseBytes<GetObjectResponse>>getMockEmptyMaybeResponseBytes() {
+    private static Maybe<String>getMockEmptyMaybeString() {
         return Maybe.empty();
     }
 
@@ -404,19 +397,75 @@ public class MPFS3HelperTest {
         return dnpMessageHeaderInternal;
     }
 
-    static String messageInternalAsHexString =
-            "7b0a09226d7066436f6e74657874496e7465726e616c223a207b0a0909226d65737361676550726f63657373696e674964223a2022313233343536373839222c0a0909226d7066486973746f7279496e7465726e616c223a207b0a09090922686973746f7279223a205b7b0a090909092273657175656e63654e756d626572223a20312c0a09090909226d7066486561646572223a207b0a090909090922696e7075744d65737361676554797065223a20226170706c69636174696f6e2d6d616e616765723a6d65737361676554797065313a7631222c0a0909090909226d6573736167654b65794964223a202231222c0a0909090909226d657373616765436c617373223a202253544152545f4d4553534147455f50524f43455353494e47222c0a09090909092264657374696e6174696f6e4d65737361676553657276696365223a20226170706c69636174696f6e2d6d616e616765723a6d6573736167655365727669636531222c0a0909090909227061796c6f6164536368656d614e616d65223a20226170706c69636174696f6e2d6d616e616765723a6f626a656374547970653a7631222c0a0909090909227075626c69736854696d65223a20312c0a090909090922636f6e73756d656454696d65223a20302c0a0909090909226e656564536b6970223a2066616c73650a090909097d2c0a09090909227075626c69736854696d65223a20312c0a0909090922636f6e73756d656454696d65223a20312c0a090909092270726f6365737354696d65223a20310a0909097d2c207b0a090909092273657175656e63654e756d626572223a20322c0a09090909226d7066486561646572223a207b0a090909090922696e7075744d65737361676554797065223a20226170706c69636174696f6e2d6d616e616765723a6d65737361676554797065313a7631222c0a0909090909226d6573736167654b65794964223a202231222c0a0909090909226d657373616765436c617373223a202253544152545f4d4553534147455f50524f43455353494e47222c0a09090909092264657374696e6174696f6e4d65737361676553657276696365223a20226170706c69636174696f6e2d6d616e616765723a6d6573736167655365727669636531222c0a0909090909227061796c6f6164536368656d614e616d65223a20226170706c69636174696f6e2d6d616e616765723a6f626a656374547970653a7631222c0a0909090909227075626c69736854696d65223a20312c0a090909090922636f6e73756d656454696d65223a20302c0a0909090909226e656564536b6970223a2066616c73650a090909097d2c0a09090909227075626c69736854696d65223a20312c0a0909090922636f6e73756d656454696d65223a20312c0a090909092270726f6365737354696d65223a20310a0909097d5d0a09097d2c0a0909226d7066537461636b496e7465726e616c223a207b0a09090922737461636b223a205b7b0a090909092273657175656e63654e756d626572223a20312c0a09090909226d657373616765436c617373223a202253544152545f4d4553534147455f50524f43455353494e47222c0a0909090922696e7075744d657373676554797065223a20226170706c69636174696f6e2d6d616e616765723a6d65737361676554797065313a7631222c0a090909092272657475726e4d65737361676553657276696365223a20226170706c69636174696f6e2d6d616e616765723a6d6573736167655365727669636531220a0909097d2c207b0a090909092273657175656e63654e756d626572223a20322c0a09090909226d657373616765436c617373223a202246414354222c0a0909090922696e7075744d657373676554797065223a20226170706c69636174696f6e2d6d616e616765723a6d65737361676554797065313a7631222c0a090909092272657475726e4d65737361676553657276696365223a20226170706c69636174696f6e2d6d616e616765723a6d6573736167655365727669636531220a0909097d5d0a09097d0a097d2c0a09226d7066486561646572496e7465726e616c223a207b0a090922696e7075744d65737361676554797065223a20226170706c69636174696f6e2d6d616e616765723a6d65737361676554797065313a7631222c0a0909226d6573736167654b65794964223a202231222c0a0909226d657373616765436c617373223a202253544152545f4d4553534147455f50524f43455353494e47222c0a09092264657374696e6174696f6e4d65737361676553657276696365223a20226170706c69636174696f6e2d6d616e616765723a6d6573736167655365727669636531222c0a0909227061796c6f6164536368656d614e616d65223a20226170706c69636174696f6e2d6d616e616765723a6f626a656374547970653a7631222c0a0909227075626c69736854696d65223a20312c0a090922636f6e73756d656454696d65223a20302c0a0909226e656564536b6970223a2066616c73650a097d2c0a0922646e704d657373616765486561646572496e7465726e616c223a207b0a0909226c6963656e7365506c617465223a20226c6963656e7365506c617465222c0a0909226c6f63616c697a6174696f6e436f6465223a20226c6f63616c697a6174696f6e436f6465222c0a0909226f776e65724964223a20226f776e65724964222c0a0909226e6574776f726b4e6f64654964223a20226e6574776f726b4e6f64654964222c0a0909226170704e616d65223a20226170702d6e616d65222c0a090922646174615370616365223a2022646174617370616365220a097d2c0a09227061796c6f6164223a20227b5c6e20205c2224736368656d615c22203a205c22687474703a2f2f6a736f6e2d736368656d612e6f72672f64726166742d30342f736368656d61235c222c5c6e20205c227469746c655c22203a205c22616e616c79746963733a62726f7773652d616e616c79746963735472616e73616374696f6e4964656e746966696572547970652d726573706f6e73653a76315c222c5c6e20205c22747970655c22203a205c226f626a6563745c222c5c6e20205c226a617661496e74657266616365735c22203a205b205c22636f6d2e74726163656c696e6b2e646e702e6170692e544c4f626a6563745c22205d2c5c6e20205c2270726f706572746965735c22203a207b5c6e202020205c22726573756c745c22203a207b5c6e2020202020205c227469746c655c22203a205c22526573756c745c222c5c6e2020202020205c226465736372697074696f6e5c22203a205c22537472696e6720726573756c745c222c5c6e2020202020205c22747970655c22203a205c22737472696e675c225c6e202020207d5c6e20207d2c5c6e20205c2272657175697265645c22203a205b205c22726573756c745c22205d5c6e7d220a7d";
-
-    static byte[] messageInternalAsBytes = hexStringToByteArray(messageInternalAsHexString);
-
-    public static byte[] hexStringToByteArray(String s) {
-        int len = s.length();
-        byte[] data = new byte[len / 2];
-        for (int i = 0; i < len; i += 2) {
-            data[i / 2] = (byte) ((Character.digit(s.charAt(i), 16) << 4)
-                    + Character.digit(s.charAt(i+1), 16));
-        }
-        return data;
-    }
+    static String messageInternalAsString = "{\n"
+            + "\t\"mpfContextInternal\": {\n"
+            + "\t\t\"messageProcessingId\": \"123456789\",\n"
+            + "\t\t\"mpfHistoryInternal\": {\n"
+            + "\t\t\t\"history\": [{\n"
+            + "\t\t\t\t\"sequenceNumber\": 1,\n"
+            + "\t\t\t\t\"mpfHeader\": {\n"
+            + "\t\t\t\t\t\"inputMessageType\": \"application-manager:messageType1:v1\",\n"
+            + "\t\t\t\t\t\"messageKeyId\": \"1\",\n"
+            + "\t\t\t\t\t\"messageClass\": \"START_MESSAGE_PROCESSING\",\n"
+            + "\t\t\t\t\t\"destinationMessageService\": \"application-manager:messageService1\",\n"
+            + "\t\t\t\t\t\"payloadSchemaName\": \"application-manager:objectType:v1\",\n"
+            + "\t\t\t\t\t\"publishTime\": 1,\n"
+            + "\t\t\t\t\t\"consumedTime\": 0,\n"
+            + "\t\t\t\t\t\"needSkip\": false\n"
+            + "\t\t\t\t},\n"
+            + "\t\t\t\t\"publishTime\": 1,\n"
+            + "\t\t\t\t\"consumedTime\": 1,\n"
+            + "\t\t\t\t\"processTime\": 1\n"
+            + "\t\t\t}, {\n"
+            + "\t\t\t\t\"sequenceNumber\": 2,\n"
+            + "\t\t\t\t\"mpfHeader\": {\n"
+            + "\t\t\t\t\t\"inputMessageType\": \"application-manager:messageType1:v1\",\n"
+            + "\t\t\t\t\t\"messageKeyId\": \"1\",\n"
+            + "\t\t\t\t\t\"messageClass\": \"START_MESSAGE_PROCESSING\",\n"
+            + "\t\t\t\t\t\"destinationMessageService\": \"application-manager:messageService1\",\n"
+            + "\t\t\t\t\t\"payloadSchemaName\": \"application-manager:objectType:v1\",\n"
+            + "\t\t\t\t\t\"publishTime\": 1,\n"
+            + "\t\t\t\t\t\"consumedTime\": 0,\n"
+            + "\t\t\t\t\t\"needSkip\": false\n"
+            + "\t\t\t\t},\n"
+            + "\t\t\t\t\"publishTime\": 1,\n"
+            + "\t\t\t\t\"consumedTime\": 1,\n"
+            + "\t\t\t\t\"processTime\": 1\n"
+            + "\t\t\t}]\n"
+            + "\t\t},\n"
+            + "\t\t\"mpfStackInternal\": {\n"
+            + "\t\t\t\"stack\": [{\n"
+            + "\t\t\t\t\"sequenceNumber\": 1,\n"
+            + "\t\t\t\t\"messageClass\": \"START_MESSAGE_PROCESSING\",\n"
+            + "\t\t\t\t\"inputMessgeType\": \"application-manager:messageType1:v1\",\n"
+            + "\t\t\t\t\"returnMessageService\": \"application-manager:messageService1\"\n"
+            + "\t\t\t}, {\n"
+            + "\t\t\t\t\"sequenceNumber\": 2,\n"
+            + "\t\t\t\t\"messageClass\": \"FACT\",\n"
+            + "\t\t\t\t\"inputMessgeType\": \"application-manager:messageType1:v1\",\n"
+            + "\t\t\t\t\"returnMessageService\": \"application-manager:messageService1\"\n"
+            + "\t\t\t}]\n"
+            + "\t\t}\n"
+            + "\t},\n"
+            + "\t\"mpfHeaderInternal\": {\n"
+            + "\t\t\"inputMessageType\": \"application-manager:messageType1:v1\",\n"
+            + "\t\t\"messageKeyId\": \"1\",\n"
+            + "\t\t\"messageClass\": \"START_MESSAGE_PROCESSING\",\n"
+            + "\t\t\"destinationMessageService\": \"application-manager:messageService1\",\n"
+            + "\t\t\"payloadSchemaName\": \"application-manager:objectType:v1\",\n"
+            + "\t\t\"publishTime\": 1,\n"
+            + "\t\t\"consumedTime\": 0,\n"
+            + "\t\t\"needSkip\": false\n"
+            + "\t},\n"
+            + "\t\"dnpMessageHeaderInternal\": {\n"
+            + "\t\t\"licensePlate\": \"licensePlate\",\n"
+            + "\t\t\"localizationCode\": \"localizationCode\",\n"
+            + "\t\t\"ownerId\": \"ownerId\",\n"
+            + "\t\t\"networkNodeId\": \"networkNodeId\",\n"
+            + "\t\t\"appName\": \"app-name\",\n"
+            + "\t\t\"dataSpace\": \"dataspace\"\n"
+            + "\t},\n"
+            + "\t\"payload\": \"{\\n  \\\"$schema\\\" : \\\"http://json-schema.org/draft-04/schema#\\\",\\n  \\\"title\\\" : \\\"analytics:browse-analyticsTransactionIdentifierType-response:v1\\\",\\n  \\\"type\\\" : \\\"object\\\",\\n  \\\"javaInterfaces\\\" : [ \\\"com.tracelink.dnp.api.TLObject\\\" ],\\n  \\\"properties\\\" : {\\n    \\\"result\\\" : {\\n      \\\"title\\\" : \\\"Result\\\",\\n      \\\"description\\\" : \\\"String result\\\",\\n      \\\"type\\\" : \\\"string\\\"\\n    }\\n  },\\n  \\\"required\\\" : [ \\\"result\\\" ]\\n}\"\n"
+            + "}";
 }
 

@@ -215,10 +215,13 @@ public class S3ClientRxImpl implements S3ClientRx {
      * @param bucket S3 bucket
      * @param fullKey prefix + keyRelative
      * @param inputStream payload
+     * @param contentEncoding the type of encoding to perform on the input stream.
+     * @param checkObjectExists check if the object exists if true otherwise don't.
      * @return {@code Maybe<PutObjectResponse>} Maybe.empty() means object doesn't exist
      */
     private Maybe<PutObjectResponse> putObject(
-            String bucket, String fullKey, InputStream inputStream, String contentEncoding) {
+            String bucket, String fullKey, InputStream inputStream, String contentEncoding,
+            boolean checkObjectExists) {
 
         Try<Long> available = Try.of(inputStream::available)
                 .map(Integer::toUnsignedLong);
@@ -230,31 +233,48 @@ public class S3ClientRxImpl implements S3ClientRx {
 
         Maybe<PutObjectResponse> result = Maybe.empty();
         if (!isEmpty(fullKey)) {
-            Boolean objectExists = doesObjectExist(bucket, fullKey);
-            if (!objectExists) {
+            if (checkObjectExists) {
+                // This is a blocking call.
+                Boolean objectExists = doesObjectExist(bucket, fullKey);
+                if (!objectExists) {
+                    result = getPutObjectResponse(bucket, fullKey, inputStream, contentEncoding, contentLength);
+                }
+            } else {
+                result = getPutObjectResponse(bucket, fullKey, inputStream, contentEncoding, contentLength);
+            }
+        }
+        return result;
+    }
 
-                PutObjectRequest.Builder builderRequest = PutObjectRequest.builder()
-                        .bucket(bucket)
-                        .key(fullKey)
-                        .contentLength(contentLength)
-                        .contentEncoding(contentEncoding);
+    /**
+     * Makes the call to s3 to put the object in the given bucket information.
+     * @param bucket S3 bucket
+     * @param fullKey prefix + keyRelative
+     * @param inputStream payload
+     * @param contentEncoding the type of encoding to perform on the input stream.
+     * @param contentLength the length of the input stream.
+     * @return {@code Maybe<PutObjectResponse>} Maybe.empty() means object doesn't exist
+     */
+    private Maybe<PutObjectResponse> getPutObjectResponse(String bucket, String fullKey, InputStream inputStream, String contentEncoding, Long contentLength) {
+        PutObjectRequest.Builder builderRequest = PutObjectRequest.builder()
+                .bucket(bucket)
+                .key(fullKey)
+                .contentLength(contentLength)
+                .contentEncoding(contentEncoding);
 
                 /*
                     Handle special case for SSE
                  */
-                String bucketType = StringUtils.substringAfterLast(bucket, "-");
-                if (bucketMap.get(bucketType).getServerSideEncryption()) {
-                    builderRequest
-                            .serverSideEncryption(ServerSideEncryption.AES256);
+        String bucketType = StringUtils.substringAfterLast(bucket, "-");
+        if (bucketMap.get(bucketType).getServerSideEncryption()) {
+            builderRequest
+                    .serverSideEncryption(ServerSideEncryption.AES256);
 
-                }
-                PutObjectRequest request = builderRequest.build();
-                RequestBody body = RequestBody.fromInputStream(inputStream, contentLength);
-
-                result = Maybe.just(Try.ofNullable(s3Client.putObject(request,body)).get());
-            }
         }
-        return result;
+        PutObjectRequest request = builderRequest.build();
+        RequestBody body = RequestBody.fromInputStream(inputStream, contentLength);
+
+        return Maybe.just(Try.ofNullable(s3Client.putObject(request, body)).get());
     }
 
     /**
@@ -263,7 +283,7 @@ public class S3ClientRxImpl implements S3ClientRx {
     @Override
     public Maybe<PutObjectResponse> putObject(S3TypeEnum s3TypeEnum, String keyRelative, InputStream inputStream) {
         return putObject(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative), inputStream,
-                 "application/octet-stream");
+                 "application/octet-stream", true);
     }
 
     /**
@@ -279,7 +299,25 @@ public class S3ClientRxImpl implements S3ClientRx {
             Long length = Integer.toUnsignedLong(input.getBytes(StandardCharsets.UTF_8).length);
 
             retVal = putObject(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative), inputStream,
-                    "text/plain");
+                    "text/plain", true);
+        }
+        return retVal;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public Maybe<PutObjectResponse> putStringWithoutCheckingForExistingObject(S3TypeEnum s3TypeEnum,
+                                                                              String keyRelative, String input) {
+        Maybe<PutObjectResponse> retVal = Maybe.empty();
+
+        if (!StringUtils.isEmpty(input)) {
+            InputStream inputStream = new ByteArrayInputStream(input.getBytes(StandardCharsets.UTF_8));
+            Long length = Integer.toUnsignedLong(input.getBytes(StandardCharsets.UTF_8).length);
+
+            retVal = putObject(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative), inputStream,
+                    "text/plain", false);
         }
         return retVal;
     }
@@ -356,7 +394,7 @@ public class S3ClientRxImpl implements S3ClientRx {
         if (!isEmpty(fullKey)) {
             Boolean objectExists = doesObjectExist(bucket, fullKey);
             if (objectExists) {
-                result = putObject(bucket, fullKey, inputStream, contentEncoding);
+                result = putObject(bucket, fullKey, inputStream, contentEncoding, true);
             }
         }
         return result;

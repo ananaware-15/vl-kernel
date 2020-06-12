@@ -243,10 +243,16 @@ public class MPFConsumer {
                 .flatMapCompletable(this::handleOutput);
     }
 
+    /**
+     * Uploads the list of messages to their appropriate s3 buckets.
+     *
+     * @param messageInternals the list of messages to upload.
+     * @return a list of kafka messages that have references to the stored messages.
+     */
     private Single<List<MPFKafkaMessageInternal>> uploadTos3(List<MessageInternal> messageInternals) {
         return Observable.fromIterable(messageInternals)
                 .flatMapSingle(messageInternal -> mpfs3Helper.saveMPFMessageToS3(messageInternal))
-                .toSortedList();
+                .toList();
     }
 
     private Completable handleOutput(List<MPFKafkaMessageInternal> outputMessages) {
@@ -428,5 +434,4 @@ public class MPFConsumer {
             return Json.encode(this).orElse("InvalidConfig");
         }
     }
-
 }

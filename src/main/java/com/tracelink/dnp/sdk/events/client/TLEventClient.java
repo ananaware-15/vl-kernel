@@ -244,7 +244,7 @@ public class TLEventClient implements Events {
     private Single<HeaderInfo> createHeaderInfo(String topic, String appName) {
         HeadersInternalRequestHeaderV2 eventHeader = utils.createHeaderV2(header, appName, topic);
         String decodedHeder = Json.encode(eventHeader).orElse("");
-        contextLogger.info("Decoded header: " + decodedHeder);
+        contextLogger.trace("Decoded header: " + decodedHeder);
         return getPrefix(eventHeader)
                 .map(prefix -> new HeaderInfo(eventHeader.getEventName(),
                         decodedHeder,
@@ -258,14 +258,14 @@ public class TLEventClient implements Events {
         if (propertiesUtils.disableRouting()) {
             return Single.just("");
         } else {
-            contextLogger.info(String.format("Looking up prefix [%s:%s:%s]", headerV2.getContext().getAppName(),
+            contextLogger.trace(String.format("Looking up prefix [%s:%s:%s]", headerV2.getContext().getAppName(),
                     headerV2.getContext().getOwnerId(), headerV2.getEventName()));
             return prefixLookupManager
                     .getPrefix(headerV2.getContext().getAppName(),
                             headerV2.getContext().getOwnerId(),
                             headerV2.getEventName())
                     .doOnSuccess(prefix -> {
-                        contextLogger.info(String.format("prefix retrieved: [%s:%s:%s][%s]",
+                        contextLogger.trace(String.format("prefix retrieved: [%s:%s:%s][%s]",
                                 headerV2.getContext().getAppName(), headerV2.getContext().getOwnerId(),
                                 headerV2.getEventName(), prefix));
                     });

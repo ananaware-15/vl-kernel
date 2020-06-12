@@ -201,7 +201,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
                 // close hazelcast instance cleanly
                 .andThen(Completable.defer(this::shutdownInstance)
                         .timeout(10, TimeUnit.SECONDS))
-                .doOnComplete(() -> baseLogger.info("Unregistered member from Hazelcast"))
+                .doOnComplete(() -> baseLogger.info("Unregistered member from Ignite"))
                 // we need to close the vertx even if there is an error raised
                 .doOnError(ex -> shutdownInstance())
                 .onErrorComplete();

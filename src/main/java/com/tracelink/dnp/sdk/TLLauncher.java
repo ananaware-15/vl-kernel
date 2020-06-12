@@ -15,7 +15,9 @@ import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URL;
+import java.nio.charset.Charset;
 import java.nio.file.Paths;
+import java.util.List;
 
 public class TLLauncher extends Launcher {
     /**
@@ -25,7 +27,6 @@ public class TLLauncher extends Launcher {
      */
     public static void main(String[] args) {
         System.setProperty("vertx.logger-delegate-factory-class-name", "io.vertx.core.logging.SLF4JLogDelegateFactory");
-        System.setProperty("hazelcast.logging.type", "slf4j");
         var argsList = Lists.newArrayList(args);
         argsList.add("-cluster");
         new TLLauncher().dispatch(argsList.toArray(new String[argsList.size()]));
@@ -57,6 +58,7 @@ public class TLLauncher extends Launcher {
             if (isLocal) {
                 url = TLLauncher.this.getClass().getResource(localIgnitePath);
                 content = TLLauncher.this.getClass().getResourceAsStream(localIgnitePath);
+                startZooKeeper();
             } else {
                 url = Try.of(() -> Paths.get(clusterIgnitePath).toUri().toURL())
                         .getOrElseGet(ign -> null);
@@ -74,4 +76,45 @@ public class TLLauncher extends Launcher {
         }
     }
 
+    //The zookeeper default config file is located at /usr/local/etc/zookeeper/zoo.cfg
+    private static void startZooKeeper() {
+        boolean isZkInstalled = execute("zkServer -version")
+                .map(result -> result.contains("zkServer.sh"))
+                .orElse(false);
+
+        if (!isZkInstalled) {
+            System.out.println("Zookeeper Server not installed.");
+            System.out.println("Installing Zookeeper Server ...");
+            execute("brew install zookeeper")
+                    .onFailure(() -> System.out.println("Zookeeper Server failed to be installed"))
+                    .onSuccess(() -> System.out.println("Zookeeper Server successfully installed"));
+        }
+
+        execute("zkServer status")
+                .filter(result -> result.contains("Mode"))
+                .onSuccess(() -> System.out.println("Zookeeper Server already started"))
+                .recoverWith(th -> {
+                    System.out.println("Zookeeper Server not started. Starting zookeeper server ...");
+                    return execute("zkServer start")
+                            .peek(System.out::println)
+                            .onFailure(() -> System.out.println("Zookeeper Server failed to start"))
+                            .onSuccess(() -> System.out.println("Zookeeper Server successfully started. "
+                                    + "\nIn order to stop Zookeeper Server run the command: zkServer stop"));
+                });
+    }
+
+    private static Try<String> execute(String command) {
+        return Try.of(() -> {
+            Process process = Runtime.getRuntime().exec(command);
+            int exitValue = process.waitFor();
+            if (exitValue != 0) {
+                throw new Exception("Abnormal process termination");
+            }
+            List<String> cliOutput = IOUtils.readLines(process.getInputStream(), Charset.defaultCharset());
+            List<String> cliErrorOutput = IOUtils.readLines(process.getErrorStream(), Charset.defaultCharset());
+            cliOutput.addAll(cliErrorOutput);
+            process.destroy();
+            return String.join("\n", cliOutput);
+        });
+    }
 }

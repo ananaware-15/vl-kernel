@@ -31,6 +31,7 @@ import io.vertx.micrometer.VertxPrometheusOptions;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.spi.cluster.ignite.IgniteClusterManager;
 import org.apache.commons.lang3.reflect.FieldUtils;
+import org.apache.curator.test.TestingServer;
 import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Before;
@@ -39,6 +40,7 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.Mockito;
 
+import java.io.IOException;
 import java.net.MalformedURLException;
 import java.net.URL;
 import java.net.URLClassLoader;
@@ -66,24 +68,27 @@ public class TLEventBusClientTest {
     private PrefixLookupManager prefixLookupManager;
     private ContextLogger contextLogger;
     private String deploymentId;
+    private static TestingServer zkServer;
 
     @BeforeClass
-    public static void before() {
+    public static void before() throws Exception {
         System.out.println("*************************************************************");
         System.out.println(String.format("**** Begin Test %s", TLEventBusClientTest.class.getSimpleName()));
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
 
         SYSTEM_PROPERTIES.forEach(prop -> System.setProperty(prop, "true"));
+        zkServer = new TestingServer(2181, true);
     }
 
     @AfterClass
-    public static void after() {
+    public static void after() throws IOException {
         SYSTEM_PROPERTIES.forEach(System::clearProperty);
 
         System.out.println("*************************************************************");
         System.out.println(String.format("**** End Test %s", TLEventBusClientTest.class.getSimpleName()));
         System.out.println("*************************************************************");
+        zkServer.stop();
     }
 
     @SuppressWarnings("ResultOfMethodCallIgnored")

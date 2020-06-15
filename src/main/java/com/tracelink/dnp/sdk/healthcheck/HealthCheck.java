@@ -1,7 +1,6 @@
 package com.tracelink.dnp.sdk.healthcheck;
 
 import com.tracelink.dnp.sdk.context.ApplicationContext;
-import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.circuitbreaker.CircuitBreaker;
@@ -109,8 +108,8 @@ public abstract class HealthCheck<T> {
     }
 
     private void setPromiseResultHandler(Promise<T> promisedResult) {
-        promisedResult.future().setHandler(event -> {
-            if (promisedResult.future().failed()) {
+        promisedResult.future().onComplete(event -> {
+            if (event.failed()) {
                 failsCounter.incrementAndGet();
             } else {
                 //resetting the counter on success

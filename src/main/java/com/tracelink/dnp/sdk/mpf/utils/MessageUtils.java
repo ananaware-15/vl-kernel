@@ -27,7 +27,7 @@ import com.tracelink.dnp.sdk.mpf.message.MPFContextImpl;
 import com.tracelink.dnp.sdk.mpf.message.MPFContextInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFHeaderImpl;
 import com.tracelink.dnp.sdk.mpf.message.MPFHeaderInternal;
-import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
+import com.tracelink.dnp.sdk.mpf.message.MPFKafkaMessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.history.MPFHistoryEntryImpl;
 import com.tracelink.dnp.sdk.mpf.message.history.MPFHistoryEntryInternal;
@@ -40,13 +40,10 @@ import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackInternal;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
-import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
-
 import java.time.Instant;
-import java.util.Comparator;
 import java.util.stream.Collectors;
 
 /**
@@ -60,29 +57,30 @@ public class MessageUtils {
     }
 
     /**
-     * The method to create Kafka Producer record based on MessageInternal
+     * The method to create Kafka Producer record based on MPFKafkaMessageInternal
      *
-     * @param messageInternal   - MessageInternal
+     * @param kafkaMessageInternal   - MessageInternal
      * @return  Single of KafkaProducerRecord
      */
-    public static Single<KafkaProducerRecord> getKafkaProducerRecord(MessageInternal messageInternal) {
-        MPFHeaderInternal mpfHeaderInternal = messageInternal.getMpfHeaderInternal();
+    public static Single<KafkaProducerRecord> getKafkaProducerRecord(MPFKafkaMessageInternal
+            kafkaMessageInternal) {
+        MPFHeaderInternal mpfHeaderInternal = kafkaMessageInternal.getMpfHeaderInternal();
         if (mpfHeaderInternal.getMessageClass().equals(MPFMessageClass.FACT)) {
             return MPFConfigRetrieverRegistry.getTlMpfConfigRetriever()
                     .getConfigForMessageType(mpfHeaderInternal.getInputMessageType())
                     .map(MessageType::getDefaultTopicFqn)
                     .map(TLMPFKafkaUtils::convertMPFTopicFQNToKafkaTopic)
                     .map(topic -> KafkaProducerRecord
-                            .create(topic, Json.encode(messageInternal)
-                                    .orElseThrow(err -> new IllegalStateException(err))));
+                            .create(topic, Json.encode(kafkaMessageInternal)
+                                    .orElseThrow(IllegalStateException::new)));
         } else {
             return MPFConfigRetrieverRegistry.getTlMpfConfigRetriever()
                     .getConfigForMessageService(mpfHeaderInternal.getDestinationMessageService())
                     .map(MessageService::getDefaultTopicFqn)
                     .map(TLMPFKafkaUtils::convertMPFTopicFQNToKafkaTopic)
                     .map(topic -> KafkaProducerRecord
-                            .create(topic, Json.encode(messageInternal)
-                                    .orElseThrow(err -> new IllegalStateException(err))));
+                            .create(topic, Json.encode(kafkaMessageInternal)
+                                    .orElseThrow(IllegalStateException::new)));
         }
     }
 

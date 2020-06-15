@@ -13,6 +13,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.transport.MessageClient;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.transport.MessageClientBase;
 import io.reactivex.Completable;
 import jdk.jshell.spi.ExecutionControl.NotImplementedException;
@@ -22,8 +23,9 @@ import jdk.jshell.spi.ExecutionControl.NotImplementedException;
  */
 public class MessageClientRxImpl extends MessageClientBase implements MessageClientRx {
 
-    public MessageClientRxImpl(ContextLogger logger, HeadersInternalRequestHeaderV2 header) {
-        super(logger, header);
+    public MessageClientRxImpl(ContextLogger logger, HeadersInternalRequestHeaderV2 header,
+                               ModuleContext moduleContext) {
+        super(logger, header, moduleContext);
     }
 
     /**

@@ -12,6 +12,7 @@ import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.transport.MessageClient;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.utils.functional.Try;
 import jdk.jshell.spi.ExecutionControl.NotImplementedException;
 
@@ -20,8 +21,9 @@ import jdk.jshell.spi.ExecutionControl.NotImplementedException;
  */
 public class MessageClientImpl extends MessageClientBase implements MessageClient {
 
-    public MessageClientImpl(ContextLogger logger, HeadersInternalRequestHeaderV2 header) {
-        super(logger, header);
+    public MessageClientImpl(ContextLogger logger, HeadersInternalRequestHeaderV2 header,
+                            ModuleContext moduleContext) {
+        super(logger, header, moduleContext);
     }
 
     /**

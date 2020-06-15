@@ -163,7 +163,7 @@ public class EventClientBase {
     private Single<HeaderInfo> createHeaderInfo(String topic, String appName) {
         HeadersInternalRequestHeaderV2 eventHeader = utils.createHeaderV2(header, appName, topic);
         String decodedHeder = Json.encode(eventHeader).orElse("");
-        logger.info("Decoded header: " + decodedHeder);
+        logger.trace("Decoded header: " + decodedHeder);
         return getPrefix(eventHeader)
                 .map(prefix -> new HeaderInfo(eventHeader.getEventName(),
                         decodedHeder,
@@ -177,13 +177,13 @@ public class EventClientBase {
         if (propertiesUtils.disableRouting()) {
             return Single.just("");
         } else {
-            logger.info(String.format("Looking up prefix [%s:%s:%s]", headerV2.getContext().getAppName(),
+            logger.trace(String.format("Looking up prefix [%s:%s:%s]", headerV2.getContext().getAppName(),
                     headerV2.getContext().getOwnerId(), headerV2.getEventName()));
             return prefixLookupManager
                     .getPrefix(headerV2.getContext().getAppName(),
                             headerV2.getContext().getOwnerId(),
                             headerV2.getEventName())
-                    .doOnSuccess(prefix -> logger.info(String.format("prefix retrieved: [%s:%s:%s][%s]",
+                    .doOnSuccess(prefix -> logger.trace(String.format("prefix retrieved: [%s:%s:%s][%s]",
                             headerV2.getContext().getAppName(),
                             headerV2.getContext().getOwnerId(),
                             headerV2.getEventName(), prefix)));

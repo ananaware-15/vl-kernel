@@ -8,6 +8,7 @@ import com.tracelink.dnp.sdk.authzclient.opa.OpaConfigurationConstants;
 import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.authzclient.utils.DnpOpaUtils;
+import com.tracelink.dnp.sdk.authzclient.utils.OpaUtils;
 import com.tracelink.dnp.sdk.authzclient.utils.PolicyUtils;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -25,6 +26,7 @@ public class DnpPolicyClientRxImpl implements PolicyClientRx {
     private final Vertx vertx;
     private final JsonObject tokenJson;
     private final Map<String, Object> moduleConfig;
+    private TLOpaClient opaClient;
 
     /**
      *
@@ -94,7 +96,7 @@ public class DnpPolicyClientRxImpl implements PolicyClientRx {
 
     private PolicyUtils initialize() {
         logger.debug("initialize the OPA Client ..");
-        TLOpaClient opaClient =  new TLOpaClient(OpaConfigurationConstants.OPA_CLIENT_PORT,vertx);
+        opaClient = new TLOpaClient(OpaConfigurationConstants.OPA_CLIENT_PORT,vertx);
         return new PolicyUtils(opaClient,logger);
     }
 }

@@ -45,6 +45,7 @@ import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.reactivex.disposables.Disposable;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.eventbus.DeliveryOptions;
 import io.vertx.core.json.Json;
 import io.vertx.core.json.jackson.JacksonCodec;
@@ -284,7 +285,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         var extractedRequest = extractHeadersAndBuildContext(request, topic);
         if (extractedRequest.isFailure()) {
             defaultLogger.error("Error while extracting header information", extractedRequest.getCause());
-            return Completable.error(extractedRequest.getCause());
+            return Completable.complete();
         }
 
         return extractedRequest
@@ -385,7 +386,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                 .map(Message::body)
                 .onFailure(e -> defaultLogger.error("Message has no body for topic: " + topic + " error", e))
                 .mapException(e -> new RuntimeException("Invalid event received: " + event.toString()))
-                .map(payload -> Pair.of(buildContext(headers), payload))
+                .mapTry(payload -> Pair.of(buildContext(headers), payload))
                 .flatMap(pair -> doesTopicMatch(pair, event, topic))
                 .flatMap(pair -> buildRequest(event, pair));
     }
@@ -564,6 +565,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                                                        T request, String topic) {
 
         return Single.just(input)
+                .observeOn(Schedulers.io())
                 .doOnSuccess(in -> logRequest(in.handlerContext().log(), topic, request))
                 .flatMap(in -> useReactive
                                ? handleRxEvent(in, request)

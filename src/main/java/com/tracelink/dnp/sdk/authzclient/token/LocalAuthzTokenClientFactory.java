@@ -67,14 +67,19 @@ class LocalAuthzTokenClientFactory implements AuthzTokenClientFactory {
     }
 
     private Map<String, Object> generateCompany() {
-        return Map.of(TLAuthzTokenClient.NETWORK_NODE_ID, uuid(),
+        String companyId = System.getProperty("companyId", uuid());
+
+        return Map.of(TLAuthzTokenClient.NETWORK_NODE_ID, companyId,
                 TLAuthzTokenClient.COMPANY_ID, uuid(),
                 TLAuthzTokenClient.COMPANY_NAME, RandomStringUtils.randomAlphabetic(10),
                 TLAuthzTokenClient.COMPANY_ACTIVE, true);
     }
 
     private Map<String, Object> generateUser() {
-        return Map.of(TLAuthzTokenClient.USER_ID, uuid(),
-            TLAuthzTokenClient.USER_EMAIL, "test@tracelink.com");
+        String userId = System.getProperty("userId", uuid());
+        String userEmail = System.getProperty("userEmail", "test@tracelink.com");
+
+        return Map.of(TLAuthzTokenClient.USER_ID, userId,
+            TLAuthzTokenClient.USER_EMAIL, userEmail);
     }
 }

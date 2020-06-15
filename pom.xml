@@ -9,7 +9,7 @@
     <version>2.2.0-SNAPSHOT</version>
 
     <properties>
-        <vertx.version>4.0.0-milestone4</vertx.version>
+        <vertx.version>4.0.0-milestone5</vertx.version>
         <main.verticle>com.tracelink.dnp.kernel.TLKernelVerticle</main.verticle>
         <checkstyle.puppycrawl.version>6.18</checkstyle.puppycrawl.version>
         <checkstyle.maven.version>2.17</checkstyle.maven.version>
@@ -53,7 +53,7 @@
         <docker.helmclient>/usr/local/bin</docker.helmclient>
         <docker.verticle.file>${shadedServerJarName}-fat.jar</docker.verticle.file>
         <docker.container.port>8080</docker.container.port>
-        <lib-dnp-javasdk.version>2.2.0</lib-dnp-javasdk.version>
+        <lib-dnp-javasdk.version>2.2.1</lib-dnp-javasdk.version>
     </properties>
 
     <reporting>
@@ -98,7 +98,7 @@
         <dependency>
             <groupId>io.vertx</groupId>
             <artifactId>vertx-config-kubernetes-configmap</artifactId>
-            <version>4.0.0-milestone4</version>
+            <version>${vertx.version}</version>
         </dependency>
 
         <!-- Test dependencies -->
@@ -243,6 +243,14 @@
                                 <transformer
                                         implementation="org.apache.maven.plugins.shade.resource.AppendingTransformer">
                                     <resource>META-INF/services/io.vertx.core.spi.VerticleFactory</resource>
+                                </transformer>
+                                <transformer
+                                        implementation="org.apache.maven.plugins.shade.resource.AppendingTransformer">
+                                    <resource>META-INF/spring.handlers</resource>
+                                </transformer>
+                                <transformer
+                                        implementation="org.apache.maven.plugins.shade.resource.AppendingTransformer">
+                                    <resource>META-INF/spring.schemas</resource>
                                 </transformer>
                                 <transformer implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer"/>
                             </transformers>

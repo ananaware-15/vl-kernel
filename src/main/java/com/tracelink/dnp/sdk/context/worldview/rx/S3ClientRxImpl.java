@@ -7,7 +7,6 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
-import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.models.s3.DynamicS3;
 import com.tracelink.dnp.sdk.models.s3.EphemeralS3;
@@ -174,10 +173,6 @@ public class S3ClientRxImpl implements S3ClientRx {
         );
     }
 
-
-
-
-
     /**
      * Internal implementation to check if object exists.
      *
@@ -233,26 +228,27 @@ public class S3ClientRxImpl implements S3ClientRx {
         }
         Long contentLength = available.get();
 
-        // Get SSE
-        ServerSideEncryption sse;
-        if (bucketMap.get(bucket).getServerSideEncryption()) {
-            sse = ServerSideEncryption.AES256;
-        } else {
-            sse = null;
-        }
-
         Maybe<PutObjectResponse> result = Maybe.empty();
         if (!isEmpty(fullKey)) {
             Boolean objectExists = doesObjectExist(bucket, fullKey);
             if (!objectExists) {
-                PutObjectRequest request = PutObjectRequest.builder()
+
+                PutObjectRequest.Builder builderRequest = PutObjectRequest.builder()
                         .bucket(bucket)
                         .key(fullKey)
                         .contentLength(contentLength)
-                        .serverSideEncryption(sse)
-                        .contentEncoding(contentEncoding)
-                        .build();
+                        .contentEncoding(contentEncoding);
 
+                /*
+                    Handle special case for SSE
+                 */
+                String bucketType = StringUtils.substringAfterLast(bucket, "-");
+                if (bucketMap.get(bucketType).getServerSideEncryption()) {
+                    builderRequest
+                            .serverSideEncryption(ServerSideEncryption.AES256);
+
+                }
+                PutObjectRequest request = builderRequest.build();
                 RequestBody body = RequestBody.fromInputStream(inputStream, contentLength);
 
                 result = Maybe.just(Try.ofNullable(s3Client.putObject(request,body)).get());

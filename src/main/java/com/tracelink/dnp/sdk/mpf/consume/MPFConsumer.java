@@ -43,6 +43,7 @@ import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecords;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -166,7 +167,7 @@ public class MPFConsumer {
 
     private Completable poll() {
 
-        return kafkaConsumer.rxPoll(config.getConsumerPollIntervalMs())
+        return kafkaConsumer.rxPoll(Duration.ofMillis(config.getConsumerPollIntervalMs()))
                 .flatMapCompletable(records -> {
                     KafkaConsumerRecords kafkaConsumerRecords = (KafkaConsumerRecords<String, String>) records;
                     if (kafkaConsumerRecords.isEmpty()) {
@@ -211,8 +212,8 @@ public class MPFConsumer {
                 .onFailure(err -> contextLogger.error("Fail to decode MPFKafkaMessageInternal", err))
                 .map(mpfKafkaMessageInternal -> {
                     // TODO Change info to debug after wrapping up
-                    contextLogger.info("retrieving message from s3 with object id: " +
-                            mpfKafkaMessageInternal.getS3ObjectId());
+                    contextLogger.info("retrieving message from s3 with object id: "
+                            + mpfKafkaMessageInternal.getS3ObjectId());
                     return mpfs3Helper.getMPFMessageFromS3(mpfKafkaMessageInternal);
                 })
                 .get()

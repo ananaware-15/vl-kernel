@@ -186,8 +186,6 @@ public class TLDBQueryConverter implements QueryBuilder {
                 LinkedHashMap<String, Boolean> linkedHashMap = new LinkedHashMap<>();
                 ftsInfo.getSortFieldMap().forEach(linkedHashMap::put);
 
-//                wvTerm = Try.ofNullable(fts(toEffectiveSchemaId(term.getSchemaId()), ftsInfo.getValue(),
-//                        ftsInfo.getSortFieldMap(), ftsInfo.getPageIndex()));
                 wvTerm = Try.ofNullable(fts(toEffectiveSchemaId(term.getSchemaId()), ftsInfo.getValue(),
                         linkedHashMap, ftsInfo.getPageIndex()));
                 break;

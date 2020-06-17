@@ -12,6 +12,7 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.UnsupportedJwtException;
 import io.jsonwebtoken.security.SignatureException;
 import org.apache.commons.lang3.StringUtils;
 
@@ -175,7 +176,7 @@ public class TLAuthzTokenClient {
     private Throwable mapDecodeExceptions(Throwable throwable) {
         if (throwable instanceof ExpiredJwtException) {
             return new UnauthorizedException("Authorization token expired", throwable);
-        } else if (throwable instanceof SignatureException) {
+        } else if (throwable instanceof SignatureException || throwable instanceof UnsupportedJwtException) {
             return new InternalKeyMismatchException("PublicKey mismatch decoding token", throwable);
         } else if (throwable instanceof JwtException || throwable instanceof ClassCastException) {
             return new UnauthorizedException("Invalid Authz Token in request", throwable);

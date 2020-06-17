@@ -69,23 +69,24 @@ public class MPFS3HelperImpl implements MPFS3Helper {
      * @return a Single containing the put object response as a string
      */
     public Single<MPFKafkaMessageInternal> saveMPFMessageToS3(MessageInternal messageInternal) {
-        S3ClientRx s3Client = AwsHubRx.getInstance(contextLogger, moduleContext).
-                getS3ClientRx(messageInternal.getDnpMessageHeaderInternal());
+        S3ClientRx s3Client = AwsHubRx.getInstance(contextLogger, moduleContext)
+                .getS3ClientRx(messageInternal.getDnpMessageHeaderInternal());
         String messageProcessingId = messageInternal.getMpfContextInternal().getMessageProcessingId();
         String s3ObjectId = generateS3ObjectId(messageProcessingId);
         Maybe<PutObjectResponse> response =
-                s3Client.putStringWithoutCheckingForExistingObject(S3TypeEnum.DYNAMIC, s3ObjectId, Json.encode(messageInternal));
+                s3Client.putStringWithoutCheckingForExistingObject(S3TypeEnum.DYNAMIC, s3ObjectId,
+                        Json.encode(messageInternal));
 
-        return response.switchIfEmpty(Single.error(
-                new NotFoundException(S3_RETURNED_EMPTY_RESPONSE))).flatMap(putObjectResponse -> {
-            MPFKafkaMessageInternal kafkaMessageInternal = new MPFKafkaMessageInternal();
-            kafkaMessageInternal.setS3ObjectId(s3ObjectId);
-            // TODO will use s3 object version parameter once multi version support is introduced.
-            // kafkaMessageInternal.setS3ObjectVersion();
-            kafkaMessageInternal.setMpfHeaderInternal(messageInternal.getMpfHeaderInternal());
-            kafkaMessageInternal.setDnpMessageHeaderInternal(messageInternal.getDnpMessageHeaderInternal());
-            return Single.just(kafkaMessageInternal);
-        });
+        return response.switchIfEmpty(Single.error(new NotFoundException(S3_RETURNED_EMPTY_RESPONSE)))
+            .flatMap(putObjectResponse -> {
+                MPFKafkaMessageInternal kafkaMessageInternal = new MPFKafkaMessageInternal();
+                kafkaMessageInternal.setS3ObjectId(s3ObjectId);
+                // TODO will use s3 object version parameter once multi version support is introduced.
+                // kafkaMessageInternal.setS3ObjectVersion();
+                kafkaMessageInternal.setMpfHeaderInternal(messageInternal.getMpfHeaderInternal());
+                kafkaMessageInternal.setDnpMessageHeaderInternal(messageInternal.getDnpMessageHeaderInternal());
+                return Single.just(kafkaMessageInternal);
+            });
     }
 
     /**

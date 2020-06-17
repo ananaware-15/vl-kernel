@@ -36,6 +36,7 @@ import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
+import software.amazon.awssdk.services.s3.model.PutObjectRequest.Builder;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 import software.amazon.awssdk.services.s3.model.ServerSideEncryption;
 
@@ -211,6 +212,15 @@ public class S3ClientRxImpl implements S3ClientRx {
     }
 
     /**
+     * {@inheritDoc}
+     */
+    @Override
+    public Maybe<PutObjectResponse> putObject(S3TypeEnum s3TypeEnum, String keyRelative, InputStream inputStream) {
+        return putObject(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative), inputStream,
+                "application/octet-stream", true);
+    }
+
+    /**
      * internal implementation CREATE  (Should be used for internal calls)
      * @param bucket S3 bucket
      * @param fullKey prefix + keyRelative
@@ -255,7 +265,8 @@ public class S3ClientRxImpl implements S3ClientRx {
      * @param contentLength the length of the input stream.
      * @return {@code Maybe<PutObjectResponse>} Maybe.empty() means object doesn't exist
      */
-    private Maybe<PutObjectResponse> getPutObjectResponse(String bucket, String fullKey, InputStream inputStream, String contentEncoding, Long contentLength) {
+    private Maybe<PutObjectResponse> getPutObjectResponse(String bucket, String fullKey, InputStream inputStream,
+                                                          String contentEncoding, Long contentLength) {
         PutObjectRequest.Builder builderRequest = PutObjectRequest.builder()
                 .bucket(bucket)
                 .key(fullKey)
@@ -275,15 +286,6 @@ public class S3ClientRxImpl implements S3ClientRx {
         RequestBody body = RequestBody.fromInputStream(inputStream, contentLength);
 
         return Maybe.just(Try.ofNullable(s3Client.putObject(request, body)).get());
-    }
-
-    /**
-     * {@inheritDoc}
-     */
-    @Override
-    public Maybe<PutObjectResponse> putObject(S3TypeEnum s3TypeEnum, String keyRelative, InputStream inputStream) {
-        return putObject(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative), inputStream,
-                 "application/octet-stream", true);
     }
 
     /**
@@ -624,7 +626,7 @@ public class S3ClientRxImpl implements S3ClientRx {
         gor.key(key).bucket(bucketName);
     }
 
-    private void porBuilder(String bucketName, String key, PutObjectRequest.Builder por) {
+    private void porBuilder(String bucketName, String key, Builder por) {
         por.key(key).bucket(bucketName);
     }
 

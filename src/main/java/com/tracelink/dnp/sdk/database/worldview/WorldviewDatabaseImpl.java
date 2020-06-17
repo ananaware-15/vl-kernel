@@ -40,11 +40,13 @@ import com.tracelink.wv.client.impl.WorldviewWriteBatchImpl;
 import com.tracelink.wv.common.internal.communication.CommunicationChannelFactory;
 import com.tracelink.wv.common.model.misc.ConsistencyMode;
 import com.tracelink.wv.common.model.tcp.DbConfig;
+import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.tuple.Pair;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -118,7 +120,8 @@ public class WorldviewDatabaseImpl implements Database {
 
     private Single<Try<WorldviewDatabase>> createInternalDb() {
         return Single.just(Try.ofNullable(internalDatabase))
-                .flatMap(ob -> {
+                .observeOn(Schedulers.single())
+                .map(ob -> {
                     if (internalDatabase == null) {
                         WorldviewClientRx worldviewClientRx =
                                 new WorldviewClientLogicalRxImpl(new CommunicationChannelFactory(vertx), contextLogger);
@@ -126,20 +129,19 @@ public class WorldviewDatabaseImpl implements Database {
                                 .setDbName(dbName)
                                 .setDataspace(dataspace)
                                 .build();
-                        contextLogger.info("Worldview initialization. DB name is {}.", dbName);
+                        contextLogger.info("Start TLDB client initialization. DB name is {}.", dbName);
                         // please be careful with blockingGet(), this is a special case to use it here.
                         // this may be a temporary solution to make sure only 1 thread run create db
                         // TODO find solution to replace blockingGet
-                        this.internalDatabase = worldviewClientRx.createDb(dbConfig,
-                                ContextUtils.getChildWriteContext())
+                        internalDatabase = worldviewClientRx.createDb(dbConfig, ContextUtils.getChildWriteContext())
+                                .flatMap(this::loadSchema)
                                 .blockingGet();
-                        return this.loadSchema();
+                        contextLogger.info("Completed TLDB client initialization.");
                     }
-                    return Single.just(internalDatabase);
+                    return internalDatabase;
                 })
                 .map(Try::ofNullable)
-                .onErrorReturn(Try::failure)
-                .subscribeOn(Schedulers.single());
+                .onErrorReturn(Try::failure);
     }
 
     private Single<Try<String>> deleteInternalDb() {
@@ -152,17 +154,28 @@ public class WorldviewDatabaseImpl implements Database {
                 .onErrorReturn(Try::failure);
     }
 
-    private Single<WorldviewDatabase> loadSchema() {
+    private Single<WorldviewDatabase> loadSchema(WorldviewDatabase db) {
         if (appName != null) {
             List<String> schemas = SchemasRepo.getInstance(contextLogger)
                     .getListOfTypesAndRelationshipsSchemasForApp(appName);
-            return insertSchema(schemas)
-                    // propagate the exception from Try to Single
-                    .map(Try::get)
-                    .map(writeResults -> internalDatabase);
+            if (schemas == null || schemas.isEmpty()) {
+                contextLogger.warn("schemas is not found for {}. Will skip schema loading.", appName);
+                return Single.just(db);
+            } else {
+                return insertSchema(db, schemas)
+                        // propagate the exception from Try to Single
+                        .map(Try::get)
+                        .map(writeResults -> {
+                            contextLogger.info("Loaded {} schemas to TLDB for app {} in dataspace {}",
+                                    schemas.size(), appName, dataspace);
+                            return db;
+                        })
+                        .doOnError(e -> contextLogger.error("error in loading schema for app {} in dataspace {}.",
+                                appName, dataspace, e));
+            }
         } else {
-            contextLogger.warn("appName is not assigned for {}, will ignore schema loading.", dbName);
-            return Single.just(internalDatabase);
+            contextLogger.warn("appName is not assigned for {}, will skip schema loading.", dbName);
+            return Single.just(db);
         }
     }
 
@@ -170,7 +183,8 @@ public class WorldviewDatabaseImpl implements Database {
         return Optional.ofNullable(internalDatabase)
                 .map(Try::success)
                 .map(Single::just)
-                .orElseGet(this::createInternalDb);
+                .orElseGet(this::createInternalDb)
+                .observeOn(Schedulers.io());
     }
 
     private Single<Try<WriteResult>> insertOneWithDb(
@@ -417,6 +431,12 @@ public class WorldviewDatabaseImpl implements Database {
                 .flatMap(worldviewDatabase -> chainAsync(worldviewDatabase, params, this::insertManyWithDb));
     }
 
+    private Single<Try<WriteResult>> insertSchema(WorldviewDatabase db, List<String> schemas) {
+        Pair<List<String>, com.tracelink.wv.common.model.context.WriteContext> params = Pair.of(schemas,
+                new com.tracelink.wv.common.model.context.WriteContext());
+        return insertSchemaWithDb(db, params);
+    }
+
     /**
      * Insert Schemas with worldview api.
      *
@@ -424,10 +444,7 @@ public class WorldviewDatabaseImpl implements Database {
      * @return WriteResult from insertSchema
      */
     public Single<Try<WriteResult>> insertSchema(List<String> schemas) {
-        Pair<List<String>, com.tracelink.wv.common.model.context.WriteContext> params = Pair.of(schemas,
-                new com.tracelink.wv.common.model.context.WriteContext());
-        // internalDatabase must be ready before this call
-        return insertSchemaWithDb(internalDatabase, params);
+        return insertSchema(internalDatabase, schemas);
     }
 
     @Override

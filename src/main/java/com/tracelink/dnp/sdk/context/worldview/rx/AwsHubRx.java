@@ -42,6 +42,7 @@ public class AwsHubRx {
 
     /**
      * Creates and Returns an Rx-enabled Aws S3Client w/ preconfigured DnpContextRx attributes
+     * @param eventHeaders the event header containing dataspace and appName.
      *
      * @return {@link S3ClientRx}
      */
@@ -51,11 +52,13 @@ public class AwsHubRx {
 
     /**
      * Creates and Returns an Rx-enabled Aws S3Client w/ preconfigured DnpContextRx attributes
+     * @param dnpMessageHeaderInternal the dnp message internal containing dataspace and appName.
      *
      * @return {@link S3ClientRx}
      */
     public S3ClientRx getS3ClientRx(DNPMessageHeaderInternal dnpMessageHeaderInternal) {
-        return getS3ClientRxByDataSpaceAndAppName(dnpMessageHeaderInternal.getDataSpace(), dnpMessageHeaderInternal.getAppName());
+        return getS3ClientRxByDataSpaceAndAppName(dnpMessageHeaderInternal.getDataSpace(),
+                dnpMessageHeaderInternal.getAppName());
     }
 
     /**

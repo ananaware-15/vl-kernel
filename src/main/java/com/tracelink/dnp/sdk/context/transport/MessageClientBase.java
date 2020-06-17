@@ -38,6 +38,7 @@ public class MessageClientBase {
      * The constructor for MessageClientBase
      * @param logger    - logger
      * @param header    - internal header
+     * @param moduleContext    - the module context
      */
     public MessageClientBase(ContextLogger logger, HeadersInternalRequestHeaderV2 header,
                              ModuleContext moduleContext) {

@@ -188,7 +188,6 @@ public class TLDBQueryConverter implements QueryBuilder {
                 OrderByBuilder isReversedSortMapBuilder = OrderByBuilder.newBuilder();
                 if (ftsInfo.getSortFieldMap() != null) {
                     for (String indexName : ftsInfo.getSortFieldMap().keySet()) {
-                        // the source sort map is opposite to the isReversedSortMap. TLDB is taking isReversedSortMap.
                         isReversedSortMapBuilder.setOrderByField(indexName, !ftsInfo.getSortFieldMap().get(indexName));
                     }
                 }

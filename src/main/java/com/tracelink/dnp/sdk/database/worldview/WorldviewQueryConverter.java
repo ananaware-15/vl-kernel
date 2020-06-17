@@ -183,10 +183,10 @@ public class WorldviewQueryConverter implements QueryBuilder {
                 break;
             case LUCENE_FTS:
                 Term.FtsInfo ftsInfo = term.getFtsInfo();
-                OrderByBuilder isReversedSortMapBuilder = OrderByBuilder.newBuilder();
                 // For sort map in FtsInfo, true for ascending, false for descending.
                 // TLDB is taking isReversedSortMap, which is opposite to the sort map in FtsInfo. We need to convert it
                 // before sending to TLDB.
+                OrderByBuilder isReversedSortMapBuilder = OrderByBuilder.newBuilder();
                 if (ftsInfo.getSortFieldMap() != null) {
                     for (String indexName : ftsInfo.getSortFieldMap().keySet()) {
                         isReversedSortMapBuilder.setOrderByField(indexName, !ftsInfo.getSortFieldMap().get(indexName));

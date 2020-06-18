@@ -102,7 +102,7 @@ public class TLAuthzClient implements AuthzClient {
     }
 
     private Try<String> validateAndDecodeTokenRetry(String jwtAuthzToken) {
-        return VaultKeyLoader.getInstance().reloadSecretFromVault()
+        return VaultKeyLoader.getInstance().loadSecretFromVault()
                 .flatMap(pk -> validateAndDecodeToken(jwtAuthzToken, pk));
     }
 

@@ -66,7 +66,7 @@ public class VaultKeyLoaderTest {
         String pemKey = createPEM(pair);
         PowerMockito.when(vaultClient.getGlobalSecret(anyString(), anyString())).thenReturn(Single.just(pemKey));
 
-        Try<PublicKey> publicKeyTry = VaultKeyLoader.getInstance().reloadSecretFromVault();
+        Try<PublicKey> publicKeyTry = VaultKeyLoader.getInstance().loadSecretFromVault();
         assertThat(publicKeyTry.isSuccess(), is(true));
         assertThat(publicKeyTry.get().getAlgorithm(), is(not(emptyOrNullString())));
     }

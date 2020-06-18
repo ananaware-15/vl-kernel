@@ -16,7 +16,6 @@ import io.jsonwebtoken.SignatureAlgorithm;
 import io.jsonwebtoken.impl.DefaultClaims;
 import io.jsonwebtoken.security.Keys;
 import io.jsonwebtoken.security.SignatureException;
-import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.Before;
 import org.junit.Test;
@@ -81,7 +80,7 @@ public class TLAuthzClientTest {
         vaultKeyLoader = PowerMockito.mock(VaultKeyLoader.class);
         KeyPair keyPair = Keys.keyPairFor(SignatureAlgorithm.RS256);
         PowerMockito.when(vaultKeyLoader.getPublicKey()).thenReturn(Try.success(keyPair.getPublic()));
-        PowerMockito.when(vaultKeyLoader.loadSecretFromVault()).thenReturn(Try.success(keyPair.getPublic()));
+        PowerMockito.when(vaultKeyLoader.reloadSecretFromVault()).thenReturn(Try.success(keyPair.getPublic()));
 
         PowerMockito.mockStatic(VaultKeyLoader.class);
         PowerMockito.when(VaultKeyLoader.getInstance()).thenReturn(vaultKeyLoader);

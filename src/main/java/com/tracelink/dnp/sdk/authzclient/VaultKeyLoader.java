@@ -6,7 +6,6 @@ import com.tracelink.dnp.api.context.secret.rx.SecretClientRx;
 import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sm.VaultAdminClient;
 import com.tracelink.dnp.sm.VaultClient;
-import com.tracelink.dnp.sm.VaultToken;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
 import org.apache.commons.lang3.StringEscapeUtils;
@@ -69,8 +68,7 @@ public class VaultKeyLoader {
      *
      * @return The newly loaded public key
      */
-    public Try<PublicKey> reloadSecretFromVault() {
-        VaultToken.setTOKEN(null);
+    public Try<PublicKey> loadSecretFromVault() {
         return Try.of(() -> loadSecretFromVault(defaultContext).blockingGet())
                 .mapException(Throwable::getCause);
     }

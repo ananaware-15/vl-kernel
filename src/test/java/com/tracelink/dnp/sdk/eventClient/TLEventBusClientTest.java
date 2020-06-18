@@ -147,7 +147,7 @@ public class TLEventBusClientTest {
         VaultKeyLoader vaultKeyLoader = Mockito.mock(VaultKeyLoader.class);
         KeyPair keyPair = Keys.keyPairFor(SignatureAlgorithm.RS256);
         Mockito.when(vaultKeyLoader.getPublicKey()).thenReturn(Try.success(keyPair.getPublic()));
-        Mockito.when(vaultKeyLoader.reloadSecretFromVault()).thenReturn(Try.success(keyPair.getPublic()));
+        Mockito.when(vaultKeyLoader.loadSecretFromVault()).thenReturn(Try.success(keyPair.getPublic()));
         Try.run(() -> FieldUtils.writeDeclaredStaticField(VaultKeyLoader.class, "INSTANCE", vaultKeyLoader, true));
 
         Path currentRelativePath = Paths.get("");

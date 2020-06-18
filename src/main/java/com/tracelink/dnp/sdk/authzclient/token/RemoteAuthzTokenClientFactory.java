@@ -28,6 +28,6 @@ class RemoteAuthzTokenClientFactory implements AuthzTokenClientFactory {
     }
 
     private Try<PublicKey> getRefreshKeyFactory() {
-        return VaultKeyLoader.getInstance().reloadSecretFromVault();
+        return VaultKeyLoader.getInstance().loadSecretFromVault();
     }
 }

@@ -68,12 +68,13 @@ import static org.powermock.api.mockito.PowerMockito.spy;
 // TODO: add test case for getOneAfterTransaction() after it got implemented
 // TODO: add test case for getManyAfterTransaction() after it got implemented
 // TODO: add test case for scanAfterTransaction() after it got implemented
+// TODO: add test case for queryAfterTransaction() after it got implemented
 /**
  * This class includes unit tests for TLDBClientRxImpl.java
- * It contains positive and negative test cases for TLDBRxClient APIs.
+ * It contains positive and negative test cases for TLDBClientRx APIs.
  */
 @RunWith(PowerMockRunner.class)
-@PrepareForTest(SchemasRepo.class)
+@PrepareForTest({SchemasRepo.class})
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 public class TLDBClientRxImplTest {
 
@@ -520,7 +521,7 @@ public class TLDBClientRxImplTest {
         int pageSize = num;
 
         LinkedHashMap<String, SortField.SortFieldOrder> map = new LinkedHashMap<>();
-        map.put(DOG_LUCENE_WEIGHT_INDEX, SortField.SortFieldOrder.DESCENDING);
+        map.put(DOG_LUCENE_WEIGHT_INDEX, SortField.SortFieldOrder.ASCENDING);
         Query query = Filters.query(Filters.fts(DOG_LUCENE_SCHEMA_ID, name, new SortField(map)));
 
         ReadResult queryResult;
@@ -728,7 +729,7 @@ public class TLDBClientRxImplTest {
         String errMsg = "Expected mocked failure";
         doReturn(Single.error(new Exception(errMsg))).when(database).saveMany(any(), any());
         try {
-            clientRx.saveMany(generateRandomDnpUsers(3), mockWriteContext()).blockingGet();
+            clientRx.deleteMany(generateRandomDnpUsers(3), mockWriteContext()).blockingGet();
             fail("Test failed. Expected to throw a mocked exception.");
         } catch (Exception e) {
             assertTrue(e.getMessage().contains(errMsg));
@@ -754,43 +755,77 @@ public class TLDBClientRxImplTest {
         String errMsg = "Expected mocked failure";
         doReturn(Single.error(new Exception(errMsg))).when(database).getMany(any(), any());
         try {
-            clientRx.getMany(generateRandomDnpUsers(3), mockReadContext()).blockingGet();
+            clientRx.getManyLatest(generateRandomDnpUsers(3), mockReadContext()).blockingGet();
             fail("Test failed. Expected to throw a mocked exception.");
         } catch (Exception e) {
             assertTrue(e.getMessage().contains(errMsg));
         }
     }
 
-//    @Test
-//    public void scanNegativeTest() {
-//        WorldviewDatabase database = mockInternalDatabaseForClientRx();
-//        String errMsg = "Expected mocked failure";
-//        String key = "testKey";
-//        doReturn(Single.error(new Exception(errMsg))).when(database).scan(key, anyInt(), any());
-//        try {
-//            clientRx.scan(key, 0, mockReadContext()).blockingGet();
-//            fail("Test failed. Expected to throw a mocked exception.");
-//        } catch (Exception e) {
-//            assertTrue(e.getMessage().contains(errMsg));
-//        }
-//    }
+    @Test
+    public void scanNegativeTest() {
+        WorldviewDatabase database = mockInternalDatabaseForClientRx();
+        String errMsg = "Expected mocked failure";
+        doReturn(Single.error(new Exception(errMsg))).when(database).scan(any(), anyInt(), any());
+        try {
+            clientRx.scan("", 0, mockReadContext()).blockingGet();
+            fail("Test failed. Expected to throw a mocked exception.");
+        } catch (Exception e) {
+            assertTrue(e.getMessage().contains(errMsg));
+        }
+    }
 
+    @Test
+    public void scanLatestNegativeTest() {
+        WorldviewDatabase database = mockInternalDatabaseForClientRx();
+        String errMsg = "Expected mocked failure";
+        doReturn(Single.error(new Exception(errMsg))).when(database).scan(any(), anyInt(), any());
+        try {
+            clientRx.scanLatest("", 0, mockReadContext()).blockingGet();
+            fail("Test failed. Expected to throw a mocked exception.");
+        } catch (Exception e) {
+            assertTrue(e.getMessage().contains(errMsg));
+        }
+    }
 
-// TODO: implement
-//
-//    Single<BatchWriteResult> batchWrite(WriteBatch var1, WriteContext var2);
-//
-//    Single<ReadResult> scanAfterTransaction(String var1, int var2, int var3, ReadContext var4);
-//
-//    Single<ReadResult> scanLatest(String var1, int var2, ReadContext var3);
-//
-//    Single<ReadResult> query(Query var1, ReadContext var2);
-//
-//    Single<ReadResult> queryAfterTransaction(Query var1, long var2, ReadContext var4);
-//
-//    Single<ReadResult> queryLatest(Query var1, ReadContext var2);
-//
-//    WriteBatch createWriteBatch() throws DnpException;
+    @Test
+    public void queryNegativeTest() {
+        WorldviewDatabase database = mockInternalDatabaseForClientRx();
+        String errMsg = "Expected mocked failure";
+        doReturn(Single.error(new Exception(errMsg))).when(database).query(any(), any());
+        try {
+            clientRx.query(Query.builder().build(), mockReadContext()).blockingGet();
+            fail("Test failed. Expected to throw a mocked exception.");
+        } catch (Exception e) {
+            assertTrue(e.getMessage().contains(errMsg));
+        }
+    }
+
+    @Test
+    public void queryLatestNegativeTest() {
+        WorldviewDatabase database = mockInternalDatabaseForClientRx();
+        String errMsg = "Expected mocked failure";
+        doReturn(Single.error(new Exception(errMsg))).when(database).query(any(), any());
+        try {
+            clientRx.queryLatest(Query.builder().build(), mockReadContext()).blockingGet();
+            fail("Test failed. Expected to throw a mocked exception.");
+        } catch (Exception e) {
+            assertTrue(e.getMessage().contains(errMsg));
+        }
+    }
+
+    @Test
+    public void batchWriteNegativeTest() {
+        WorldviewDatabase database = mockInternalDatabaseForClientRx();
+        String errMsg = "Expected mocked failure";
+        doReturn(Single.error(new Exception(errMsg))).when(database).saveMany(any(), any());
+        try {
+            clientRx.batchWrite(clientRx.createWriteBatch(), mockWriteContext()).blockingGet();
+            fail("Test failed. Expected to throw a mocked exception.");
+        } catch (Exception e) {
+            assertTrue(e.getMessage().contains(errMsg));
+        }
+    }
 
     private WorldviewDatabase mockInternalDatabaseForClientRx() {
         WorldviewDatabase database = mock(WorldviewDatabase.class);

@@ -22,6 +22,7 @@ import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRe
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
 import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.exceptions.DnpContextInitializationException;
 import com.tracelink.dnp.sdk.exceptions.HandlerException;
 import com.tracelink.dnp.sdk.handlers.events.DnpEventProcessor;
 import com.tracelink.dnp.sdk.logging.ContextKeys;
@@ -216,7 +217,11 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
         Try<DnpIntermediateRequest<String>> extractedRequest = extractHeadersAndBuildContext(request, topic);
         if (extractedRequest.isFailure()) {
             defaultLogger.error("Error while extracting header information", extractedRequest.getCause());
-            return Completable.complete();
+            Throwable cause = extractedRequest.getCause() instanceof DnpContextInitializationException
+                    ? extractedRequest.getCause().getCause()
+                    : extractedRequest.getCause();
+
+            return replyOnFailure(request, defaultLogger, cause, topic, replyTopic);
         }
 
         return extractedRequest
@@ -438,13 +443,21 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
      * @param replyException Exception
      * @return Completable
      */
-    private Completable replyOnFailure(DnpIntermediateRequest<String> input, Throwable replyException,
-                                       String topic, String replyTopic) {
-        return Single.just(exceptionUtils.createErrorMessage(replyException, topic, replyTopic, input.context().log()))
-                .flatMapCompletable(msg ->
-                        Completable.fromAction(() -> input.event().reply(msg.getRight(), msg.getLeft())))
-                .doOnError(ex -> input.context().log().error(
-                        "Failed to reply for topic: " + input.event().address(), ex))
+    private Completable replyOnFailure(DnpIntermediateRequest<String> input,
+                                       Throwable replyException,
+                                       String topic,
+                                       String replyTopic) {
+        return replyOnFailure(input.event(), input.context().log(), replyException, topic, replyTopic);
+    }
+
+    private Completable replyOnFailure(Message<String> event,
+                                       ContextLogger logger,
+                                       Throwable replyException,
+                                       String topic,
+                                       String replyTopic) {
+        return Single.just(exceptionUtils.createErrorMessage(replyException, topic, replyTopic, logger))
+                .flatMapCompletable(msg -> Completable.fromAction(() -> event.reply(msg.getRight(), msg.getLeft())))
+                .doOnError(ex -> logger.error("Failed to reply for topic: " + event.address(), ex))
                 .onErrorComplete();
     }
 

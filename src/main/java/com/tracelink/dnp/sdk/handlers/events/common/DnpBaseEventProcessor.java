@@ -221,6 +221,12 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                     ? extractedRequest.getCause().getCause()
                     : extractedRequest.getCause();
 
+            if (cause instanceof DnpException) {
+                cause = exceptionUtils.createDnpError((DnpException) cause, request, topic);
+            } else if (cause instanceof HttpCodedException) {
+                cause = exceptionUtils.createError((HttpCodedException) cause, request, topic);
+            }
+
             return replyOnFailure(request, defaultLogger, cause, topic, replyTopic);
         }
 

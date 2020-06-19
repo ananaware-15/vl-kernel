@@ -19,10 +19,12 @@ import com.tracelink.dnp.sdk.authzclient.TLAuthzClient;
 import com.tracelink.dnp.sdk.awsclient.TLAwsRegistry;
 import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.DefaultClients;
+import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
 import com.tracelink.dnp.sdk.database.worldview.WorldviewDatabaseImpl;
 import com.tracelink.dnp.sdk.events.client.TLEventClient;
+import com.tracelink.dnp.sdk.exceptions.DnpContextInitializationException;
 import com.tracelink.dnp.sdk.healthcheck.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.sdk.smclient.SMClientManger;
@@ -206,15 +208,14 @@ public class EventUtils {
                 InternalServerErrorException.class.getSimpleName())) {
             internalHeader.setErrMsg(genericMessage);
         }
-        String erCode = Try.of(internalHeader::getErrCode)
-                .filter(StringUtils::isNoneEmpty)
-                .map(x -> internalHeader.getErrCode())
-                .orElse(errorCode);
+
+        String erCode = StringUtils.defaultIfEmpty(internalHeader.getErrCode(),
+                StringUtils.defaultIfEmpty(errorCode, HandlerErrorCode._200_OK.toString()));
 
         header.withEventName(internalHeader.getEventName())
                 .withCorrelationId(internalHeader.getCorrelationId())
                 .withDataspace(internalHeader.getDataspace())
-                .withErrCode(erCode.isBlank() ? HandlerErrorCode._200_OK.toString() : erCode)
+                .withErrCode(erCode)
                 .withExceptionName(internalHeader.getExceptionName())
                 .withLicensePlate(internalHeader.getLicensePlate())
                 .withIsErr(internalHeader.getIsErr())
@@ -328,7 +329,8 @@ public class EventUtils {
 
         createTLAuthzClient(vertx, headers, contextLogger)
                 .onSuccess(builder::withAuthzClient)
-                .onFailure(e -> contextLogger.error("Failed to construct authz client", e));
+                .onFailure(e -> contextLogger.error("Failed to construct authz client", e))
+                .orElseThrow(ex -> new DnpContextInitializationException(DnpContextBuilder.BuilderType.NON_RX, ex));
 
         return builder.build();
     }
@@ -417,7 +419,7 @@ public class EventUtils {
         private final String appName;
         private final String eventName;
 
-        private FromMethodInfo(String[] parts) {
+        FromMethodInfo(String[] parts) {
             List<String> infoParts = Lists.newArrayList(parts);
             this.environment = infoParts.remove(0);
             this.appName = infoParts.remove(0);

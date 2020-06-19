@@ -126,7 +126,7 @@ public class MPFS3HelperTest {
         s3ClientRx = mock(S3ClientRxImpl.class);
 
         when(s3ClientRx.putStringWithoutCheckingForExistingObject(any(S3TypeEnum.class), anyString(), anyString())).thenReturn(getMockMaybePutObjectResponse());
-        when(s3ClientRx.getString(any(S3TypeEnum.class), anyString())).thenReturn(getMockMaybeString());
+        when(s3ClientRx.getStringWithoutCheckingForExistingObject(any(S3TypeEnum.class), anyString())).thenReturn(getMockMaybeString());
 
         awsHubRx = mock(AwsHubRx.class);
         when(awsHubRx.getS3ClientRx(any(DNPMessageHeaderInternal.class))).thenReturn(s3ClientRx);
@@ -168,7 +168,7 @@ public class MPFS3HelperTest {
 
     @Test
     public void testRetrieveFromS3Failure() {
-        when(s3ClientRx.getString(any(S3TypeEnum.class), anyString())).thenReturn(getMockEmptyMaybeString());
+        when(s3ClientRx.getStringWithoutCheckingForExistingObject(any(S3TypeEnum.class), anyString())).thenReturn(getMockEmptyMaybeString());
 
         MessageInternal messageInternal = createMockMessageInternal();
 

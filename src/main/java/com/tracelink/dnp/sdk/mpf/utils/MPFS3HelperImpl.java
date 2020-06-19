@@ -52,7 +52,8 @@ public class MPFS3HelperImpl implements MPFS3Helper {
         S3ClientRx s3Client = AwsHubRx.getInstance(contextLogger, moduleContext)
                 .getS3ClientRx(mpfKafkaMessageInternal.getDnpMessageHeaderInternal());
         Maybe<String> response =
-                s3Client.getString(S3TypeEnum.DYNAMIC, mpfKafkaMessageInternal.getS3ObjectId());
+                s3Client.getStringWithoutCheckingForExistingObject(
+                        S3TypeEnum.DYNAMIC, mpfKafkaMessageInternal.getS3ObjectId());
 
         return response.flatMapSingle(responseString -> {
             // TODO change to debug after testing.

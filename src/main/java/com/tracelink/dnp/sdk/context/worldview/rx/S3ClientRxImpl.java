@@ -17,6 +17,16 @@ import com.tracelink.dnp.sdk.models.s3.StaticS3;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
+import java.io.ByteArrayInputStream;
+import java.io.InputStream;
+import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import software.amazon.awssdk.core.BytesWrapper;
@@ -39,17 +49,6 @@ import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest.Builder;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 import software.amazon.awssdk.services.s3.model.ServerSideEncryption;
-
-import java.io.ByteArrayInputStream;
-import java.io.InputStream;
-import java.nio.charset.Charset;
-import java.nio.charset.StandardCharsets;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
-import java.util.Optional;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 
 import static java.util.Objects.isNull;
 import static org.apache.commons.lang3.StringUtils.isEmpty;
@@ -357,17 +356,52 @@ public class S3ClientRxImpl implements S3ClientRx {
      */
     @Override
     public Maybe<String> getString(S3TypeEnum s3TypeEnum, String keyRelative) {
+        return getString(s3TypeEnum, keyRelative, true);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public Maybe<String> getStringWithoutCheckingForExistingObject(S3TypeEnum s3TypeEnum, String keyRelative) {
+        return getString(s3TypeEnum, keyRelative, false);
+    }
+
+    /**
+     * internal implementation GET/READ (Should be used for internal calls)
+     * @param s3TypeEnum S3 bucket type
+     * @param keyRelative keyRelative
+     * @param checkObjectExists check if the object exists if true otherwise don't.
+     * @return {@code Maybe<String>} Maybe.empty() means object doesn't exist
+     */
+    private Maybe<String> getString(S3TypeEnum s3TypeEnum, String keyRelative, boolean checkObjectExists) {
         String bucket = getBucketByType(s3TypeEnum);
         String fullKey = generateKey(s3TypeEnum, keyRelative);
 
         Maybe<String> retVal = Maybe.empty();
-        Boolean exists = doesObjectExist(bucket, fullKey);
-        if (exists) {
-            retVal = Try.ofNullable(getObject(bucket, fullKey)
-                .map(BytesWrapper::asInputStream)
-                .map(is -> IOUtils.toString(is, Charset.defaultCharset()))).get();
+        if (checkObjectExists) {
+            Boolean exists = doesObjectExist(bucket, fullKey);
+            if (exists) {
+                retVal = getObjectString(bucket, fullKey);
+            }
+        } else {
+            retVal = getObjectString(bucket, fullKey);
         }
         return retVal;
+    }
+
+    /**
+     * Helper method for getString internal implementation.
+     * Transforms the response object bytes to a string.
+     *
+     * @param bucket  S3 bucket
+     * @param fullKey prefix + keyRelative
+     * @return {@code Maybe<String>} Maybe.empty() means object doesn't exist
+     */
+    private Maybe<String> getObjectString(String bucket, String fullKey) {
+        return Try.ofNullable(getObject(bucket, fullKey)
+                .map(BytesWrapper::asInputStream)
+                .map(is -> IOUtils.toString(is, Charset.defaultCharset()))).get();
     }
 
     /**

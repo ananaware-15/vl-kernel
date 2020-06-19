@@ -4,7 +4,6 @@ import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.authzclient.utils.PolicyUtils;
-import io.vertx.reactivex.core.Vertx;
 import org.junit.Test;
 import org.powermock.api.mockito.PowerMockito;
 
@@ -21,7 +20,7 @@ public class PolicyUtilsTest {
                 "application.aaa"
         );
         ContextLogger logger  = PowerMockito.mock(ContextLogger.class);
-        PolicyUtils policyUtils = new PolicyUtils(new TLOpaClient(8181, Vertx.vertx()),logger);
+        PolicyUtils policyUtils = new PolicyUtils(TLOpaClient.getInstance(),logger);
         policies = policyUtils.sortAvailablePolicies(policies);
 
         List<String> sortedPolicies = Lists.newArrayList(

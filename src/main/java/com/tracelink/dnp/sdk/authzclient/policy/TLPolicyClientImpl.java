@@ -11,7 +11,7 @@ import com.tracelink.dnp.sdk.authzclient.utils.OpaUtils;
 import com.tracelink.dnp.sdk.authzclient.utils.PolicyUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
-import java.util.Iterator;
+
 import java.util.List;
 
 public class TLPolicyClientImpl implements PolicyClient {

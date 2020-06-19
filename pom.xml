@@ -59,8 +59,9 @@
     <dependencies>
 
         <dependency>
-            <groupId>io.vertx</groupId>
+            <groupId>com.tracelink</groupId>
             <artifactId>vertx-core</artifactId>
+            <version>4.0.0-milestone5-SNAPSHOT</version>
         </dependency>
 
         <dependency>

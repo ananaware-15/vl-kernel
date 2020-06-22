@@ -154,7 +154,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>dnp-vertx-ignite</artifactId>
-            <version>4.0.0-milestone5</version>
+            <version>4.1.0-integration-hotfix-2.2.2-SNAPSHOT</version>
         </dependency>
 
         <dependency>

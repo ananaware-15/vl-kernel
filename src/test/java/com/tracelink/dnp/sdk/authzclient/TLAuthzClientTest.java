@@ -100,7 +100,7 @@ public class TLAuthzClientTest {
         Claims claims = new DefaultClaims(Map.of("exp", 1591198212, "iat", 1591194612));
         PowerMockito.when(jwsClaims.getBody()).thenReturn(claims);
 
-        Try<TLAuthzClient> authzClientTry = new TLAuthzClient(vertx, logger)
+        Try<TLAuthzClient> authzClientTry = new TLAuthzClient(logger)
                 .initialize("token", "src");
 
         assertThat(authzClientTry.isSuccess(), is(true));
@@ -114,7 +114,7 @@ public class TLAuthzClientTest {
     public void testInitializeFailExpired() {
         PowerMockito.when(jwsClaims.getBody()).thenThrow(new ExpiredJwtException(null, null, "Expected"));
 
-        Try<TLAuthzClient> authzClientTry = new TLAuthzClient(vertx, logger)
+        Try<TLAuthzClient> authzClientTry = new TLAuthzClient(logger)
                 .initialize("token", "src");
 
         assertThat(authzClientTry.isSuccess(), is(false));
@@ -126,7 +126,7 @@ public class TLAuthzClientTest {
         Claims claims = new DefaultClaims(Map.of("exp", 1591198212, "iat", 1591194612));
         PowerMockito.when(jwsClaims.getBody()).thenThrow(new SignatureException("Expected")).thenReturn(claims);
 
-        Try<TLAuthzClient> authzClientTry = new TLAuthzClient(vertx, logger)
+        Try<TLAuthzClient> authzClientTry = new TLAuthzClient(logger)
                 .initialize("token", "src");
 
         assertThat(authzClientTry.isSuccess(), is(true));
@@ -147,7 +147,7 @@ public class TLAuthzClientTest {
     public void testInitializeFailSignatureTwice() {
         PowerMockito.when(jwsClaims.getBody()).thenThrow(new SignatureException("Expected")).thenThrow(new SignatureException("Expected"));
 
-        Try<TLAuthzClient> authzClientTry = new TLAuthzClient(vertx, logger)
+        Try<TLAuthzClient> authzClientTry = new TLAuthzClient(logger)
                 .initialize("token", "src");
 
         assertThat(authzClientTry.isSuccess(), is(false));

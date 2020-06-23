@@ -4,7 +4,6 @@ import com.tracelink.dnp.api.context.AuthzClient;
 import com.tracelink.dnp.api.context.PolicyClient;
 import com.tracelink.dnp.api.context.RxPolicyClient;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.sdk.authzclient.opa.OpaConfigurationConstants;
 import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyClientImpl;
 import com.tracelink.dnp.sdk.authzclient.policy.TLRxPolicyClientImpl;
@@ -17,7 +16,6 @@ import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.UnsupportedJwtException;
 import io.jsonwebtoken.security.SignatureException;
 import io.vertx.core.json.JsonObject;
-import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.StringUtils;
 
 import java.security.PublicKey;
@@ -29,15 +27,12 @@ public class TLAuthzClient implements AuthzClient {
     private RxPolicyClient rxPolicyClient;
 
     /**
-     * Construct TLAuthzClient.
-     *
-     * @param vertx  - vertx from application
-     * @param logger - logger
+     * Constructor initialize values
+     * @param logger logger
      */
-    public TLAuthzClient(Vertx vertx, ContextLogger logger) {
+    public TLAuthzClient(ContextLogger logger) {
         this.defaultLogger = logger;
-        this.opaClient = new TLOpaClient(OpaConfigurationConstants.OPA_CLIENT_PORT, vertx);
-
+        opaClient = TLOpaClient.getInstance();
     }
 
     /**

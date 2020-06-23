@@ -20,7 +20,6 @@ import com.tracelink.dnp.sdk.awsclient.TLAwsRegistry;
 import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.DefaultClients;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
-import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
 import com.tracelink.dnp.sdk.database.worldview.WorldviewDatabaseImpl;
 import com.tracelink.dnp.sdk.events.client.TLEventClient;
@@ -327,7 +326,7 @@ public class EventUtils {
 
         builder.withSecretClientRx(SMClientManger.getSecretClientRx());
 
-        createTLAuthzClient(vertx, headers, contextLogger)
+        createTLAuthzClient(headers, contextLogger)
                 .onSuccess(builder::withAuthzClient)
                 .onFailure(e -> contextLogger.error("Failed to construct authz client", e))
                 .orElseThrow(ex -> new DnpContextInitializationException(DnpContextBuilder.BuilderType.NON_RX, ex));
@@ -354,7 +353,7 @@ public class EventUtils {
 
         builder.withDatabase(wvDatabase);
 
-        createTLAuthzClient(vertx, headers, contextLogger)
+        createTLAuthzClient(headers, contextLogger)
                 .onSuccess(builder::withAuthzClient);
 
         return builder.build();
@@ -404,10 +403,9 @@ public class EventUtils {
                 "The service is unavailable at this time. Please try again later"));
     }
 
-    private Try<TLAuthzClient> createTLAuthzClient(Vertx vertx,
-                                              HeadersInternalRequestHeaderV2 headers,
-                                              ContextLogger contextLogger) {
-        var client = new TLAuthzClient(vertx, contextLogger);
+    private Try<TLAuthzClient> createTLAuthzClient(HeadersInternalRequestHeaderV2 headers,
+                                                   ContextLogger contextLogger) {
+        var client = new TLAuthzClient(contextLogger);
         return client.initialize(defaultIfEmpty(headers.getContext().getAuthzToken(), "Authz"),
                 defaultIfEmpty(headers.getFromMethod(),
                         createFromMethod(headers.getContext().getAppName(), headers.getEventName())));

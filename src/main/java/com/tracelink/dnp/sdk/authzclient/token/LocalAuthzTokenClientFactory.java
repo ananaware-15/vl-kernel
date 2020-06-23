@@ -6,7 +6,6 @@ import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.SignatureAlgorithm;
 import io.jsonwebtoken.security.Keys;
 import org.apache.commons.lang3.RandomStringUtils;
-import org.apache.commons.lang3.StringUtils;
 import org.joda.time.DateTime;
 
 import java.security.KeyPair;
@@ -39,12 +38,8 @@ class LocalAuthzTokenClientFactory implements AuthzTokenClientFactory {
      * @return An initialized TLAuthzTokenClient instance
      */
     public Try<TLAuthzTokenClient> getInstance(ContextLogger logger, String authzToken) {
-        authzToken = StringUtils.isEmpty(authzToken) || authzToken.equalsIgnoreCase("Authz")
-                ? authzToken
-                : generatedAuthToken;
-
         return new TLAuthzTokenClient(this::getCachedKeyFactory, this::getRefreshKeyFactory, logger)
-                .initialize(authzToken);
+                .initialize(generatedAuthToken);
     }
 
     private Try<PublicKey> getCachedKeyFactory() {

@@ -51,11 +51,11 @@ public class TLPolicyLoader {
         INACTIVE
     }
 
-    private TLPolicyLoader(Vertx ver, Integer opaClientPort,String appId, Long interval,
+    private TLPolicyLoader(Vertx ver, String appId, Long interval,
                            ContextLogger logger, String appName) {
         defaultLogger = logger;
         vertx = ver;
-        opaClient = new TLOpaClient(opaClientPort, vertx);
+        opaClient = TLOpaClient.getInstance();
         applicationId = appId;
         loadingInterval = interval;
         applicationName = appName;
@@ -82,7 +82,7 @@ public class TLPolicyLoader {
      */
     public static TLPolicyLoader init(Vertx vertx, Integer opaClientPort, String appId, Long delay,
                                       ContextLogger defaultLogger, String appName) {
-        tlPolicyLoader = new TLPolicyLoader(vertx, opaClientPort, appId, delay, defaultLogger, appName);
+        tlPolicyLoader = new TLPolicyLoader(vertx, appId, delay, defaultLogger, appName);
         return tlPolicyLoader;
     }
 

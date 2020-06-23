@@ -348,9 +348,10 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
     private DeploymentOptions createDeploymentOptions(String isoGroup, DeploymentData deploymentData) {
         Try<Path> paths = deploymentData.expandJarToTempDirectory();
-        return new DeploymentOptions()
-                .setIsolationGroup(isoGroup)
-                .setExtraClasspath(Collections.singletonList(paths.get().toString()))
+        JsonObject depOptions = new JsonObject();
+        depOptions.put("isolationGroup", isoGroup);
+        depOptions.put("extraClasspath", Collections.singletonList(paths.get().toString()));
+        return new DeploymentOptions(depOptions)
                 .setConfig(createDeploymentOptionsConfig(deploymentData));
     }
 

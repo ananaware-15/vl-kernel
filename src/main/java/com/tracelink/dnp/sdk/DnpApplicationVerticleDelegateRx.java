@@ -4,6 +4,7 @@ import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
 import com.tracelink.dnp.api.module.rx.DnpApplicationModuleRx;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientsRxCache;
@@ -21,6 +22,7 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
         //All singletons, caches specific to this type are initialized here
         // and uninitialized in rxUnRegisterConsumers method
         TLDBClientsRxCache.getInstance().init(getVertex());
+        TLOpaClient.getInstance().init(getVertex());
     }
 
     @Override

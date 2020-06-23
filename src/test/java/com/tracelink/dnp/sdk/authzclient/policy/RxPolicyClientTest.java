@@ -30,6 +30,7 @@ import static org.junit.Assert.assertTrue;
 @RunWith(PowerMockRunner.class)
 @PrepareForTest({TLPolicyLoader.class, TLOpaClient.class, TLOpaInput.class, System.class, OpaUtils.class})
 public class RxPolicyClientTest {
+    TLOpaClient mockOpaClient = PowerMockito.mock(TLOpaClient.class);
 
     Context testingContext = new Context() {
         @Override
@@ -101,7 +102,6 @@ public class RxPolicyClientTest {
         PowerMockito.mockStatic(System.class);
         PowerMockito.when(System.currentTimeMillis()).thenReturn(1578527278L);
 
-        TLOpaClient mockOpaClient = PowerMockito.mock(TLOpaClient.class);
         String tlOpaInput = new TLOpaInput(OpaUtils.generateFullAuthorizationInfo(testingContext, authzToken,
                 "testEnv:testApp:tesApp:TestMethod:v1"))
                 .toJson().toString();
@@ -144,7 +144,7 @@ public class RxPolicyClientTest {
                 8181, "testId", 12L, logger, "testApp");
 
         TLPolicyClientImpl policyClient = new TLPolicyClientImpl(
-                new TLOpaClient(8181, Vertx.vertx()),
+                mockOpaClient,
                 "{\"User\": \"Authz\"}", "testEnv:testApp:tesApp:TestMethod:v1",logger
         );
 

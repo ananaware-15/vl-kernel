@@ -46,6 +46,7 @@ import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
@@ -117,7 +118,10 @@ public class MPFConsumer {
                     .withEnableAutoCommit(false)
                     .withGroupId(config.getConsumerGroupName())
                     .build();
-            kafkaConsumer = KafkaConsumer.create(vertx, kafkaConsumerConfig.toMap());
+            // TODO Refactor configs
+            Map<String, String> consumerConfigs = kafkaConsumerConfig.toMap();
+            consumerConfigs.put("security.protocol", "SSL");
+            kafkaConsumer = KafkaConsumer.create(vertx, consumerConfigs);
             return kafkaConsumer;
         }).flatMapCompletable(consumer -> consumer.rxSubscribe(config.getTopicsToPoll()))
                 .doOnComplete(() -> contextLogger.debug("Successfully Subscribe topics: {}", config.getTopicsToPoll()))
@@ -130,7 +134,11 @@ public class MPFConsumer {
                     .withBootstrapServers(bootstrapServerAddress)
                     .withRetries(3)
                     .build();
-            kafkaProducer = KafkaProducer.create(vertx, kafkaProducerConfig.toMap());
+            // TODO Refactor configs
+            Map<String, String> producerConfigs = kafkaProducerConfig.toMap();
+            producerConfigs.put("security.protocol", "SSL");
+            producerConfigs.put("metadata.broker-list", bootstrapServerAddress);
+            kafkaProducer = KafkaProducer.create(vertx, producerConfigs);
         }).doOnError(err -> contextLogger.error("Fail to create kafka producer", err));
     }
 

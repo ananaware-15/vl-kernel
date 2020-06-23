@@ -66,7 +66,8 @@ public  class MPFMessageControllerBuilder {
         this.messageProcessor = getMessageProcessor();
         this.context = buildContext();
         this.mpfContext = buildMpfContext();
-        this.payload = decodePayload();
+        ClassLoader moduleClassLoader = messageProcessor.getClass().getClassLoader();
+        this.payload = decodePayload(moduleClassLoader);
 
         MPFIntermidateMessage mpfIntermidateMessage = new MPFIntermidateMessage(messageInternal, context,
                 mpfContext, payload);
@@ -100,10 +101,10 @@ public  class MPFMessageControllerBuilder {
         return null;
     }
 
-    private TLObject decodePayload() {
+    private TLObject decodePayload(ClassLoader moduleClassLoader) {
         return Try.ofNullable(messageInternal.getMpfHeaderInternal().getPayloadSchemaName())
                 .map(PojoSchemaUtils::getFullClassName)
-                .flatMap(className -> Try.of(() -> Class.forName(className)))
+                .flatMap(className -> Try.of(() -> moduleClassLoader.loadClass(className)))
                 .flatMap(clazz -> Json.decodeValue(messageInternal.getPayload(), clazz))
                 .map(tlObject -> (TLObject) tlObject)
                 .orElseThrow(err -> new RuntimeException(err));

@@ -37,6 +37,7 @@ import com.tracelink.kafka.client.util.AWSKafkaUtil;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumer;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
@@ -176,6 +177,7 @@ public class MPFConsumer {
     private Completable poll() {
 
         return kafkaConsumer.rxPoll(Duration.ofMillis(config.getConsumerPollIntervalMs()))
+                .observeOn(Schedulers.io())
                 .flatMapCompletable(records -> {
                     KafkaConsumerRecords kafkaConsumerRecords = (KafkaConsumerRecords<String, String>) records;
                     if (kafkaConsumerRecords.isEmpty()) {

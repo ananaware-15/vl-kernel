@@ -13,6 +13,8 @@ import com.tracelink.kafka.client.util.AWSKafkaUtil;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
 
+import java.util.Map;
+
 /**
  * The class for ProducerRegistry
  */
@@ -40,7 +42,11 @@ public class ProducerRegistry {
                 .withBootstrapServers(bootstrapServerAddress)
                 .withRetries(3)
                 .build();
-        kafkaProducer = KafkaProducer.create(vertx, kafkaProducerConfig.toMap());
+        // TODO Refactor configs
+        Map<String, String> producerConfigs = kafkaProducerConfig.toMap();
+        producerConfigs.put("security.protocol", "SSL");
+        producerConfigs.put("metadata.broker-list", bootstrapServerAddress);
+        kafkaProducer = KafkaProducer.create(vertx, producerConfigs);
         initialized = true;
     }
 

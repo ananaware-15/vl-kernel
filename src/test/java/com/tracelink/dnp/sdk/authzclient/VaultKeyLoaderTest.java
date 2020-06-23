@@ -1,10 +1,23 @@
 package com.tracelink.dnp.sdk.authzclient;
 
-
+import com.tracelink.dnp.api.context.Context;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sm.VaultClient;
+import com.tracelink.dnp.utils.functional.Try;
+import io.reactivex.Single;
 import org.bouncycastle.jce.provider.BouncyCastleProvider;
 import org.bouncycastle.openssl.jcajce.JcaPEMWriter;
-import org.junit.Assert;
-import org.junit.Ignore;
+import org.junit.Before;
+import org.junit.BeforeClass;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.junit.runners.BlockJUnit4ClassRunner;
+import org.mockito.Mock;
+import org.powermock.api.mockito.PowerMockito;
+import org.powermock.core.classloader.annotations.PowerMockIgnore;
+import org.powermock.core.classloader.annotations.PrepareForTest;
+import org.powermock.modules.junit4.PowerMockRunner;
+import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import java.io.IOException;
 import java.io.StringWriter;
@@ -12,24 +25,53 @@ import java.security.InvalidAlgorithmParameterException;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.NoSuchAlgorithmException;
-import java.security.interfaces.ECPublicKey;
+import java.security.PublicKey;
 import java.security.spec.ECGenParameterSpec;
 
+import static org.hamcrest.Matchers.emptyOrNullString;
+import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.nullValue;
+import static org.junit.Assert.assertThat;
+import static org.mockito.ArgumentMatchers.anyString;
+
+@RunWith(PowerMockRunner.class)
+@PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
+@PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "sun.security.ssl.*"})
+@PrepareForTest({VaultClient.class, VaultKeyLoader.class})
 public class VaultKeyLoaderTest {
 
-    @Ignore
-    public void testKeyParsing() {
-        try {
-            KeyPair pair = createECDSAKeyPair();
-            VaultKeyLoader.getInstance().decodeSecretKey(createPEM(pair));
-        } catch (Exception e) {
-            e.printStackTrace();
-        }
-        ECPublicKey decodedKey =  (ECPublicKey)VaultKeyLoader.getInstance().getPublicKey();
-        Assert.assertNotNull(decodedKey);
+    @Mock
+    private VaultClient vaultClient;
+
+    @BeforeClass
+    public static void beforeAll() {
+        Context context = PowerMockito.mock(Context.class);
+
+        ContextLogger logger = PowerMockito.mock(ContextLogger.class);
+        PowerMockito.when(context.log()).thenReturn(logger);
+
+        VaultKeyLoader.getInstance().setDefaultContext(context);
     }
-    private KeyPair createECDSAKeyPair()
-            throws InvalidAlgorithmParameterException, NoSuchAlgorithmException {
+
+    @Before
+    public void beforeEach() throws Exception {
+        vaultClient = PowerMockito.mock(VaultClient.class);
+        PowerMockito.whenNew(VaultClient.class).withAnyArguments().thenReturn(vaultClient);
+    }
+
+    @Test
+    public void testLoadSecretFromVault() throws Exception {
+        KeyPair pair = createECDSAKeyPair();
+        String pemKey = createPEM(pair);
+        PowerMockito.when(vaultClient.getGlobalSecret(anyString(), anyString())).thenReturn(Single.just(pemKey));
+
+        Try<PublicKey> publicKeyTry = VaultKeyLoader.getInstance().loadSecretFromVault();
+        assertThat(publicKeyTry.isSuccess(), is(true));
+        assertThat(publicKeyTry.get().getAlgorithm(), is(not(emptyOrNullString())));
+    }
+
+    private KeyPair createECDSAKeyPair() throws InvalidAlgorithmParameterException, NoSuchAlgorithmException {
 
         KeyPairGenerator kpg = KeyPairGenerator.getInstance("ECDSA", new BouncyCastleProvider());
         kpg.initialize(new ECGenParameterSpec("prime256v1"));

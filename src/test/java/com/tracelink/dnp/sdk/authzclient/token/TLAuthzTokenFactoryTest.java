@@ -5,34 +5,59 @@ import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.utils.functional.Try;
-import org.apache.commons.lang3.StringUtils;
+import org.junit.Before;
 import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.junit.runners.BlockJUnit4ClassRunner;
+import org.mockito.Mock;
 import org.powermock.api.mockito.PowerMockito;
+import org.powermock.core.classloader.annotations.PowerMockIgnore;
+import org.powermock.modules.junit4.PowerMockRunner;
+import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
+import static org.hamcrest.Matchers.emptyOrNullString;
+import static org.hamcrest.Matchers.instanceOf;
+import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.not;
+import static org.junit.Assert.assertThat;
 
+@RunWith(PowerMockRunner.class)
+@PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
+@PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 public class TLAuthzTokenFactoryTest {
-    @Test
-    public void getTokenClient_Local_Valid() {
-        ContextLogger logger = PowerMockito.mock(ContextLogger.class);
-        DnpContextBuilder builder = PowerMockito.mock(DnpContextBuilder.class);
+
+    @Mock
+    private ContextLogger logger;
+
+    @Mock
+    private DnpContextBuilder builder;
+
+    @Before
+    public void beforeEach() {
+        logger = PowerMockito.mock(ContextLogger.class);
+        builder = PowerMockito.mock(DnpContextBuilder.class);
         PowerMockito.when(builder.getLogger()).thenReturn(logger);
-
-        TLAuthzTokenFactory factory = new TLAuthzTokenFactory();
-
-        System.setProperty("local", "true");
-        TLAuthzTokenClient client = factory.getTokenClient(builder);
-
-        assertTrue(StringUtils.isNotEmpty(client.getNetworkNodeId()));
     }
 
     @Test
-    public void getTokenClient_Remote_VaultPublicKeyFailure() {
+    public void testGetTokenClientForLocal() {
+        System.setProperty("local", "true");
+
+        TLAuthzTokenFactory factory = new TLAuthzTokenFactory();
+
+        Try<TLAuthzTokenClient> clientTry = factory.getTokenClient(builder);
+        assertThat(clientTry.isSuccess(), is(true));
+
+        TLAuthzTokenClient client = clientTry.get();
+        assertThat(client.getUserId(), is(not(emptyOrNullString())));
+        assertThat(client.getUserEmail(), is(not(emptyOrNullString())));
+        assertThat(client.getNetworkNodeId(), is(not(emptyOrNullString())));
+    }
+
+    @Test
+    public void testGetTokenClientForRemote() {
         System.setProperty("local", "false");
-        ContextLogger logger = PowerMockito.mock(ContextLogger.class);
-        DnpContextBuilder builder = PowerMockito.mock(DnpContextBuilder.class);
-        PowerMockito.when(builder.getLogger()).thenReturn(logger);
+
         HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2()
                 .withContext(
                         new HeaderContextV2()
@@ -42,11 +67,8 @@ public class TLAuthzTokenFactoryTest {
 
         TLAuthzTokenFactory factory = new TLAuthzTokenFactory();
 
-        Try.of(() -> factory.getTokenClient(builder))
-                .onSuccess(() -> { throw new RuntimeException("Test should fail"); })
-                .onFailure(e -> {
-                    assertTrue("should be IllegalArgumentException", e instanceof  IllegalArgumentException);
-                    assertEquals("should contain message", "Vault Public Key not found", e.getMessage());
-                });
+        Try<TLAuthzTokenClient> clientTry = factory.getTokenClient(builder);
+        assertThat(clientTry.isSuccess(), is(false));
+        assertThat(clientTry.getCause(), is(instanceOf(NullPointerException.class)));
     }
 }

@@ -20,7 +20,7 @@ public class ContextUtils {
             WriteContext defaultContext = new WriteContext();
             return new WriteContext(defaultContext.getLogger().createChildLogger());
         } else if (writeContext.getLogger() == null) {
-            ContextLogger logger = DnpLoggerFactory.builder(null)
+            ContextLogger logger = DnpLoggerFactory.builder()
                     .createLogger("TLDBClient")
                     .createChildLogger();
             writeContext.setLogger(logger);
@@ -53,7 +53,7 @@ public class ContextUtils {
             ReadContext defaultContext = new ReadContext();
             return new ReadContext(defaultContext.getLogger().createChildLogger());
         } else if (readContext.getLogger() == null) {
-            ContextLogger logger = DnpLoggerFactory.builder(null)
+            ContextLogger logger = DnpLoggerFactory.builder()
                     .createLogger("TLDBClient")
                     .createChildLogger();
             readContext.setLogger(logger);

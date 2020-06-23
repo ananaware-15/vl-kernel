@@ -348,7 +348,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
     }
 
     private ContextLogger createLogger(String licensePlate) {
-        return Utils.createLogger(vertx, "default", "startup", "prometheus",
+        return Utils.createLogger("default", "startup", "prometheus",
                 TLEventProcessor.class, licensePlate, moduleContext);
     }
 
@@ -361,7 +361,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         } else {
             loggerClazz = null;
         }
-        return Utils.createLogger(vertx, dataspace, eventName, ownerId, loggerClazz, licensePlate, moduleContext);
+        return Utils.createLogger(dataspace, eventName, ownerId, loggerClazz, licensePlate, moduleContext);
     }
 
     private ContextLogger createLogger(HeadersInternalRequestHeaderV2 headers) {

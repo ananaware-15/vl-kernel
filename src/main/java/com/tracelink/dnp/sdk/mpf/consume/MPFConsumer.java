@@ -120,7 +120,7 @@ public class MPFConsumer {
             this.moduleClassLoader = getClass().getClassLoader();
             return Completable.complete();
         } else {
-            return Utils.getModuleClassLoader(moduleContext)
+            return new Utils().getModuleClassLoader(moduleContext)
                     .flatMapCompletable(moduleClassLoader -> {
                         this.moduleClassLoader = moduleClassLoader;
                         return Completable.complete();

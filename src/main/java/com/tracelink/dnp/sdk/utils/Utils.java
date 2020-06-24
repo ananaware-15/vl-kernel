@@ -11,6 +11,7 @@ import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.core.Vertx;
 
 import java.io.File;
+import java.lang.reflect.Method;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.util.Objects;
@@ -164,13 +165,25 @@ public class Utils {
      * @param moduleContext     - module context
      * @return                  - module class loader
      */
-    public static Single<ClassLoader> getModuleClassLoader(ModuleContext moduleContext) {
+    public Single<ClassLoader> getModuleClassLoader(ModuleContext moduleContext) {
 
+//        return Try.of(() -> {
+//            File file = new File(moduleContext.getJar());
+//            URL url = file.toURI().toURL();          // file:/c:/myclasses/
+//            URL[] urls = new URL[]{url};
+//            return (ClassLoader)new URLClassLoader(urls, Utils.class.getClassLoader());
+//        }).toSingle();
+        System.out.println("Add path to module class loader");
         return Try.of(() -> {
             File file = new File(moduleContext.getJar());
-            URL url = file.toURI().toURL();          // file:/c:/myclasses/
+            URL url = file.toURI().toURL();
             URL[] urls = new URL[]{url};
-            return (ClassLoader)new URLClassLoader(urls, Utils.class.getClassLoader());
+            URLClassLoader moduleClassLoader = (URLClassLoader)this.getClass().getClassLoader();
+            Class urlClass = URLClassLoader.class;
+            Method method = urlClass.getDeclaredMethod("addURL", new Class[]{URL.class});
+            method.setAccessible(true);
+            method.invoke(moduleClassLoader, urls);
+            return (ClassLoader)moduleClassLoader;
         }).toSingle();
     }
 }

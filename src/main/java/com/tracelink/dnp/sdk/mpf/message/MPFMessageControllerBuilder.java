@@ -107,7 +107,7 @@ public  class MPFMessageControllerBuilder {
     }
 
     private TLObject decodePayload() {
-        System.out.println("Using default class loader");
+        System.out.println("Using default class loader that has path");
         return Try.ofNullable(messageInternal.getMpfHeaderInternal().getPayloadSchemaName())
                 .map(PojoSchemaUtils::getFullClassName)
                 .flatMap(className -> Try.of(() -> Class.forName(className)))

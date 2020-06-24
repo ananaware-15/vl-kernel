@@ -170,7 +170,7 @@ public class Utils {
             File file = new File(moduleContext.getJar());
             URL url = file.toURI().toURL();          // file:/c:/myclasses/
             URL[] urls = new URL[]{url};
-            return (ClassLoader)new URLClassLoader(urls);
+            return (ClassLoader)new URLClassLoader(urls, Utils.class.getClassLoader());
         }).toSingle();
     }
 }

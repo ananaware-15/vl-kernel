@@ -107,9 +107,11 @@ public  class MPFMessageControllerBuilder {
     }
 
     private TLObject decodePayload() {
+        System.out.println("Using default class loader");
         return Try.ofNullable(messageInternal.getMpfHeaderInternal().getPayloadSchemaName())
                 .map(PojoSchemaUtils::getFullClassName)
-                .flatMap(className -> Try.of(() -> classLoader.loadClass(className)))
+                .flatMap(className -> Try.of(() -> Class.forName(className)))
+                //.flatMap(className -> Try.of(() -> classLoader.loadClass(className)))
                 .flatMap(clazz -> Json.decodeValue(messageInternal.getPayload(), clazz))
                 .map(tlObject -> (TLObject) tlObject)
                 .orElseThrow(err -> new RuntimeException(err));

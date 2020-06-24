@@ -285,7 +285,7 @@ public class S3ClientRxImpl implements S3ClientRx {
         PutObjectRequest request = builderRequest.build();
         RequestBody body = RequestBody.fromInputStream(inputStream, contentLength);
 
-        return Maybe.just(Try.ofNullable(s3Client.putObject(request, body)).get());
+        return Try.ofNullable(s3Client.putObject(request, body)).toMaybe();
     }
 
     /**

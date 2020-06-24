@@ -45,7 +45,6 @@ public class ProducerRegistry {
         // TODO Refactor configs
         Map<String, String> producerConfigs = kafkaProducerConfig.toMap();
         producerConfigs.put("security.protocol", "SSL");
-        producerConfigs.put("metadata.broker-list", bootstrapServerAddress);
         kafkaProducer = KafkaProducer.create(vertx, producerConfigs);
         initialized = true;
     }

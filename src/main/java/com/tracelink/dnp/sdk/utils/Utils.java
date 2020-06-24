@@ -6,9 +6,13 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.logging.ContextKeys;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.utils.functional.Try;
+import io.reactivex.Single;
 import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.core.Vertx;
 
+import java.io.File;
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.util.Objects;
 
 public class Utils {
@@ -153,5 +157,20 @@ public class Utils {
                         .withModuleVersion(c.getBuildName()));
 
         return logBuilder;
+    }
+
+    /**
+     * Create a class loader based on the module class path
+     * @param moduleContext     - module context
+     * @return                  - module class loader
+     */
+    public static Single<ClassLoader> getModuleClassLoader(ModuleContext moduleContext) {
+
+        return Try.of(() -> {
+            File file = new File(moduleContext.getJar());
+            URL url = file.toURI().toURL();          // file:/c:/myclasses/
+            URL[] urls = new URL[]{url};
+            return (ClassLoader)new URLClassLoader(urls);
+        }).toSingle();
     }
 }

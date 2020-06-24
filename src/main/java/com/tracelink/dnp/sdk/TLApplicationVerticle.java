@@ -73,7 +73,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     protected Completable onStartup() {
         // set vertx instance in VertxUtils (lib-admin-utils)
         VertxUtils.getInstance().init(vertx);
-        ContextLogger policyLogger = Utils.createLogger(vertx,
+        ContextLogger policyLogger = Utils.createLogger(
                 Utils.STARTUP_DATASPACE, "authorization-manager:policy", Utils.STARTUP_OWNERID,
                 getClass(), null, moduleContext);
 
@@ -265,7 +265,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
             LogLicensePlate logLicensePlate = new LogLicensePlate(parent.baseLogger.getLicensePlate());
 
             this.parent = parent;
-            this.defaultLogger = Utils.createLogger(getVertex(),
+            this.defaultLogger = Utils.createLogger(
                     Utils.STARTUP_DATASPACE, Utils.STARTUP_EVENTNAME, Utils.STARTUP_OWNERID,
                     this.getClass(), logLicensePlate.generateChildLicensePlate(), parent.moduleContext);
         }

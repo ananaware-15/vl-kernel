@@ -134,7 +134,7 @@ public class TLEventBusClientTest {
         VertxOptions vertxOptions = new VertxOptions().setClusterManager(mgr).setMetricsOptions(micrometerMetricsOptions);
         vertx = Vertx.rxClusteredVertx(vertxOptions).blockingGet();
         contextLogger =
-                Utils.createLogger(vertx, "", "", "", TLEventBusClientTest.class, null, null);
+                Utils.createLogger("", "", "", TLEventBusClientTest.class, null, null);
 
         WorldviewClientsCache.getInstance().init(vertx);
         //Clearing the ApplicationHealthCheck INSTANCE in case it was already initialized.

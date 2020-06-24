@@ -16,7 +16,6 @@ import io.jsonwebtoken.SignatureAlgorithm;
 import io.jsonwebtoken.impl.DefaultClaims;
 import io.jsonwebtoken.security.Keys;
 import io.jsonwebtoken.security.SignatureException;
-import io.vertx.reactivex.core.Vertx;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -51,9 +50,6 @@ import static org.mockito.ArgumentMatchers.anyString;
 public class TLAuthzClientTest {
 
     @Mock
-    private Vertx vertx;
-
-    @Mock
     private ContextLogger logger;
 
     @Mock
@@ -65,7 +61,6 @@ public class TLAuthzClientTest {
     @SuppressWarnings("unchecked")
     @Before
     public void beforeEach() throws Exception {
-        vertx = PowerMockito.mock(Vertx.class);
         logger = PowerMockito.mock(ContextLogger.class);
 
         TLOpaClient tlOpaClient = PowerMockito.mock(TLOpaClient.class);

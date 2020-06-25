@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.utils;
 
 import com.tracelink.dnp.api.configuration.LoggingConfiguration;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.context.ModuleClassLoader;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.logging.ContextKeys;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
@@ -173,17 +174,18 @@ public class Utils {
 //            URL[] urls = new URL[]{url};
 //            return (ClassLoader)new URLClassLoader(urls, Utils.class.getClassLoader());
 //        }).toSingle();
-        System.out.println("Add path to module class loader");
-        return Try.of(() -> {
-            File file = new File(moduleContext.getJar());
-            URL url = file.toURI().toURL();
-            URL[] urls = new URL[]{url};
-            URLClassLoader moduleClassLoader = (URLClassLoader)this.getClass().getClassLoader();
-            Class urlClass = URLClassLoader.class;
-            Method method = urlClass.getDeclaredMethod("addURL", new Class[]{URL.class});
-            method.setAccessible(true);
-            method.invoke(moduleClassLoader, urls);
-            return (ClassLoader)moduleClassLoader;
-        }).toSingle();
+        System.out.println("Module class loader is " + ModuleClassLoader.getModuleClassLoader().getName());
+        return Single.just(ModuleClassLoader.getModuleClassLoader());
+//        return Try.of(() -> {
+//            File file = new File(moduleContext.getJar());
+//            URL url = file.toURI().toURL();
+//            URL[] urls = new URL[]{url};
+//            URLClassLoader moduleClassLoader = (URLClassLoader)this.getClass().getClassLoader();
+//            Class urlClass = URLClassLoader.class;
+//            Method method = urlClass.getDeclaredMethod("addURL", new Class[]{URL.class});
+//            method.setAccessible(true);
+//            method.invoke(moduleClassLoader, urls);
+//            return (ClassLoader)moduleClassLoader;
+//        }).toSingle();
     }
 }

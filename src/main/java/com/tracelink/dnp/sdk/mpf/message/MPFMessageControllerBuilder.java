@@ -11,6 +11,7 @@ package com.tracelink.dnp.sdk.mpf.message;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.messages.MPFContext;
+import com.tracelink.dnp.sdk.context.ModuleClassLoader;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.DnpActivityProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.DnpDeciderProcessor;
@@ -107,10 +108,10 @@ public  class MPFMessageControllerBuilder {
     }
 
     private TLObject decodePayload() {
-        System.out.println("Using default class loader that has path");
+        System.out.println("Using application verticle class");
         return Try.ofNullable(messageInternal.getMpfHeaderInternal().getPayloadSchemaName())
                 .map(PojoSchemaUtils::getFullClassName)
-                .flatMap(className -> Try.of(() -> Class.forName(className)))
+                .flatMap(className -> Try.of(() -> ModuleClassLoader.getModuleClassLoader().loadClass(className)))
                 //.flatMap(className -> Try.of(() -> classLoader.loadClass(className)))
                 .flatMap(clazz -> Json.decodeValue(messageInternal.getPayload(), clazz))
                 .map(tlObject -> (TLObject) tlObject)

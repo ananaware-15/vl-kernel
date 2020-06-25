@@ -16,6 +16,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.worldview.TLDBClientImpl;
+import com.tracelink.dnp.sdk.database.worldview.util.TLDBTestClient;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.utils.ResourceUtils;
@@ -155,8 +156,11 @@ public class TLDBClientImpTest {
 
     @Test
     public void insertOnePositiveTest() {
-        WriteResult writeResult = client.insertOne(randomDnpUser(), mockWriteContext()).get();
+        TLDBTestClient tldbTestClient = new TLDBTestClient(client);
+        WriteResult writeResult = tldbTestClient.insertOne(randomDnpUser(), mockWriteContext());
         assertEquals(writeResult.documents().size(), 1);
+//        WriteResult writeResult = client.insertOne(randomDnpUser(), mockWriteContext()).get();
+//        assertEquals(writeResult.documents().size(), 1);
     }
 
     @Test

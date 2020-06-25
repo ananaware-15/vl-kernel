@@ -339,6 +339,9 @@ public class TLDBClientRxImpl implements TLDBClientRx {
             case VALIDATION_ERROR:
                 dnpException = new ValidationException(code.name(), ex);
                 break;
+            case NOT_FOUND:
+                dnpException = new NotFoundException(code.name(), ex);
+                break;
             case SERVER_BUSY:
                 dnpException = new ServiceTemporaryUnavailableException(code.name(), ex);
                 break;

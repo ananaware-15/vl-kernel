@@ -28,25 +28,23 @@ import com.tracelink.dnp.sdk.database.result.WorldviewDeleteResultImpl;
 import com.tracelink.dnp.sdk.database.result.WorldviewReadResultImpl;
 import com.tracelink.dnp.sdk.database.result.WorldviewWriteResultImpl;
 import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.wv.client.api.WorldviewClientRx;
-import com.tracelink.wv.client.api.WorldviewDatabase;
-import com.tracelink.wv.client.api.WorldviewWriteBatch;
-import com.tracelink.wv.client.api.WorldviewWriteOptions;
+import com.tracelink.wv.client.admin.TLDBAdminClientRxImpl;
+import com.tracelink.wv.client.api.TLDBAdminClientRx;
+import com.tracelink.wv.client.api.TLDatabase;
+import com.tracelink.wv.client.api.TLDBWriteBatch;
+import com.tracelink.wv.client.api.TLDBWriteOptions;
+import com.tracelink.wv.client.database.TLDBWriteBatchImpl;
 import com.tracelink.wv.client.exception.WvClientException;
 import com.tracelink.wv.client.exception.WvReadException;
 import com.tracelink.wv.client.exception.WvWriteException;
-import com.tracelink.wv.client.impl.WorldviewClientLogicalRxImpl;
-import com.tracelink.wv.client.impl.WorldviewWriteBatchImpl;
 import com.tracelink.wv.common.internal.communication.CommunicationChannelFactory;
 import com.tracelink.wv.common.model.misc.ConsistencyMode;
 import com.tracelink.wv.common.model.tcp.DbConfig;
-import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.tuple.Pair;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -57,7 +55,7 @@ import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveKey
 @Deprecated
 public class WorldviewDatabaseImpl implements Database {
 
-    private WorldviewDatabase internalDatabase;
+    private TLDatabase internalDatabase;
 
     private String appName;
 
@@ -118,13 +116,13 @@ public class WorldviewDatabaseImpl implements Database {
         return this;
     }
 
-    private Single<Try<WorldviewDatabase>> createInternalDb() {
+    private Single<Try<TLDatabase>> createInternalDb() {
         return Single.just(Try.ofNullable(internalDatabase))
                 .observeOn(Schedulers.single())
                 .map(ob -> {
                     if (internalDatabase == null) {
-                        WorldviewClientRx worldviewClientRx =
-                                new WorldviewClientLogicalRxImpl(new CommunicationChannelFactory(vertx), contextLogger);
+                        TLDBAdminClientRx worldviewClientRx =
+                                new TLDBAdminClientRxImpl(new CommunicationChannelFactory(vertx), contextLogger);
                         DbConfig dbConfig = DbConfig.DbConfigBuilder.newInstance()
                                 .setDbName(dbName)
                                 .setDataspace(dataspace)
@@ -146,15 +144,15 @@ public class WorldviewDatabaseImpl implements Database {
 
     private Single<Try<String>> deleteInternalDb() {
         contextLogger.info("Worldview initialization. DB name is {}.", dbName);
-        WorldviewClientRx worldviewClientRx =
-                new WorldviewClientLogicalRxImpl(new CommunicationChannelFactory(vertx), contextLogger);
+        TLDBAdminClientRx worldviewClientRx =
+                new TLDBAdminClientRxImpl(new CommunicationChannelFactory(vertx), contextLogger);
         return worldviewClientRx.deleteDataspace(dataspace, ContextUtils.getChildWriteContext())
                 .doOnSuccess(dsName -> WorldviewClientsCache.getInstance().removeWvClientsWithDataspace(dataspace))
                 .map(Try::ofNullable)
                 .onErrorReturn(Try::failure);
     }
 
-    private Single<WorldviewDatabase> loadSchema(WorldviewDatabase db) {
+    private Single<TLDatabase> loadSchema(TLDatabase db) {
         if (appName != null) {
             List<String> schemas = SchemasRepo.getInstance(contextLogger)
                     .getListOfTypesAndRelationshipsSchemasForApp(appName);
@@ -179,7 +177,7 @@ public class WorldviewDatabaseImpl implements Database {
         }
     }
 
-    private Single<Try<WorldviewDatabase>> getDbInstance() {
+    private Single<Try<TLDatabase>> getDbInstance() {
         return Optional.ofNullable(internalDatabase)
                 .map(Try::success)
                 .map(Single::just)
@@ -188,7 +186,7 @@ public class WorldviewDatabaseImpl implements Database {
     }
 
     private Single<Try<WriteResult>> insertOneWithDb(
-            WorldviewDatabase db, Pair<String, com.tracelink.wv.common.model.context.WriteContext> params) {
+            TLDatabase db, Pair<String, com.tracelink.wv.common.model.context.WriteContext> params) {
         return db.insertOne(params.getLeft(), ContextUtils.getChildWriteContext(params.getRight()))
                 .map(res -> res.map(WorldviewWriteResultImpl::new)
                         .map(r -> (WriteResult) r)
@@ -197,7 +195,7 @@ public class WorldviewDatabaseImpl implements Database {
     }
 
     private Single<Try<WriteResult>> saveOneWithDb(
-            WorldviewDatabase db, Pair<String, com.tracelink.wv.common.model.context.WriteContext> params) {
+            TLDatabase db, Pair<String, com.tracelink.wv.common.model.context.WriteContext> params) {
         return db.saveOne(params.getLeft(), ContextUtils.getChildWriteContext(params.getRight()))
                 .map(res -> res.map(WorldviewWriteResultImpl::new)
                         .map(r -> (WriteResult) r)
@@ -206,7 +204,7 @@ public class WorldviewDatabaseImpl implements Database {
     }
 
     private Single<Try<DeleteResult>> deleteOneWithDb(
-            WorldviewDatabase db, Pair<String, com.tracelink.wv.common.model.context.WriteContext> params) {
+            TLDatabase db, Pair<String, com.tracelink.wv.common.model.context.WriteContext> params) {
         return db.deleteOne(params.getLeft(), ContextUtils.getChildWriteContext(params.getRight()))
                 .map(res -> res.map(WorldviewDeleteResultImpl::new)
                         .map(r -> (DeleteResult) r)
@@ -215,7 +213,7 @@ public class WorldviewDatabaseImpl implements Database {
     }
 
     private Single<Try<ReadResult>> getOneWithDb(
-            WorldviewDatabase db, Pair<String, com.tracelink.wv.common.model.context.ReadContext> params) {
+            TLDatabase db, Pair<String, com.tracelink.wv.common.model.context.ReadContext> params) {
         return db.getOne(params.getLeft(), ContextUtils.getChildReadContext(params.getRight()))
                 .map(res -> res.map(WorldviewReadResultImpl::new)
                         .map(r -> (ReadResult) r)
@@ -224,7 +222,7 @@ public class WorldviewDatabaseImpl implements Database {
     }
 
     private Single<Try<ReadResult>> getManyWithDb(
-            WorldviewDatabase db, Pair<List<String>, com.tracelink.wv.common.model.context.ReadContext> params) {
+            TLDatabase db, Pair<List<String>, com.tracelink.wv.common.model.context.ReadContext> params) {
         return db.getMany(params.getLeft(), ContextUtils.getChildReadContext(params.getRight()))
                 .map(res -> res.map(WorldviewReadResultImpl::new)
                         .map(r -> (ReadResult) r)
@@ -233,7 +231,7 @@ public class WorldviewDatabaseImpl implements Database {
     }
 
     private Single<Try<WriteResult>> insertManyWithDb(
-            WorldviewDatabase db, Pair<List<String>, com.tracelink.wv.common.model.context.WriteContext> params) {
+            TLDatabase db, Pair<List<String>, com.tracelink.wv.common.model.context.WriteContext> params) {
         return db.insertMany(params.getLeft(), ContextUtils.getChildWriteContext(params.getRight()))
                 .map(res -> res.map(WorldviewWriteResultImpl::new)
                         .map(r -> (WriteResult) r)
@@ -242,9 +240,9 @@ public class WorldviewDatabaseImpl implements Database {
     }
 
     private Single<Try<WriteResult>> saveManyWithDb(
-            WorldviewDatabase db, Pair<List<String>, com.tracelink.wv.common.model.context.WriteContext> params) {
-        WorldviewWriteBatch wvWriteBatch = new WorldviewWriteBatchImpl();
-        Try<WorldviewWriteBatch> wvWriteBatchTry = wvWriteBatch.save(params.getLeft(), new WorldviewWriteOptions());
+            TLDatabase db, Pair<List<String>, com.tracelink.wv.common.model.context.WriteContext> params) {
+        TLDBWriteBatch wvWriteBatch = new TLDBWriteBatchImpl();
+        Try<TLDBWriteBatch> wvWriteBatchTry = wvWriteBatch.save(params.getLeft(), new TLDBWriteOptions());
         if (wvWriteBatchTry.isFailure()) {
             return Single.just(Try.failure(new BadRequestException("client error.", wvWriteBatchTry.getCause())));
         } else {
@@ -257,9 +255,9 @@ public class WorldviewDatabaseImpl implements Database {
     }
 
     private Single<Try<DeleteResult>> deleteManyWithDb(
-            WorldviewDatabase db, Pair<List<String>, com.tracelink.wv.common.model.context.WriteContext> params) {
-        WorldviewWriteBatch wvWriteBatch = new WorldviewWriteBatchImpl();
-        Try<WorldviewWriteBatch> wvWriteBatchTry = wvWriteBatch.delete(params.getLeft(), new WorldviewWriteOptions());
+            TLDatabase db, Pair<List<String>, com.tracelink.wv.common.model.context.WriteContext> params) {
+        TLDBWriteBatch wvWriteBatch = new TLDBWriteBatchImpl();
+        Try<TLDBWriteBatch> wvWriteBatchTry = wvWriteBatch.delete(params.getLeft(), new TLDBWriteOptions());
         if (wvWriteBatchTry.isFailure()) {
             return Single.just(Try.failure(new BadRequestException("client error.", wvWriteBatchTry.getCause())));
         } else {
@@ -271,8 +269,8 @@ public class WorldviewDatabaseImpl implements Database {
         }
     }
 
-    private Single<Try<BatchWriteResult>> batchWriteWithDb(WorldviewDatabase db,
-                            Pair<WorldviewWriteBatch, com.tracelink.wv.common.model.context.WriteContext> params) {
+    private Single<Try<BatchWriteResult>> batchWriteWithDb(TLDatabase db,
+                            Pair<TLDBWriteBatch, com.tracelink.wv.common.model.context.WriteContext> params) {
         return db.saveMany(params.getLeft(), ContextUtils.getChildWriteContext(params.getRight()))
                 .map(res -> res.map(WorldviewBatchWriteResultImpl::new)
                         .map(r -> (BatchWriteResult) r)
@@ -281,7 +279,7 @@ public class WorldviewDatabaseImpl implements Database {
     }
 
     private Single<Try<ReadResult>> scanWithDb(
-            WorldviewDatabase db, Pair<Pair<String, Integer>,
+            TLDatabase db, Pair<Pair<String, Integer>,
             com.tracelink.wv.common.model.context.ReadContext> params) {
         Pair<String, Integer> scanInfo = params.getLeft();
         return db.scan(scanInfo.getLeft(), scanInfo.getRight(), ContextUtils.getChildReadContext(params.getRight()))
@@ -291,7 +289,7 @@ public class WorldviewDatabaseImpl implements Database {
                 );
     }
 
-    private Single<Try<ReadResult>> queryWithDb(WorldviewDatabase db,
+    private Single<Try<ReadResult>> queryWithDb(TLDatabase db,
                                                 Pair<com.tracelink.wv.common.model.query.QueryWithScope,
                                                         com.tracelink.wv.common.model.context.ReadContext> params) {
         return db.query(params.getLeft(), ContextUtils.getChildReadContext(params.getRight()))
@@ -302,7 +300,7 @@ public class WorldviewDatabaseImpl implements Database {
     }
 
     private Single<Try<WriteResult>> insertSchemaWithDb(
-            WorldviewDatabase db, Pair<List<String>, com.tracelink.wv.common.model.context.WriteContext> params) {
+            TLDatabase db, Pair<List<String>, com.tracelink.wv.common.model.context.WriteContext> params) {
         return db.insertSchema(params.getLeft(), ContextUtils.getChildWriteContext(params.getRight()))
                 .map(res -> res.map(WorldviewWriteResultImpl::new)
                         .map(r -> (WriteResult) r)
@@ -431,7 +429,7 @@ public class WorldviewDatabaseImpl implements Database {
                 .flatMap(worldviewDatabase -> chainAsync(worldviewDatabase, params, this::insertManyWithDb));
     }
 
-    private Single<Try<WriteResult>> insertSchema(WorldviewDatabase db, List<String> schemas) {
+    private Single<Try<WriteResult>> insertSchema(TLDatabase db, List<String> schemas) {
         Pair<List<String>, com.tracelink.wv.common.model.context.WriteContext> params = Pair.of(schemas,
                 new com.tracelink.wv.common.model.context.WriteContext());
         return insertSchemaWithDb(db, params);
@@ -466,8 +464,8 @@ public class WorldviewDatabaseImpl implements Database {
 
     @Override
     public Single<Try<BatchWriteResult>> batchWrite(WriteBatch batch, WriteContext context) {
-        WorldviewWriteBatch wvBatch = ((WriteBatchImpl) batch).toWorldviewWriteBatch();
-        Pair<WorldviewWriteBatch, com.tracelink.wv.common.model.context.WriteContext> params =
+        TLDBWriteBatch wvBatch = ((WriteBatchImpl) batch).toTLDBWriteBatch();
+        Pair<TLDBWriteBatch, com.tracelink.wv.common.model.context.WriteContext> params =
                 Pair.of(wvBatch, new com.tracelink.wv.common.model.context.WriteContext());
         return getDbInstance()
                 .flatMap(worldviewDatabase -> chainAsync(worldviewDatabase, params, this::batchWriteWithDb));

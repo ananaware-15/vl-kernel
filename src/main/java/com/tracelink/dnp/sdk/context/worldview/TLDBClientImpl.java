@@ -12,6 +12,8 @@ import com.tracelink.dnp.api.context.worldview.tldb.result.DeleteResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.api.exceptions.DnpException;
+import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.sdk.context.worldview.request.WriteBatchImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
 import com.tracelink.dnp.utils.functional.Try;
@@ -70,6 +72,35 @@ public class TLDBClientImpl implements TLDBClient {
     }
 
     /**
+     * Blocking get for the single and convert the result to Try.
+     *
+     * @param single Single
+     * @param <T> result type
+     * @return Try for the blocking get result
+     */
+    private static <T> Try<T> blockingTry(Single<T> single) {
+        return Try.ofNullable(single)
+                .map(Single::blockingGet)
+                .mapException(TLDBClientImpl::handleException);
+    }
+
+    /**
+     * This method will non-dnp exception to InternalServerErrorException.
+     * TLDBClientRxImpl already handle tldb client exception to dnp exception.
+     *
+     * @param th exception
+     * @return DnpException
+     */
+    private static DnpException handleException(Throwable th) {
+        Throwable cause = th.getCause();
+        if (cause instanceof DnpException) {
+            return (DnpException) cause;
+        } else {
+            return new InternalServerErrorException("unexpected error.", cause);
+        }
+    }
+
+    /**
      * Insert Schemas with worldview api.
      *
      * "Admin" method, not used by users.
@@ -78,24 +109,18 @@ public class TLDBClientImpl implements TLDBClient {
      * @param logger logger received
      * @return WriteResult from insertSchema
      */
-    public Single<WriteResult> insertSchema(List<String> schemas, ContextLogger logger) {
-        return dbRx.insertSchema(schemas, logger);
+    public Try<WriteResult> insertSchema(List<String> schemas, ContextLogger logger) {
+        return blockingTry(dbRx.insertSchema(schemas, logger));
     }
 
     @Override
     public Try<WriteResult> insertOne(String json, WriteContext context) {
-        return dbRx.insertOne(json, context)
-                .map(Try::ofNullable)
-                .onErrorReturn(Try::failure)
-                .blockingGet();
+        return blockingTry(dbRx.insertOne(json, context));
     }
 
     @Override
     public Try<ReadResult> getOne(String key, ReadContext context) {
-        return dbRx.getOne(key, context)
-                .map(Try::ofNullable)
-                .onErrorReturn(Try::failure)
-                .blockingGet();
+        return blockingTry(dbRx.getOne(key, context));
     }
 
     @Override
@@ -105,66 +130,42 @@ public class TLDBClientImpl implements TLDBClient {
 
     @Override
     public Try<ReadResult> getOneLatest(String key, ReadContext context) {
-        return dbRx.getOneLatest(key, context)
-                .map(Try::ofNullable)
-                .onErrorReturn(Try::failure)
-                .blockingGet();
+        return blockingTry(dbRx.getOneLatest(key, context));
     }
 
     @Override
     public Try<WriteResult> saveOne(String json, WriteContext context) {
-        return dbRx.saveOne(json, context)
-                .map(Try::ofNullable)
-                .onErrorReturn(Try::failure)
-                .blockingGet();
+        return blockingTry(dbRx.saveOne(json, context));
     }
 
     @Override
     public Try<DeleteResult> deleteOne(String key, WriteContext context) {
-        return dbRx.deleteOne(key, context)
-                .map(Try::ofNullable)
-                .onErrorReturn(Try::failure)
-                .blockingGet();
+        return blockingTry(dbRx.deleteOne(key, context));
     }
 
     @Override
     public Try<WriteResult> insertMany(List<String> jsons, WriteContext context) {
-        return dbRx.insertMany(jsons, context)
-                .map(Try::ofNullable)
-                .onErrorReturn(Try::failure)
-                .blockingGet();
+        return blockingTry(dbRx.insertMany(jsons, context));
     }
 
     @Override
     public Try<WriteResult> saveMany(List<String> jsons, WriteContext context) {
-        return dbRx.saveMany(jsons, context)
-                .map(Try::ofNullable)
-                .onErrorReturn(Try::failure)
-                .blockingGet();
+        return blockingTry(dbRx.saveMany(jsons, context));
     }
 
     @Override
     public Try<DeleteResult> deleteMany(List<String> keys, WriteContext context) {
-        return dbRx.deleteMany(keys, context)
-                .map(Try::ofNullable)
-                .onErrorReturn(Try::failure)
-                .blockingGet();
+        return blockingTry(dbRx.deleteMany(keys, context));
     }
 
     @Override
     public Try<BatchWriteResult> batchWrite(WriteBatch batch, WriteContext context) {
-        return dbRx.batchWrite(batch, context)
-                .map(Try::ofNullable)
-                .onErrorReturn(Try::failure)
-                .blockingGet();
+        return blockingTry(dbRx.batchWrite(batch, context));
     }
 
     @Override
     public Try<ReadResult> getMany(List<String> keys, ReadContext context) {
-        return dbRx.getMany(keys, context)
-                .map(Try::ofNullable)
-                .onErrorReturn(Try::failure)
-                .blockingGet();
+        return blockingTry(dbRx.getMany(keys, context));
     }
 
     @Override
@@ -174,18 +175,12 @@ public class TLDBClientImpl implements TLDBClient {
 
     @Override
     public Try<ReadResult> getManyLatest(List<String> keys, ReadContext context) {
-        return dbRx.getManyLatest(keys, context)
-                .map(Try::ofNullable)
-                .onErrorReturn(Try::failure)
-                .blockingGet();
+        return blockingTry(dbRx.getManyLatest(keys, context));
     }
 
     @Override
     public Try<ReadResult> scan(String lastScanKey, int pageSize, ReadContext context) {
-        return dbRx.scan(lastScanKey, pageSize, context)
-                .map(Try::ofNullable)
-                .onErrorReturn(Try::failure)
-                .blockingGet();
+        return blockingTry(dbRx.scan(lastScanKey, pageSize, context));
     }
 
     @Override
@@ -195,18 +190,12 @@ public class TLDBClientImpl implements TLDBClient {
 
     @Override
     public Try<ReadResult> scanLatest(String lastScanKey, int pageSize, ReadContext context) {
-        return dbRx.scanLatest(lastScanKey, pageSize, context)
-                .map(Try::ofNullable)
-                .onErrorReturn(Try::failure)
-                .blockingGet();
+        return blockingTry(dbRx.scanLatest(lastScanKey, pageSize, context));
     }
 
     @Override
     public Try<ReadResult> query(Query query, ReadContext context) {
-        return dbRx.query(query, context)
-                .map(Try::ofNullable)
-                .onErrorReturn(Try::failure)
-                .blockingGet();
+        return blockingTry(dbRx.query(query, context));
     }
 
     @Override
@@ -216,10 +205,7 @@ public class TLDBClientImpl implements TLDBClient {
 
     @Override
     public Try<ReadResult> queryLatest(Query query, ReadContext context) {
-        return dbRx.queryLatest(query, context)
-                .map(Try::ofNullable)
-                .onErrorReturn(Try::failure)
-                .blockingGet();
+        return blockingTry(dbRx.queryLatest(query, context));
     }
 
     @Override

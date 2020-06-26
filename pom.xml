@@ -6,7 +6,7 @@
 
     <groupId>com.tracelink</groupId>
     <artifactId>vl-kernel</artifactId>
-    <version>2.1.1-SNAPSHOT</version>
+    <version>2.2.0-SNAPSHOT</version>
 
     <properties>
         <vertx.version>4.0.0-milestone5</vertx.version>
@@ -53,7 +53,7 @@
         <docker.helmclient>/usr/local/bin</docker.helmclient>
         <docker.verticle.file>${shadedServerJarName}-fat.jar</docker.verticle.file>
         <docker.container.port>8080</docker.container.port>
-        <lib-dnp-javasdk.version>2.2.2</lib-dnp-javasdk.version>
+        <lib-dnp-javasdk.version>2.3.0</lib-dnp-javasdk.version>
     </properties>
 
     <reporting>
@@ -95,12 +95,6 @@
                 </exclusion>
             </exclusions>
         </dependency>
-        <dependency>
-            <groupId>io.vertx</groupId>
-            <artifactId>vertx-config-kubernetes-configmap</artifactId>
-            <version>${vertx.version}</version>
-        </dependency>
-
         <!-- Test dependencies -->
         <dependency>
             <groupId>junit</groupId>

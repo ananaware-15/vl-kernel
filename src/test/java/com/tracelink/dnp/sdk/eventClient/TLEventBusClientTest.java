@@ -8,6 +8,7 @@ import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.annotations.testCases.schema.HelloResponseSchema;
 import com.tracelink.dnp.sdk.annotations.testCases.schema.HelloSchema;
+import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.DefaultClients;
 import com.tracelink.dnp.sdk.context.DefaultContext;
@@ -20,6 +21,8 @@ import com.tracelink.dnp.sdk.healthcheck.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
+import io.jsonwebtoken.SignatureAlgorithm;
+import io.jsonwebtoken.security.Keys;
 import io.reactivex.Single;
 import io.vertx.core.DeploymentOptions;
 import io.vertx.core.VertxOptions;
@@ -46,6 +49,7 @@ import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.security.KeyPair;
 import java.util.Arrays;
 import java.util.Date;
 import java.util.List;
@@ -130,7 +134,7 @@ public class TLEventBusClientTest {
         VertxOptions vertxOptions = new VertxOptions().setClusterManager(mgr).setMetricsOptions(micrometerMetricsOptions);
         vertx = Vertx.rxClusteredVertx(vertxOptions).blockingGet();
         contextLogger =
-                Utils.createLogger(vertx, "", "", "", TLEventBusClientTest.class, null, null);
+                Utils.createLogger("", "", "", TLEventBusClientTest.class, null, null);
 
         WorldviewClientsCache.getInstance().init(vertx);
         //Clearing the ApplicationHealthCheck INSTANCE in case it was already initialized.
@@ -139,6 +143,12 @@ public class TLEventBusClientTest {
         prefixLookupManager = Mockito.mock(PrefixLookupManagerVertex.class);
 
         Mockito.when(prefixLookupManager.getPrefix(any(), any(), any())).thenReturn(Single.just(moduleContext.getPrefix()));
+
+        VaultKeyLoader vaultKeyLoader = Mockito.mock(VaultKeyLoader.class);
+        KeyPair keyPair = Keys.keyPairFor(SignatureAlgorithm.RS256);
+        Mockito.when(vaultKeyLoader.getPublicKey()).thenReturn(Try.success(keyPair.getPublic()));
+        Mockito.when(vaultKeyLoader.loadSecretFromVault()).thenReturn(Try.success(keyPair.getPublic()));
+        Try.run(() -> FieldUtils.writeDeclaredStaticField(VaultKeyLoader.class, "INSTANCE", vaultKeyLoader, true));
 
         Path currentRelativePath = Paths.get("");
         String targetClasses = currentRelativePath.toAbsolutePath().toString() + "/target/classes/";

@@ -33,6 +33,8 @@ public class ContextTestHelper {
 
     @Before
     public void beforeEach() throws Exception {
+        System.setProperty("local", "true");
+
         mockS3Client();
         mockS3ClientRx();
 

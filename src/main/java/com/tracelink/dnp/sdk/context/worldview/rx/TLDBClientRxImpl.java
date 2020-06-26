@@ -181,7 +181,7 @@ public class TLDBClientRxImpl implements TLDBClientRx {
         return db.insertOne(params.getLeft(), ContextUtils.getChildWriteContext(params.getRight()))
                 .map(WorldviewWriteResultImpl::new)
                 .map(res -> (WriteResult) res)
-                .onErrorResumeNext(e -> Single.error(toDnpException(e)));
+                .onErrorResumeNext(TLDBClientRxImpl::toSingleDnpException);
     }
 
     private Single<WriteResult> saveOneWithDb(
@@ -189,7 +189,7 @@ public class TLDBClientRxImpl implements TLDBClientRx {
         return db.saveOne(params.getLeft(), ContextUtils.getChildWriteContext(params.getRight()))
                 .map(WorldviewWriteResultImpl::new)
                 .map(res -> (WriteResult) res)
-                .onErrorResumeNext(e -> Single.error(toDnpException(e)));
+                .onErrorResumeNext(TLDBClientRxImpl::toSingleDnpException);
     }
 
     private Single<DeleteResult> deleteOneWithDb(
@@ -197,7 +197,7 @@ public class TLDBClientRxImpl implements TLDBClientRx {
         return db.deleteOne(params.getLeft(), ContextUtils.getChildWriteContext(params.getRight()))
                 .map(WorldviewDeleteResultImpl::new)
                 .map(res -> (DeleteResult) res)
-                .onErrorResumeNext(e -> Single.error(toDnpException(e)));
+                .onErrorResumeNext(TLDBClientRxImpl::toSingleDnpException);
     }
 
     private Single<ReadResult> getOneWithDb(
@@ -205,7 +205,7 @@ public class TLDBClientRxImpl implements TLDBClientRx {
         return db.getOne(params.getLeft(), ContextUtils.getChildReadContext(params.getRight()))
                 .map(WorldviewReadResultImpl::new)
                 .map(res -> (ReadResult) res)
-                .onErrorResumeNext(e -> Single.error(toDnpException(e)));
+                .onErrorResumeNext(TLDBClientRxImpl::toSingleDnpException);
     }
 
     private Single<ReadResult> getManyWithDb(
@@ -213,7 +213,7 @@ public class TLDBClientRxImpl implements TLDBClientRx {
         return db.getMany(params.getLeft(), ContextUtils.getChildReadContext(params.getRight()))
                 .map(WorldviewReadResultImpl::new)
                 .map(res -> (ReadResult) res)
-                .onErrorResumeNext(e -> Single.error(toDnpException(e)));
+                .onErrorResumeNext(TLDBClientRxImpl::toSingleDnpException);
     }
 
     private Single<WriteResult> insertManyWithDb(
@@ -221,35 +221,31 @@ public class TLDBClientRxImpl implements TLDBClientRx {
         return db.insertMany(params.getLeft(), ContextUtils.getChildWriteContext(params.getRight()))
                 .map(WorldviewWriteResultImpl::new)
                 .map(res -> (WriteResult) res)
-                .onErrorResumeNext(e -> Single.error(toDnpException(e)));
+                .onErrorResumeNext(TLDBClientRxImpl::toSingleDnpException);
     }
 
     private Single<WriteResult> saveManyWithDb(
             TLDatabaseRx db, Pair<List<String>, com.tracelink.wv.common.model.context.WriteContext> params) {
         TLDBWriteBatch wvWriteBatch = new TLDBWriteBatchImpl();
-        Try<TLDBWriteBatch> wvWriteBatchTry = wvWriteBatch.save(params.getLeft(), new TLDBWriteOptions());
-        if (wvWriteBatchTry.isFailure()) {
-            return Single.error(new BadRequestException("client error.", wvWriteBatchTry.getCause()));
-        } else {
-            return db.saveMany(wvWriteBatchTry.get(), ContextUtils.getChildWriteContext(params.getRight()))
-                    .map(WorldviewWriteResultImpl::new)
-                    .map(res -> (WriteResult) res)
-                    .onErrorResumeNext(e -> Single.error(toDnpException(e)));
-        }
+        return wvWriteBatch.save(params.getLeft(), new TLDBWriteOptions())
+                .toSingle()
+                .onErrorResumeNext(e -> Single.error(new BadRequestException("client error.", e)))
+                .flatMap(batch -> db.saveMany(batch, ContextUtils.getChildWriteContext(params.getRight())))
+                .map(WorldviewWriteResultImpl::new)
+                .map(res -> (WriteResult) res)
+                .onErrorResumeNext(TLDBClientRxImpl::toSingleDnpException);
     }
 
     private Single<DeleteResult> deleteManyWithDb(
             TLDatabaseRx db, Pair<List<String>, com.tracelink.wv.common.model.context.WriteContext> params) {
         TLDBWriteBatch wvWriteBatch = new TLDBWriteBatchImpl();
-        Try<TLDBWriteBatch> wvWriteBatchTry = wvWriteBatch.delete(params.getLeft(), new TLDBWriteOptions());
-        if (wvWriteBatchTry.isFailure()) {
-            return Single.error(new BadRequestException("client error.", wvWriteBatchTry.getCause()));
-        } else {
-            return db.saveMany(wvWriteBatchTry.get(), ContextUtils.getChildWriteContext(params.getRight()))
-                    .map(WorldviewDeleteResultImpl::new)
-                    .map(res -> (DeleteResult) res)
-                    .onErrorResumeNext(e -> Single.error(toDnpException(e)));
-        }
+        return wvWriteBatch.delete(params.getLeft(), new TLDBWriteOptions())
+                .toSingle()
+                .onErrorResumeNext(e -> Single.error(new BadRequestException("client error.", e)))
+                .flatMap(batch -> db.saveMany(batch, ContextUtils.getChildWriteContext(params.getRight())))
+                .map(WorldviewDeleteResultImpl::new)
+                .map(res -> (DeleteResult) res)
+                .onErrorResumeNext(TLDBClientRxImpl::toSingleDnpException);
     }
 
     private Single<BatchWriteResult> batchWriteWithDb(
@@ -257,7 +253,7 @@ public class TLDBClientRxImpl implements TLDBClientRx {
         return db.saveMany(params.getLeft(), ContextUtils.getChildWriteContext(params.getRight()))
                 .map(WorldviewBatchWriteResultImpl::new)
                 .map(res -> (BatchWriteResult) res)
-                .onErrorResumeNext(e -> Single.error(toDnpException(e)));
+                .onErrorResumeNext(TLDBClientRxImpl::toSingleDnpException);
     }
 
     private Single<ReadResult> scanWithDb(
@@ -267,7 +263,7 @@ public class TLDBClientRxImpl implements TLDBClientRx {
         return db.scan(scanInfo.getLeft(), scanInfo.getRight(), ContextUtils.getChildReadContext(params.getRight()))
                 .map(WorldviewReadResultImpl::new)
                 .map(res -> (ReadResult) res)
-                .onErrorResumeNext(e -> Single.error(toDnpException(e)));
+                .onErrorResumeNext(TLDBClientRxImpl::toSingleDnpException);
     }
 
     private Single<ReadResult> queryWithDb(TLDatabaseRx db,
@@ -276,7 +272,7 @@ public class TLDBClientRxImpl implements TLDBClientRx {
         return db.query(params.getLeft(), ContextUtils.getChildReadContext(params.getRight()))
                 .map(WorldviewReadResultImpl::new)
                 .map(res -> (ReadResult) res)
-                .onErrorResumeNext(e -> Single.error(toDnpException(e)));
+                .onErrorResumeNext(TLDBClientRxImpl::toSingleDnpException);
     }
 
     private Single<WriteResult> insertSchemaWithDb(
@@ -284,12 +280,14 @@ public class TLDBClientRxImpl implements TLDBClientRx {
         return db.insertSchema(params.getLeft(), ContextUtils.getChildWriteContext(params.getRight()))
                 .map(WorldviewWriteResultImpl::new)
                 .map(res -> (WriteResult) res)
-                .onErrorResumeNext(e -> Single.error(toDnpException(e)));
+                .onErrorResumeNext(TLDBClientRxImpl::toSingleDnpException);
     }
 
-    private static DnpException toDnpException(Throwable th) {
+    private static Single toSingleDnpException(Throwable th) {
         DnpException dnpException;
-        if (th instanceof WvWriteException) {
+        if (th instanceof DnpException) {
+            dnpException = (DnpException) th;
+        } else if (th instanceof WvWriteException) {
             dnpException = writeExceptionToDnpException((WvWriteException) th);
         } else if (th instanceof WvReadException) {
             dnpException = readExceptionToDnpException((WvReadException) th);
@@ -298,7 +296,7 @@ public class TLDBClientRxImpl implements TLDBClientRx {
         } else {
             dnpException = new InternalServerErrorException("unexpected error.", th);
         }
-        return dnpException;
+        return Single.error(dnpException);
     }
 
     private static DnpException writeExceptionToDnpException(WvWriteException ex) {

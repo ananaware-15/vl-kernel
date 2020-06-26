@@ -242,31 +242,31 @@ public class WorldviewDatabaseImpl implements Database {
     private Single<Try<WriteResult>> saveManyWithDb(
             TLDatabase db, Pair<List<String>, com.tracelink.wv.common.model.context.WriteContext> params) {
         TLDBWriteBatch wvWriteBatch = new TLDBWriteBatchImpl();
-        Try<TLDBWriteBatch> wvWriteBatchTry = wvWriteBatch.save(params.getLeft(), new TLDBWriteOptions());
-        if (wvWriteBatchTry.isFailure()) {
-            return Single.just(Try.failure(new BadRequestException("client error.", wvWriteBatchTry.getCause())));
-        } else {
-            return db.saveMany(wvWriteBatchTry.get(), ContextUtils.getChildWriteContext(params.getRight()))
-                    .map(res -> res.map(WorldviewWriteResultImpl::new)
-                            .map(r -> (WriteResult) r)
-                            .mapException(WorldviewDatabaseImpl::toDnpException)
-                    );
-        }
+        return wvWriteBatch.save(params.getLeft(), new TLDBWriteOptions())
+                .toSingle()
+                .flatMap(batch -> db.saveMany(batch, ContextUtils.getChildWriteContext(params.getRight())))
+                .map(
+                        res -> res.map(WorldviewWriteResultImpl::new)
+                                .map(r -> (WriteResult) r)
+                                .mapException(WorldviewDatabaseImpl::toDnpException)
+                )
+                // TLDB client has mapped all single error into Try. So this error is from TLDBWriteBatch.
+                .onErrorResumeNext(e -> Single.just(Try.failure(new BadRequestException("client error.", e))));
     }
 
     private Single<Try<DeleteResult>> deleteManyWithDb(
             TLDatabase db, Pair<List<String>, com.tracelink.wv.common.model.context.WriteContext> params) {
         TLDBWriteBatch wvWriteBatch = new TLDBWriteBatchImpl();
-        Try<TLDBWriteBatch> wvWriteBatchTry = wvWriteBatch.delete(params.getLeft(), new TLDBWriteOptions());
-        if (wvWriteBatchTry.isFailure()) {
-            return Single.just(Try.failure(new BadRequestException("client error.", wvWriteBatchTry.getCause())));
-        } else {
-            return db.saveMany(wvWriteBatchTry.get(), ContextUtils.getChildWriteContext(params.getRight()))
-                    .map(res -> res.map(WorldviewDeleteResultImpl::new)
-                            .map(r -> (DeleteResult) r)
-                            .mapException(WorldviewDatabaseImpl::toDnpException)
-                    );
-        }
+        return wvWriteBatch.delete(params.getLeft(), new TLDBWriteOptions())
+                .toSingle()
+                .flatMap(batch -> db.saveMany(batch, ContextUtils.getChildWriteContext(params.getRight())))
+                .map(
+                        res -> res.map(WorldviewDeleteResultImpl::new)
+                                .map(r -> (DeleteResult) r)
+                                .mapException(WorldviewDatabaseImpl::toDnpException)
+                )
+                // TLDB client has mapped all single error into Try. So this error is from TLDBWriteBatch.
+                .onErrorResumeNext(e -> Single.just(Try.failure(new BadRequestException("client error.", e))));
     }
 
     private Single<Try<BatchWriteResult>> batchWriteWithDb(TLDatabase db,
@@ -310,7 +310,9 @@ public class WorldviewDatabaseImpl implements Database {
 
     private static DnpException toDnpException(Throwable th) {
         DnpException dnpException;
-        if (th instanceof WvWriteException) {
+        if (th instanceof DnpException) {
+            dnpException = (DnpException) th;
+        } else if (th instanceof WvWriteException) {
             dnpException = writeExceptionToDnpException((WvWriteException) th);
         } else if (th instanceof WvReadException) {
             dnpException = readExceptionToDnpException((WvReadException) th);

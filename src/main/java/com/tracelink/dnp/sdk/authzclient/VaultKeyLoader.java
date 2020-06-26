@@ -107,12 +107,12 @@ public class VaultKeyLoader {
                 .filter(StringUtils::isNotEmpty)
                 .peek(key -> logger.info("decodeSecretKey: secret key length: {}", key.length()))
                 .map(key -> StringEscapeUtils.unescapeJava(key.trim()))
-                .mapTry(key -> {
+                .flatMapTry(key -> {
                     try (PEMParser pemParser = new PEMParser(new StringReader(key))) {
                         SubjectPublicKeyInfo subjectPublicKeyInfo = (SubjectPublicKeyInfo) pemParser.readObject();
                         JcaPEMKeyConverter converter = new JcaPEMKeyConverter();
-                        logger.info("decodeSecretKey: successfully parsed public key");
-                        return converter.getPublicKey(subjectPublicKeyInfo);
+                        return Try.ofNullable(converter.getPublicKey(subjectPublicKeyInfo))
+                                .onSuccess(pk -> logger.info("decodeSecretKey: successfully parsed public key"));
                     }
                 })
                 .onFailure(ex -> logger.error("decodeSecretKey: failed to decode public key", ex))

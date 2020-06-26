@@ -36,6 +36,7 @@ public class TLLauncher extends Launcher {
         final String clusterIgnitePath = "/usr/src/app/config/ignite.xml";
         final String localIgnitePath = "/ignite.xml";
         URL url;
+        options.setEventLoopPoolSize(10);
         super.beforeStartingVertx(options);
 
         /*

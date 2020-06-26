@@ -32,6 +32,7 @@ import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
+import software.amazon.awssdk.services.s3.model.PutObjectRequest.Builder;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 import software.amazon.awssdk.services.s3.model.ServerSideEncryption;
 
@@ -216,7 +217,7 @@ public class S3ClientImpl implements S3Client {
      * @return {@code Optional<PutObjectResponse> } Optional.empty() means object does not exist
      */
     private Try<PutObjectResponse> putObject(
-            String bucket, String fullKey, InputStream inputStream, String contentEncoding) {
+            String bucket, String fullKey, InputStream inputStream, String contentEncoding, Boolean update) {
 
         Try<Long> available = Try.of(inputStream::available)
                 .map(Integer::toUnsignedLong);
@@ -229,9 +230,9 @@ public class S3ClientImpl implements S3Client {
         Try<PutObjectResponse> result = Try.ofNullable(null);
         if (!isEmpty(fullKey)) {
             Boolean objectExists = doesObjectExist(bucket, fullKey);
-            if (!objectExists) {
+            if (!objectExists || update) {
 
-                PutObjectRequest.Builder builderRequest = PutObjectRequest.builder()
+                Builder builderRequest = PutObjectRequest.builder()
                         .bucket(bucket)
                         .key(fullKey)
                         .contentLength(contentLength)
@@ -261,7 +262,7 @@ public class S3ClientImpl implements S3Client {
     @Override
     public Try<PutObjectResponse> putObject(S3TypeEnum s3TypeEnum, String keyRelative, InputStream inputStream) {
         return putObject(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative), inputStream,
-                "application/octet-stream");
+                "application/octet-stream", false);
     }
 
     /**
@@ -278,7 +279,7 @@ public class S3ClientImpl implements S3Client {
 
             retVal = putObject(
                     getBucketByType(s3TypeEnum),
-                    generateKey(s3TypeEnum, keyRelative), inputStream, "text/plain");
+                    generateKey(s3TypeEnum, keyRelative), inputStream, "text/plain", false);
         }
         return retVal;
     }
@@ -361,7 +362,7 @@ public class S3ClientImpl implements S3Client {
         if (!isEmpty(fullKey)) {
             Boolean objectExists = doesObjectExist(bucket, fullKey);
             if (objectExists) {
-                result = putObject(bucket, fullKey, inputStream, contentEncoding);
+                result = putObject(bucket, fullKey, inputStream, contentEncoding, true);
             }
         }
         return result;
@@ -584,7 +585,7 @@ public class S3ClientImpl implements S3Client {
         gor.key(key).bucket(bucketName);
     }
 
-    private void porBuilder(String bucketName, String key, PutObjectRequest.Builder por) {
+    private void porBuilder(String bucketName, String key, Builder por) {
         por.key(key).bucket(bucketName);
     }
 

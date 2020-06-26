@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.utils;
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.AccessDeniedException;
+import com.tracelink.dnp.api.exceptions.BadGatewayException;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.ConflictException;
 import com.tracelink.dnp.api.exceptions.DnpException;
@@ -280,6 +281,9 @@ public class ErrorHandlingUtils {
                         break;
                     case "500":
                         exceptionClassName = InternalServerErrorException.class.getName();
+                        break;
+                    case "502":
+                        exceptionClassName = BadGatewayException.class.getName();
                         break;
                     case "503":
                         exceptionClassName = ServiceTemporaryUnavailableException.class.getName();

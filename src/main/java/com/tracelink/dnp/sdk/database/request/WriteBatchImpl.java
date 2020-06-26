@@ -3,9 +3,9 @@ package com.tracelink.dnp.sdk.database.request;
 import com.tracelink.dnp.api.database.request.WriteBatch;
 import com.tracelink.dnp.api.database.request.WriteOptions;
 import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.wv.client.api.WorldviewWriteBatch;
-import com.tracelink.wv.client.api.WorldviewWriteOptions;
-import com.tracelink.wv.client.impl.WorldviewWriteBatchImpl;
+import com.tracelink.wv.client.api.TLDBWriteBatch;
+import com.tracelink.wv.client.api.TLDBWriteOptions;
+import com.tracelink.wv.client.database.TLDBWriteBatchImpl;
 
 import java.util.List;
 
@@ -15,11 +15,11 @@ import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveKey
 @Deprecated
 public class WriteBatchImpl implements WriteBatch {
 
-    private static final WorldviewWriteOptions DEFAULT_WV_OPTION = new WorldviewWriteOptions();
-    private WorldviewWriteBatch batch;
+    private static final TLDBWriteOptions DEFAULT_WV_OPTION = new TLDBWriteOptions();
+    private TLDBWriteBatch batch;
 
     public WriteBatchImpl() {
-        batch = new WorldviewWriteBatchImpl();
+        batch = new TLDBWriteBatchImpl();
     }
 
     @Override
@@ -122,14 +122,14 @@ public class WriteBatchImpl implements WriteBatch {
                 .map(wvBatch -> this);
     }
 
-    private static WorldviewWriteOptions toWorldviewWriteOptions(WriteOptions options) {
-        WorldviewWriteOptions wvOptions = new WorldviewWriteOptions();
+    private static TLDBWriteOptions toWorldviewWriteOptions(WriteOptions options) {
+        TLDBWriteOptions wvOptions = new TLDBWriteOptions();
         wvOptions.setSkipVerChk(options.isSkipVerChk());
         wvOptions.setCreateIfNotExist(options.isCreateIfNotExist());
         return wvOptions;
     }
 
-    public WorldviewWriteBatch toWorldviewWriteBatch() {
+    public TLDBWriteBatch toTLDBWriteBatch() {
         return batch;
     }
 }

@@ -71,4 +71,23 @@ public class TLAuthzTokenFactoryTest {
         assertThat(clientTry.isSuccess(), is(false));
         assertThat(clientTry.getCause(), is(instanceOf(NullPointerException.class)));
     }
+
+    @Test
+    public void testGetTokenClientForRemoteEmptyToken() {
+        System.setProperty("local", "false");
+
+        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2()
+                .withContext(new HeaderContextV2().withAuthzToken(""));
+        PowerMockito.when(builder.getHeader()).thenReturn(headers);
+
+        TLAuthzTokenFactory factory = new TLAuthzTokenFactory();
+
+        Try<TLAuthzTokenClient> clientTry = factory.getTokenClient(builder);
+        assertThat(clientTry.isSuccess(), is(true));
+
+        TLAuthzTokenClient client = clientTry.get();
+        assertThat(client.getUserId(), is(""));
+        assertThat(client.getUserEmail(), is(""));
+        assertThat(client.getNetworkNodeId(), is(""));
+    }
 }

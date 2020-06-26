@@ -34,7 +34,7 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
     protected TLContext createStartupContext(ModuleContext moduleContext, JsonObject configMapAsJsonObject) {
         HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2()
                 .withDataspace(configMapAsJsonObject.getString("initialInternalDataSpace"));
-        headers.getContext().setAppName(moduleContext.getAppName());
+        headers.getContext().withAppName(moduleContext.getAppName()).withAuthzToken("");
         return DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
                 .withVertx(getVertex())
                 .withConfig(configMapAsJsonObject)

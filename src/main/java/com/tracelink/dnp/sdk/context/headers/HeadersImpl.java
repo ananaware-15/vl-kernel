@@ -10,8 +10,8 @@ public class HeadersImpl implements Headers {
 
     private final EventHeaders eventHeaders;
 
-    public HeadersImpl(TLAuthzTokenClient tokenClient, HeadersInternalRequestHeaderV2 headerV2) {
-        this.eventHeaders = new EventHeadersImpl(tokenClient, headerV2);
+    public HeadersImpl(HeadersInternalRequestHeaderV2 headerV2, TLAuthzTokenClient tokenClient) {
+        this.eventHeaders = new EventHeadersImpl(headerV2, tokenClient);
     }
 
     @Override

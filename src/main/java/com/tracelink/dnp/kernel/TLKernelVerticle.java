@@ -84,7 +84,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
     protected Completable onStartup() {
 
         if (kernelLogger == null) {
-            kernelLogger = Utils.createLogger(vertx, "default", "kernelLogger", "prometheus",
+            kernelLogger = Utils.createLogger("default", "kernelLogger", "prometheus",
                     TLKernelVerticle.class, baseLogger.getLicensePlate(), moduleContext);
         }
 
@@ -216,7 +216,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
     @Override
     public void registerConsumers() {
         if (kernelLogger == null) {
-            kernelLogger = Utils.createLogger(vertx, "default", "kernelLogger", "prometheus",
+            kernelLogger = Utils.createLogger("default", "kernelLogger", "prometheus",
                     TLKernelVerticle.class, baseLogger.getLicensePlate(), moduleContext);
         }
     }

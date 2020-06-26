@@ -72,6 +72,12 @@ public class TLAuthzClient implements AuthzClient {
     }
 
     private Try<String> validateAndDecodeToken(String jwtAuthzToken) {
+        // NOTE: Required to handle cases where we do not have a AuthZ token.
+        // OPA will attempt to use this empty Json Object and should reject any user activity.
+        if (StringUtils.isEmpty(jwtAuthzToken) || jwtAuthzToken.equalsIgnoreCase("Authz")) {
+            return Try.success(new JsonObject().toString());
+        }
+
         return VaultKeyLoader.getInstance().getPublicKey()
                 .flatMap(pk -> validateAndDecodeToken(jwtAuthzToken, pk))
                 .recoverWith(ex -> {
@@ -85,11 +91,6 @@ public class TLAuthzClient implements AuthzClient {
     }
 
     private Try<String> validateAndDecodeToken(String jwtAuthzToken, PublicKey publicKey) {
-        defaultLogger.debug("validateAndDecodeToken(): {}", jwtAuthzToken);
-        if (StringUtils.isEmpty(jwtAuthzToken) || jwtAuthzToken.equalsIgnoreCase("Authz")) {
-            return Try.success(new JsonObject().toString());
-        }
-
         return Try.ofNullable(publicKey)
                 .mapTry(pk -> Jwts.parser().setSigningKey(pk).parseClaimsJws(jwtAuthzToken).getBody())
                 .mapException(this::mapDecodeExceptions)

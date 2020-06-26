@@ -3,7 +3,6 @@ package com.tracelink.dnp.sdk.authzclient.token;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.sdk.authzclient.vault.PublicKeyFactory;
-import com.tracelink.dnp.sdk.exceptions.InternalException;
 import com.tracelink.dnp.sdk.exceptions.InternalKeyMismatchException;
 import com.tracelink.dnp.sdk.exceptions.UnauthorizedException;
 import com.tracelink.dnp.utils.functional.Try;
@@ -104,6 +103,12 @@ public class TLAuthzTokenClient {
     }
 
     private Try<JsonObject> validateAndDecodeToken(String jwtAuthzToken) {
+        // NOTE: Required to handle cases where we do not have a AuthZ token.
+        // OPA will attempt to use this empty Json Object and should reject any user activity.
+        if (StringUtils.isEmpty(jwtAuthzToken) || jwtAuthzToken.equalsIgnoreCase("Authz")) {
+            return Try.success(new JsonObject());
+        }
+
         return cachedKeyFactory.getPublicKey()
                 .flatMap(pk -> validateAndDecodeToken(jwtAuthzToken, pk))
                 .recoverWith(ex -> {
@@ -117,12 +122,6 @@ public class TLAuthzTokenClient {
     }
 
     private Try<JsonObject> validateAndDecodeToken(String jwtAuthzToken, PublicKey publicKey) {
-        // NOTE: Required to handle cases where we do not have a AuthZ token.
-        // OPA will attempt to use this empty Json Object and should reject any user activity.
-        if (StringUtils.isEmpty(jwtAuthzToken) || jwtAuthzToken.equalsIgnoreCase("Authz")) {
-            return Try.success(new JsonObject());
-        }
-
         return Try.ofNullable(publicKey)
                 .mapTry(pk -> Jwts.parser().setSigningKey(pk).parseClaimsJws(jwtAuthzToken).getBody())
                 .mapException(this::mapDecodeExceptions)

@@ -39,6 +39,7 @@ import com.tracelink.wv.client.exception.WvReadException;
 import com.tracelink.wv.client.exception.WvWriteException;
 import com.tracelink.wv.common.internal.communication.CommunicationChannelFactory;
 import com.tracelink.wv.common.model.misc.ConsistencyMode;
+import com.tracelink.wv.common.model.query.QueryWithScope;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
@@ -205,7 +206,7 @@ public class WorldviewDatabaseImpl implements Database {
 
     private Single<Try<DeleteResult>> deleteOneWithDb(
             TLDatabase db, Pair<String, com.tracelink.wv.common.model.context.WriteContext> params) {
-        return db.deleteOne(params.getLeft(), ContextUtils.getChildWriteContext(params.getRight()))
+        return db.deleteOne(toEffectiveKey(params.getLeft()), ContextUtils.getChildWriteContext(params.getRight()))
                 .map(res -> res.map(WorldviewDeleteResultImpl::new)
                         .map(r -> (DeleteResult) r)
                         .mapException(WorldviewDatabaseImpl::toDnpException)
@@ -214,7 +215,7 @@ public class WorldviewDatabaseImpl implements Database {
 
     private Single<Try<ReadResult>> getOneWithDb(
             TLDatabase db, Pair<String, com.tracelink.wv.common.model.context.ReadContext> params) {
-        return db.getOne(params.getLeft(), ContextUtils.getChildReadContext(params.getRight()))
+        return db.getOne(toEffectiveKey(params.getLeft()), ContextUtils.getChildReadContext(params.getRight()))
                 .map(res -> res.map(WorldviewReadResultImpl::new)
                         .map(r -> (ReadResult) r)
                         .mapException(WorldviewDatabaseImpl::toDnpException)
@@ -223,7 +224,7 @@ public class WorldviewDatabaseImpl implements Database {
 
     private Single<Try<ReadResult>> getManyWithDb(
             TLDatabase db, Pair<List<String>, com.tracelink.wv.common.model.context.ReadContext> params) {
-        return db.getMany(params.getLeft(), ContextUtils.getChildReadContext(params.getRight()))
+        return db.getMany(toEffectiveKeys(params.getLeft()), ContextUtils.getChildReadContext(params.getRight()))
                 .map(res -> res.map(WorldviewReadResultImpl::new)
                         .map(r -> (ReadResult) r)
                         .mapException(WorldviewDatabaseImpl::toDnpException)
@@ -257,7 +258,7 @@ public class WorldviewDatabaseImpl implements Database {
     private Single<Try<DeleteResult>> deleteManyWithDb(
             TLDatabase db, Pair<List<String>, com.tracelink.wv.common.model.context.WriteContext> params) {
         TLDBWriteBatch wvWriteBatch = new TLDBWriteBatchImpl();
-        return wvWriteBatch.delete(params.getLeft(), new TLDBWriteOptions())
+        return wvWriteBatch.delete(toEffectiveKeys(params.getLeft()), new TLDBWriteOptions())
                 .toSingle()
                 .flatMap(batch -> db.saveMany(batch, ContextUtils.getChildWriteContext(params.getRight())))
                 .map(
@@ -270,8 +271,9 @@ public class WorldviewDatabaseImpl implements Database {
     }
 
     private Single<Try<BatchWriteResult>> batchWriteWithDb(TLDatabase db,
-                            Pair<TLDBWriteBatch, com.tracelink.wv.common.model.context.WriteContext> params) {
-        return db.saveMany(params.getLeft(), ContextUtils.getChildWriteContext(params.getRight()))
+                            Pair<WriteBatch, com.tracelink.wv.common.model.context.WriteContext> params) {
+        return db.saveMany(((WriteBatchImpl) params.getLeft()).toTLDBWriteBatch(),
+                            ContextUtils.getChildWriteContext(params.getRight()))
                 .map(res -> res.map(WorldviewBatchWriteResultImpl::new)
                         .map(r -> (BatchWriteResult) r)
                         .mapException(WorldviewDatabaseImpl::toDnpException)
@@ -282,7 +284,9 @@ public class WorldviewDatabaseImpl implements Database {
             TLDatabase db, Pair<Pair<String, Integer>,
             com.tracelink.wv.common.model.context.ReadContext> params) {
         Pair<String, Integer> scanInfo = params.getLeft();
-        return db.scan(scanInfo.getLeft(), scanInfo.getRight(), ContextUtils.getChildReadContext(params.getRight()))
+        return db.scan(toEffectiveKey(scanInfo.getLeft()),
+                        scanInfo.getRight(),
+                        ContextUtils.getChildReadContext(params.getRight()))
                 .map(res -> res.map(WorldviewReadResultImpl::new)
                         .map(r -> (ReadResult) r)
                         .mapException(WorldviewDatabaseImpl::toDnpException)
@@ -317,7 +321,7 @@ public class WorldviewDatabaseImpl implements Database {
         } else if (th instanceof WvReadException) {
             dnpException = readExceptionToDnpException((WvReadException) th);
         } else if (th instanceof WvClientException) {
-            dnpException = new BadRequestException("client error.", th);
+            dnpException = new InternalServerErrorException("unexpected client error.", th);
         } else {
             dnpException = new InternalServerErrorException("unexpected error.", th);
         }
@@ -398,7 +402,6 @@ public class WorldviewDatabaseImpl implements Database {
 
     @Override
     public Single<Try<ReadResult>> getOne(String key, ReadContext context) {
-        key = toEffectiveKey(key);
         com.tracelink.wv.common.model.context.ReadContext readContext =
                 new com.tracelink.wv.common.model.context.ReadContext();
         readContext.setKeyOnly(context.isKeyOnly());
@@ -419,7 +422,6 @@ public class WorldviewDatabaseImpl implements Database {
 
     @Override
     public Single<Try<DeleteResult>> deleteOne(String key, WriteContext context) {
-        key = toEffectiveKey(key);
         Pair<String, com.tracelink.wv.common.model.context.WriteContext> params = Pair.of(key,
                 new com.tracelink.wv.common.model.context.WriteContext());
         return getDbInstance()
@@ -460,7 +462,6 @@ public class WorldviewDatabaseImpl implements Database {
 
     @Override
     public Single<Try<DeleteResult>> deleteMany(List<String> keys, WriteContext context) {
-        keys = toEffectiveKeys(keys);
         Pair<List<String>, com.tracelink.wv.common.model.context.WriteContext> params = Pair.of(keys,
                 new com.tracelink.wv.common.model.context.WriteContext());
         return getDbInstance()
@@ -469,16 +470,14 @@ public class WorldviewDatabaseImpl implements Database {
 
     @Override
     public Single<Try<BatchWriteResult>> batchWrite(WriteBatch batch, WriteContext context) {
-        TLDBWriteBatch wvBatch = ((WriteBatchImpl) batch).toTLDBWriteBatch();
-        Pair<TLDBWriteBatch, com.tracelink.wv.common.model.context.WriteContext> params =
-                Pair.of(wvBatch, new com.tracelink.wv.common.model.context.WriteContext());
+        Pair<WriteBatch, com.tracelink.wv.common.model.context.WriteContext> params =
+                Pair.of(batch, new com.tracelink.wv.common.model.context.WriteContext());
         return getDbInstance()
                 .flatMap(worldviewDatabase -> chainAsync(worldviewDatabase, params, this::batchWriteWithDb));
     }
 
     @Override
     public Single<Try<ReadResult>> getMany(List<String> keys, ReadContext context) {
-        keys = toEffectiveKeys(keys);
         com.tracelink.wv.common.model.context.ReadContext readContext =
                 new com.tracelink.wv.common.model.context.ReadContext();
         readContext.setKeyOnly(context.isKeyOnly());
@@ -510,13 +509,14 @@ public class WorldviewDatabaseImpl implements Database {
         readContext.setKeyOnly(context.isKeyOnly());
         readContext.setConsistencyMode(ConsistencyMode.LATEST);
 
-        return WorldviewQueryConverter.toWorldviewQueryWithScope(query)
-                .map(qws -> Pair.of(qws, readContext))
-                .mapException(e -> new ValidationException("Bad query content.", e))
-                .map(
-                        params -> getDbInstance()
-                                .flatMap(worldviewDatabase -> chainAsync(worldviewDatabase, params, this::queryWithDb)))
-                .getOrElseGet(e -> Single.just(Try.failure(e)));
+        return getDbInstance()
+                .flatMap(
+                        databases -> databases.flatMap(db -> WorldviewQueryConverter.toWorldviewQueryWithScope(query))
+                                .map(qws -> Pair.of(qws, readContext))
+                                .mapException(e -> new ValidationException("Bad query content.", e))
+                                .map(params -> chainAsync(databases, params, this::queryWithDb))
+                                .getOrElseGet(e -> Single.just(Try.failure(e)))
+                );
     }
 
     @Override

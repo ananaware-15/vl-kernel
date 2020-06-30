@@ -6,21 +6,12 @@ import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.wv.common.util.Guid;
-import com.tracelink.wv.server.server.LogicalDbManager;
-import com.tracelink.wv.server.store.LogicalDb;
-import com.tracelink.wv.server.wvfsm.ServerStateMachine;
-import org.powermock.reflect.Whitebox;
 
-import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.stream.Collectors;
 
-import static com.tracelink.wv.server.util.DbUtils.deleteDirectory;
-import static java.lang.Thread.sleep;
 import static org.junit.Assert.assertTrue;
 
 /**
@@ -182,46 +173,5 @@ public class TLDBTestUtils {
         s = s.replaceFirst("NAME_PLACEHOLDER", name);
         int age = ThreadLocalRandom.current().nextInt(0,  11);
         return s.replaceFirst("\"WEIGHT_PLACEHOLDER\"", age + "");
-    }
-
-    /**
-     * Close all logicalDbs and delete the local directory
-     */
-    public static void closeAllAndDeleteDir() {
-        closeAll();
-        deleteDir();
-    }
-
-    public static void closeAll() {
-        ServerStateMachine.closeAll();
-        waitForDbClose();
-    }
-
-    /**
-     * Wait until all LogicalDbs are closed.
-     */
-    public static void waitForDbClose() {
-        while (true) {
-            try {
-                Map<String, LogicalDb> logicalDbs
-                        = Whitebox.getInternalState(LogicalDbManager.getInstance(), "logicalDbs");
-                if (logicalDbs.isEmpty()) {
-                    break;
-                } else {
-                    sleep(100);
-                }
-            } catch (Exception e) {
-                // ignore
-                e.printStackTrace();
-            }
-        }
-    }
-
-    /**
-     * Delete the directory for the current test.
-     */
-    public static void deleteDir() {
-        Path storageRootPath = Paths.get(LogicalDbManager.getInstance().getStorageRoot());
-        deleteDirectory(storageRootPath.toFile());
     }
 }

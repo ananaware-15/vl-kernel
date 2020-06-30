@@ -9,28 +9,34 @@ import io.vertx.reactivex.ext.web.client.HttpResponse;
 import io.vertx.reactivex.ext.web.client.WebClient;
 import io.vertx.reactivex.ext.web.codec.BodyCodec;
 
-import java.util.List;
-
 public class TLOpaClient {
 
+    private static volatile boolean initialized = false;
     private WebClient httpClient;
     private Integer portNumber;
     private static final String VERSION_PREFIX = "/v1";
     private static final String POLICY_OPERATION = "/policies";
     private static final String DATA_OPERATION = "/data";
+    private static final TLOpaClient INSTANCE = new TLOpaClient();
+
+    private TLOpaClient() {
+
+    }
 
     /**
-     * OPA engine client constructor
-     *
-     * @param portNumber
-     *            The port number of the OPA engine running with app
-     * @param vert
-     *           The vertx that need by opa client to create web client
-     *
+     * Initial a loading cache for TLDBclients
+     * @param vertx         - vertx
      */
-    public TLOpaClient(Integer portNumber, Vertx vert) {
-        this.httpClient = WebClient.create(vert);
-        this.portNumber = portNumber;
+    public synchronized void init(Vertx vertx) {
+        if (!initialized) {
+            httpClient = WebClient.create(vertx);
+            portNumber = OpaConfigurationConstants.OPA_CLIENT_PORT;
+            initialized = true;
+        }
+    }
+
+    public static TLOpaClient getInstance() {
+        return INSTANCE;
     }
 
     /**

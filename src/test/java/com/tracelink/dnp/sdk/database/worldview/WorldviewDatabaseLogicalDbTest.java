@@ -4,6 +4,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.database.worldview.util.MockingWorldview;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.wv.client.database.TLDatabaseImpl;
 import com.tracelink.wv.client.result.ReadResult;
 import com.tracelink.wv.client.result.WriteResult;
 import com.tracelink.wv.client.result.WriteResultEntry;
@@ -47,8 +48,7 @@ import static org.powermock.api.mockito.PowerMockito.when;
  *        check if you call DataWrapper.init() when create dataWrapper.
  */
 @RunWith(PowerMockRunner.class)
-@PrepareForTest({com.tracelink.wv.client.internal.WorldviewDatabaseImpl.class,
-        com.tracelink.dnp.sdk.database.worldview.WorldviewDatabaseImpl.class})
+@PrepareForTest({TLDatabaseImpl.class, WorldviewDatabaseImpl.class})
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 public class WorldviewDatabaseLogicalDbTest {
 
@@ -61,13 +61,7 @@ public class WorldviewDatabaseLogicalDbTest {
         mockingWorldview = new MockingWorldview();
         schemaManager = mockingWorldview.wv.getSchemaManager();
         contextLogger = Utils
-                .createLogger(mockingWorldview.vertx,
-                        "",
-                        "",
-                        "",
-                        WorldviewDatabaseLogicalDbTest.class,
-                        null,
-                        null);
+                .createLogger("", "", "", WorldviewDatabaseLogicalDbTest.class, null, null);
         /**
          * Load the schemas that will be used in these test cases.
          * Customize more load schemas functions for other tests.

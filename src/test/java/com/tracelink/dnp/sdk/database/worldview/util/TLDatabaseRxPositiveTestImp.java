@@ -21,8 +21,12 @@ import java.util.List;
 
 import static org.junit.Assert.assertEquals;
 
-// TODO zwang now: add descriptions
-public class TLDatabaseRxTestImp implements TLDatabaseRx {
+/**
+ * A test class for positive TLDB client unit tests.
+ * It is only used for POSITIVE TESTS.
+ * This class implements TLDatabaseRx, and will return given created objects.
+ */
+public class TLDatabaseRxPositiveTestImp implements TLDatabaseRx {
 
     public static WriteResult MOCKING_WRITE_RESULT;
     public static ReadResult MOCKING_READ_RESULT;
@@ -33,7 +37,7 @@ public class TLDatabaseRxTestImp implements TLDatabaseRx {
     public static ReadResult MOCKING_SCAN_RESULT;
     public static ReadResult MOCKING_QUERY_RESULT;
 
-    public TLDatabaseRxTestImp() {
+    public TLDatabaseRxPositiveTestImp() {
         MOCKING_WRITE_RESULT = WriteResult.builder().withEntry(randomWriteResultEntry()).build();
 
         MOCKING_READ_RESULT = ReadResult.builder().addPrimaryKey(Guid.type1()).build();

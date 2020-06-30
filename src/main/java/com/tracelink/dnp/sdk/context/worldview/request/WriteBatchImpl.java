@@ -8,6 +8,7 @@ import com.tracelink.wv.client.api.TLDBWriteBatch;
 import com.tracelink.wv.client.api.TLDBWriteOptions;
 import com.tracelink.wv.client.database.TLDBWriteBatchImpl;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -21,6 +22,7 @@ public class WriteBatchImpl implements WriteBatch {
 
     public WriteBatchImpl() {
         batch = new TLDBWriteBatchImpl();
+        deleteMap = new HashMap<>();
     }
 
     @Override

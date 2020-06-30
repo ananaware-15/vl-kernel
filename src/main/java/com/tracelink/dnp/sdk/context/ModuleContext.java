@@ -27,6 +27,7 @@ public class ModuleContext {
     private final String aws;
     private final List<ModuleVerticleConfig> configs;
     private final Map<String, Object> configMap;
+    private final ClassLoader moduleClassLoader;
 
     private ModuleContext(ModuleContextBuilder moduleContextBuilder) {
         String appName = StringUtils.defaultString(moduleContextBuilder.appName);
@@ -51,6 +52,7 @@ public class ModuleContext {
         this.aws = moduleContextBuilder.aws;
         this.configs = Optional.ofNullable(moduleContextBuilder.configs).orElse(Lists.newArrayList());
         this.configMap = configMap;
+        this.moduleClassLoader = moduleContextBuilder.moduleClassLoader;
     }
 
     /**
@@ -107,7 +109,8 @@ public class ModuleContext {
                 .withDeployedAt(context.deployedAt)
                 .withAws(context.aws)
                 .withConfigs(context.configs)
-                .withConfigMap(context.configMap);
+                .withConfigMap(context.configMap)
+                .withModuleClassLoader(context.moduleClassLoader);
     }
 
     public String getDeploymentName() {
@@ -161,6 +164,11 @@ public class ModuleContext {
     public Map<String, Object> getConfigMap() {
         return configMap;
     }
+    
+    public ClassLoader getModuleClassLoader() {
+        return moduleClassLoader;
+    }
+
 
     /**
      * Get the prefix for event handlers of the module
@@ -192,6 +200,7 @@ public class ModuleContext {
         private String aws;
         private List<ModuleVerticleConfig> configs;
         private Map<String, Object> configMap;
+        private ClassLoader moduleClassLoader;
 
         public ModuleContextBuilder() {
         }
@@ -261,6 +270,11 @@ public class ModuleContext {
             return this;
         }
 
+        public ModuleContextBuilder withModuleClassLoader(ClassLoader moduleClassLoader) {
+            this.moduleClassLoader = moduleClassLoader;
+            return this;
+        }
+
         public ModuleContext build() {
             return new ModuleContext(this);
         }
@@ -315,6 +329,10 @@ public class ModuleContext {
 
         public Map<String, Object> getConfigMap() {
             return configMap;
+        }
+
+        public ClassLoader getModuleClassLoader() {
+            return moduleClassLoader;
         }
     }
 

@@ -23,10 +23,7 @@ import com.tracelink.dnp.api.module.rx.DnpApplicationModuleRx;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.OpaConfigurationConstants;
-import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
-import com.tracelink.dnp.sdk.authzclient.utils.OpaUtils;
-import com.tracelink.dnp.sdk.context.ModuleClassLoader;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.healthcheck.ApplicationHealthCheck;
@@ -177,8 +174,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
         messagePipelineManager = new TLMessagePipelineManager(moduleContext, baseLogger, vertx);
 
-        ModuleClassLoader.setModuleClassLoader(this.getClass().getClassLoader());
-        AnnotationProcessor annotationProcessor = new AnnotationProcessor(ModuleClassLoader.getModuleClassLoader());
+        AnnotationProcessor annotationProcessor = new AnnotationProcessor(moduleContext.getModuleClassLoader());
         annotationProcessor.setDeployedAt(moduleContext.getDeployedAt());
         Single<ScanResultHelper> scanResultHelperSingle = scanForAnnotations(moduleContext, annotationProcessor);
 

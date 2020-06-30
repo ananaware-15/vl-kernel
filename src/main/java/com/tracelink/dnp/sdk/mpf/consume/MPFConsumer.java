@@ -29,7 +29,6 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFS3HelperImpl;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
-import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.kafka.client.config.TLKafkaConsumerConfig;
@@ -44,7 +43,6 @@ import io.vertx.reactivex.kafka.client.consumer.KafkaConsumer;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecords;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
-import org.apache.commons.lang3.SystemUtils;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -111,21 +109,7 @@ public class MPFConsumer {
                 .flatMapCompletable(bootstrapServerAddress ->
                         createKafkaConsumer(bootstrapServerAddress)
                                 .andThen(createKafkaProducer(bootstrapServerAddress))
-                        .andThen(initModuleClassLoader())
                 );
-    }
-
-    private Completable initModuleClassLoader() {
-        if (PropertiesUtils.isLocal()) {
-            this.moduleClassLoader = getClass().getClassLoader();
-            return Completable.complete();
-        } else {
-            return new Utils().getModuleClassLoader(moduleContext)
-                    .flatMapCompletable(moduleClassLoader -> {
-                        this.moduleClassLoader = moduleClassLoader;
-                        return Completable.complete();
-                    });
-        }
     }
 
     private Completable createKafkaConsumer(String bootstrapServerAddress) {
@@ -135,10 +119,9 @@ public class MPFConsumer {
                     .withBootstrapServers(bootstrapServerAddress)
                     .withEnableAutoCommit(false)
                     .withGroupId(config.getConsumerGroupName())
+                    .withIsLocal(PropertiesUtils.isLocal())
                     .build();
-            // TODO Refactor configs
             Map<String, String> consumerConfigs = kafkaConsumerConfig.toMap();
-            consumerConfigs.put("security.protocol", "SSL");
             kafkaConsumer = KafkaConsumer.create(vertx, consumerConfigs);
             return kafkaConsumer;
         }).flatMapCompletable(consumer -> consumer.rxSubscribe(config.getTopicsToPoll()))
@@ -151,10 +134,9 @@ public class MPFConsumer {
             TLKafkaProducerConfig kafkaProducerConfig = TLKafkaProducerConfig.builder()
                     .withBootstrapServers(bootstrapServerAddress)
                     .withRetries(3)
+                    .withIsLocal(PropertiesUtils.isLocal())
                     .build();
-            // TODO Refactor configs
             Map<String, String> producerConfigs = kafkaProducerConfig.toMap();
-            producerConfigs.put("security.protocol", "SSL");
             kafkaProducer = KafkaProducer.create(vertx, producerConfigs);
         }).doOnError(err -> contextLogger.error("Fail to create kafka producer", err));
     }
@@ -306,7 +288,6 @@ public class MPFConsumer {
                 .withTLMessageProcessor(messageProcessor)
                 .withMPFMessageInternal(messageInternal)
                 .withModuleContext(moduleContext)
-                .withModuleClassLoader(moduleClassLoader)
                 .build();
     }
 

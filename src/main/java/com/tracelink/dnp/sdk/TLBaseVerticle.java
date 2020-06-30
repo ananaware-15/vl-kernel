@@ -84,7 +84,10 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         loadLocalConfig();
         setupThreadPool();
 
-        moduleContext = ModuleContext.fromConfig(config);
+        ModuleContext moduleContextFromConfig = ModuleContext.fromConfig(config);
+        moduleContext = ModuleContext.builder(moduleContextFromConfig)
+                .withModuleClassLoader(this.getClass().getClassLoader())
+                .build();
         if (config.size() > 0) {
             ApplicationContext.init(moduleContext);
         }

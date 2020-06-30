@@ -11,7 +11,6 @@ package com.tracelink.dnp.sdk.mpf.message;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.messages.MPFContext;
-import com.tracelink.dnp.sdk.context.ModuleClassLoader;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.DnpActivityProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.DnpDeciderProcessor;
@@ -37,7 +36,6 @@ public  class MPFMessageControllerBuilder {
     private TLObject payload;
     private TLMessageProcessor messageProcessor;
     private ModuleContext moduleContext;
-    private ClassLoader classLoader;
 
     public MPFMessageControllerBuilder(){
 
@@ -55,11 +53,6 @@ public  class MPFMessageControllerBuilder {
 
     public MPFMessageControllerBuilder withModuleContext(ModuleContext moduleContext) {
         this.moduleContext = moduleContext;
-        return this;
-    }
-
-    public MPFMessageControllerBuilder withModuleClassLoader(ClassLoader classLoader) {
-        this.classLoader = classLoader;
         return this;
     }
 
@@ -108,11 +101,9 @@ public  class MPFMessageControllerBuilder {
     }
 
     private TLObject decodePayload() {
-        System.out.println("Using application verticle class");
         return Try.ofNullable(messageInternal.getMpfHeaderInternal().getPayloadSchemaName())
                 .map(PojoSchemaUtils::getFullClassName)
-                .flatMap(className -> Try.of(() -> ModuleClassLoader.getModuleClassLoader().loadClass(className)))
-                //.flatMap(className -> Try.of(() -> classLoader.loadClass(className)))
+                .flatMap(className -> Try.of(() -> moduleContext.getModuleClassLoader().loadClass(className)))
                 .flatMap(clazz -> Json.decodeValue(messageInternal.getPayload(), clazz))
                 .map(tlObject -> (TLObject) tlObject)
                 .orElseThrow(err -> new RuntimeException(err));

@@ -2,19 +2,13 @@ package com.tracelink.dnp.sdk.utils;
 
 import com.tracelink.dnp.api.configuration.LoggingConfiguration;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.sdk.context.ModuleClassLoader;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.logging.ContextKeys;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.utils.functional.Try;
-import io.reactivex.Single;
 import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.core.Vertx;
 
-import java.io.File;
-import java.lang.reflect.Method;
-import java.net.URL;
-import java.net.URLClassLoader;
 import java.util.Objects;
 
 public class Utils {
@@ -159,33 +153,5 @@ public class Utils {
                         .withModuleVersion(c.getBuildName()));
 
         return logBuilder;
-    }
-
-    /**
-     * Create a class loader based on the module class path
-     * @param moduleContext     - module context
-     * @return                  - module class loader
-     */
-    public Single<ClassLoader> getModuleClassLoader(ModuleContext moduleContext) {
-
-//        return Try.of(() -> {
-//            File file = new File(moduleContext.getJar());
-//            URL url = file.toURI().toURL();          // file:/c:/myclasses/
-//            URL[] urls = new URL[]{url};
-//            return (ClassLoader)new URLClassLoader(urls, Utils.class.getClassLoader());
-//        }).toSingle();
-        System.out.println("Module class loader is " + ModuleClassLoader.getModuleClassLoader().getName());
-        return Single.just(ModuleClassLoader.getModuleClassLoader());
-//        return Try.of(() -> {
-//            File file = new File(moduleContext.getJar());
-//            URL url = file.toURI().toURL();
-//            URL[] urls = new URL[]{url};
-//            URLClassLoader moduleClassLoader = (URLClassLoader)this.getClass().getClassLoader();
-//            Class urlClass = URLClassLoader.class;
-//            Method method = urlClass.getDeclaredMethod("addURL", new Class[]{URL.class});
-//            method.setAccessible(true);
-//            method.invoke(moduleClassLoader, urls);
-//            return (ClassLoader)moduleClassLoader;
-//        }).toSingle();
     }
 }

@@ -1,0 +1,118 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "title": "wv:lucene:v1",
+  "javaType": "com.tracelink.dnp.dog",
+  "id": "dog-schema",
+  "schemaId": "masterSchema",
+  "schemaVersion": 1,
+  "dataVersion": 1,
+  "objectType": "wv:lucene:v1",
+  "javaInterfaces": [
+    "com.tracelink.dnp.api.TLObject",
+    "com.tracelink.dnp.api.TLPersistence"
+  ],
+  "properties": {
+    "data": {
+      "type":"object",
+      "properties": {
+        "height": {
+          "type": "number"
+        },
+        "length": {
+          "type": "number"
+        },
+        "dogName": {
+          "type": "string"
+        },
+        "ownerName": {
+          "type": "string"
+        },
+        "weight": {
+          "type": "number"
+        },
+        "breed": {
+          "type": "string"
+        },
+        "hobbies": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "aboutMe": {
+          "type":"string"
+        }
+      }
+    },
+    "id": {
+      "type": "string"
+    },
+    "dataVersion": {
+      "type": "integer"
+    },
+    "schemaId": {
+      "type": "string"
+    },
+    "schemaVersion": {
+      "type": "number"
+    }
+  },
+  "required": [
+    "schemaId",
+    "schemaVersion",
+    "data"
+  ],
+  "indexes": [
+    {
+      "indexName": "index-schemaId",
+      "style": "DNP",
+      "category": "NORMAL",
+      "dataType": "string",
+      "unique": false,
+      "asc": true,
+      "fields": [
+        "/schemaId"
+      ]
+    },
+    {
+      "indexName": "index-breed",
+      "unique": false,
+      "dataType": "string",
+      "asc": true,
+      "category": "LUCENE_FTS",
+      "fields": [
+        "breed"
+      ]
+    },
+    {
+      "indexName": "index-weight",
+      "dataType": "long",
+      "unique": false,
+      "asc": true,
+      "category": "LUCENE_FTS",
+      "fields": [
+        "weight"
+      ]
+    },
+    {
+      "indexName": "index-aboutMe",
+      "unique": false,
+      "dataType": "string",
+      "asc": true,
+      "category": "LUCENE_FTS",
+      "fields": [
+        "aboutMe"
+      ]
+    },
+    {
+      "indexName": "index-dogName",
+      "dataType": "string",
+      "unique": false,
+      "category": "LUCENE_FTS",
+      "asc": true,
+      "fields": [
+        "dogName"
+      ]
+    }
+  ]
+}

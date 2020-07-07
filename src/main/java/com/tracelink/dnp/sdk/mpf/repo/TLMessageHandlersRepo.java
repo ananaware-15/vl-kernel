@@ -56,10 +56,13 @@ public class TLMessageHandlersRepo {
      * @return  Optional of TLMessageProcessor
      */
     public Optional<TLMessageProcessor> getMessageHandler(String messageHandlerFQN) {
+        System.out.println("getMessageHandler: " + messageHandlerFQN + " delegate: " + delegate);
         if (delegate == null) {
+            System.out.println("delegate == null: " + delegate);
             throw new IllegalStateException("delegate map is null!");
         }
         if (StringUtils.isEmpty(messageHandlerFQN)) {
+            System.out.println("StringUtils.isEmpty(messageHandlerFQN) : " + delegate);
             throw new IllegalArgumentException("messageHandlerFQN is empty!");
         }
         return Optional.ofNullable(delegate.get(messageHandlerFQN));

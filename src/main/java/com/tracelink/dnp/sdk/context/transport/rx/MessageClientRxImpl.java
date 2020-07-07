@@ -10,13 +10,14 @@ package com.tracelink.dnp.sdk.context.transport.rx;
 
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.transport.MessageClient;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.transport.MessageClientBase;
 import io.reactivex.Completable;
 import jdk.jshell.spi.ExecutionControl.NotImplementedException;
+
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.CROSS_REGION_HAS_NOT_BEEN_IMPLEMENTED;
 
 /**
  * The implementation class for rx message client
@@ -52,7 +53,7 @@ public class MessageClientRxImpl extends MessageClientBase implements MessageCli
      */
     @Override
     public Completable publishFact(String messageType, TLObject payload, String environment) {
-        return Completable.error(new NotImplementedException("Cross Region has not been implemented"));
+        return Completable.error(new NotImplementedException(CROSS_REGION_HAS_NOT_BEEN_IMPLEMENTED));
     }
 
     /**
@@ -82,6 +83,6 @@ public class MessageClientRxImpl extends MessageClientBase implements MessageCli
     @Override
     public Completable startMessageProcessing(String messageType, TLObject payload,
                                               String messageService, String environment) {
-        return Completable.error(new NotImplementedException("Cross Region has not been implemented"));
+        return Completable.error(new NotImplementedException(CROSS_REGION_HAS_NOT_BEEN_IMPLEMENTED));
     }
 }

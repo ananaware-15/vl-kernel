@@ -14,12 +14,16 @@ import com.tracelink.dnp.api.context.transport.MessageClient;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.utils.functional.Try;
+import io.reactivex.Completable;
+import java.util.concurrent.atomic.AtomicBoolean;
 import jdk.jshell.spi.ExecutionControl.NotImplementedException;
 
 /**
  * The implementation class for non-rx message client
  */
 public class MessageClientImpl extends MessageClientBase implements MessageClient {
+
+    public Completable completable;
 
     public MessageClientImpl(ContextLogger logger, HeadersInternalRequestHeaderV2 header,
                             ModuleContext moduleContext) {
@@ -70,10 +74,35 @@ public class MessageClientImpl extends MessageClientBase implements MessageClien
      */
     @Override
     public Try<Void> startProcessing(String messageType, TLObject payload, String messageService) {
-        return Try.run(() ->
-                super.publishFactBase(messageType, payload)
-                        .doOnError(err -> logger.error("Fail to send start processing message", err))
-                        .wait()
+        System.out.println("start Processing: " + Thread.currentThread().getName());
+        return Try.run(() -> {
+            AtomicBoolean completed = new AtomicBoolean(false);
+            System.out.println("start Processing inside: " + Thread.currentThread().getName());
+            completable = super.startProcessingBase(messageType, payload, messageService)
+                    .doOnComplete(() -> {
+                        System.out.println("doOnComplete: " + Thread.currentThread().getName());
+                        completed.set(true);
+                    })
+                    .doOnError(err -> {
+                        System.out.println("doOnError: " + Thread.currentThread().getName());
+                        logger.error("Fail to send start processing message", err);
+                        completed.set(true);
+                    });
+                try {
+                    synchronized (completable) {
+                        System.out.println("synchronized completable: " + Thread.currentThread().getName());
+                        while (!completed.get()) {
+                            System.out.println("while: " + Thread.currentThread().getName() + " : " + completed.get());
+                            completable.subscribe()
+                            .wait();
+//                            completable.wait();
+                        }
+                    }
+                } catch (InterruptedException ie) {
+                    System.out.println("InterruptedException: " + Thread.currentThread().getName() + " : " + ie);
+                }
+
+            }
         );
     }
 

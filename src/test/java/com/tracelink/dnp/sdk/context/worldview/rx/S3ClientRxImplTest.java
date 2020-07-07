@@ -19,6 +19,7 @@ import java.util.Map;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
+import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
@@ -234,6 +235,9 @@ public class S3ClientRxImplTest {
         verify(s3Client, times(1)).getObject(any(GetObjectRequest.class), any(ResponseTransformer.class));
     }
 
+    // TODO Update api bug found during this bug https://tracelink.jira.com/browse/TLNK-16444#,
+    //  can remove ignore once update bug is resolved.
+    @Ignore
     @Test
     public void updateStringObjectDoesExistSuccessTest() {
         spiedS3ClientRxImpl.updateString(S3TypeEnum.DYNAMIC, "relativeKey", "input")

@@ -39,8 +39,10 @@ public class ProducerRegistry {
         TLKafkaProducerConfig kafkaProducerConfig = TLKafkaProducerConfig.builder()
                 .withBootstrapServers(bootstrapServerAddress)
                 .withRetries(3)
+                .withTransactionalId()
                 .build();
         kafkaProducer = KafkaProducer.create(vertx, kafkaProducerConfig.toMap());
+        kafkaProducer.initTransactions();
         initialized = true;
     }
 
@@ -58,5 +60,22 @@ public class ProducerRegistry {
 
     private static class ProducerRegistryInner {
         private static ProducerRegistry INSTANCE = new ProducerRegistry();
+    }
+
+    /**
+     * Determines whether the registry is initialized or not.
+     *
+     * @return true if initialized, false otherwise.
+     */
+    public boolean isInitialized() {
+        return initialized;
+    }
+
+    /**
+     * Closes the kafka producer and sets initialized flag to false.
+     */
+    protected void deInit(){
+        kafkaProducer.close();
+        initialized = false;
     }
 }

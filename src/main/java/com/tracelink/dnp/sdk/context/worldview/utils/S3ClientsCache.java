@@ -5,22 +5,17 @@ import com.tracelink.dnp.api.context.worldview.AwsClient;
 import com.tracelink.dnp.api.context.worldview.S3Client;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.sdk.cache.TLCache;
-import com.tracelink.dnp.sdk.exceptions.InvalidAwsClientException;
+import com.tracelink.dnp.sdk.utils.ReactiveTypeFlag;
 import software.amazon.awssdk.regions.Region;
 
-import java.util.HashMap;
-import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
 public class S3ClientsCache implements TLCache {
 
-    public enum ClientType {
-        S3, S3_RX
-    }
-
     private static S3ClientsCache instance;
 
-    private Map<ClientType, Cache> clientsCache = new HashMap<>();
+    private Cache<String, AwsClient> cache = getCache(100, 60, TimeUnit.MINUTES);
 
     private S3ClientsCache() {
     }
@@ -33,87 +28,72 @@ public class S3ClientsCache implements TLCache {
     }
 
     /**
-     * Get S3Clients cacheMap
+     * Get client from cache
      *
-     * @return Cache<String, S3Client>
+     * @param key client key
+     * @return AwsClient instance
      */
-    private Cache<String, S3Client> getS3ClientsCache() {
-        if (!clientsCache.containsKey(ClientType.S3)) {
-            Cache<String, S3Client> s3Clients = getCache(100, 60, TimeUnit.MINUTES);
-            clientsCache.put(ClientType.S3, s3Clients);
-        }
-        return clientsCache.get(ClientType.S3);
+    public AwsClient getClient(String key) {
+        return cache.getIfPresent(key);
     }
 
     /**
-     * Get S3RxClients cacheMap
+     * Put client to cache
      *
-     * @return Cache<String, S3ClientRx>
-     */
-    private Cache<String, S3ClientRx> getS3RxClientsCache() {
-        if (!clientsCache.containsKey(ClientType.S3_RX)) {
-            Cache<String, S3ClientRx> s3RxClients = getCache(100, 60, TimeUnit.MINUTES);
-            clientsCache.put(ClientType.S3_RX, s3RxClients);
-        }
-        return clientsCache.get(ClientType.S3_RX);
-    }
-
-    /**
-     * Put S3Client to map
-     *
-     * @param type      Client type
+     * @param type      NON_RX or RX
      * @param key       Client key
      * @param awsClient Client instance
      */
-    public void putClient(ClientType type, String key, AwsClient awsClient) throws InvalidAwsClientException {
-
-        // mapKey -> type + key
-        String mapKey = type.name() + key;
-
-        if (type == ClientType.S3) {
-            S3Client s3Client = (S3Client) awsClient;
-            getS3ClientsCache().put(mapKey, s3Client);
-        } else if (type == ClientType.S3_RX) {
-            S3ClientRx s3RxClient = (S3ClientRx) awsClient;
-            getS3RxClientsCache().put(mapKey, s3RxClient);
+    public void putClient(ReactiveTypeFlag type, String key, AwsClient awsClient) {
+        if (type == ReactiveTypeFlag.NON_RX) {
+            cache.put(key, AwsClient.getTypeSafeClient(awsClient, String.valueOf(S3Client.class)));
+        } else if (type == ReactiveTypeFlag.RX) {
+            cache.put(key, AwsClient.getTypeSafeClient(awsClient, String.valueOf(S3ClientRx.class)));
         } else {
-            throw new InvalidAwsClientException("Expecting " + ClientType.S3.name() + " or " + ClientType.S3_RX + ", but got " + type.name());
+            throw new IllegalArgumentException(String.format("Invalid reactive type, expecting either %s or %s", ReactiveTypeFlag.NON_RX, ReactiveTypeFlag.RX));
         }
     }
 
     /**
-     * Get S3Client from map
+     * Evict client by region
      *
-     * @param type client type - S3Client or S3ClientRx
-     * @param key  client key
-     * @return AwsClient instance
+     * @param region region
      */
-    public AwsClient getClient(ClientType type, String key) throws InvalidAwsClientException {
-        String mapKey = type.name() + key;
-
-        if (type == ClientType.S3) {
-            return getS3ClientsCache().getIfPresent(mapKey);
-        } else if (type == ClientType.S3_RX) {
-            return getS3RxClientsCache().getIfPresent(mapKey);
-        } else {
-            throw new InvalidAwsClientException("Expecting " + ClientType.S3.name() + " or " + ClientType.S3_RX + ", but got " + type.name());
-        }
-    }
-
-    // TODO
     public void evictClientByRegion(Region region) {
+        evict(String.valueOf(region), 0);
     }
 
-    // TODO
+    /**
+     * Evict client by App name and type
+     *
+     * @param appName appName
+     */
     public void evictClientByApp(String appName) {
+        evict(appName, 1);
     }
 
-    // TODO
-    public void evictClientByType(ClientType type) {
+    /**
+     * Evict client by Type
+     *
+     * @param type type
+     */
+    public void evictClientByType(ReactiveTypeFlag type) {
+        evict(String.valueOf(type), 2);
     }
 
-    // TODO
-    private void evict(String value, int index) {
+    /**
+     * Util function to evict a client
+     *
+     * @param cacheKey cacheKey used to store the client
+     * @param index    index to match in cacheKey (Region -> 0, AppName -> 1, Type -> 2)
+     */
+    private void evict(String cacheKey, int index) {
+        Set<String> keys = cache.asMap().keySet();
+        for (String key : keys) {
+            if (key.split("::")[index].equalsIgnoreCase(cacheKey)) {
+                cache.invalidate(key);
+            }
+        }
     }
 }
 

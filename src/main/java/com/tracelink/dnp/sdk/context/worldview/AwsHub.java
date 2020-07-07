@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.context.worldview;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.worldview.AwsClient;
 import com.tracelink.dnp.api.context.worldview.S3Client;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -10,7 +11,7 @@ import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.context.worldview.utils.S3ClientsCache;
-import com.tracelink.dnp.sdk.exceptions.InvalidAwsClientException;
+import com.tracelink.dnp.sdk.utils.ReactiveTypeFlag;
 import software.amazon.awssdk.regions.Region;
 
 import java.util.Map;
@@ -53,51 +54,73 @@ public class AwsHub {
 
     /**
      * Returns S3Client if exists in the clients
-     * Creates, stores and returns S3Client w/ preconfigured DnpContext attributes if it does not exists in the clients
+     * Creates, stores and returns S3Client w/ preconfigured DnpContext attributes if it does not exists in cache
      *
      * @param eventHeaders eventHeaders
      * @return S3Client instance
      */
-    public S3Client getS3Client(EventHeaders eventHeaders) throws InvalidAwsClientException {
+    public S3Client getS3Client(EventHeaders eventHeaders) {
         Region region = clientConfig.getRegion();
-        String key = region + eventHeaders.dataSpace();
+        String key = String.format("%s::%s::%s", region, eventHeaders.dataSpace(), ReactiveTypeFlag.NON_RX);   // region::dataspace::reactiveType
 
-        S3Client s3Client = (S3Client) s3ClientsCache.getClient(S3ClientsCache.ClientType.S3, key);
+        S3Client s3Client = null;
 
+        // try to get from cache
+        AwsClient s3ClientFromCache = s3ClientsCache.getClient(key);
+        if (s3ClientFromCache != null) {
+            if (s3ClientFromCache instanceof S3Client) {
+                s3Client = (S3Client) s3ClientFromCache;
+            } else {
+                // found invalid client in cache
+            }
+        }
+
+        // if not found in cache, create a new one and add it to cache
         if (s3Client == null) {
             s3Client = new S3ClientImpl(
                     eventHeaders.dataSpace(),
                     eventHeaders.appName(),
                     clientConfig,
                     contextLogger);
-            s3ClientsCache.putClient(S3ClientsCache.ClientType.S3, key, s3Client);
+            s3ClientsCache.putClient(ReactiveTypeFlag.NON_RX, key, s3Client);
         }
 
-        return (S3Client) s3ClientsCache.getClient(S3ClientsCache.ClientType.S3, key);
+        return s3Client;
     }
 
     /**
      * Returns S3ClientRx if exists in the clients
-     * Creates, stores and returns S3ClientRx w/ preconfigured DnpContext attributes if it does not exists in the clients
+     * Creates, stores and returns S3ClientRx w/ preconfigured DnpContext attributes if it does not exists in cache
      *
      * @param eventHeaders eventHeaders
      * @return S3ClientRx instance
      */
-    public S3ClientRx getS3RxClient(EventHeaders eventHeaders) throws InvalidAwsClientException {
+    public S3ClientRx getS3RxClient(EventHeaders eventHeaders) {
         Region region = clientConfig.getRegion();
-        String key = region + eventHeaders.dataSpace();
+        String key = String.format("%s::%s::%s", region, eventHeaders.dataSpace(), ReactiveTypeFlag.RX);   // region::dataspace::reactiveType
 
-        S3ClientRx s3RxClient = (S3ClientRx) s3ClientsCache.getClient(S3ClientsCache.ClientType.S3_RX, key);
+        S3ClientRx s3ClientRx = null;
 
-        if (s3RxClient == null) {
-            s3RxClient = new S3ClientRxImpl(
+        // try to get from cache
+        AwsClient s3ClientRxFromCache = s3ClientsCache.getClient(key);
+        if (s3ClientRxFromCache != null) {
+            if (s3ClientRxFromCache instanceof S3ClientRx) {
+                s3ClientRx = (S3ClientRx) s3ClientRxFromCache;
+            } else {
+                // found invalid client in cache
+            }
+        }
+
+        // if not found in cache, create a new one and add it to cache
+        if (s3ClientRx == null) {
+            s3ClientRx = new S3ClientRxImpl(
                     eventHeaders.dataSpace(),
                     eventHeaders.appName(),
                     clientConfig,
                     contextLogger);
-            s3ClientsCache.putClient(S3ClientsCache.ClientType.S3_RX, key, s3RxClient);
+            s3ClientsCache.putClient(ReactiveTypeFlag.RX, key, s3ClientRx);
         }
 
-        return (S3ClientRx) s3ClientsCache.getClient(S3ClientsCache.ClientType.S3_RX, key);
+        return s3ClientRx;
     }
 }

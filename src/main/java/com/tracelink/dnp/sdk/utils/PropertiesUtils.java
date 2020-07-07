@@ -8,7 +8,7 @@ public class PropertiesUtils {
      * Check if it's running in local mode
      * @return isLocal
      */
-    public boolean isLocal() {
+    public static boolean isLocal() {
         return getBooleanProperty("local", "false");
     }
 

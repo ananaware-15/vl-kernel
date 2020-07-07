@@ -38,6 +38,7 @@ import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.vertx.kafka.client.producer.RecordMetadata;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumer;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
@@ -74,6 +75,7 @@ public class MPFConsumer {
     private KafkaConsumer kafkaConsumer;
     private KafkaProducer kafkaProducer;
     private MPFS3Helper mpfs3Helper;
+    private ClassLoader moduleClassLoader;
     private CountDownLatch shutdownLatch = new CountDownLatch(1);
     private volatile boolean shuttingdown = false;
 
@@ -120,12 +122,12 @@ public class MPFConsumer {
                     .withBootstrapServers(bootstrapServerAddress)
                     .withEnableAutoCommit(false)
                     .withGroupId(config.getConsumerGroupName())
+                    .withIsLocal(PropertiesUtils.isLocal())
                     .withIsolationLevel(TLKafkaConsumerConfig.TLKafkaConsumerIsolationLevel.READ_COMMITTED)
                     .build();
 
             // TODO Refactor configs
             Map<String, String> consumerConfigs = kafkaConsumerConfig.toMap();
-            consumerConfigs.put("security.protocol", "SSL");
             kafkaConsumer = KafkaConsumer.create(vertx, consumerConfigs);
             return kafkaConsumer;
         }).flatMapCompletable(consumer -> consumer.rxSubscribe(config.getTopicsToPoll()))
@@ -138,13 +140,12 @@ public class MPFConsumer {
             TLKafkaProducerConfig kafkaProducerConfig = TLKafkaProducerConfig.builder()
                     .withBootstrapServers(bootstrapServerAddress)
                     .withRetries(3)
+                    .withIsLocal(PropertiesUtils.isLocal())
                     .withTransactionalId()
                     .build();
 
             // TODO Refactor configs
             Map<String, String> producerConfigs = kafkaProducerConfig.toMap();
-            producerConfigs.put("security.protocol", "SSL");
-            producerConfigs.put("metadata.broker-list", bootstrapServerAddress);
             kafkaProducer = KafkaProducer.create(vertx, producerConfigs);
             return kafkaProducer;
         }).flatMapCompletable(KafkaProducer::rxInitTransactions)
@@ -194,6 +195,7 @@ public class MPFConsumer {
     private Completable poll() {
 
         return kafkaConsumer.rxPoll(Duration.ofMillis(config.getConsumerPollIntervalMs()))
+                .observeOn(Schedulers.io())
                 .flatMapCompletable(records -> {
                     KafkaConsumerRecords kafkaConsumerRecords = (KafkaConsumerRecords<String, String>) records;
                     if (kafkaConsumerRecords.isEmpty()) {
@@ -394,6 +396,7 @@ public class MPFConsumer {
                 .builder()
                 .withTLMessageProcessor(messageProcessor)
                 .withMPFMessageInternal(messageInternal)
+                .withModuleContext(moduleContext)
                 .build();
     }
 

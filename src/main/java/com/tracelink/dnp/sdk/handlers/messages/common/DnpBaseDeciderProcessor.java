@@ -34,7 +34,6 @@ import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
@@ -71,7 +70,8 @@ public abstract class DnpBaseDeciderProcessor implements TLMessageProcessor {
 
     /**
      * Register decider processor
-     * @param context   - TLContext
+     *
+     * @param context - TLContext
      * @return Completable
      */
     @Override
@@ -81,7 +81,8 @@ public abstract class DnpBaseDeciderProcessor implements TLMessageProcessor {
 
     /**
      * Un-Register decider processor
-     * @param context   - TLContext
+     *
+     * @param context - TLContext
      * @return Completable
      */
     @Override
@@ -91,6 +92,7 @@ public abstract class DnpBaseDeciderProcessor implements TLMessageProcessor {
 
     /**
      * Abstract method to get annotations for reactive or nonreactive deciders
+     *
      * @return Try of TLMessageHandler
      */
     protected abstract Try<TLMessageHandler> getAnnotationInformation();
@@ -108,6 +110,7 @@ public abstract class DnpBaseDeciderProcessor implements TLMessageProcessor {
 
     /**
      * Get prefix for decider
+     *
      * @return prefix
      */
     @Override
@@ -205,9 +208,8 @@ public abstract class DnpBaseDeciderProcessor implements TLMessageProcessor {
                     return DeciderMessageUtils.createDecisionMessageInternal(messageInternal, tlDeciderMessage);
                 });
 
-        return decisionInternal.zipWith(factsInternal, (decision, facts) ->
-        {
-            System.out.println("zipWith inside: " + decision + " : " + facts );
+        return decisionInternal.zipWith(factsInternal, (decision, facts) -> {
+            System.out.println("zipWith inside: " + decision + " : " + facts);
 
             List<MessageInternal> messageInternals = new ArrayList<>();
             messageInternals.addAll(facts);
@@ -215,11 +217,11 @@ public abstract class DnpBaseDeciderProcessor implements TLMessageProcessor {
             facts.add(decision);
             return messageInternals;
         })
-        .doOnSuccess(list -> {
-            System.out.println("zipWith completed: " + list);
-        })
-        .doOnError(err -> {
-            System.out.println("zipWith err: " + err);
-        });
+                .doOnSuccess(list -> {
+                    System.out.println("zipWith completed: " + list);
+                })
+                .doOnError(err -> {
+                    System.out.println("zipWith err: " + err);
+                });
     }
 }

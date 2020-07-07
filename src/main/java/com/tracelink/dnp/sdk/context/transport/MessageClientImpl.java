@@ -16,7 +16,9 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
 import java.util.concurrent.atomic.AtomicBoolean;
-import jdk.jshell.spi.ExecutionControl.NotImplementedException;
+import org.apache.commons.lang3.NotImplementedException;
+
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.CROSS_REGION_HAS_NOT_BEEN_IMPLEMENTED;
 
 /**
  * The implementation class for non-rx message client
@@ -59,7 +61,7 @@ public class MessageClientImpl extends MessageClientBase implements MessageClien
     @Override
     public Try<Void> publishFact(String messageType, TLObject payload, String environment) {
         return Try.of(() -> {
-            throw new NotImplementedException("Cross Region has not been implemented");
+            throw new NotImplementedException(CROSS_REGION_HAS_NOT_BEEN_IMPLEMENTED);
         });
     }
 
@@ -76,33 +78,33 @@ public class MessageClientImpl extends MessageClientBase implements MessageClien
     public Try<Void> startProcessing(String messageType, TLObject payload, String messageService) {
         System.out.println("start Processing: " + Thread.currentThread().getName());
         return Try.run(() -> {
-            AtomicBoolean completed = new AtomicBoolean(false);
-            System.out.println("start Processing inside: " + Thread.currentThread().getName());
-            completable = super.startProcessingBase(messageType, payload, messageService)
-                    .doOnComplete(() -> {
-                        System.out.println("doOnComplete: " + Thread.currentThread().getName());
-                        completed.set(true);
-                    })
-                    .doOnError(err -> {
-                        System.out.println("doOnError: " + Thread.currentThread().getName());
-                        logger.error("Fail to send start processing message", err);
-                        completed.set(true);
-                    });
-                try {
-                    synchronized (completable) {
-                        System.out.println("synchronized completable: " + Thread.currentThread().getName());
-                        while (!completed.get()) {
-                            System.out.println("while: " + Thread.currentThread().getName() + " : " + completed.get());
-                            completable.subscribe()
-                            .wait();
+                    AtomicBoolean completed = new AtomicBoolean(false);
+                    System.out.println("start Processing inside: " + Thread.currentThread().getName());
+                    completable = super.startProcessingBase(messageType, payload, messageService)
+                            .doOnComplete(() -> {
+                                System.out.println("doOnComplete: " + Thread.currentThread().getName());
+                                completed.set(true);
+                            })
+                            .doOnError(err -> {
+                                System.out.println("doOnError: " + Thread.currentThread().getName());
+                                logger.error("Fail to send start processing message", err);
+                                completed.set(true);
+                            });
+                    try {
+                        synchronized (completable) {
+                            System.out.println("synchronized completable: " + Thread.currentThread().getName());
+                            while (!completed.get()) {
+                                System.out.println("while: "
+                                        + Thread.currentThread().getName() + " : " + completed.get());
+                                completable.subscribe()
+                                        .wait();
 //                            completable.wait();
+                            }
                         }
+                    } catch (InterruptedException ie) {
+                        System.out.println("InterruptedException: " + Thread.currentThread().getName() + " : " + ie);
                     }
-                } catch (InterruptedException ie) {
-                    System.out.println("InterruptedException: " + Thread.currentThread().getName() + " : " + ie);
                 }
-
-            }
         );
     }
 
@@ -119,7 +121,7 @@ public class MessageClientImpl extends MessageClientBase implements MessageClien
     @Override
     public Try<Void> startProcessing(String messageType, TLObject payload, String messageService, String environment) {
         return Try.of(() -> {
-            throw new NotImplementedException("Cross Region has not been implemented");
+            throw new NotImplementedException(CROSS_REGION_HAS_NOT_BEEN_IMPLEMENTED);
         });
     }
 }

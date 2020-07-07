@@ -15,7 +15,7 @@ import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRe
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.transport.MessageClientBase;
 import io.reactivex.Completable;
-import jdk.jshell.spi.ExecutionControl.NotImplementedException;
+import org.apache.commons.lang3.NotImplementedException;
 
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.CROSS_REGION_HAS_NOT_BEEN_IMPLEMENTED;
 

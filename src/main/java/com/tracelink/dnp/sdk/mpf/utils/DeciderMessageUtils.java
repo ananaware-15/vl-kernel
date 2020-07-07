@@ -211,4 +211,20 @@ public class DeciderMessageUtils {
         mpfContextInternal.setMpfHistoryInternal(new MPFHistoryInternal());
         return mpfContextInternal;
     }
+
+    /**
+     * Check wether a messageClass is for decider
+     * @param messageClass  - message class
+     * @return  whether is decider message class or not
+     */
+    public static boolean isDeciderMessageClass(MPFMessageClass messageClass) {
+        if (MPFMessageClass.RESPONSE.equals(messageClass)
+                || MPFMessageClass.END_MESSAGE_PROCESSING.equals(messageClass)
+                || MPFMessageClass.ERR_RESPONSE.equals(messageClass)
+                || MPFMessageClass.START_MESSAGE_PROCESSING.equals(messageClass)) {
+            return true;
+        } else {
+            return false;
+        }
+    }
 }

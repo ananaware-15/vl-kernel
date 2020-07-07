@@ -21,7 +21,7 @@ import java.util.UUID;
 
 public class TLLauncher extends Launcher {
     private IgniteClusterManager clusterManager;
-    private int count = 0;
+
     /**
      * Main entrypoint for program
      *
@@ -95,12 +95,6 @@ public class TLLauncher extends Launcher {
                     .orElse(false);
             if (!active) {
                 System.out.printf("%s with nodeId %s has left the cluster and is not active any more. "
-                                + "Initiating Vertx shutdown...\n",
-                        clusterManager.getNodeInfo().toString(), localNodeId);
-                vertx.close();
-            }
-            if (count++ >= 30) {
-                System.out.printf("%s with nodeId %s is shuting down. "
                                 + "Initiating Vertx shutdown...\n",
                         clusterManager.getNodeInfo().toString(), localNodeId);
                 vertx.close(closeResult -> System.exit(1));

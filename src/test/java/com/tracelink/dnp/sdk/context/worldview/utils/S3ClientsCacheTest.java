@@ -125,6 +125,27 @@ public class S3ClientsCacheTest {
     }
 
     @Test
+    public void testAddInvalidS3ClientToCache() {
+
+        System.out.println("\n--- testAddInvalidS3ClientToCache ---");
+
+        String dataspace = "default";
+        S3ClientRx s3ClientRx = Mockito.mock(S3ClientRx.class);
+        String key = String.format("%s::%s::%s", Region.US_EAST_1, dataspace, ReactiveTypeFlag.NON_RX);   // region::dataspace::reactiveType
+
+        System.out.println("Trying to add S3Client to cache with key - " + key);
+        System.out.println("Clients Before Adding = " + s3ClientsCache.getAllClients().size());
+        try {
+            s3ClientsCache.putClient(ReactiveTypeFlag.NON_RX, key, s3ClientRx);
+            Assert.fail("Was able to add RX client with NON_RX key -> Wrong!!");
+        } catch (Exception e) {
+            System.out.println("Exception while adding S3ClientRx to cache with key - " + key);
+            System.out.println("Exception (expected) = " + e.getMessage());
+        }
+        System.out.println("Clients After Adding = " + s3ClientsCache.getAllClients().size());
+    }
+
+    @Test
     public void testAddS3ClientRxToCache() {
 
         System.out.println("\n--- testAddS3ClientRxToCache ---");
@@ -140,6 +161,27 @@ public class S3ClientsCacheTest {
             System.out.println("Added to cache with key - " + key);
         } catch (Exception e) {
             Assert.fail(e.getMessage());
+        }
+        System.out.println("Clients After Adding = " + s3ClientsCache.getAllClients().size());
+    }
+
+    @Test
+    public void testAddInvalidS3ClientRxToCache() {
+
+        System.out.println("\n--- testAddInvalidS3ClientRxToCache ---");
+
+        String dataspace = "default";
+        S3Client s3Client = Mockito.mock(S3Client.class);
+        String key = String.format("%s::%s::%s", Region.US_EAST_1, dataspace, ReactiveTypeFlag.RX);   // region::dataspace::reactiveType
+
+        System.out.println("Trying to add S3Client to cache with key - " + key);
+        System.out.println("Clients Before Adding = " + s3ClientsCache.getAllClients().size());
+        try {
+            s3ClientsCache.putClient(ReactiveTypeFlag.RX, key, s3Client);
+            Assert.fail("Was able to add NON_RX client with RX key -> Wrong!!");
+        } catch (Exception e) {
+            System.out.println("Exception while adding S3Client to cache with key - " + key);
+            System.out.println("Exception (expected) = " + e.getMessage());
         }
         System.out.println("Clients After Adding = " + s3ClientsCache.getAllClients().size());
     }

@@ -103,9 +103,7 @@ public class TLLauncher extends Launcher {
                 System.out.printf("%s with nodeId %s is shuting down. "
                                 + "Initiating Vertx shutdown...\n",
                         clusterManager.getNodeInfo().toString(), localNodeId);
-                vertx.close(closeResult -> {
-                    System.exit(1);
-                });
+                vertx.close(closeResult -> System.exit(1));
             }
         });
     }

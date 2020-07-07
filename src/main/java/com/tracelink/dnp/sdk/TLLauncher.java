@@ -99,7 +99,7 @@ public class TLLauncher extends Launcher {
                         clusterManager.getNodeInfo().toString(), localNodeId);
                 vertx.close();
             }
-            if(count++>=30){
+            if (count++ >= 30) {
                 System.out.printf("%s with nodeId %s is shuting down. "
                                 + "Initiating Vertx shutdown...\n",
                         clusterManager.getNodeInfo().toString(), localNodeId);

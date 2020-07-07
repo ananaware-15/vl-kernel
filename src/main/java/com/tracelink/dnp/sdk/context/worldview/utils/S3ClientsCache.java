@@ -8,6 +8,9 @@ import com.tracelink.dnp.sdk.cache.TLCache;
 import com.tracelink.dnp.sdk.utils.ReactiveTypeFlag;
 import software.amazon.awssdk.regions.Region;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
@@ -15,7 +18,7 @@ public class S3ClientsCache implements TLCache {
 
     private static S3ClientsCache instance;
 
-    private Cache<String, AwsClient> cache = getCache(100, 60, TimeUnit.MINUTES);
+    private Cache<String, AwsClient> cache = getCache(1000, 60, TimeUnit.MINUTES);
 
     private S3ClientsCache() {
     }
@@ -38,6 +41,15 @@ public class S3ClientsCache implements TLCache {
     }
 
     /**
+     * Get all clients in cache
+     *
+     * @return Map<String, AwsClient>
+     */
+    public Map<String, AwsClient> getAllClients() {
+        return cache.asMap();
+    }
+
+    /**
      * Put client to cache
      *
      * @param type      NON_RX or RX
@@ -46,9 +58,9 @@ public class S3ClientsCache implements TLCache {
      */
     public void putClient(ReactiveTypeFlag type, String key, AwsClient awsClient) {
         if (type == ReactiveTypeFlag.NON_RX) {
-            cache.put(key, AwsClient.getTypeSafeClient(awsClient, String.valueOf(S3Client.class)));
+            cache.put(key, AwsClient.getTypeSafeClient(awsClient, String.valueOf(S3Client.class.getName())));
         } else if (type == ReactiveTypeFlag.RX) {
-            cache.put(key, AwsClient.getTypeSafeClient(awsClient, String.valueOf(S3ClientRx.class)));
+            cache.put(key, AwsClient.getTypeSafeClient(awsClient, String.valueOf(S3ClientRx.class.getName())));
         } else {
             throw new IllegalArgumentException(String.format("Invalid reactive type, expecting either %s or %s", ReactiveTypeFlag.NON_RX, ReactiveTypeFlag.RX));
         }
@@ -59,26 +71,28 @@ public class S3ClientsCache implements TLCache {
      *
      * @param region region
      */
-    public void evictClientByRegion(Region region) {
-        evict(String.valueOf(region), 0);
+    public List<String> evictClientByRegion(Region region) {
+        return evict(String.valueOf(region), 0);
     }
 
     /**
-     * Evict client by App name and type
+     * Evict client by Dataspace name
      *
-     * @param appName appName
+     * @param dataspaceName dataspaceName
+     * @return evictedKeys
      */
-    public void evictClientByApp(String appName) {
-        evict(appName, 1);
+    public List<String> evictClientByDataspace(String dataspaceName) {
+        return evict(dataspaceName, 1);
     }
 
     /**
      * Evict client by Type
      *
      * @param type type
+     * @return evictedKeys
      */
-    public void evictClientByType(ReactiveTypeFlag type) {
-        evict(String.valueOf(type), 2);
+    public List<String> evictClientByReactiveType(ReactiveTypeFlag type) {
+        return evict(String.valueOf(type), 2);
     }
 
     /**
@@ -86,14 +100,18 @@ public class S3ClientsCache implements TLCache {
      *
      * @param cacheKey cacheKey used to store the client
      * @param index    index to match in cacheKey (Region -> 0, AppName -> 1, Type -> 2)
+     * @return evictedKeys
      */
-    private void evict(String cacheKey, int index) {
+    private List<String> evict(String cacheKey, int index) {
         Set<String> keys = cache.asMap().keySet();
+        List<String> evictedKeys = new ArrayList<>();
         for (String key : keys) {
             if (key.split("::")[index].equalsIgnoreCase(cacheKey)) {
                 cache.invalidate(key);
+                evictedKeys.add(key);
             }
         }
+        return evictedKeys;
     }
 }
 

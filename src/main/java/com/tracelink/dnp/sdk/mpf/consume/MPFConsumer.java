@@ -123,7 +123,10 @@ public class MPFConsumer {
                     .withIsolationLevel(TLKafkaConsumerConfig.TLKafkaConsumerIsolationLevel.READ_COMMITTED)
                     .build();
 
-            kafkaConsumer = KafkaConsumer.create(vertx, kafkaConsumerConfig.toMap());
+            // TODO Refactor configs
+            Map<String, String> consumerConfigs = kafkaConsumerConfig.toMap();
+            consumerConfigs.put("security.protocol", "SSL");
+            kafkaConsumer = KafkaConsumer.create(vertx, consumerConfigs);
             return kafkaConsumer;
         }).flatMapCompletable(consumer -> consumer.rxSubscribe(config.getTopicsToPoll()))
                 .doOnComplete(() -> contextLogger.debug("Successfully Subscribe topics: {}", config.getTopicsToPoll()))
@@ -137,7 +140,12 @@ public class MPFConsumer {
                     .withRetries(3)
                     .withTransactionalId()
                     .build();
-            kafkaProducer = KafkaProducer.create(vertx, kafkaProducerConfig.toMap());
+
+            // TODO Refactor configs
+            Map<String, String> producerConfigs = kafkaProducerConfig.toMap();
+            producerConfigs.put("security.protocol", "SSL");
+            producerConfigs.put("metadata.broker-list", bootstrapServerAddress);
+            kafkaProducer = KafkaProducer.create(vertx, producerConfigs);
             return kafkaProducer;
         }).flatMapCompletable(KafkaProducer::rxInitTransactions)
                 .doOnComplete(() -> contextLogger.info("Successfully initialized transactions for kafka producer."))

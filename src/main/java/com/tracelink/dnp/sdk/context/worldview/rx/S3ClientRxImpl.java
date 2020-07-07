@@ -8,14 +8,10 @@ import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
-import com.tracelink.dnp.sdk.models.s3.DynamicS3;
-import com.tracelink.dnp.sdk.models.s3.EphemeralS3;
-import com.tracelink.dnp.sdk.models.s3.IS3Category;
-import com.tracelink.dnp.sdk.models.s3.S3BucketConfiguration;
-import com.tracelink.dnp.sdk.models.s3.S3Configuration;
-import com.tracelink.dnp.sdk.models.s3.StaticS3;
+import com.tracelink.dnp.sdk.models.s3.*;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Maybe;
+import io.reactivex.Observable;
 import io.reactivex.Single;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -27,27 +23,28 @@ import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.core.sync.ResponseTransformer;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.S3Client;
-import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
-import software.amazon.awssdk.services.s3.model.GetObjectRequest;
-import software.amazon.awssdk.services.s3.model.GetObjectResponse;
-import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
-import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
-import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
-import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
-import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
-import software.amazon.awssdk.services.s3.model.PutObjectRequest;
+import software.amazon.awssdk.services.s3.model.*;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest.Builder;
-import software.amazon.awssdk.services.s3.model.PutObjectResponse;
-import software.amazon.awssdk.services.s3.model.ServerSideEncryption;
+import software.amazon.awssdk.services.s3.presigner.S3Presigner;
+import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
+import software.amazon.awssdk.services.s3.presigner.model.PresignedGetObjectRequest;
 
 import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.io.InputStream;
+import java.net.URI;
+import java.net.URISyntaxException;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -65,6 +62,7 @@ public class S3ClientRxImpl implements S3ClientRx {
     private final S3Configuration s3Configuration;
     private final S3Client s3Client;
     private final S3AsyncClient s3AsyncClient;
+    private final S3Presigner presigner;
 
     private Map<String, S3BucketConfiguration> bucketMap;
     private Map<Class<? extends IS3Category>, List<String>> s3TypeToBucketMap;
@@ -97,6 +95,11 @@ public class S3ClientRxImpl implements S3ClientRx {
         this.s3AsyncClient = S3AsyncClient.builder()
                 .credentialsProvider(clientConfig.getCredentialsProvider())
                 .overrideConfiguration(clientConfig.getClientOverrides())
+                .region(clientConfig.getRegion())
+                .build();
+
+        this.presigner = S3Presigner.builder()
+                .credentialsProvider(clientConfig.getCredentialsProvider())
                 .region(clientConfig.getRegion())
                 .build();
 
@@ -613,11 +616,62 @@ public class S3ClientRxImpl implements S3ClientRx {
                 .orElseThrow(this::throwInternalServerError));
     }
 
+    @Override
+    public Maybe<String> getPresignedUrl(S3TypeEnum s3TypeEnum, String keyRelative, int signatureDurationInMinutes) {
+        // Create a GetObjectRequest to be pre-signed
+        GetObjectRequest getObjectRequest =
+                GetObjectRequest.builder()
+                        .bucket(this.getBucketByType(s3TypeEnum))
+                        .key(this.generateKey(s3TypeEnum, keyRelative))
+                        .build();
+
+        // Create a GetObjectPresignRequest to specify the signature duration
+        GetObjectPresignRequest getObjectPresignRequest =
+                GetObjectPresignRequest.builder()
+                        .signatureDuration(Duration.ofMinutes(signatureDurationInMinutes))
+                        .getObjectRequest(getObjectRequest)
+                        .build();
+
+        PresignedGetObjectRequest presignedRequest =
+                presigner.presignGetObject(getObjectPresignRequest);
+
+        try {
+            return Maybe.just(presignedRequest.url().toURI().toString());
+        } catch (URISyntaxException e) {
+            throw new RuntimeException(String.format("Getting invalid URI syntax: %s", presignedRequest.url()) , e);
+        }
+    }
+
+    @Override
+    public Maybe<byte[]> getPresignedObjectBytes(String presignedUrl)
+            throws URISyntaxException {
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(new URI(presignedUrl))
+                .GET()
+                .build();
+
+        CompletableFuture<byte[]> response = HttpClient.newBuilder()
+                .build()
+                .sendAsync(request, HttpResponse.BodyHandlers.ofInputStream())
+                .thenApply(httpResponse -> {
+                    try {
+                        return IOUtils.toByteArray(httpResponse.body());
+                    } catch (IOException e) {
+                        throw new RuntimeException("Error converting s3 object to byte array", e);
+                    }
+                });
+
+        return Observable.fromFuture(response).firstElement();
+
+
+    }
+
     /**
      * {@inheritDoc}
      */
     @Override
-    public Maybe<byte[]> getObjectBytes(S3TypeEnum s3TypeEnum, String keyRelative) throws InternalServerErrorException {
+    public Maybe<byte[]> getObjectBytes(S3TypeEnum s3TypeEnum, String keyRelative)
+            throws InternalServerErrorException {
         return Maybe.just(Try.of(
                 () -> Maybe.fromFuture(s3AsyncClient.getObject(
                         builder -> gorBuilder(

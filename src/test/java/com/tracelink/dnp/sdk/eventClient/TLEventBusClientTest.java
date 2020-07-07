@@ -54,6 +54,7 @@ import java.util.Arrays;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
@@ -75,14 +76,14 @@ public class TLEventBusClientTest {
     private static TestingServer zkServer;
 
     @BeforeClass
-    public static void before() throws Exception {
+    public static void before() {
         System.out.println("*************************************************************");
         System.out.println(String.format("**** Begin Test %s", TLEventBusClientTest.class.getSimpleName()));
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
 
         SYSTEM_PROPERTIES.forEach(prop -> System.setProperty(prop, "true"));
-        zkServer = new TestingServer(2181, true);
+        Try.run(() -> zkServer = new TestingServer(2181, true));
     }
 
     @AfterClass
@@ -92,7 +93,9 @@ public class TLEventBusClientTest {
         System.out.println("*************************************************************");
         System.out.println(String.format("**** End Test %s", TLEventBusClientTest.class.getSimpleName()));
         System.out.println("*************************************************************");
-        zkServer.stop();
+        if (Objects.nonNull(zkServer)) {
+            zkServer.stop();
+        }
     }
 
     @SuppressWarnings("ResultOfMethodCallIgnored")
@@ -154,7 +157,7 @@ public class TLEventBusClientTest {
         String targetClasses = currentRelativePath.toAbsolutePath().toString() + "/target/classes/";
 
         URL url = new URL("file:" + targetClasses);
-        URL[] urls = { url };
+        URL[] urls = {url};
         URLClassLoader classLoader = new URLClassLoader(urls);
         Thread.currentThread().setContextClassLoader(classLoader);
 
@@ -232,7 +235,7 @@ public class TLEventBusClientTest {
     /**
      * Testing Exception Handling in send Synchronous
      */
-    @Test(expected= HttpCodedException.class)
+    @Test(expected = HttpCodedException.class)
     public void testExceptionInSend() throws HttpCodedException {
         HelloSchema req = new HelloSchema();
         req.setMessage("I am sent using RX");

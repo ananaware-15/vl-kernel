@@ -4,6 +4,7 @@ import com.google.common.collect.Lists;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.core.Launcher;
+import io.vertx.core.Vertx;
 import io.vertx.core.VertxOptions;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.VertxPrometheusOptions;
@@ -16,15 +17,20 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.URL;
 import java.nio.file.Paths;
+import java.util.UUID;
 
 public class TLLauncher extends Launcher {
+    private IgniteClusterManager clusterManager;
+
     /**
      * Main entrypoint for program
      *
      * @param args - CLI args
      */
+
     public static void main(String[] args) {
-        System.setProperty("vertx.logger-delegate-factory-class-name", "io.vertx.core.logging.SLF4JLogDelegateFactory");
+        System.setProperty("vertx.logger-delegate-factory-class-name",
+                "io.vertx.core.logging.SLF4JLogDelegateFactory");
         var argsList = Lists.newArrayList(args);
         argsList.add("-cluster");
         new TLLauncher().dispatch(argsList.toArray(new String[argsList.size()]));
@@ -69,12 +75,30 @@ public class TLLauncher extends Launcher {
 
             System.out.printf("Ignite FIle URL: %s \n\t Ignite File Content: %s", url,
                     IOUtils.toString(content, "UTF-8"));
+
+            this.clusterManager = new IgniteClusterManager(url);
             options.setMetricsOptions(micrometerMetricsOptions)
-                    .setClusterManager(new IgniteClusterManager(url))
+                    .setClusterManager(clusterManager)
                     .setHAEnabled(false)
                     .setQuorumSize(20);
         } catch (IOException e) {
             e.printStackTrace();
         }
+    }
+
+    @Override
+    public void afterStartingVertx(Vertx vertx) {
+        UUID localNodeId = UUID.fromString(clusterManager.getNodeId());
+        vertx.setPeriodic(2000L, aLong -> {
+            boolean active = Try.success(true)
+                    .map(() -> clusterManager.getIgniteInstance().cluster().pingNode(localNodeId))
+                    .orElse(false);
+            if (!active) {
+                System.out.printf("%s with nodeId %s has left the cluster and is not active any more. "
+                                + "Initiating Vertx shutdown...\n",
+                        clusterManager.getNodeInfo().toString(), localNodeId);
+                vertx.close(closeResult -> System.exit(1));
+            }
+        });
     }
 }

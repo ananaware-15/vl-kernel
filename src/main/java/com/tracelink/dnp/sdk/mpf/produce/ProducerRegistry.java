@@ -44,12 +44,10 @@ public class ProducerRegistry {
                 .withBootstrapServers(bootstrapServerAddress)
                 .withRetries(3)
                 .withIsLocal(PropertiesUtils.isLocal())
-                .withTransactionalId()
                 .build();
 
         Map<String, String> producerConfigs = kafkaProducerConfig.toMap();
         kafkaProducer = KafkaProducer.create(vertx, producerConfigs);
-        kafkaProducer.initTransactions();
         initialized = true;
     }
 

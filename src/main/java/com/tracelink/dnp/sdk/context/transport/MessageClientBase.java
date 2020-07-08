@@ -61,16 +61,12 @@ public class MessageClientBase {
      * @return - Completable
      */
     public Completable publishFactBase(String messageType, TLObject payload) {
-        System.out.println("publishFactBase: " + Thread.currentThread().getName());
-
         if (StringUtils.isEmpty(messageType) || payload == null) {
             throw new IllegalArgumentException("messageType or payload is empty");
         }
-        return kafkaProducer.rxBeginTransaction()
-                .andThen(Completable.defer(() -> NotificationMessageUtils
-                        .createFactMessageInternal(
+        return NotificationMessageUtils.createFactMessageInternal(
                                 MessageUtils.createDNPMessageHeader(header), messageType, payload)
-                        .flatMapCompletable(this::sendKafkaMessage)));
+                        .flatMapCompletable(this::sendKafkaMessage);
     }
 
     /**
@@ -82,64 +78,18 @@ public class MessageClientBase {
      * @return - Completable
      */
     public Completable startProcessingBase(String messageType, TLObject payload, String messageService) {
-        System.out.println("startProcessingBase" + Thread.currentThread().getName());
-
         if (StringUtils.isEmpty(messageType) || StringUtils.isEmpty(messageService) || payload == null) {
             throw new IllegalArgumentException("messageType or payload is empty");
         }
-        return kafkaProducer.rxBeginTransaction()
-                .andThen(Completable.defer(() -> DeciderMessageUtils
-                        .createStartMessageInternal(
+        return DeciderMessageUtils.createStartMessageInternal(
                                 MessageUtils.createDNPMessageHeader(header), messageType, messageService, payload)
-                        .flatMapCompletable(this::sendKafkaMessage)))
-                .onErrorResumeNext(error -> {
-                    logger.error("Aborting the transaction due to error: " + error);
-                    return kafkaProducer.rxAbortTransaction()
-                            .doOnError(th -> {
-                                logger.error("rxAbortTransaction error: " + th);
-                            })
-                            .doOnComplete(() -> {
-                                logger.info("rxAbortTransaction completed.");
-                            });
-                });
+                        .flatMapCompletable(this::sendKafkaMessage);
     }
 
     private Completable sendKafkaMessage(MessageInternal messageInternal) {
-        System.out.println("sendKafkaMessage");
-        /* The transactional producer will handle all messages coming in between
-           rxBeginTransaction and the rxCommitTransaction calls. Any failure in between
-           will result in an aborted transaction.*/
         return mpfs3Helper.saveMPFMessageToS3(messageInternal)
                 .flatMap(MessageUtils::getKafkaProducerRecord)
                 .flatMap(kafkaProducer::rxSend)
-                .flatMapCompletable(recordMetadata -> {
-                    System.out.println("sendKafkaMessage flatMapCompletable");
-                    logger.info("Attempting to commit the transaction from the producer.");
-
-                    return kafkaProducer.rxCommitTransaction()
-                            .onErrorResumeNext(error -> {
-                                logger.error("Aborting the transaction due to sdk error: " + error);
-                                return kafkaProducer.rxAbortTransaction()
-                                        .doOnError(th -> {
-                                            logger.error("rxAbortTransaction error: " + th);
-                                        })
-                                        .doOnComplete(() -> {
-                                            logger.info("rxAbortTransaction completed.");
-                                        });
-                            })
-                            .doOnComplete(() -> {
-                                logger.info("rxCommitTransaction sdk completed.");
-                            });
-                })
-                .onErrorResumeNext(error -> {
-                    logger.error("Aborting the transaction due to error: " + error);
-                    return kafkaProducer.rxAbortTransaction()
-                            .doOnError(th -> {
-                                logger.error("rxAbortTransaction error: " + th);
-                            })
-                            .doOnComplete(() -> {
-                                logger.info("rxAbortTransaction completed.");
-                            });
-                });
+                .ignoreElement();
     }
 }

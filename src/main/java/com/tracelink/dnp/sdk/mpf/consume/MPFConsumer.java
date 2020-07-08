@@ -296,8 +296,7 @@ public class MPFConsumer {
                 })
                 .doOnError(err -> {
                     System.out.println("handleKafkaTransaction err: " + err);
-                })
-                ;
+                });
     }
 
     /**

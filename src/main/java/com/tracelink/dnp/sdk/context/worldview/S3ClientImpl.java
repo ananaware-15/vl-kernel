@@ -662,27 +662,37 @@ public class S3ClientImpl implements S3Client {
     @Override
     public String getPresignedUrl(S3TypeEnum s3TypeEnum, String keyRelative, int signatureDurationInMinutes) {
 
-        GetObjectRequest getObjectRequest =
-                GetObjectRequest.builder()
-                        .bucket(this.getBucketByType(s3TypeEnum))
-                        .key(this.generateKey(s3TypeEnum, keyRelative))
-                        .build();
+        String bucket = this.getBucketByType(s3TypeEnum);
+        String fullKey = this.generateKey(s3TypeEnum, keyRelative);
 
-        // Create a GetObjectPresignRequest to specify the signature duration
-        GetObjectPresignRequest getObjectPresignRequest =
-                GetObjectPresignRequest.builder()
-                        .signatureDuration(Duration.ofMinutes(signatureDurationInMinutes))
-                        .getObjectRequest(getObjectRequest)
-                        .build();
+        if (doesObjectExist(bucket, fullKey)) {
+            GetObjectRequest getObjectRequest =
+                    GetObjectRequest.builder()
+                            .bucket(this.getBucketByType(s3TypeEnum))
+                            .key(this.generateKey(s3TypeEnum, keyRelative))
+                            .build();
 
-        PresignedGetObjectRequest presignedRequest =
-                presigner.presignGetObject(getObjectPresignRequest);
+            // Create a GetObjectPresignRequest to specify the signature duration
+            GetObjectPresignRequest getObjectPresignRequest =
+                    GetObjectPresignRequest.builder()
+                            .signatureDuration(Duration.ofMinutes(signatureDurationInMinutes))
+                            .getObjectRequest(getObjectRequest)
+                            .build();
 
-        try {
-            return presignedRequest.url().toURI().toString();
-        } catch (URISyntaxException e) {
-            throw new RuntimeException(String.format("Getting invalid URI syntax: %s", presignedRequest.url()) , e);
+            PresignedGetObjectRequest presignedRequest =
+                    presigner.presignGetObject(getObjectPresignRequest);
+
+            try {
+                return presignedRequest.url().toURI().toString();
+            } catch (URISyntaxException e) {
+                throw new RuntimeException(String.format("Getting invalid URI syntax: %s", presignedRequest.url()) , e);
+            }
         }
+
+        throw new RuntimeException(
+                String.format("Cannot create presigned URL since the bucket %s, key %s does not exist",
+                        bucket,
+                        fullKey));
     }
 
     @Override

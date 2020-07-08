@@ -71,6 +71,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -664,27 +665,37 @@ public class S3ClientRxImpl implements S3ClientRx {
     @Override
     public Maybe<String> getPresignedUrl(S3TypeEnum s3TypeEnum, String keyRelative, int signatureDurationInMinutes) {
 
-        GetObjectRequest getObjectRequest =
-                GetObjectRequest.builder()
-                        .bucket(this.getBucketByType(s3TypeEnum))
-                        .key(this.generateKey(s3TypeEnum, keyRelative))
-                        .build();
+        String bucket = this.getBucketByType(s3TypeEnum);
+        String fullKey = this.generateKey(s3TypeEnum, keyRelative);
 
-        // Create a GetObjectPresignRequest to specify the signature duration
-        GetObjectPresignRequest getObjectPresignRequest =
-                GetObjectPresignRequest.builder()
-                        .signatureDuration(Duration.ofMinutes(signatureDurationInMinutes))
-                        .getObjectRequest(getObjectRequest)
-                        .build();
+        if (doesObjectExist(bucket, fullKey)) {
+            GetObjectRequest getObjectRequest =
+                    GetObjectRequest.builder()
+                            .bucket(bucket)
+                            .key(fullKey)
+                            .build();
 
-        PresignedGetObjectRequest presignedRequest =
-                presigner.presignGetObject(getObjectPresignRequest);
+            // Create a GetObjectPresignRequest to specify the signature duration
+            GetObjectPresignRequest getObjectPresignRequest =
+                    GetObjectPresignRequest.builder()
+                            .signatureDuration(Duration.ofMinutes(signatureDurationInMinutes))
+                            .getObjectRequest(getObjectRequest)
+                            .build();
 
-        try {
-            return Maybe.just(presignedRequest.url().toURI().toString());
-        } catch (URISyntaxException e) {
-            throw new RuntimeException(String.format("Getting invalid URI syntax: %s", presignedRequest.url()) , e);
+            PresignedGetObjectRequest presignedRequest =
+                    presigner.presignGetObject(getObjectPresignRequest);
+
+            try {
+                return Maybe.just(presignedRequest.url().toURI().toString());
+            } catch (URISyntaxException e) {
+                throw new RuntimeException(String.format("Getting invalid URI syntax: %s", presignedRequest.url()), e);
+            }
         }
+
+        throw new RuntimeException(
+                String.format("Cannot create presigned URL since the bucket %s, key %s does not exist",
+                bucket,
+                fullKey));
     }
 
     @Override
@@ -788,6 +799,7 @@ public class S3ClientRxImpl implements S3ClientRx {
         return Observable.fromFuture(response).firstElement();
 
     }
+
 
 
 

@@ -8,7 +8,12 @@ import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
-import com.tracelink.dnp.sdk.models.s3.*;
+import com.tracelink.dnp.sdk.models.s3.DynamicS3;
+import com.tracelink.dnp.sdk.models.s3.EphemeralS3;
+import com.tracelink.dnp.sdk.models.s3.IS3Category;
+import com.tracelink.dnp.sdk.models.s3.StaticS3;
+import com.tracelink.dnp.sdk.models.s3.S3BucketConfiguration;
+import com.tracelink.dnp.sdk.models.s3.S3Configuration;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
@@ -23,8 +28,27 @@ import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.core.sync.ResponseTransformer;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.S3Client;
-import software.amazon.awssdk.services.s3.model.*;
+import software.amazon.awssdk.services.s3.model.AbortMultipartUploadRequest;
+import software.amazon.awssdk.services.s3.model.AbortMultipartUploadResponse;
+import software.amazon.awssdk.services.s3.model.CompleteMultipartUploadRequest;
+import software.amazon.awssdk.services.s3.model.CompleteMultipartUploadResponse;
+import software.amazon.awssdk.services.s3.model.CompletedMultipartUpload;
+import software.amazon.awssdk.services.s3.model.CompletedPart;
+import software.amazon.awssdk.services.s3.model.CreateMultipartUploadRequest;
+import software.amazon.awssdk.services.s3.model.CreateMultipartUploadResponse;
+import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
+import software.amazon.awssdk.services.s3.model.GetObjectRequest;
+import software.amazon.awssdk.services.s3.model.GetObjectResponse;
+import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
+import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
+import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
+import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
+import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
+import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest.Builder;
+import software.amazon.awssdk.services.s3.model.PutObjectResponse;
+import software.amazon.awssdk.services.s3.model.ServerSideEncryption;
+import software.amazon.awssdk.services.s3.model.UploadPartRequest;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PresignedGetObjectRequest;
@@ -37,9 +61,11 @@ import java.net.URISyntaxException;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.ByteBuffer;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -616,9 +642,28 @@ public class S3ClientRxImpl implements S3ClientRx {
                 .orElseThrow(this::throwInternalServerError));
     }
 
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public Maybe<byte[]> getObjectBytes(S3TypeEnum s3TypeEnum, String keyRelative)
+            throws InternalServerErrorException {
+        return Maybe.just(Try.of(
+                () -> Maybe.fromFuture(s3AsyncClient.getObject(
+                        builder -> gorBuilder(
+                                getBucketByType(s3TypeEnum),
+                                generateKey(s3TypeEnum, keyRelative),
+                                builder),
+                        AsyncResponseTransformer.toBytes())
+                        .toCompletableFuture())
+                        .blockingGet())
+                .orElseThrow(this::throwInternalServerError)
+                .asByteArray());
+    }
+
     @Override
     public Maybe<String> getPresignedUrl(S3TypeEnum s3TypeEnum, String keyRelative, int signatureDurationInMinutes) {
-        // Create a GetObjectRequest to be pre-signed
+
         GetObjectRequest getObjectRequest =
                 GetObjectRequest.builder()
                         .bucket(this.getBucketByType(s3TypeEnum))
@@ -663,26 +708,88 @@ public class S3ClientRxImpl implements S3ClientRx {
 
         return Observable.fromFuture(response).firstElement();
 
-
     }
 
-    /**
-     * {@inheritDoc}
-     */
     @Override
-    public Maybe<byte[]> getObjectBytes(S3TypeEnum s3TypeEnum, String keyRelative)
-            throws InternalServerErrorException {
-        return Maybe.just(Try.of(
-                () -> Maybe.fromFuture(s3AsyncClient.getObject(
-                        builder -> gorBuilder(
-                                getBucketByType(s3TypeEnum),
-                                generateKey(s3TypeEnum, keyRelative),
-                                builder),
-                        AsyncResponseTransformer.toBytes())
-                        .toCompletableFuture())
-                        .blockingGet())
-                .orElseThrow(this::throwInternalServerError)
-                .asByteArray());
+    public Maybe<CreateMultipartUploadResponse> createMultipartUpload(S3TypeEnum s3TypeEnum, String keyRelative) {
+
+        CreateMultipartUploadRequest createMultipartUploadRequest = CreateMultipartUploadRequest.builder()
+                .bucket(getBucketByType(s3TypeEnum))
+                .key(generateKey(s3TypeEnum, keyRelative))
+                .build();
+        CompletableFuture<CreateMultipartUploadResponse> response =
+                s3AsyncClient.createMultipartUpload(createMultipartUploadRequest);
+
+        return Observable.fromFuture(response).firstElement();
     }
+
+    @Override
+    public Maybe<CompletedPart> uploadPart(S3TypeEnum s3TypeEnum,
+                                           String keyRelative,
+                                           ByteBuffer buffer,
+                                           Integer partNumber,
+                                           String uploadId) {
+
+        UploadPartRequest uploadPartRequest = UploadPartRequest.builder()
+                .bucket(getBucketByType(s3TypeEnum))
+                .key(generateKey(s3TypeEnum, keyRelative))
+                .uploadId(uploadId)
+                .partNumber(partNumber)
+                .build();
+
+        CompletableFuture<CompletedPart> part =
+                s3AsyncClient.uploadPart(uploadPartRequest, AsyncRequestBody.fromByteBuffer(buffer))
+                .thenApply(response -> CompletedPart.builder()
+                        .partNumber(partNumber)
+                        .eTag(response.eTag())
+                        .build());
+
+        return Observable.fromFuture(part).firstElement();
+
+    }
+
+    @Override
+    public Maybe<CompleteMultipartUploadResponse> completeMultipartUpload(S3TypeEnum s3TypeEnum,
+                                                                          String keyRelative,
+                                                                          Collection<CompletedPart> parts,
+                                                                          String uploadId) {
+
+        CompletedMultipartUpload completedMultipartUpload = CompletedMultipartUpload.builder().parts(parts).build();
+
+        CompleteMultipartUploadRequest completeMultipartUploadRequest =
+                CompleteMultipartUploadRequest.builder()
+                        .bucket(getBucketByType(s3TypeEnum))
+                        .key(generateKey(s3TypeEnum, keyRelative))
+                        .uploadId(uploadId)
+                        .multipartUpload(completedMultipartUpload).build();
+
+        CompletableFuture<CompleteMultipartUploadResponse> response =
+                s3AsyncClient.completeMultipartUpload(completeMultipartUploadRequest);
+
+        return Observable.fromFuture(response).firstElement();
+
+    }
+
+    @Override
+    public Maybe<AbortMultipartUploadResponse> abortMultipartUpload(S3TypeEnum s3TypeEnum,
+                                                                    String keyRelative,
+                                                                    String uploadId) {
+
+        AbortMultipartUploadRequest abortMultipartUploadRequest =
+                AbortMultipartUploadRequest.builder()
+                        .bucket(getBucketByType(s3TypeEnum))
+                        .key(generateKey(s3TypeEnum, keyRelative))
+                        .uploadId(uploadId)
+                        .build();
+
+        CompletableFuture<AbortMultipartUploadResponse> response =
+                s3AsyncClient.abortMultipartUpload(abortMultipartUploadRequest);
+
+        return Observable.fromFuture(response).firstElement();
+
+    }
+
+
+
 
 }

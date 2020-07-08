@@ -99,7 +99,8 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
                                         .onErrorComplete())
                                 .collect(Collectors.toList());
                         return Completable.merge(appStarters)
-                                .andThen(Completable.defer(TLPolicyLoader::initializePolicyMapFromOpa));
+                                .andThen(Completable.defer(TLPolicyLoader::initializePolicyMapFromOpa)
+                                        .onErrorComplete());
                     })
                     .doOnComplete(() -> defaultLogger.info("Successfully started all Legacy application modules"));
         } else {

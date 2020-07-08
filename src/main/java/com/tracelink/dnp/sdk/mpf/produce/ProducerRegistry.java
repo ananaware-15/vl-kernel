@@ -8,6 +8,7 @@
 
 package com.tracelink.dnp.sdk.mpf.produce;
 
+import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.kafka.client.config.TLKafkaProducerConfig;
 import com.tracelink.kafka.client.util.AWSKafkaUtil;
 import io.vertx.reactivex.core.Vertx;
@@ -41,11 +42,9 @@ public class ProducerRegistry {
         TLKafkaProducerConfig kafkaProducerConfig = TLKafkaProducerConfig.builder()
                 .withBootstrapServers(bootstrapServerAddress)
                 .withRetries(3)
+                .withIsLocal(PropertiesUtils.isLocal())
                 .build();
-        // TODO Refactor configs
         Map<String, String> producerConfigs = kafkaProducerConfig.toMap();
-        producerConfigs.put("security.protocol", "SSL");
-        producerConfigs.put("metadata.broker-list", bootstrapServerAddress);
         kafkaProducer = KafkaProducer.create(vertx, producerConfigs);
         initialized = true;
     }

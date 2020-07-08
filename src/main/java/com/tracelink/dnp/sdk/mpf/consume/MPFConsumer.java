@@ -24,6 +24,7 @@ import com.tracelink.dnp.sdk.mpf.repo.TLActivityHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLDecidersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLNotificationHandlersRepo;
+import com.tracelink.dnp.sdk.mpf.utils.DeciderMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3HelperImpl;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
@@ -37,11 +38,13 @@ import com.tracelink.kafka.client.util.AWSKafkaUtil;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumer;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecords;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
+import org.apache.commons.lang3.StringUtils;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -71,6 +74,7 @@ public class MPFConsumer {
     private KafkaConsumer kafkaConsumer;
     private KafkaProducer kafkaProducer;
     private MPFS3Helper mpfs3Helper;
+    private ClassLoader moduleClassLoader;
     private CountDownLatch shutdownLatch = new CountDownLatch(1);
     private volatile boolean shuttingdown = false;
 
@@ -117,10 +121,9 @@ public class MPFConsumer {
                     .withBootstrapServers(bootstrapServerAddress)
                     .withEnableAutoCommit(false)
                     .withGroupId(config.getConsumerGroupName())
+                    .withIsLocal(PropertiesUtils.isLocal())
                     .build();
-            // TODO Refactor configs
             Map<String, String> consumerConfigs = kafkaConsumerConfig.toMap();
-            consumerConfigs.put("security.protocol", "SSL");
             kafkaConsumer = KafkaConsumer.create(vertx, consumerConfigs);
             return kafkaConsumer;
         }).flatMapCompletable(consumer -> consumer.rxSubscribe(config.getTopicsToPoll()))
@@ -133,11 +136,9 @@ public class MPFConsumer {
             TLKafkaProducerConfig kafkaProducerConfig = TLKafkaProducerConfig.builder()
                     .withBootstrapServers(bootstrapServerAddress)
                     .withRetries(3)
+                    .withIsLocal(PropertiesUtils.isLocal())
                     .build();
-            // TODO Refactor configs
             Map<String, String> producerConfigs = kafkaProducerConfig.toMap();
-            producerConfigs.put("security.protocol", "SSL");
-            producerConfigs.put("metadata.broker-list", bootstrapServerAddress);
             kafkaProducer = KafkaProducer.create(vertx, producerConfigs);
         }).doOnError(err -> contextLogger.error("Fail to create kafka producer", err));
     }
@@ -287,6 +288,7 @@ public class MPFConsumer {
                 .builder()
                 .withTLMessageProcessor(messageProcessor)
                 .withMPFMessageInternal(messageInternal)
+                .withModuleContext(moduleContext)
                 .build();
     }
 
@@ -308,10 +310,7 @@ public class MPFConsumer {
                                     // look for activity handler
                                     return getMessageProcessorsFromRepo(msgHandlerFQNs, activityHandlersRepo,
                                             mpfHeader.getInputMessageType());
-                                } else if (MPFMessageClass.RESPONSE.equals(messageClass)
-                                        || MPFMessageClass.END_MESSAGE_PROCESSING.equals(messageClass)
-                                        || MPFMessageClass.ERR_RESPONSE.equals(messageClass)
-                                        || MPFMessageClass.START_MESSAGE_PROCESSING.equals(messageClass)) {
+                                } else if (DeciderMessageUtils.isDeciderMessageClass(messageClass)) {
                                     // look for decider handler
                                     return getMessageProcessorsFromRepo(msgHandlerFQNs, decidersRepo,
                                             mpfHeader.getInputMessageType());
@@ -335,24 +334,25 @@ public class MPFConsumer {
         }
 
         return Observable.fromIterable(messageServices)
-                .flatMapSingle(messageService -> {
-                    String messageHandlerName = String.format("%s:%s", messageService, mpfHeader.getInputMessageType());
-                    contextLogger.debug("message handler name is {}", messageHandlerName);
-                    return includePrefixForFQN(dnpMessageHeaderInternal, messageHandlerName);
-                }).toList();
+                .flatMapSingle(messageService ->
+                        includePrefixForFQN(dnpMessageHeaderInternal, messageService, mpfHeader)
+                )
+                .toList();
     }
 
     private Single<String> includePrefixForFQN(DNPMessageHeaderInternal dnpMessageHeaderInternal,
-                                               String messageHandlerName) {
-        return Single.just("")
-                .flatMap(emptyPrefix -> {
-                    if (PropertiesUtils.disableRouting()) {
-                        return Single.just(emptyPrefix);
-                    } else {
-                        return prefixLookupManager.getMsgHandlerPrefix(moduleContext.getAppName(),
-                                dnpMessageHeaderInternal.getOwnerId(), messageHandlerName);
-                    }
-                }).map(prefix -> String.format("%s%s", prefix, messageHandlerName));
+                                               String messageServiceName, MPFHeaderInternal mpfHeader) {
+        String messageType = mpfHeader.getInputMessageType();
+        if (PropertiesUtils.disableRouting()) {
+            return Single.just(StringUtils.joinWith(":", messageServiceName, messageType));
+        } else {
+
+            String appName = moduleContext.getAppName();
+            String owner = dnpMessageHeaderInternal.getOwnerId();
+            boolean isDecider = DeciderMessageUtils.isDeciderMessageClass(mpfHeader.getMessageClass());
+            return prefixLookupManager.getMsgHandlerPrefix(appName, owner, messageServiceName, messageType, isDecider)
+                    .map(prefix -> prefix + StringUtils.joinWith(":", messageServiceName, messageType));
+        }
     }
 
     private static final String DEFAULT_DECIDER_MESSAGE_TYPE = "*";

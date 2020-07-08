@@ -103,7 +103,7 @@ public  class MPFMessageControllerBuilder {
     private TLObject decodePayload() {
         return Try.ofNullable(messageInternal.getMpfHeaderInternal().getPayloadSchemaName())
                 .map(PojoSchemaUtils::getFullClassName)
-                .flatMap(className -> Try.of(() -> Class.forName(className)))
+                .flatMap(className -> Try.of(() -> moduleContext.getModuleClassLoader().loadClass(className)))
                 .flatMap(clazz -> Json.decodeValue(messageInternal.getPayload(), clazz))
                 .map(tlObject -> (TLObject) tlObject)
                 .orElseThrow(err -> new RuntimeException(err));

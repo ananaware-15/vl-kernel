@@ -133,24 +133,43 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager {
         return redisClient.rxHashGetAllKeyValues(REDIS_ROUTERING_HASH);
     }
 
+
     /**
-     * The method to look up message handler prefix
-     * @param appName               - application name
-     * @param owner                 - the owner
-     * @param messageHandlerName    - the message handler name
-     * @return Single of message handler prefix
+     * lookup prefix from Redis for message handler
+     * @param appName           - the application name
+     * @param owner             - the application owner
+     * @param messageService    - the target message service
+     * @param messageType       - the target message type
+     * @param isDecider         - whether is a decider or not
+     * @return  the prefix for message handler
      */
     @Override
-    public Single<String> getMsgHandlerPrefix(String appName, String owner, String messageHandlerName) {
+    public Single<String> getMsgHandlerPrefix(String appName, String owner, String messageService,
+                                              String messageType, boolean isDecider) {
         if (!initialized) {
             return Single.error(new TLRedisClientException("Prefix Lookup Manager not initialized."));
         }
-        String key = StringUtils.joinWith(DELIMITER, appName, owner, messageHandlerName);
+        String key = StringUtils.joinWith(DELIMITER, appName, owner, messageService, messageType);
         return getMsgHandlerPrefix(key)
-                .onErrorResumeNext(throwable -> {
-                    contextLogger.warn("Could not find a prefix for owner {}, use the default owner", owner);
-                    return getMsgHandlerPrefix(StringUtils.joinWith(DELIMITER, appName,
-                            PROMETHEUS, messageHandlerName));
+                .onErrorResumeNext(err -> {
+                    if (!isDecider) {
+                        contextLogger.warn("Could not find a prefix for owner {}", owner);
+                        return Single.error(err);
+                    } else {
+                        // If it is a decider, will lookup for default decider
+                        contextLogger.debug("Looking up default decider for owner {}", owner);
+                        String defaultDeciderKey = StringUtils.joinWith(DELIMITER, appName, owner, messageService, "*");
+                        return getMsgHandlerPrefix(defaultDeciderKey);
+                    }
+                })
+                .onErrorResumeNext(err -> {
+                    // If the owner is already PROMETHEUS, stop for the further lookup
+                    if (owner.equalsIgnoreCase(PROMETHEUS)) {
+                        contextLogger.warn("Could not find a prefix for owner {}", owner);
+                        return Single.error(err);
+                    }
+                    // If no prefix found, will lookup by using prometheus as the owner
+                    return getMsgHandlerPrefix(appName, PROMETHEUS, messageService, messageType, isDecider);
                 })
                 .doOnError(throwable -> contextLogger.debug("Could not find a prefix for key {}", key));
     }

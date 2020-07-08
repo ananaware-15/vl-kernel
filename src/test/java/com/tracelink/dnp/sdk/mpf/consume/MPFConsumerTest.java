@@ -85,6 +85,7 @@ import software.amazon.awssdk.awscore.exception.AwsServiceException;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -263,7 +264,8 @@ public class MPFConsumerTest extends MPFBaseTest {
         when(AwsHubRx.getInstance(any(ContextLogger.class), any(ModuleContext.class))).thenReturn(awsHubRx);
 
         prefixLookupManager = mock(PrefixLookupManager.class);
-        when(prefixLookupManager.getMsgHandlerPrefix(anyString(), anyString(), anyString())).thenReturn(Single.just(PREFIX));
+        when(prefixLookupManager.getMsgHandlerPrefix(anyString(), anyString(), anyString(),
+                anyString(), anyBoolean())).thenReturn(Single.just(PREFIX));
 
         mockStatic(PrefixLookupRegistry.class);
         when(PrefixLookupRegistry.getPrefixLookupManager()).thenReturn(prefixLookupManager);

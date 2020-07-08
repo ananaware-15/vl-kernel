@@ -125,13 +125,7 @@ public abstract class DnpBaseDeciderProcessor implements TLMessageProcessor {
         return Single.just(mpfIntermidateMessage)
                 .map(this::preProcess)
                 .flatMap(this::handleMessage)
-                .flatMap(deciderMessageReturn -> postProcess(mpfIntermidateMessage, deciderMessageReturn))
-                .doOnSuccess(list -> {
-                    System.out.println("processMessage completed: " + list);
-                })
-                .doOnError(err -> {
-                    System.out.println("processMessage err: " + err);
-                });
+                .flatMap(deciderMessageReturn -> postProcess(mpfIntermidateMessage, deciderMessageReturn));
     }
 
     // TODO remove message client for message handler
@@ -209,19 +203,11 @@ public abstract class DnpBaseDeciderProcessor implements TLMessageProcessor {
                 });
 
         return decisionInternal.zipWith(factsInternal, (decision, facts) -> {
-            System.out.println("zipWith inside: " + decision + " : " + facts);
-
             List<MessageInternal> messageInternals = new ArrayList<>();
             messageInternals.addAll(facts);
             messageInternals.add(decision);
             facts.add(decision);
             return messageInternals;
-        })
-                .doOnSuccess(list -> {
-                    System.out.println("zipWith completed: " + list);
-                })
-                .doOnError(err -> {
-                    System.out.println("zipWith err: " + err);
-                });
+        });
     }
 }

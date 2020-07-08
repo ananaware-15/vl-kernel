@@ -47,7 +47,6 @@ public class ProducerRegistry {
                 .withTransactionalId()
                 .build();
 
-        // TODO Refactor configs
         Map<String, String> producerConfigs = kafkaProducerConfig.toMap();
         kafkaProducer = KafkaProducer.create(vertx, producerConfigs);
         kafkaProducer.initTransactions();

@@ -34,7 +34,6 @@ public class MessageClientBase {
     protected final KafkaProducer kafkaProducer;
     protected final HeadersInternalRequestHeaderV2 header;
     protected final MPFS3Helper mpfs3Helper;
-    protected final ModuleContext moduleContext;
 
     /**
      * The constructor for MessageClientBase
@@ -50,7 +49,6 @@ public class MessageClientBase {
         this.header = header;
         this.kafkaProducer = ProducerRegistry.getInstance().getKafkaProducer();
         this.mpfs3Helper = new MPFS3HelperImpl(logger, moduleContext);
-        this.moduleContext = moduleContext;
     }
 
     /**

@@ -14,7 +14,6 @@ import com.tracelink.dnp.api.context.transport.MessageClient;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.utils.functional.Try;
-import io.reactivex.Completable;
 import org.apache.commons.lang3.NotImplementedException;
 
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.CROSS_REGION_HAS_NOT_BEEN_IMPLEMENTED;
@@ -23,8 +22,6 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.CROSS_REGION_HAS_NOT_B
  * The implementation class for non-rx message client
  */
 public class MessageClientImpl extends MessageClientBase implements MessageClient {
-
-    public Completable completable;
 
     public MessageClientImpl(ContextLogger logger, HeadersInternalRequestHeaderV2 header,
                             ModuleContext moduleContext) {
@@ -75,7 +72,6 @@ public class MessageClientImpl extends MessageClientBase implements MessageClien
      */
     @Override
     public Try<Void> startProcessing(String messageType, TLObject payload, String messageService) {
-        System.out.println("start Processing: " + Thread.currentThread().getName());
         return Try.run(() ->
             super.startProcessingBase(messageType, payload, messageService)
                     .doOnError(err -> logger.error("Fail to send start processing message", err))

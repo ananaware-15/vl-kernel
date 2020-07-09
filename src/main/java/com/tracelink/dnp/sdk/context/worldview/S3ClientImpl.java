@@ -665,24 +665,27 @@ public class S3ClientImpl implements S3Client {
         String fullKey = this.generateKey(s3TypeEnum, keyRelative);
 
         if (doesObjectExist(bucket, fullKey)) {
-            GetObjectRequest getObjectRequest =
-                    GetObjectRequest.builder()
-                            .bucket(bucket)
-                            .key(fullKey)
-                            .build();
+            
+            return Try.of(() -> {
+                GetObjectRequest getObjectRequest =
+                        GetObjectRequest.builder()
+                                .bucket(bucket)
+                                .key(fullKey)
+                                .build();
 
-            // Create a GetObjectPresignRequest to specify the signature duration
-            GetObjectPresignRequest getObjectPresignRequest =
-                    GetObjectPresignRequest.builder()
-                            .signatureDuration(Duration.ofMinutes(signatureDurationInMinutes))
-                            .getObjectRequest(getObjectRequest)
-                            .build();
+                // Create a GetObjectPresignRequest to specify the signature duration
+                GetObjectPresignRequest getObjectPresignRequest =
+                        GetObjectPresignRequest.builder()
+                                .signatureDuration(Duration.ofMinutes(signatureDurationInMinutes))
+                                .getObjectRequest(getObjectRequest)
+                                .build();
 
-            PresignedGetObjectRequest presignedRequest =
-                    presigner.presignGetObject(getObjectPresignRequest);
+                PresignedGetObjectRequest presignedRequest =
+                        presigner.presignGetObject(getObjectPresignRequest);
 
+                return presignedRequest.url().toURI().toString();
 
-            return Try.of(() -> presignedRequest.url().toURI().toString()).filter(StringUtils::isNotEmpty);
+            }).filter(StringUtils::isNotEmpty);
 
         }
 

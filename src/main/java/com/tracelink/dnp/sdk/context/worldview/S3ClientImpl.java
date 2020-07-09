@@ -18,6 +18,7 @@ import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
+import reactor.core.Exceptions;
 import software.amazon.awssdk.core.BytesWrapper;
 import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.core.async.AsyncRequestBody;
@@ -659,8 +660,11 @@ public class S3ClientImpl implements S3Client {
                 .asByteArray();
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
-    public String getPresignedUrl(S3TypeEnum s3TypeEnum, String keyRelative, int signatureDurationInMinutes) {
+    public Try<String> getPresignedUrl(S3TypeEnum s3TypeEnum, String keyRelative, int signatureDurationInMinutes) {
 
         String bucket = this.getBucketByType(s3TypeEnum);
         String fullKey = this.generateKey(s3TypeEnum, keyRelative);
@@ -683,59 +687,63 @@ public class S3ClientImpl implements S3Client {
                     presigner.presignGetObject(getObjectPresignRequest);
 
             try {
-                return presignedRequest.url().toURI().toString();
+                return Try.ofNullable(presignedRequest.url().toURI().toString());
             } catch (URISyntaxException e) {
-                throw new RuntimeException(String.format("Getting invalid URI syntax: %s", presignedRequest.url()) , e);
+                throw Exceptions.propagate(e);
             }
         }
 
         throw new RuntimeException(
-                String.format("Cannot create presigned URL since the bucket %s, key %s does not exist",
+                String.format("Cannot get presigned URL since the bucket %s, key %s does not exist",
                         bucket,
                         fullKey));
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
-    public byte[] getPresignedObjectBytes(String presignedUrl)
-            throws URISyntaxException {
+    public Try<byte[]> getPresignedObjectBytes(String presignedUrl) {
 
-        byte[] bytes = new byte[0];
-        HttpRequest request = HttpRequest.newBuilder()
-                .uri(new URI(presignedUrl))
-                .GET()
-                .build();
-
+        HttpRequest request;
         try {
+            request = HttpRequest.newBuilder()
+                    .uri(new URI(presignedUrl))
+                    .GET()
+                    .build();
+
             HttpResponse<InputStream> httpResponse = HttpClient.newBuilder()
                     .build()
                     .send(request, HttpResponse.BodyHandlers.ofInputStream());
 
-            return IOUtils.toByteArray(httpResponse.body());
+            return Try.ofNullable(IOUtils.toByteArray(httpResponse.body()));
 
-        } catch (IOException e) {
-            e.printStackTrace();
-        } catch (InterruptedException e) {
-            e.printStackTrace();
+        } catch (URISyntaxException | IOException | InterruptedException e) {
+            throw Exceptions.propagate(e);
         }
-
-        return bytes;
 
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
-    public CreateMultipartUploadResponse createMultipartUpload(S3TypeEnum s3TypeEnum, String keyRelative) {
+    public Try<CreateMultipartUploadResponse> createMultipartUpload(S3TypeEnum s3TypeEnum, String keyRelative) {
 
         CreateMultipartUploadRequest createMultipartUploadRequest = CreateMultipartUploadRequest.builder()
                 .bucket(getBucketByType(s3TypeEnum))
                 .key(generateKey(s3TypeEnum, keyRelative))
                 .build();
 
-        return s3Client.createMultipartUpload(createMultipartUploadRequest);
+        return Try.ofNullable(s3Client.createMultipartUpload(createMultipartUploadRequest));
 
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
-    public CompletedPart uploadPart(S3TypeEnum s3TypeEnum,
+    public Try<CompletedPart> uploadPart(S3TypeEnum s3TypeEnum,
                                            String keyRelative,
                                            ByteBuffer buffer,
                                            Integer partNumber,
@@ -751,16 +759,19 @@ public class S3ClientImpl implements S3Client {
 
         UploadPartResponse response = s3Client.uploadPart(uploadPartRequest, RequestBody.fromByteBuffer(buffer));
 
-        return CompletedPart.builder()
+        return Try.ofNullable(CompletedPart.builder()
                 .partNumber(partNumber)
                 .eTag(response.eTag())
-                .build();
+                .build());
 
 
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
-    public CompleteMultipartUploadResponse completeMultipartUpload(S3TypeEnum s3TypeEnum,
+    public Try<CompleteMultipartUploadResponse> completeMultipartUpload(S3TypeEnum s3TypeEnum,
                                                                           String keyRelative,
                                                                           Collection<CompletedPart> parts,
                                                                           String uploadId) {
@@ -774,13 +785,16 @@ public class S3ClientImpl implements S3Client {
                         .uploadId(uploadId)
                         .multipartUpload(completedMultipartUpload).build();
 
-        return s3Client.completeMultipartUpload(completeMultipartUploadRequest);
+        return Try.ofNullable(s3Client.completeMultipartUpload(completeMultipartUploadRequest));
 
 
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
-    public AbortMultipartUploadResponse abortMultipartUpload(S3TypeEnum s3TypeEnum,
+    public Try<AbortMultipartUploadResponse> abortMultipartUpload(S3TypeEnum s3TypeEnum,
                                                                     String keyRelative,
                                                                     String uploadId) {
 
@@ -791,7 +805,7 @@ public class S3ClientImpl implements S3Client {
                         .uploadId(uploadId)
                         .build();
 
-        return s3Client.abortMultipartUpload(abortMultipartUploadRequest);
+        return Try.ofNullable(s3Client.abortMultipartUpload(abortMultipartUploadRequest));
 
 
     }

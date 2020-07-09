@@ -6,6 +6,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.S3Client;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.models.s3.DynamicS3;
 import com.tracelink.dnp.sdk.models.s3.EphemeralS3;
@@ -17,7 +18,6 @@ import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Maybe;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
-import reactor.core.Exceptions;
 import software.amazon.awssdk.core.BytesWrapper;
 import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.core.async.AsyncRequestBody;
@@ -689,7 +689,7 @@ public class S3ClientImpl implements S3Client {
 
         }
 
-        return Try.failure(new RuntimeException(
+        return Try.failure(new NotFoundException(
                 String.format("Cannot get presigned URL since the bucket %s, key %s does not exist",
                         bucket,
                         fullKey)));
@@ -729,7 +729,7 @@ public class S3ClientImpl implements S3Client {
                 .key(generateKey(s3TypeEnum, keyRelative))
                 .build();
 
-        return Try.ofNullable(s3Client.createMultipartUpload(createMultipartUploadRequest));
+        return Try.of(() -> s3Client.createMultipartUpload(createMultipartUploadRequest));
 
     }
 
@@ -738,10 +738,10 @@ public class S3ClientImpl implements S3Client {
      */
     @Override
     public Try<CompletedPart> uploadPart(S3TypeEnum s3TypeEnum,
-                                           String keyRelative,
-                                           ByteBuffer buffer,
-                                           Integer partNumber,
-                                           String uploadId) {
+                                         String keyRelative,
+                                         ByteBuffer buffer,
+                                         Integer partNumber,
+                                         String uploadId) {
 
         UploadPartRequest uploadPartRequest = UploadPartRequest.builder()
                 .bucket(getBucketByType(s3TypeEnum))
@@ -751,13 +751,14 @@ public class S3ClientImpl implements S3Client {
                 .build();
 
 
-        UploadPartResponse response = s3Client.uploadPart(uploadPartRequest, RequestBody.fromByteBuffer(buffer));
-
-        return Try.ofNullable(CompletedPart.builder()
-                .partNumber(partNumber)
-                .eTag(response.eTag())
-                .build());
-
+        return Try.of(() -> {
+            return CompletedPart.builder()
+                    .partNumber(partNumber)
+                    .eTag(s3Client
+                            .uploadPart(uploadPartRequest, RequestBody.fromByteBuffer(buffer))
+                            .eTag())
+                    .build();
+        });
 
     }
 
@@ -766,9 +767,9 @@ public class S3ClientImpl implements S3Client {
      */
     @Override
     public Try<CompleteMultipartUploadResponse> completeMultipartUpload(S3TypeEnum s3TypeEnum,
-                                                                          String keyRelative,
-                                                                          Collection<CompletedPart> parts,
-                                                                          String uploadId) {
+                                                                        String keyRelative,
+                                                                        Collection<CompletedPart> parts,
+                                                                        String uploadId) {
 
         CompletedMultipartUpload completedMultipartUpload = CompletedMultipartUpload.builder().parts(parts).build();
 
@@ -779,7 +780,7 @@ public class S3ClientImpl implements S3Client {
                         .uploadId(uploadId)
                         .multipartUpload(completedMultipartUpload).build();
 
-        return Try.ofNullable(s3Client.completeMultipartUpload(completeMultipartUploadRequest));
+        return Try.of(() -> s3Client.completeMultipartUpload(completeMultipartUploadRequest));
 
 
     }
@@ -789,8 +790,8 @@ public class S3ClientImpl implements S3Client {
      */
     @Override
     public Try<AbortMultipartUploadResponse> abortMultipartUpload(S3TypeEnum s3TypeEnum,
-                                                                    String keyRelative,
-                                                                    String uploadId) {
+                                                                  String keyRelative,
+                                                                  String uploadId) {
 
         AbortMultipartUploadRequest abortMultipartUploadRequest =
                 AbortMultipartUploadRequest.builder()
@@ -799,7 +800,7 @@ public class S3ClientImpl implements S3Client {
                         .uploadId(uploadId)
                         .build();
 
-        return Try.ofNullable(s3Client.abortMultipartUpload(abortMultipartUploadRequest));
+        return Try.of(() -> s3Client.abortMultipartUpload(abortMultipartUploadRequest));
 
 
     }

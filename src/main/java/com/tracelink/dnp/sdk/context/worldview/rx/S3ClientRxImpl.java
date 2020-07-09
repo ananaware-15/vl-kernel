@@ -7,6 +7,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.models.s3.DynamicS3;
 import com.tracelink.dnp.sdk.models.s3.EphemeralS3;
@@ -668,38 +669,36 @@ public class S3ClientRxImpl implements S3ClientRx {
     @Override
     public Single<String> getPresignedUrl(S3TypeEnum s3TypeEnum, String keyRelative, int signatureDurationInMinutes) {
 
-        String bucket = this.getBucketByType(s3TypeEnum);
-        String fullKey = this.generateKey(s3TypeEnum, keyRelative);
+        final String bucket = this.getBucketByType(s3TypeEnum);
+        final String fullKey = this.generateKey(s3TypeEnum, keyRelative);
 
         if (doesObjectExist(bucket, fullKey)) {
 
-            GetObjectRequest getObjectRequest =
-                    GetObjectRequest.builder()
-                            .bucket(bucket)
-                            .key(fullKey)
-                            .build();
+            return Single.fromCallable(() -> {
+                GetObjectRequest getObjectRequest =
+                        GetObjectRequest.builder()
+                                .bucket(bucket)
+                                .key(fullKey)
+                                .build();
 
-            // Create a GetObjectPresignRequest to specify the signature duration
-            GetObjectPresignRequest getObjectPresignRequest =
-                    GetObjectPresignRequest.builder()
-                            .signatureDuration(Duration.ofMinutes(signatureDurationInMinutes))
-                            .getObjectRequest(getObjectRequest)
-                            .build();
+                // Create a GetObjectPresignRequest to specify the signature duration
+                GetObjectPresignRequest getObjectPresignRequest =
+                        GetObjectPresignRequest.builder()
+                                .signatureDuration(Duration.ofMinutes(signatureDurationInMinutes))
+                                .getObjectRequest(getObjectRequest)
+                                .build();
 
-            PresignedGetObjectRequest presignedRequest =
-                    presigner.presignGetObject(getObjectPresignRequest);
+                PresignedGetObjectRequest presignedRequest =
+                        presigner.presignGetObject(getObjectPresignRequest);
 
-            try {
-                return Single.just(presignedRequest.url().toURI().toString());
-            } catch (URISyntaxException e) {
-                throw Exceptions.propagate(e);
-            }
+                return presignedRequest.url().toURI().toString();
+            });
         }
 
-        throw new RuntimeException(
+        return Single.error(new NotFoundException(
                 String.format("Cannot get presigned URL since the bucket %s, key %s does not exist",
-                bucket,
-                fullKey));
+                        bucket,
+                        fullKey)));
     }
 
     /**
@@ -708,30 +707,19 @@ public class S3ClientRxImpl implements S3ClientRx {
     @Override
     public Single<byte[]> getPresignedObjectBytes(String presignedUrl) {
 
-        HttpRequest request;
-
-        try {
-            request = HttpRequest.newBuilder()
+        return Single.fromCallable(() -> {
+            HttpRequest request = HttpRequest.newBuilder()
                     .uri(new URI(presignedUrl))
                     .GET()
                     .build();
 
-            CompletableFuture<byte[]> response = HttpClient.newBuilder()
+            CompletableFuture<HttpResponse<InputStream>> response = HttpClient.newBuilder()
                     .build()
-                    .sendAsync(request, HttpResponse.BodyHandlers.ofInputStream())
-                    .thenApply(httpResponse -> {
-                        try {
-                            return IOUtils.toByteArray(httpResponse.body());
-                        } catch (IOException e) {
-                            throw Exceptions.propagate(e);
-                        }
-                    });
+                    .sendAsync(request, HttpResponse.BodyHandlers.ofInputStream());
 
-            return Single.just(response.get());
+            return IOUtils.toByteArray(response.get().body());
+        });
 
-        } catch (URISyntaxException | InterruptedException | ExecutionException e) {
-            throw Exceptions.propagate(e);
-        }
 
     }
 
@@ -741,17 +729,16 @@ public class S3ClientRxImpl implements S3ClientRx {
     @Override
     public Single<CreateMultipartUploadResponse> createMultipartUpload(S3TypeEnum s3TypeEnum, String keyRelative) {
 
-        CompletableFuture<CreateMultipartUploadResponse> response =
-                s3AsyncClient.createMultipartUpload(CreateMultipartUploadRequest.builder()
-                        .bucket(getBucketByType(s3TypeEnum))
-                        .key(generateKey(s3TypeEnum, keyRelative))
-                        .build());
+        return Single.fromCallable(() -> {
+            CompletableFuture<CreateMultipartUploadResponse> response =
+                    s3AsyncClient.createMultipartUpload(CreateMultipartUploadRequest.builder()
+                            .bucket(getBucketByType(s3TypeEnum))
+                            .key(generateKey(s3TypeEnum, keyRelative))
+                            .build());
 
-        try {
-            return Single.just(response.get());
-        } catch (InterruptedException | ExecutionException e) {
-            throw Exceptions.propagate(e);
-        }
+
+            return response.get();
+        });
     }
 
     /**
@@ -759,28 +746,27 @@ public class S3ClientRxImpl implements S3ClientRx {
      */
     @Override
     public Single<CompletedPart> uploadPart(S3TypeEnum s3TypeEnum,
-                                           String keyRelative,
-                                           ByteBuffer buffer,
-                                           Integer partNumber,
-                                           String uploadId) {
+                                            String keyRelative,
+                                            ByteBuffer buffer,
+                                            Integer partNumber,
+                                            String uploadId) {
 
-        CompletableFuture<CompletedPart> part =
-                s3AsyncClient.uploadPart(UploadPartRequest.builder()
-                        .bucket(getBucketByType(s3TypeEnum))
-                        .key(generateKey(s3TypeEnum, keyRelative))
-                        .uploadId(uploadId)
-                        .partNumber(partNumber)
-                        .build(), AsyncRequestBody.fromByteBuffer(buffer))
-                .thenApply(response -> CompletedPart.builder()
-                        .partNumber(partNumber)
-                        .eTag(response.eTag())
-                        .build());
+        return Single.fromCallable(() -> {
+            CompletableFuture<CompletedPart> part =
+                    s3AsyncClient.uploadPart(UploadPartRequest.builder()
+                            .bucket(getBucketByType(s3TypeEnum))
+                            .key(generateKey(s3TypeEnum, keyRelative))
+                            .uploadId(uploadId)
+                            .partNumber(partNumber)
+                            .build(), AsyncRequestBody.fromByteBuffer(buffer))
+                            .thenApply(response -> CompletedPart.builder()
+                                    .partNumber(partNumber)
+                                    .eTag(response.eTag())
+                                    .build());
 
-        try {
-            return Single.just(part.get());
-        } catch (InterruptedException | ExecutionException e) {
-            throw Exceptions.propagate(e);
-        }
+
+            return part.get();
+        });
 
     }
 
@@ -789,26 +775,23 @@ public class S3ClientRxImpl implements S3ClientRx {
      */
     @Override
     public Single<CompleteMultipartUploadResponse> completeMultipartUpload(S3TypeEnum s3TypeEnum,
-                                                                          String keyRelative,
-                                                                          Collection<CompletedPart> parts,
-                                                                          String uploadId) {
+                                                                           String keyRelative,
+                                                                           Collection<CompletedPart> parts,
+                                                                           String uploadId) {
+        return Single.fromCallable(() -> {
+            CompleteMultipartUploadRequest completeMultipartUploadRequest =
+                    CompleteMultipartUploadRequest.builder()
+                            .bucket(getBucketByType(s3TypeEnum))
+                            .key(generateKey(s3TypeEnum, keyRelative))
+                            .uploadId(uploadId)
+                            .multipartUpload(CompletedMultipartUpload.builder().parts(parts).build())
+                            .build();
 
-        CompleteMultipartUploadRequest completeMultipartUploadRequest =
-                CompleteMultipartUploadRequest.builder()
-                        .bucket(getBucketByType(s3TypeEnum))
-                        .key(generateKey(s3TypeEnum, keyRelative))
-                        .uploadId(uploadId)
-                        .multipartUpload(CompletedMultipartUpload.builder().parts(parts).build())
-                        .build();
+            CompletableFuture<CompleteMultipartUploadResponse> response =
+                    s3AsyncClient.completeMultipartUpload(completeMultipartUploadRequest);
 
-        CompletableFuture<CompleteMultipartUploadResponse> response =
-                s3AsyncClient.completeMultipartUpload(completeMultipartUploadRequest);
-
-        try {
-            return Single.just(response.get());
-        } catch (InterruptedException | ExecutionException e) {
-            throw Exceptions.propagate(e);
-        }
+            return response.get();
+        });
 
     }
 
@@ -817,24 +800,22 @@ public class S3ClientRxImpl implements S3ClientRx {
      */
     @Override
     public Single<AbortMultipartUploadResponse> abortMultipartUpload(S3TypeEnum s3TypeEnum,
-                                                                    String keyRelative,
-                                                                    String uploadId) {
+                                                                     String keyRelative,
+                                                                     String uploadId) {
 
-        AbortMultipartUploadRequest abortMultipartUploadRequest =
-                AbortMultipartUploadRequest.builder()
-                        .bucket(getBucketByType(s3TypeEnum))
-                        .key(generateKey(s3TypeEnum, keyRelative))
-                        .uploadId(uploadId)
-                        .build();
+        return Single.fromCallable(() -> {
+            AbortMultipartUploadRequest abortMultipartUploadRequest =
+                    AbortMultipartUploadRequest.builder()
+                            .bucket(getBucketByType(s3TypeEnum))
+                            .key(generateKey(s3TypeEnum, keyRelative))
+                            .uploadId(uploadId)
+                            .build();
 
-        CompletableFuture<AbortMultipartUploadResponse> response =
-                s3AsyncClient.abortMultipartUpload(abortMultipartUploadRequest);
+            CompletableFuture<AbortMultipartUploadResponse> response =
+                    s3AsyncClient.abortMultipartUpload(abortMultipartUploadRequest);
 
-        try {
-            return Single.just(response.get());
-        } catch (InterruptedException | ExecutionException e) {
-            throw Exceptions.propagate(e);
-        }
+            return response.get();
+        });
 
     }
 

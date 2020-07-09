@@ -684,17 +684,15 @@ public class S3ClientImpl implements S3Client {
             PresignedGetObjectRequest presignedRequest =
                     presigner.presignGetObject(getObjectPresignRequest);
 
-            try {
-                return Try.ofNullable(presignedRequest.url().toURI().toString());
-            } catch (URISyntaxException e) {
-                throw Exceptions.propagate(e);
-            }
+
+            return Try.of(() -> presignedRequest.url().toURI().toString()).filter(StringUtils::isNotEmpty);
+
         }
 
-        throw new RuntimeException(
+        return Try.failure(new RuntimeException(
                 String.format("Cannot get presigned URL since the bucket %s, key %s does not exist",
                         bucket,
-                        fullKey));
+                        fullKey)));
     }
 
     /**
@@ -703,9 +701,8 @@ public class S3ClientImpl implements S3Client {
     @Override
     public Try<byte[]> getPresignedObjectBytes(String presignedUrl) {
 
-        HttpRequest request;
-        try {
-            request = HttpRequest.newBuilder()
+        return Try.of(() -> {
+            HttpRequest request = HttpRequest.newBuilder()
                     .uri(new URI(presignedUrl))
                     .GET()
                     .build();
@@ -714,11 +711,10 @@ public class S3ClientImpl implements S3Client {
                     .build()
                     .send(request, HttpResponse.BodyHandlers.ofInputStream());
 
-            return Try.ofNullable(IOUtils.toByteArray(httpResponse.body()));
+            return IOUtils.toByteArray(httpResponse.body());
 
-        } catch (URISyntaxException | IOException | InterruptedException e) {
-            throw Exceptions.propagate(e);
-        }
+        }).filter(byteResponse -> byteResponse != null && byteResponse.length > 0);
+
 
     }
 

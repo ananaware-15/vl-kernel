@@ -6,6 +6,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.S3Client;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.models.s3.DynamicS3;
 import com.tracelink.dnp.sdk.models.s3.EphemeralS3;
@@ -24,6 +25,14 @@ import software.amazon.awssdk.core.async.AsyncResponseTransformer;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.core.sync.ResponseTransformer;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
+import software.amazon.awssdk.services.s3.model.AbortMultipartUploadRequest;
+import software.amazon.awssdk.services.s3.model.AbortMultipartUploadResponse;
+import software.amazon.awssdk.services.s3.model.CompleteMultipartUploadRequest;
+import software.amazon.awssdk.services.s3.model.CompleteMultipartUploadResponse;
+import software.amazon.awssdk.services.s3.model.CompletedMultipartUpload;
+import software.amazon.awssdk.services.s3.model.CompletedPart;
+import software.amazon.awssdk.services.s3.model.CreateMultipartUploadRequest;
+import software.amazon.awssdk.services.s3.model.CreateMultipartUploadResponse;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
@@ -35,11 +44,22 @@ import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest.Builder;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 import software.amazon.awssdk.services.s3.model.ServerSideEncryption;
+import software.amazon.awssdk.services.s3.model.UploadPartRequest;
+import software.amazon.awssdk.services.s3.presigner.S3Presigner;
+import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
+import software.amazon.awssdk.services.s3.presigner.model.PresignedGetObjectRequest;
 
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.ByteBuffer;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -62,6 +82,7 @@ public class S3ClientImpl implements S3Client {
     private final S3Configuration s3Configuration;
     private final software.amazon.awssdk.services.s3.S3Client s3Client;
     private final S3AsyncClient s3AsyncClient;
+    private final S3Presigner presigner;
 
     private Map<String, S3BucketConfiguration> bucketMap;
     private Map<Class<? extends IS3Category>, List<String>> s3TypeToBucketMap;
@@ -95,6 +116,11 @@ public class S3ClientImpl implements S3Client {
         this.s3AsyncClient = S3AsyncClient.builder()
                 .credentialsProvider(clientConfig.getCredentialsProvider())
                 .overrideConfiguration(clientConfig.getClientOverrides())
+                .region(clientConfig.getRegion())
+                .build();
+
+        this.presigner = S3Presigner.builder()
+                .credentialsProvider(clientConfig.getCredentialsProvider())
                 .region(clientConfig.getRegion())
                 .build();
 
@@ -627,5 +653,155 @@ public class S3ClientImpl implements S3Client {
                         .blockingGet())
                 .orElseThrow(this::throwInternalServerError)
                 .asByteArray();
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public Try<String> getPresignedUrl(S3TypeEnum s3TypeEnum, String keyRelative, int signatureDurationInMinutes) {
+
+        String bucket = this.getBucketByType(s3TypeEnum);
+        String fullKey = this.generateKey(s3TypeEnum, keyRelative);
+
+        if (doesObjectExist(bucket, fullKey)) {
+            
+            return Try.of(() -> {
+                GetObjectRequest getObjectRequest =
+                        GetObjectRequest.builder()
+                                .bucket(bucket)
+                                .key(fullKey)
+                                .build();
+
+                // Create a GetObjectPresignRequest to specify the signature duration
+                GetObjectPresignRequest getObjectPresignRequest =
+                        GetObjectPresignRequest.builder()
+                                .signatureDuration(Duration.ofMinutes(signatureDurationInMinutes))
+                                .getObjectRequest(getObjectRequest)
+                                .build();
+
+                PresignedGetObjectRequest presignedRequest =
+                        presigner.presignGetObject(getObjectPresignRequest);
+
+                return presignedRequest.url().toURI().toString();
+
+            }).filter(StringUtils::isNotEmpty);
+
+        }
+
+        return Try.failure(new NotFoundException(
+                String.format("Cannot get presigned URL since the bucket %s, key %s does not exist",
+                        bucket,
+                        fullKey)));
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public Try<byte[]> getPresignedObjectBytes(String presignedUrl) {
+
+        return Try.of(() -> {
+            HttpRequest request = HttpRequest.newBuilder()
+                    .uri(new URI(presignedUrl))
+                    .GET()
+                    .build();
+
+            HttpResponse<InputStream> httpResponse = HttpClient.newBuilder()
+                    .build()
+                    .send(request, HttpResponse.BodyHandlers.ofInputStream());
+
+            return IOUtils.toByteArray(httpResponse.body());
+
+        }).filter(byteResponse -> byteResponse != null && byteResponse.length > 0);
+
+
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public Try<CreateMultipartUploadResponse> createMultipartUpload(S3TypeEnum s3TypeEnum, String keyRelative) {
+
+        CreateMultipartUploadRequest createMultipartUploadRequest = CreateMultipartUploadRequest.builder()
+                .bucket(getBucketByType(s3TypeEnum))
+                .key(generateKey(s3TypeEnum, keyRelative))
+                .build();
+
+        return Try.of(() -> s3Client.createMultipartUpload(createMultipartUploadRequest));
+
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public Try<CompletedPart> uploadPart(S3TypeEnum s3TypeEnum,
+                                         String keyRelative,
+                                         ByteBuffer buffer,
+                                         Integer partNumber,
+                                         String uploadId) {
+
+        UploadPartRequest uploadPartRequest = UploadPartRequest.builder()
+                .bucket(getBucketByType(s3TypeEnum))
+                .key(generateKey(s3TypeEnum, keyRelative))
+                .uploadId(uploadId)
+                .partNumber(partNumber)
+                .build();
+
+
+        return Try.of(() -> {
+            return CompletedPart.builder()
+                    .partNumber(partNumber)
+                    .eTag(s3Client
+                            .uploadPart(uploadPartRequest, RequestBody.fromByteBuffer(buffer))
+                            .eTag())
+                    .build();
+        });
+
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public Try<CompleteMultipartUploadResponse> completeMultipartUpload(S3TypeEnum s3TypeEnum,
+                                                                        String keyRelative,
+                                                                        Collection<CompletedPart> parts,
+                                                                        String uploadId) {
+
+        CompletedMultipartUpload completedMultipartUpload = CompletedMultipartUpload.builder().parts(parts).build();
+
+        CompleteMultipartUploadRequest completeMultipartUploadRequest =
+                CompleteMultipartUploadRequest.builder()
+                        .bucket(getBucketByType(s3TypeEnum))
+                        .key(generateKey(s3TypeEnum, keyRelative))
+                        .uploadId(uploadId)
+                        .multipartUpload(completedMultipartUpload).build();
+
+        return Try.of(() -> s3Client.completeMultipartUpload(completeMultipartUploadRequest));
+
+
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public Try<AbortMultipartUploadResponse> abortMultipartUpload(S3TypeEnum s3TypeEnum,
+                                                                  String keyRelative,
+                                                                  String uploadId) {
+
+        AbortMultipartUploadRequest abortMultipartUploadRequest =
+                AbortMultipartUploadRequest.builder()
+                        .bucket(getBucketByType(s3TypeEnum))
+                        .key(generateKey(s3TypeEnum, keyRelative))
+                        .uploadId(uploadId)
+                        .build();
+
+        return Try.of(() -> s3Client.abortMultipartUpload(abortMultipartUploadRequest));
+
+
     }
 }

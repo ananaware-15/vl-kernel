@@ -708,30 +708,29 @@ public class S3ClientRxImpl implements S3ClientRx {
      */
     @Override
     public Single<byte[]> getPresignedObjectBytes(String presignedUrl) {
+
         HttpRequest request;
+
         try {
             request = HttpRequest.newBuilder()
                     .uri(new URI(presignedUrl))
                     .GET()
                     .build();
-        } catch (URISyntaxException e) {
-            throw Exceptions.propagate(e);
-        }
 
-        CompletableFuture<byte[]> response = HttpClient.newBuilder()
-                .build()
-                .sendAsync(request, HttpResponse.BodyHandlers.ofInputStream())
-                .thenApply(httpResponse -> {
-                    try {
-                        return IOUtils.toByteArray(httpResponse.body());
-                    } catch (IOException e) {
-                        throw Exceptions.propagate(e);
-                    }
-                });
+            CompletableFuture<byte[]> response = HttpClient.newBuilder()
+                    .build()
+                    .sendAsync(request, HttpResponse.BodyHandlers.ofInputStream())
+                    .thenApply(httpResponse -> {
+                        try {
+                            return IOUtils.toByteArray(httpResponse.body());
+                        } catch (IOException e) {
+                            throw Exceptions.propagate(e);
+                        }
+                    });
 
-        try {
             return Single.just(response.get());
-        } catch (InterruptedException | ExecutionException e) {
+
+        } catch (URISyntaxException | InterruptedException | ExecutionException e) {
             throw Exceptions.propagate(e);
         }
 

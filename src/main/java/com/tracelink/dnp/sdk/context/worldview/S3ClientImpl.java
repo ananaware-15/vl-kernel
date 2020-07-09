@@ -672,8 +672,8 @@ public class S3ClientImpl implements S3Client {
         if (doesObjectExist(bucket, fullKey)) {
             GetObjectRequest getObjectRequest =
                     GetObjectRequest.builder()
-                            .bucket(this.getBucketByType(s3TypeEnum))
-                            .key(this.generateKey(s3TypeEnum, keyRelative))
+                            .bucket(bucket)
+                            .key(fullKey)
                             .build();
 
             // Create a GetObjectPresignRequest to specify the signature duration

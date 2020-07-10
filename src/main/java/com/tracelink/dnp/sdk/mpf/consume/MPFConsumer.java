@@ -15,11 +15,11 @@ import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
+import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFKafkaMessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFMessageController;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
-import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.repo.TLActivityHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLDecidersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlersRepo;
@@ -38,27 +38,27 @@ import com.tracelink.kafka.client.util.AWSKafkaUtil;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
-import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumer;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecords;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
-import org.apache.commons.lang3.StringUtils;
-
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
+import org.apache.commons.lang3.StringUtils;
+import org.apache.kafka.clients.consumer.OffsetAndMetadata;
+import org.apache.kafka.common.TopicPartition;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
 
 /**
  * The class for mpf consumer
- *
  */
 public class MPFConsumer {
 
@@ -77,13 +77,15 @@ public class MPFConsumer {
     private ClassLoader moduleClassLoader;
     private CountDownLatch shutdownLatch = new CountDownLatch(1);
     private volatile boolean shuttingdown = false;
+    private String transactionalId;
 
     /**
      * Constructor for MPFConsumer
-     * @param vertx             - vertx
-     * @param moduleContext     - module context
-     * @param contextLogger     - context logger
-     * @param config            - MPFConsumerConfig
+     *
+     * @param vertx         - vertx
+     * @param moduleContext - module context
+     * @param contextLogger - context logger
+     * @param config        - MPFConsumerConfig
      */
     public MPFConsumer(Vertx vertx, ModuleContext moduleContext,
                        ContextLogger contextLogger, MPFConsumerConfig config) {
@@ -101,6 +103,7 @@ public class MPFConsumer {
 
     /**
      * The method to initialize the MPFConsumer
+     *
      * @return Completable
      */
     public Completable init() {
@@ -122,7 +125,9 @@ public class MPFConsumer {
                     .withEnableAutoCommit(false)
                     .withGroupId(config.getConsumerGroupName())
                     .withIsLocal(PropertiesUtils.isLocal())
+                    .withIsolationLevel(TLKafkaConsumerConfig.TLKafkaConsumerIsolationLevel.READ_COMMITTED)
                     .build();
+
             Map<String, String> consumerConfigs = kafkaConsumerConfig.toMap();
             kafkaConsumer = KafkaConsumer.create(vertx, consumerConfigs);
             return kafkaConsumer;
@@ -132,20 +137,29 @@ public class MPFConsumer {
     }
 
     private Completable createKafkaProducer(String bootstrapServerAddress) {
-        return Completable.fromRunnable(() -> {
-            TLKafkaProducerConfig kafkaProducerConfig = TLKafkaProducerConfig.builder()
+        return Single.fromCallable(() -> {
+
+            TLKafkaProducerConfig.TLKafkaProducerConfigBuilder builder = TLKafkaProducerConfig.builder()
                     .withBootstrapServers(bootstrapServerAddress)
                     .withRetries(3)
                     .withIsLocal(PropertiesUtils.isLocal())
-                    .build();
+                    .withTransactionalId();
+
+            transactionalId = builder.getTransactionalId();
+            TLKafkaProducerConfig kafkaProducerConfig = builder.build();
+
             Map<String, String> producerConfigs = kafkaProducerConfig.toMap();
             kafkaProducer = KafkaProducer.create(vertx, producerConfigs);
-        }).doOnError(err -> contextLogger.error("Fail to create kafka producer", err));
+            return kafkaProducer;
+        }).flatMapCompletable(KafkaProducer::rxInitTransactions)
+                .doOnComplete(() -> contextLogger.debug("Successfully initialized transactions for kafka producer."))
+                .doOnError(err -> contextLogger.error("Fail to create kafka producer", err));
     }
 
     /**
      * The method to start poll
-     * @return  Completable
+     *
+     * @return Completable
      */
     public Completable startPoll() {
         return init()
@@ -165,6 +179,7 @@ public class MPFConsumer {
 
     /**
      * The method to stop poll
+     *
      * @return Completable
      */
     public Completable stopPoll() {
@@ -172,6 +187,15 @@ public class MPFConsumer {
             shuttingdown = true;
             Try.run(() -> shutdownLatch.await());
         });
+    }
+
+    /**
+     * Checks whether polling is shutting down for this MPFConsumer.
+     *
+     * @return true if shutting down, false otherwise.
+     */
+    public boolean isShuttingdown() {
+        return shuttingdown;
     }
 
     private Completable poll() {
@@ -204,7 +228,6 @@ public class MPFConsumer {
                     contextLogger.error("Something bad, exception not handled by the system.", err);
                     return Completable.complete();
                 })
-                .andThen(Completable.defer(() -> kafkaConsumer.rxCommit()))
                 // TODO change info to debug after wrapping up
                 .doOnComplete(() -> contextLogger.info("Successfully processed {} message/messages", recordList.size()))
                 .doOnError(err -> contextLogger.error("Fail to processed messages"));
@@ -230,13 +253,13 @@ public class MPFConsumer {
                 .flatMapCompletable(mpfMessageInternal -> {
                     if (mpfMessageInternal.getMpfHeaderInternal().getNeedSkip()) {
                         // skip the record
-                        return Completable.complete();
+                        contextLogger.debug("message being skipped.");
+                        return kafkaConsumer.rxCommit();
                     } else {
                         mpfMessageInternal.getMpfHeaderInternal().setConsumedTime(getTimeNow());
-                        return processRecord(mpfMessageInternal);
+                        return processRecord(mpfMessageInternal, consumerRecord);
                     }
                 });
-
     }
 
     private MessageInternal checkIfNeedToBeSkipped(MessageInternal messageInternal) {
@@ -245,12 +268,13 @@ public class MPFConsumer {
         return messageInternal;
     }
 
-    private Completable processRecord(MessageInternal messageInternal) {
+    private Completable processRecord(MessageInternal messageInternal,
+                                      KafkaConsumerRecord<String, String> consumerRecord) {
         return buildMPFMessageControllers(messageInternal)
                 .flatMapObservable(Observable::fromIterable)
                 .flatMapSingle(MPFMessageController::processMessage)
                 .flatMapSingle(this::uploadTos3)
-                .flatMapCompletable(this::handleOutput);
+                .flatMapCompletable(kafkaInternalList -> handleKafkaTransaction(kafkaInternalList, consumerRecord));
     }
 
     /**
@@ -265,12 +289,92 @@ public class MPFConsumer {
                 .toList();
     }
 
-    private Completable handleOutput(List<MPFKafkaMessageInternal> outputMessages) {
-        return Observable.fromIterable(outputMessages)
+    /**
+     * Handles the outgoing kafka message if the list of messages is not empty.
+     *
+     * @param outputMessages the list of outgoing kafka messages.
+     * @return Completable.
+     */
+    private Completable handleKafkaTransaction(List<MPFKafkaMessageInternal> outputMessages,
+                                               KafkaConsumerRecord<String, String> consumerRecord) {
+
+        // TODO Change info to debug after wrapping up
+        contextLogger.info("handleKafkaTransaction: " + kafkaProducer + " - " + transactionalId);
+        if (outputMessages.isEmpty()) {
+            contextLogger.debug("outputMessages is empty.");
+            return kafkaConsumer.rxCommit();
+        }
+        // TODO https://tracelink.jira.com/browse/TLNK-18367 will address the invalid state transition with transactions.
+        return kafkaProducer.rxBeginTransaction().andThen(Completable.defer(() -> Single.just(outputMessages)
+                .flatMapObservable(Observable::fromIterable)
                 .flatMapSingle(MessageUtils::getKafkaProducerRecord)
-                //TODO Send in one transaction
                 .flatMapSingle(kafkaProducer::rxSend)
-                .ignoreElements();
+                .toList()
+                .flatMapCompletable(recordMetadataList -> sendOffsetsToTransaction(consumerRecord))
+                /*  The transactional producer will handle all messages coming in between
+                    rxBeginTransaction and the rxCommitTransaction calls. Any failure in between
+                    will result in an aborted transaction. */
+                .onErrorResumeNext(error -> {
+                    contextLogger.info("Aborting the transaction due to sdk error: " + error);
+                    return kafkaProducer.rxAbortTransaction()
+                            .doOnError(th -> {
+                                contextLogger.error("rxAbortTransaction error: " + th);
+                            })
+                            .doOnComplete(() -> {
+                                contextLogger.debug("rxAbortTransaction completed.");
+                            });
+                })));
+    }
+
+    /**
+     * The producer will send updated offsets to the given topic/partition
+     * group for this transaction based on the received consumer records from the kafka poll.
+     * It will be done atomically when the kafkaProducer calls commit.
+     *
+     * @param consumerRecord the consumed records from the consumer poll.
+     * @return Completable.
+     */
+    private Completable sendOffsetsToTransaction(KafkaConsumerRecord<String, String> consumerRecord) {
+        contextLogger.debug("Sending offsets to the given topic/partition. sdk");
+
+        Map<TopicPartition, OffsetAndMetadata> consumerOffsetsMap = new HashMap<>();
+        consumerOffsetsMap.put(
+                new TopicPartition(consumerRecord.topic(), consumerRecord.partition()),
+                new OffsetAndMetadata(consumerRecord.offset()));
+
+        kafkaProducer.getDelegate().unwrap().sendOffsetsToTransaction(
+                consumerOffsetsMap, config.getConsumerGroupName());
+
+        contextLogger.debug("Offsets sent. " + consumerOffsetsMap
+                + ", topic: " + consumerRecord.topic()
+                + ", partition: " + consumerRecord.partition()
+                + ", offset: " + consumerRecord.offset());
+        return kafkaProducerCommit();
+    }
+
+    /**
+     * Commits the ongoing transaction from the kafka producer. Aborts the transaction on error.
+     *
+     * The consumer should not commit manually unless no outgoing messages are being sent or
+     * the message is being skipped.
+     *
+     * @return Completable.
+     */
+    private Completable kafkaProducerCommit() {
+        return kafkaProducer.rxCommitTransaction()
+                .onErrorResumeNext(error -> {
+                    contextLogger.error("Aborting the transaction due to sdk error: " + error);
+                    return kafkaProducer.rxAbortTransaction()
+                            .doOnError(th -> {
+                                contextLogger.error("rxAbortTransaction error: " + th);
+                            })
+                            .doOnComplete(() -> {
+                                contextLogger.debug("rxAbortTransaction completed.");
+                            });
+                })
+                .doOnComplete(() -> {
+                    contextLogger.debug("rxCommitTransaction sdk completed.");
+                });
     }
 
     private Single<List<MPFMessageController>> buildMPFMessageControllers(MessageInternal messageInternal) {

@@ -13,7 +13,6 @@ import com.tracelink.kafka.client.config.TLKafkaProducerConfig;
 import com.tracelink.kafka.client.util.AWSKafkaUtil;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
-
 import java.util.Map;
 
 /**
@@ -23,7 +22,8 @@ public class ProducerRegistry {
     private KafkaProducer kafkaProducer;
     private volatile boolean initialized = false;
 
-    private ProducerRegistry() {}
+    private ProducerRegistry() {
+    }
 
     public static ProducerRegistry getInstance() {
         return ProducerRegistryInner.INSTANCE;
@@ -31,6 +31,7 @@ public class ProducerRegistry {
 
     /**
      * The method to initialize the  ProducerRegistry
+     *
      * @param vertx - vertx
      */
     public synchronized void init(Vertx vertx) {
@@ -44,6 +45,7 @@ public class ProducerRegistry {
                 .withRetries(3)
                 .withIsLocal(PropertiesUtils.isLocal())
                 .build();
+
         Map<String, String> producerConfigs = kafkaProducerConfig.toMap();
         kafkaProducer = KafkaProducer.create(vertx, producerConfigs);
         initialized = true;
@@ -51,7 +53,8 @@ public class ProducerRegistry {
 
     /**
      * The method to get a KafkaProducer
-     * @return  a Vertx KafkaProducer
+     *
+     * @return a Vertx KafkaProducer
      */
     public KafkaProducer getKafkaProducer() {
         if (!initialized) {
@@ -63,5 +66,22 @@ public class ProducerRegistry {
 
     private static class ProducerRegistryInner {
         private static ProducerRegistry INSTANCE = new ProducerRegistry();
+    }
+
+    /**
+     * Determines whether the registry is initialized or not.
+     *
+     * @return true if initialized, false otherwise.
+     */
+    public boolean isInitialized() {
+        return initialized;
+    }
+
+    /**
+     * Closes the kafka producer and sets initialized flag to false.
+     */
+    protected void deInit() {
+        kafkaProducer.close();
+        initialized = false;
     }
 }

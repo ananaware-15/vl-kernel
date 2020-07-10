@@ -14,7 +14,9 @@ import com.tracelink.dnp.api.context.transport.MessageClient;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.utils.functional.Try;
-import jdk.jshell.spi.ExecutionControl.NotImplementedException;
+import org.apache.commons.lang3.NotImplementedException;
+
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.CROSS_REGION_HAS_NOT_BEEN_IMPLEMENTED;
 
 /**
  * The implementation class for non-rx message client
@@ -39,7 +41,7 @@ public class MessageClientImpl extends MessageClientBase implements MessageClien
         return Try.run(() ->
             super.publishFactBase(messageType, payload)
                 .doOnError(err -> logger.error("Fail to publish fact", err))
-                .wait()
+                .blockingAwait()
         );
     }
 
@@ -55,7 +57,7 @@ public class MessageClientImpl extends MessageClientBase implements MessageClien
     @Override
     public Try<Void> publishFact(String messageType, TLObject payload, String environment) {
         return Try.of(() -> {
-            throw new NotImplementedException("Cross Region has not been implemented");
+            throw new NotImplementedException(CROSS_REGION_HAS_NOT_BEEN_IMPLEMENTED);
         });
     }
 
@@ -71,9 +73,9 @@ public class MessageClientImpl extends MessageClientBase implements MessageClien
     @Override
     public Try<Void> startProcessing(String messageType, TLObject payload, String messageService) {
         return Try.run(() ->
-                super.publishFactBase(messageType, payload)
-                        .doOnError(err -> logger.error("Fail to send start processing message", err))
-                        .wait()
+            super.startProcessingBase(messageType, payload, messageService)
+                    .doOnError(err -> logger.error("Fail to send start processing message", err))
+                    .blockingAwait()
         );
     }
 
@@ -90,7 +92,7 @@ public class MessageClientImpl extends MessageClientBase implements MessageClien
     @Override
     public Try<Void> startProcessing(String messageType, TLObject payload, String messageService, String environment) {
         return Try.of(() -> {
-            throw new NotImplementedException("Cross Region has not been implemented");
+            throw new NotImplementedException(CROSS_REGION_HAS_NOT_BEEN_IMPLEMENTED);
         });
     }
 }

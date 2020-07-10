@@ -14,6 +14,7 @@ import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRe
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.DeciderMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
@@ -36,9 +37,10 @@ public class MessageClientBase {
 
     /**
      * The constructor for MessageClientBase
-     * @param logger    - logger
-     * @param header    - internal header
-     * @param moduleContext    - the module context
+     *
+     * @param logger        - logger
+     * @param header        - internal header
+     * @param moduleContext - the module context
      */
     public MessageClientBase(ContextLogger logger, HeadersInternalRequestHeaderV2 header,
                              ModuleContext moduleContext) {
@@ -51,37 +53,39 @@ public class MessageClientBase {
 
     /**
      * The general method to publish Fact, which can be used by both rx and nonRx message client
-     * @param messageType   - message type
-     * @param payload       - payload
-     * @return              - Completable
+     *
+     * @param messageType - message type
+     * @param payload     - payload
+     * @return - Completable
      */
     public Completable publishFactBase(String messageType, TLObject payload) {
         if (StringUtils.isEmpty(messageType) || payload == null) {
             throw new IllegalArgumentException("messageType or payload is empty");
         }
-        return NotificationMessageUtils
-                .createFactMessageInternal(MessageUtils.createDNPMessageHeader(header), messageType, payload)
-                .flatMap(mpfs3Helper::saveMPFMessageToS3)
-                .flatMap(MessageUtils::getKafkaProducerRecord)
-                .flatMap(kafkaProducer::rxSend)
-                .ignoreElement();
+        return NotificationMessageUtils.createFactMessageInternal(
+                                MessageUtils.createDNPMessageHeader(header), messageType, payload)
+                        .flatMapCompletable(this::sendKafkaMessage);
     }
 
     /**
      * The general method to start a message processing, which can be used by both rx and nonRx message client
-     * @param messageType       - message type
-     * @param payload           - payload
-     * @param messageService    - message service
-     * @return                  - Completable
+     *
+     * @param messageType    - message type
+     * @param payload        - payload
+     * @param messageService - message service
+     * @return - Completable
      */
     public Completable startProcessingBase(String messageType, TLObject payload, String messageService) {
         if (StringUtils.isEmpty(messageType) || StringUtils.isEmpty(messageService) || payload == null) {
             throw new IllegalArgumentException("messageType or payload is empty");
         }
-        return DeciderMessageUtils
-                .createStartMessageInternal(MessageUtils.createDNPMessageHeader(header),
-                        messageType, messageService, payload)
-                .flatMap(mpfs3Helper::saveMPFMessageToS3)
+        return DeciderMessageUtils.createStartMessageInternal(
+                                MessageUtils.createDNPMessageHeader(header), messageType, messageService, payload)
+                        .flatMapCompletable(this::sendKafkaMessage);
+    }
+
+    private Completable sendKafkaMessage(MessageInternal messageInternal) {
+        return mpfs3Helper.saveMPFMessageToS3(messageInternal)
                 .flatMap(MessageUtils::getKafkaProducerRecord)
                 .flatMap(kafkaProducer::rxSend)
                 .ignoreElement();

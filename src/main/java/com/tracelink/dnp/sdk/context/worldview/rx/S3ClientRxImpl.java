@@ -17,12 +17,24 @@ import com.tracelink.dnp.sdk.models.s3.StaticS3;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
+import java.io.ByteArrayInputStream;
+import java.io.InputStream;
+import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
+import software.amazon.awssdk.awscore.exception.AwsServiceException;
 import software.amazon.awssdk.core.BytesWrapper;
 import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.core.async.AsyncRequestBody;
 import software.amazon.awssdk.core.async.AsyncResponseTransformer;
+import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.core.sync.ResponseTransformer;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
@@ -39,17 +51,6 @@ import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest.Builder;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 import software.amazon.awssdk.services.s3.model.ServerSideEncryption;
-
-import java.io.ByteArrayInputStream;
-import java.io.InputStream;
-import java.nio.charset.Charset;
-import java.nio.charset.StandardCharsets;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
-import java.util.Optional;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 
 import static java.util.Objects.isNull;
 import static org.apache.commons.lang3.StringUtils.isEmpty;
@@ -263,7 +264,7 @@ public class S3ClientRxImpl implements S3ClientRx {
      * @param inputStream payload
      * @param contentEncoding the type of encoding to perform on the input stream.
      * @param contentLength the length of the input stream.
-     * @return {@code Maybe<PutObjectResponse>} Maybe.empty() means object doesn't exist
+     * @return {@code Maybe<PutObjectResponse>} Maybe.error of aws exception if encountered.
      */
     private Maybe<PutObjectResponse> getPutObjectResponse(String bucket, String fullKey, InputStream inputStream,
                                                           String contentEncoding, Long contentLength) {
@@ -285,7 +286,15 @@ public class S3ClientRxImpl implements S3ClientRx {
         PutObjectRequest request = builderRequest.build();
         RequestBody body = RequestBody.fromInputStream(inputStream, contentLength);
 
-        return Try.ofNullable(s3Client.putObject(request, body)).toMaybe();
+        Maybe<PutObjectResponse> retVal = Maybe.empty();
+
+        try {
+            retVal = Maybe.just(Try.ofNullable(s3Client.putObject(request, body)).get());
+        } catch (AwsServiceException | SdkClientException awsException) {
+            contextLogger.error("S3 GetObject encountered an error: " + awsException.getMessage());
+            retVal = Maybe.error(awsException);
+        }
+        return retVal;
     }
 
     /**
@@ -309,6 +318,8 @@ public class S3ClientRxImpl implements S3ClientRx {
     /**
      * {@inheritDoc}
      */
+    // TODO - Jira TLNK-18283 - This is a temporary workaround for the MPF team,
+    //  we will remove these methods once data services addresses the blocking issue
     @Override
     public Maybe<PutObjectResponse> putStringWithoutCheckingForExistingObject(S3TypeEnum s3TypeEnum,
                                                                               String keyRelative, String input) {
@@ -339,7 +350,13 @@ public class S3ClientRxImpl implements S3ClientRx {
                     .key(fullKey)
                     .build();
 
-            retVal = Maybe.just(Try.ofNullable(s3Client.getObject(request, ResponseTransformer.toBytes())).get());
+            try {
+                retVal = Maybe.just(Try.ofNullable(
+                        s3Client.getObject(request, ResponseTransformer.toBytes())).get());
+            } catch (AwsServiceException | SdkClientException awsException) {
+                contextLogger.error("S3 GetObject encountered an error: " + awsException.getMessage());
+                retVal = Maybe.error(awsException);
+            }
         }
         return retVal;
     }
@@ -355,19 +372,56 @@ public class S3ClientRxImpl implements S3ClientRx {
     /**
      * {@inheritDoc}
      */
+    // TODO - Jira TLNK-18283 - This is a temporary workaround for the MPF team,
+    //  we will remove these methods once data services addresses the blocking issue
+    @Override
+    public Maybe<String> getStringWithoutCheckingForExistingObject(S3TypeEnum s3TypeEnum, String keyRelative) {
+        return getString(s3TypeEnum, keyRelative, false);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public Maybe<String> getString(S3TypeEnum s3TypeEnum, String keyRelative) {
+        return getString(s3TypeEnum, keyRelative, true);
+    }
+
+    /**
+     * internal implementation GET/READ (Should be used for internal calls)
+     * @param s3TypeEnum S3 bucket type
+     * @param keyRelative keyRelative
+     * @param checkObjectExists check if the object exists if true otherwise don't.
+     * @return {@code Maybe<String>} Maybe.empty() means object doesn't exist
+     */
+    private Maybe<String> getString(S3TypeEnum s3TypeEnum, String keyRelative, boolean checkObjectExists) {
         String bucket = getBucketByType(s3TypeEnum);
         String fullKey = generateKey(s3TypeEnum, keyRelative);
 
         Maybe<String> retVal = Maybe.empty();
-        Boolean exists = doesObjectExist(bucket, fullKey);
-        if (exists) {
-            retVal = Try.ofNullable(getObject(bucket, fullKey)
-                .map(BytesWrapper::asInputStream)
-                .map(is -> IOUtils.toString(is, Charset.defaultCharset()))).get();
+        if (checkObjectExists) {
+            Boolean exists = doesObjectExist(bucket, fullKey);
+            if (exists) {
+                retVal = getObjectString(bucket, fullKey);
+            }
+        } else {
+            retVal = getObjectString(bucket, fullKey);
         }
         return retVal;
+    }
+
+    /**
+     * Helper method for getString internal implementation.
+     * Transforms the response object bytes to a string.
+     *
+     * @param bucket  S3 bucket
+     * @param fullKey prefix + keyRelative
+     * @return {@code Maybe<String>} Maybe.empty() means object doesn't exist
+     */
+    private Maybe<String> getObjectString(String bucket, String fullKey) {
+        return Try.ofNullable(getObject(bucket, fullKey)
+                .map(BytesWrapper::asInputStream)
+                .map(is -> IOUtils.toString(is, Charset.defaultCharset()))).get();
     }
 
     /**
@@ -497,7 +551,7 @@ public class S3ClientRxImpl implements S3ClientRx {
     }
 
     @SuppressWarnings("Duplicates")
-    private void initialize() throws Exception {
+    void initialize() throws Exception {
 
         if (isNull(s3Configuration)) {
             throw new NullPointerException("s3Configuration is null");

@@ -106,7 +106,7 @@ public  class MPFMessageControllerBuilder {
                 .flatMap(className -> Try.of(() -> moduleContext.getModuleClassLoader().loadClass(className)))
                 .flatMap(clazz -> Json.decodeValue(messageInternal.getPayload(), clazz))
                 .map(tlObject -> (TLObject) tlObject)
-                .orElseThrow(err -> new RuntimeException(err));
+                .orElseThrow(RuntimeException::new);
     }
 
     private void preflightCheck() {

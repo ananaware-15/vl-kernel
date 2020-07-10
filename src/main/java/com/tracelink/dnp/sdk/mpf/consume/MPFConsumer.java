@@ -340,7 +340,7 @@ public class MPFConsumer {
         Map<TopicPartition, OffsetAndMetadata> consumerOffsetsMap = new HashMap<>();
         consumerOffsetsMap.put(
                 new TopicPartition(consumerRecord.topic(), consumerRecord.partition()),
-                new OffsetAndMetadata(consumerRecord.offset(), ""));
+                new OffsetAndMetadata(consumerRecord.offset()));
 
         kafkaProducer.getDelegate().unwrap().sendOffsetsToTransaction(
                 consumerOffsetsMap, config.getConsumerGroupName());

@@ -32,7 +32,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
 
@@ -90,7 +89,6 @@ public class ProducerRegistryTest {
 
         ProducerRegistry.getInstance().init(Vertx.vertx());
 
-        verify(kafkaProducer, times(1)).initTransactions();
         PowerMockito.verifyStatic(KafkaProducer.class, times(1));
         KafkaProducer.create(any(Vertx.class), anyMap());
         assertTrue(ProducerRegistry.getInstance().isInitialized());

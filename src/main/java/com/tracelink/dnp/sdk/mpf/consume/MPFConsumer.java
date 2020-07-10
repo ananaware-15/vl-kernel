@@ -53,7 +53,6 @@ import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.kafka.clients.consumer.OffsetAndMetadata;
-import org.apache.kafka.clients.producer.internals.TransactionManager;
 import org.apache.kafka.common.TopicPartition;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
@@ -78,7 +77,6 @@ public class MPFConsumer {
     private ClassLoader moduleClassLoader;
     private CountDownLatch shutdownLatch = new CountDownLatch(1);
     private volatile boolean shuttingdown = false;
-    private TransactionManager transactionManager;
     private String transactionalId;
 
     /**
@@ -149,8 +147,6 @@ public class MPFConsumer {
 
             transactionalId = builder.getTransactionalId();
             TLKafkaProducerConfig kafkaProducerConfig = builder.build();
-//            transactionManager = new TransactionManager(new LogContext(), transactionalId,
-//                    3000, 6000);
 
             Map<String, String> producerConfigs = kafkaProducerConfig.toMap();
             kafkaProducer = KafkaProducer.create(vertx, producerConfigs);
@@ -264,7 +260,6 @@ public class MPFConsumer {
                         return processRecord(mpfMessageInternal, consumerRecord);
                     }
                 });
-
     }
 
     private MessageInternal checkIfNeedToBeSkipped(MessageInternal messageInternal) {
@@ -294,90 +289,92 @@ public class MPFConsumer {
                 .toList();
     }
 
-    private boolean hasOnGoingTransaction = false;
-
     /**
      * Handles the outgoing kafka message if the list of messages is not empty.
      *
      * @param outputMessages the list of outgoing kafka messages.
      * @return Completable.
      */
-    private synchronized Completable handleKafkaTransaction(List<MPFKafkaMessageInternal> outputMessages,
-                                               KafkaConsumerRecord<String, String> consumerRecord) throws InterruptedException {
+    private Completable handleKafkaTransaction(List<MPFKafkaMessageInternal> outputMessages,
+                                               KafkaConsumerRecord<String, String> consumerRecord) {
 
-
-//        transactionManager.hasOngoingTransaction();
-
-        contextLogger.info("Sending offsets to the given topic/partition. sdk" + kafkaProducer +
-                " - " + transactionalId + "Thread: " + Thread.currentThread().getName());
+        // TODO Change info to debug after wrapping up
+        contextLogger.info("handleKafkaTransaction: " + kafkaProducer + " - " + transactionalId);
         if (outputMessages.isEmpty()) {
             contextLogger.debug("outputMessages is empty.");
             return kafkaConsumer.rxCommit();
         }
-
-//        Thread.sleep(500);
-//        return hasOnGoingTransaction ? handleKafkaTransaction(outputMessages, consumerRecord) :
-        return
-                kafkaProducer.rxBeginTransaction().andThen(Completable.defer(() -> {
-                    return Single.just(outputMessages)
-                            .flatMapObservable(Observable::fromIterable)
-                            .flatMapSingle(MessageUtils::getKafkaProducerRecord)
-                            .flatMapSingle(kafkaProducer::rxSend)
-                            .toList()
-                            .flatMapCompletable(recordMetadataList -> {
-                                contextLogger.debug("Sending offsets to the given topic/partition. sdk");
-
-                    /*  The transactional producer will handle all messages coming in between
-                        rxBeginTransaction and the rxCommitTransaction calls. Any failure in between
-                        will result in an aborted transaction. */
-                                Map<TopicPartition, OffsetAndMetadata> consumerOffsetsMap = new HashMap<>();
-                                consumerOffsetsMap.put(
-                                        new TopicPartition(consumerRecord.topic(), consumerRecord.partition()),
-                                        new OffsetAndMetadata(consumerRecord.offset(), ""));
-
-                                kafkaProducer.getDelegate().unwrap().sendOffsetsToTransaction(
-                                        consumerOffsetsMap, config.getConsumerGroupName());
-
-                                contextLogger.debug("Offsets sent. " + consumerOffsetsMap
-                                        + ", topic: " + consumerRecord.topic()
-                                        + ", partition: " + consumerRecord.partition()
-                                        + ", offset: " + consumerRecord.offset());
-
-                    /*  The producer will send updated offsets to the given topic/partition
-                        group for this transaction based on the received consumer records from the kafka poll.
-                        It will be done atomically when the kafkaProducer calls commit.
-                        The consumer should not commit manually unless no outgoing messages are being sent
-                        or the message is being skipped.*/
-                                return kafkaProducer.rxCommitTransaction()
-                                        .onErrorResumeNext(error -> {
-                                            contextLogger.error("Aborting the transaction due to sdk error: " + error);
-                                            return kafkaProducer.rxAbortTransaction()
-                                                    .doOnError(th -> {
-                                                        contextLogger.error("rxAbortTransaction error: " + th);
-                                                    })
-                                                    .doOnComplete(() -> {
-                                                        contextLogger.debug("rxAbortTransaction completed.");
-                                                        hasOnGoingTransaction = false;
-                                                    });
-                                        })
-                                        .doOnComplete(() -> {
-                                            contextLogger.debug("rxCommitTransaction sdk completed.");
-                                            hasOnGoingTransaction = false;
-                                        });
+        // TODO https://tracelink.jira.com/browse/TLNK-18367 will address the invalid state transition with transactions.
+        return kafkaProducer.rxBeginTransaction().andThen(Completable.defer(() -> Single.just(outputMessages)
+                .flatMapObservable(Observable::fromIterable)
+                .flatMapSingle(MessageUtils::getKafkaProducerRecord)
+                .flatMapSingle(kafkaProducer::rxSend)
+                .toList()
+                .flatMapCompletable(recordMetadataList -> sendOffsetsToTransaction(consumerRecord))
+                /*  The transactional producer will handle all messages coming in between
+                    rxBeginTransaction and the rxCommitTransaction calls. Any failure in between
+                    will result in an aborted transaction. */
+                .onErrorResumeNext(error -> {
+                    contextLogger.info("Aborting the transaction due to sdk error: " + error);
+                    return kafkaProducer.rxAbortTransaction()
+                            .doOnError(th -> {
+                                contextLogger.error("rxAbortTransaction error: " + th);
                             })
-                            .onErrorResumeNext(error -> {
-                                contextLogger.info("Aborting the transaction due to sdk error: " + error);
-                                return kafkaProducer.rxAbortTransaction()
-                                        .doOnError(th -> {
-                                            contextLogger.error("rxAbortTransaction error: " + th);
-                                        })
-                                        .doOnComplete(() -> {
-                                            contextLogger.debug("rxAbortTransaction completed.");
-                                            hasOnGoingTransaction = false;
-                                        });
+                            .doOnComplete(() -> {
+                                contextLogger.debug("rxAbortTransaction completed.");
                             });
+                })));
+    }
 
-                }));
+    /**
+     * The producer will send updated offsets to the given topic/partition
+     * group for this transaction based on the received consumer records from the kafka poll.
+     * It will be done atomically when the kafkaProducer calls commit.
+     *
+     * @param consumerRecord the consumed records from the consumer poll.
+     * @return Completable.
+     */
+    private Completable sendOffsetsToTransaction(KafkaConsumerRecord<String, String> consumerRecord) {
+        contextLogger.debug("Sending offsets to the given topic/partition. sdk");
+
+        Map<TopicPartition, OffsetAndMetadata> consumerOffsetsMap = new HashMap<>();
+        consumerOffsetsMap.put(
+                new TopicPartition(consumerRecord.topic(), consumerRecord.partition()),
+                new OffsetAndMetadata(consumerRecord.offset(), ""));
+
+        kafkaProducer.getDelegate().unwrap().sendOffsetsToTransaction(
+                consumerOffsetsMap, config.getConsumerGroupName());
+
+        contextLogger.debug("Offsets sent. " + consumerOffsetsMap
+                + ", topic: " + consumerRecord.topic()
+                + ", partition: " + consumerRecord.partition()
+                + ", offset: " + consumerRecord.offset());
+        return kafkaProducerCommit();
+    }
+
+    /**
+     * Commits the ongoing transaction from the kafka producer. Aborts the transaction on error.
+     *
+     * The consumer should not commit manually unless no outgoing messages are being sent or
+     * the message is being skipped.
+     *
+     * @return Completable.
+     */
+    private Completable kafkaProducerCommit() {
+        return kafkaProducer.rxCommitTransaction()
+                .onErrorResumeNext(error -> {
+                    contextLogger.error("Aborting the transaction due to sdk error: " + error);
+                    return kafkaProducer.rxAbortTransaction()
+                            .doOnError(th -> {
+                                contextLogger.error("rxAbortTransaction error: " + th);
+                            })
+                            .doOnComplete(() -> {
+                                contextLogger.debug("rxAbortTransaction completed.");
+                            });
+                })
+                .doOnComplete(() -> {
+                    contextLogger.debug("rxCommitTransaction sdk completed.");
+                });
     }
 
     private Single<List<MPFMessageController>> buildMPFMessageControllers(MessageInternal messageInternal) {

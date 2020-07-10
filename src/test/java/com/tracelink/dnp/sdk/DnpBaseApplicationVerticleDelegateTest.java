@@ -33,7 +33,6 @@ public class DnpBaseApplicationVerticleDelegateTest {
         assertEquals("", headers.getContext().getAuthzToken());
         assertEquals("prometheus", headers.getContext().getOwnerId());
         assertEquals("default", headers.getDataspace());
-        assertEquals("default", headers.getDataspace());
         assertEquals(delegate.defaultLogger.getLicensePlate(), headers.getLicensePlate());
     }
 }

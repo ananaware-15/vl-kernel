@@ -1,4 +1,4 @@
-package com.tracelink.dnp.sdk.context.worldview;
+package com.tracelink.dnp.sdk.context.worldview.utils;
 
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
@@ -7,14 +7,14 @@ import com.tracelink.dnp.api.context.worldview.AwsClient;
 import com.tracelink.dnp.api.context.worldview.S3Client;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.worldview.S3ClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
-import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
-import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
-import com.tracelink.dnp.sdk.context.worldview.utils.S3ClientsCache;
 import com.tracelink.dnp.sdk.utils.ReactiveTypeFlag;
 import software.amazon.awssdk.regions.Region;
 
+import java.util.Arrays;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 
 public class AwsHub {
 
@@ -22,9 +22,8 @@ public class AwsHub {
     private final AwsClientConfiguration clientConfig;
     private final ContextLogger contextLogger;
 
-    // s3 clients
-    private static final S3ClientsCache s3ClientsCache = S3ClientsCache.getInstance();
-
+    // s3 clients cache (cache size: 100, time to live: 60 minutes, supported clients: [S3Client, S3ClientRx])
+    private final AWSClientsCache s3ClientsCache = new AWSClientsCache(100, 60, TimeUnit.MINUTES, Arrays.asList(S3Client.class, S3ClientRx.class));
 
     /**
      * AwsHub Constructor
@@ -72,6 +71,10 @@ public class AwsHub {
                 s3Client = (S3Client) s3ClientFromCache;
             } else {
                 // found invalid client in cache
+                // TODO: handle invalid client, options -
+                // 1. Throw exception?
+                // 2. Return null?
+                // 3. Ignore and treat as if did not find in cache?
             }
         }
 
@@ -82,7 +85,7 @@ public class AwsHub {
                     eventHeaders.appName(),
                     clientConfig,
                     contextLogger);
-            s3ClientsCache.putClient(ReactiveTypeFlag.NON_RX, key, s3Client);
+            s3ClientsCache.putClient(key, s3Client);
         }
 
         return s3Client;
@@ -95,7 +98,7 @@ public class AwsHub {
      * @param eventHeaders eventHeaders
      * @return S3ClientRx instance
      */
-    public S3ClientRx getS3RxClient(EventHeaders eventHeaders) {
+    public S3ClientRx getS3ClientRx(EventHeaders eventHeaders) {
         Region region = clientConfig.getRegion();
         String key = String.format("%s::%s::%s", region, eventHeaders.dataSpace(), ReactiveTypeFlag.RX);   // region::dataspace::reactiveType
 
@@ -108,6 +111,10 @@ public class AwsHub {
                 s3ClientRx = (S3ClientRx) s3ClientRxFromCache;
             } else {
                 // found invalid client in cache
+                // TODO: handle invalid client, options -
+                // 1. Throw exception?
+                // 2. Return null?
+                // 3. Ignore and treat as if did not find in cache?
             }
         }
 
@@ -118,7 +125,7 @@ public class AwsHub {
                     eventHeaders.appName(),
                     clientConfig,
                     contextLogger);
-            s3ClientsCache.putClient(ReactiveTypeFlag.RX, key, s3ClientRx);
+            s3ClientsCache.putClient(key, s3ClientRx);
         }
 
         return s3ClientRx;

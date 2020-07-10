@@ -21,27 +21,28 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Random;
+import java.util.concurrent.TimeUnit;
 
 import static java.lang.String.format;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
-@PrepareForTest({S3ClientsCacheTest.class})
+@PrepareForTest({AWSClientsCacheTest.class})
 
-public class S3ClientsCacheTest {
+public class AWSClientsCacheTest {
 
-    private static S3ClientsCache s3ClientsCache;
+    private static AWSClientsCache s3ClientsCache;
 
     @BeforeClass
     public static void before() {
         System.out.println("*************************************************************");
-        System.out.println(format("**** Begin Test %s", S3ClientsCacheTest.class.getSimpleName()));
+        System.out.println(format("**** Begin Test %s", AWSClientsCacheTest.class.getSimpleName()));
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
 
-        // initialize S3ClientsCache
-        s3ClientsCache = S3ClientsCache.getInstance();
+        // initialize cache
+        s3ClientsCache = new AWSClientsCache(1000, 60, TimeUnit.MINUTES, Arrays.asList(S3Client.class, S3ClientRx.class));
 
         // add dummy S3 clients
         System.out.println("\n--- Adding dummy S3Clients to cache ---");
@@ -59,7 +60,7 @@ public class S3ClientsCacheTest {
                 continue;
             }
 
-            s3ClientsCache.putClient(ReactiveTypeFlag.NON_RX, key, s3Client);
+            s3ClientsCache.putClient(key, s3Client);
             System.out.println("S3Client with key - " + key);
         }
 
@@ -77,7 +78,7 @@ public class S3ClientsCacheTest {
                 continue;
             }
 
-            s3ClientsCache.putClient(ReactiveTypeFlag.RX, key, s3ClientRx);
+            s3ClientsCache.putClient(key, s3ClientRx);
             System.out.println("S3ClientRx with key - " + key);
         }
 
@@ -91,17 +92,8 @@ public class S3ClientsCacheTest {
     @AfterClass
     public static void after() {
         System.out.println("*************************************************************");
-        System.out.println(format("**** End Test %s", S3ClientsCacheTest.class.getSimpleName()));
+        System.out.println(format("**** End Test %s", AWSClientsCacheTest.class.getSimpleName()));
         System.out.println("*************************************************************");
-    }
-
-    @Test
-    public void testSingletonS3ClientsCache() {
-        S3ClientsCache s3ClientsCache2 = S3ClientsCache.getInstance();
-
-        Assert.assertNotNull("s3ClientsCache is null", s3ClientsCache);
-        Assert.assertNotNull("s3ClientsCache2 is null", s3ClientsCache2);
-        Assert.assertEquals("s3ClientsCache is not equal to s3ClientsCache2, hence not singleton", s3ClientsCache, S3ClientsCache.getInstance());
     }
 
     @Test
@@ -116,7 +108,7 @@ public class S3ClientsCacheTest {
         System.out.println("Trying to add S3Client to cache with key - " + key);
         System.out.println("Clients Before Adding = " + s3ClientsCache.getAllClients().size());
         try {
-            s3ClientsCache.putClient(ReactiveTypeFlag.NON_RX, key, s3Client);
+            s3ClientsCache.putClient(key, s3Client);
             System.out.println("Added to cache with key - " + key);
         } catch (Exception e) {
             Assert.fail(e.getMessage());
@@ -136,7 +128,7 @@ public class S3ClientsCacheTest {
         System.out.println("Trying to add S3Client to cache with key - " + key);
         System.out.println("Clients Before Adding = " + s3ClientsCache.getAllClients().size());
         try {
-            s3ClientsCache.putClient(ReactiveTypeFlag.NON_RX, key, s3ClientRx);
+            s3ClientsCache.putClient(key, s3ClientRx);
             Assert.fail("Was able to add RX client with NON_RX key -> Wrong!!");
         } catch (Exception e) {
             System.out.println("Exception while adding S3ClientRx to cache with key - " + key);
@@ -157,7 +149,7 @@ public class S3ClientsCacheTest {
         System.out.println("Trying to add S3RxClient to cache with key - " + key);
         System.out.println("Clients Before Adding = " + s3ClientsCache.getAllClients().size());
         try {
-            s3ClientsCache.putClient(ReactiveTypeFlag.RX, key, s3ClientRx);
+            s3ClientsCache.putClient(key, s3ClientRx);
             System.out.println("Added to cache with key - " + key);
         } catch (Exception e) {
             Assert.fail(e.getMessage());
@@ -177,7 +169,7 @@ public class S3ClientsCacheTest {
         System.out.println("Trying to add S3Client to cache with key - " + key);
         System.out.println("Clients Before Adding = " + s3ClientsCache.getAllClients().size());
         try {
-            s3ClientsCache.putClient(ReactiveTypeFlag.RX, key, s3Client);
+            s3ClientsCache.putClient(key, s3Client);
             Assert.fail("Was able to add NON_RX client with RX key -> Wrong!!");
         } catch (Exception e) {
             System.out.println("Exception while adding S3Client to cache with key - " + key);

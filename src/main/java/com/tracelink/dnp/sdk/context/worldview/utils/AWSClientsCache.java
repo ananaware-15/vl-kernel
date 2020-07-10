@@ -2,8 +2,6 @@ package com.tracelink.dnp.sdk.context.worldview.utils;
 
 import com.google.common.cache.Cache;
 import com.tracelink.dnp.api.context.worldview.AwsClient;
-import com.tracelink.dnp.api.context.worldview.S3Client;
-import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.sdk.cache.TLCache;
 import com.tracelink.dnp.sdk.utils.ReactiveTypeFlag;
 import software.amazon.awssdk.regions.Region;
@@ -14,34 +12,36 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
-public class S3ClientsCache implements TLCache {
+public class AWSClientsCache implements TLCache {
 
-    private static S3ClientsCache instance;
+    private Cache<String, AwsClient> cache;
+    private List<Class<?>> supportedClients;
 
-    private Cache<String, AwsClient> cache = getCache(1000, 60, TimeUnit.MINUTES);
-
-    private S3ClientsCache() {
-    }
-
-    public static S3ClientsCache getInstance() {
-        if (instance == null) {
-            instance = new S3ClientsCache();
-        }
-        return instance;
+    /**
+     * Constructor
+     *
+     * @param size             Cache size
+     * @param time             Time to live (#of units)
+     * @param timeUnit         Time to live unit
+     * @param supportedClients List of supported clients
+     */
+    public AWSClientsCache(int size, int time, TimeUnit timeUnit, List<Class<?>> supportedClients) {
+        this.cache = getCache(size, time, timeUnit);
+        this.supportedClients = supportedClients;
     }
 
     /**
      * Get client from cache
      *
-     * @param key client key
-     * @return AwsClient instance
+     * @param key Client key
+     * @return Client instance
      */
     public AwsClient getClient(String key) {
         return cache.getIfPresent(key);
     }
 
     /**
-     * Get all clients in cache
+     * Get all clients from cache
      *
      * @return Map<String, AwsClient>
      */
@@ -52,17 +52,15 @@ public class S3ClientsCache implements TLCache {
     /**
      * Put client to cache
      *
-     * @param type      NON_RX or RX
      * @param key       Client key
      * @param awsClient Client instance
      */
-    public void putClient(ReactiveTypeFlag type, String key, AwsClient awsClient) {
-        if (type == ReactiveTypeFlag.NON_RX) {
-            cache.put(key, AwsClient.getTypeSafeClient(awsClient, String.valueOf(S3Client.class.getName())));
-        } else if (type == ReactiveTypeFlag.RX) {
-            cache.put(key, AwsClient.getTypeSafeClient(awsClient, String.valueOf(S3ClientRx.class.getName())));
+    public void putClient(String key, AwsClient awsClient) {
+        boolean isSupported = supportedClients.stream().anyMatch(cls -> cls.isInstance(awsClient));
+        if (isSupported) {
+            cache.put(key, awsClient);
         } else {
-            throw new IllegalArgumentException(String.format("Invalid reactive type, expecting either %s or %s", ReactiveTypeFlag.NON_RX, ReactiveTypeFlag.RX));
+            throw new IllegalArgumentException(String.format("Only clients of type = %s are allowed", supportedClients));
         }
     }
 

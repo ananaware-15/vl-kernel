@@ -4,6 +4,7 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import org.graalvm.polyglot.Value;
 import org.graalvm.polyglot.proxy.ProxyObject;
 
@@ -20,20 +21,25 @@ public class JsPromiseImpl implements JsPromise {
 
     @Override
     public void then(Value onResolve, Value onReject) {
-        source.map(resp -> {
-            Value result;
-            try {
-                Value data = Json.decodeValue(resp, TypeReferences.MAP_STRING_OBJECT)
-                        .map(ProxyObject::fromMap)
-                        .map(Value::asValue)
-                        .orElse(Value.asValue(resp));
+        source.map(resp -> tryResolve(resp, onResolve, onReject))
+                .onErrorResumeNext(ex -> Single.fromCallable(() -> onReject.execute(exToValue(ex))))
+                .subscribeOn(Schedulers.io())
+                .subscribe();
+    }
 
-                result = onResolve.execute(data);
-            } catch (Exception ex) {
-                result = onReject.execute(exToValue(ex));
-            }
-            return result;
-        }).onErrorResumeNext(ex -> Single.fromCallable(() -> onReject.execute(exToValue(ex)))).subscribe();
+    private Value tryResolve(String resp, Value onResolve, Value onReject) {
+        Value result;
+        try {
+            Value data = Json.decodeValue(resp, TypeReferences.MAP_STRING_OBJECT)
+                    .map(ProxyObject::fromMap)
+                    .map(Value::asValue)
+                    .orElse(Value.asValue(resp));
+
+            result = onResolve.execute(data);
+        } catch (Exception ex) {
+            result = onReject.execute(exToValue(ex));
+        }
+        return result;
     }
 
     private Value exToValue(Throwable ex) {

@@ -492,8 +492,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                 .getOrDefault("enableHandlerEnforcement", false).toString());
         JsonObject payload = JsonObject.mapFrom(request).orElse(new JsonObject());
         if (handlerEnforcement) {
-            String policyName = input.handlerContext().eventHeaders().eventTopic().replace("-", ".")
-                    .replace(":", ".");
+            String policyName = input.handlerContext().eventHeaders().appName();
             return input.handlerContext().client()
                     .authzClient().rxPolicyClient().verify(policyName,
                             input.handlerContext(),payload)

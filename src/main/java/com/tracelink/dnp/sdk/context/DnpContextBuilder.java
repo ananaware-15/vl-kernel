@@ -169,6 +169,6 @@ public class DnpContextBuilder {
         return new DnpContextRxImpl(this)
                 .initialize(this)
                 .map(DnpContextJsImpl::new)
-                .orElseThrow(ex -> new DnpContextInitializationException(BuilderType.RX, ex));
+                .orElseThrow(ex -> new DnpContextInitializationException(BuilderType.JS, ex));
     }
 }

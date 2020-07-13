@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.js;
 
+import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
@@ -30,11 +31,7 @@ public class JsPromiseImpl implements JsPromise {
     private Value tryResolve(String resp, Value onResolve, Value onReject) {
         Value result;
         try {
-            Value data = Json.decodeValue(resp, TypeReferences.MAP_STRING_OBJECT)
-                    .map(ProxyObject::fromMap)
-                    .map(Value::asValue)
-                    .orElse(Value.asValue(resp));
-
+            Value data = JsUtils.wrapObjectForJavaScript(resp);
             result = onResolve.execute(data);
         } catch (Exception ex) {
             result = onReject.execute(exToValue(ex));
@@ -43,10 +40,6 @@ public class JsPromiseImpl implements JsPromise {
     }
 
     private Value exToValue(Throwable ex) {
-        return Try.success(new JsError(ex))
-                .map(JsError::toMap)
-                .map(ProxyObject::fromMap)
-                .map(Value::asValue)
-                .orElse(Value.asValue(new JsError(ex).toString()));
+        return JsUtils.wrapObjectForJavaScript(new JsError(ex));
     }
 }

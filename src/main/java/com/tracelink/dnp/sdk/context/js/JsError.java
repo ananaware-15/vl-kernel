@@ -3,7 +3,6 @@ package com.tracelink.dnp.sdk.context.js;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.core.json.Json;
-import io.vertx.core.json.JsonObject;
 import org.apache.commons.collections4.MapUtils;
 
 import java.util.Map;
@@ -84,15 +83,6 @@ public class JsError {
     @Override
     public String toString() {
         return Json.encode(this);
-    }
-
-    /**
-     * Convert JsError to Map.
-     *
-     * @return Map
-     */
-    public Map<String, Object> toMap() {
-        return new JsonObject(toString()).getMap();
     }
 
     /**

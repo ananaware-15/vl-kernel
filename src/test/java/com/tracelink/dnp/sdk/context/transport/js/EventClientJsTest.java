@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.context.transport.js;
 
 import com.google.common.collect.Lists;
+import com.google.common.collect.Maps;
 import com.oracle.truffle.js.runtime.JSErrorType;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
@@ -11,6 +12,7 @@ import com.tracelink.dnp.sdk.context.js.JsError;
 import com.tracelink.dnp.sdk.context.js.JsPromiseImpl;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
+import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
@@ -26,7 +28,6 @@ import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.Source;
 import org.graalvm.polyglot.Value;
 import org.graalvm.polyglot.proxy.ProxyExecutable;
-import org.graalvm.polyglot.proxy.ProxyObject;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -83,11 +84,7 @@ public class EventClientJsTest extends JsTestBase {
         mockEventBusForResponseSuccess();
 
         HelloRequest request = new HelloRequest(REQ_MSG);
-        Value event = Try.success(request)
-                .flatMap(req -> Json.convertValue(req, TypeReferences.MAP_STRING_OBJECT))
-                .map(ProxyObject::fromMap)
-                .map(Value::asValue)
-                .orElse(Value.asValue(request));
+        Value event = JsUtils.wrapObjectForJavaScript(request);
 
         var result = Try.of(() -> handleEventFunction.execute(dnpContextJs, event));
         assertThat(result.isSuccess(), is(true));
@@ -98,7 +95,7 @@ public class EventClientJsTest extends JsTestBase {
             Value arg = arguments[0];
             String json = getPromiseValue(arg);
             Map<String, Object> valMap = Json.decodeValue(json, TypeReferences.MAP_STRING_OBJECT)
-                    .getOrElseGet(ex -> getJsError("Return decode error", ex).toMap());
+                    .getOrElseGet(ex -> getJsErrorMap("Return decode error", ex));
 
             if (JsPromiseImpl.SIG.equals(valMap.get("id"))) {
                 future.completeExceptionally(JsError.fromMap(valMap).toThrowable());
@@ -131,11 +128,7 @@ public class EventClientJsTest extends JsTestBase {
         mockEventBusForResponseFailure();
 
         HelloRequest request = new HelloRequest(REQ_MSG);
-        Value event = Try.success(request)
-                .flatMap(req -> Json.convertValue(req, TypeReferences.MAP_STRING_OBJECT))
-                .map(ProxyObject::fromMap)
-                .map(Value::asValue)
-                .orElse(Value.asValue(request));
+        Value event = JsUtils.wrapObjectForJavaScript(request);
 
         var result = Try.of(() -> handleEventFunction.execute(dnpContextJs, event));
         assertThat(result.isSuccess(), is(true));
@@ -149,7 +142,7 @@ public class EventClientJsTest extends JsTestBase {
             Value arg = arguments[0];
             String json = getPromiseValue(arg);
             Map<String, Object> valMap = Json.decodeValue(json, TypeReferences.MAP_STRING_OBJECT)
-                    .getOrElseGet(ex -> getJsError("Return decode error", ex).toMap());
+                    .getOrElseGet(ex -> getJsErrorMap("Return decode error", ex));
 
             if (JsPromiseImpl.SIG.equals(valMap.get("id"))) {
                 future.completeExceptionally(JsError.fromMap(valMap).toThrowable());
@@ -175,11 +168,7 @@ public class EventClientJsTest extends JsTestBase {
         mockEventBusForResponseSuccess();
 
         HelloRequest request = new HelloRequest("throwThen");
-        Value event = Try.success(request)
-                .flatMap(req -> Json.convertValue(req, TypeReferences.MAP_STRING_OBJECT))
-                .map(ProxyObject::fromMap)
-                .map(Value::asValue)
-                .orElse(Value.asValue(request));
+        Value event = JsUtils.wrapObjectForJavaScript(request);
 
         var result = Try.of(() -> handleEventFunction.execute(dnpContextJs, event));
         assertThat(result.isSuccess(), is(true));
@@ -193,7 +182,7 @@ public class EventClientJsTest extends JsTestBase {
             Value arg = arguments[0];
             String json = getPromiseValue(arg);
             Map<String, Object> valMap = Json.decodeValue(json, TypeReferences.MAP_STRING_OBJECT)
-                    .getOrElseGet(ex -> getJsError("Return decode error", ex).toMap());
+                    .getOrElseGet(ex -> getJsErrorMap("Return decode error", ex));
 
             if (JsPromiseImpl.SIG.equals(valMap.get("id"))) {
                 future.completeExceptionally(JsError.fromMap(valMap).toThrowable());
@@ -292,8 +281,11 @@ public class EventClientJsTest extends JsTestBase {
     }
 
     @SuppressWarnings("SameParameterValue")
-    private JsError getJsError(String message, Throwable cause) {
-        return new JsError(new InternalServerErrorException(message, cause));
+    private Map<String, Object> getJsErrorMap(String message, Throwable cause) {
+        return Try.success(new InternalServerErrorException(message, cause))
+                .map((Function<Throwable, JsError>) JsError::new)
+                .flatMap(ex -> Json.convertValue(ex, TypeReferences.MAP_STRING_OBJECT))
+                .getOrElseGet(ex -> Maps.newHashMap());
     }
 
     private String getJsErrorJson(String message) {

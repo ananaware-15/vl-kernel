@@ -46,6 +46,7 @@ import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.util.Collection;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
 
 import static org.apache.commons.lang3.StringUtils.isEmpty;
 
@@ -82,38 +83,32 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     private Maybe<PutObjectResponse> putObject(
             String bucket, String fullKey, InputStream inputStream, String contentEncoding, Boolean update) {
 
-        Try<Long> available = Try.of(inputStream::available)
-                .map(Integer::toUnsignedLong);
-
-        if (available.isFailure() || isEmpty(fullKey)) {
-            return Maybe.empty();
-        }
-        Long contentLength = available.get();
-
-        Maybe<PutObjectResponse> result = Maybe.empty();
-        if (!doesObjectExist(bucket, fullKey) || update) {
-
-            Builder builderRequest = PutObjectRequest.builder()
-                    .bucket(bucket)
-                    .key(fullKey)
-                    .contentLength(contentLength)
-                    .contentEncoding(contentEncoding);
+        return Try.of(inputStream::available)
+                .map(Integer::toUnsignedLong)
+                .filter(nothing -> !isEmpty(fullKey))
+                .filter(nothing -> !doesObjectExist(bucket, fullKey) || update)
+                .map(contentLength -> {
+                    Builder builderRequest = PutObjectRequest.builder()
+                            .bucket(bucket)
+                            .key(fullKey)
+                            .contentLength(contentLength)
+                            .contentEncoding(contentEncoding);
 
                 /*
                     Handle special case for SSE
                  */
-            String bucketType = StringUtils.substringAfterLast(bucket, "-");
-            if (bucketMap.get(bucketType).getServerSideEncryption()) {
-                builderRequest
-                        .serverSideEncryption(ServerSideEncryption.AES256);
+                    String bucketType = StringUtils.substringAfterLast(bucket, "-");
+                    if (bucketMap.get(bucketType).getServerSideEncryption()) {
+                        builderRequest
+                                .serverSideEncryption(ServerSideEncryption.AES256);
 
-            }
-            PutObjectRequest request = builderRequest.build();
-            RequestBody body = RequestBody.fromInputStream(inputStream, contentLength);
+                    }
+                    PutObjectRequest request = builderRequest.build();
+                    RequestBody body = RequestBody.fromInputStream(inputStream, contentLength);
 
-            result = Maybe.just(Try.of(() -> s3Client.putObject(request, body)).get());
-        }
-        return result;
+                    return s3Client.putObject(request, body);
+
+                }).toMaybe();
     }
 
     /**
@@ -158,7 +153,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     .key(fullKey)
                     .build();
 
-            retVal = Maybe.just(Try.ofNullable(s3Client.getObject(request, ResponseTransformer.toBytes())).get());
+            retVal = Try.of(() -> s3Client.getObject(request, ResponseTransformer.toBytes())).toMaybe();
         }
         return retVal;
     }
@@ -260,7 +255,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     .maxKeys(1000)
                     .build();
 
-            retVal = Maybe.just(Try.ofNullable(s3Client.listObjectsV2(request)).get());
+            retVal = Try.of(() -> s3Client.listObjectsV2(request)).toMaybe();
         }
         return retVal;
     }
@@ -282,7 +277,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     .maxKeys(1000)
                     .build();
 
-            retVal = Maybe.just(Try.ofNullable(s3Client.listObjectsV2(request)).get());
+            retVal = Try.of(() -> s3Client.listObjectsV2(request)).toMaybe();
         }
 
         return retVal;
@@ -317,16 +312,12 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     @Override
     public Single<PutObjectResponse> putObjectBytes(S3TypeEnum s3TypeEnum, String keyRelative, byte[] bytes)
             throws InternalServerErrorException {
-        return Single.just(Try.of(
-                () -> Maybe.fromFuture(s3AsyncClient.putObject(
-                        builder -> porBuilder(
-                                getBucketByType(s3TypeEnum),
-                                generateKey(s3TypeEnum, keyRelative),
-                                builder),
-                        AsyncRequestBody.fromBytes(bytes))
-                        .toCompletableFuture())
-                        .blockingGet())
-                .orElseThrow(this::throwInternalServerError));
+        return Try.of(() -> s3AsyncClient.putObject(
+                builder -> porBuilder(
+                        getBucketByType(s3TypeEnum),
+                        generateKey(s3TypeEnum, keyRelative),
+                        builder),
+                AsyncRequestBody.fromBytes(bytes)).get()).toSingle();
     }
 
     /**
@@ -335,17 +326,12 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     @Override
     public Maybe<byte[]> getObjectBytes(S3TypeEnum s3TypeEnum, String keyRelative)
             throws InternalServerErrorException {
-        return Maybe.just(Try.of(
-                () -> Maybe.fromFuture(s3AsyncClient.getObject(
-                        builder -> gorBuilder(
-                                getBucketByType(s3TypeEnum),
-                                generateKey(s3TypeEnum, keyRelative),
-                                builder),
-                        AsyncResponseTransformer.toBytes())
-                        .toCompletableFuture())
-                        .blockingGet())
-                .orElseThrow(this::throwInternalServerError)
-                .asByteArray());
+        return Try.of(() -> s3AsyncClient.getObject(
+                builder -> gorBuilder(
+                        getBucketByType(s3TypeEnum),
+                        generateKey(s3TypeEnum, keyRelative),
+                        builder),
+                AsyncResponseTransformer.toBytes()).get().asByteArray()).toMaybe();
     }
 
     /**

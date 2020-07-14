@@ -149,7 +149,7 @@ public abstract class BaseS3Client {
      * @param keyRelative Suffix
      * @return String representation of S3 key path
      */
-    public String generateKey(S3TypeEnum s3TypeEnum, String keyRelative) {
+    protected String generateKey(S3TypeEnum s3TypeEnum, String keyRelative) {
         String delimiter = "/";
         return String.join(delimiter,
                 s3TypeEnum.toString().toLowerCase(),

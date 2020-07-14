@@ -60,8 +60,7 @@ public class EventClientBase {
                 .recover(e -> StringUtils.substringBefore(topic, ":"))
                 .filter(StringUtils::isNotEmpty)
                 .mapException(e -> new NotFoundException("Invalid topic, doesn't include appName"))
-                .map(Single::just)
-                .getOrElseGet(Single::error);
+                .toSingle();
     }
 
     protected <T extends TLObject, V extends TLObject> Single<V> sendRx(String eventName,

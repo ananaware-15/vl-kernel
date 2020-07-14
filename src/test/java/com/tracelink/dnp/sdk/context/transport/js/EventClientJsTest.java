@@ -64,6 +64,7 @@ public class EventClientJsTest extends JsTestBase {
     private static final String RESP_MSG = ":RESP";
     private static final String ERR_MSG = "Expected error";
 
+    private Context context;
     private Value handleEventFunction;
     private DnpContextJsImpl dnpContextJs;
 
@@ -72,7 +73,7 @@ public class EventClientJsTest extends JsTestBase {
         super.beforeEach();
         RxJavaPlugins.setIoSchedulerHandler(scheduler -> Schedulers.trampoline());
 
-        Context context = createContext();
+        context = createContext();
         context.eval(Source.create(LANG, loadResource("/js/context/event/eventClientTest.js")));
 
         handleEventFunction = context.getBindings(LANG).getMember("handleEvent");
@@ -86,6 +87,51 @@ public class EventClientJsTest extends JsTestBase {
         HelloRequest request = new HelloRequest(REQ_MSG);
         Value event = JsUtils.wrapObjectForJavaScript(request);
 
+        var result = Try.of(() -> handleEventFunction.execute(dnpContextJs, event));
+        assertThat(result.isSuccess(), is(true));
+
+        final CompletableFuture<String> future = new CompletableFuture<>();
+        var promise = result.get();
+        promise.invokeMember("then", (ProxyExecutable) (arguments) -> {
+            Value arg = arguments[0];
+            String json = getPromiseValue(arg);
+            Map<String, Object> valMap = Json.decodeValue(json, TypeReferences.MAP_STRING_OBJECT)
+                    .getOrElseGet(ex -> getJsErrorMap("Return decode error", ex));
+
+            if (JsPromiseImpl.SIG.equals(valMap.get("id"))) {
+                future.completeExceptionally(JsError.fromMap(valMap).toThrowable());
+            } else {
+                future.complete(json);
+            }
+
+            return null;
+        }, (ProxyExecutable) (arguments) -> {
+            fail("Promise should have been resolved");
+            return null;
+        });
+
+        RxUtils.fromFuture(future)
+                .doOnSuccess(data -> {
+                    assertThat(data, is(not(emptyOrNullString())));
+
+                    HelloResponse response = Json.decodeValue(data, HelloResponse.class).orElse(new HelloResponse());
+                    assertThat(response.getMessage(), is(request.getMessage() + ":JS" + RESP_MSG + ":THEN"));
+                    assertThat(response.getHello().size(), is(request.getHello().size()));
+                    assertThat(response.getHello(), is(request.getHello()));
+                })
+                .test()
+                .assertNoErrors();
+        assertThat(future.isDone(), is(true));
+    }
+
+    @Test(timeout = TIMEOUT)
+    public void testHandleEventForAppSuccess() {
+        mockEventBusForResponseSuccess("myapp");
+
+        HelloRequest request = new HelloRequest(REQ_MSG);
+        Value event = JsUtils.wrapObjectForJavaScript(request);
+
+        Value handleEventFunction = context.getBindings(LANG).getMember("handleEventForApp");
         var result = Try.of(() -> handleEventFunction.execute(dnpContextJs, event));
         assertThat(result.isSuccess(), is(true));
 
@@ -204,11 +250,15 @@ public class EventClientJsTest extends JsTestBase {
     }
 
     private void mockEventBusForResponseSuccess() {
-        mockEventBusForSuccess(createResponseHeader().withIsErr(false));
+        mockEventBusForResponseSuccess("foo");
+    }
+
+    private void mockEventBusForResponseSuccess(String appName) {
+        mockEventBusForSuccess(createResponseHeader(appName).withIsErr(false));
     }
 
     private void mockEventBusForResponseFailure() {
-        mockEventBusForSuccess(createResponseHeader()
+        mockEventBusForSuccess(createResponseHeader("foo")
                 .withIsErr(true).withErrMsg(ERR_MSG).withExceptionName(BadRequestException.class.getSimpleName()));
     }
 
@@ -220,6 +270,9 @@ public class EventClientJsTest extends JsTestBase {
 
         PowerMockito.when(eventBus.rxRequest(anyString(), any(), any(DeliveryOptions.class)))
                 .thenAnswer(inv -> {
+                    String address = inv.getArgument(0);
+                    assertThat(address, is(header.getContext().getAppName() + ":" + header.getEventName()));
+
                     String reqJson = inv.getArgument(1);
                     HelloRequest helloRequest = Json.decodeValue(reqJson, HelloRequest.class).orElse(new HelloRequest());
                     HelloResponse helloResponse = new HelloResponse(helloRequest.getMessage() + RESP_MSG);

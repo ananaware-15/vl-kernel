@@ -5,10 +5,9 @@ import com.tracelink.dnp.sdk.context.js.DnpContextJsImpl.CreatePromiseFunction;
 import com.tracelink.dnp.sdk.context.js.JsPromise;
 import com.tracelink.dnp.sdk.context.js.JsPromiseImpl;
 import io.reactivex.Single;
-import io.vertx.core.json.Json;
+import io.vertx.core.json.JsonObject;
+import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;
-
-import java.util.Map;
 
 public class EventClientJsImpl {
 
@@ -27,8 +26,9 @@ public class EventClientJsImpl {
      * @param data      - Event data
      * @return A Promise of the response
      */
-    public Value send(String eventName, Value data) {
-        String json = Json.encode(data.as(Map.class));
+    @HostAccess.Export
+    public Value send(String eventName, JsonObject data) {
+        String json = data.encode();
         Single<String> sendResult = delegate.send(eventName, json);
         return createPromise(sendResult);
     }
@@ -38,11 +38,12 @@ public class EventClientJsImpl {
      *
      * @param eventName - Name of event
      * @param appName   - Target application name
-     * @param data      - Evebt data
+     * @param data      - Event data
      * @return A Promise of the response
      */
-    public Value send(String eventName, String appName, Value data) {
-        String json = Json.encode(data.as(Map.class));
+    @HostAccess.Export
+    public Value send(String eventName, String appName, JsonObject data) {
+        String json = data.encode();
         Single<String> sendResult = delegate.send(eventName, appName, json);
         return createPromise(sendResult);
     }

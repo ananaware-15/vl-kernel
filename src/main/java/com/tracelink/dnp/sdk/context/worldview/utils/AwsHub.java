@@ -9,10 +9,10 @@ import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
-import com.tracelink.dnp.sdk.utils.ReactiveTypeFlag;
 import software.amazon.awssdk.regions.Region;
 
 import java.util.Arrays;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
@@ -21,9 +21,13 @@ public class AwsHub {
     private static final Map<String, AwsHub> CONCURRENT_HUBMAP = Maps.newConcurrentMap();
     private final AwsClientConfiguration clientConfig;
     private final ContextLogger contextLogger;
+    private final AwsClientsCache clientsCache;
 
-    // s3 clients cache (cache size: 100, time to live: 60 minutes, supported clients: [S3Client, S3ClientRx])
-    private final AWSClientsCache s3ClientsCache = new AWSClientsCache(100, 60, TimeUnit.MINUTES, Arrays.asList(S3Client.class, S3ClientRx.class));
+    // supported client classes
+    private static final List<Class<?>> supportedClasses = Arrays.asList(
+            S3Client.class,
+            S3ClientRx.class
+    );
 
     /**
      * AwsHub Constructor
@@ -34,6 +38,7 @@ public class AwsHub {
     private AwsHub(ContextLogger contextLogger, ModuleContext moduleContext) {
         this.clientConfig = AwsClientConfigRegistry.getConfig(contextLogger, moduleContext);
         this.contextLogger = contextLogger;
+        this.clientsCache = new AwsClientsCache(50, 60, TimeUnit.MINUTES, supportedClasses); // (cache size: 50, time to live: 60 minutes)
     }
 
     /**
@@ -59,36 +64,20 @@ public class AwsHub {
      * @return S3Client instance
      */
     public S3Client getS3Client(EventHeaders eventHeaders) {
-        Region region = clientConfig.getRegion();
-        String key = String.format("%s::%s::%s", region, eventHeaders.dataSpace(), ReactiveTypeFlag.NON_RX);   // region::dataspace::reactiveType
-
-        S3Client s3Client = null;
-
         // try to get from cache
-        AwsClient s3ClientFromCache = s3ClientsCache.getClient(key);
-        if (s3ClientFromCache != null) {
-            if (s3ClientFromCache instanceof S3Client) {
-                s3Client = (S3Client) s3ClientFromCache;
-            } else {
-                // found invalid client in cache
-                // TODO: handle invalid client, options -
-                // 1. Throw exception?
-                // 2. Return null?
-                // 3. Ignore and treat as if did not find in cache?
-            }
-        }
-
-        // if not found in cache, create a new one and add it to cache
-        if (s3Client == null) {
-            s3Client = new S3ClientImpl(
+        AwsClient s3ClientFromCache = getClient(clientConfig.getRegion(), eventHeaders.dataSpace(), S3Client.class);
+        if (s3ClientFromCache != null && s3ClientFromCache instanceof S3Client) {
+            return (S3Client) s3ClientFromCache;
+        } else {
+            // if not found in cache, or not an instance of S3Client create a new one and add it to cache
+            S3Client s3Client = new S3ClientImpl(
                     eventHeaders.dataSpace(),
                     eventHeaders.appName(),
                     clientConfig,
                     contextLogger);
-            s3ClientsCache.putClient(key, s3Client);
+            clientsCache.putClient(clientConfig.getRegion(), eventHeaders.dataSpace(), S3Client.class, s3Client);
+            return s3Client;
         }
-
-        return s3Client;
     }
 
     /**
@@ -99,35 +88,44 @@ public class AwsHub {
      * @return S3ClientRx instance
      */
     public S3ClientRx getS3ClientRx(EventHeaders eventHeaders) {
-        Region region = clientConfig.getRegion();
-        String key = String.format("%s::%s::%s", region, eventHeaders.dataSpace(), ReactiveTypeFlag.RX);   // region::dataspace::reactiveType
-
-        S3ClientRx s3ClientRx = null;
-
         // try to get from cache
-        AwsClient s3ClientRxFromCache = s3ClientsCache.getClient(key);
-        if (s3ClientRxFromCache != null) {
-            if (s3ClientRxFromCache instanceof S3ClientRx) {
-                s3ClientRx = (S3ClientRx) s3ClientRxFromCache;
-            } else {
-                // found invalid client in cache
-                // TODO: handle invalid client, options -
-                // 1. Throw exception?
-                // 2. Return null?
-                // 3. Ignore and treat as if did not find in cache?
-            }
-        }
-
-        // if not found in cache, create a new one and add it to cache
-        if (s3ClientRx == null) {
-            s3ClientRx = new S3ClientRxImpl(
+        AwsClient s3ClientRxFromCache = getClient(clientConfig.getRegion(), eventHeaders.dataSpace(), S3ClientRx.class);
+        if (s3ClientRxFromCache != null && s3ClientRxFromCache instanceof S3ClientRx) {
+            return (S3ClientRx) s3ClientRxFromCache;
+        } else {
+            // if not found in cache, or not an instance of S3ClientRx create a new one and add it to cache
+            S3ClientRx s3ClientRx = new S3ClientRxImpl(
                     eventHeaders.dataSpace(),
                     eventHeaders.appName(),
                     clientConfig,
                     contextLogger);
-            s3ClientsCache.putClient(key, s3ClientRx);
+            clientsCache.putClient(clientConfig.getRegion(), eventHeaders.dataSpace(), S3ClientRx.class, s3ClientRx);
+            return s3ClientRx;
         }
+    }
 
-        return s3ClientRx;
+    /**
+     * Get client from cache
+     *
+     * @param region    AwsRegion
+     * @param dataspace Dataspace
+     * @return Client instance
+     */
+    private AwsClient getClient(Region region, String dataspace, Class<?> clientClass) {
+        // construct cache key -> region::dataspace::clientClass
+        String key = String.format("%s::%s::%s", region, dataspace, clientClass.getName());
+
+        // try to find client in cache
+        AwsClient clientFromCache = clientsCache.getClient(key);
+        if (clientFromCache != null) {
+            if (clientClass.isInstance(clientFromCache)) {
+                return (AwsClient) clientClass.cast(clientFromCache);
+            } else {
+                // found an invalid client instance, log and evict the client
+                contextLogger.debug(String.format("Found invalid client instance in cache for key %s, expected instance of %s, but found %s", key, clientClass, clientFromCache.getClass()));
+                clientsCache.evictClientWithKey(key);
+            }
+        }
+        return null;
     }
 }

@@ -3,16 +3,14 @@ package com.tracelink.dnp.sdk.context.worldview.utils;
 import com.google.common.cache.Cache;
 import com.tracelink.dnp.api.context.worldview.AwsClient;
 import com.tracelink.dnp.sdk.cache.TLCache;
-import com.tracelink.dnp.sdk.utils.ReactiveTypeFlag;
 import software.amazon.awssdk.regions.Region;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
-public class AWSClientsCache implements TLCache {
+public class AwsClientsCache implements TLCache {
 
     private Cache<String, AwsClient> cache;
     private List<Class<?>> supportedClients;
@@ -25,7 +23,7 @@ public class AWSClientsCache implements TLCache {
      * @param timeUnit         Time to live unit
      * @param supportedClients List of supported clients
      */
-    public AWSClientsCache(int size, int time, TimeUnit timeUnit, List<Class<?>> supportedClients) {
+    public AwsClientsCache(int size, int time, TimeUnit timeUnit, List<Class<?>> supportedClients) {
         this.cache = getCache(size, time, timeUnit);
         this.supportedClients = supportedClients;
     }
@@ -33,35 +31,40 @@ public class AWSClientsCache implements TLCache {
     /**
      * Get client from cache
      *
-     * @param key Client key
-     * @return Client instance
+     * @param key hashKey
+     * @return AwsClient
      */
     public AwsClient getClient(String key) {
         return cache.getIfPresent(key);
     }
 
     /**
-     * Get all clients from cache
-     *
-     * @return Map<String, AwsClient>
-     */
-    public Map<String, AwsClient> getAllClients() {
-        return cache.asMap();
-    }
-
-    /**
      * Put client to cache
      *
-     * @param key       Client key
+     * @param region    AwsRegion
+     * @param dataspace Dataspace
      * @param awsClient Client instance
      */
-    public void putClient(String key, AwsClient awsClient) {
+    public void putClient(Region region, String dataspace, Class<?> clientClass, AwsClient awsClient) {
+        // construct cache key -> region::dataspace::clientClass
+        String key = String.format("%s::%s::%s", region, dataspace, clientClass.getName());
+
+        // check if the client is supported
         boolean isSupported = supportedClients.stream().anyMatch(cls -> cls.isInstance(awsClient));
         if (isSupported) {
             cache.put(key, awsClient);
         } else {
             throw new IllegalArgumentException(String.format("Only clients of type = %s are allowed", supportedClients));
         }
+    }
+
+    /**
+     * Evict client with key
+     *
+     * @param key hashKey
+     */
+    public void evictClientWithKey(String key) {
+        cache.invalidate(key);
     }
 
     /**
@@ -84,20 +87,20 @@ public class AWSClientsCache implements TLCache {
     }
 
     /**
-     * Evict client by Type
+     * Evict client by Class name
      *
-     * @param type type
+     * @param clientClass clientClass
      * @return evictedKeys
      */
-    public List<String> evictClientByReactiveType(ReactiveTypeFlag type) {
-        return evict(String.valueOf(type), 2);
+    public List<String> evictClientByClass(Class<?> clientClass) {
+        return evict(clientClass.getName(), 2);
     }
 
     /**
      * Util function to evict a client
      *
      * @param cacheKey cacheKey used to store the client
-     * @param index    index to match in cacheKey (Region -> 0, AppName -> 1, Type -> 2)
+     * @param index    index to match in cacheKey (Region -> 0, AppName -> 1, Class -> 2)
      * @return evictedKeys
      */
     private List<String> evict(String cacheKey, int index) {

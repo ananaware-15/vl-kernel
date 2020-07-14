@@ -5,6 +5,7 @@
  * @param {*} event - Event data
  */
 function handleEvent(context, event) {
+    console.log('***** Handling event on topic: ' + context.headers().event().eventTopic());
     console.log('***** Hello from handleEvent: ' + event.message);
 
     var data = {

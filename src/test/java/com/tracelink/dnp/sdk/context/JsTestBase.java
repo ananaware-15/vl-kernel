@@ -16,6 +16,7 @@ import io.vertx.core.buffer.Buffer;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.EventBus;
 import org.graalvm.polyglot.Context;
+import org.graalvm.polyglot.EnvironmentAccess;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.PolyglotAccess;
 import org.graalvm.polyglot.Source;
@@ -92,7 +93,7 @@ public class JsTestBase extends ContextTestHelper {
         final Source error = Source.create("js", "Error");
         final Source arrayBuffer = Source.create("js", "ArrayBuffer");
 
-        HostAccess hostAccess = HostAccess.newBuilder(HostAccess.ALL)
+        HostAccess hostAccess = HostAccess.newBuilder(HostAccess.EXPLICIT)
                 // map native JSON Object to Vert.x JSONObject
                 .targetTypeMapping(
                         Map.class,
@@ -168,7 +169,11 @@ public class JsTestBase extends ContextTestHelper {
                 "java.time.Instant");
 
         final Context.Builder builder = Context.newBuilder("js")
+                .allowCreateProcess(false)
                 .allowCreateThread(false)
+                .allowIO(true)
+                .allowNativeAccess(false)
+                .allowEnvironmentAccess(EnvironmentAccess.NONE)
                 .allowHostAccess(hostAccess)
                 .allowPolyglotAccess(PolyglotAccess.ALL)
                 .allowHostClassLoading(false)

@@ -1,13 +1,10 @@
 package com.tracelink.dnp.sdk.context.js;
 
 import com.tracelink.dnp.sdk.utils.JsUtils;
-import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.dnp.utils.parser.Json;
-import com.tracelink.dnp.utils.parser.TypeReferences;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
+import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;
-import org.graalvm.polyglot.proxy.ProxyObject;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 
@@ -21,6 +18,7 @@ public class JsPromiseImpl implements JsPromise {
     }
 
     @Override
+    @HostAccess.Export
     public void then(Value onResolve, Value onReject) {
         source.map(resp -> tryResolve(resp, onResolve, onReject))
                 .onErrorResumeNext(ex -> Single.fromCallable(() -> onReject.execute(exToValue(ex))))

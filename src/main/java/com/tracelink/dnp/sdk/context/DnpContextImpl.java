@@ -18,7 +18,7 @@ import com.tracelink.dnp.sdk.context.configuration.ConfigurationClientImpl;
 import com.tracelink.dnp.sdk.context.headers.HeadersImpl;
 import com.tracelink.dnp.sdk.context.timer.TimerClientImpl;
 import com.tracelink.dnp.sdk.context.transport.TransportClientImpl;
-import com.tracelink.dnp.sdk.context.worldview.utils.AwsHub;
+import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
 import com.tracelink.dnp.sdk.context.worldview.TLDBClientsCache;
 import com.tracelink.dnp.sdk.context.worldview.WorldviewClientImpl;
 import com.tracelink.dnp.utils.functional.Try;

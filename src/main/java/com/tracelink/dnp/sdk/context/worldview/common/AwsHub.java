@@ -1,4 +1,4 @@
-package com.tracelink.dnp.sdk.context.worldview.utils;
+package com.tracelink.dnp.sdk.context.worldview.common;
 
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
@@ -9,6 +9,8 @@ import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
+import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
+import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import software.amazon.awssdk.regions.Region;
 
 import java.util.Arrays;
@@ -64,19 +66,21 @@ public class AwsHub {
      * @return S3Client instance
      */
     public S3Client getS3Client(EventHeaders eventHeaders) {
-        // try to get from cache
-        AwsClient s3ClientFromCache = getClient(clientConfig.getRegion(), eventHeaders.dataSpace(), S3Client.class);
-        if (s3ClientFromCache != null && s3ClientFromCache instanceof S3Client) {
-            return (S3Client) s3ClientFromCache;
-        } else {
-            // if not found in cache, or not an instance of S3Client create a new one and add it to cache
-            S3Client s3Client = new S3ClientImpl(
-                    eventHeaders.dataSpace(),
-                    eventHeaders.appName(),
-                    clientConfig,
-                    contextLogger);
-            clientsCache.putClient(clientConfig.getRegion(), eventHeaders.dataSpace(), S3Client.class, s3Client);
-            return s3Client;
+        synchronized (clientsCache) {
+            // try to get from cache
+            AwsClient s3ClientFromCache = getClient(clientConfig.getRegion(), eventHeaders.dataSpace(), S3Client.class);
+            if (s3ClientFromCache != null && s3ClientFromCache instanceof S3Client) {
+                return (S3Client) s3ClientFromCache;
+            } else {
+                // if not found in cache, or not an instance of S3Client create a new one and add it to cache
+                S3Client s3Client = new S3ClientImpl(
+                        eventHeaders.dataSpace(),
+                        eventHeaders.appName(),
+                        clientConfig,
+                        contextLogger);
+                clientsCache.putClient(clientConfig.getRegion(), eventHeaders.dataSpace(), S3Client.class, s3Client);
+                return s3Client;
+            }
         }
     }
 
@@ -88,19 +92,21 @@ public class AwsHub {
      * @return S3ClientRx instance
      */
     public S3ClientRx getS3ClientRx(EventHeaders eventHeaders) {
-        // try to get from cache
-        AwsClient s3ClientRxFromCache = getClient(clientConfig.getRegion(), eventHeaders.dataSpace(), S3ClientRx.class);
-        if (s3ClientRxFromCache != null && s3ClientRxFromCache instanceof S3ClientRx) {
-            return (S3ClientRx) s3ClientRxFromCache;
-        } else {
-            // if not found in cache, or not an instance of S3ClientRx create a new one and add it to cache
-            S3ClientRx s3ClientRx = new S3ClientRxImpl(
-                    eventHeaders.dataSpace(),
-                    eventHeaders.appName(),
-                    clientConfig,
-                    contextLogger);
-            clientsCache.putClient(clientConfig.getRegion(), eventHeaders.dataSpace(), S3ClientRx.class, s3ClientRx);
-            return s3ClientRx;
+        synchronized (clientsCache) {
+            // try to get from cache
+            AwsClient s3ClientRxFromCache = getClient(clientConfig.getRegion(), eventHeaders.dataSpace(), S3ClientRx.class);
+            if (s3ClientRxFromCache != null && s3ClientRxFromCache instanceof S3ClientRx) {
+                return (S3ClientRx) s3ClientRxFromCache;
+            } else {
+                // if not found in cache, or not an instance of S3ClientRx create a new one and add it to cache
+                S3ClientRx s3ClientRx = new S3ClientRxImpl(
+                        eventHeaders.dataSpace(),
+                        eventHeaders.appName(),
+                        clientConfig,
+                        contextLogger);
+                clientsCache.putClient(clientConfig.getRegion(), eventHeaders.dataSpace(), S3ClientRx.class, s3ClientRx);
+                return s3ClientRx;
+            }
         }
     }
 

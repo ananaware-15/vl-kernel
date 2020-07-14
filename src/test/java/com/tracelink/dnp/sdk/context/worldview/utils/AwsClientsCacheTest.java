@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.context.worldview.utils;
 import com.tracelink.dnp.api.context.worldview.AwsClient;
 import com.tracelink.dnp.api.context.worldview.S3Client;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
+import com.tracelink.dnp.sdk.context.worldview.common.AwsClientsCache;
 import org.junit.AfterClass;
 import org.junit.Assert;
 import org.junit.BeforeClass;
@@ -102,7 +103,7 @@ public class AwsClientsCacheTest {
         Region region = Region.US_EAST_1;
         String dataspace = "default";
         S3Client s3Client = Mockito.mock(S3Client.class);
-        String key = String.format("%s::%s::%s", region, dataspace, S3Client.class.getName());   // region::dataspace::reactiveType
+        String key = String.format("%s::%s::%s", region, dataspace, S3Client.class.getName());   // region::dataspace::class
 
         System.out.println("Trying to add S3Client to cache with key - " + key);
         try {
@@ -122,7 +123,7 @@ public class AwsClientsCacheTest {
         Region region = Region.US_EAST_1;
         String dataspace = "default";
         S3ClientRx s3ClientRx = Mockito.mock(S3ClientRx.class);
-        String key = String.format("%s::%s::%s", region, dataspace, S3ClientRx.class.getName());   // region::dataspace::reactiveType
+        String key = String.format("%s::%s::%s", region, dataspace, S3ClientRx.class.getName());   // region::dataspace::class
 
         System.out.println("Trying to add S3RxClient to cache with key - " + key);
         try {
@@ -142,7 +143,7 @@ public class AwsClientsCacheTest {
         Region region = Region.US_EAST_1;
         String dataspace = "default";
         AwsClient awsClient = Mockito.mock(AwsClient.class);
-        String key = String.format("%s::%s::%s", region, dataspace, AwsClient.class.getName());   // region::dataspace::reactiveType
+        String key = String.format("%s::%s::%s", region, dataspace, AwsClient.class.getName());   // region::dataspace::class
 
         System.out.println("Trying to add S3Client to cache with key - " + key);
         try {

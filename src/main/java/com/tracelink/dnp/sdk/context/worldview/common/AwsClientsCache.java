@@ -1,4 +1,4 @@
-package com.tracelink.dnp.sdk.context.worldview.utils;
+package com.tracelink.dnp.sdk.context.worldview.common;
 
 import com.google.common.cache.Cache;
 import com.tracelink.dnp.api.context.worldview.AwsClient;
@@ -100,7 +100,7 @@ public class AwsClientsCache implements TLCache {
      * Util function to evict a client
      *
      * @param cacheKey cacheKey used to store the client
-     * @param index    index to match in cacheKey (Region -> 0, AppName -> 1, Class -> 2)
+     * @param index    index to match in cacheKey (Region -> 0, Dataspace -> 1, Class -> 2)
      * @return evictedKeys
      */
     private List<String> evict(String cacheKey, int index) {

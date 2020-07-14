@@ -1,12 +1,27 @@
 package com.tracelink.dnp.sdk.utils;
 
+import com.tracelink.dnp.sdk.models.js.DnpJsYml;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
+import com.tracelink.dnp.utils.parser.Yaml;
+import org.apache.commons.io.FileUtils;
+import org.apache.commons.lang3.StringUtils;
 import org.graalvm.polyglot.Value;
 import org.graalvm.polyglot.proxy.ProxyObject;
 
+import java.io.File;
+import java.io.IOException;
+import java.net.URISyntaxException;
+import java.nio.charset.Charset;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.Map;
+import java.util.Objects;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 public class JsUtils {
 
@@ -39,5 +54,43 @@ public class JsUtils {
         return Try.ofNullable(map)
                 .map(ProxyObject::fromMap)
                 .map(Value::asValue);
+    }
+
+    /**
+     * @return the java script module info.
+     */
+    public static Try<Map<String, DnpJsYml>> getModulesInfo() {
+        return getModulesInfo("js/");
+    }
+
+    /**
+     * @param fromResourceDirectory the directory where the java script module can be found.
+     * @return the java script module info.
+     */
+    public static Try<Map<String, DnpJsYml>> getModulesInfo(String fromResourceDirectory) {
+        String fileExtension = "dnpJS.yml";
+        String fileExtensionWithPath = "/" + fileExtension;
+        try (Stream<Path> jsPaths = Files.walk(
+                Paths.get(Objects.requireNonNull(JsUtils.class.getClassLoader()
+                        .getResource(fromResourceDirectory)).toURI()))) {
+            return Try.of(() -> {
+                //group by module name
+                Function<File, String> classifier = file -> StringUtils
+                        .substringBetween(file.getAbsolutePath(), fromResourceDirectory, fileExtensionWithPath);
+                //for each module get the YML file
+                Function<File, DnpJsYml> mapper = file ->
+                        Try.of(() -> FileUtils.readFileToString(file, Charset.defaultCharset()))
+                                .flatMap(yml -> Yaml.decodeValue(yml, DnpJsYml.class))
+                                .onFailure(Throwable::printStackTrace)
+                                .orElseThrow(RuntimeException::new);
+
+                return jsPaths
+                        .filter(path -> path.endsWith(fileExtension))
+                        .map(Path::toFile)
+                        .collect(Collectors.toMap(classifier, mapper));
+            });
+        } catch (IOException | URISyntaxException exception) {
+            return Try.failure(exception);
+        }
     }
 }

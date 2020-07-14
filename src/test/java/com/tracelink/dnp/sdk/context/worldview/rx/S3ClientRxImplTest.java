@@ -19,7 +19,6 @@ import java.util.Map;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
-import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
@@ -53,7 +52,6 @@ import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
-import static org.powermock.api.mockito.PowerMockito.doCallRealMethod;
 import static org.powermock.api.mockito.PowerMockito.doNothing;
 import static org.powermock.api.mockito.PowerMockito.spy;
 
@@ -84,6 +82,7 @@ public class S3ClientRxImplTest {
     public static final String DATASPACE = "dataspace";
     public static final String APP_NAME = "app-name";
     public static final String AWS_SERVICE_EXCEPTION = "aws service exception.";
+    public static final String NO_SUCH_ELEMENT_EXCEPTION = "Predicate does not hold for ";
 
     private static ModuleContext moduleContext;
     private static ContextLogger contextLogger;
@@ -148,14 +147,12 @@ public class S3ClientRxImplTest {
                 ModuleContext.fromConfig(new JsonObject()));
         s3ClientRxImpl = new S3ClientRxImpl(DATASPACE, APP_NAME, awsClientConfig, contextLogger);
         spiedS3ClientRxImpl = spy(s3ClientRxImpl);
-        doCallRealMethod().when(spiedS3ClientRxImpl).initialize();
     }
 
     @Test
-    public void putStringObjectDoesNotExistSuccessTest() {
+    public void putStringSuccessObjectDoesNotExistSuccessTest() {
         PowerMockito.when(s3Client.headObject(any(HeadObjectRequest.class)))
                 .thenThrow(NoSuchKeyException.builder().message("No such key.").build());
-
         spiedS3ClientRxImpl.putString(S3TypeEnum.DYNAMIC, "relativeKey", "input")
                 .test()
                 .assertNoErrors();
@@ -164,32 +161,37 @@ public class S3ClientRxImplTest {
     }
 
     @Test
-    public void putStringSuccessObjectExistsTest() {
-        spiedS3ClientRxImpl.putString(S3TypeEnum.DYNAMIC, "relativeKey", "input")
+    public void putStringObjectExistsTest() {
+        String input = "input";
+        spiedS3ClientRxImpl.putString(S3TypeEnum.DYNAMIC, "relativeKey", input)
                 .test()
-                .assertNoErrors();
+                .assertFailure(err -> (NO_SUCH_ELEMENT_EXCEPTION + input.length()).equals(err.getMessage()));
         verify(s3Client, times(1)).headObject(any(HeadObjectRequest.class));
         verify(s3Client, times(0)).putObject(any(PutObjectRequest.class), any(RequestBody.class));
     }
 
     @Test
-    public void putStringWithoutCheckingForExistingObjectSuccessTest() {
-        spiedS3ClientRxImpl.putStringWithoutCheckingForExistingObject(S3TypeEnum.DYNAMIC, "relativeKey", "input")
+    public void putStringSuccessTest() throws InterruptedException {
+        PowerMockito.when(s3Client.headObject(any(HeadObjectRequest.class)))
+                .thenThrow(NoSuchKeyException.builder().message("No such key.").build());
+        spiedS3ClientRxImpl.putString(S3TypeEnum.DYNAMIC, "relativeKey", "input")
             .test()
             .assertNoErrors();
-        verify(s3Client, times(0)).headObject(any(HeadObjectRequest.class));
+        verify(s3Client, times(1)).headObject(any(HeadObjectRequest.class));
         verify(s3Client, times(1)).putObject(any(PutObjectRequest.class), any(RequestBody.class));
     }
 
     @Test
-    public void putStringWithoutCheckingForExistingObjectFailureTest() {
+    public void putStringFailureTest() {
+        PowerMockito.when(s3Client.headObject(any(HeadObjectRequest.class)))
+                .thenThrow(NoSuchKeyException.builder().message("No such key.").build());
         PowerMockito.when(s3Client.putObject(any(PutObjectRequest.class), any(RequestBody.class)))
                 .thenThrow(AwsServiceException.builder().message(AWS_SERVICE_EXCEPTION).build());
 
-        spiedS3ClientRxImpl.putStringWithoutCheckingForExistingObject(S3TypeEnum.DYNAMIC, "relativeKey", "input")
+        spiedS3ClientRxImpl.putString(S3TypeEnum.DYNAMIC, "relativeKey", "input")
                 .test()
                 .assertFailure(err -> AWS_SERVICE_EXCEPTION.equals(err.getMessage()));
-        verify(s3Client, times(0)).headObject(any(HeadObjectRequest.class));
+        verify(s3Client, times(1)).headObject(any(HeadObjectRequest.class));
         verify(s3Client, times(1)).putObject(any(PutObjectRequest.class), any(RequestBody.class));
     }
 
@@ -215,29 +217,26 @@ public class S3ClientRxImplTest {
     }
 
     @Test
-    public void getStringWithoutCheckingForExistingObjectSuccessTest() {
-        spiedS3ClientRxImpl.getStringWithoutCheckingForExistingObject(S3TypeEnum.DYNAMIC, "relativeKey")
+    public void getStringSuccessTest() {
+        spiedS3ClientRxImpl.getString(S3TypeEnum.DYNAMIC, "relativeKey")
                 .test()
                 .assertNoErrors();
-        verify(s3Client, times( 0)).headObject(any(HeadObjectRequest.class));
+        verify(s3Client, times( 1)).headObject(any(HeadObjectRequest.class));
         verify(s3Client, times(1)).getObject(any(GetObjectRequest.class), any(ResponseTransformer.class));
     }
 
     @Test
-    public void getStringWithoutCheckingForExistingObjectFailureTest() {
+    public void getStringFailureTest() {
         PowerMockito.when(s3Client.getObject(any(GetObjectRequest.class), any(ResponseTransformer.class)))
                 .thenThrow(AwsServiceException.builder().message(AWS_SERVICE_EXCEPTION).build());
 
-        spiedS3ClientRxImpl.getStringWithoutCheckingForExistingObject(S3TypeEnum.DYNAMIC, "relativeKey")
+        spiedS3ClientRxImpl.getString(S3TypeEnum.DYNAMIC, "relativeKey")
                 .test()
                 .assertFailure(err -> AWS_SERVICE_EXCEPTION.equals(err.getMessage()));
-        verify(s3Client, times( 0)).headObject(any(HeadObjectRequest.class));
+        verify(s3Client, times( 1)).headObject(any(HeadObjectRequest.class));
         verify(s3Client, times(1)).getObject(any(GetObjectRequest.class), any(ResponseTransformer.class));
     }
 
-    // TODO Update api bug found during this bug https://tracelink.jira.com/browse/TLNK-16444#,
-    //  can remove ignore once update bug is resolved.
-    @Ignore
     @Test
     public void updateStringObjectDoesExistSuccessTest() {
         spiedS3ClientRxImpl.updateString(S3TypeEnum.DYNAMIC, "relativeKey", "input")

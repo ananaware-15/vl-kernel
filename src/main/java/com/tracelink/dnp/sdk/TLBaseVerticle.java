@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk;
 
 import com.google.common.base.Strings;
+import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
@@ -74,7 +75,8 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
      * @return Completable
      */
     private Completable startupRoutine() {
-
+        //set vertx instance in VertxUtils for lib-admin-utils library
+        VertxUtils.getInstance().init(vertx);
         // Create PrefixLookupManager and AWS client
         // To disable routing if people set both isLocal and disableRouting as true
         isLocal = propertiesUtils.isLocal();
@@ -92,7 +94,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
             ApplicationContext.init(moduleContext);
         }
 
-        baseLogger = Utils.createStartUpLogger(vertx, this.getClass(), moduleContext);
+        baseLogger = Utils.createStartUpLogger(this.getClass(), moduleContext);
         baseLogger.info("Starting module: " + moduleContext.getModuleName());
         baseLogger.info("Loaded config: {}", config.toString());
         baseLogger.info(String.format("Library SDK Version: %s",
@@ -115,7 +117,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         baseLogger.info("onConfigChange : prev : {}", Json.encode(moduleContext.getConfigMap()).orElse(""));
 
         moduleContext = ModuleContext.builder(moduleContext).withConfigMap(configMap).build();
-        baseLogger = Utils.createStartUpLogger(vertx, this.getClass(), moduleContext);
+        baseLogger = Utils.createStartUpLogger(this.getClass(), moduleContext);
     }
 
     private synchronized void setupThreadPool() {

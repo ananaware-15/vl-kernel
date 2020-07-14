@@ -7,7 +7,6 @@ import com.tracelink.dnp.sdk.logging.ContextKeys;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.core.json.JsonObject;
-import io.vertx.reactivex.core.Vertx;
 
 import java.util.Objects;
 
@@ -20,7 +19,6 @@ public class Utils {
     /**
      * Create context logger.
      *
-     * @param vertx         - vertx instance
      * @param dataspace     - dataspace for the context
      * @param eventName     - Event logger is in context for
      * @param ownerId       - Owner logger is in context for
@@ -28,19 +26,17 @@ public class Utils {
      * @param moduleContext - Module context
      * @return Logger
      */
-    public static ContextLogger createLogger(Vertx vertx,
-                                             String dataspace,
+    public static ContextLogger createLogger(String dataspace,
                                              String eventName,
                                              String ownerId,
                                              String className,
                                              ModuleContext moduleContext) {
-        return createLogger(vertx, dataspace, eventName, ownerId, className, null, moduleContext);
+        return createLogger(dataspace, eventName, ownerId, className, null, moduleContext);
     }
 
     /**
      * Create context logger.
      *
-     * @param vertx         - vertx instance
      * @param dataspace     - dataspace for the context
      * @param eventName     - Event logger is in context for
      * @param ownerId       - Owner logger is in context for
@@ -49,22 +45,20 @@ public class Utils {
      * @param moduleContext - Module context
      * @return Logger
      */
-    public static ContextLogger createLogger(Vertx vertx,
-                                             String dataspace,
+    public static ContextLogger createLogger(String dataspace,
                                              String eventName,
                                              String ownerId,
                                              String className,
                                              String licensePlate,
                                              ModuleContext moduleContext) {
 
-        return createBuilder(vertx, dataspace, eventName, ownerId, licensePlate, moduleContext)
+        return createBuilder(dataspace, eventName, ownerId, licensePlate, moduleContext)
                 .createLogger(className);
     }
 
     /**
      * Create context logger.
      *
-     * @param vertx         - vertx instance
      * @param dataspace     - dataspace for the context
      * @param eventName     - Event logger is in context for
      * @param ownerId       - Owner logger is in context for
@@ -72,19 +66,17 @@ public class Utils {
      * @param moduleContext - Module context
      * @return Logger
      */
-    public static ContextLogger createLogger(Vertx vertx,
-                                             String dataspace,
+    public static ContextLogger createLogger(String dataspace,
                                              String eventName,
                                              String ownerId,
                                              Class<?> className,
                                              ModuleContext moduleContext) {
-        return createLogger(vertx, dataspace, eventName, ownerId, className, null, moduleContext);
+        return createLogger(dataspace, eventName, ownerId, className, null, moduleContext);
     }
 
     /**
      * Create context logger.
      *
-     * @param vertx         - vertx instance
      * @param dataspace     - dataspace for the context
      * @param eventName     - Event logger is in context for
      * @param ownerId       - Owner logger is in context for
@@ -93,28 +85,25 @@ public class Utils {
      * @param moduleContext - Module context
      * @return Logger
      */
-    public static ContextLogger createLogger(Vertx vertx,
-                                             String dataspace,
+    public static ContextLogger createLogger(String dataspace,
                                              String eventName,
                                              String ownerId,
                                              Class<?> className,
                                              String licensePlate,
                                              ModuleContext moduleContext) {
 
-        return createBuilder(vertx, dataspace, eventName, ownerId, licensePlate, moduleContext)
+        return createBuilder(dataspace, eventName, ownerId, licensePlate, moduleContext)
                 .createLogger(className);
     }
 
     /**
      * Create context logger for applicationVerticle On Startup.
      *
-     * @param vertx         - vertx instance
      * @param className     - Class logger is for
      * @param moduleContext - Module context
      * @return Logger
      */
-    public static ContextLogger createStartUpLogger(Vertx vertx,
-                                                    Class<?> className,
+    public static ContextLogger createStartUpLogger(Class<?> className,
                                                     ModuleContext moduleContext) {
         String dataspace = STARTUP_DATASPACE;
         String eventName = STARTUP_EVENTNAME;
@@ -126,21 +115,20 @@ public class Utils {
                 .filter(Objects::nonNull)
                 .map(entries -> entries.mapTo(LoggingConfiguration.class))
                 .map(loggingConfiguration ->
-                        createBuilder(vertx, dataspace, eventName, ownerId, null, moduleContext)
+                        createBuilder(dataspace, eventName, ownerId, null, moduleContext)
                                 .createLoggerWithLevelOnStartup(className, loggingConfiguration))
                 .getOrElseGet(x ->
-                        createBuilder(vertx, dataspace, eventName, ownerId, null, moduleContext)
+                        createBuilder(dataspace, eventName, ownerId, null, moduleContext)
                                 .createLogger(className));
     }
 
-    private static DnpLoggerFactory.Builder createBuilder(Vertx vertx,
-                                                          String dataspace,
+    private static DnpLoggerFactory.Builder createBuilder(String dataspace,
                                                           String eventName,
                                                           String ownerId,
                                                           String licensePlate,
                                                           ModuleContext moduleContext) {
 
-        var logBuilder = DnpLoggerFactory.builder(vertx)
+        var logBuilder = DnpLoggerFactory.builder()
                 .withDataspace(dataspace)
                 .withEventName(eventName)
                 .withLicensePlate(licensePlate)

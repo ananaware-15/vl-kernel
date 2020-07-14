@@ -52,7 +52,7 @@ public class MPFS3HelperImpl implements MPFS3Helper {
         S3ClientRx s3Client = AwsHubRx.getInstance(contextLogger, moduleContext)
                 .getS3ClientRx(mpfKafkaMessageInternal.getDnpMessageHeaderInternal());
         Maybe<String> response =
-                s3Client.getStringWithoutCheckingForExistingObject(
+                s3Client.getString(
                         S3TypeEnum.DYNAMIC, mpfKafkaMessageInternal.getS3ObjectId());
 
         return response.flatMapSingle(responseString -> {
@@ -75,7 +75,7 @@ public class MPFS3HelperImpl implements MPFS3Helper {
         String messageProcessingId = messageInternal.getMpfContextInternal().getMessageProcessingId();
         String s3ObjectId = generateS3ObjectId(messageProcessingId);
         Maybe<PutObjectResponse> response =
-                s3Client.putStringWithoutCheckingForExistingObject(S3TypeEnum.DYNAMIC, s3ObjectId,
+                s3Client.putString(S3TypeEnum.DYNAMIC, s3ObjectId,
                         Json.encode(messageInternal));
 
         return response.switchIfEmpty(Single.error(new NotFoundException(S3_RETURNED_EMPTY_RESPONSE)))

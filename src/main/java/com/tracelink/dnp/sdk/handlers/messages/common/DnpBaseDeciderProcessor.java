@@ -104,7 +104,7 @@ public abstract class DnpBaseDeciderProcessor implements TLMessageProcessor {
      * @return ContextLogger
      */
     private ContextLogger createStartupLogger(String licensePlate) {
-        return Utils.createLogger(vertx, "default", "startup", "prometheus",
+        return Utils.createLogger("default", "startup", "prometheus",
                 this.getClass(), licensePlate, moduleContext);
     }
 
@@ -135,7 +135,7 @@ public abstract class DnpBaseDeciderProcessor implements TLMessageProcessor {
             return DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.NON_RX)
                     .withConfig(moduleConfig)
                     .withHeader(headers)
-                    .withLogger(createLoggerForHandler(headers, vertx,
+                    .withLogger(createLoggerForHandler(headers,
                             decidersRepo.getDecider(getFQN()).getClass().getSimpleName(), moduleContext))
                     .withModuleContext(moduleContext)
                     .withVertx(vertx)
@@ -145,7 +145,7 @@ public abstract class DnpBaseDeciderProcessor implements TLMessageProcessor {
             return DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
                     .withConfig(moduleConfig)
                     .withHeader(MessageUtils.getHeadersFromMessage(messageInternal.getDnpMessageHeaderInternal()))
-                    .withLogger(createLoggerForHandler(headers, vertx,
+                    .withLogger(createLoggerForHandler(headers,
                             decidersRepo.getDecider(getFQN()).getClass().getSimpleName(), moduleContext))
                     .withModuleContext(moduleContext)
                     .withVertx(vertx)

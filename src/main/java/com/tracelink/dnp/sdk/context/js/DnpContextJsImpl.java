@@ -1,5 +1,7 @@
 package com.tracelink.dnp.sdk.context.js;
 
+import com.tracelink.dnp.api.context.TLContext;
+import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
@@ -12,7 +14,7 @@ import org.graalvm.polyglot.Value;
 
 import static com.tracelink.dnp.utils.ResourceUtils.loadResource;
 
-public class DnpContextJsImpl {
+public class DnpContextJsImpl implements TLContext {
 
     @FunctionalInterface
     public interface CreatePromiseFunction {
@@ -53,6 +55,11 @@ public class DnpContextJsImpl {
     @HostAccess.Export
     public Headers headers() {
         return headers;
+    }
+
+    @Override
+    public ConfigurationClient configuration() {
+        return null;
     }
 
     @HostAccess.Export

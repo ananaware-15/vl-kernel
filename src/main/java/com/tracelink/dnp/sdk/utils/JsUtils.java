@@ -12,7 +12,6 @@ import org.graalvm.polyglot.proxy.ProxyObject;
 
 import java.io.File;
 import java.io.IOException;
-import java.net.URISyntaxException;
 import java.nio.charset.Charset;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -57,22 +56,13 @@ public class JsUtils {
     }
 
     /**
-     * @return the java script module info.
-     */
-    public static Try<Map<String, DnpJsYml>> getModulesInfo() {
-        return getModulesInfo("js/");
-    }
-
-    /**
      * @param fromResourceDirectory the directory where the java script module can be found.
      * @return the java script module info.
      */
     public static Try<Map<String, DnpJsYml>> getModulesInfo(String fromResourceDirectory) {
         String fileExtension = "dnpJS.yml";
         String fileExtensionWithPath = "/" + fileExtension;
-        try (Stream<Path> jsPaths = Files.walk(
-                Paths.get(Objects.requireNonNull(JsUtils.class.getClassLoader()
-                        .getResource(fromResourceDirectory)).toURI()))) {
+        try (Stream<Path> jsPaths = Files.walk(Paths.get(Objects.requireNonNull(fromResourceDirectory)))) {
             return Try.of(() -> {
                 //group by module name
                 Function<File, String> classifier = file -> StringUtils
@@ -89,8 +79,12 @@ public class JsUtils {
                         .map(Path::toFile)
                         .collect(Collectors.toMap(classifier, mapper));
             });
-        } catch (IOException | URISyntaxException exception) {
+        } catch (IOException exception) {
             return Try.failure(exception);
         }
+    }
+
+    public static String getJarResourceFullPath(String jarResourceRelativePath) {
+        return Objects.requireNonNull(JsUtils.class.getClassLoader().getResource(jarResourceRelativePath)).getPath();
     }
 }

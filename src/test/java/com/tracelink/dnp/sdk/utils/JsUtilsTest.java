@@ -9,11 +9,12 @@ import java.util.Map;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
-public class JavaScriptUtilsTest {
+public class JsUtilsTest {
 
     @Test
     public void getModulesInfo() {
-        Try<Map<String, DnpJsYml>> moduleInfoMapTry = JsUtils.getModulesInfo();
+        Try<Map<String, DnpJsYml>> moduleInfoMapTry = JsUtils
+                .getModulesInfo(JsUtils.getJarResourceFullPath("js/"));
         assertTrue(moduleInfoMapTry.isSuccess());
         Map<String, DnpJsYml> moduleInfoMap = moduleInfoMapTry.get();
         assertEquals(2, moduleInfoMap.size());

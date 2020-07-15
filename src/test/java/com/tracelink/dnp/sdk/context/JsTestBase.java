@@ -6,6 +6,7 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
+import com.tracelink.dnp.sdk.utils.TlLogHandler;
 import com.tracelink.dnp.sdk.context.worldview.TLDBClientsCache;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientsRxCache;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
@@ -16,6 +17,7 @@ import io.vertx.core.buffer.Buffer;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.EventBus;
 import org.graalvm.polyglot.Context;
+import org.graalvm.polyglot.Engine;
 import org.graalvm.polyglot.EnvironmentAccess;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.PolyglotAccess;
@@ -88,7 +90,7 @@ public class JsTestBase extends ContextTestHelper {
                 .buildRx();
     }
 
-    protected static Context createContext() {
+    protected Context createContext() {
         // cache common source lookups
         final Source error = Source.create("js", "Error");
         final Source arrayBuffer = Source.create("js", "ArrayBuffer");
@@ -163,12 +165,20 @@ public class JsTestBase extends ContextTestHelper {
                         })
                 .build();
 
+        final var logHandler = new TlLogHandler(contextLogger);
+        final var engine = Engine.newBuilder()
+                .logHandler(logHandler)
+                .build();
+
         final List<String> allowedClasses = Arrays.asList(
+                "java.lang.System",
+                "java.time.Instant",
+                "io.vertx.core.json.Json",
                 "io.vertx.core.json.JsonArray",
-                "io.vertx.core.json.JsonObject",
-                "java.time.Instant");
+                "io.vertx.core.json.JsonObject");
 
         final Context.Builder builder = Context.newBuilder("js")
+                .engine(engine)
                 .allowCreateProcess(false)
                 .allowCreateThread(false)
                 .allowIO(true)
@@ -185,7 +195,8 @@ public class JsTestBase extends ContextTestHelper {
 
         Context context = builder.build();
         context.eval(Source.create(LANG, loadResource("/js/polyfill/json.js")));
-        context.eval(Source.create(LANG, loadResource("/js/polyfill/createPromise.js")));
+        context.eval(Source.create(LANG, loadResource("/js/polyfill/global.js")));
+        context.eval(Source.create(LANG, loadResource("/js/polyfill/date.js")));
 
         return context;
     }

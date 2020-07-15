@@ -7,7 +7,10 @@ import com.tracelink.dnp.sdk.context.logging.js.ContextLoggerJsImpl;
 import com.tracelink.dnp.sdk.context.transport.js.TransportClientJsImpl;
 import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.HostAccess;
+import org.graalvm.polyglot.Source;
 import org.graalvm.polyglot.Value;
+
+import static com.tracelink.dnp.utils.ResourceUtils.loadResource;
 
 public class DnpContextJsImpl {
 
@@ -21,13 +24,28 @@ public class DnpContextJsImpl {
     private final TransportClientJsImpl transportClient;
     private Value createPromiseFunction;
 
+    /**
+     * Construct DnpContextJsImpl.
+     *
+     * @param delegate - DnpContextRx to wrap
+     */
     public DnpContextJsImpl(DnpContextRx delegate) {
         this.headers = delegate.headers();
         this.logger = new ContextLoggerJsImpl(delegate.log());
         this.transportClient = new TransportClientJsImpl(delegate.transport(), this::createPromise);
     }
 
+    /**
+     * Initialize the JS DNP Context.
+     *
+     * @param context - GraalVM context
+     * @return The current instance, for chaining
+     */
     public DnpContextJsImpl init(Context context) {
+        context.getBindings("js").putMember("log", logger);
+        context.eval(Source.create("js", loadResource("/js/polyfill/console.js")));
+        context.eval(Source.create("js", loadResource("/js/polyfill/createPromise.js")));
+
         this.createPromiseFunction = context.getBindings("js").getMember("_tlAwaitExecutor");
         return this;
     }

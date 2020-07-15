@@ -41,9 +41,10 @@ public class AwsClientsCache implements TLCache {
     /**
      * Put client to cache
      *
-     * @param region    AwsRegion
-     * @param dataspace Dataspace
-     * @param awsClient Client instance
+     * @param region      AwsRegion
+     * @param dataspace   Dataspace
+     * @param clientClass Client class
+     * @param awsClient   Client instance
      */
     public void putClient(Region region, String dataspace, Class<?> clientClass, AwsClient awsClient) {
         // construct cache key -> region::dataspace::clientClass
@@ -54,7 +55,8 @@ public class AwsClientsCache implements TLCache {
         if (isSupported) {
             cache.put(key, awsClient);
         } else {
-            throw new IllegalArgumentException(String.format("Only clients of type = %s are allowed", supportedClients));
+            String message = String.format("Only clients of type = %s are allowed", supportedClients);
+            throw new IllegalArgumentException(message);
         }
     }
 
@@ -71,6 +73,7 @@ public class AwsClientsCache implements TLCache {
      * Evict client by region
      *
      * @param region region
+     * @return evictedKeys
      */
     public List<String> evictClientByRegion(Region region) {
         return evict(String.valueOf(region), 0);

@@ -1,7 +1,9 @@
 package com.tracelink.dnp.sdk.context.js;
 
 import com.tracelink.dnp.api.context.headers.Headers;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.sdk.context.logging.js.ContextLoggerJsImpl;
 import com.tracelink.dnp.sdk.context.transport.js.TransportClientJsImpl;
 import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.HostAccess;
@@ -14,12 +16,14 @@ public class DnpContextJsImpl {
         Value create(JsPromise jsPromise);
     }
 
-    private final DnpContextRx delegate;
+    private final Headers headers;
+    private final ContextLogger logger;
     private final TransportClientJsImpl transportClient;
     private Value createPromiseFunction;
 
     public DnpContextJsImpl(DnpContextRx delegate) {
-        this.delegate = delegate;
+        this.headers = delegate.headers();
+        this.logger = new ContextLoggerJsImpl(delegate.log());
         this.transportClient = new TransportClientJsImpl(delegate.transport(), this::createPromise);
     }
 
@@ -30,7 +34,12 @@ public class DnpContextJsImpl {
 
     @HostAccess.Export
     public Headers headers() {
-        return delegate.headers();
+        return headers;
+    }
+
+    @HostAccess.Export
+    public ContextLogger log() {
+        return logger;
     }
 
     @HostAccess.Export

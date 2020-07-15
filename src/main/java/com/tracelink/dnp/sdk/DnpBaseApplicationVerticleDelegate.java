@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk;
 
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.TLContext;
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.TLApplicationVerticle.InternalDelegate;
 import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -35,6 +36,18 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
 
     protected abstract TLContext createStartupContext(ModuleContext moduleContext,
                                                       JsonObject configMapAsJsonObject);
+
+    HeadersInternalRequestHeaderV2 createStartupHeaders(ModuleContext moduleContext,
+                                                        JsonObject configMapAsJsonObject) {
+        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2()
+                .withLicensePlate(defaultLogger.getLicensePlate())
+                .withDataspace(configMapAsJsonObject.getString("initialInternalDataSpace"));
+        headers.getContext()
+                .withAppName(moduleContext.getAppName())
+                .withOwnerId(configMapAsJsonObject.getString("initialOwner"))
+                .withAuthzToken("");
+        return headers;
+    }
 
     @Override
     Completable registerEventsAndAppModules(ModuleContext moduleContext,

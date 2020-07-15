@@ -134,8 +134,7 @@ public class DnpEventProcessorRx<T extends TLObject, V extends TLObject>
         boolean handlerEnforcement = moduleConfig.getBoolean("enableHandlerEnforcement", false);
         JsonObject payload = JsonObject.mapFrom(request).orElse(new JsonObject());
         if (handlerEnforcement) {
-            String topic = input.context().headers().event().eventTopic();
-            String policyName = topic.replace("-", ".").replace(":", ".");
+            String policyName = input.context().headers().event().appName().replace("-", ".");
             return getContext(input.context())
                     .flatMap(ctx -> ctx.policy().verify(policyName,payload))
                     .doOnError(ex ->

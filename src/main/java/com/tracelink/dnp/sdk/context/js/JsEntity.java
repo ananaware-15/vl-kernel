@@ -12,23 +12,27 @@ import java.nio.file.Paths;
 
 public class JsEntity {
     private static final String JS = "js";
-    private final Engine engine;
     private final Context context;
     private final String sourceCodeLocation;
-    private String sourceCode;
+    private Source sourceCode;
 
     /**
      * @param sourceCodeLocation the location of java script source code.
      */
     public JsEntity(String sourceCodeLocation) {
-        this.engine = Engine.newBuilder().build();
-        this.context = Context.newBuilder(JS).engine(this.engine).build();
+        Engine engine = Engine.newBuilder().build();
+        this.context = Context.newBuilder(JS).engine(engine).build();
         this.sourceCodeLocation = sourceCodeLocation;
         Try.run(this::reloadSourceFile).orElseThrow(RuntimeException::new);
     }
 
+    /**
+     * @throws IOException if the sourceCodeLocation file cannot be found or read.
+     */
     public final void reloadSourceFile() throws IOException {
-        this.sourceCode = Files.readString(Paths.get(this.sourceCodeLocation));
+        this.sourceCode = Source.newBuilder(JS,
+                Files.readString(Paths.get(this.sourceCodeLocation)),
+                this.sourceCodeLocation).build();
     }
 
     public Context getContext() {
@@ -44,10 +48,14 @@ public class JsEntity {
      */
     public Try<Value> execute(String funcName, Object... funcArgs) {
         return Try.of(() -> {
-            Source source = Source.newBuilder(JS, this.sourceCode, this.sourceCodeLocation).build();
-            this.context.eval(source);
-            Value jsFunction = this.context.getBindings(JS).getMember(funcName);
-            return jsFunction.execute(funcArgs);
+            this.context.eval(sourceCode);//this is evaluated the first time then it is used from cache.
+            Value jsBinding = this.context.getBindings(JS);
+            if (jsBinding.hasMember(funcName)) {
+                Value jsFunction = jsBinding.getMember(funcName);
+                return jsFunction.execute(funcArgs);
+            } else {
+                throw new UnsupportedOperationException(funcName);
+            }
         });
     }
 }

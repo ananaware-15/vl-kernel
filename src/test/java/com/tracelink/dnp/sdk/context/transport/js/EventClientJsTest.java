@@ -9,7 +9,7 @@ import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalR
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.js.JsError;
-import com.tracelink.dnp.sdk.context.js.JsPromiseImpl;
+import com.tracelink.dnp.sdk.context.js.JsPromiseBase;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
 import com.tracelink.dnp.sdk.utils.JsUtils;
@@ -98,7 +98,7 @@ public class EventClientJsTest extends JsTestBase {
             Map<String, Object> valMap = Json.decodeValue(json, TypeReferences.MAP_STRING_OBJECT)
                     .getOrElseGet(ex -> getJsErrorMap("Return decode error", ex));
 
-            if (JsPromiseImpl.SIG.equals(valMap.get("id"))) {
+            if (JsPromiseBase.SIG.equals(valMap.get("id"))) {
                 future.completeExceptionally(JsError.fromMap(valMap).toThrowable());
             } else {
                 future.complete(json);
@@ -143,7 +143,7 @@ public class EventClientJsTest extends JsTestBase {
             Map<String, Object> valMap = Json.decodeValue(json, TypeReferences.MAP_STRING_OBJECT)
                     .getOrElseGet(ex -> getJsErrorMap("Return decode error", ex));
 
-            if (JsPromiseImpl.SIG.equals(valMap.get("id"))) {
+            if (JsPromiseBase.SIG.equals(valMap.get("id"))) {
                 future.completeExceptionally(JsError.fromMap(valMap).toThrowable());
             } else {
                 future.complete(json);
@@ -190,7 +190,7 @@ public class EventClientJsTest extends JsTestBase {
             Map<String, Object> valMap = Json.decodeValue(json, TypeReferences.MAP_STRING_OBJECT)
                     .getOrElseGet(ex -> getJsErrorMap("Return decode error", ex));
 
-            if (JsPromiseImpl.SIG.equals(valMap.get("id"))) {
+            if (JsPromiseBase.SIG.equals(valMap.get("id"))) {
                 future.completeExceptionally(JsError.fromMap(valMap).toThrowable());
             } else {
                 future.complete(json);
@@ -230,7 +230,7 @@ public class EventClientJsTest extends JsTestBase {
             Map<String, Object> valMap = Json.decodeValue(json, TypeReferences.MAP_STRING_OBJECT)
                     .getOrElseGet(ex -> getJsErrorMap("Return decode error", ex));
 
-            if (JsPromiseImpl.SIG.equals(valMap.get("id"))) {
+            if (JsPromiseBase.SIG.equals(valMap.get("id"))) {
                 future.completeExceptionally(JsError.fromMap(valMap).toThrowable());
             } else {
                 future.complete(json);

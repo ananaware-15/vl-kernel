@@ -8,12 +8,12 @@ import org.graalvm.polyglot.Value;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 
-public class JsPromiseImpl implements JsPromise {
+public abstract class JsPromiseBase<T> implements JsPromise {
 
     public static final String SIG = uuid();
-    private final Single<String> source;
+    private final Single<T> source;
 
-    public JsPromiseImpl(Single<String> source) {
+    public JsPromiseBase(Single<T> source) {
         this.source = source;
     }
 
@@ -26,10 +26,12 @@ public class JsPromiseImpl implements JsPromise {
                 .subscribe();
     }
 
-    private Value tryResolve(String resp, Value onResolve, Value onReject) {
+    abstract Value convertResponseToValue(T resp);
+
+    private Value tryResolve(T resp, Value onResolve, Value onReject) {
         Value result;
         try {
-            Value data = JsUtils.wrapObjectForJavaScript(resp);
+            Value data = convertResponseToValue(resp);
             result = onResolve.execute(data);
         } catch (Exception ex) {
             result = onReject.execute(exToValue(ex));

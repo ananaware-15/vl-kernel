@@ -14,7 +14,7 @@ public class JsError {
     private String message;
 
     public JsError() {
-        this.id = JsPromiseImpl.SIG;
+        this.id = JsPromiseBase.SIG;
     }
 
     /**
@@ -23,7 +23,7 @@ public class JsError {
      * @param ex - Exception to wrap
      */
     public JsError(Throwable ex) {
-        this.id = JsPromiseImpl.SIG;
+        this.id = JsPromiseBase.SIG;
         this.name = ex.getClass().getName();
         this.message = ex.getMessage();
     }
@@ -36,7 +36,7 @@ public class JsError {
      */
     public static JsError fromMap(Map<String, Object> map) {
         return new JsError()
-                .withId(MapUtils.getString(map, "id", JsPromiseImpl.SIG))
+                .withId(MapUtils.getString(map, "id", JsPromiseBase.SIG))
                 .withName(MapUtils.getString(map, "name", ""))
                 .withMessage(MapUtils.getString(map, "message", ""));
     }

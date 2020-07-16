@@ -7,6 +7,7 @@ import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.sdk.context.worldview.BaseS3Client;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
+import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
@@ -289,10 +290,10 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
      */
     @Override
     public Single<Boolean> delObject(S3TypeEnum s3TypeEnum, String keyRelative) {
-        String bucket = getBucketByType(s3TypeEnum);
-        String fullKey = generateKey(s3TypeEnum, keyRelative);
         Single<Boolean> retVal = Single.just(false);
         if (!isEmpty(keyRelative)) {
+            String bucket = getBucketByType(s3TypeEnum);
+            String fullKey = generateKey(s3TypeEnum, keyRelative);
             if (doesObjectExist(bucket, fullKey)) {
                 DeleteObjectRequest request = DeleteObjectRequest.builder()
                         .bucket(bucket)
@@ -366,14 +367,13 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
      */
     @Override
     public Single<CreateMultipartUploadResponse> createMultipartUpload(S3TypeEnum s3TypeEnum, String keyRelative) {
-
         CompletableFuture<CreateMultipartUploadResponse> response =
                 s3AsyncClient.createMultipartUpload(CreateMultipartUploadRequest.builder()
                         .bucket(getBucketByType(s3TypeEnum))
                         .key(generateKey(s3TypeEnum, keyRelative))
                         .build());
 
-        return Single.fromFuture(response);
+        return RxUtils.fromFuture(response);
     }
 
     /**
@@ -397,7 +397,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                 .eTag(response.eTag())
                                 .build());
 
-        return Single.fromFuture(part);
+        return RxUtils.fromFuture(part);
     }
 
     /**
@@ -419,7 +419,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         CompletableFuture<CompleteMultipartUploadResponse> response =
                 s3AsyncClient.completeMultipartUpload(completeMultipartUploadRequest);
 
-        return Single.fromFuture(response);
+        return RxUtils.fromFuture(response);
     }
 
     /**
@@ -439,6 +439,6 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         CompletableFuture<AbortMultipartUploadResponse> response =
                 s3AsyncClient.abortMultipartUpload(abortMultipartUploadRequest);
 
-        return Single.fromFuture(response);
+        return RxUtils.fromFuture(response);
     }
 }

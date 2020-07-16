@@ -22,10 +22,12 @@ import java.util.Collection;
 import java.util.concurrent.CompletableFuture;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
+import software.amazon.awssdk.awscore.exception.AwsServiceException;
 import software.amazon.awssdk.core.BytesWrapper;
 import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.core.async.AsyncRequestBody;
 import software.amazon.awssdk.core.async.AsyncResponseTransformer;
+import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.core.sync.ResponseTransformer;
 import software.amazon.awssdk.services.s3.model.AbortMultipartUploadRequest;
@@ -138,6 +140,80 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     }
 
     /**
+     * {@inheritDoc}
+     */
+    // TODO - https://tracelink.jira.com/browse/TLNK-18548 -
+    //  This is a temporary workaround for the MPF team,
+    //  we will remove these methods once data services addresses the blocking issue
+    @Override
+    public Maybe<PutObjectResponse> putStringWithoutCheckingForExistingObject(S3TypeEnum s3TypeEnum,
+                                                                              String keyRelative, String input) {
+        Maybe<PutObjectResponse> retVal = Maybe.empty();
+
+        if (!StringUtils.isEmpty(input)) {
+            InputStream inputStream = new ByteArrayInputStream(input.getBytes(StandardCharsets.UTF_8));
+            Long length = Integer.toUnsignedLong(input.getBytes(StandardCharsets.UTF_8).length);
+
+            retVal = putObjectResponse(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative), inputStream,
+                    "text/plain");
+        }
+        return retVal;
+    }
+
+    // TODO - Jira https://tracelink.jira.com/browse/TLNK-18548 -
+    //  This is a temporary workaround for the MPF team,
+    //  we will remove these methods once data services addresses the blocking issue
+    /**
+     * Makes the call to s3 to put the object in the given bucket information.
+     *
+     * @param bucket          S3 bucket
+     * @param fullKey         prefix + keyRelative
+     * @param inputStream     payload
+     * @param contentEncoding the type of encoding to perform on the input stream.
+     * @return {@code Maybe<PutObjectResponse>} Maybe.error of aws exception if encountered
+     *     Maybe.empty if fullKey is empty or input stream is not available.
+     */
+    private Maybe<PutObjectResponse> putObjectResponse(String bucket, String fullKey, InputStream inputStream,
+                                                       String contentEncoding) {
+        Maybe<PutObjectResponse> retVal = Maybe.empty();
+
+        if (!isEmpty(fullKey)) {
+            Try<Long> available = Try.of(inputStream::available)
+                    .map(Integer::toUnsignedLong);
+
+            if (available.isFailure()) {
+                return Maybe.empty();
+            }
+            Long contentLength = available.get();
+
+            PutObjectRequest.Builder builderRequest = PutObjectRequest.builder()
+                    .bucket(bucket)
+                    .key(fullKey)
+                    .contentLength(contentLength)
+                    .contentEncoding(contentEncoding);
+                /*
+                    Handle special case for SSE
+                 */
+            String bucketType = StringUtils.substringAfterLast(bucket, "-");
+            if (bucketMap.get(bucketType).getServerSideEncryption()) {
+                builderRequest
+                        .serverSideEncryption(ServerSideEncryption.AES256);
+
+            }
+            PutObjectRequest request = builderRequest.build();
+            RequestBody body = RequestBody.fromInputStream(inputStream, contentLength);
+
+            try {
+                retVal = Maybe.just(Try.ofNullable(s3Client.putObject(request, body)).get());
+            } catch (AwsServiceException | SdkClientException awsException) {
+                contextLogger.error("S3 GetObject encountered an error: " + awsException.getMessage());
+                retVal = Maybe.error(awsException);
+            }
+        }
+        return retVal;
+    }
+
+    /**
      * internal implementation GET/READ (Should be used for internal calls)
      * @param bucket S3 bucket
      * @param fullKey prefix + keyRelative
@@ -163,6 +239,51 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     @Override
     public Maybe<ResponseBytes<GetObjectResponse>> getObject(S3TypeEnum s3TypeEnum, String keyRelative) {
         return getObject(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative));
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    // TODO - https://tracelink.jira.com/browse/TLNK-18548 -
+    //  This is a temporary workaround for the MPF team,
+    //  we will remove these methods once data services addresses the blocking issue
+    @Override
+    public Maybe<String> getStringWithoutCheckingForExistingObject(S3TypeEnum s3TypeEnum, String keyRelative) {
+        String bucket = getBucketByType(s3TypeEnum);
+        String fullKey = generateKey(s3TypeEnum, keyRelative);
+
+        return getObjectResponse(bucket, fullKey)
+            .map(BytesWrapper::asInputStream)
+            .map(is -> IOUtils.toString(is, Charset.defaultCharset()));
+    }
+
+    // TODO - https://tracelink.jira.com/browse/TLNK-18548 -
+    //  This is a temporary workaround for the MPF team,
+    //  we will remove these methods once data services addresses the blocking issue
+    /**
+     * internal implementation GET/READ (Should be used for internal calls)
+     * @param bucket S3 bucket
+     * @param fullKey prefix + keyRelative
+     * @return {@code Maybe<ResponseBytes<GetObjectResponse>} Maybe.empty if fullKey is empty
+     *
+     */
+    private Maybe<ResponseBytes<GetObjectResponse>> getObjectResponse(String bucket, String fullKey) {
+        Maybe<ResponseBytes<GetObjectResponse>> retVal = Maybe.empty();
+        if (!isEmpty(fullKey)) {
+            GetObjectRequest request = GetObjectRequest.builder()
+                    .bucket(bucket)
+                    .key(fullKey)
+                    .build();
+
+            try {
+                retVal = Maybe.just(Try.ofNullable(
+                        s3Client.getObject(request, ResponseTransformer.toBytes())).get());
+            } catch (AwsServiceException | SdkClientException awsException) {
+                contextLogger.error("S3 GetObject encountered an error: " + awsException.getMessage());
+                retVal = Maybe.error(awsException);
+            }
+        }
+        return retVal;
     }
 
     /**

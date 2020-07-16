@@ -52,7 +52,10 @@ public class MPFS3HelperImpl implements MPFS3Helper {
         S3ClientRx s3Client = AwsHubRx.getInstance(contextLogger, moduleContext)
                 .getS3ClientRx(mpfKafkaMessageInternal.getDnpMessageHeaderInternal());
         Maybe<String> response =
-                s3Client.getString(
+                // TODO - https://tracelink.jira.com/browse/TLNK-18548 -
+                //  This is a temporary workaround for the MPF team, we will remove these methods once
+                //  data services addresses the blocking issue, change back to getString
+                s3Client.getStringWithoutCheckingForExistingObject(
                         S3TypeEnum.DYNAMIC, mpfKafkaMessageInternal.getS3ObjectId());
 
         return response.flatMapSingle(responseString -> {
@@ -75,7 +78,10 @@ public class MPFS3HelperImpl implements MPFS3Helper {
         String messageProcessingId = messageInternal.getMpfContextInternal().getMessageProcessingId();
         String s3ObjectId = generateS3ObjectId(messageProcessingId);
         Maybe<PutObjectResponse> response =
-                s3Client.putString(S3TypeEnum.DYNAMIC, s3ObjectId,
+                // TODO - https://tracelink.jira.com/browse/TLNK-18548 -
+                //  This is a temporary workaround for the MPF team, we will remove these methods once
+                //  data services addresses the blocking issue, change back to putString
+                s3Client.putStringWithoutCheckingForExistingObject(S3TypeEnum.DYNAMIC, s3ObjectId,
                         Json.encode(messageInternal));
 
         return response.switchIfEmpty(Single.error(new NotFoundException(S3_RETURNED_EMPTY_RESPONSE)))

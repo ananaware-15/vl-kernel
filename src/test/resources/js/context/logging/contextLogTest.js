@@ -7,3 +7,49 @@ function testTrace(context) {
 
     return context.log().isTraceEnabled();
 }
+
+function testDebug(context) {
+    context.log().debug('Hello debug');
+    context.log().debug('Hello debug format', 'debug');
+    context.log().debug('Hello debug double format', 'debug1', 'debug2');
+    context.log().debug('Hello debug variable format', 'debug1', 'debug2', 'debug3');
+    context.log().debug('Hello debug exception', new Error('Bad things for debug'));
+    console.debug('Console debug');
+
+    return context.log().isDebugEnabled();
+}
+
+function testInfo(context) {
+    context.log().info('Hello info');
+    context.log().info('Hello info format', 'info');
+    context.log().info('Hello info double format', 'info1', 'info2');
+    context.log().info('Hello info variable format', 'info1', 'info2', 'info3');
+    context.log().info('Hello info exception', new Error('Bad things for info'));
+    console.info('Console info');
+    console.log('Console log');
+
+    return context.log().isInfoEnabled();
+}
+
+function testWarn(context) {
+    context.log().warn('Hello warn');
+    context.log().warn('Hello warn format', 'warn');
+    context.log().warn('Hello warn double format', 'warn1', 'warn2');
+    context.log().warn('Hello warn variable format', 'warn1', 'warn2', 'warn3');
+    context.log().warn('Hello warn exception', new Error('Bad things for warn'));
+    console.warn('Console warn');
+
+    return context.log().isWarnEnabled();
+}
+
+function testError(context) {
+    context.log().error('Hello error');
+    context.log().error('Hello error format', 'error');
+    context.log().error('Hello error double format', 'error1', 'error2');
+    context.log().error('Hello error variable format', 'error1', 'error2', 'error3');
+    context.log().error('Hello error exception', new Error('Bad things for error'));
+    console.error('Console error');
+    console.error(new Error('Console error exception'));
+
+    return context.log().isErrorEnabled();
+}

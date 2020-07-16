@@ -41,10 +41,12 @@ public class MPFConfigRetrieverRegistry {
      * @param vertx     - vertx
      */
     public synchronized void init(Vertx vertx) {
-        String redisAddr = RedisEnvironment.getRedisAddr();
-        int redisPort = RedisEnvironment.getRedisPort();
-        tlMpfConfigRetriever = new MPFConfigRetrieverImpl(redisAddr, redisPort, vertx);
-        initialized = true;
+        if (!initialized) {
+            String redisAddr = RedisEnvironment.getRedisAddr();
+            int redisPort = RedisEnvironment.getRedisPort();
+            tlMpfConfigRetriever = new MPFConfigRetrieverImpl(redisAddr, redisPort, vertx);
+            initialized = true;
+        }
     }
 
     private static class MPFConfigRetrieverRegistryInner {

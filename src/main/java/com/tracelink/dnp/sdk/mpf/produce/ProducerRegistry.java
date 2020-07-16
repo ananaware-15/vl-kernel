@@ -35,20 +35,22 @@ public class ProducerRegistry {
      * @param vertx - vertx
      */
     public synchronized void init(Vertx vertx) {
-        // This is one time thing, we don't want it proceed if not succeed,
-        // so using blocking get here
-        String bootstrapServerAddress = AWSKafkaUtil.getInstance()
-                .getBootstrapServerAddresses().blockingGet();
+        if (!initialized) {
+            // This is one time thing, we don't want it proceed if not succeed,
+            // so using blocking get here
+            String bootstrapServerAddress = AWSKafkaUtil.getInstance()
+                    .getBootstrapServerAddresses().blockingGet();
 
-        TLKafkaProducerConfig kafkaProducerConfig = TLKafkaProducerConfig.builder()
-                .withBootstrapServers(bootstrapServerAddress)
-                .withRetries(3)
-                .withIsLocal(PropertiesUtils.isLocal())
-                .build();
+            TLKafkaProducerConfig kafkaProducerConfig = TLKafkaProducerConfig.builder()
+                    .withBootstrapServers(bootstrapServerAddress)
+                    .withRetries(3)
+                    .withIsLocal(PropertiesUtils.isLocal())
+                    .build();
 
-        Map<String, String> producerConfigs = kafkaProducerConfig.toMap();
-        kafkaProducer = KafkaProducer.create(vertx, producerConfigs);
-        initialized = true;
+            Map<String, String> producerConfigs = kafkaProducerConfig.toMap();
+            kafkaProducer = KafkaProducer.create(vertx, producerConfigs);
+            initialized = true;
+        }
     }
 
     /**

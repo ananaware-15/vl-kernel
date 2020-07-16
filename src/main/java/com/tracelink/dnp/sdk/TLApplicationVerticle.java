@@ -28,6 +28,7 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.healthcheck.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.healthcheck.TldbHealthCheck;
+import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
@@ -172,8 +173,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 new DnpApplicationVerticleDelegate(this),
                 new DnpApplicationVerticleDelegateRx(this));
 
-        messagePipelineManager = new TLMessagePipelineManager(moduleContext, baseLogger, vertx);
-
         AnnotationProcessor annotationProcessor = new AnnotationProcessor(moduleContext.getModuleClassLoader());
         annotationProcessor.setDeployedAt(moduleContext.getDeployedAt());
         Single<ScanResultHelper> scanResultHelperSingle = scanForAnnotations(moduleContext, annotationProcessor);
@@ -196,7 +195,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
             // No message handler scanned, no need to start message pipeline manager
             return Completable.complete();
         } else {
-            return Single.just(new TLMessagePipelineManager(moduleContext, baseLogger, vertx))
+            return Single.just(MPFMessagePipelineManagerRegistry.getInstance().getTlMessagePipelineManager())
                     .map(msgPipelineManager -> {
                         this.messagePipelineManager = msgPipelineManager;
                         return msgPipelineManager;

@@ -15,8 +15,9 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 public class DnpApplicationModuleHolderJsTest extends JsTestBase {
-    private final DnpApplicationModuleHolderJs jsModule =
-            new DnpApplicationModuleHolderJs("module1", JsUtils.getJarResourceFullPath("js/module1/module.js"));
+    private final DnpApplicationModuleHolderJs jsModule = new DnpApplicationModuleHolderJs(
+            "module1",
+            JsUtils.getJarResourceFullPath("js/module1/module.js"));
 
     @Test
     public void onStart() {

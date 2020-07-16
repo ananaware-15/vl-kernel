@@ -7,7 +7,7 @@ import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
 import com.tracelink.dnp.sdk.context.JsTestBase;
-import com.tracelink.dnp.sdk.context.js.DnpContextJsImpl;
+import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.js.JsError;
 import com.tracelink.dnp.sdk.context.js.JsPromiseImpl;
 import com.tracelink.dnp.sdk.models.HelloRequest;
@@ -66,7 +66,7 @@ public class EventClientJsTest extends JsTestBase {
 
     private Context context;
     private Value handleEventFunction;
-    private DnpContextJsImpl dnpContextJs;
+    private DnpContextJs dnpContextJs;
 
     @Before
     public void beforeEach() throws Exception {
@@ -77,7 +77,7 @@ public class EventClientJsTest extends JsTestBase {
         context.eval(Source.create(LANG, loadResource("/js/context/event/eventClientTest.js")));
 
         handleEventFunction = context.getBindings(LANG).getMember("handleEvent");
-        dnpContextJs = new DnpContextJsImpl(dnpContext).init(context);
+        dnpContextJs = new DnpContextJs(dnpContext).init(context);
     }
 
     @Test(timeout = TIMEOUT)

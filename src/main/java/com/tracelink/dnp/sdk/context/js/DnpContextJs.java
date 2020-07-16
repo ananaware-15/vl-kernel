@@ -13,7 +13,7 @@ import org.graalvm.polyglot.Value;
 
 import static com.tracelink.dnp.utils.ResourceUtils.loadResource;
 
-public class DnpContextJsImpl implements TLContext {
+public class DnpContextJs implements TLContext {
 
     @FunctionalInterface
     public interface CreatePromiseFunction {
@@ -26,11 +26,11 @@ public class DnpContextJsImpl implements TLContext {
     private Value createPromiseFunction;
 
     /**
-     * Construct DnpContextJsImpl.
+     * Construct DnpContextJs.
      *
      * @param delegate - DnpContextRx to wrap
      */
-    public DnpContextJsImpl(DnpContextRx delegate) {
+    public DnpContextJs(DnpContextRx delegate) {
         this.headers = delegate.headers();
         this.logger = new ContextLoggerJsImpl(delegate.log());
         this.transportClient = new TransportClientJsImpl(delegate.transport(), this::createPromise);
@@ -42,7 +42,7 @@ public class DnpContextJsImpl implements TLContext {
      * @param context - GraalVM context
      * @return The current instance, for chaining
      */
-    public DnpContextJsImpl init(Context context) {
+    public DnpContextJs init(Context context) {
         context.getBindings("js").putMember("log", logger);
         context.eval(Source.create("js", loadResource("/js/polyfill/console.js")));
         context.eval(Source.create("js", loadResource("/js/polyfill/createPromise.js")));

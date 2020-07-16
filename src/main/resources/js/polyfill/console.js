@@ -127,15 +127,13 @@
       log.warn(format.apply(null, arguments));
     },
 
-    error: function () {
-      log.error(format.apply(null, arguments));
-    },
-
-    trace: function (e) {
+    error: function (e) {
       if (Java.isJavaObject(e)) {
         log.error(e.getLocalizedMessage(), e);
+      } else if (e instanceof Error) {
+        log.error((e.name || 'Error') + ': ' + e.message, e);
       } else {
-        log.error((e.name || 'Error') + ':', e.message, e);
+        log.error(format.apply(null, arguments));
       }
     },
 

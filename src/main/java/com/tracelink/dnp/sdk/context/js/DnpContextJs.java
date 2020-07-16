@@ -4,8 +4,8 @@ import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
-import com.tracelink.dnp.sdk.context.logging.js.ContextLoggerJsImpl;
-import com.tracelink.dnp.sdk.context.transport.js.TransportClientJsImpl;
+import com.tracelink.dnp.sdk.context.logging.js.ContextLoggerJs;
+import com.tracelink.dnp.sdk.context.transport.js.TransportClientJs;
 import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Source;
@@ -22,7 +22,7 @@ public class DnpContextJs implements TLContext {
 
     private final Headers headers;
     private final ContextLogger logger;
-    private final TransportClientJsImpl transportClient;
+    private final TransportClientJs transportClient;
     private Value createPromiseFunction;
 
     /**
@@ -32,8 +32,8 @@ public class DnpContextJs implements TLContext {
      */
     public DnpContextJs(DnpContextRx delegate) {
         this.headers = delegate.headers();
-        this.logger = new ContextLoggerJsImpl(delegate.log());
-        this.transportClient = new TransportClientJsImpl(delegate.transport(), this::createPromise);
+        this.logger = new ContextLoggerJs(delegate.log());
+        this.transportClient = new TransportClientJs(delegate.transport(), this::createPromise);
     }
 
     /**
@@ -62,7 +62,7 @@ public class DnpContextJs implements TLContext {
     }
 
     @HostAccess.Export
-    public TransportClientJsImpl transport() {
+    public TransportClientJs transport() {
         return transportClient;
     }
 

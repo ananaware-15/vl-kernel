@@ -9,12 +9,12 @@ import io.vertx.core.json.JsonObject;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;
 
-public class EventClientJsImpl {
+public class EventClientJs {
 
     private final EventClientRx delegate;
     private final CreatePromiseFunction createPromiseFunction;
 
-    EventClientJsImpl(EventClientRx delegate, CreatePromiseFunction createPromiseFunction) {
+    EventClientJs(EventClientRx delegate, CreatePromiseFunction createPromiseFunction) {
         this.delegate = delegate;
         this.createPromiseFunction = createPromiseFunction;
     }

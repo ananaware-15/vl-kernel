@@ -29,7 +29,7 @@ import static org.junit.Assert.assertThat;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
-public class ContextLoggerJsImplTest extends JsTestBase {
+public class ContextLoggerJsTest extends JsTestBase {
 
     private Context context;
     private DnpContextJs dnpContextJs;

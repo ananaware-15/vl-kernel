@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk;
 
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.TLContext;
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.TLApplicationVerticle.InternalDelegate;
 import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -10,19 +11,16 @@ import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.mpf.repo.TLActivityHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLDecidersRepo;
-import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLNotificationHandlersRepo;
 import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
-import io.reactivex.CompletableSource;
 import io.reactivex.Observable;
 import io.reactivex.Single;
-import org.apache.commons.collections4.CollectionUtils;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
+import org.apache.commons.collections4.CollectionUtils;
 
 abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     TLContext startupContext;
@@ -46,6 +44,18 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
 
     protected abstract TLContext createStartupContext(ModuleContext moduleContext,
                                                       JsonObject configMapAsJsonObject);
+
+    HeadersInternalRequestHeaderV2 createStartupHeaders(ModuleContext moduleContext,
+                                                        JsonObject configMapAsJsonObject) {
+        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2()
+                .withLicensePlate(defaultLogger.getLicensePlate())
+                .withDataspace(configMapAsJsonObject.getString("initialInternalDataSpace"));
+        headers.getContext()
+                .withAppName(moduleContext.getAppName())
+                .withOwnerId(configMapAsJsonObject.getString("initialOwner"))
+                .withAuthzToken("");
+        return headers;
+    }
 
     /**
      * Method to register event handlers, message handlers and start application module

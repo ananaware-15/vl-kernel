@@ -46,7 +46,7 @@ public class TLBaseVerticleTest {
     @Before
     public void init() {
         vertx = Vertx.vertx();
-        baselogger = Utils.createLogger(vertx, "default", "startup", "promethus", this.getClass(), null);
+        baselogger = Utils.createLogger("default", "startup", "promethus", this.getClass(), null);
     }
 
     @Test

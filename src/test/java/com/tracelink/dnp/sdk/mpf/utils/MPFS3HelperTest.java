@@ -30,7 +30,6 @@ import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.core.VertxOptions;
 import io.vertx.core.json.JsonObject;
-import io.vertx.reactivex.core.Vertx;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -125,7 +124,13 @@ public class MPFS3HelperTest {
 
         s3ClientRx = mock(S3ClientRxImpl.class);
 
+        // TODO - https://tracelink.jira.com/browse/TLNK-18548 -
+        //  This is a temporary workaround for the MPF team, we will remove these methods once
+        //  data services addresses the blocking issue, change back to putString
         when(s3ClientRx.putStringWithoutCheckingForExistingObject(any(S3TypeEnum.class), anyString(), anyString())).thenReturn(getMockMaybePutObjectResponse());
+        // TODO - https://tracelink.jira.com/browse/TLNK-18548 -
+        //  This is a temporary workaround for the MPF team, we will remove these methods once
+        //  data services addresses the blocking issue, change back to getString
         when(s3ClientRx.getStringWithoutCheckingForExistingObject(any(S3TypeEnum.class), anyString())).thenReturn(getMockMaybeString());
 
         awsHubRx = mock(AwsHubRx.class);
@@ -168,6 +173,9 @@ public class MPFS3HelperTest {
 
     @Test
     public void testRetrieveFromS3Failure() {
+        // TODO - https://tracelink.jira.com/browse/TLNK-18548 -
+        //  This is a temporary workaround for the MPF team, we will remove these methods once
+        //  data services addresses the blocking issue, change back to getString
         when(s3ClientRx.getStringWithoutCheckingForExistingObject(any(S3TypeEnum.class), anyString())).thenReturn(getMockEmptyMaybeString());
 
         MessageInternal messageInternal = createMockMessageInternal();
@@ -187,8 +195,11 @@ public class MPFS3HelperTest {
 
     @Test
     public void testSaveToS3Failure() {
-        when(s3ClientRx.putStringWithoutCheckingForExistingObject
-                (any(S3TypeEnum.class), anyString(), anyString())).thenReturn(getMockEmptyMaybePutObjectResponse());
+        // TODO - https://tracelink.jira.com/browse/TLNK-18548 -
+        //  This is a temporary workaround for the MPF team, we will remove these methods once
+        //  data services addresses the blocking issue, change back to putString
+        when(s3ClientRx.putStringWithoutCheckingForExistingObject(any(S3TypeEnum.class), anyString(), anyString()))
+                .thenReturn(getMockEmptyMaybePutObjectResponse());
 
         spiedMpfs3Helper.saveMPFMessageToS3(createMockMessageInternal())
                 .flatMap(Single::just)
@@ -206,10 +217,9 @@ public class MPFS3HelperTest {
     @Test
     public void testRealRetrieveFromS3() {
         VertxOptions options = new VertxOptions().setEventLoopPoolSize(1);
-        Vertx vertx = io.vertx.reactivex.core.Vertx.vertx(options);
         JsonObject config = new JsonObject(getMockDefaultConfigMap());
         ModuleContext moduleContext = ModuleContext.fromConfig(config);
-        ContextLogger contextLogger = Utils.createStartUpLogger(vertx, MPFS3HelperTest.class, moduleContext);
+        ContextLogger contextLogger = Utils.createStartUpLogger(MPFS3HelperTest.class, moduleContext);
         MPFS3HelperImpl mpfs3Helper = new MPFS3HelperImpl(contextLogger, moduleContext);
 
         MessageInternal messageInternal = createMockMessageInternal();
@@ -234,10 +244,9 @@ public class MPFS3HelperTest {
     @Test
     public void testRealSaveToS3() {
         VertxOptions options = new VertxOptions().setEventLoopPoolSize(1);
-        Vertx vertx = io.vertx.reactivex.core.Vertx.vertx(options);
         JsonObject config = new JsonObject(getMockDefaultConfigMap());
         ModuleContext moduleContext = ModuleContext.fromConfig(config);
-        ContextLogger contextLogger = Utils.createStartUpLogger(vertx, MPFS3HelperTest.class, moduleContext);
+        ContextLogger contextLogger = Utils.createStartUpLogger(MPFS3HelperTest.class, moduleContext);
         MPFS3HelperImpl mpfs3Helper = new MPFS3HelperImpl(contextLogger, moduleContext);
 
         mpfs3Helper.saveMPFMessageToS3(createMockMessageInternal())

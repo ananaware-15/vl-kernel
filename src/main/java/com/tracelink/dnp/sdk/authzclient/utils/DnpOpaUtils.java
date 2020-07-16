@@ -2,11 +2,17 @@ package com.tracelink.dnp.sdk.authzclient.utils;
 
 import com.tracelink.dnp.sdk.authzclient.policy.EventInfo;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
+import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import io.reactivex.Single;
+import io.vertx.core.json.JsonArray;
 
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
+import java.util.stream.Collectors;
 
 public class DnpOpaUtils {
     private static final String ENVIRONMENT = EnvironmentUtils.getNamespace();
@@ -28,6 +34,7 @@ public class DnpOpaUtils {
         policyPayload.put("environment", generateEnvironmentInfo(eventInfo, configMap));
         policyPayload.put("action", generateActionInfo(eventInfo));
         policyPayload.put("principal", token);
+        policyPayload.put("origin", generateOriginInformation(eventInfo.getCallingMethod()));
         return policyPayload.toString();
     }
 
@@ -50,7 +57,16 @@ public class DnpOpaUtils {
     private static JsonObject generateActionInfo(EventInfo info) {
         JsonObject actionJson = new JsonObject();
         actionJson.put("currentMethod", info.getCurrentEventTopic());
-        actionJson.put("fromMethod", info.getCallingMethod());
         return actionJson;
     }
+
+    private static JsonObject generateOriginInformation(String origin) {
+        JsonObject originJson = new JsonObject();
+        EventUtils.FromMethodInfo fromMethodInfo = EventUtils.parseFromMethod(origin);
+        originJson.put("fromMethod", fromMethodInfo.getEventName());
+        originJson.put("appName", fromMethodInfo.getAppName());
+        originJson.put("environment", fromMethodInfo.getEnvironment());
+        return originJson;
+    }
+
 }

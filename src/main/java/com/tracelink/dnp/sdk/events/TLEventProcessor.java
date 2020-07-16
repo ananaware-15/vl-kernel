@@ -29,6 +29,7 @@ import com.tracelink.dnp.sdk.context.DefaultContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
 import com.tracelink.dnp.sdk.events.impl.IntermediateRequest;
+import com.tracelink.dnp.sdk.exceptions.DnpContextInitializationException;
 import com.tracelink.dnp.sdk.exceptions.HandlerException;
 import com.tracelink.dnp.sdk.logging.ContextKeys;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
@@ -285,7 +286,17 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         var extractedRequest = extractHeadersAndBuildContext(request, topic);
         if (extractedRequest.isFailure()) {
             defaultLogger.error("Error while extracting header information", extractedRequest.getCause());
-            return Completable.complete();
+            Throwable cause = extractedRequest.getCause() instanceof DnpContextInitializationException
+                    ? extractedRequest.getCause().getCause()
+                    : extractedRequest.getCause();
+
+            if (cause instanceof DnpException) {
+                cause = exceptionUtils.createDnpError((DnpException) cause, request, topic);
+            } else if (cause instanceof HttpCodedException) {
+                cause = exceptionUtils.createError((HttpCodedException) cause, request, topic);
+            }
+
+            return replyOnFailure(request, defaultLogger, cause, topic, replyTopic);
         }
 
         return extractedRequest
@@ -337,7 +348,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
     }
 
     private ContextLogger createLogger(String licensePlate) {
-        return Utils.createLogger(vertx, "default", "startup", "prometheus",
+        return Utils.createLogger("default", "startup", "prometheus",
                 TLEventProcessor.class, licensePlate, moduleContext);
     }
 
@@ -350,7 +361,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         } else {
             loggerClazz = null;
         }
-        return Utils.createLogger(vertx, dataspace, eventName, ownerId, loggerClazz, licensePlate, moduleContext);
+        return Utils.createLogger(dataspace, eventName, ownerId, loggerClazz, licensePlate, moduleContext);
     }
 
     private ContextLogger createLogger(HeadersInternalRequestHeaderV2 headers) {
@@ -481,8 +492,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                 .getOrDefault("enableHandlerEnforcement", false).toString());
         JsonObject payload = JsonObject.mapFrom(request).orElse(new JsonObject());
         if (handlerEnforcement) {
-            String policyName = input.handlerContext().eventHeaders().eventTopic().replace("-", ".")
-                    .replace(":", ".");
+            String policyName = input.handlerContext().eventHeaders().appName().replace("-", ".");
             return input.handlerContext().client()
                     .authzClient().rxPolicyClient().verify(policyName,
                             input.handlerContext(),payload)
@@ -651,15 +661,21 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
      * @param replyException Exception
      * @return Completable
      */
-    private Completable replyOnFailure(IntermediateRequest<String> input, Throwable replyException,
-                                       String topic, String replyTopic) {
-        return Single.just(exceptionUtils.createErrorMessage(replyException, topic, replyTopic,
-                input.handlerContext().log()))
-                .flatMapCompletable(msg ->
-                        Completable.fromAction(() -> input.event().reply(msg.getRight(), msg.getLeft())))
-                .doOnError(ex ->
-                        input.handlerContext().log().error("Failed to reply for topic: "
-                                + input.event().address(), ex))
+    private Completable replyOnFailure(IntermediateRequest<String> input,
+                                       Throwable replyException,
+                                       String topic,
+                                       String replyTopic) {
+        return replyOnFailure(input.event(), input.handlerContext().log(), replyException, topic, replyTopic);
+    }
+
+    private Completable replyOnFailure(Message<String> event,
+                                       ContextLogger logger,
+                                       Throwable replyException,
+                                       String topic,
+                                       String replyTopic) {
+        return Single.just(exceptionUtils.createErrorMessage(replyException, topic, replyTopic, logger))
+                .flatMapCompletable(msg -> Completable.fromAction(() -> event.reply(msg.getRight(), msg.getLeft())))
+                .doOnError(ex -> logger.error("Failed to reply for topic: " + event.address(), ex))
                 .onErrorComplete();
     }
 

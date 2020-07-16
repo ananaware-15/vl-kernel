@@ -16,6 +16,7 @@ import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
+import com.tracelink.dnp.sdk.authzclient.TLAuthzClient;
 import com.tracelink.dnp.sdk.context.DefaultContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
@@ -29,6 +30,7 @@ import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
+import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.micrometer.core.instrument.Counter;
 import io.reactivex.Single;
@@ -81,6 +83,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.powermock.api.mockito.PowerMockito.mock;
 import static org.powermock.api.mockito.PowerMockito.when;
 
@@ -88,7 +91,8 @@ import static org.powermock.api.mockito.PowerMockito.when;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
-@PrepareForTest({BackendRegistries.class, DefaultMetricRegistry.class, ApplicationHealthCheck.class})
+@PrepareForTest({BackendRegistries.class, DefaultMetricRegistry.class, ApplicationHealthCheck.class,
+        EventUtils.class, TLAuthzClient.class})
 public class TLEventProcessorTest {
 
     private static final long TIMEOUT = 10000;
@@ -132,6 +136,10 @@ public class TLEventProcessorTest {
         metricTestUtils.addCounter(processEventSuccess, "success");
         metricTestUtils.addCounter(processEventFailed, "failed");
         metricTestUtils.mockTimers();
+
+        TLAuthzClient tlAuthzClient = PowerMockito.mock(TLAuthzClient.class);
+        PowerMockito.when(tlAuthzClient.initialize(anyString(), anyString())).thenReturn(Try.success(tlAuthzClient));
+        PowerMockito.whenNew(TLAuthzClient.class).withAnyArguments().thenReturn(tlAuthzClient);
     }
 
     @Test

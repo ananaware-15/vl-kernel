@@ -286,19 +286,19 @@ public class Dog implements Payload {
     public byte[] dogKey;
 
     public static String getNonCompoundSchema() {
-        return ResourceUtils.loadResource("/schemas/dogSchemas/non-compound.json");
+        return ResourceUtils.loadResource("/schemas/tldb/dogSchemas/non-compound.json");
     }
 
     public static String getCompoundSchema() {
-        return ResourceUtils.loadResource("/schemas/dogSchemas/compound.json");
+        return ResourceUtils.loadResource("/schemas/tldb/dogSchemas/compound.json");
     }
 
     public static String getFailedCompoundIndexEmptyFieldSchema() {
-        return ResourceUtils.loadResource("/schemas/dogSchemas/failed-non-existing-compound.json");
+        return ResourceUtils.loadResource("/schemas/tldb/dogSchemas/failed-non-existing-compound.json");
     }
 
     public static String getFailedCompoundIndexSetValuesSchema() {
-        return ResourceUtils.loadResource("/schemas/dogSchemas/failed-set-compound.json");
+        return ResourceUtils.loadResource("/schemas/tldb/dogSchemas/failed-set-compound.json");
     }
 }
 

@@ -6,10 +6,7 @@
 
 package com.tracelink.dnp.sdk.mpf.utils;
 
-import com.tracelink.dnp.api.context.Clients;
-import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.messages.MPFHistory;
 import com.tracelink.dnp.api.context.messages.MPFHistoryEntry;
 import com.tracelink.dnp.api.context.messages.MPFStackEntry;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
@@ -28,28 +25,22 @@ import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackEntryInternal;
 import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackImpl;
 import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackInternal;
 import com.tracelink.dnp.sdk.utils.Utils;
-import com.tracelink.dnp.utils.parser.Json;
-import io.vertx.reactivex.core.Vertx;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import org.junit.AfterClass;
-import org.junit.Assert;
 import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
-import org.mockito.Mockito;
 import org.mockito.internal.verification.VerificationModeFactory;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
-
-import java.time.Instant;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Collections;
-import java.util.List;
 
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.REQUEST;
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.RESPONSE;
@@ -58,9 +49,8 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.any;
-import static org.powermock.api.mockito.PowerMockito.doNothing;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.powermock.api.mockito.PowerMockito.mock;
 import static org.powermock.api.mockito.PowerMockito.when;
 
@@ -77,7 +67,6 @@ public class MessageUtilsTest {
 
     private ModuleContext moduleContext;
     private ContextLogger contextLogger;
-    private Vertx vertx;
 
     private static final String MESSAGE_TYPE_1 = "messageType1";
     private static final String MESSAGE_TYPE_2 = "messageType2";
@@ -106,10 +95,9 @@ public class MessageUtilsTest {
 
     @Before
     public void before() throws Exception {
-        vertx = Vertx.vertx();
         contextLogger = mock(ContextLogger.class);
         PowerMockito.mockStatic(Utils.class);
-        when(Utils.createLogger(any(Vertx.class), anyString(), anyString(), anyString(), anyString(),
+        when(Utils.createLogger(anyString(), anyString(), anyString(), anyString(),
                 anyString(), any(ModuleContext.class))).thenReturn(contextLogger);
 
         moduleContext = mock(ModuleContext.class);
@@ -149,11 +137,11 @@ public class MessageUtilsTest {
         var context = new HeaderContextV2();
         context.setOwnerId("owner");
         headers.setContext(context);
-        assertNotNull(MessageUtils.createLoggerForHandler(headers, vertx,
+        assertNotNull(MessageUtils.createLoggerForHandler(headers,
                 "handlerclass", moduleContext));
 
         PowerMockito.verifyStatic(Utils.class, VerificationModeFactory.times(1));
-        Utils.createLogger(vertx, "default", "event", "owner",
+        Utils.createLogger("default", "event", "owner",
                 "handlerclass", "lp", moduleContext);
     }
 

@@ -24,9 +24,16 @@ import com.tracelink.dnp.api.messages.TLDeciderMessageReturnSuccess;
 import com.tracelink.dnp.api.messages.TLEndProcessingMessage;
 import com.tracelink.dnp.api.messages.TLFactMessage;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ApplicationManagerFetchAppMessageInfoResponseV1;
+import com.tracelink.dnp.sdk.authzclient.TLAuthzClient;
+import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
+import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
+import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
+import com.tracelink.dnp.sdk.context.timer.rx.TimerClientRxImpl;
+import com.tracelink.dnp.sdk.context.transport.rx.TransportClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.AwsHubRx;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientsRxCache;
@@ -43,6 +50,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFBaseTest;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3HelperImpl;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
+import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.common.model.tcp.DbConfig;
@@ -112,11 +120,15 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
         "javax.xml.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
 @PrepareForTest({Context.class, Clients.class, MPFS3HelperImpl.class, MPFConsumer.class,
         ProducerRegistry.class, MPFConfigRetrieverRegistry.class, WorldviewClientRxImpl.class,
-        TLDBClientsRxCache.class, AwsHubRx.class, ClassLoader.class,
+        TLDBClientsRxCache.class, AwsHubRx.class, ClassLoader.class, TLAuthzTokenFactory.class,
+        TLAuthzClient.class, EventUtils.class, DnpContextRxImpl.class, TimerClientRxImpl.class,
+        TransportClientRxImpl.class,
         KafkaProducer.class, KafkaConsumer.class, Producer.class, PrefixLookupRegistry.class})
 public class MPFConsumerTest extends MPFBaseTest {
 
     private static final String PREFIX = "prefix";
+    public static final int TIME_TO_SLEEP = 6000;
+    public static final long TIME_TO_AWAIT = 6L;
 
     private static ModuleContext moduleContext;
     private static ContextLogger contextLogger;
@@ -133,6 +145,11 @@ public class MPFConsumerTest extends MPFBaseTest {
     private static TLDBClientRx tldbClientRx;
     private static S3ClientRx s3ClientRx;
     private static AwsHubRx awsHubRx;
+    private static TLAuthzTokenFactory tlAuthzTokenFactory;
+    private static TLAuthzClient tlAuthzClient;
+    private static TLAuthzTokenClient tlAuthzTokenClient;
+    private static TimerClientRxImpl timerClientRx;
+    private static TransportClientRxImpl transportClientRx;
 
     private static KafkaConsumer kafkaConsumer;
     private static KafkaProducer kafkaProducer;
@@ -194,7 +211,7 @@ public class MPFConsumerTest extends MPFBaseTest {
     }
 
     @BeforeClass
-    public static void before() {
+    public static void before() throws Exception {
         System.out.println("*************************************************************");
         System.out.println(String.format("**** Begin Test %s", MPFConsumerTest.class));
         System.out.println("**** Any warning and errors after this point are expected");
@@ -238,6 +255,29 @@ public class MPFConsumerTest extends MPFBaseTest {
 
         contextLogger = mock(ContextLogger.class);
         doNothing().when(contextLogger).info(anyString(), any(Object.class));
+
+        tlAuthzClient = mock(TLAuthzClient.class);
+        when(tlAuthzClient.initialize(anyString(), anyString())).thenReturn(Try.of(() -> tlAuthzClient));
+
+        mockStatic(TLAuthzClient.class);
+        whenNew(TLAuthzClient.class).withAnyArguments().thenReturn(tlAuthzClient);
+
+        tlAuthzTokenClient = mock(TLAuthzTokenClient.class);
+        when(tlAuthzTokenClient.initialize(anyString())).thenReturn(Try.of(() -> tlAuthzTokenClient));
+
+        tlAuthzTokenFactory = mock(TLAuthzTokenFactory.class);
+        when(tlAuthzTokenFactory.getTokenClient(any(DnpContextBuilder.class))).thenReturn(Try.of(() -> tlAuthzTokenClient));
+
+        mockStatic(TLAuthzTokenFactory.class);
+        when(TLAuthzTokenFactory.getInstance()).thenReturn(tlAuthzTokenFactory);
+
+        timerClientRx = mock(TimerClientRxImpl.class);
+        mockStatic(TimerClientRxImpl.class);
+        whenNew(TimerClientRxImpl.class).withAnyArguments().thenReturn(timerClientRx);
+
+        transportClientRx = mock(TransportClientRxImpl.class);
+        mockStatic(TransportClientRxImpl.class);
+        whenNew(TransportClientRxImpl.class).withAnyArguments().thenReturn(transportClientRx);
 
         worldviewClientRxImpl = mock(WorldviewClientRxImpl.class);
 
@@ -337,11 +377,11 @@ public class MPFConsumerTest extends MPFBaseTest {
         spiedMpfConsumer.startPoll()
                 .test()
                 .assertResult()
-                .await(10L, TimeUnit.SECONDS);
+                .await(TIME_TO_AWAIT, TimeUnit.SECONDS);
 
         spiedMpfConsumer.stopPoll();
 
-        Thread.sleep(10000);
+        Thread.sleep(TIME_TO_SLEEP);
 
         verify(kafkaConsumer, atLeastOnce()).rxPoll(any(Duration.class));
         verify(kafkaConsumer, times(1)).rxSubscribe(anySet());
@@ -374,11 +414,11 @@ public class MPFConsumerTest extends MPFBaseTest {
         spiedMpfConsumer.startPoll()
                 .test()
                 .assertResult()
-                .await(10L, TimeUnit.SECONDS);
+                .await(TIME_TO_AWAIT, TimeUnit.SECONDS);
 
         spiedMpfConsumer.stopPoll();
 
-        Thread.sleep(10000);
+        Thread.sleep(TIME_TO_SLEEP);
 
         verify(kafkaConsumer, atLeastOnce()).rxPoll(any(Duration.class));
         verify(kafkaConsumer, times(1)).rxSubscribe(anySet());
@@ -400,11 +440,11 @@ public class MPFConsumerTest extends MPFBaseTest {
         spiedMpfConsumer.startPoll()
                 .test()
                 .assertResult()
-                .await(10L, TimeUnit.SECONDS);
+                .await(TIME_TO_AWAIT, TimeUnit.SECONDS);
 
         spiedMpfConsumer.stopPoll();
 
-        Thread.sleep(10000);
+        Thread.sleep(TIME_TO_SLEEP);
 
         verify(kafkaConsumer, atLeastOnce()).rxPoll(any(Duration.class));
         verify(kafkaConsumer, times(1)).rxSubscribe(anySet());
@@ -426,11 +466,11 @@ public class MPFConsumerTest extends MPFBaseTest {
         spiedMpfConsumer.startPoll()
                 .test()
                 .assertResult()
-                .await(10L, TimeUnit.SECONDS);
+                .await(TIME_TO_AWAIT, TimeUnit.SECONDS);
 
         spiedMpfConsumer.stopPoll();
 
-        Thread.sleep(10000);
+        Thread.sleep(TIME_TO_SLEEP);
 
         verify(kafkaConsumer, atLeastOnce()).rxPoll(any(Duration.class));
         verify(kafkaConsumer, times(1)).rxSubscribe(anySet());

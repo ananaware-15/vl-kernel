@@ -1,7 +1,7 @@
 package com.tracelink.dnp.sdk.context.transport.js;
 
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
-import com.tracelink.dnp.sdk.context.js.DnpContextJsImpl.CreatePromiseFunction;
+import com.tracelink.dnp.sdk.context.js.DnpContextJs.CreatePromiseFunction;
 import org.graalvm.polyglot.HostAccess;
 
 public class TransportClientJsImpl {

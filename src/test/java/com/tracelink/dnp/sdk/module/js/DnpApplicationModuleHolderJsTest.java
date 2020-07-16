@@ -1,7 +1,7 @@
 package com.tracelink.dnp.sdk.module.js;
 
 import com.tracelink.dnp.sdk.context.JsTestBase;
-import com.tracelink.dnp.sdk.context.js.DnpContextJsImpl;
+import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -21,14 +21,14 @@ public class DnpApplicationModuleHolderJsTest extends JsTestBase {
 
     @Test
     public void onStart() {
-        DnpContextJsImpl dnpContextJs = Mockito.spy(new DnpContextJsImpl(dnpContext).init(createContext()));
+        DnpContextJs dnpContextJs = Mockito.spy(new DnpContextJs(dnpContext).init(createContext()));
         jsModule.onStart(dnpContextJs);
         Mockito.verify(dnpContextJs, Mockito.times(1)).transport();
     }
 
     @Test
     public void onFinish() {
-        DnpContextJsImpl dnpContextJs = Mockito.spy(new DnpContextJsImpl(dnpContext).init(createContext()));
+        DnpContextJs dnpContextJs = Mockito.spy(new DnpContextJs(dnpContext).init(createContext()));
         jsModule.onFinish(dnpContextJs);
         Mockito.verify(dnpContextJs, Mockito.times(1)).headers();
     }

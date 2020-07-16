@@ -1,7 +1,7 @@
 package com.tracelink.dnp.sdk.context.logging.js;
 
 import com.tracelink.dnp.sdk.context.JsTestBase;
-import com.tracelink.dnp.sdk.context.js.DnpContextJsImpl;
+import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.utils.functional.Try;
 import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.Source;
@@ -32,7 +32,7 @@ import static org.junit.Assert.assertThat;
 public class ContextLoggerJsImplTest extends JsTestBase {
 
     private Context context;
-    private DnpContextJsImpl dnpContextJs;
+    private DnpContextJs dnpContextJs;
 
     @Before
     public void beforeEach() throws Exception {
@@ -41,7 +41,7 @@ public class ContextLoggerJsImplTest extends JsTestBase {
         context = createContext();
         context.eval(Source.create(LANG, loadResource("/js/context/logging/contextLogTest.js")));
 
-        dnpContextJs = new DnpContextJsImpl(dnpContext).init(context);
+        dnpContextJs = new DnpContextJs(dnpContext).init(context);
     }
 
     @Test

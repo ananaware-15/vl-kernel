@@ -1,7 +1,7 @@
 package com.tracelink.dnp.sdk.context.transport.js;
 
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
-import com.tracelink.dnp.sdk.context.js.DnpContextJsImpl.CreatePromiseFunction;
+import com.tracelink.dnp.sdk.context.js.DnpContextJs.CreatePromiseFunction;
 import com.tracelink.dnp.sdk.context.js.JsPromise;
 import com.tracelink.dnp.sdk.context.js.JsPromiseImpl;
 import io.reactivex.Single;

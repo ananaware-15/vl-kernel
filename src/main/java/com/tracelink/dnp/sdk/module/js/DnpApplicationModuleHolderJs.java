@@ -1,7 +1,7 @@
 package com.tracelink.dnp.sdk.module.js;
 
 import com.tracelink.dnp.api.context.TLContext;
-import com.tracelink.dnp.sdk.context.js.DnpContextJsImpl;
+import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.js.JsEntity;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.utils.functional.Try;
@@ -15,10 +15,10 @@ public class DnpApplicationModuleHolderJs implements TLApplicationModuleHolder {
         this.jsEntity = new JsEntity(sourceFileLocation);
     }
 
-    private Try<DnpContextJsImpl> getContext(TLContext context) {
-        return Try.of(() -> (DnpContextJsImpl) context)
+    private Try<DnpContextJs> getContext(TLContext context) {
+        return Try.of(() -> (DnpContextJs) context)
                 .onFailure(ex -> context.log()
-                        .error("Failed to convert TLContext to " + DnpContextJsImpl.class.getName(), ex));
+                        .error("Failed to convert TLContext to " + DnpContextJs.class.getName(), ex));
     }
 
     public String getApplicationModuleName() {

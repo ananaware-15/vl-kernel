@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk;
 
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.TLContext;
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.TLApplicationVerticle.InternalDelegate;
 import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -19,12 +20,13 @@ import java.util.stream.Collectors;
 
 abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     TLContext startupContext;
-    private List<TLApplicationModuleHolder> appModuleHolders = Lists.newArrayList();
-    private List<TLEventProcessor> eventProcessors = Lists.newArrayList();
+    protected List<TLApplicationModuleHolder> appModuleHolders = Lists.newArrayList();
+    protected List<TLEventProcessor> eventProcessors = Lists.newArrayList();
 
     enum Type {
         Dnp,
-        DnpRx
+        DnpRx,
+        DnpJs
     }
 
     DnpBaseApplicationVerticleDelegate(TLApplicationVerticle parent) {
@@ -35,6 +37,18 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
 
     protected abstract TLContext createStartupContext(ModuleContext moduleContext,
                                                       JsonObject configMapAsJsonObject);
+
+    HeadersInternalRequestHeaderV2 createStartupHeaders(ModuleContext moduleContext,
+                                                        JsonObject configMapAsJsonObject) {
+        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2()
+                .withLicensePlate(defaultLogger.getLicensePlate())
+                .withDataspace(configMapAsJsonObject.getString("initialInternalDataSpace"));
+        headers.getContext()
+                .withAppName(moduleContext.getAppName())
+                .withOwnerId(configMapAsJsonObject.getString("initialOwner"))
+                .withAuthzToken("");
+        return headers;
+    }
 
     @Override
     Completable registerEventsAndAppModules(ModuleContext moduleContext,
@@ -50,8 +64,8 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                         + " handlers or modules: ", err));
     }
 
-    private Completable registerEventHandlers(JsonObject configMapAsJsonObject,
-                                              List<Class> handlersClasses) {
+    protected Completable registerEventHandlers(JsonObject configMapAsJsonObject,
+                                                List<Class> handlersClasses) {
         return Single.just(handlersClasses)
                 .flatMapCompletable(listClasses -> Observable.fromIterable(listClasses)
                         .flatMapCompletable(classHandler ->
@@ -74,7 +88,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
 
     abstract Single<TLEventProcessor> createProcessor(Class clazz, JsonObject configMapAsJsonObject);
 
-    private Completable registerApplicationModules(ModuleContext moduleContext, List<Class> modulesClasses) {
+    protected Completable registerApplicationModules(ModuleContext moduleContext, List<Class> modulesClasses) {
         return Single.just(modulesClasses)
                 .flatMapCompletable(listClasses -> Observable.fromIterable(listClasses)
                         .flatMapCompletable(appModuleClass ->

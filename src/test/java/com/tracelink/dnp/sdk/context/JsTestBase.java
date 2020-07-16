@@ -1,21 +1,32 @@
 package com.tracelink.dnp.sdk.context;
 
+import com.google.common.collect.Lists;
+import com.google.common.collect.Maps;
+import com.oracle.truffle.js.runtime.JSErrorType;
 import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
-import com.tracelink.dnp.sdk.utils.TlLogHandler;
+import com.tracelink.dnp.sdk.context.js.JsError;
 import com.tracelink.dnp.sdk.context.worldview.TLDBClientsCache;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientsRxCache;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
+import com.tracelink.dnp.sdk.utils.TlLogHandler;
+import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.dnp.utils.parser.TypeReferences;
 import io.netty.buffer.Unpooled;
 import io.reactivex.Single;
+import io.reactivex.plugins.RxJavaPlugins;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.buffer.Buffer;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.EventBus;
+import org.apache.commons.lang3.StringUtils;
 import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.Engine;
 import org.graalvm.polyglot.EnvironmentAccess;
@@ -33,8 +44,10 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
@@ -55,6 +68,7 @@ public class JsTestBase extends ContextTestHelper {
     @Before
     public void beforeEach() throws Exception {
         super.beforeEach();
+        RxJavaPlugins.setIoSchedulerHandler(scheduler -> Schedulers.trampoline());
 
         contextLogger = PowerMockito.mock(ContextLogger.class);
         Vertx vertx = PowerMockito.mock(Vertx.class);
@@ -199,6 +213,66 @@ public class JsTestBase extends ContextTestHelper {
         context.eval(Source.create(LANG, loadResource("/js/polyfill/date.js")));
 
         return context;
+    }
+
+    protected String getPromiseValue(Value arg) {
+        String json;
+        if (arg.isNull()) {
+            json = getJsErrorJson("Invalid JavaScript handler, return missing");
+        } else {
+            json = Try.of(() -> arg.as(Map.class))
+                    .filter(map -> !map.isEmpty())
+                    .flatMap(Json::encode)
+                    .getOrElseGet(ex -> {
+                        String innerJson = "";
+                        // Possibly a JavaScript error
+                        if (arg.hasMember("name") && arg.hasMember("message")) {
+                            String name = arg.getMember("name").asString();
+                            String message = arg.getMember("message").asString();
+                            String stack = Try.ofNullable(arg.getMember("stack"))
+                                    .mapTry(Value::asString)
+                                    .map(st -> st.split("\n"))
+                                    .map((Function<String[], List<String>>) Lists::newArrayList)
+                                    .map(list -> {
+                                        list.remove(0);
+                                        list = list.stream().map(String::trim).collect(Collectors.toList());
+                                        return String.join("\t", list);
+                                    })
+                                    .getOrElseGet(th -> "");
+
+                            // If "name" is a JSErrorType then this is a JavaScript error
+                            innerJson = Try.of(() -> JSErrorType.valueOf(name))
+                                    .map(err -> "JavaScript error '" + name + ": " + message + "' " + stack)
+                                    .map(this::getJsErrorJson)
+                                    .getOrElseGet(th -> "");
+                        }
+
+                        if (StringUtils.isEmpty(innerJson)) {
+                            innerJson = Try.of(arg::asString)
+                                    .getOrElseGet(th -> getJsErrorJson("JavaScript unknown error"));
+                        }
+
+                        return innerJson;
+                    });
+        }
+
+        return json;
+    }
+
+    @SuppressWarnings("SameParameterValue")
+    protected Map<String, Object> getJsErrorMap(String message, Throwable cause) {
+        return Try.success(new InternalServerErrorException(message, cause))
+                .map((Function<Throwable, JsError>) JsError::new)
+                .flatMap(ex -> Json.convertValue(ex, TypeReferences.MAP_STRING_OBJECT))
+                .getOrElseGet(ex -> Maps.newHashMap());
+    }
+
+    private String getJsErrorJson(String message) {
+        return getJsError(message).toString();
+    }
+
+    private JsError getJsError(String message) {
+        return new JsError(new InternalServerErrorException(message));
     }
 
     protected HeadersInternalRequestHeaderV2 createRequestHeader() {

@@ -1,8 +1,5 @@
 package com.tracelink.dnp.sdk.context.transport.js;
 
-import com.google.common.collect.Lists;
-import com.google.common.collect.Maps;
-import com.oracle.truffle.js.runtime.JSErrorType;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
@@ -18,12 +15,9 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import io.reactivex.Single;
-import io.reactivex.plugins.RxJavaPlugins;
-import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.eventbus.DeliveryOptions;
 import io.vertx.reactivex.core.MultiMap;
 import io.vertx.reactivex.core.eventbus.Message;
-import org.apache.commons.lang3.StringUtils;
 import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.Source;
 import org.graalvm.polyglot.Value;
@@ -37,11 +31,8 @@ import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
-import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.utils.ResourceUtils.loadResource;
 import static org.hamcrest.Matchers.emptyOrNullString;
@@ -71,7 +62,6 @@ public class EventClientJsTest extends JsTestBase {
     @Before
     public void beforeEach() throws Exception {
         super.beforeEach();
-        RxJavaPlugins.setIoSchedulerHandler(scheduler -> Schedulers.trampoline());
 
         context = createContext();
         context.eval(Source.create(LANG, loadResource("/js/context/event/eventClientTest.js")));
@@ -106,7 +96,9 @@ public class EventClientJsTest extends JsTestBase {
 
             return null;
         }, (ProxyExecutable) (arguments) -> {
-            fail("Promise should have been resolved");
+            String json = getPromiseValue(arguments[0]);
+            fail("Promise should have been resolved, instead got: " + json);
+            future.completeExceptionally(new Exception(json));
             return null;
         });
 
@@ -151,7 +143,9 @@ public class EventClientJsTest extends JsTestBase {
 
             return null;
         }, (ProxyExecutable) (arguments) -> {
-            fail("Promise should have been resolved");
+            String json = getPromiseValue(arguments[0]);
+            fail("Promise should have been resolved, instead got: " + json);
+            future.completeExceptionally(new Exception(json));
             return null;
         });
 
@@ -182,7 +176,9 @@ public class EventClientJsTest extends JsTestBase {
         final CompletableFuture<String> future = new CompletableFuture<>();
         var promise = result.get();
         promise.invokeMember("then", (ProxyExecutable) (arguments) -> {
-            fail("Promise should have been rejected");
+            String json = getPromiseValue(arguments[0]);
+            fail("Promise should have been rejected, instead got: " + json);
+            future.complete(json);
             return null;
         }, (ProxyExecutable) (arguments) -> {
             Value arg = arguments[0];
@@ -222,7 +218,9 @@ public class EventClientJsTest extends JsTestBase {
         final CompletableFuture<String> future = new CompletableFuture<>();
         var promise = result.get();
         promise.invokeMember("then", (ProxyExecutable) (arguments) -> {
-            fail("Promise should have been rejected");
+            String json = getPromiseValue(arguments[0]);
+            fail("Promise should have been rejected, instead got: " + json);
+            future.complete(json);
             return null;
         }, (ProxyExecutable) (arguments) -> {
             Value arg = arguments[0];
@@ -283,65 +281,5 @@ public class EventClientJsTest extends JsTestBase {
                     PowerMockito.when(response.body()).thenReturn(io.vertx.core.json.Json.encode(helloResponse));
                     return Single.just(response);
                 });
-    }
-
-    private String getPromiseValue(Value arg) {
-        String json;
-        if (arg.isNull()) {
-            json = getJsErrorJson("Invalid JavaScript handler, return missing");
-        } else {
-            json = Try.of(() -> arg.as(Map.class))
-                    .filter(map -> !map.isEmpty())
-                    .flatMap(Json::encode)
-                    .getOrElseGet(ex -> {
-                        String innerJson = "";
-                        // Possibly a JavaScript error
-                        if (arg.hasMember("name") && arg.hasMember("message")) {
-                            String name = arg.getMember("name").asString();
-                            String message = arg.getMember("message").asString();
-                            String stack = Try.ofNullable(arg.getMember("stack"))
-                                    .mapTry(Value::asString)
-                                    .map(st -> st.split("\n"))
-                                    .map((Function<String[], List<String>>) Lists::newArrayList)
-                                    .map(list -> {
-                                        list.remove(0);
-                                        list = list.stream().map(String::trim).collect(Collectors.toList());
-                                        return String.join("\t", list);
-                                    })
-                                    .getOrElseGet(th -> "");
-
-                            // If "name" is a JSErrorType then this is a JavaScript error
-                            innerJson = Try.of(() -> JSErrorType.valueOf(name))
-                                    .map(err -> "JavaScript error '" + name + ": " + message + "' " + stack)
-                                    .map(this::getJsErrorJson)
-                                    .getOrElseGet(th -> "");
-                        }
-
-                        if (StringUtils.isEmpty(innerJson)) {
-                            innerJson = Try.of(arg::asString)
-                                    .getOrElseGet(th -> getJsErrorJson("JavaScript unknown error"));
-                        }
-
-                        return innerJson;
-                    });
-        }
-
-        return json;
-    }
-
-    private JsError getJsError(String message) {
-        return new JsError(new InternalServerErrorException(message));
-    }
-
-    @SuppressWarnings("SameParameterValue")
-    private Map<String, Object> getJsErrorMap(String message, Throwable cause) {
-        return Try.success(new InternalServerErrorException(message, cause))
-                .map((Function<Throwable, JsError>) JsError::new)
-                .flatMap(ex -> Json.convertValue(ex, TypeReferences.MAP_STRING_OBJECT))
-                .getOrElseGet(ex -> Maps.newHashMap());
-    }
-
-    private String getJsErrorJson(String message) {
-        return getJsError(message).toString();
     }
 }

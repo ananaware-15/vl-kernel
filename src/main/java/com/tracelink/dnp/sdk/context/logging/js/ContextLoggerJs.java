@@ -3,11 +3,11 @@ package com.tracelink.dnp.sdk.context.logging.js;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import org.graalvm.polyglot.HostAccess;
 
-public class ContextLoggerJsImpl implements ContextLogger {
+public class ContextLoggerJs implements ContextLogger {
 
     private final ContextLogger delegate;
 
-    public ContextLoggerJsImpl(ContextLogger delegate) {
+    public ContextLoggerJs(ContextLogger delegate) {
         this.delegate = delegate;
     }
 
@@ -38,7 +38,7 @@ public class ContextLoggerJsImpl implements ContextLogger {
     @Override
     @HostAccess.Export
     public ContextLogger createChildLogger() {
-        return new ContextLoggerJsImpl(delegate.createChildLogger());
+        return new ContextLoggerJs(delegate.createChildLogger());
     }
 
     @Override

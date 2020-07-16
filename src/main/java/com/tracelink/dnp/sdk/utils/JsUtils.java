@@ -56,17 +56,20 @@ public class JsUtils {
     }
 
     /**
-     * @param fromResourceDirectory the directory where the java script module can be found.
+     * @param fromJsDirectory the directory where the java script module can be found.
      * @return the java script module info.
      */
-    public static Try<Map<String, DnpJsYml>> getModulesInfo(String fromResourceDirectory) {
+    public static Try<Map<String, DnpJsYml>> getModulesInfo(String fromJsDirectory) {
+        String sourceDirectory = fromJsDirectory.endsWith("/")
+                                 ? fromJsDirectory
+                                 : fromJsDirectory + "/";
         String fileExtension = "dnpJS.yml";
         String fileExtensionWithPath = "/" + fileExtension;
-        try (Stream<Path> jsPaths = Files.walk(Paths.get(Objects.requireNonNull(fromResourceDirectory)))) {
+        try (Stream<Path> jsPaths = Files.walk(Paths.get(Objects.requireNonNull(sourceDirectory)))) {
             return Try.of(() -> {
                 //group by module name
                 Function<File, String> classifier = file -> StringUtils
-                        .substringBetween(file.getAbsolutePath(), fromResourceDirectory, fileExtensionWithPath);
+                        .substringBetween(file.getAbsolutePath(), sourceDirectory, fileExtensionWithPath);
                 //for each module get the YML file
                 Function<File, DnpJsYml> mapper = file ->
                         Try.of(() -> FileUtils.readFileToString(file, Charset.defaultCharset()))

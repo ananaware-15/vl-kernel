@@ -28,10 +28,23 @@ public class GraalEventContext {
 
     private final Value handleEventFunction;
     private final DnpContextJs dnpContextJs;
+    private final Context context;
 
-    GraalEventContext(DnpContextJs dnpContextJs, Context context, String handlerFunctionName) {
-        this.handleEventFunction = context.getBindings(JsUtils.LANG).getMember(handlerFunctionName);
+    /**
+     * Construct GraalEventContext.
+     *
+     * @param dnpContextJs        - JS DNP context
+     * @param context             - Graal context
+     * @param handlerFunctionName - JavaScript function name
+     */
+    public GraalEventContext(DnpContextJs dnpContextJs, Context context, String handlerFunctionName) {
         this.dnpContextJs = dnpContextJs.init(context);
+        this.context = context;
+        this.handleEventFunction = context.getBindings(JsUtils.LANG).getMember(handlerFunctionName);
+    }
+
+    public Context getContext() {
+        return context;
     }
 
     /**

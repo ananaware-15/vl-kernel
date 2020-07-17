@@ -4,7 +4,6 @@ import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.graal.GraalEventContext;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
-import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
@@ -30,11 +29,6 @@ import static org.junit.Assert.fail;
 public class ContextLoggerJsTest extends JsTestBase {
 
     private static final String scriptLocation = "src/test/resources/js/context/logging/contextLogTest.js";
-
-    @Before
-    public void beforeEach() throws Exception {
-        super.beforeEach();
-    }
 
     @Test
     public void testTrace() {
@@ -339,11 +333,6 @@ public class ContextLoggerJsTest extends JsTestBase {
     }
 
     private GraalEventContext createContext(String handlerEntryPoint) {
-        return graalEngine.newEventContext(dnpContextJs, scriptLocation, handlerEntryPoint)
-                .getOrElseGet(ex -> {
-                    ex.printStackTrace();
-                    fail("Failed to create Event Context: " + ex.getMessage());
-                    return null;
-                });
+        return createEventContext(dnpContextJs, scriptLocation, handlerEntryPoint);
     }
 }

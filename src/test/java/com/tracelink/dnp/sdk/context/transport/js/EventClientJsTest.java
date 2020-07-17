@@ -48,7 +48,7 @@ public class EventClientJsTest extends JsTestBase {
     public void beforeEach() throws Exception {
         super.beforeEach();
 
-        graalEventContext = graalEngine.newEventContext(dnpContextJs, scriptLocation).orElseThrow(ex -> (Exception) ex);
+        graalEventContext = createEventContext(scriptLocation);
     }
 
     @Test(timeout = TIMEOUT)
@@ -74,12 +74,11 @@ public class EventClientJsTest extends JsTestBase {
     }
 
     @Test(timeout = TIMEOUT)
-    public void testHandleEventForAppSuccess() throws Exception {
+    public void testHandleEventForAppSuccess() {
         mockEventBusForResponseSuccess("myapp");
         AtomicBoolean complete = new AtomicBoolean(false);
 
-        var graalEventContext = graalEngine.newEventContext(dnpContextJs, scriptLocation, "handleEventForApp")
-                .orElseThrow(ex -> (Exception) ex);
+        var graalEventContext = createEventContext(dnpContextJs, scriptLocation, "handleEventForApp");
 
         HelloRequest request = new HelloRequest(REQ_MSG);
         String event = Json.encode(request).orElse("");

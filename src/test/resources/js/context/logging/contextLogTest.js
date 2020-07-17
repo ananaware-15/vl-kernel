@@ -5,7 +5,15 @@ function testTrace(context) {
     context.log().trace('Hello trace variable format', 'trace1', 'trace2', 'trace3');
     context.log().trace('Hello trace exception', new Error('Bad things for trace'));
 
-    return context.log().isTraceEnabled();
+    var data = {
+        'enabled': context.log().isTraceEnabled()
+    };
+
+    return new Promise((resolve, reject) => {
+        setTimeout(function() {
+            resolve(data);
+        }, 0);
+    });
 }
 
 function testDebug(context) {
@@ -16,7 +24,15 @@ function testDebug(context) {
     context.log().debug('Hello debug exception', new Error('Bad things for debug'));
     console.debug('Console debug');
 
-    return context.log().isDebugEnabled();
+    var data = {
+        'enabled': context.log().isDebugEnabled()
+    };
+
+    return new Promise((resolve, reject) => {
+        setTimeout(function() {
+            resolve(data);
+        }, 0);
+    });
 }
 
 function testInfo(context) {
@@ -28,7 +44,15 @@ function testInfo(context) {
     console.info('Console info');
     console.log('Console log');
 
-    return context.log().isInfoEnabled();
+    var data = {
+        'enabled': context.log().isInfoEnabled()
+    };
+
+    return new Promise((resolve, reject) => {
+        setTimeout(function() {
+            resolve(data);
+        }, 0);
+    });
 }
 
 function testWarn(context) {
@@ -39,7 +63,15 @@ function testWarn(context) {
     context.log().warn('Hello warn exception', new Error('Bad things for warn'));
     console.warn('Console warn');
 
-    return context.log().isWarnEnabled();
+    var data = {
+        'enabled': context.log().isWarnEnabled()
+    };
+
+    return new Promise((resolve, reject) => {
+        setTimeout(function() {
+            resolve(data);
+        }, 0);
+    });
 }
 
 function testError(context) {
@@ -51,5 +83,13 @@ function testError(context) {
     console.error('Console error');
     console.error(new Error('Console error exception'));
 
-    return context.log().isErrorEnabled();
+    var data = {
+        'enabled': context.log().isErrorEnabled()
+    };
+
+    return new Promise((resolve, reject) => {
+        setTimeout(function() {
+            resolve(data);
+        }, 0);
+    });
 }

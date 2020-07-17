@@ -7,6 +7,7 @@ import com.tracelink.dnp.sdk.utils.TlLogHandler;
 import com.tracelink.dnp.utils.functional.Try;
 import io.netty.buffer.Unpooled;
 import io.vertx.core.buffer.Buffer;
+import io.vertx.reactivex.core.Vertx;
 import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.Engine;
 import org.graalvm.polyglot.EnvironmentAccess;
@@ -31,6 +32,7 @@ import static com.tracelink.dnp.utils.ResourceUtils.loadResource;
 
 public class GraalEngine {
 
+    private final GraalVertx vertx;
     private final HostAccess hostAccess;
     private final Engine engine;
     private final List<Source> polyfillScripts = Arrays.asList(
@@ -44,7 +46,9 @@ public class GraalEngine {
      *
      * @param contextLogger - Logger to use for the engine itself
      */
-    public GraalEngine(ContextLogger contextLogger) {
+    public GraalEngine(Vertx vertx, ContextLogger contextLogger) {
+        this.vertx = new GraalVertx(vertx);
+
         // cache common source lookups
         final Source error = Source.create("js", "Error");
         final Source arrayBuffer = Source.create("js", "ArrayBuffer");
@@ -153,7 +157,8 @@ public class GraalEngine {
                 "java.time.Instant",
                 "io.vertx.core.json.Json",
                 "io.vertx.core.json.JsonArray",
-                "io.vertx.core.json.JsonObject");
+                "io.vertx.core.json.JsonObject",
+                "io.vertx.reactivex.core.Vertx");
 
         final Context.Builder builder = Context.newBuilder("js")
                 .engine(engine)
@@ -174,7 +179,9 @@ public class GraalEngine {
         Context context = builder.build();
 
         // Load default scripts into the context
+        context.getBindings(JsUtils.LANG).putMember("vertx", vertx);
         polyfillScripts.forEach(context::eval);
+        context.getBindings(JsUtils.LANG).removeMember("vertx");
 
         // Load event script into the context and return
         return Try.of(() -> Files.readString(Paths.get(scriptLocation)))

@@ -16,6 +16,7 @@ import com.tracelink.dnp.sdk.context.worldview.TLDBClientsCache;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientsRxCache;
 import com.tracelink.dnp.sdk.graal.GraalEngine;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
+import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.sdk.utils.TlLogHandler;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
@@ -25,6 +26,7 @@ import io.netty.buffer.Unpooled;
 import io.reactivex.Single;
 import io.reactivex.plugins.RxJavaPlugins;
 import io.reactivex.schedulers.Schedulers;
+import io.vertx.core.Handler;
 import io.vertx.core.buffer.Buffer;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.EventBus;
@@ -54,6 +56,7 @@ import java.util.stream.Collectors;
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static com.tracelink.dnp.utils.ResourceUtils.loadResource;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 
 public class JsTestBase extends ContextTestHelper {
@@ -68,6 +71,7 @@ public class JsTestBase extends ContextTestHelper {
     protected GraalEngine graalEngine;
     protected DnpContextJs dnpContextJs;
     protected DnpContextRx dnpContext;
+    private Vertx vertx;
 
     @Before
     public void beforeEach() throws Exception {
@@ -75,9 +79,15 @@ public class JsTestBase extends ContextTestHelper {
         RxJavaPlugins.setIoSchedulerHandler(scheduler -> Schedulers.trampoline());
 
         contextLogger = PowerMockito.mock(ContextLogger.class);
-        Vertx vertx = PowerMockito.mock(Vertx.class);
         eventBus = PowerMockito.mock(EventBus.class);
+
+        vertx = PowerMockito.mock(Vertx.class);
         PowerMockito.when(vertx.eventBus()).thenReturn(eventBus);
+        PowerMockito.doAnswer(inv -> {
+            Handler<Void> handler = inv.getArgument(0);
+            handler.handle(null);
+            return null;
+        }).when(vertx).runOnContext(any());
 
         PrefixLookupManager prefixLookupManager = PowerMockito.mock(PrefixLookupManager.class);
         PowerMockito.when(prefixLookupManager.getPrefix(anyString(), anyString(), anyString()))
@@ -99,7 +109,7 @@ public class JsTestBase extends ContextTestHelper {
         HeadersInternalRequestHeaderV2 header = createRequestHeader();
         ModuleContext moduleContext = buildModuleContext();
 
-        graalEngine = new GraalEngine(contextLogger);
+        graalEngine = new GraalEngine(vertx, contextLogger);
         dnpContext = DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
                 .withConfig(defaultConfig)
                 .withHeader(header)
@@ -214,6 +224,7 @@ public class JsTestBase extends ContextTestHelper {
         builder.option("js.ecmascript-version", System.getProperty("js.ecmascript-version", "2019"));
 
         Context context = builder.build();
+        context.getBindings(JsUtils.LANG).putMember("vertx", vertx);
         context.eval(Source.create(LANG, loadResource("/js/polyfill/json.js")));
         context.eval(Source.create(LANG, loadResource("/js/polyfill/global.js")));
         context.eval(Source.create(LANG, loadResource("/js/polyfill/date.js")));

@@ -24,6 +24,8 @@ import java.util.stream.Stream;
 
 public class JsUtils {
 
+    public static final String LANG = "js";
+
     /**
      * Wrap a native Java object for access in JavaScript.
      *

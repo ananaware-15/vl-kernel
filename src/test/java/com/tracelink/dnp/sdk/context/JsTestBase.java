@@ -39,6 +39,7 @@ import org.graalvm.polyglot.PolyglotAccess;
 import org.graalvm.polyglot.Source;
 import org.graalvm.polyglot.Value;
 import org.junit.Before;
+import org.junit.BeforeClass;
 import org.mockito.Mock;
 import org.powermock.api.mockito.PowerMockito;
 
@@ -61,24 +62,20 @@ import static org.mockito.ArgumentMatchers.anyString;
 
 public class JsTestBase extends ContextTestHelper {
     protected static final String LANG = "js";
+    protected static GraalEngine graalEngine;
+    private static Vertx vertx;
 
     @Mock
     protected ContextLogger contextLogger;
 
     @Mock
-    protected EventBus eventBus;
+    protected static EventBus eventBus;
 
-    protected GraalEngine graalEngine;
     protected DnpContextJs dnpContextJs;
     protected DnpContextRx dnpContext;
-    private Vertx vertx;
 
-    @Before
-    public void beforeEach() throws Exception {
-        super.beforeEach();
-        RxJavaPlugins.setIoSchedulerHandler(scheduler -> Schedulers.trampoline());
-
-        contextLogger = PowerMockito.mock(ContextLogger.class);
+    @BeforeClass
+    public static void beforeAll() {
         eventBus = PowerMockito.mock(EventBus.class);
 
         vertx = PowerMockito.mock(Vertx.class);
@@ -88,6 +85,17 @@ public class JsTestBase extends ContextTestHelper {
             handler.handle(null);
             return null;
         }).when(vertx).runOnContext(any());
+
+        ContextLogger logger = PowerMockito.mock(ContextLogger.class);
+        graalEngine = new GraalEngine(vertx, logger);
+    }
+
+    @Before
+    public void beforeEach() throws Exception {
+        super.beforeEach();
+        RxJavaPlugins.setIoSchedulerHandler(scheduler -> Schedulers.trampoline());
+
+        contextLogger = PowerMockito.mock(ContextLogger.class);
 
         PrefixLookupManager prefixLookupManager = PowerMockito.mock(PrefixLookupManager.class);
         PowerMockito.when(prefixLookupManager.getPrefix(anyString(), anyString(), anyString()))
@@ -109,7 +117,6 @@ public class JsTestBase extends ContextTestHelper {
         HeadersInternalRequestHeaderV2 header = createRequestHeader();
         ModuleContext moduleContext = buildModuleContext();
 
-        graalEngine = new GraalEngine(vertx, contextLogger);
         dnpContext = DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
                 .withConfig(defaultConfig)
                 .withHeader(header)

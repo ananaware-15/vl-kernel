@@ -27,6 +27,7 @@ import io.reactivex.Single;
 import io.vertx.core.json.jackson.JacksonCodec;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.StringUtils;
+import org.graalvm.polyglot.Value;
 
 import java.util.concurrent.ExecutorService;
 
@@ -167,16 +168,26 @@ public class DnpEventProcessorJs<T extends TLObject, V extends TLObject>
 
 
         public CompletableSource preRegister(DnpContextJs dnpContextJs) {
-            return execute("preRegister", dnpContextJs).toMaybe().ignoreElement();
+            return execute("preRegister", dnpContextJs)
+                    .recoverWith(this::ignoreUnsupportedOperationException)
+                    .toMaybe()
+                    .ignoreElement();
         }
 
         public CompletableSource preDestroy(DnpContextJs dnpContextJs) {
-            return execute("preDestroy", dnpContextJs).toMaybe().ignoreElement();
+            return execute("preDestroy", dnpContextJs)
+                    .recoverWith(this::ignoreUnsupportedOperationException)
+                    .toMaybe()
+                    .ignoreElement();
         }
 
         public Single<V> processEvent(DnpContextJs dnpContextJs, T request) {
             return asyncExecuteAsSingle("handleEvent", dnpContextJs, request)
                     .map(val -> JacksonCodec.decodeValue(val, responseClass));
+        }
+
+        private Try<Value> ignoreUnsupportedOperationException(Throwable throwable) {
+            return throwable instanceof UnsupportedOperationException ? Try.success(null) : Try.failure(throwable);
         }
     }
 }

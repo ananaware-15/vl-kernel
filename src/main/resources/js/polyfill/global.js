@@ -13,7 +13,7 @@
  *  See the License for the specific language governing permissions and
  *  limitations under the License.
  */
-(function (global) {
+(function (global, vertx) {
   'use strict';
 
   const System = Java.type('java.lang.System');
@@ -80,16 +80,6 @@
     }),
     engine: 'graaljs',
 
-    exit: function (exitCode) {
-      vertx.close(function (res) {
-        if (res.failed()) {
-          System.exit(-1);
-        } else {
-          System.exit(exitCode || 0);
-        }
-      });
-    },
-
     nextTick: function (callback) {
       const args = Array.prototype.slice.call(arguments, 1);
       vertx.runOnContext(function () {
@@ -114,4 +104,4 @@
     })
   };
 
-})(this);
+})(this, vertx);

@@ -1,11 +1,9 @@
 package com.tracelink.dnp.sdk.context.logging.js;
 
 import com.tracelink.dnp.sdk.context.JsTestBase;
-import com.tracelink.dnp.sdk.context.js.DnpContextJs;
-import com.tracelink.dnp.utils.functional.Try;
-import org.graalvm.polyglot.Context;
-import org.graalvm.polyglot.Source;
-import org.graalvm.polyglot.Value;
+import com.tracelink.dnp.sdk.graal.GraalEventContext;
+import com.tracelink.dnp.utils.parser.Json;
+import com.tracelink.dnp.utils.parser.TypeReferences;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -20,41 +18,40 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import java.util.Arrays;
 import java.util.List;
 
-import static com.tracelink.dnp.utils.ResourceUtils.loadResource;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.Assert.assertThat;
+import static org.junit.Assert.fail;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 public class ContextLoggerJsTest extends JsTestBase {
 
-    private Context context;
-    private DnpContextJs dnpContextJs;
+    private static final String scriptLocation = "src/test/resources/js/context/logging/contextLogTest.js";
 
     @Before
     public void beforeEach() throws Exception {
         super.beforeEach();
-
-        context = createContext();
-        context.eval(Source.create(LANG, loadResource("/js/context/logging/contextLogTest.js")));
-
-        dnpContextJs = new DnpContextJs(dnpContext).init(context);
     }
 
     @Test
     public void testTrace() {
         PowerMockito.when(contextLogger.isTraceEnabled()).thenReturn(true);
 
-        Value func = context.getBindings(LANG).getMember("testTrace");
-        assertThat(func, is(not(nullValue())));
+        GraalEventContext graalEventContext = createContext("testTrace");
+        assertThat(graalEventContext, is(not(nullValue())));
 
-        var result = Try.of(() -> func.execute(dnpContextJs));
-        assertThat(result.isSuccess(), is(true));
-        assertThat(result.get().isBoolean(), is(true));
-        assertThat(result.get().asBoolean(), is(true));
+        graalEventContext.handleEvent("")
+                .doOnSuccess(str -> Json.decodeValue(str, TypeReferences.MAP_STRING_OBJECT)
+                        .onSuccess(map -> {
+                            assertThat(map.containsKey("enabled"), is(true));
+                            assertThat(map.get("enabled"), is(true));
+                        })
+                        .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
+                .test()
+                .assertNoErrors();
 
         Mockito.verify(contextLogger).isTraceEnabled();
 
@@ -102,13 +99,18 @@ public class ContextLoggerJsTest extends JsTestBase {
     public void testDebug() {
         PowerMockito.when(contextLogger.isDebugEnabled()).thenReturn(true);
 
-        Value func = context.getBindings(LANG).getMember("testDebug");
-        assertThat(func, is(not(nullValue())));
+        GraalEventContext graalEventContext = createContext("testDebug");
+        assertThat(graalEventContext, is(not(nullValue())));
 
-        var result = Try.of(() -> func.execute(dnpContextJs));
-        assertThat(result.isSuccess(), is(true));
-        assertThat(result.get().isBoolean(), is(true));
-        assertThat(result.get().asBoolean(), is(true));
+        graalEventContext.handleEvent("")
+                .doOnSuccess(str -> Json.decodeValue(str, TypeReferences.MAP_STRING_OBJECT)
+                        .onSuccess(map -> {
+                            assertThat(map.containsKey("enabled"), is(true));
+                            assertThat(map.get("enabled"), is(true));
+                        })
+                        .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
+                .test()
+                .assertNoErrors();
 
         Mockito.verify(contextLogger).isDebugEnabled();
 
@@ -157,13 +159,18 @@ public class ContextLoggerJsTest extends JsTestBase {
     public void testInfo() {
         PowerMockito.when(contextLogger.isInfoEnabled()).thenReturn(true);
 
-        Value func = context.getBindings(LANG).getMember("testInfo");
-        assertThat(func, is(not(nullValue())));
+        GraalEventContext graalEventContext = createContext("testInfo");
+        assertThat(graalEventContext, is(not(nullValue())));
 
-        var result = Try.of(() -> func.execute(dnpContextJs));
-        assertThat(result.isSuccess(), is(true));
-        assertThat(result.get().isBoolean(), is(true));
-        assertThat(result.get().asBoolean(), is(true));
+        graalEventContext.handleEvent("")
+                .doOnSuccess(str -> Json.decodeValue(str, TypeReferences.MAP_STRING_OBJECT)
+                        .onSuccess(map -> {
+                            assertThat(map.containsKey("enabled"), is(true));
+                            assertThat(map.get("enabled"), is(true));
+                        })
+                        .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
+                .test()
+                .assertNoErrors();
 
         Mockito.verify(contextLogger).isInfoEnabled();
 
@@ -213,13 +220,18 @@ public class ContextLoggerJsTest extends JsTestBase {
     public void testWarn() {
         PowerMockito.when(contextLogger.isWarnEnabled()).thenReturn(true);
 
-        Value func = context.getBindings(LANG).getMember("testWarn");
-        assertThat(func, is(not(nullValue())));
+        GraalEventContext graalEventContext = createContext("testWarn");
+        assertThat(graalEventContext, is(not(nullValue())));
 
-        var result = Try.of(() -> func.execute(dnpContextJs));
-        assertThat(result.isSuccess(), is(true));
-        assertThat(result.get().isBoolean(), is(true));
-        assertThat(result.get().asBoolean(), is(true));
+        graalEventContext.handleEvent("")
+                .doOnSuccess(str -> Json.decodeValue(str, TypeReferences.MAP_STRING_OBJECT)
+                        .onSuccess(map -> {
+                            assertThat(map.containsKey("enabled"), is(true));
+                            assertThat(map.get("enabled"), is(true));
+                        })
+                        .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
+                .test()
+                .assertNoErrors();
 
         Mockito.verify(contextLogger).isWarnEnabled();
 
@@ -268,13 +280,18 @@ public class ContextLoggerJsTest extends JsTestBase {
     public void testError() {
         PowerMockito.when(contextLogger.isErrorEnabled()).thenReturn(true);
 
-        Value func = context.getBindings(LANG).getMember("testError");
-        assertThat(func, is(not(nullValue())));
+        GraalEventContext graalEventContext = createContext("testError");
+        assertThat(graalEventContext, is(not(nullValue())));
 
-        var result = Try.of(() -> func.execute(dnpContextJs));
-        assertThat(result.isSuccess(), is(true));
-        assertThat(result.get().isBoolean(), is(true));
-        assertThat(result.get().asBoolean(), is(true));
+        graalEventContext.handleEvent("")
+                .doOnSuccess(str -> Json.decodeValue(str, TypeReferences.MAP_STRING_OBJECT)
+                        .onSuccess(map -> {
+                            assertThat(map.containsKey("enabled"), is(true));
+                            assertThat(map.get("enabled"), is(true));
+                        })
+                        .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
+                .test()
+                .assertNoErrors();
 
         Mockito.verify(contextLogger).isErrorEnabled();
 
@@ -319,5 +336,14 @@ public class ContextLoggerJsTest extends JsTestBase {
             assertThat(exCaptor.getAllValues().get(0).getMessage(), is("Bad things for error"));
             assertThat(exCaptor.getAllValues().get(1).getMessage(), is("Console error exception"));
         }
+    }
+
+    private GraalEventContext createContext(String handlerEntryPoint) {
+        return graalEngine.newEventContext(dnpContextJs, scriptLocation, handlerEntryPoint)
+                .getOrElseGet(ex -> {
+                    ex.printStackTrace();
+                    fail("Failed to create Event Context: " + ex.getMessage());
+                    return null;
+                });
     }
 }

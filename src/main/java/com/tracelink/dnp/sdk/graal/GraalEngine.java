@@ -2,11 +2,13 @@ package com.tracelink.dnp.sdk.graal;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
+import com.tracelink.dnp.sdk.context.logging.js.ContextLoggerJs;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.sdk.utils.TlLogHandler;
 import com.tracelink.dnp.utils.functional.Try;
 import io.netty.buffer.Unpooled;
 import io.vertx.core.buffer.Buffer;
+import io.vertx.reactivex.core.Vertx;
 import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.Engine;
 import org.graalvm.polyglot.EnvironmentAccess;
@@ -31,20 +33,28 @@ import static com.tracelink.dnp.utils.ResourceUtils.loadResource;
 
 public class GraalEngine {
 
+    private final GraalVertx vertx;
+    private final ContextLoggerJs loggerJs;
     private final HostAccess hostAccess;
     private final Engine engine;
     private final List<Source> polyfillScripts = Arrays.asList(
             Source.create(JsUtils.LANG, loadResource("/js/polyfill/json.js")),
             Source.create(JsUtils.LANG, loadResource("/js/polyfill/global.js")),
-            Source.create(JsUtils.LANG, loadResource("/js/polyfill/date.js"))
+            Source.create(JsUtils.LANG, loadResource("/js/polyfill/date.js")),
+            Source.create(JsUtils.LANG, loadResource("/js/polyfill/console.js")),
+            Source.create(JsUtils.LANG, loadResource("/js/polyfill/createPromise.js"))
     );
 
     /**
      * Construct a new GraalEngine.
      *
+     * @param vertx         - Vertx instance
      * @param contextLogger - Logger to use for the engine itself
      */
-    public GraalEngine(ContextLogger contextLogger) {
+    public GraalEngine(Vertx vertx, ContextLogger contextLogger) {
+        this.vertx = new GraalVertx(vertx);
+        this.loggerJs = new ContextLoggerJs(contextLogger);
+
         // cache common source lookups
         final Source error = Source.create("js", "Error");
         final Source arrayBuffer = Source.create("js", "ArrayBuffer");
@@ -127,27 +137,11 @@ public class GraalEngine {
     }
 
     /**
-     * Construct a new Graal Context that wraps a JavaScript event handler.
+     * Create a new Context.
      *
-     * @param dnpContextJs   - DNP Context JS
-     * @param scriptLocation - Script location
-     * @return GraalEventContext
+     * @return New Graal Context
      */
-    public Try<GraalEventContext> newEventContext(DnpContextJs dnpContextJs, String scriptLocation) {
-        return newEventContext(dnpContextJs, scriptLocation, GraalEventContext.EVENT_HANDLER_NAME);
-    }
-
-    /**
-     * Construct a new Graal Context that wraps a JavaScript event handler.
-     *
-     * @param dnpContextJs      - DNP Context JS
-     * @param scriptLocation    - Script location
-     * @param handlerEntryPoint - Name of the function that is the handler's entry point
-     * @return GraalEventContext
-     */
-    public Try<GraalEventContext> newEventContext(DnpContextJs dnpContextJs,
-                                                  String scriptLocation,
-                                                  String handlerEntryPoint) {
+    public Context newContext() {
         final List<String> allowedClasses = Arrays.asList(
                 "java.lang.System",
                 "java.time.Instant",
@@ -174,7 +168,37 @@ public class GraalEngine {
         Context context = builder.build();
 
         // Load default scripts into the context
+        context.getBindings(JsUtils.LANG).putMember("vertx", vertx);
+        context.getBindings(JsUtils.LANG).putMember("log", loggerJs);
         polyfillScripts.forEach(context::eval);
+        context.getBindings(JsUtils.LANG).removeMember("vertx");
+
+        return context;
+    }
+
+    /**
+     * Construct a new Graal Context that wraps a JavaScript event handler.
+     *
+     * @param dnpContextJs   - DNP Context JS
+     * @param scriptLocation - Script location
+     * @return GraalEventContext
+     */
+    public Try<GraalEventContext> newEventContext(DnpContextJs dnpContextJs, String scriptLocation) {
+        return newEventContext(dnpContextJs, scriptLocation, GraalEventContext.EVENT_HANDLER_NAME);
+    }
+
+    /**
+     * Construct a new Graal Context that wraps a JavaScript event handler.
+     *
+     * @param dnpContextJs      - DNP Context JS
+     * @param scriptLocation    - Script location
+     * @param handlerEntryPoint - Name of the function that is the handler's entry point
+     * @return GraalEventContext
+     */
+    public Try<GraalEventContext> newEventContext(DnpContextJs dnpContextJs,
+                                                  String scriptLocation,
+                                                  String handlerEntryPoint) {
+        Context context = newContext();
 
         // Load event script into the context and return
         return Try.of(() -> Files.readString(Paths.get(scriptLocation)))

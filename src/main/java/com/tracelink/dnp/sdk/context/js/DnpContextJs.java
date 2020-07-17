@@ -7,6 +7,7 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.sdk.context.logging.js.ContextLoggerJs;
 import com.tracelink.dnp.sdk.context.policy.js.PolicyClientJs;
 import com.tracelink.dnp.sdk.context.transport.js.TransportClientJs;
+import com.tracelink.dnp.sdk.utils.JsUtils;
 import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Source;
@@ -46,11 +47,10 @@ public class DnpContextJs implements TLContext {
      * @return The current instance, for chaining
      */
     public DnpContextJs init(Context context) {
-        context.getBindings("js").putMember("log", logger);
-        context.eval(Source.create("js", loadResource("/js/polyfill/console.js")));
-        context.eval(Source.create("js", loadResource("/js/polyfill/createPromise.js")));
+        context.getBindings(JsUtils.LANG).putMember("log", logger);
+        context.eval(Source.create(JsUtils.LANG, loadResource("/js/polyfill/console.js")));
 
-        this.createPromiseFunction = context.getBindings("js").getMember("_tlAwaitExecutor");
+        this.createPromiseFunction = context.getBindings(JsUtils.LANG).getMember("_tlAwaitExecutor");
         return this;
     }
 

@@ -187,7 +187,7 @@ public class DnpEventProcessorJs<T extends TLObject, V extends TLObject>
         }
 
         private Try<Value> ignoreUnsupportedOperationException(Throwable throwable) {
-            return throwable instanceof UnsupportedOperationException ? Try.ofNullable(null) : Try.failure(throwable);
+            return throwable instanceof UnsupportedOperationException ? Try.success(null) : Try.failure(throwable);
         }
     }
 }

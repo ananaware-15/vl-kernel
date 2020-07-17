@@ -6,21 +6,13 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
-import com.tracelink.dnp.sdk.context.js.JsError;
-import com.tracelink.dnp.sdk.context.js.JsPromiseBase;
+import com.tracelink.dnp.sdk.graal.GraalEventContext;
 import com.tracelink.dnp.sdk.models.Hello;
 import com.tracelink.dnp.sdk.models.HelloRequest;
-import com.tracelink.dnp.sdk.utils.JsUtils;
-import com.tracelink.dnp.utils.RxUtils;
-import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import io.reactivex.Single;
-import org.graalvm.polyglot.Context;
-import org.graalvm.polyglot.Source;
-import org.graalvm.polyglot.Value;
-import org.graalvm.polyglot.proxy.ProxyExecutable;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -34,15 +26,13 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicBoolean;
 
-import static com.tracelink.dnp.utils.ResourceUtils.loadResource;
 import static org.hamcrest.Matchers.emptyOrNullString;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.Assert.assertThat;
-import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 
@@ -52,26 +42,23 @@ import static org.mockito.ArgumentMatchers.anyString;
 public class PolicyClientJsTest extends JsTestBase {
 
     private static final long TIMEOUT = 10000;
+    private static final String scriptLocation = "src/test/resources/js/context/policy/policyClientTest.js";
     private static final String ERR_MSG = "Expected error";
 
     private PolicyClientRx policyClient;
-    private Context context;
-    private Value handleEventFunction;
-    private DnpContextJs dnpContextJs;
+    private DnpContextRx contextSpy;
+    private GraalEventContext graalEventContext;
 
     @Before
     public void beforeEach() throws Exception {
         super.beforeEach();
 
         policyClient = PowerMockito.mock(PolicyClientRx.class);
-        DnpContextRx contextSpy = Mockito.spy(dnpContext);
+        contextSpy = Mockito.spy(dnpContext);
         PowerMockito.when(contextSpy.policy()).thenReturn(policyClient);
 
-        context = createContext();
-        context.eval(Source.create(LANG, loadResource("/js/context/policy/policyClientTest.js")));
-
-        handleEventFunction = context.getBindings(LANG).getMember("handleEvent");
-        dnpContextJs = new DnpContextJs(contextSpy).init(context);
+        graalEventContext = graalEngine.newEventContext(new DnpContextJs(contextSpy), scriptLocation)
+                .orElseThrow(ex -> (Exception) ex);
     }
 
     @Test(timeout = TIMEOUT)
@@ -86,43 +73,20 @@ public class PolicyClientJsTest extends JsTestBase {
         });
 
         HelloRequest request = new HelloRequest(policyName);
-        Value event = JsUtils.wrapObjectForJavaScript(request);
+        String event = Json.encode(request).orElse("");
+        AtomicBoolean complete = new AtomicBoolean(false);
 
-        var result = Try.of(() -> handleEventFunction.execute(dnpContextJs, event));
-        assertThat(result.isSuccess(), is(true));
-
-        final CompletableFuture<String> future = new CompletableFuture<>();
-        var promise = result.get();
-        promise.invokeMember("then", (ProxyExecutable) (arguments) -> {
-            Value arg = arguments[0];
-            String json = getPromiseValue(arg);
-            Map<String, Object> valMap = Json.decodeValue(json, TypeReferences.MAP_STRING_OBJECT)
-                    .getOrElseGet(ex -> getJsErrorMap("Return decode error", ex));
-
-            if (JsPromiseBase.SIG.equals(valMap.get("id"))) {
-                future.completeExceptionally(JsError.fromMap(valMap).toThrowable());
-            } else {
-                future.complete(json);
-            }
-
-            return null;
-        }, (ProxyExecutable) (arguments) -> {
-            String json = getPromiseValue(arguments[0]);
-            fail("Promise should have been resolved, instead got: " + json);
-            future.completeExceptionally(new Exception(json));
-            return null;
-        });
-
-        RxUtils.fromFuture(future)
+        graalEventContext.handleEvent(event)
                 .doOnSuccess(data -> {
                     assertThat(data, is(not(emptyOrNullString())));
 
                     Map<String, Object> response = Json.decodeValue(data, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
                     assertThat(response.get("verified"), is(verify));
+                    complete.set(true);
                 })
                 .test()
                 .assertNoErrors();
-        assertThat(future.isDone(), is(true));
+        assertThat(complete.get(), is(true));
 
         ArgumentCaptor<String> msgCaptor = ArgumentCaptor.forClass(String.class);
         Mockito.verify(contextLogger, Mockito.times(2)).info(msgCaptor.capture());
@@ -131,7 +95,7 @@ public class PolicyClientJsTest extends JsTestBase {
     }
 
     @Test(timeout = TIMEOUT)
-    public void testHandleEventForDataSuccess() {
+    public void testHandleEventForDataSuccess() throws Throwable {
         final String policyName = "my-policy";
         final boolean verify = true;
         final HelloRequest request = new HelloRequest(policyName);
@@ -150,44 +114,23 @@ public class PolicyClientJsTest extends JsTestBase {
             return Single.just(verify);
         });
 
-        Value event = JsUtils.wrapObjectForJavaScript(request);
+        String event = Json.encode(request).orElse("");
+        AtomicBoolean complete = new AtomicBoolean(false);
 
-        Value handleEventFunction = context.getBindings(LANG).getMember("handleEventForData");
-        var result = Try.of(() -> handleEventFunction.execute(dnpContextJs, event));
-        assertThat(result.isSuccess(), is(true));
+        graalEventContext = graalEngine.newEventContext(new DnpContextJs(contextSpy), scriptLocation, "handleEventForData")
+                .orElseThrow(ex -> ex);
 
-        final CompletableFuture<String> future = new CompletableFuture<>();
-        var promise = result.get();
-        promise.invokeMember("then", (ProxyExecutable) (arguments) -> {
-            Value arg = arguments[0];
-            String json = getPromiseValue(arg);
-            Map<String, Object> valMap = Json.decodeValue(json, TypeReferences.MAP_STRING_OBJECT)
-                    .getOrElseGet(ex -> getJsErrorMap("Return decode error", ex));
-
-            if (JsPromiseBase.SIG.equals(valMap.get("id"))) {
-                future.completeExceptionally(JsError.fromMap(valMap).toThrowable());
-            } else {
-                future.complete(json);
-            }
-
-            return null;
-        }, (ProxyExecutable) (arguments) -> {
-            String json = getPromiseValue(arguments[0]);
-            fail("Promise should have been resolved, instead got: " + json);
-            future.completeExceptionally(new Exception(json));
-            return null;
-        });
-
-        RxUtils.fromFuture(future)
+        graalEventContext.handleEvent(event)
                 .doOnSuccess(data -> {
                     assertThat(data, is(not(emptyOrNullString())));
 
                     Map<String, Object> response = Json.decodeValue(data, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
                     assertThat(response.get("verified"), is(verify));
+                    complete.set(true);
                 })
                 .test()
                 .assertNoErrors();
-        assertThat(future.isDone(), is(true));
+        assertThat(complete.get(), is(true));
 
         ArgumentCaptor<String> msgCaptor = ArgumentCaptor.forClass(String.class);
         Mockito.verify(contextLogger, Mockito.times(2)).info(msgCaptor.capture());
@@ -206,41 +149,18 @@ public class PolicyClientJsTest extends JsTestBase {
         });
 
         HelloRequest request = new HelloRequest(policyName);
-        Value event = JsUtils.wrapObjectForJavaScript(request);
+        String event = Json.encode(request).orElse("");
+        AtomicBoolean complete = new AtomicBoolean(false);
 
-        var result = Try.of(() -> handleEventFunction.execute(dnpContextJs, event));
-        assertThat(result.isSuccess(), is(true));
-
-        final CompletableFuture<String> future = new CompletableFuture<>();
-        var promise = result.get();
-        promise.invokeMember("then", (ProxyExecutable) (arguments) -> {
-            String json = getPromiseValue(arguments[0]);
-            fail("Promise should have been rejected, instead got: " + json);
-            future.complete(json);
-            return null;
-        }, (ProxyExecutable) (arguments) -> {
-            Value arg = arguments[0];
-            String json = getPromiseValue(arg);
-            Map<String, Object> valMap = Json.decodeValue(json, TypeReferences.MAP_STRING_OBJECT)
-                    .getOrElseGet(ex -> getJsErrorMap("Return decode error", ex));
-
-            if (JsPromiseBase.SIG.equals(valMap.get("id"))) {
-                future.completeExceptionally(JsError.fromMap(valMap).toThrowable());
-            } else {
-                future.complete(json);
-            }
-
-            return null;
-        });
-
-        RxUtils.fromFuture(future)
+        graalEventContext.handleEvent(event)
                 .doOnError(ex -> {
                     assertThat(ex, is(not(nullValue())));
                     assertThat(ex.getMessage(), is(ERR_MSG));
+                    complete.set(true);
                 })
                 .test()
                 .assertError(ex -> ex instanceof BadRequestException);
-        assertThat(future.isDone(), is(true));
+        assertThat(complete.get(), is(true));
 
         ArgumentCaptor<String> msgCaptor = ArgumentCaptor.forClass(String.class);
         Mockito.verify(contextLogger, Mockito.times(2)).info(msgCaptor.capture());

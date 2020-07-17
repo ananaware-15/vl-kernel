@@ -48,6 +48,7 @@ public class GraalEngine {
     /**
      * Construct a new GraalEngine.
      *
+     * @param vertx         - Vertx instance
      * @param contextLogger - Logger to use for the engine itself
      */
     public GraalEngine(Vertx vertx, ContextLogger contextLogger) {
@@ -146,8 +147,7 @@ public class GraalEngine {
                 "java.time.Instant",
                 "io.vertx.core.json.Json",
                 "io.vertx.core.json.JsonArray",
-                "io.vertx.core.json.JsonObject",
-                "io.vertx.reactivex.core.Vertx");
+                "io.vertx.core.json.JsonObject");
 
         final Context.Builder builder = Context.newBuilder("js")
                 .engine(engine)

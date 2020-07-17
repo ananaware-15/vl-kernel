@@ -24,8 +24,8 @@ public class GraalVertx  {
     }
 
     /**
-     * Set a one-shot timer to fire after <code>delay</code> milliseconds, at which point <code>handler</code> will be called with
-     * the id of the timer.
+     * Set a one-shot timer to fire after <code>delay</code> milliseconds, at which point <code>handler</code> will
+     * be called with the id of the timer.
      * @param delay the delay in milliseconds, after which the timer will fire
      * @param handler the handler that will be called with the timer ID when the timer fires
      * @return the unique ID of the timer
@@ -36,8 +36,8 @@ public class GraalVertx  {
     }
 
     /**
-     * Set a periodic timer to fire every <code>delay</code> milliseconds, at which point <code>handler</code> will be called with
-     * the id of the timer.
+     * Set a periodic timer to fire every <code>delay</code> milliseconds, at which point <code>handler</code> will
+     * be called with the id of the timer.
      * @param delay the delay in milliseconds, after which the timer will fire
      * @param handler the handler that will be called with the timer ID when the timer fires
      * @return the unique ID of the timer

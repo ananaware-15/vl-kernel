@@ -10,9 +10,11 @@ import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
+import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.js.JsError;
 import com.tracelink.dnp.sdk.context.worldview.TLDBClientsCache;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientsRxCache;
+import com.tracelink.dnp.sdk.graal.GraalEngine;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.sdk.utils.TlLogHandler;
 import com.tracelink.dnp.utils.functional.Try;
@@ -63,6 +65,8 @@ public class JsTestBase extends ContextTestHelper {
     @Mock
     protected EventBus eventBus;
 
+    protected GraalEngine graalEngine;
+    protected DnpContextJs dnpContextJs;
     protected DnpContextRx dnpContext;
 
     @Before
@@ -95,6 +99,7 @@ public class JsTestBase extends ContextTestHelper {
         HeadersInternalRequestHeaderV2 header = createRequestHeader();
         ModuleContext moduleContext = buildModuleContext();
 
+        graalEngine = new GraalEngine(contextLogger);
         dnpContext = DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
                 .withConfig(defaultConfig)
                 .withHeader(header)
@@ -102,6 +107,7 @@ public class JsTestBase extends ContextTestHelper {
                 .withModuleContext(moduleContext)
                 .withVertx(vertx)
                 .buildRx();
+        dnpContextJs = new DnpContextJs(dnpContext);
     }
 
     protected Context createContext() {

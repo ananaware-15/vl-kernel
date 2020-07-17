@@ -3,17 +3,12 @@ package com.tracelink.dnp.sdk.context.worldview;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.S3Client;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
-import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
-import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.utils.functional.Try;
-import io.reactivex.Maybe;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import software.amazon.awssdk.core.BytesWrapper;
 import software.amazon.awssdk.core.ResponseBytes;
-import software.amazon.awssdk.core.async.AsyncRequestBody;
-import software.amazon.awssdk.core.async.AsyncResponseTransformer;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.core.sync.ResponseTransformer;
 import software.amazon.awssdk.services.s3.model.AbortMultipartUploadRequest;
@@ -183,10 +178,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                         .mapTry(is -> IOUtils.toString(is, Charset.defaultCharset()));
         }
 
-        return Try.failure(
-                new NotFoundException(String.format("S3 object in bucket %s with fullKey %s does not exist",
-                        bucket,
-                        fullKey)));
+        return Try.failure(createNotFoundException(bucket, fullKey));
     }
 
     /**
@@ -200,10 +192,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
         if (doesObjectExist(bucket, fullKey)) {
             return getObject(bucket, fullKey).map(BytesWrapper::asInputStream);
         }
-        return Try.failure(
-                new NotFoundException(String.format("S3 object in bucket %s with fullKey %s does not exist",
-                        bucket,
-                        fullKey)));
+        return Try.failure(createNotFoundException(bucket, fullKey));
     }
 
     /**
@@ -220,10 +209,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
             if (doesObjectExist(bucket, fullKey)) {
                 Try.of(() -> putObject(bucket, fullKey, inputStream, contentEncoding, true));
             }
-            return Try.failure(
-                    new NotFoundException(String.format("S3 object in bucket %s with fullKey %s does not exist",
-                            bucket,
-                            fullKey)));
+            return Try.failure(createNotFoundException(bucket, fullKey));
         }
         return Try.failure(new IllegalArgumentException("fullKey cannot be empty"));
     }
@@ -306,10 +292,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                         .build();
                 return Try.of(() -> s3Client.deleteObject(request)).map(resp -> true);
             } else {
-                return Try.failure(
-                        new NotFoundException(String.format("S3 object in bucket %s with fullKey %s does not exist",
-                                bucket,
-                                fullKey)));
+                return Try.failure(createNotFoundException(bucket, fullKey));
             }
         } else {
             return Try.failure(new IllegalArgumentException("keyRelative cannot be empty"));

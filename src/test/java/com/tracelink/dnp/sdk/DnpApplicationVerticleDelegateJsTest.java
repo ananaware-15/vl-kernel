@@ -19,7 +19,7 @@ public class DnpApplicationVerticleDelegateJsTest {
     @Test
     public void registerApplicationModules() {
         Try.run(() -> FieldUtils.writeDeclaredStaticField(
-                DnpApplicationVerticleDelegateJs.class,
+                JsUtils.class,
                 "JS_DIRECTORY",
                 JsUtils.getJarResourceFullPath("js"),
                 true)

@@ -4,25 +4,25 @@ import java.util.List;
 
 public class DnpJsYml {
 
-    private List<JSHandler> handlers;
+    private List<JsHandlerInfo> handlers;
 
     public DnpJsYml() {
     }
 
-    public List<JSHandler> getHandlers() {
+    public List<JsHandlerInfo> getHandlers() {
         return handlers;
     }
 
-    public void setHandlers(List<JSHandler> handlers) {
+    public void setHandlers(List<JsHandlerInfo> handlers) {
         this.handlers = handlers;
     }
 
-    public static class JSHandler {
+    public static class JsHandlerInfo {
         private String input;
         private String output;
         private String handler;
 
-        public JSHandler() {
+        public JsHandlerInfo() {
         }
 
         public String getInput() {

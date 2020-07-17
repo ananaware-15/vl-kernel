@@ -17,8 +17,9 @@ import org.apache.commons.lang3.StringUtils;
 import java.util.List;
 import java.util.Map;
 
+import static com.tracelink.dnp.sdk.utils.JsUtils.JS_DIRECTORY;
+
 public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticleDelegate {
-    private static String JS_DIRECTORY = "./build/output/js";
 
     DnpApplicationVerticleDelegateJs(TLApplicationVerticle parent) {
         super(parent);

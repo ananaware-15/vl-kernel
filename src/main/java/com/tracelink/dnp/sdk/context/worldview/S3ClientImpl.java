@@ -3,17 +3,12 @@ package com.tracelink.dnp.sdk.context.worldview;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.S3Client;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
-import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
-import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.utils.functional.Try;
-import io.reactivex.Maybe;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import software.amazon.awssdk.core.BytesWrapper;
 import software.amazon.awssdk.core.ResponseBytes;
-import software.amazon.awssdk.core.async.AsyncRequestBody;
-import software.amazon.awssdk.core.async.AsyncResponseTransformer;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.core.sync.ResponseTransformer;
 import software.amazon.awssdk.services.s3.model.AbortMultipartUploadRequest;
@@ -183,10 +178,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                         .mapTry(is -> IOUtils.toString(is, Charset.defaultCharset()));
         }
 
-        return Try.failure(
-                new NotFoundException(String.format("S3 object in bucket %s, fullKey %s does not exist",
-                        bucket,
-                        fullKey)));
+        return Try.failure(createNotFoundException(bucket, fullKey));
     }
 
     /**
@@ -200,10 +192,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
         if (doesObjectExist(bucket, fullKey)) {
             return getObject(bucket, fullKey).map(BytesWrapper::asInputStream);
         }
-        return Try.failure(
-                new NotFoundException(String.format("S3 object in bucket %s, fullKey %s does not exist",
-                        bucket,
-                        fullKey)));
+        return Try.failure(createNotFoundException(bucket, fullKey));
     }
 
     /**
@@ -220,10 +209,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
             if (doesObjectExist(bucket, fullKey)) {
                 Try.of(() -> putObject(bucket, fullKey, inputStream, contentEncoding, true));
             }
-            return Try.failure(
-                    new NotFoundException(String.format("S3 object in bucket %s, fullKey %s does not exist",
-                            bucket,
-                            fullKey)));
+            return Try.failure(createNotFoundException(bucket, fullKey));
         }
         return Try.failure(new IllegalArgumentException("fullKey cannot be empty"));
     }
@@ -295,56 +281,49 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
      * {@inheritDoc}
      */
     @Override
-    public Boolean delObject(S3TypeEnum s3TypeEnum, String keyRelative) {
-        String bucket = getBucketByType(s3TypeEnum);
-        String fullKey = generateKey(s3TypeEnum, keyRelative);
-        boolean retVal = false;
+    public Try<Boolean> delObject(S3TypeEnum s3TypeEnum, String keyRelative) {
         if (!isEmpty(keyRelative)) {
+            String bucket = getBucketByType(s3TypeEnum);
+            String fullKey = generateKey(s3TypeEnum, keyRelative);
             if (doesObjectExist(bucket, fullKey)) {
                 DeleteObjectRequest request = DeleteObjectRequest.builder()
                         .bucket(bucket)
                         .key(fullKey)
                         .build();
-                retVal = Try.run(() -> s3Client.deleteObject(request)).isSuccess();
+                return Try.of(() -> s3Client.deleteObject(request)).map(resp -> true);
+            } else {
+                return Try.failure(createNotFoundException(bucket, fullKey));
             }
+        } else {
+            return Try.failure(new IllegalArgumentException("keyRelative cannot be empty"));
         }
-        return retVal;
     }
 
     /**
      * {@inheritDoc}
      */
     @Override
-    public void putObjectBytes(S3TypeEnum s3TypeEnum, String keyRelative, byte[] bytes)
-            throws InternalServerErrorException {
-        Try.of(
-                () -> Maybe.fromFuture(s3AsyncClient.putObject(
-                        builder -> porBuilder(
-                                getBucketByType(s3TypeEnum),
-                                generateKey(s3TypeEnum, keyRelative),
-                                builder),
-                        AsyncRequestBody.fromBytes(bytes))
-                        .toCompletableFuture())
-                        .blockingGet())
-                .orElseThrow(this::throwInternalServerError);
+    public Try<PutObjectResponse> putObjectBytes(S3TypeEnum s3TypeEnum, String keyRelative, byte[] bytes) {
+        return Try.of(() -> s3Client.putObject(
+                builder -> porBuilder(
+                        getBucketByType(s3TypeEnum),
+                        generateKey(s3TypeEnum, keyRelative),
+                        builder),
+                RequestBody.fromBytes(bytes)));
     }
 
     /**
      * {@inheritDoc}
      */
     @Override
-    public byte[] getObjectBytes(S3TypeEnum s3TypeEnum, String keyRelative) throws InternalServerErrorException {
-        return Try.of(
-                () -> Maybe.fromFuture(s3AsyncClient.getObject(
-                        builder -> gorBuilder(
-                                getBucketByType(s3TypeEnum),
-                                generateKey(s3TypeEnum, keyRelative),
-                                builder),
-                        AsyncResponseTransformer.toBytes())
-                        .toCompletableFuture())
-                        .blockingGet())
-                .orElseThrow(this::throwInternalServerError)
-                .asByteArray();
+    public Try<byte[]> getObjectBytes(S3TypeEnum s3TypeEnum, String keyRelative) {
+        return Try.of(() -> s3Client.getObject(
+                builder -> gorBuilder(
+                        getBucketByType(s3TypeEnum),
+                        generateKey(s3TypeEnum, keyRelative),
+                        builder),
+                ResponseTransformer.toBytes())
+                .asByteArray());
     }
 
     /**

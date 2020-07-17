@@ -3,7 +3,7 @@ package com.tracelink.dnp.sdk.context.transport.js;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs.CreatePromiseFunction;
 import com.tracelink.dnp.sdk.context.js.JsPromise;
-import com.tracelink.dnp.sdk.context.js.JsPromiseImpl;
+import com.tracelink.dnp.sdk.context.js.JsPromiseJson;
 import io.reactivex.Single;
 import io.vertx.core.json.JsonObject;
 import org.graalvm.polyglot.HostAccess;
@@ -49,7 +49,7 @@ public class EventClientJs {
     }
 
     private Value createPromise(Single<String> sendResult) {
-        JsPromise executor = new JsPromiseImpl(sendResult);
+        JsPromise executor = new JsPromiseJson(sendResult);
         return createPromiseFunction.create(executor);
     }
 }

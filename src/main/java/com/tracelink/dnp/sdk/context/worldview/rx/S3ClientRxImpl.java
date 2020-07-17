@@ -71,8 +71,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
      * {@inheritDoc}
      */
     @Override
-    public Maybe<Boolean> doesObjectExist(S3TypeEnum s3TypeEnum, String keyRelative) {
-        return Maybe.just(super.doesObjectExistInternal(s3TypeEnum, keyRelative));
+    public Single<Boolean> doesObjectExist(S3TypeEnum s3TypeEnum, String keyRelative) {
+        return Single.just(super.doesObjectExistInternal(s3TypeEnum, keyRelative));
     }
 
     /**
@@ -207,7 +207,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 return putObject(bucket, fullKey, inputStream, contentEncoding, true);
             }
             return Single.error(
-                    new NotFoundException(String.format("S3 object in bucket %s, fullKey %s does not exist",
+                    new NotFoundException(String.format("S3 object in bucket %s with fullKey %s does not exist",
                             bucket,
                             fullKey)));
         }
@@ -299,7 +299,13 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         .bucket(bucket)
                         .key(fullKey)
                         .build();
-                retVal = Single.just(Try.run(() -> s3Client.deleteObject(request)).isSuccess());
+                retVal = Try.of(() -> s3Client.deleteObject(request)).map(resp -> true)
+                        .toSingle();
+            } else {
+                return Single.error(
+                        new NotFoundException(String.format("S3 object in bucket %s with fullKey %s does not exist",
+                                bucket,
+                                fullKey)));
             }
         }
         return retVal;
@@ -309,8 +315,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
      * {@inheritDoc}
      */
     @Override
-    public Single<PutObjectResponse> putObjectBytes(S3TypeEnum s3TypeEnum, String keyRelative, byte[] bytes)
-            throws InternalServerErrorException {
+    public Single<PutObjectResponse> putObjectBytes(S3TypeEnum s3TypeEnum, String keyRelative, byte[] bytes) {
         return Try.of(() -> s3AsyncClient.putObject(
                 builder -> porBuilder(
                         getBucketByType(s3TypeEnum),
@@ -323,8 +328,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
      * {@inheritDoc}
      */
     @Override
-    public Maybe<byte[]> getObjectBytes(S3TypeEnum s3TypeEnum, String keyRelative)
-            throws InternalServerErrorException {
+    public Maybe<byte[]> getObjectBytes(S3TypeEnum s3TypeEnum, String keyRelative) {
         return Try.of(() -> s3AsyncClient.getObject(
                 builder -> gorBuilder(
                         getBucketByType(s3TypeEnum),

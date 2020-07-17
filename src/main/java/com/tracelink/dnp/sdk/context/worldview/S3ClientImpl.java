@@ -184,7 +184,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
         }
 
         return Try.failure(
-                new NotFoundException(String.format("S3 object in bucket %s, fullKey %s does not exist",
+                new NotFoundException(String.format("S3 object in bucket %s with fullKey %s does not exist",
                         bucket,
                         fullKey)));
     }
@@ -201,7 +201,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
             return getObject(bucket, fullKey).map(BytesWrapper::asInputStream);
         }
         return Try.failure(
-                new NotFoundException(String.format("S3 object in bucket %s, fullKey %s does not exist",
+                new NotFoundException(String.format("S3 object in bucket %s with fullKey %s does not exist",
                         bucket,
                         fullKey)));
     }
@@ -221,7 +221,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                 Try.of(() -> putObject(bucket, fullKey, inputStream, contentEncoding, true));
             }
             return Try.failure(
-                    new NotFoundException(String.format("S3 object in bucket %s, fullKey %s does not exist",
+                    new NotFoundException(String.format("S3 object in bucket %s with fullKey %s does not exist",
                             bucket,
                             fullKey)));
         }
@@ -295,56 +295,52 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
      * {@inheritDoc}
      */
     @Override
-    public Boolean delObject(S3TypeEnum s3TypeEnum, String keyRelative) {
-        String bucket = getBucketByType(s3TypeEnum);
-        String fullKey = generateKey(s3TypeEnum, keyRelative);
-        boolean retVal = false;
+    public Try<Boolean> delObject(S3TypeEnum s3TypeEnum, String keyRelative) {
         if (!isEmpty(keyRelative)) {
+            String bucket = getBucketByType(s3TypeEnum);
+            String fullKey = generateKey(s3TypeEnum, keyRelative);
             if (doesObjectExist(bucket, fullKey)) {
                 DeleteObjectRequest request = DeleteObjectRequest.builder()
                         .bucket(bucket)
                         .key(fullKey)
                         .build();
-                retVal = Try.run(() -> s3Client.deleteObject(request)).isSuccess();
+                return Try.of(() -> s3Client.deleteObject(request)).map(resp -> true);
+            } else {
+                return Try.failure(
+                        new NotFoundException(String.format("S3 object in bucket %s with fullKey %s does not exist",
+                                bucket,
+                                fullKey)));
             }
+        } else {
+            return Try.failure(new IllegalArgumentException("keyRelative cannot be empty"));
         }
-        return retVal;
     }
 
     /**
      * {@inheritDoc}
      */
     @Override
-    public void putObjectBytes(S3TypeEnum s3TypeEnum, String keyRelative, byte[] bytes)
-            throws InternalServerErrorException {
-        Try.of(
-                () -> Maybe.fromFuture(s3AsyncClient.putObject(
-                        builder -> porBuilder(
-                                getBucketByType(s3TypeEnum),
-                                generateKey(s3TypeEnum, keyRelative),
-                                builder),
-                        AsyncRequestBody.fromBytes(bytes))
-                        .toCompletableFuture())
-                        .blockingGet())
-                .orElseThrow(this::throwInternalServerError);
+    public Try<PutObjectResponse> putObjectBytes(S3TypeEnum s3TypeEnum, String keyRelative, byte[] bytes) {
+        return Try.of(() -> s3Client.putObject(
+                builder -> porBuilder(
+                        getBucketByType(s3TypeEnum),
+                        generateKey(s3TypeEnum, keyRelative),
+                        builder),
+                RequestBody.fromBytes(bytes)));
     }
 
     /**
      * {@inheritDoc}
      */
     @Override
-    public byte[] getObjectBytes(S3TypeEnum s3TypeEnum, String keyRelative) throws InternalServerErrorException {
-        return Try.of(
-                () -> Maybe.fromFuture(s3AsyncClient.getObject(
-                        builder -> gorBuilder(
-                                getBucketByType(s3TypeEnum),
-                                generateKey(s3TypeEnum, keyRelative),
-                                builder),
-                        AsyncResponseTransformer.toBytes())
-                        .toCompletableFuture())
-                        .blockingGet())
-                .orElseThrow(this::throwInternalServerError)
-                .asByteArray();
+    public Try<byte[]> getObjectBytes(S3TypeEnum s3TypeEnum, String keyRelative) {
+        return Try.of(() -> s3Client.getObject(
+                builder -> gorBuilder(
+                        getBucketByType(s3TypeEnum),
+                        generateKey(s3TypeEnum, keyRelative),
+                        builder),
+                ResponseTransformer.toBytes())
+                .asByteArray());
     }
 
     /**

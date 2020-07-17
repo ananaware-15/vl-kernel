@@ -359,4 +359,10 @@ public abstract class BaseS3Client {
             return mapping;
         }
     }
+
+    protected NotFoundException createNotFoundException(String bucket, String fullKey) {
+        return new NotFoundException(String.format("S3 object in bucket %s with fullKey %s does not exist",
+                bucket,
+                fullKey));
+    }
 }

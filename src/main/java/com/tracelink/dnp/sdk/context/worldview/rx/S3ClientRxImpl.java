@@ -3,8 +3,6 @@ package com.tracelink.dnp.sdk.context.worldview.rx;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
-import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
-import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.sdk.context.worldview.BaseS3Client;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.utils.RxUtils;
@@ -48,7 +46,6 @@ import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.util.Collection;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ExecutionException;
 
 import static org.apache.commons.lang3.StringUtils.isEmpty;
 
@@ -71,8 +68,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
      * {@inheritDoc}
      */
     @Override
-    public Maybe<Boolean> doesObjectExist(S3TypeEnum s3TypeEnum, String keyRelative) {
-        return Maybe.just(super.doesObjectExistInternal(s3TypeEnum, keyRelative));
+    public Single<Boolean> doesObjectExist(S3TypeEnum s3TypeEnum, String keyRelative) {
+        return Single.fromCallable(() -> super.doesObjectExistInternal(s3TypeEnum, keyRelative));
     }
 
     /**
@@ -206,10 +203,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             if (doesObjectExist(bucket, fullKey)) {
                 return putObject(bucket, fullKey, inputStream, contentEncoding, true);
             }
-            return Single.error(
-                    new NotFoundException(String.format("S3 object in bucket %s, fullKey %s does not exist",
-                            bucket,
-                            fullKey)));
+            return Single.error(createNotFoundException(bucket, fullKey));
         }
         return Single.error(new IllegalArgumentException("fullKey cannot be empty"));
     }
@@ -299,7 +293,10 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         .bucket(bucket)
                         .key(fullKey)
                         .build();
-                retVal = Single.just(Try.run(() -> s3Client.deleteObject(request)).isSuccess());
+                retVal = Try.of(() -> s3Client.deleteObject(request)).map(resp -> true)
+                        .toSingle();
+            } else {
+                return Single.error(createNotFoundException(bucket, fullKey));
             }
         }
         return retVal;
@@ -309,8 +306,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
      * {@inheritDoc}
      */
     @Override
-    public Single<PutObjectResponse> putObjectBytes(S3TypeEnum s3TypeEnum, String keyRelative, byte[] bytes)
-            throws InternalServerErrorException {
+    public Single<PutObjectResponse> putObjectBytes(S3TypeEnum s3TypeEnum, String keyRelative, byte[] bytes) {
         return Try.of(() -> s3AsyncClient.putObject(
                 builder -> porBuilder(
                         getBucketByType(s3TypeEnum),
@@ -323,8 +319,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
      * {@inheritDoc}
      */
     @Override
-    public Maybe<byte[]> getObjectBytes(S3TypeEnum s3TypeEnum, String keyRelative)
-            throws InternalServerErrorException {
+    public Maybe<byte[]> getObjectBytes(S3TypeEnum s3TypeEnum, String keyRelative) {
         return Try.of(() -> s3AsyncClient.getObject(
                 builder -> gorBuilder(
                         getBucketByType(s3TypeEnum),

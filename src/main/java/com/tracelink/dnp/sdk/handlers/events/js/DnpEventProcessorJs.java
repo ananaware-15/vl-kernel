@@ -113,13 +113,13 @@ public class DnpEventProcessorJs<T extends TLObject, V extends TLObject>
 
     @Override
     protected TLContext buildContext(HeadersInternalRequestHeaderV2 headers, ContextLogger logger) {
-        return DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
+        return DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.JS)
                 .withConfig(moduleConfig)
                 .withHeader(headers)
                 .withLogger(logger)
                 .withModuleContext(moduleContext)
                 .withVertx(vertx)
-                .build();
+                .buildJs();
     }
 
     @Override

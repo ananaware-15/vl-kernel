@@ -96,7 +96,7 @@ public class JsEntity {
         };
 
         execute(funcName, funcArgs)
-                .andThen(promise -> promise.getMember("then").executeVoid(onResolve, onReject))
+                .andThen(promise -> promise.invokeMember("then", onResolve, onReject))
                 .onFailure(future::completeExceptionally);
         return future;
     }

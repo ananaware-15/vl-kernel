@@ -172,7 +172,6 @@ public class MPFConsumer {
                 .doOnComplete(() ->
                     poll().subscribe(
                             processDisposable -> {
-                                processDisposable.dispose();
                                 if (shuttingdown) {
                                     kafkaConsumer.rxUnsubscribe()
                                             .doOnComplete(() -> contextLogger.info("Consumer unsubscribe successfully"))
@@ -212,11 +211,10 @@ public class MPFConsumer {
         return consumerRecordObservable
                 .doOnNext(record -> kafkaConsumer.pause())
                 .map(this::processConsumerRecord)
-                .map(processCompletable -> Completable.defer(() -> {
-                    kafkaConsumer.resume();
-                    return processCompletable;
-                }))
-                .map(Completable::subscribe);
+                .map(completable ->
+                        completable.doFinally(() -> kafkaConsumer.resume())
+                                .subscribe()
+                );
     }
 
     private Completable processConsumerRecord(KafkaConsumerRecord<String, String> consumerRecord) {

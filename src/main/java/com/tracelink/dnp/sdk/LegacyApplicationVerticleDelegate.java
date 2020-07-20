@@ -10,6 +10,7 @@ import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.secret.rx.SecretClientRx;
 import com.tracelink.dnp.sdk.TLApplicationVerticle.InternalDelegate;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
+import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.context.DefaultClients;
 import com.tracelink.dnp.sdk.context.DefaultContext;
@@ -49,6 +50,7 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
     LegacyApplicationVerticleDelegate(TLApplicationVerticle parent) {
         super(parent);
         WorldviewClientsCache.getInstance().init(getVertex());
+        TLOpaClient.getInstance().init(getVertex());
     }
 
     private Single<Context> createContext() {
@@ -97,7 +99,8 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
                                         .onErrorComplete())
                                 .collect(Collectors.toList());
                         return Completable.merge(appStarters)
-                                .andThen(Completable.defer(TLPolicyLoader::initializePolicyMapFromOpa));
+                                .andThen(Completable.defer(TLPolicyLoader::initializePolicyMapFromOpa)
+                                        .onErrorComplete());
                     })
                     .doOnComplete(() -> defaultLogger.info("Successfully started all Legacy application modules"));
         } else {

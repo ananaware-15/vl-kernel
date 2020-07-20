@@ -3,8 +3,8 @@ package com.tracelink.dnp.sdk;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.handlers.events.DnpEventHandler;
 import com.tracelink.dnp.api.module.DnpApplicationModule;
-import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
+import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.TLDBClientsCache;
@@ -27,6 +27,7 @@ final class DnpApplicationVerticleDelegate extends DnpBaseApplicationVerticleDel
         //All singletons, caches specific to this type are initialized here
         // and uninitialized in rxUnRegisterConsumers method
         TLDBClientsCache.getInstance().init(getVertex());
+        TLOpaClient.getInstance().init(getVertex());
         ProducerRegistry.getInstance().init(getVertex());
         MPFConfigRetrieverRegistry.getInstance().init(getVertex());
         MPFMessagePipelineManagerRegistry.getInstance().init(parent.moduleContext, parent.baseLogger, getVertex());
@@ -39,14 +40,11 @@ final class DnpApplicationVerticleDelegate extends DnpBaseApplicationVerticleDel
 
     @Override
     protected TLContext createStartupContext(ModuleContext moduleContext, JsonObject configMapAsJsonObject) {
-        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2()
-                .withDataspace(configMapAsJsonObject.getString("initialInternalDataSpace"));
-        headers.getContext().setAppName(moduleContext.getAppName());
         return DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.NON_RX)
                 .withVertx(getVertex())
                 .withConfig(configMapAsJsonObject)
                 .withLogger(defaultLogger)
-                .withHeader(headers)
+                .withHeader(createStartupHeaders(moduleContext, configMapAsJsonObject))
                 .withModuleContext(moduleContext)
                 .buildNonRx();
     }

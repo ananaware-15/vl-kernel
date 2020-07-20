@@ -2,7 +2,6 @@ package com.tracelink.dnp.sdk;
 
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
-import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.api.ApplicationModule;
 import com.tracelink.dnp.api.TLEventHandler;
 import com.tracelink.dnp.api.TLEventHandlerReactive;
@@ -83,14 +82,12 @@ public class TLApplicationVerticle extends TLBaseVerticle {
      */
     @Override
     protected Completable onStartup() {
-        // set vertx instance in VertxUtils (lib-admin-utils)
-        VertxUtils.getInstance().init(vertx);
-        ContextLogger policyLogger = Utils.createLogger(vertx,
+        ContextLogger policyLogger = Utils.createLogger(
                 Utils.STARTUP_DATASPACE, "authorization-manager:policy", Utils.STARTUP_OWNERID,
                 getClass(), null, moduleContext);
 
         TLPolicyLoader.init(legacyDelegate.getVertex(),
-                OpaConfigurationConstants.OPA_CLIENT_PORT,moduleContext.getApplicationId(),
+                OpaConfigurationConstants.OPA_CLIENT_PORT, moduleContext.getApplicationId(),
                 legacyDelegate.initialSettings.getPolicyLoaderIntervalMs(),
                 policyLogger, moduleContext.getAppName());
 
@@ -326,8 +323,9 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
     private Completable loadAuthzSecretKeyFromVault() {
         if (!propertiesUtils.skipVaultInit()) {
-            VaultKeyLoader vaultKeyLoader = VaultKeyLoader.getInstance();
-            return Completable.fromSingle(vaultKeyLoader.getSecretFromVault(legacyDelegate.startupContext));
+            VaultKeyLoader vaultKeyLoader =
+                    VaultKeyLoader.getInstance().setDefaultContext(legacyDelegate.startupContext);
+            return Completable.fromSingle(vaultKeyLoader.loadSecretFromVault(legacyDelegate.startupContext));
         } else {
             return Completable.complete();
         }
@@ -350,7 +348,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
             LogLicensePlate logLicensePlate = new LogLicensePlate(parent.baseLogger.getLicensePlate());
 
             this.parent = parent;
-            this.defaultLogger = Utils.createLogger(getVertex(),
+            this.defaultLogger = Utils.createLogger(
                     Utils.STARTUP_DATASPACE, Utils.STARTUP_EVENTNAME, Utils.STARTUP_OWNERID,
                     this.getClass(), logLicensePlate.generateChildLicensePlate(), parent.moduleContext);
         }

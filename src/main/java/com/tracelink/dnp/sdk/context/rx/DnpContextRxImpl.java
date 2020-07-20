@@ -8,35 +8,34 @@ import com.tracelink.dnp.api.context.policy.rx.PolicyClientRx;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.secret.rx.SecretClientRx;
 import com.tracelink.dnp.api.context.timer.rx.TimerClientRx;
-import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.sdk.authzclient.policy.DnpPolicyClientRxImpl;
-import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
+import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.configuration.ConfigurationClientImpl;
 import com.tracelink.dnp.sdk.context.headers.HeadersImpl;
 import com.tracelink.dnp.sdk.context.timer.rx.TimerClientRxImpl;
-import com.tracelink.dnp.sdk.context.transport.rx.MessageClientRxImpl;
 import com.tracelink.dnp.sdk.context.transport.rx.TransportClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.AwsHubRx;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientsRxCache;
 import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewClientRxImpl;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 
 public class DnpContextRxImpl implements DnpContextRx {
 
     private final ConfigurationClient configurationClient;
-    private final Headers headers;
+    private Headers headers;
     private final ContextLogger logger;
-    private final PolicyClientRx policyClient;
+    private PolicyClientRx policyClient;
     private final TimerClientRx timerClient;
     private final SecretClientRx secretClient;
     private final TransportClientRx transportClient;
-    private final WorldviewClientRx worldviewClient;
+    private WorldviewClientRx worldviewClient;
 
     /**
      * Construct new DnpContextRxImpl.
@@ -44,19 +43,27 @@ public class DnpContextRxImpl implements DnpContextRx {
      * @param builder - Builder to use for construction
      */
     public DnpContextRxImpl(DnpContextBuilder builder) {
-        // Create standalone clients first
-        this.logger = builder.getLogger();
         this.configurationClient = new ConfigurationClientImpl(builder.getConfig());
-        TLAuthzTokenClient tokenClient = builder.getTokenClient();
-        this.headers = new HeadersImpl(tokenClient, builder.getHeader());
-
+        this.logger = builder.getLogger();
         this.timerClient = new TimerClientRxImpl(builder);
         this.transportClient = new TransportClientRxImpl(builder);
-
-        // Remaining clients depend on previous clients being created
-        this.policyClient = new DnpPolicyClientRxImpl(builder, tokenClient);
         this.secretClient = null;       // TODO
-        this.worldviewClient = initWorldview(this.headers, builder.getModuleContext());
+    }
+
+    /**
+     * Initialize the DnpContextRx.
+     *
+     * @param builder - Builder to use for construction
+     * @return The DnpContextRx
+     */
+    public Try<DnpContextRx> initialize(DnpContextBuilder builder) {
+        return TLAuthzTokenFactory.getInstance().getTokenClient(builder)
+                .onSuccess(tokenClient -> {
+                    this.headers = new HeadersImpl(builder.getHeader(), tokenClient);
+                    this.policyClient = new DnpPolicyClientRxImpl(builder, tokenClient);
+                    this.worldviewClient = initWorldview(this.headers, builder.getModuleContext());
+                })
+                .map(x -> this);
     }
 
     private WorldviewClientRx initWorldview(Headers headers, ModuleContext moduleContext) {

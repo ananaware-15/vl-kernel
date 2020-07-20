@@ -41,7 +41,6 @@ import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
 import io.reactivex.Single;
-import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
 import java.time.Instant;
 import java.util.stream.Collectors;
@@ -220,14 +219,13 @@ public class MessageUtils {
      * Creates a logger to be used for message handler processing.
      *
      * @param headers          Internal Headers
-     * @param vertx            Vertx instance
      * @param handlerClassName Simple class name of the handler to build the object from
      * @param moduleContext    ModuleContext
      * @return ContextLogger
      */
-    public static ContextLogger createLoggerForHandler(HeadersInternalRequestHeaderV2 headers, Vertx vertx,
+    public static ContextLogger createLoggerForHandler(HeadersInternalRequestHeaderV2 headers,
                                                        String handlerClassName, ModuleContext moduleContext) {
-        return Utils.createLogger(vertx, headers.getDataspace(), headers.getEventName(),
+        return Utils.createLogger(headers.getDataspace(), headers.getEventName(),
                 headers.getContext().getOwnerId(), handlerClassName, headers.getLicensePlate(), moduleContext);
     }
 

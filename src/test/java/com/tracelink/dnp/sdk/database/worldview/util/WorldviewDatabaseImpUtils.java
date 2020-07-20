@@ -23,9 +23,10 @@ public class WorldviewDatabaseImpUtils {
     public static void loadDogSchemas(SchemaManager schemaManager) throws Exception {
         List<String> schemas = Lists.newArrayList(Dog.getNonCompoundSchema(), Dog.getCompoundSchema());
         String dateTimeStr = (new DateTime()).toString();
-        List<SchemaRegistryInfo> registryInfoList = schemas.stream().map(SchemaRegistryInfo::parse).map(Try::get).peek((reg) -> {
-            reg.registeredTime = dateTimeStr;
-        }).collect(Collectors.toList());
+        List<SchemaRegistryInfo> registryInfoList = schemas.stream().map(SchemaRegistryInfo::parse)
+                .map(Try::get).peek((reg) -> {
+                    reg.registeredTime = dateTimeStr;
+                }).collect(Collectors.toList());
         schemaManager.loadSchema(registryInfoList);
     }
 

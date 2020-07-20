@@ -20,9 +20,11 @@ import com.tracelink.wv.common.model.query.terms.LessThan;
 import com.tracelink.wv.common.model.query.terms.NotEquals;
 import com.tracelink.wv.common.model.query.terms.Open;
 import com.tracelink.wv.common.model.query.terms.OpenClosed;
+import com.tracelink.wv.common.model.query.terms.OrderByBuilder;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -181,8 +183,17 @@ public class WorldviewQueryConverter implements QueryBuilder {
                 break;
             case LUCENE_FTS:
                 Term.FtsInfo ftsInfo = term.getFtsInfo();
+                // For sort map in FtsInfo, true for ascending, false for descending.
+                // TLDB is taking isReversedSortMap, which is opposite to the sort map in FtsInfo. We need to convert it
+                // before sending to TLDB.
+                OrderByBuilder isReversedSortMapBuilder = OrderByBuilder.newBuilder();
+                if (ftsInfo.getSortFieldMap() != null) {
+                    for (String indexName : ftsInfo.getSortFieldMap().keySet()) {
+                        isReversedSortMapBuilder.setOrderByField(indexName, !ftsInfo.getSortFieldMap().get(indexName));
+                    }
+                }
                 wvTerm = Try.ofNullable(fts(toEffectiveSchemaId(term.getSchemaId()), ftsInfo.getValue(),
-                        ftsInfo.getSortFieldMap(), ftsInfo.getPageIndex()));
+                        isReversedSortMapBuilder.build(), ftsInfo.getPageIndex()));
                 break;
             default:
                 wvTerm = Try.failure(new UnsupportedOperationException("unsupported comparison operation: "

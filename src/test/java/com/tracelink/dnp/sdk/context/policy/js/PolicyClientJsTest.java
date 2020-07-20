@@ -57,8 +57,8 @@ public class PolicyClientJsTest extends JsTestBase {
         contextSpy = Mockito.spy(dnpContext);
         PowerMockito.when(contextSpy.policy()).thenReturn(policyClient);
 
-        graalEventContext = graalEngine.newEventContext(new DnpContextJs(contextSpy), scriptLocation)
-                .orElseThrow(ex -> (Exception) ex);
+        graalEventContext = createEventContext(new DnpContextJs(contextSpy),
+                scriptLocation, GraalEventContext.EVENT_HANDLER_NAME);
     }
 
     @Test(timeout = TIMEOUT)
@@ -95,7 +95,7 @@ public class PolicyClientJsTest extends JsTestBase {
     }
 
     @Test(timeout = TIMEOUT)
-    public void testHandleEventForDataSuccess() throws Throwable {
+    public void testHandleEventForDataSuccess() {
         final String policyName = "my-policy";
         final boolean verify = true;
         final HelloRequest request = new HelloRequest(policyName);
@@ -117,8 +117,7 @@ public class PolicyClientJsTest extends JsTestBase {
         String event = Json.encode(request).orElse("");
         AtomicBoolean complete = new AtomicBoolean(false);
 
-        graalEventContext = graalEngine.newEventContext(new DnpContextJs(contextSpy), scriptLocation, "handleEventForData")
-                .orElseThrow(ex -> ex);
+        graalEventContext = createEventContext(new DnpContextJs(contextSpy), scriptLocation, "handleEventForData");
 
         graalEventContext.handleEvent(event)
                 .doOnSuccess(data -> {

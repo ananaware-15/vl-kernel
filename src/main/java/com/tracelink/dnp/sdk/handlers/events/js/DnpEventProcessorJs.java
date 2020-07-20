@@ -12,6 +12,7 @@ import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.js.JsEntity;
+import com.tracelink.dnp.sdk.graal.GraalContextPool;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpBaseEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpIntermediateRequest;
@@ -39,17 +40,19 @@ public class DnpEventProcessorJs<T extends TLObject, V extends TLObject>
         implements TLEventProcessor {
 
     private final JsHandler handler;
+    private final GraalContextPool graalContextPool;
 
     /**
      * Construct DnpEventProcessorRx.
      *
-     * @param vertx         - VertX instance
-     * @param threadPool    - Executor thread pool
-     * @param moduleConfig  - Module configuration
-     * @param licensePlate  - License plate
-     * @param prefix        - Prefix
-     * @param moduleContext - Module context
-     * @param handlerInfo   - Event handlerInfo
+     * @param vertx            - VertX instance
+     * @param threadPool       - Executor thread pool
+     * @param moduleConfig     - Module configuration
+     * @param licensePlate     - License plate
+     * @param prefix           - Prefix
+     * @param moduleContext    - Module context
+     * @param handlerInfo      - Event handlerInfo
+     * @param graalContextPool - The common pool where to retrieve the graal context.
      */
     public DnpEventProcessorJs(Vertx vertx,
                                ExecutorService threadPool,
@@ -57,10 +60,12 @@ public class DnpEventProcessorJs<T extends TLObject, V extends TLObject>
                                String licensePlate,
                                String prefix,
                                ModuleContext moduleContext,
-                               DnpJsYml.JsHandlerInfo handlerInfo) {
+                               DnpJsYml.JsHandlerInfo handlerInfo,
+                               GraalContextPool graalContextPool) {
         super(vertx, threadPool, moduleConfig, licensePlate, prefix, moduleContext);
-
         this.handler = new JsHandler(handlerInfo);
+        this.graalContextPool = graalContextPool;
+
         TypeToken clazzToken = TypeToken.of(JsTLObject.class);
         this.requestClass = new TypeReferenceWrapper<>(
                 clazzToken.resolveType(JsTLObject.class.getTypeParameters()[0]));
@@ -120,7 +125,8 @@ public class DnpEventProcessorJs<T extends TLObject, V extends TLObject>
                 .withLogger(logger)
                 .withModuleContext(moduleContext)
                 .withVertx(vertx)
-                .buildJs();
+                .buildJs()
+                .init(this.graalContextPool.borrowContext().get());
     }
 
     @Override
@@ -131,7 +137,8 @@ public class DnpEventProcessorJs<T extends TLObject, V extends TLObject>
                 .filter(val -> val)
                 .switchIfEmpty(Single.error(new ForbiddenException("Unauthorized to execute the action")))
                 .flatMap(x -> getContext(input.context()))
-                .flatMap(ctx -> processEventTimer.record(() -> handler.processEvent(ctx, request)))
+                .flatMap(ctx -> processEventTimer.record(() -> handler.processEvent(ctx, request)
+                        .doFinally(() -> this.graalContextPool.returnContext(ctx.getContext()))))
                 .flatMap(resp -> buildResponse(input.event(), input.context(), resp).toSingle())
                 .onErrorResumeNext(ex -> Single.error(handleException(ex, input.event(), topic)));
     }
@@ -168,21 +175,21 @@ public class DnpEventProcessorJs<T extends TLObject, V extends TLObject>
 
 
         public CompletableSource preRegister(DnpContextJs dnpContextJs) {
-            return execute("preRegister", dnpContextJs)
+            return execute(dnpContextJs.getContext(), "preRegister", dnpContextJs)
                     .recoverWith(this::ignoreUnsupportedOperationException)
                     .toMaybe()
                     .ignoreElement();
         }
 
         public CompletableSource preDestroy(DnpContextJs dnpContextJs) {
-            return execute("preDestroy", dnpContextJs)
+            return execute(dnpContextJs.getContext(), "preDestroy", dnpContextJs)
                     .recoverWith(this::ignoreUnsupportedOperationException)
                     .toMaybe()
                     .ignoreElement();
         }
 
         public Single<V> processEvent(DnpContextJs dnpContextJs, T request) {
-            return asyncExecuteAsSingle("handleEvent", dnpContextJs, request)
+            return asyncExecuteAsSingle(dnpContextJs.getContext(), "handleEvent", dnpContextJs, request)
                     .map(val -> JacksonCodec.decodeValue(val, responseClass));
         }
 

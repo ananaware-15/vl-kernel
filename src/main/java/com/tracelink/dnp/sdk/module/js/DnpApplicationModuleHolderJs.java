@@ -32,14 +32,14 @@ public class DnpApplicationModuleHolderJs implements TLApplicationModuleHolder {
     @Override
     public void onStart(TLContext context) {
         getContext(context)
-                .andThen(ctx -> this.jsEntity.execute("onStart", ctx))
+                .andThen(ctx -> this.jsEntity.execute(ctx.getContext(), "onStart", ctx))
                 .get();
     }
 
     @Override
     public void onFinish(TLContext context) {
         getContext(context)
-                .andThen(ctx -> this.jsEntity.execute("onFinish", ctx))
+                .andThen(ctx -> this.jsEntity.execute(ctx.getContext(), "onFinish", ctx))
                 .get();
     }
 

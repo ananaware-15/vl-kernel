@@ -3,6 +3,8 @@ package com.tracelink.dnp.sdk;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.graal.GraalContextPool;
+import com.tracelink.dnp.sdk.graal.GraalEngine;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.module.js.DnpApplicationModuleHolderJs;
@@ -20,9 +22,13 @@ import java.util.Map;
 import static com.tracelink.dnp.sdk.utils.JsUtils.JS_DIRECTORY;
 
 public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticleDelegate {
+    private final GraalContextPool graalContextPool;
 
     DnpApplicationVerticleDelegateJs(TLApplicationVerticle parent) {
         super(parent);
+        this.graalContextPool = new GraalContextPool(
+                new GraalEngine(getVertex(), defaultLogger),
+                parent.moduleContext);
     }
 
     @Override
@@ -38,7 +44,8 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
                 .withLogger(defaultLogger)
                 .withHeader(createStartupHeaders(moduleContext, configMapAsJsonObject))
                 .withModuleContext(moduleContext)
-                .buildJs();
+                .buildJs()
+                .init(this.graalContextPool.borrowContext().get());
     }
 
     @Override

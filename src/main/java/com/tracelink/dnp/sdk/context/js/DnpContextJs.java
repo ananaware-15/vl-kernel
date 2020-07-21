@@ -27,6 +27,7 @@ public class DnpContextJs implements TLContext {
     private final PolicyClientJs policyClient;
     private final TransportClientJs transportClient;
     private Value createPromiseFunction;
+    private Context context;
 
     /**
      * Construct DnpContextJs.
@@ -51,7 +52,12 @@ public class DnpContextJs implements TLContext {
         context.eval(Source.create(JsUtils.LANG, loadResource("/js/polyfill/console.js")));
 
         this.createPromiseFunction = context.getBindings(JsUtils.LANG).getMember("_tlAwaitExecutor");
+        this.context = context;
         return this;
+    }
+
+    public Context getContext() {
+        return context;
     }
 
     @HostAccess.Export

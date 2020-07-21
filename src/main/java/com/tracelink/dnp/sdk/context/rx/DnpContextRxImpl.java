@@ -4,7 +4,7 @@ import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.meter.MeterClient;
+import com.tracelink.dnp.api.context.metric.MetricClient;
 import com.tracelink.dnp.api.context.policy.rx.PolicyClientRx;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.secret.rx.SecretClientRx;
@@ -38,7 +38,7 @@ public class DnpContextRxImpl implements DnpContextRx {
     private final SecretClientRx secretClient;
     private final TransportClientRx transportClient;
     private WorldviewClientRx worldviewClient;
-    private MeterClient meterClient;
+    private MetricClient metricClient;
 
     /**
      * Construct new DnpContextRxImpl.
@@ -51,7 +51,7 @@ public class DnpContextRxImpl implements DnpContextRx {
         this.timerClient = new TimerClientRxImpl(builder);
         this.transportClient = new TransportClientRxImpl(builder);
         this.secretClient = null;       // TODO
-        this.meterClient = DefaultMetricRegistry.instance();
+        this.metricClient = DefaultMetricRegistry.instance();
     }
 
     /**
@@ -134,7 +134,7 @@ public class DnpContextRxImpl implements DnpContextRx {
     }
 
     @Override
-    public MeterClient meter() {
-        return meterClient;
+    public MetricClient metric() {
+        return metricClient;
     }
 }

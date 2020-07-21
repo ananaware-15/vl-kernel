@@ -4,10 +4,8 @@ import com.tracelink.dnp.api.context.AWSClient;
 import com.tracelink.dnp.api.context.AuthzClient;
 import com.tracelink.dnp.api.context.Clients;
 import com.tracelink.dnp.api.context.Events;
-import com.tracelink.dnp.api.context.meter.MeterClient;
 import com.tracelink.dnp.api.context.secret.rx.SecretClientRx;
 import com.tracelink.dnp.api.database.Database;
-import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 
 public class DefaultClients implements Clients {
 
@@ -42,12 +40,6 @@ public class DefaultClients implements Clients {
     @Override
     public SecretClientRx secretClient() {
         return secretClientRx;
-    }
-
-    @Override
-    public MeterClient meter() {
-        // Quickly expose meter client in deprecated context
-        return DefaultMetricRegistry.instance();
     }
 
     public static DefaultClientsBuilder builder() {

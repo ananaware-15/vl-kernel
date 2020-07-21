@@ -41,7 +41,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                                                         JsonObject configMapAsJsonObject) {
         HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2()
                 .withLicensePlate(defaultLogger.getLicensePlate())
-                .withDataspace(configMapAsJsonObject.getString("initialInternalDataSpace"));
+                .withDataspace(configMapAsJsonObject.getString("initialOutboundDataSpace"));
         headers.getContext()
                 .withAppName(moduleContext.getAppName())
                 .withOwnerId(configMapAsJsonObject.getString("initialOwner"))

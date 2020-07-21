@@ -42,9 +42,8 @@ import io.reactivex.disposables.Disposable;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumer;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
-import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecords;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
-import java.util.ArrayList;
+
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -76,6 +75,7 @@ public class MPFConsumer {
     private MPFS3Helper mpfs3Helper;
     private CountDownLatch shutdownLatch = new CountDownLatch(1);
     private volatile boolean shuttingdown = false;
+    private volatile boolean processing = false;
     private String transactionalId;
     private Observable<KafkaConsumerRecord> consumerRecordObservable;
 
@@ -173,17 +173,13 @@ public class MPFConsumer {
                     poll().subscribe(
                             processDisposable -> {
                                 if (shuttingdown) {
-                                    kafkaConsumer.rxUnsubscribe()
-                                            .doOnComplete(() -> contextLogger.info("Consumer unsubscribe successfully"))
-                                            .doOnError(err -> contextLogger.info("Consumer failed to unsubscribe", err))
-                                            .doFinally(() -> shutdownLatch.countDown());
+                                    stop();
                                 }
                             }
                     )
                 )
                 .doOnError(err -> contextLogger.error("Fail to init consumer", err))
                 .doOnComplete(() -> contextLogger.debug("Successfully init MPFConsumer"));
-
     }
 
     /**
@@ -194,8 +190,19 @@ public class MPFConsumer {
     public Completable stopPoll() {
         return Completable.fromRunnable(() -> {
             shuttingdown = true;
+            if (!processing) {
+                stop();
+            }
             Try.run(() -> shutdownLatch.await());
         });
+    }
+
+    private Disposable stop() {
+        return kafkaConsumer.rxUnsubscribe()
+                .doOnComplete(() -> contextLogger.info("Consumer unsubscribe successfully"))
+                .doOnError(err -> contextLogger.info("Consumer failed to unsubscribe", err))
+                .doFinally(() -> shutdownLatch.countDown())
+                .subscribe();
     }
 
     /**
@@ -209,12 +216,38 @@ public class MPFConsumer {
 
     private Observable<Disposable> poll() {
         return consumerRecordObservable
-                .doOnNext(record -> kafkaConsumer.pause())
+                .doOnNext(record -> {
+                    mpfStartProcess();
+                })
                 .map(this::processConsumerRecord)
                 .map(completable ->
-                        completable.doFinally(() -> kafkaConsumer.resume())
-                                .subscribe()
+                        completable
+                                .doFinally(() -> mpfEndProcess())
+                                .subscribe(
+                                        () -> contextLogger.debug("Successfully end the process"),
+                                        err -> contextLogger.error("Failed to end the process", err)
+                                )
                 );
+    }
+
+    private synchronized void mpfStartProcess() {
+        if (!processing) {
+            processing = true;
+            kafkaConsumer.pause();
+        } else {
+            throw new IllegalStateException("old message process is not completed");
+        }
+    }
+
+    private synchronized void mpfEndProcess() {
+        if (processing) {
+            processing = false;
+            if (!shuttingdown) {
+                kafkaConsumer.resume();
+            }
+        } else {
+            throw new IllegalStateException("message process not started");
+        }
     }
 
     private Completable processConsumerRecord(KafkaConsumerRecord<String, String> consumerRecord) {

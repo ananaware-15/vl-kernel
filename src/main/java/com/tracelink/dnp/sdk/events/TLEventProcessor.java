@@ -38,6 +38,7 @@ import com.tracelink.dnp.sdk.exceptions.DnpContextInitializationException;
 import com.tracelink.dnp.sdk.exceptions.HandlerException;
 import com.tracelink.dnp.sdk.logging.ContextKeys;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.ErrorHandlingUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
@@ -295,7 +296,8 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                         );
                         replyOnFailure(msg, defaultLogger, err, topic.get(), replyTopic.get()).subscribe();
                     })
-                    .observeOn(RxHelper.scheduler(vertx.getDelegate()), false, 256)
+                    .observeOn(RxHelper.scheduler(vertx.getDelegate()),
+                            false, EnvironmentUtils.getEventProcessorBufferSize())
                     .doOnNext(s -> consumer.pause())
                     .flatMapCompletable(request -> {
                         consumer.resume();

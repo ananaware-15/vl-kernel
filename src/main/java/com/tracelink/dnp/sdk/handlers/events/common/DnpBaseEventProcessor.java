@@ -30,6 +30,7 @@ import com.tracelink.dnp.sdk.exceptions.HandlerException;
 import com.tracelink.dnp.sdk.exceptions.TooManyRetriesException;
 import com.tracelink.dnp.sdk.handlers.events.DnpEventProcessor;
 import com.tracelink.dnp.sdk.logging.ContextKeys;
+import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.ErrorHandlingUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
@@ -211,7 +212,8 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                                 );
                                 replyOnFailure(msg, defaultLogger, err, topic, replyTopic).subscribe();
                             })
-                            .observeOn(RxHelper.scheduler(vertx.getDelegate()), false, 256)
+                            .observeOn(RxHelper.scheduler(vertx.getDelegate()),
+                                    false, EnvironmentUtils.getEventProcessorBufferSize())
                             .doOnNext(s -> messageConsumer.pause())
                             .flatMapCompletable(request -> {
                                 messageConsumer.resume();

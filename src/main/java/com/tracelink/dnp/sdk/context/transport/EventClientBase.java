@@ -14,6 +14,8 @@ import com.tracelink.dnp.sdk.events.client.models.HeaderInfo;
 import com.tracelink.dnp.sdk.events.client.models.TopicAndDeliveryOptions;
 import com.tracelink.dnp.sdk.events.client.models.VertxEvent;
 import com.tracelink.dnp.sdk.exceptions.TooManyRetriesException;
+import com.tracelink.dnp.sdk.metrics.EventBusMetrics;
+import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.ErrorHandlingUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
@@ -125,7 +127,7 @@ public class EventClientBase {
 
         BiFunction<Throwable, Integer, Pair<Throwable, Integer>> zip = (ex, retryCount) -> {
             logger.error("Failure response count:{} ex:{}", retryCount, ex.getClass().getSimpleName());
-            if (retryCount >= 5) {
+            if (retryCount >= EnvironmentUtils.getEventRetries()) {
                 throw new TooManyRetriesException(ex);
             }
             return Pair.of(ex, retryCount);
@@ -134,9 +136,18 @@ public class EventClientBase {
         return sendEvent(address, payload, event)
                 .retryWhen(errors ->
                         errors
-                                .zipWith(Flowable.range(1, 5), zip)
+                                .zipWith(Flowable.range(1, EnvironmentUtils.getEventRetries()), zip)
                                 .flatMap(pair -> {
                                     if (pair.getLeft() instanceof ServiceTemporaryUnavailableException) {
+                                        String metricAppName;
+                                        if (propertiesUtils.disableRouting()) {
+                                            metricAppName = event.topic().split(":")[0];
+                                        } else {
+                                            metricAppName = event.prefix().replace(":", ".");
+                                        }
+                                        metricAppName.replace("-", "");
+
+                                        EventBusMetrics.getInstance().countRetry(metricAppName, pair.getRight());
                                         return Flowable.just("");
                                     } else {
                                         return Flowable.<String>error(pair.getLeft());

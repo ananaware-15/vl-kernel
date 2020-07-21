@@ -16,6 +16,10 @@ public class EventBusMetrics {
     private EventBusMetrics() {
     }
 
+    /**
+     * Static getter function for singleton
+     * @return Singleton
+     */
     public static EventBusMetrics getInstance() {
         if (null == INSTANCE) {
             INSTANCE = new EventBusMetrics();

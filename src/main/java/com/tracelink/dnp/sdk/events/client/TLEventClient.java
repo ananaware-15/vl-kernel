@@ -222,7 +222,8 @@ public class TLEventClient implements Events {
                                                 }
                                                 metricAppName.replace("-", "");
 
-                                                EventBusMetrics.getInstance().countRetry(metricAppName, pair.getRight());
+                                                EventBusMetrics.getInstance()
+                                                        .countRetry(metricAppName, pair.getRight());
                                                 return Flowable.just("");
                                             } else {
                                                 return Flowable.<String>error(pair.getLeft());

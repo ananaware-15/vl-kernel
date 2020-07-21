@@ -7,22 +7,27 @@ import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.HandlerErrorCode;
 import com.tracelink.dnp.api.exceptions.HttpCodedException;
+import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
 import com.tracelink.dnp.sdk.events.client.models.HeaderInfo;
 import com.tracelink.dnp.sdk.events.client.models.TopicAndDeliveryOptions;
 import com.tracelink.dnp.sdk.events.client.models.VertxEvent;
+import com.tracelink.dnp.sdk.exceptions.TooManyRetriesException;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
+import io.reactivex.Flowable;
 import io.reactivex.Single;
+import io.reactivex.functions.BiFunction;
 import io.vertx.core.eventbus.DeliveryOptions;
 import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.Message;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.Optional;
 
@@ -140,15 +145,13 @@ public class TLEventClient implements Events {
     @Override
     public Single<String> sendRx(String topic, String appName, Context context, TLObject data) {
         return createEvent(topic, appName, data)
-                .flatMap(this::sendMsg)
-                .flatMap(this::getBodyFromMessage);
+                .flatMap(this::sendMsg);
     }
 
     @Override
     public Single<String> sendRx(String topic, String appName, Context context, String data) {
         return createEvent(topic, appName, data)
-                .flatMap(this::sendMsg)
-                .flatMap(this::getBodyFromMessage);
+                .flatMap(this::sendMsg);
     }
 
     @Override
@@ -156,34 +159,76 @@ public class TLEventClient implements Events {
                                                  Class<T> clazz) {
         return createEvent(topic, appName, data)
                 .flatMap(this::sendMsg)
-                .flatMap(msg -> getBodyFromMessage(msg, clazz));
+                .flatMap(resp -> Json.decodeValue(resp, clazz).toSingle());
     }
 
-    private Single<Message<Object>> sendMsg(VertxEvent event) {
+    private Single<String> sendMsg(VertxEvent event) {
         JsonObject payload = Optional.ofNullable(event.payload()).orElse(new JsonObject());
         contextLogger.trace("Send message [" + event.topic() + "]");
         contextLogger.trace("Send payload [" + payload + "]");
         contextLogger.trace("Send headers [" + event.deliveryOptions().getHeaders() + "]");
+        BiFunction<Throwable, Integer, Pair<Throwable, Integer>> zip = (ex, retryCount) -> {
+            contextLogger.debug("Failure response count:{} ex:{}", retryCount, ex.getClass().getSimpleName());
+            if (retryCount >= 2) {
+                throw new TooManyRetriesException(ex);
+            }
+            return Pair.of(ex, retryCount);
+        };
+
         if (propertiesUtils.disableRouting()) {
-            return vertx.eventBus()
-                    .rxRequest(event.topic(), io.vertx.core.json.Json.encode(payload), event.deliveryOptions())
-                    .doOnSuccess(ign -> contextLogger.trace("Successfully handled event: " + event.topic()))
-                    .doOnError(e -> contextLogger.error("Failed to handled event: " + event.topic(), e));
+            return sendEvent(event.topic(), payload, event)
+                    .retryWhen(errors ->
+                            errors
+                                    .zipWith(Flowable.range(1, 5), zip)
+                                    .flatMap(pair -> {
+                                        if (pair.getLeft() instanceof ServiceTemporaryUnavailableException) {
+                                            return Flowable.just("");
+                                        } else {
+                                            return Flowable.<String>error(pair.getLeft());
+                                        }
+                                    })
+
+                    );
         } else {
             // TODO Refactor event client to make it can be used for gateway
             if (event.prefix().startsWith(FORWARDING_SERVICE_COMMON_ADDR)) {
-                return vertx.eventBus()
-                        .rxRequest(event.prefix(),  io.vertx.core.json.Json.encode(payload), event.deliveryOptions())
-                        .doOnSuccess(ign -> contextLogger.trace("Successfully handled event: " + event.topic()))
-                        .doOnError(e -> contextLogger.error("Failed to handle event: " + event.topic(), e));
+                return sendEvent(event.prefix(), payload, event)
+                        .retryWhen(errors ->
+                                errors
+                                        .zipWith(Flowable.range(1, 5), zip)
+                                        .flatMap(pair -> {
+                                            if (pair.getLeft() instanceof ServiceTemporaryUnavailableException) {
+                                                return Flowable.just("");
+                                            } else {
+                                                return Flowable.<String>error(pair.getLeft());
+                                            }
+                                        })
+
+                        );
             } else {
-                return vertx.eventBus()
-                        .rxRequest(event.prefix() + event.topic(),
-                                io.vertx.core.json.Json.encode(payload), event.deliveryOptions())
-                        .doOnSuccess(ign -> contextLogger.trace("Successfully handled event: " + event.topic()))
-                        .doOnError(e -> contextLogger.error("Failed to handle event: " + event.topic(), e));
+                return sendEvent(event.prefix() + event.topic(), payload, event)
+                        .retryWhen(errors ->
+                                errors
+                                        .zipWith(Flowable.range(1, 5), zip)
+                                        .flatMap(pair -> {
+                                            if (pair.getLeft() instanceof ServiceTemporaryUnavailableException) {
+                                                return Flowable.just("");
+                                            } else {
+                                                return Flowable.<String>error(pair.getLeft());
+                                            }
+                                        })
+
+                        );
             }
         }
+    }
+
+    private Single<String> sendEvent(String eventTopic, JsonObject payload, VertxEvent event) {
+        return vertx.eventBus()
+                .rxRequest(eventTopic, io.vertx.core.json.Json.encode(payload), event.deliveryOptions())
+                .flatMap(this::getBodyFromMessage)
+                .doOnSuccess(ign -> contextLogger.trace("Successfully handled event: " + event.topic()))
+                .doOnError(e -> contextLogger.trace("Failed to handle event: " + event.topic(), e));
     }
 
     private Single<String> getAppName(String topic) {
@@ -203,14 +248,6 @@ public class TLEventClient implements Events {
         return Try.ofNullable(headers)
                 .filter(h -> !h.getIsErr())
                 .mapException(e -> new HttpCodedException(headers.getErrCode(), headers.getErrMsg()));
-    }
-
-    private <T extends TLObject> Single<T> getBodyFromMessage(Message<Object> msg, Class<T> clazz) {
-        return Json.decodeValue(msg.getDelegate().headers().get("headerJson"), HeadersInternalResponseHeaderV2.class)
-                .flatMap(this::transformExceptionOnError)
-                .flatMap(h -> Json.decodeValue(msg.body().toString(), clazz))
-                .map(Single::just)
-                .getOrElseGet(Single::error);
     }
 
     private Single<String> getBodyFromMessage(Message<Object> msg) {

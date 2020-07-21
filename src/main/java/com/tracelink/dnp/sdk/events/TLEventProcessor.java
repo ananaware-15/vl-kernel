@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.events;
 
+import com.github.fge.jsonschema.core.exceptions.ProcessingException;
 import com.google.common.collect.Lists;
 import com.jayway.jsonpath.Configuration;
 import com.jayway.jsonpath.DocumentContext;
@@ -18,8 +19,11 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.exceptions.ForbiddenException;
+import com.tracelink.dnp.api.exceptions.GatewayTimeoutException;
 import com.tracelink.dnp.api.exceptions.HttpCodedException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.api.exceptions.NotFoundException;
+import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
@@ -28,6 +32,7 @@ import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
 import com.tracelink.dnp.sdk.context.DefaultContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
+import com.tracelink.dnp.sdk.events.impl.HandlerReturn;
 import com.tracelink.dnp.sdk.events.impl.IntermediateRequest;
 import com.tracelink.dnp.sdk.exceptions.DnpContextInitializationException;
 import com.tracelink.dnp.sdk.exceptions.HandlerException;
@@ -51,12 +56,17 @@ import io.reactivex.disposables.Disposable;
 import io.reactivex.functions.Function;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.eventbus.DeliveryOptions;
+import io.vertx.core.eventbus.ReplyException;
+import io.vertx.core.http.ConnectionPoolTooBusyException;
 import io.vertx.core.json.Json;
 import io.vertx.core.json.jackson.JacksonCodec;
+import io.vertx.micrometer.backends.BackendRegistries;
+import io.vertx.reactivex.RxHelper;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.EventBus;
 import io.vertx.reactivex.core.eventbus.Message;
 import io.vertx.reactivex.core.eventbus.MessageConsumer;
+import io.vertx.reactivex.micrometer.MetricsService;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
@@ -71,8 +81,10 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
+import static com.tracelink.dnp.sdk.utils.EventUtils.VERTX_EVENT_BUS_HEADER_KEY;
 import static java.lang.String.format;
 import static java.util.Objects.nonNull;
+import static org.apache.commons.lang3.StringUtils.splitByWholeSeparatorPreserveAllTokens;
 
 @SuppressWarnings("unused")
 public class TLEventProcessor<T extends TLObject, V extends TLObject> {
@@ -274,8 +286,22 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
 
             consumer = eventBus.consumer(address);
             consumerDisposable = consumer
-                    .toObservable()
-                    .flatMapCompletable(request -> processEvent(request, topic.get(), replyTopic.get()))
+                    .toFlowable()
+                    .onBackpressureDrop(msg -> {
+                        ErrorHandlingUtils errorHandlingUtils = new ErrorHandlingUtils();
+                        defaultLogger.info("Backpressure detected dropping");
+                        var err = errorHandlingUtils.createDnpError(
+                                new ServiceTemporaryUnavailableException(moduleContext.getAppName()), msg, topic.get()
+                        );
+                        replyOnFailure(msg, defaultLogger, err, topic.get(), replyTopic.get()).subscribe();
+                    })
+                    .observeOn(RxHelper.scheduler(vertx.getDelegate()), false, 256)
+                    .doOnNext(s -> consumer.pause())
+                    .flatMapCompletable(request -> {
+                        consumer.resume();
+                        defaultLogger.info("Process Requestr");
+                        return processEvent(request, topic.get(), replyTopic.get());
+                    })
                     .subscribe(this::handleOnComplete,
                             ex -> logExceptionForConsumer(ex, consumer));
             defaultLogger.info(format("Registered event handler [%s]", topic.get()));
@@ -589,7 +615,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                                                        T request, String topic) {
 
         return Single.just(input)
-                .observeOn(Schedulers.io())
+//                .observeOn(Schedulers.io())
                 .doOnSuccess(in -> logRequest(in.handlerContext().log(), topic, request))
                 .flatMap(in -> useReactive
                                ? handleRxEvent(in, request)
@@ -617,6 +643,27 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                     } else if (err instanceof DnpException) {
                         return Single.error(exceptionUtils.createDnpError((DnpException) err,
                                 input.event(), topic));
+                    } else if (err instanceof ReplyException) {
+                        var replyException = (ReplyException) err;
+                        switch (replyException.failureType()) {
+                            case TIMEOUT: {
+                                var splitMsg = replyException.getMessage().split("\\. ");
+                                var details = splitMsg[1].split(", repliedAddress: ");
+                                var msg = String.format("[%s] %s", details[1], splitMsg[0]);
+                                var errOut = new GatewayTimeoutException(msg);
+                                return Single.error(exceptionUtils.createDnpError((DnpException) errOut,
+                                        input.event(), topic));
+                            }
+                            case NO_HANDLERS: {
+                                var errOut = new NotFoundException(replyException.getMessage());
+                                return Single.error(exceptionUtils.createDnpError((DnpException) errOut,
+                                        input.event(), topic));
+                            }
+                            case RECIPIENT_FAILURE:
+                            default:
+                                return Single.error(exceptionUtils.createDnpError(
+                                        new BadRequestException(err.getMessage(), err), input.event(), topic));
+                        }
                     } else {
                         return Single.error(exceptionUtils.createDnpError(new BadRequestException(err.getMessage(),
                                 err), input.event(), topic));

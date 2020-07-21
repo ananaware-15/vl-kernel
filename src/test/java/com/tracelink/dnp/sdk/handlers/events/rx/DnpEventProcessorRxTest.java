@@ -52,6 +52,7 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
+import org.reactivestreams.Subscriber;
 
 import java.util.List;
 import java.util.Map;
@@ -86,13 +87,15 @@ public class DnpEventProcessorRxTest extends ProcessorTestBase {
     @Test
     public void testRegister() {
         MessageConsumer consumer = PowerMockito.mock(MessageConsumer.class);
-        PowerMockito.when(consumer.toObservable()).thenReturn(new Observable() {
+        PowerMockito.when(consumer.toFlowable()).thenReturn(new Flowable() {
             @Override
-            protected void subscribeActual(Observer observer) {
+            protected void subscribeActual(Subscriber s) {
 
             }
         });
         PowerMockito.when(eventBus.consumer(anyString())).thenReturn(consumer);
+        PowerMockito.when(consumer.pause()).thenReturn(null);
+        PowerMockito.when(consumer.resume()).thenReturn(null);
 
         TLEventHandlerRxGood handler = new TLEventHandlerRxGood();
         DnpEventProcessorRx processor = buildProcessor(handler);

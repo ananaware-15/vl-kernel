@@ -38,13 +38,12 @@ import com.tracelink.kafka.client.util.AWSKafkaUtil;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
+import io.reactivex.disposables.Disposable;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumer;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
-import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecords;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
-import java.time.Duration;
-import java.util.ArrayList;
+
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -74,10 +73,11 @@ public class MPFConsumer {
     private KafkaConsumer kafkaConsumer;
     private KafkaProducer kafkaProducer;
     private MPFS3Helper mpfs3Helper;
-    private ClassLoader moduleClassLoader;
     private CountDownLatch shutdownLatch = new CountDownLatch(1);
     private volatile boolean shuttingdown = false;
+    private volatile boolean processing = false;
     private String transactionalId;
+    private Observable<KafkaConsumerRecord> consumerRecordObservable;
 
     /**
      * Constructor for MPFConsumer
@@ -131,9 +131,15 @@ public class MPFConsumer {
             Map<String, String> consumerConfigs = kafkaConsumerConfig.toMap();
             kafkaConsumer = KafkaConsumer.create(vertx, consumerConfigs);
             return kafkaConsumer;
-        }).flatMapCompletable(consumer -> consumer.rxSubscribe(config.getTopicsToPoll()))
-                .doOnComplete(() -> contextLogger.debug("Successfully Subscribe topics: {}", config.getTopicsToPoll()))
-                .doOnError(err -> contextLogger.error("Fail to create kafka consumer", err));
+        }).flatMapCompletable(consumer ->
+            consumer.rxSubscribe(config.getTopicsToPoll())
+                    .andThen(Completable.defer(() -> {
+                        consumerRecordObservable = kafkaConsumer.toObservable();
+                        return Completable.complete();
+                    }))
+                    .doOnComplete(() -> contextLogger.debug("Successfully Subscribe topics: {}",
+                            config.getTopicsToPoll()))
+                    .doOnError(err -> contextLogger.error("Fail to create kafka consumer", err)));
     }
 
     private Completable createKafkaProducer(String bootstrapServerAddress) {
@@ -163,18 +169,17 @@ public class MPFConsumer {
      */
     public Completable startPoll() {
         return init()
-                .doOnComplete(() -> {
-                    vertx.setPeriodic(config.getConsumerPollIntervalMs(), timerId -> {
-                        poll().subscribe();
-                        if (shuttingdown) {
-                            vertx.cancelTimer(timerId);
-                            shutdownLatch.countDown();
-                        }
-                    });
-                })
+                .doOnComplete(() ->
+                    poll().subscribe(
+                            processDisposable -> {
+                                if (shuttingdown) {
+                                    stop();
+                                }
+                            }
+                    )
+                )
                 .doOnError(err -> contextLogger.error("Fail to init consumer", err))
                 .doOnComplete(() -> contextLogger.debug("Successfully init MPFConsumer"));
-
     }
 
     /**
@@ -185,8 +190,19 @@ public class MPFConsumer {
     public Completable stopPoll() {
         return Completable.fromRunnable(() -> {
             shuttingdown = true;
+            if (!processing) {
+                stop();
+            }
             Try.run(() -> shutdownLatch.await());
         });
+    }
+
+    private Disposable stop() {
+        return kafkaConsumer.rxUnsubscribe()
+                .doOnComplete(() -> contextLogger.info("Consumer unsubscribe successfully"))
+                .doOnError(err -> contextLogger.info("Consumer failed to unsubscribe", err))
+                .doFinally(() -> shutdownLatch.countDown())
+                .subscribe();
     }
 
     /**
@@ -198,52 +214,51 @@ public class MPFConsumer {
         return shuttingdown;
     }
 
-    private Completable poll() {
-
-        return kafkaConsumer.rxPoll(Duration.ofMillis(config.getConsumerPollIntervalMs()))
-                .flatMapCompletable(records -> {
-                    KafkaConsumerRecords kafkaConsumerRecords = (KafkaConsumerRecords<String, String>) records;
-                    if (kafkaConsumerRecords.isEmpty()) {
-                        contextLogger.debug("There is no records available, will skip and go for next poll.");
-                        return Completable.complete();
-                    } else {
-                        return processConsumerRecords(kafkaConsumerRecords);
-                    }
-                });
+    private Observable<Disposable> poll() {
+        return consumerRecordObservable
+                .doOnNext(record -> {
+                    mpfStartProcess();
+                })
+                .map(this::processConsumerRecord)
+                .map(completable ->
+                        completable
+                                .doFinally(() -> mpfEndProcess())
+                                .subscribe(
+                                        () -> contextLogger.debug("Successfully end the process"),
+                                        err -> contextLogger.error("Failed to end the process", err)
+                                )
+                );
     }
 
-    private Completable processConsumerRecords(KafkaConsumerRecords kafkaConsumerRecords) {
-
-        List<KafkaConsumerRecord<String, String>> recordList = new ArrayList<>();
-
-        for (int i = 0; i < kafkaConsumerRecords.size(); i++) {
-            recordList.add(kafkaConsumerRecords.recordAt(i));
+    private synchronized void mpfStartProcess() {
+        if (!processing) {
+            processing = true;
+            kafkaConsumer.pause();
+        } else {
+            throw new IllegalStateException("old message process is not completed");
         }
+    }
 
-        return Observable.fromIterable(recordList)
-                .flatMapCompletable(this::processConsumerRecord)
-                // TODO make sure handled all errors and commit messages
-                // TODO For notification handlers, only retry those failed ones
-                .onErrorResumeNext(err -> {
-                    contextLogger.error("Something bad, exception not handled by the system.", err);
-                    return Completable.complete();
-                })
-                // TODO change info to debug after wrapping up
-                .doOnComplete(() -> contextLogger.info("Successfully processed {} message/messages", recordList.size()))
-                .doOnError(err -> contextLogger.error("Fail to processed messages"));
+    private synchronized void mpfEndProcess() {
+        if (processing) {
+            processing = false;
+            if (!shuttingdown) {
+                kafkaConsumer.resume();
+            }
+        } else {
+            throw new IllegalStateException("message process not started");
+        }
     }
 
     private Completable processConsumerRecord(KafkaConsumerRecord<String, String> consumerRecord) {
-
+        // TODO Change info to debug after wrapping up
         return Try.ofNullable(consumerRecord.value())
                 .flatMap(recordValue -> {
-                    // TODO Change info to debug after wrapping up
                     contextLogger.info("message is {}", recordValue);
                     return Json.decodeValue(recordValue, MPFKafkaMessageInternal.class);
                 })
                 .onFailure(err -> contextLogger.error("Fail to decode MPFKafkaMessageInternal", err))
                 .map(mpfKafkaMessageInternal -> {
-                    // TODO Change info to debug after wrapping up
                     contextLogger.info("retrieving message from s3 with object id: "
                             + mpfKafkaMessageInternal.getS3ObjectId());
                     return mpfs3Helper.getMPFMessageFromS3(mpfKafkaMessageInternal);
@@ -259,12 +274,20 @@ public class MPFConsumer {
                         mpfMessageInternal.getMpfHeaderInternal().setConsumedTime(getTimeNow());
                         return processRecord(mpfMessageInternal, consumerRecord);
                     }
+                })
+                .doOnComplete(() -> contextLogger.info("Successfully processed message"))
+                .doOnError(err -> contextLogger.error("Fail to processed message"))
+                .onErrorResumeNext(err -> {
+                    // TODO make sure handled all errors and commit messages before this
+                    // TODO For notification handlers, only retry those failed ones
+                    contextLogger.error("Something bad, exception not handled by the system.", err);
+                    return Completable.complete();
                 });
     }
 
     private MessageInternal checkIfNeedToBeSkipped(MessageInternal messageInternal) {
         //TODO If destination message service is not belong to the current message pipeline,
-        // then will skip this message.
+        // will skip this message.
         return messageInternal;
     }
 
@@ -304,7 +327,6 @@ public class MPFConsumer {
             contextLogger.debug("outputMessages is empty.");
             return kafkaConsumer.rxCommit();
         }
-        // TODO https://tracelink.jira.com/browse/TLNK-18367 will address the invalid state transition with transactions.
         return kafkaProducer.rxBeginTransaction().andThen(Completable.defer(() -> Single.just(outputMessages)
                 .flatMapObservable(Observable::fromIterable)
                 .flatMapSingle(MessageUtils::getKafkaProducerRecord)

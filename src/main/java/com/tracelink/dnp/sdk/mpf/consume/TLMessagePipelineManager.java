@@ -33,11 +33,12 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public class TLMessagePipelineManager {
 
-    Map<String, TLMessagePipeline> messagePipelines = new ConcurrentHashMap<>();
-    MPFConfigRetriever mpfConfigRetriever;
-    ModuleContext moduleContext;
-    ContextLogger contextLogger;
-    Vertx vertx;
+    private Map<String, TLMessagePipeline> messagePipelines = new ConcurrentHashMap<>();
+    private MPFConfigRetriever mpfConfigRetriever;
+    private ModuleContext moduleContext;
+    private ContextLogger contextLogger;
+    private Vertx vertx;
+    private volatile boolean started = false;
 
     /**
      * The constructor for TLMessagePipelineManager
@@ -58,21 +59,26 @@ public class TLMessagePipelineManager {
      * The method to start TLMessagePipelineManager
      * @return  Completable
      */
-    public Completable start() {
-        return getMessagePipelineConfigs()
-                .doOnSuccess(messagePipelineList -> contextLogger.debug("messagePipelineList size is {}",
-                        messagePipelineList.size()))
-                .flatMapObservable(Observable::fromIterable)
-                .map(this::createMessagePipeline)
-                .flatMapCompletable(this::startAndStoreMessagePipeline)
-                .doOnError(err -> contextLogger.error("Fail to init", err))
-                .doOnComplete(() -> {
-                    vertx.setPeriodic(CONFIG_CHECK_INTERVAL, timerId -> {
-                        checkAndConfigChange()
-                                .doOnError(err -> contextLogger.error("Fail to check and apply config"))
-                                .subscribe();
+    public synchronized Completable start() {
+        if (!started) {
+            return getMessagePipelineConfigs()
+                    .doOnSuccess(messagePipelineList -> contextLogger.debug("messagePipelineList size is {}",
+                            messagePipelineList.size()))
+                    .flatMapObservable(Observable::fromIterable)
+                    .map(this::createMessagePipeline)
+                    .flatMapCompletable(this::startAndStoreMessagePipeline)
+                    .doOnError(err -> contextLogger.error("Fail to init", err))
+                    .doOnComplete(() -> {
+                        vertx.setPeriodic(CONFIG_CHECK_INTERVAL, timerId -> {
+                            checkAndConfigChange()
+                                    .doOnError(err -> contextLogger.error("Fail to check and apply config"))
+                                    .subscribe();
+                        });
+                        started = true;
+                        contextLogger.error("Successfully started message pipeline manager.");
                     });
-                });
+        }
+        return Completable.complete();
     }
 
     private Single<List<MessagePipeline>> getMessagePipelineConfigs() {

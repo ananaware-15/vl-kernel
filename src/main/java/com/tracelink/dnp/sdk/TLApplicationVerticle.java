@@ -176,7 +176,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         AnnotationProcessor annotationProcessor = new AnnotationProcessor(moduleContext.getModuleClassLoader());
         annotationProcessor.setDeployedAt(moduleContext.getDeployedAt());
         Single<ScanResultHelper> scanResultHelperSingle = scanForAnnotations(moduleContext, annotationProcessor);
-        //Create map of conditions (class.getAnnotation(ClassName))
 
         return scanResultHelperSingle
                 .flatMapCompletable(scanResultHelper ->

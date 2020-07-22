@@ -9,6 +9,8 @@ package com.tracelink.dnp.sdk.handlers.conditions;
 import com.tracelink.dnp.api.TLEventHandlerReactive;
 import com.tracelink.dnp.api.annotation.TLHandler;
 import com.tracelink.dnp.api.context.Context;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
 import com.tracelink.dnp.pojos.common.conditionresponsev1.CommonConditionResponseV1;
 import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
 
@@ -21,7 +23,7 @@ import io.reactivex.Single;
         input = "common:condition:v1",
         output = "common:condition-response:v1"
 )
-public class TLConditionEventHandler extends TLEventHandlerReactive<CommonConditionV1, CommonConditionResponseV1> {
+public class TLConditionEventHandler extends DnpEventHandlerRx<CommonConditionV1, CommonConditionResponseV1> {
 
     /**
      * Default Constructor.
@@ -31,7 +33,7 @@ public class TLConditionEventHandler extends TLEventHandlerReactive<CommonCondit
     }
 
     @Override
-    public Single<CommonConditionResponseV1> processEvent(Context context, CommonConditionV1 event) {
+    public Single<CommonConditionResponseV1> processEvent(DnpContextRx context, CommonConditionV1 event) {
         return null;
     }
 }

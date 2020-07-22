@@ -82,9 +82,9 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     private Single<PutObjectResponse> putObject(
             String bucket, String fullKey, InputStream inputStream, String contentEncoding, Boolean update) {
 
-        if (!isEmpty(fullKey)) {
-            if (!doesObjectExist(bucket, fullKey) || update) {
-                return Single.fromCallable(() -> {
+        return Single.fromCallable(() -> {
+            if (!isEmpty(fullKey)) {
+                if (!doesObjectExist(bucket, fullKey) || update) {
 
                     long contentLength = Integer.toUnsignedLong(inputStream.available());
                     Builder builderRequest = PutObjectRequest.builder()
@@ -92,29 +92,28 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                             .key(fullKey)
                             .contentLength(contentLength)
                             .contentEncoding(contentEncoding);
-                    /*
-                            Handle special case for SSE
-                         */
+                        /*
+                                Handle special case for SSE
+                             */
                     String bucketType = StringUtils.substringAfterLast(bucket, "-");
                     if (bucketMap.get(bucketType).getServerSideEncryption()) {
                         builderRequest
                                 .serverSideEncryption(ServerSideEncryption.AES256);
-
                     }
                     PutObjectRequest request = builderRequest.build();
                     RequestBody body = RequestBody.fromInputStream(inputStream, contentLength);
 
                     return s3Client.putObject(request, body);
-                });
+                }
+                throw new Exception(
+                        String.format(
+                                "S3 object in bucket %s with fullKey %s has already existed."
+                                        + "Please use updateObject if you want to overwrite.",
+                                bucket,
+                                fullKey));
             }
-            return Single.error(new Exception(
-                    String.format(
-                            "S3 object in bucket %s with fullKey %s has already existed."
-                                    + "Please use updateObject if you want to overwrite.",
-                            bucket,
-                            fullKey)));
-        }
-        return Single.error(new IllegalArgumentException("fullKey cannot be empty"));
+            throw new IllegalArgumentException("fullKey cannot be empty");
+        });
     }
 
     /**

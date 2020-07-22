@@ -7,7 +7,6 @@ import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.ForbiddenException;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
-import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
@@ -30,6 +29,7 @@ import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.StringUtils;
 import org.graalvm.polyglot.Value;
 
+import java.lang.annotation.Annotation;
 import java.util.concurrent.ExecutorService;
 
 import static java.util.Objects.nonNull;
@@ -39,7 +39,7 @@ public class DnpEventProcessorJs<T extends TLObject, V extends TLObject>
         extends DnpBaseEventProcessor<T, V>
         implements TLEventProcessor {
 
-    private final JsHandler handler;
+    private final JsHandler<T, V> handler;
     private final GraalContextPool graalContextPool;
 
     /**
@@ -63,15 +63,12 @@ public class DnpEventProcessorJs<T extends TLObject, V extends TLObject>
                                DnpJsYml.JsHandlerInfo handlerInfo,
                                GraalContextPool graalContextPool) {
         super(vertx, threadPool, moduleConfig, licensePlate, prefix, moduleContext);
-        this.handler = new JsHandler(handlerInfo);
+        this.handler = (JsHandler<T, V>) new JsHandler<JsTLObject, JsTLObject>(handlerInfo) {
+        };
         this.graalContextPool = graalContextPool;
 
-        TypeToken clazzToken = TypeToken.of(JsTLObject.class);
-        this.requestClass = new TypeReferenceWrapper<>(
-                clazzToken.resolveType(JsTLObject.class.getTypeParameters()[0]));
-        this.responseClass = new TypeReferenceWrapper<>(
-                clazzToken.resolveType(JsTLObject.class.getTypeParameters()[1]));
-
+        this.requestClass = handler.getRequestType();
+        this.responseClass = handler.getResponseType();
 
         this.processEventSuccess =
                 DefaultMetricRegistry.instance().counter(handler.getClass(), "processEvent.success");
@@ -109,12 +106,12 @@ public class DnpEventProcessorJs<T extends TLObject, V extends TLObject>
 
     @Override
     protected String getLoggerName() {
-        return nonNull(handler) ? handler.getClass().getSimpleName() : null;
+        return nonNull(handler) ? handler.getName() : null;
     }
 
     @Override
     protected Try<TLHandler> getAnnotationInformation() {
-        return AnnotationProcessor.getAnnotation(handler.getClass(), TLHandler.class);
+        return handler.getAnnotationData();
     }
 
     @Override
@@ -162,8 +159,9 @@ public class DnpEventProcessorJs<T extends TLObject, V extends TLObject>
         }
     }
 
-    private class JsHandler extends JsEntity {
+    private class JsHandler<T extends TLObject, V extends TLObject> extends JsEntity {
         private final DnpJsYml.JsHandlerInfo handlerInfo;
+        private final TLHandler annotationData;
 
         /**
          * @param handlerInfo the info of the java script handler.
@@ -171,8 +169,46 @@ public class DnpEventProcessorJs<T extends TLObject, V extends TLObject>
         public JsHandler(DnpJsYml.JsHandlerInfo handlerInfo) {
             super(StringUtils.joinWith("/", JsUtils.JS_DIRECTORY, handlerInfo.getHandler()));
             this.handlerInfo = handlerInfo;
+            this.annotationData = new TLHandler() {
+                @Override
+                public Class<? extends Annotation> annotationType() {
+                    return null;
+                }
+
+                @Override
+                public String input() {
+                    return handler.handlerInfo.getInput();
+                }
+
+                @Override
+                public String output() {
+                    return handler.handlerInfo.getOutput();
+                }
+
+                @Override
+                public String[] publish() {
+                    return new String[0];
+                }
+
+                @Override
+                public String[] uses() {
+                    return new String[0];
+                }
+
+                @Override
+                public String[] policies() {
+                    return new String[0];
+                }
+            };
         }
 
+        String getName() {
+            return handlerInfo.getHandler();
+        }
+
+        Try<TLHandler> getAnnotationData() {
+            return Try.success(this.annotationData);
+        }
 
         public CompletableSource preRegister(DnpContextJs dnpContextJs) {
             return execute(dnpContextJs.getContext(), "preRegister", dnpContextJs)
@@ -190,11 +226,21 @@ public class DnpEventProcessorJs<T extends TLObject, V extends TLObject>
 
         public Single<V> processEvent(DnpContextJs dnpContextJs, T request) {
             return asyncExecuteAsSingle(dnpContextJs.getContext(), "handleEvent", dnpContextJs, request)
-                    .map(val -> JacksonCodec.decodeValue(val, responseClass));
+                    .map(val -> JacksonCodec.decodeValue(val, getResponseType()));
         }
 
         private Try<Value> ignoreUnsupportedOperationException(Throwable throwable) {
             return throwable instanceof UnsupportedOperationException ? Try.success(null) : Try.failure(throwable);
+        }
+
+        TypeReferenceWrapper<T> getRequestType() {
+            TypeToken clazzToken = TypeToken.of(this.getClass());
+            return new TypeReferenceWrapper<>(clazzToken.resolveType(JsHandler.class.getTypeParameters()[0]));
+        }
+
+        TypeReferenceWrapper<V> getResponseType() {
+            TypeToken clazzToken = TypeToken.of(this.getClass());
+            return new TypeReferenceWrapper<>(clazzToken.resolveType(JsHandler.class.getTypeParameters()[1]));
         }
     }
 }

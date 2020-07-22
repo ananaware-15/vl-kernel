@@ -16,6 +16,7 @@ import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.mpf.repo.TLActivityHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLDecidersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLNotificationHandlersRepo;
+import com.tracelink.dnp.sdk.utils.CommonEventHandlerHelper;
 import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
@@ -80,6 +81,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .getOrDefault(this.getClass(), new ArrayList<>());
         List<Class> messageHandlersClasses = scanResultHelper.getMessageHandlersMap()
                 .getOrDefault(this.getClass(), new ArrayList<>());
+        CommonEventHandlerHelper commonEventHelper = getCommonEventHelper(scanResultHelper);
 
         String errMsg = "Error While registering {} with {}";
 
@@ -88,7 +90,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .doOnError(err -> defaultLogger.error("fail to build startupContext"))
                 .flatMapCompletable(processor -> registerEventHandlers(configMapAsJsonObject, eventHandlersClasses))
                 //call common event handlers
-                .andThen(registerCommonEventHandlers(configMapAsJsonObject,scanResultHelper.getConditions()))
+                .andThen(registerCommonEventHandlers(configMapAsJsonObject, commonEventHelper))
                 .doOnError(err -> defaultLogger.error(errMsg, getType(), "event handlers", err))
                 .andThen(registerApplicationModules(moduleContext, modulesClasses))
                 .doOnError(err -> defaultLogger.error(errMsg, getType(), "modules", err))
@@ -108,13 +110,11 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                         getType(), eventProcessors.size()));
     }
 
-
-
-
     private Completable registerCommonEventHandlers(JsonObject configMapAsJsonObject,
-                                              Map<ConditionKey, Class> conditions) {
+                                                    CommonEventHandlerHelper commonHelper) {
         //register condition as well as post transition handlers
-       return createConditionProcessor(configMapAsJsonObject, conditions)
+        //TODO use COMMON_EVENT_HANDLERS to iterate and decide which handlers need to be established this way
+        return createConditionProcessor(configMapAsJsonObject, commonHelper)
                 .flatMapCompletable(processor -> processor.register(startupContext))
                 .doOnError(ex -> defaultLogger.error("failed to register " + getType()
                         + " event handler, error: ", ex))
@@ -124,8 +124,8 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     }
 
     private Single<TLEventProcessor> createConditionProcessor(JsonObject configMapAsJsonObject,
-                                                       Map<ConditionKey, Class> conditions) {
-        return Single.fromCallable(() ->new TLConditionEventHandler(conditions))
+                                                              CommonEventHandlerHelper helper) {
+        return Single.fromCallable(() -> new TLConditionEventHandler(helper.getConditions()))
                 .map(DnpEventHandlerRx.class::cast)
                 .doOnError(ex -> defaultLogger.error(
                         "Th   is not a valid event handler", ex))
@@ -280,5 +280,17 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
 
     private Completable stopModule(TLApplicationModuleHolder moduleHolder) {
         return RxUtils.rxBlocking(() -> moduleHolder.onFinish(startupContext), TLBaseVerticle.threadPool);
+    }
+
+    /**
+     * Builds a common event helper from the various objects required for common handlers.
+     *
+     * @param scanResultHelper Contains objects needed to instantiate common helpers
+     * @return object with packed information
+     */
+    private CommonEventHandlerHelper getCommonEventHelper(ScanResultHelper scanResultHelper) {
+        return new CommonEventHandlerHelper(
+                scanResultHelper.getConditions()
+        );
     }
 }

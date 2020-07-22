@@ -28,11 +28,11 @@ import io.reactivex.Single;
 public class TLConditionEventHandler extends DnpEventHandlerRx<CommonConditionV1, CommonConditionResponseV1> {
 
     Map<ConditionKey, Class> conditionMap;
+
     /**
      * Default Constructor.
      */
     public TLConditionEventHandler() {
-
     }
 
 

@@ -57,7 +57,7 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
     @Override
     Single<TLEventProcessor> createProcessor(Class clazz, JsonObject configMapAsJsonObject) {
 
-        return Single.fromCallable(() ->clazz.getDeclaredConstructor().newInstance())
+        return Single.fromCallable(() -> clazz.getDeclaredConstructor().newInstance())
                 .map(DnpEventHandlerRx.class::cast)
                 .doOnError(ex -> defaultLogger.error(
                         "The class " + clazz.getSimpleName() + " is not a valid event handler", ex))

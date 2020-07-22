@@ -439,8 +439,7 @@ public class TLDBClientRxImpl implements TLDBClientRx {
                 .flatMap(isValidTransition -> {
                     if (isValidTransition) {
                         return Single.just(true);
-                    }
-                    else {
+                    } else {
                         return Single.error(new Exception(""));
                     }
                 })

@@ -147,8 +147,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                         .loadSeedDataWithRetry()))
                 .subscribe(
                         () -> baseLogger.debug("Successfully register consumers"),
-                        err -> baseLogger.error("Failed to register consumers", err)
-                );
+                        err -> baseLogger.error("Failed to register consumers", err));
     }
 
     protected String getBasePackageForEvents() {

@@ -4,6 +4,7 @@ import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.metric.MetricClient;
 import com.tracelink.dnp.api.context.policy.rx.PolicyClientRx;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.secret.rx.SecretClientRx;
@@ -23,6 +24,7 @@ import com.tracelink.dnp.sdk.context.transport.rx.TransportClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.AwsHubRx;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientsRxCache;
 import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewClientRxImpl;
+import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 
@@ -36,6 +38,7 @@ public class DnpContextRxImpl implements DnpContextRx {
     private final SecretClientRx secretClient;
     private final TransportClientRx transportClient;
     private WorldviewClientRx worldviewClient;
+    private MetricClient metricClient;
 
     /**
      * Construct new DnpContextRxImpl.
@@ -48,6 +51,7 @@ public class DnpContextRxImpl implements DnpContextRx {
         this.timerClient = new TimerClientRxImpl(builder);
         this.transportClient = new TransportClientRxImpl(builder);
         this.secretClient = null;       // TODO
+        this.metricClient = DefaultMetricRegistry.instance();
     }
 
     /**
@@ -127,5 +131,10 @@ public class DnpContextRxImpl implements DnpContextRx {
     @Override
     public WorldviewClientRx worldview() {
         return worldviewClient;
+    }
+
+    @Override
+    public MetricClient metric() {
+        return metricClient;
     }
 }

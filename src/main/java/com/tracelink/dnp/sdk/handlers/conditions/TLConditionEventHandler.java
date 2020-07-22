@@ -14,6 +14,8 @@ import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
 import com.tracelink.dnp.pojos.common.conditionresponsev1.CommonConditionResponseV1;
 import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
 
+import java.util.Map;
+
 import io.reactivex.Single;
 
 /**
@@ -25,11 +27,17 @@ import io.reactivex.Single;
 )
 public class TLConditionEventHandler extends DnpEventHandlerRx<CommonConditionV1, CommonConditionResponseV1> {
 
+    Map<ConditionKey, Class> conditionMap;
     /**
      * Default Constructor.
      */
     public TLConditionEventHandler() {
 
+    }
+
+
+    public TLConditionEventHandler(Map<ConditionKey, Class> conditionMap) {
+        this.conditionMap = conditionMap;
     }
 
     @Override

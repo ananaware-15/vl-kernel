@@ -6,6 +6,7 @@ import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRe
 import com.tracelink.dnp.sdk.TLApplicationVerticle.InternalDelegate;
 import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.handlers.conditions.ConditionKey;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
@@ -19,6 +20,7 @@ import io.reactivex.Observable;
 import io.reactivex.Single;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 import org.apache.commons.collections4.CollectionUtils;
 
@@ -79,7 +81,8 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
         return Single.fromCallable(() -> createStartupContext(moduleContext, configMapAsJsonObject))
                 .doOnSuccess(context -> startupContext = context)
                 .doOnError(err -> defaultLogger.error("fail to build startupContext"))
-                .flatMapCompletable(processor -> registerEventHandlers(configMapAsJsonObject, eventHandlersClasses))
+                .flatMapCompletable(processor -> registerEventHandlers(configMapAsJsonObject, eventHandlersClasses,
+                        scanResultHelper.getConditions()))
                 .doOnError(err -> defaultLogger.error(errMsg, getType(), "event handlers", err))
                 .andThen(registerApplicationModules(moduleContext, modulesClasses))
                 .doOnError(err -> defaultLogger.error(errMsg, getType(), "modules", err))
@@ -88,19 +91,21 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     }
 
     private Completable registerEventHandlers(JsonObject configMapAsJsonObject,
-                                              List<Class> handlersClasses) {
+                                              List<Class> handlersClasses,
+                                              Map<ConditionKey, Class> conditions) {
         return Single.just(handlersClasses)
                 .flatMapCompletable(listClasses -> Observable.fromIterable(listClasses)
                         .flatMapCompletable(classHandler ->
-                                createAndRegisterProcessor(classHandler, configMapAsJsonObject)
+                                createAndRegisterProcessor(classHandler, configMapAsJsonObject, conditions)
                                         // ignore the error if handlers fail to register
                                         .onErrorComplete()))
                 .doOnComplete(() -> defaultLogger.debug("Total {} Event Handlers registered: {}",
                         getType(), eventProcessors.size()));
     }
 
-    private Completable createAndRegisterProcessor(Class clazz, JsonObject configMapAsJsonObject) {
-        return createProcessor(clazz, configMapAsJsonObject)
+    private Completable createAndRegisterProcessor(Class clazz, JsonObject configMapAsJsonObject,
+                                                   Map<ConditionKey, Class> conditions) {
+        return createProcessor(clazz, configMapAsJsonObject, conditions)
                 .doOnSuccess(eventProcessors::add)
                 .flatMapCompletable(processor -> processor.register(startupContext))
                 .doOnError(ex -> defaultLogger.error("failed to register " + getType()
@@ -143,7 +148,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .onErrorComplete();
     }
 
-    abstract Single<TLEventProcessor> createProcessor(Class clazz, JsonObject configMapAsJsonObject);
+    abstract Single<TLEventProcessor> createProcessor(Class clazz, JsonObject configMapAsJsonObject, Map<ConditionKey, Class> conditions);
 
     /**
      * The abstract method for reactive and non-reactive DnpApplicationVerticleDelegate

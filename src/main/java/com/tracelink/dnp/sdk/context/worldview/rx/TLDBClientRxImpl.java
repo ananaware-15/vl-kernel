@@ -49,9 +49,11 @@ import com.tracelink.wv.client.exception.WvWriteException;
 import com.tracelink.wv.common.internal.communication.CommunicationChannelFactory;
 import com.tracelink.wv.common.model.misc.ConsistencyMode;
 import com.tracelink.wv.common.model.tcp.DbConfig;
+
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
+
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.List;
@@ -277,7 +279,7 @@ public class TLDBClientRxImpl implements TLDBClientRx {
     private Single<BatchWriteResult> batchWriteWithDb(
             TLDatabaseRx db, Pair<WriteBatch, com.tracelink.wv.common.model.context.WriteContext> params) {
         return db.saveMany(((WriteBatchImpl) params.getLeft()).toTLDBWriteBatch(),
-                            ContextUtils.getChildWriteContext(params.getRight()))
+                ContextUtils.getChildWriteContext(params.getRight()))
                 .map(WorldviewBatchWriteResultImpl::new)
                 .map(res -> (BatchWriteResult) res)
                 .onErrorResumeNext(TLDBClientRxImpl::toSingleDnpException);
@@ -288,16 +290,16 @@ public class TLDBClientRxImpl implements TLDBClientRx {
             com.tracelink.wv.common.model.context.ReadContext> params) {
         Pair<String, Integer> scanInfo = params.getLeft();
         return db.scan(toEffectiveKey(scanInfo.getLeft()),
-                        scanInfo.getRight(),
-                        ContextUtils.getChildReadContext(params.getRight()))
+                scanInfo.getRight(),
+                ContextUtils.getChildReadContext(params.getRight()))
                 .map(WorldviewReadResultImpl::new)
                 .map(res -> (ReadResult) res)
                 .onErrorResumeNext(TLDBClientRxImpl::toSingleDnpException);
     }
 
     private Single<ReadResult> queryWithDb(TLDatabaseRx db,
-                                                Pair<com.tracelink.wv.common.model.query.QueryWithScope,
-                                                        com.tracelink.wv.common.model.context.ReadContext> params) {
+                                           Pair<com.tracelink.wv.common.model.query.QueryWithScope,
+                                                   com.tracelink.wv.common.model.context.ReadContext> params) {
         return db.query(params.getLeft(), ContextUtils.getChildReadContext(params.getRight()))
                 .map(WorldviewReadResultImpl::new)
                 .map(res -> (ReadResult) res)
@@ -435,8 +437,9 @@ public class TLDBClientRxImpl implements TLDBClientRx {
         Pair<String, com.tracelink.wv.common.model.context.WriteContext> params = Pair.of(json, writeContext);
         return handleConditions(json, context)
                 .flatMap(isValidTransition -> {
-                    if (isValidTransition)
+                    if (isValidTransition) {
                         return Single.just(true);
+                    }
                     else {
                         return Single.error(new Exception(""));
                     }
@@ -474,12 +477,7 @@ public class TLDBClientRxImpl implements TLDBClientRx {
                         }));
     }
 
-    /**
-     *
-     * @param primaryKey
-     * @param readContext
-     * @return
-     */
+
     private Single<String> getInternalRead(String primaryKey, ReadContext readContext) {
         return getOne(primaryKey, readContext)
                 .map(readResult -> readResult.documents().stream().findFirst())
@@ -515,11 +513,11 @@ public class TLDBClientRxImpl implements TLDBClientRx {
 
     /**
      * Insert Schemas with worldview api.
-     *
+     * <p>
      * "Admin" method, not used by users.
      *
      * @param schemas to be inserted
-     * @param logger logger received
+     * @param logger  logger received
      * @return WriteResult from insertSchema
      */
     public Single<WriteResult> insertSchema(List<String> schemas, ContextLogger logger) {

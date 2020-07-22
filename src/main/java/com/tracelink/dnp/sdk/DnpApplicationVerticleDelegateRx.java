@@ -8,6 +8,7 @@ import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientsRxCache;
+import com.tracelink.dnp.sdk.handlers.conditions.ConditionKey;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
@@ -17,6 +18,11 @@ import com.tracelink.dnp.sdk.module.rx.DnpApplicationModuleHolderRx;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.utils.parser.JsonObject;
+
+import org.jetbrains.annotations.NotNull;
+
+import java.util.Map;
+
 import io.reactivex.Completable;
 import io.reactivex.Single;
 
@@ -49,8 +55,9 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
     }
 
     @Override
-    Single<TLEventProcessor> createProcessor(Class clazz, JsonObject configMapAsJsonObject) {
-        return Single.fromCallable(() -> clazz.getDeclaredConstructor().newInstance())
+    Single<TLEventProcessor> createProcessor(Class clazz, JsonObject configMapAsJsonObject, Map<ConditionKey, Class> conditions) {
+
+        return Single.fromCallable(() -> createHandlerInstance(clazz, conditions))
                 .map(DnpEventHandlerRx.class::cast)
                 .doOnError(ex -> defaultLogger.error(
                         "The class " + clazz.getSimpleName() + " is not a valid event handler", ex))
@@ -63,6 +70,15 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
                                 .withThreadPool(TLBaseVerticle.threadPool)
                                 .withLicensePlate(defaultLogger.getLicensePlate())
                                 .buildRx(parent.moduleContext.getPrefix()));
+    }
+
+    @NotNull
+    private Object createHandlerInstance(Class clazz,
+                                         Map<ConditionKey, Class> conditions)
+            throws InstantiationException, IllegalAccessException, java.lang.reflect.InvocationTargetException,
+            NoSuchMethodException {
+                 //switch based on class names and initialze class.getDeclaredConstructor(Map.class).newInstance(conditions);
+        return clazz.getDeclaredConstructor().newInstance();
     }
 
     /**

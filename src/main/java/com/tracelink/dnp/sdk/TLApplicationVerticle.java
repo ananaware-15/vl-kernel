@@ -28,6 +28,7 @@ import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.handlers.conditions.ConditionKey;
+import com.tracelink.dnp.sdk.handlers.conditions.TLConditionEventHandler;
 import com.tracelink.dnp.sdk.healthcheck.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.healthcheck.TldbHealthCheck;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
@@ -39,10 +40,12 @@ import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.sdk.utils.VerticleHelper;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
+
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
+
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
@@ -145,7 +148,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 .subscribe(
                         () -> baseLogger.debug("Successfully register consumers"),
                         err -> baseLogger.error("Failed to register consumers", err)
-            );
+                );
     }
 
     protected String getBasePackageForEvents() {
@@ -188,15 +191,15 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                                                     return Completable.complete();
                                                 }))
                                 .andThen(startMessagePipelineManager(moduleContext, scanResultHelper)
-                                //.andThen(condition)
+                                        //.andThen(condition)
                                 ));
     }
 
     private void condition(/*pass in map*/) {
         //Create TLConditionEventHandler with Map
         //Follow through the registerConsumers with the following two changes:
-                //The handler FQN will only be the topic (no prefix)
-                //The constructor will have to be declared with the map
+        //The handler FQN will only be the topic (no prefix)
+        //The constructor will have to be declared with the map
     }
 
     private Completable startMessagePipelineManager(ModuleContext moduleContext, ScanResultHelper scanResultHelper) {
@@ -219,9 +222,10 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
     /**
      * Method to scan event handler, message handler and TLApplicationModule
-     * @param moduleContext                 - module context
-     * @param annotationProcessor           - annotationProcessor
-     * @return  a single of helper class to carry all scanned result
+     *
+     * @param moduleContext       - module context
+     * @param annotationProcessor - annotationProcessor
+     * @return a single of helper class to carry all scanned result
      */
     private Single<ScanResultHelper> scanForAnnotations(ModuleContext moduleContext,
                                                         AnnotationProcessor annotationProcessor) {
@@ -232,14 +236,18 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         //Scan for conditions
         Single<Map<ConditionKey, Class>> conditionsMap = buildConditionMap(moduleContext, annotationProcessor);
 
-        return Single.zip(eventHandlersMap, modulesMap, messageHandlersMap, conditionsMap, (events, modules, messages, conditions) -> {
-            ScanResultHelper scannerResultHelper = new ScanResultHelper()
-                    .withEventHandlersMap(events)
-                    .withModulesMap(modules)
-                    .withMessageHandlersMap(messages)
-                    .withConditions(conditions);
-            return scannerResultHelper;
-        });
+        return Single.zip(eventHandlersMap, modulesMap, messageHandlersMap, conditionsMap,
+                (events, modules, messages, conditions) -> {
+            // take care of edge cases if the event map is empty and if the TLConditionEventHandler.class is already
+                    // present
+                        events.get(DnpApplicationVerticleDelegateRx.class).add(TLConditionEventHandler.class);
+                    ScanResultHelper scannerResultHelper = new ScanResultHelper()
+                            .withEventHandlersMap(events)
+                            .withModulesMap(modules)
+                            .withMessageHandlersMap(messages)
+                            .withConditions(conditions);
+                    return scannerResultHelper;
+                });
     }
 
     private Single<Map<Class, List<Class>>> findTLApplicationModuleClasses(ModuleContext moduleContext,
@@ -294,9 +302,10 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
     /**
      * Scan to get all the message handler classes
-     * @param moduleContext         the context for the module
-     * @param annotationProcessor   annotation scanner
-     * @return                      map of message handler classes that grouped by different type of InternalDelegate
+     *
+     * @param moduleContext       the context for the module
+     * @param annotationProcessor annotation scanner
+     * @return map of message handler classes that grouped by different type of InternalDelegate
      */
     private Single<Map<Class, List<Class>>> findTLMessageHandler(ModuleContext moduleContext,
                                                                  AnnotationProcessor annotationProcessor) {
@@ -329,9 +338,10 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         return annotationProcessor.findAnnotatedClasses(moduleContext.getJar(),
                 getBasePackageForHandlers(), TLConditionHandler.class)
                 .map(classes -> classes.stream()
-                .collect(Collectors.toMap(condition -> AnnotationProcessor.getAnnotation(condition, TLConditionHandler.class)
-                        .map(handler ->  new ConditionKey(handler.fromState(),
-                                handler.toState(), handler.objectSchema())).get(), condition -> condition)))
+                        .collect(Collectors.toMap(condition -> AnnotationProcessor
+                                .getAnnotation(condition, TLConditionHandler.class)
+                                .map(handler -> new ConditionKey(handler.fromState(),
+                                        handler.toState(), handler.objectSchema())).get(), condition -> condition)))
                 .doOnError(err -> baseLogger.error("Encountered issues while scanning for Conditions", err))
                 .onErrorReturnItem(Maps.newHashMap());
     }
@@ -439,6 +449,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 this.modulesMap = modulesMap;
                 return this;
             }
+
             public ScanResultHelper withConditions(Map<ConditionKey, Class> conditionsMap) {
                 this.conditions = conditionsMap;
                 return this;

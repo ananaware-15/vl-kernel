@@ -90,13 +90,17 @@ public class ConditionKey {
     }
 
     @Override
-    public boolean equals(Object o) {
-        if (this == o) return true;
-        if (!(o instanceof ConditionKey)) return false;
-        ConditionKey that = (ConditionKey) o;
-        return Objects.equals(fromState, that.fromState) &&
-                Objects.equals(toState, that.toState) &&
-                Objects.equals(objectType, that.objectType);
+    public boolean equals(Object object) {
+        if (this == object) {
+            return true;
+        }
+        if (!(object instanceof ConditionKey)) {
+            return false;
+        }
+        ConditionKey that = (ConditionKey) object;
+        return Objects.equals(fromState, that.fromState)
+                && Objects.equals(toState, that.toState)
+                && Objects.equals(objectType, that.objectType);
     }
 
     @Override
@@ -106,10 +110,10 @@ public class ConditionKey {
 
     @Override
     public String toString() {
-        return "ConditionKey{" +
-                "fromState=" + fromState +
-                ", toState=" + toState +
-                ", objectType='" + objectType + '\'' +
-                '}';
+        return "ConditionKey{"
+                + "fromState=" + fromState
+                + ", toState=" + toState
+                + ", objectType='" + objectType + '\''
+                + '}';
     }
 }

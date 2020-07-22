@@ -2,6 +2,8 @@ package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.transport.TransportClient;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
@@ -10,6 +12,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.request.WriteBatch;
 import com.tracelink.dnp.api.context.worldview.tldb.result.BatchWriteResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.DeleteResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
+import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResultEntry;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.DnpException;
@@ -20,6 +23,10 @@ import com.tracelink.dnp.api.exceptions.OptimisticLockingException;
 import com.tracelink.dnp.api.exceptions.SchemaValidationException;
 import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.api.exceptions.ValidationException;
+import com.tracelink.dnp.pojos.common.conditionresponsev1.CommonConditionResponseV1;
+import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
+import com.tracelink.dnp.pojos.common.conditionv1.Data;
+import com.tracelink.dnp.pojos.common.conditionv1.WorkflowState;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.worldview.TLDBQueryConverter;
 import com.tracelink.dnp.sdk.context.worldview.request.WriteBatchImpl;
@@ -29,6 +36,7 @@ import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewWriteResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.utils.ContextUtils;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.client.admin.TLDBAdminClientRxImpl;
 import com.tracelink.wv.client.api.TLDBAdminClientRx;
 import com.tracelink.wv.client.api.TLDBWriteBatch;
@@ -54,6 +62,11 @@ import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveKey
 import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveKeys;
 
 public class TLDBClientRxImpl implements TLDBClientRx {
+    public static final String KEY = "id";
+    public static final String DATA = "data";
+    public static final String BASE_STATE = "currentBaseState";
+    public static final String SUB_STATE = "currentSubState";
+    private static final String OBJECT_TYPE = "objectType";
 
     private TLDatabaseRx internalDatabase;
 
@@ -64,6 +77,8 @@ public class TLDBClientRxImpl implements TLDBClientRx {
     private String dataspace;
 
     private Vertx vertx;
+
+    private TransportClient transportClient;
 
     private Map<String, String> topicToSchemaMap = Maps.newHashMap();
 
@@ -95,6 +110,17 @@ public class TLDBClientRxImpl implements TLDBClientRx {
      */
     public TLDBClientRxImpl withAppName(String appName) {
         this.appName = appName;
+        return this;
+    }
+
+    /**
+     * provided transport client for event calls
+     *
+     * @param client to make external calls
+     * @return a Worldview database
+     */
+    public TLDBClientRxImpl withTransportClient(TransportClient client) {
+        this.transportClient = client;
         return this;
     }
 
@@ -407,8 +433,60 @@ public class TLDBClientRxImpl implements TLDBClientRx {
         com.tracelink.wv.common.model.context.WriteContext writeContext =
                 new com.tracelink.wv.common.model.context.WriteContext(context.getContextLogger());
         Pair<String, com.tracelink.wv.common.model.context.WriteContext> params = Pair.of(json, writeContext);
-        return getDbInstance(writeContext.getLogger())
-                .flatMap(TLDatabaseRx -> chainAsync(TLDatabaseRx, params, this::saveOneWithDb));
+        return handleConditions(json, context)
+                .flatMap(isValidTransition -> {
+                    if (isValidTransition)
+                        return Single.just(true);
+                    else {
+                        return Single.error(new Exception(""));
+                    }
+                })
+                .flatMap(x -> getDbInstance(writeContext.getLogger())
+                        .flatMap(TLDatabaseRx -> chainAsync(TLDatabaseRx, params, this::saveOneWithDb)));
+
+    }
+
+    private Single<Boolean> handleConditions(String json, WriteContext context) {
+        return JsonObject.fromJson(json)
+                .toSingle()
+                .flatMap(data -> Try.of(() -> ReadContext.builder(context.getDnpContextRx().get()).build())
+                        .toSingle()
+                        .flatMap(readContext -> getInternalRead(data.getString(KEY), readContext))
+                        .map(jsonObject -> JsonObject.fromJson(jsonObject))
+                        .map(currentState -> Pair
+                                .of(currentState.get().getString(BASE_STATE), currentState.get().getString(SUB_STATE)))
+                        .flatMap(fromStateToState -> {
+                            CommonConditionV1 request = new CommonConditionV1()
+                                    .withId(data.getString(KEY))
+                                    .withData(new Data()
+                                            .withObjectType(data.getString(OBJECT_TYPE))
+                                            .withPayloadRef(json)
+                                            .withToState(new WorkflowState()
+                                                    .withBaseState(data.getString(BASE_STATE))
+                                                    .withSubState(data.getString(SUB_STATE)))
+                                            .withFromState(new WorkflowState()
+                                                    .withBaseState(fromStateToState.getLeft())
+                                                    .withSubState(fromStateToState.getRight())));
+                            return transportClient.events()
+                                    .send("common:condition:v1", request, CommonConditionResponseV1.class)
+                                    .toSingle()
+                                    .map(response -> response.getData().getIsConditionSuccess());
+                        }));
+    }
+
+    /**
+     *
+     * @param primaryKey
+     * @param readContext
+     * @return
+     */
+    private Single<String> getInternalRead(String primaryKey, ReadContext readContext) {
+        return getOne(primaryKey, readContext)
+                .map(readResult -> readResult.documents().stream().findFirst())
+                .map(Optional::get)
+                .map(ReadResultEntry::payload)
+                .map(Optional::get)
+                .onErrorResumeNext(ex -> Single.just(""));
     }
 
     @Override

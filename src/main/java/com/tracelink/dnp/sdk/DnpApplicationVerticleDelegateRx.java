@@ -55,9 +55,9 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
     }
 
     @Override
-    Single<TLEventProcessor> createProcessor(Class clazz, JsonObject configMapAsJsonObject, Map<ConditionKey, Class> conditions) {
+    Single<TLEventProcessor> createProcessor(Class clazz, JsonObject configMapAsJsonObject) {
 
-        return Single.fromCallable(() -> createHandlerInstance(clazz, conditions))
+        return Single.fromCallable(() ->clazz.getDeclaredConstructor().newInstance())
                 .map(DnpEventHandlerRx.class::cast)
                 .doOnError(ex -> defaultLogger.error(
                         "The class " + clazz.getSimpleName() + " is not a valid event handler", ex))
@@ -72,14 +72,6 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
                                 .buildRx(parent.moduleContext.getPrefix()));
     }
 
-    @NotNull
-    private Object createHandlerInstance(Class clazz,
-                                         Map<ConditionKey, Class> conditions)
-            throws InstantiationException, IllegalAccessException, java.lang.reflect.InvocationTargetException,
-            NoSuchMethodException {
-                 //switch based on class names and initialze class.getDeclaredConstructor(Map.class).newInstance(conditions);
-        return clazz.getDeclaredConstructor().newInstance();
-    }
 
     /**
      * createMessageProcessor implementation for DnpApplicationVerticleDelegateRx

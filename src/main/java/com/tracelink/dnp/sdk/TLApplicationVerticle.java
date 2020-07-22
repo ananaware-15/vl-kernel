@@ -240,7 +240,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 (events, modules, messages, conditions) -> {
             // take care of edge cases if the event map is empty and if the TLConditionEventHandler.class is already
                     // present
-                        events.get(DnpApplicationVerticleDelegateRx.class).add(TLConditionEventHandler.class);
+                       // events.get(DnpApplicationVerticleDelegateRx.class).add(TLConditionEventHandler.class);
                     ScanResultHelper scannerResultHelper = new ScanResultHelper()
                             .withEventHandlersMap(events)
                             .withModulesMap(modules)

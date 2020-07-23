@@ -11,6 +11,7 @@ package com.tracelink.dnp.sdk.mpf.message;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.messages.MPFContext;
+import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.DnpActivityProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.DnpDeciderProcessor;
@@ -19,10 +20,14 @@ import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.rx.DnpActivityProcessorRx;
 import com.tracelink.dnp.sdk.handlers.messages.rx.DnpDeciderProcessorRx;
 import com.tracelink.dnp.sdk.handlers.messages.rx.DnpNotificationProcessorRx;
+import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.utils.PojoSchemaUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
+import com.tracelink.dnp.utils.parser.JsonObject;
+import io.vertx.reactivex.core.Vertx;
 
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.createLoggerForHandler;
 import static java.util.Objects.isNull;
 
 /**
@@ -36,6 +41,8 @@ public  class MPFMessageControllerBuilder {
     private TLObject payload;
     private TLMessageProcessor messageProcessor;
     private ModuleContext moduleContext;
+    private Vertx vertx;
+    private JsonObject moduleConfig;
 
     public MPFMessageControllerBuilder(){
 
@@ -56,6 +63,12 @@ public  class MPFMessageControllerBuilder {
         return this;
     }
 
+
+    public MPFMessageControllerBuilder withVertx(Vertx vertx) {
+        this.vertx = vertx;
+        return this;
+    }
+
     /**
      * The method to build MPFMessageController
      * @return      - a MPFMessageController instance for the incoming message
@@ -63,7 +76,7 @@ public  class MPFMessageControllerBuilder {
     public MPFMessageController build() {
 
         preflightCheck();
-        this.messageProcessor = getMessageProcessor();
+        this.moduleConfig = JsonObject.of(moduleContext.getConfigMap());
         this.context = buildContext();
         this.mpfContext = buildMpfContext();
         this.payload = decodePayload();
@@ -74,30 +87,41 @@ public  class MPFMessageControllerBuilder {
         return new MPFMessageController(mpfIntermidateMessage, messageProcessor);
     }
 
-    private TLMessageProcessor getMessageProcessor() {
-        // TODO get message handler
-        return messageProcessor;
-    }
-
     private TLContext buildContext() {
         if (messageProcessor instanceof DnpDeciderProcessor
                 || messageProcessor instanceof DnpActivityProcessor
                 || messageProcessor instanceof DnpNotificationProcessor) {
-            //TODO build dnpContext
-            return null;
+
+            var headers = MessageUtils.getHeadersFromMessage(messageInternal.getDnpMessageHeaderInternal());
+            return DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.NON_RX)
+                    .withConfig(moduleConfig)
+                    .withHeader(headers)
+                    .withLogger(createLoggerForHandler(headers,
+                            messageProcessor.getClass().getSimpleName(),
+                            moduleContext))
+                    .withModuleContext(moduleContext)
+                    .withVertx(vertx)
+                    .build();
         } else if (messageProcessor instanceof DnpDeciderProcessorRx
                 || messageProcessor instanceof DnpActivityProcessorRx
                 || messageProcessor instanceof DnpNotificationProcessorRx) {
-            // TODO build dnpContextRx
-            return null;
+            var headers = MessageUtils.getHeadersFromMessage(messageInternal.getDnpMessageHeaderInternal());
+            return DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
+                    .withConfig(moduleConfig)
+                    .withHeader(headers)
+                    .withLogger(createLoggerForHandler(headers,
+                            messageProcessor.getClass().getSimpleName(),
+                            moduleContext))
+                    .withModuleContext(moduleContext)
+                    .withVertx(vertx)
+                    .build();
         } else {
             throw new IllegalArgumentException("invalid message processor");
         }
     }
 
     private MPFContext buildMpfContext() {
-        //TODO build mfp context
-        return null;
+        return MessageUtils.buildMpfContext(messageInternal);
     }
 
     private TLObject decodePayload() {
@@ -113,6 +137,15 @@ public  class MPFMessageControllerBuilder {
         StringBuilder missing = new StringBuilder();
         if (isNull(messageInternal)) {
             missing.append(" messageInternal");
+        }
+        if (isNull(messageProcessor)) {
+            missing.append(" messageProcessor");
+        }
+        if (isNull(moduleContext)) {
+            missing.append(" moduleContext");
+        }
+        if (isNull(vertx)) {
+            missing.append(" vertx");
         }
         if (missing.length() != 0) {
             String errMsg = "Missing" + missing.toString();

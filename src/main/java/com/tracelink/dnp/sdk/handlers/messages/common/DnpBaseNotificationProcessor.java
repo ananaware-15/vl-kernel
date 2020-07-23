@@ -16,16 +16,12 @@ import com.tracelink.dnp.api.messages.TLNotificationMessageReturn;
 import com.tracelink.dnp.api.messages.TLNotificationMessageReturnError;
 import com.tracelink.dnp.api.messages.TLNotificationMessageReturnSuccess;
 import com.tracelink.dnp.api.messages.TLStartProcessingMessage;
-import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.handlers.messages.DnpNotificationProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
-import com.tracelink.dnp.sdk.handlers.messages.rx.DnpNotificationProcessorRx;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.repo.TLNotificationHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.utils.DeciderMessageUtils;
-import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -39,8 +35,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 
-import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.buildMpfContext;
-import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.createLoggerForHandler;
 
 /**
  * The class for BaseNotificationProcessor that has common methods for both rx and non-rx NotificationProcessor
@@ -131,38 +125,7 @@ public abstract class DnpBaseNotificationProcessor implements TLMessageProcessor
 
     }
 
-    // TODO remove message client for message handler
-    private TLContext buildContext(MessageInternal messageInternal) {
-        if (this instanceof DnpNotificationProcessor) {
-            var headers = MessageUtils.getHeadersFromMessage(messageInternal.getDnpMessageHeaderInternal());
-            return DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.NON_RX)
-                    .withConfig(moduleConfig)
-                    .withHeader(headers)
-                    .withLogger(createLoggerForHandler(headers,
-                            notificationHandlersRepo.getNotificationHandler(getFQN()).getClass().getSimpleName(),
-                            moduleContext))
-                    .withModuleContext(moduleContext)
-                    .withVertx(vertx)
-                    .build();
-        } else if (this instanceof DnpNotificationProcessorRx) {
-            var headers = MessageUtils.getHeadersFromMessage(messageInternal.getDnpMessageHeaderInternal());
-            return DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
-                    .withConfig(moduleConfig)
-                    .withHeader(MessageUtils.getHeadersFromMessage(messageInternal.getDnpMessageHeaderInternal()))
-                    .withLogger(createLoggerForHandler(headers,
-                            notificationHandlersRepo.getNotificationHandler(getFQN()).getClass().getSimpleName(),
-                            moduleContext))
-                    .withModuleContext(moduleContext)
-                    .withVertx(vertx)
-                    .build();
-        } else {
-            throw new IllegalArgumentException("invalid message processor");
-        }
-    }
-
     private MPFIntermidateMessage preProcess(MPFIntermidateMessage mpfIntermidateMessage) {
-        mpfIntermidateMessage.setContext(buildContext(mpfIntermidateMessage.getMessageInternal()));
-        mpfIntermidateMessage.setMpfContext(buildMpfContext(mpfIntermidateMessage.getMessageInternal()));
         return mpfIntermidateMessage;
     }
 

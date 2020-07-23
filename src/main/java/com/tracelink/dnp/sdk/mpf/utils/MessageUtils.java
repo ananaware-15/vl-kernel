@@ -90,13 +90,15 @@ public class MessageUtils {
      */
     public static HeadersInternalRequestHeaderV2 getHeadersFromMessage(DNPMessageHeaderInternal
                                                                                dnpMessageHeaderInternal) {
-        // TODO Check if DNPMessageHeaderInternal can be totally replaced by HeadersInternalRequestHeaderV2 ?
-        HeadersInternalRequestHeaderV2 headerV2 = new HeadersInternalRequestHeaderV2();
 
         HeaderContextV2 contextV2 = new HeaderContextV2();
         contextV2.setAppName(dnpMessageHeaderInternal.getAppName());
         contextV2.setOwnerId(dnpMessageHeaderInternal.getOwnerId());
+        // TODO remove below line once the default AuthzToken issue fixed
+        contextV2.setAuthzToken("Authz");
 
+        // TODO Check if DNPMessageHeaderInternal can be totally replaced by HeadersInternalRequestHeaderV2
+        HeadersInternalRequestHeaderV2 headerV2 = new HeadersInternalRequestHeaderV2();
         headerV2.setContext(contextV2);
         headerV2.setLicensePlate(dnpMessageHeaderInternal.getLicensePlate());
         headerV2.setDataspace(dnpMessageHeaderInternal.getDataSpace());

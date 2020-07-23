@@ -57,6 +57,7 @@ public class MessageClientImpl extends MessageClientBase implements MessageClien
     @Override
     public Try<Void> publishFact(String messageType, TLObject payload, String environment) {
         return Try.of(() -> {
+            logger.error(CROSS_REGION_HAS_NOT_BEEN_IMPLEMENTED);
             throw new NotImplementedException(CROSS_REGION_HAS_NOT_BEEN_IMPLEMENTED);
         });
     }
@@ -92,6 +93,7 @@ public class MessageClientImpl extends MessageClientBase implements MessageClien
     @Override
     public Try<Void> startProcessing(String messageType, TLObject payload, String messageService, String environment) {
         return Try.of(() -> {
+            logger.error(CROSS_REGION_HAS_NOT_BEEN_IMPLEMENTED);
             throw new NotImplementedException(CROSS_REGION_HAS_NOT_BEEN_IMPLEMENTED);
         });
     }

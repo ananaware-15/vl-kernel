@@ -43,13 +43,11 @@ import com.tracelink.wv.common.internal.communication.CommunicationChannelFactor
 import com.tracelink.wv.common.model.misc.ConsistencyMode;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import io.reactivex.Single;
-import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 
 import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveKey;
 import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveKeys;
@@ -69,81 +67,21 @@ public class TLDBClientRxImpl implements TLDBClientRx {
     private Map<String, String> topicToSchemaMap = Maps.newHashMap();
 
     /**
-     * Constructor for DefaultDatabase
+     * Constructor for TLDBClientRxImpl.
      *
-     * @param vertx pass the vertx context
-     */
-    public TLDBClientRxImpl(Vertx vertx) {
-        this.vertx = vertx;
-    }
-
-    /**
-     * Initialize the database.
+     * keep it public for testing purpose
      *
-     * @param dbName of the database
-     * @return a Worldview database
+     * @param builder builder of TLDBClientRxImpl
      */
-    public TLDBClientRxImpl withDB(String dbName) {
-        this.dbName = dbName;
-        return this;
+    public TLDBClientRxImpl(Builder builder) {
+        appName = builder.appName;
+        dbName = builder.dbName;
+        dataspace = builder.dataspace;
+        vertx = builder.vertx;
     }
 
-    /**
-     * provided app name for schema loading
-     *
-     * @param appName application name
-     * @return a Worldview database
-     */
-    public TLDBClientRxImpl withAppName(String appName) {
-        this.appName = appName;
-        return this;
-    }
-
-    /**
-     * provide data space name
-     *
-     * @param dataspace data space name
-     * @return a Worldview database
-     */
-    public TLDBClientRxImpl withDSName(String dataspace) {
-        this.dataspace = dataspace;
-        return this;
-    }
-
-    private Single<TLDatabaseRx> createInternalDb(ContextLogger logger) {
-        return Single.just(Try.ofNullable(internalDatabase))
-                .observeOn(Schedulers.single())
-                .map(obj -> {
-                    if (internalDatabase == null) {
-                        TLDBAdminClientRx worldviewClientRx =
-                                new TLDBAdminClientRxImpl(new CommunicationChannelFactory(vertx), logger);
-                        DbConfig dbConfig = DbConfig.DbConfigBuilder.newInstance()
-                                .setDbName(dbName)
-                                .setDataspace(dataspace)
-                                .build();
-                        logger.info("Start TLDB client initialization. DB name is {}.", dbName);
-                        com.tracelink.wv.common.model.context.WriteContext writeContext =
-                                new com.tracelink.wv.common.model.context.WriteContext(logger.createChildLogger());
-                        // please be careful with blockingGet(), this is a special case to use it here.
-                        // this may be a temporary solution to make sure only 1 thread run create db
-                        // TODO find solution to replace blockingGet
-                        internalDatabase = worldviewClientRx.createDbRx(dbConfig, writeContext)
-                                .flatMap(db -> loadSchema(db, logger))
-                                .blockingGet();
-                        logger.info("Completed TLDB client initialization.");
-                    }
-                    return internalDatabase;
-                });
-    }
-
-    private Single<String> deleteInternalDb(ContextLogger logger) {
-        logger.info("Worldview initialization. DB name is {}.", dbName);
-        TLDBAdminClientRx worldviewClientRx =
-                new TLDBAdminClientRxImpl(new CommunicationChannelFactory(vertx), logger);
-        com.tracelink.wv.common.model.context.WriteContext writeContext =
-                new com.tracelink.wv.common.model.context.WriteContext(logger.createChildLogger());
-        return worldviewClientRx.deleteDataspace(dataspace, writeContext)
-                .doOnSuccess(dsName -> TLDBClientsRxCache.getInstance().removeClientsWithDataspace(dataspace));
+    public static Builder builder() {
+        return new Builder();
     }
 
     private Single<TLDatabaseRx> loadSchema(TLDatabaseRx db, ContextLogger logger) {
@@ -170,10 +108,35 @@ public class TLDBClientRxImpl implements TLDBClientRx {
         }
     }
 
+    /**
+     * Initialize the db instance. It will create db if not exist and insert schemas.
+     *
+     * @param logger logger
+     * @return initiated db instance
+     */
+    public TLDBClientRxImpl initDbInstance(ContextLogger logger) {
+        if (internalDatabase == null) {
+            TLDBAdminClientRx worldviewClientRx =
+                    new TLDBAdminClientRxImpl(new CommunicationChannelFactory(vertx), logger);
+            DbConfig dbConfig = DbConfig.DbConfigBuilder.newInstance()
+                    .setDbName(dbName)
+                    .setDataspace(dataspace)
+                    .build();
+            logger.info("Start TLDB client initialization. DB name is {}.", dbName);
+            com.tracelink.wv.common.model.context.WriteContext writeContext =
+                    new com.tracelink.wv.common.model.context.WriteContext(logger.createChildLogger());
+            internalDatabase = worldviewClientRx.createDbRx(dbConfig, writeContext)
+                    .flatMap(db -> loadSchema(db, logger))
+                    .doOnSuccess(item -> logger.info("Completed TLDB client initialization."))
+                    .blockingGet();
+        }
+        return this;
+    }
+
     private Single<TLDatabaseRx> getDbInstance(ContextLogger logger) {
-        return Optional.ofNullable(internalDatabase)
-                .map(Single::just)
-                .orElseGet(() -> createInternalDb(logger));
+        return Try.ofNullable(internalDatabase)
+                .mapException(e -> new InternalServerErrorException("Failed to initialize tldb", e))
+                .toSingle();
     }
 
     private Single<WriteResult> insertOneWithDb(
@@ -600,4 +563,41 @@ public class TLDBClientRxImpl implements TLDBClientRx {
         return new WriteBatchImpl();
     }
 
+    public static class Builder {
+        private String appName;
+        private String dbName;
+        private String dataspace;
+        private Vertx vertx;
+
+        public Builder() {}
+
+        public Builder withAppName(String val) {
+            appName = val;
+            return this;
+        }
+
+        public Builder withDbName(String val) {
+            dbName = val;
+            return this;
+        }
+
+        public Builder withDataspace(String val) {
+            dataspace = val;
+            return this;
+        }
+
+        public Builder withVertx(Vertx val) {
+            vertx = val;
+            return this;
+        }
+
+        /**
+         * Build the tldb client
+         *
+         * @return tldb client
+         */
+        public TLDBClientRxImpl build() {
+            return new TLDBClientRxImpl(this);
+        }
+    }
 }

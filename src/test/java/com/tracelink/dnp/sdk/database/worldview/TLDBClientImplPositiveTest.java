@@ -63,10 +63,12 @@ public class TLDBClientImplPositiveTest {
                 .setDbName(DB_NAME)
                 .build();
 
-        client = new TLDBClientImpl(vertx)
-                .withDB(dbConfig.getDbName())
+        client = TLDBClientImpl.builder()
+                .withVertx(vertx)
+                .withDbName(dbConfig.getDbName())
                 .withAppName(dbConfig.getAppName())
-                .withDSName(dbConfig.getDataspace());
+                .withDataspace(dbConfig.getDataspace())
+                .build();
 
         Whitebox.setInternalState(Whitebox.getInternalState(client, "dbRx"),
                 "internalDatabase", internalTLDB);

@@ -1,17 +1,21 @@
 package com.tracelink.dnp.sdk.database.worldview;
 
 import com.google.common.cache.LoadingCache;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.database.Database;
 import com.tracelink.dnp.sdk.cache.TLCache;
+import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.utils.functional.Try;
-import io.vertx.reactivex.core.Vertx;
 import com.tracelink.wv.common.model.tcp.DbConfig;
+import io.vertx.reactivex.core.Vertx;
 
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
 @Deprecated
 public class WorldviewClientsCache implements TLCache {
+
+    private static final ContextLogger LOG = DnpLoggerFactory.builder().createLogger(WorldviewClientsCache.class);
 
     /**
      * The pair has dbName as left part, appName as right part.
@@ -39,10 +43,13 @@ public class WorldviewClientsCache implements TLCache {
             wvClients = getLoadingCache(100,
                     30,
                     TimeUnit.DAYS,
-                    dbConfig -> new WorldviewDatabaseImpl(vertx)
-                            .withDB(dbConfig.getDbName())
+                    dbConfig -> WorldviewDatabaseImpl.builder()
+                            .withVertx(vertx)
+                            .withDbName(dbConfig.getDbName())
                             .withAppName(dbConfig.getAppName())
-                            .withDSName(dbConfig.getDataspace())
+                            .withDataspace(dbConfig.getDataspace())
+                            .build()
+                            .initDbInstance(LOG)
             );
             initialed = true;
         }

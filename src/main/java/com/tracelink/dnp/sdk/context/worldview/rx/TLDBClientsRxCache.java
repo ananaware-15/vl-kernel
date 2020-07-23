@@ -1,8 +1,10 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.google.common.cache.LoadingCache;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.sdk.cache.TLCache;
+import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import io.vertx.reactivex.core.Vertx;
@@ -12,6 +14,7 @@ import java.util.concurrent.TimeUnit;
 
 public class TLDBClientsRxCache implements TLCache {
 
+    private static final ContextLogger LOG = DnpLoggerFactory.builder().createLogger(TLDBClientsRxCache.class);
 
     /**
      * The pair has dbName as left part, appName as right part.
@@ -40,10 +43,13 @@ public class TLDBClientsRxCache implements TLCache {
             tldbClients = getLoadingCache(100,
                     30,
                     TimeUnit.DAYS,
-                    dbConfig -> new TLDBClientRxImpl(vertx)
-                            .withDB(dbConfig.getDbName())
+                    dbConfig -> TLDBClientRxImpl.builder()
+                            .withVertx(vertx)
+                            .withDbName(dbConfig.getDbName())
                             .withAppName(dbConfig.getAppName())
-                            .withDSName(dbConfig.getDataspace())
+                            .withDataspace(dbConfig.getDataspace())
+                            .build()
+                            .initDbInstance(LOG)
             );
             initialized = true;
         }

@@ -10,7 +10,6 @@ import com.tracelink.dnp.api.annotation.TLConditionHandler;
 import com.tracelink.dnp.api.annotation.TLHandler;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.handlers.conditions.TLCondition;
 import com.tracelink.dnp.api.handlers.events.DnpEventHandler;
 import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
 import com.tracelink.dnp.api.handlers.messages.TLActivityMessageHandler;
@@ -28,7 +27,6 @@ import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.handlers.conditions.ConditionKey;
-import com.tracelink.dnp.sdk.handlers.conditions.TLConditionEventHandler;
 import com.tracelink.dnp.sdk.healthcheck.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.healthcheck.TldbHealthCheck;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
@@ -233,7 +231,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         // Scan to find message handlers
         Single<Map<Class, List<Class>>> messageHandlersMap = findTLMessageHandler(moduleContext, annotationProcessor);
         //Scan for conditions
-        Single<Map<ConditionKey, Class>> conditionsMap = buildConditionMap(moduleContext, annotationProcessor);
+        Single<Map<ConditionKey, Object>> conditionsMap = buildConditionMap(moduleContext, annotationProcessor);
 
         return Single.zip(eventHandlersMap, modulesMap, messageHandlersMap, conditionsMap,
                 (events, modules, messages, conditions) -> {
@@ -332,7 +330,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 .onErrorReturnItem(Maps.newHashMap());
     }
 
-    private Single<Map<ConditionKey, Class>> buildConditionMap(
+    private Single<Map<ConditionKey, Object>> buildConditionMap(
             ModuleContext moduleContext, AnnotationProcessor annotationProcessor) {
         return annotationProcessor.findAnnotatedClasses(moduleContext.getJar(),
                 getBasePackageForHandlers(), TLConditionHandler.class)
@@ -340,7 +338,9 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                         .collect(Collectors.toMap(condition -> AnnotationProcessor
                                 .getAnnotation(condition, TLConditionHandler.class)
                                 .map(handler -> new ConditionKey(handler.fromState(),
-                                        handler.toState(), handler.objectSchema())).get(), condition -> condition)))
+                                        handler.toState(), handler.objectSchema())).get(),
+                                condition -> Try.of(() -> condition.getDeclaredConstructor().newInstance())
+                                        .getOrElseGet(ex -> new Object()))))
                 .doOnError(err -> baseLogger.error("Encountered issues while scanning for Conditions", err))
                 .onErrorReturnItem(Maps.newHashMap());
     }
@@ -432,7 +432,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
             Map<Class, List<Class>> eventHandlersMap;
             Map<Class, List<Class>> messageHandlersMap;
             Map<Class, List<Class>> modulesMap;
-            Map<ConditionKey, Class> conditions;
+            Map<ConditionKey, Object> conditions;
 
             public ScanResultHelper withEventHandlersMap(Map<Class, List<Class>> eventHandlersMap) {
                 this.eventHandlersMap = eventHandlersMap;
@@ -449,7 +449,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 return this;
             }
 
-            public ScanResultHelper withConditions(Map<ConditionKey, Class> conditionsMap) {
+            public ScanResultHelper withConditions(Map<ConditionKey, Object> conditionsMap) {
                 this.conditions = conditionsMap;
                 return this;
             }
@@ -466,7 +466,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 return modulesMap;
             }
 
-            public Map<ConditionKey, Class> getConditions() {
+            public Map<ConditionKey, Object> getConditions() {
                 return conditions;
             }
         }

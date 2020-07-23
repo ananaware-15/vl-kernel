@@ -6,7 +6,6 @@
 
 package com.tracelink.dnp.sdk.utils;
 
-import com.tracelink.dnp.api.handlers.conditions.TLCondition;
 import com.tracelink.dnp.sdk.handlers.conditions.ConditionKey;
 
 import java.util.Map;
@@ -16,7 +15,7 @@ import java.util.Map;
  */
 public class CommonEventHandlerHelper {
 
-    private Map<ConditionKey, Class> conditions;
+    private Map<ConditionKey, Object> conditions;
 
     /**
      * Instantiates a new Common event handler helper.
@@ -29,7 +28,7 @@ public class CommonEventHandlerHelper {
      *
      * @param conditions the conditions
      */
-    public CommonEventHandlerHelper(Map<ConditionKey, Class> conditions) {
+    public CommonEventHandlerHelper(Map<ConditionKey, Object> conditions) {
         this.conditions = conditions;
     }
 
@@ -38,7 +37,7 @@ public class CommonEventHandlerHelper {
      *
      * @return the conditions
      */
-    public Map<ConditionKey, Class> getConditions() {
+    public Map<ConditionKey, Object> getConditions() {
         return conditions;
     }
 
@@ -47,7 +46,7 @@ public class CommonEventHandlerHelper {
      *
      * @param conditions the conditions
      */
-    public void setConditions(Map<ConditionKey, Class> conditions) {
+    public void setConditions(Map<ConditionKey, Object> conditions) {
         this.conditions = conditions;
     }
 }

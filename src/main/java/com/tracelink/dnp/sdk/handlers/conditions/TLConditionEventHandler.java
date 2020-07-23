@@ -6,12 +6,11 @@
 
 package com.tracelink.dnp.sdk.handlers.conditions;
 
-import com.tracelink.dnp.api.TLEventHandlerReactive;
 import com.tracelink.dnp.api.annotation.TLHandler;
-import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
 import com.tracelink.dnp.pojos.common.conditionresponsev1.CommonConditionResponseV1;
+import com.tracelink.dnp.pojos.common.conditionresponsev1.Data;
 import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
 
 import java.util.Map;
@@ -27,7 +26,7 @@ import io.reactivex.Single;
 )
 public class TLConditionEventHandler extends DnpEventHandlerRx<CommonConditionV1, CommonConditionResponseV1> {
 
-    Map<ConditionKey, Class> conditionMap;
+    Map<ConditionKey, Object> conditionMap;
 
     /**
      * Default Constructor.
@@ -36,13 +35,22 @@ public class TLConditionEventHandler extends DnpEventHandlerRx<CommonConditionV1
     }
 
 
-    public
-    TLConditionEventHandler(Map<ConditionKey, Class> conditionMap) {
+    public TLConditionEventHandler(Map<ConditionKey, Object> conditionMap) {
         this.conditionMap = conditionMap;
     }
 
     @Override
     public Single<CommonConditionResponseV1> processEvent(DnpContextRx context, CommonConditionV1 event) {
-        return null;
+        return getConditionFromMap(event)
+                .map( object-> object )
+                .evaluateCondition(context, event)
+                .map(evaluation -> new CommonConditionResponseV1().withData(new Data().withIsConditionSuccess(evaluation)));
+    }
+
+    private Single<Object> getConditionFromMap(CommonConditionV1 event) {
+        ConditionKey key = new ConditionKey(event.getData().getFromState().getBaseState(),
+                event.getData().getToState().getBaseState(), event.getData().getObjectType());
+        Object condition = conditionMap.getOrDefault(key, new Object());
+        return Single.just(condition);
     }
 }

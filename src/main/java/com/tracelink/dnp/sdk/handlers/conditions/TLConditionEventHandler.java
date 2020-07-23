@@ -36,7 +36,8 @@ public class TLConditionEventHandler extends DnpEventHandlerRx<CommonConditionV1
     }
 
 
-    public TLConditionEventHandler(Map<ConditionKey, Class> conditionMap) {
+    public
+    TLConditionEventHandler(Map<ConditionKey, Class> conditionMap) {
         this.conditionMap = conditionMap;
     }
 

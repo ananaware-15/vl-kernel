@@ -14,6 +14,7 @@ import com.tracelink.dnp.sdk.events.client.models.TopicAndDeliveryOptions;
 import com.tracelink.dnp.sdk.events.client.models.VertxEvent;
 import com.tracelink.dnp.sdk.utils.ErrorHandlingUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
+import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
@@ -174,7 +175,7 @@ public class EventClientBase {
     }
 
     private Single<String> getPrefix(HeadersInternalRequestHeaderV2 headerV2) {
-        if (propertiesUtils.disableRouting()) {
+        if (propertiesUtils.disableRouting() || GlobalConstants.COMMON_EVENT_TOPICS.contains(headerV2.getEventName())) {
             return Single.just("");
         } else {
             logger.trace(String.format("Looking up prefix [%s:%s:%s]", headerV2.getContext().getAppName(),

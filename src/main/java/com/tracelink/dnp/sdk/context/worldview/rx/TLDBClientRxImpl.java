@@ -451,24 +451,31 @@ public class TLDBClientRxImpl implements TLDBClientRx {
     private Single<Boolean> handleConditions(String json, WriteContext context) {
         return JsonObject.fromJson(json)
                 .toSingle()
-                .flatMap(data -> Try.of(() -> ReadContext.builder(context.getDnpContextRx().get()).build())
+                .flatMap(newObject -> Try.of(() -> ReadContext.builder(context.getDnpContextRx().get()).build())
                         .toSingle()
-                        .flatMap(readContext -> getInternalRead(data.getString(KEY), readContext))
-                        .map(jsonObject -> JsonObject.fromJson(jsonObject))
-                        .map(currentState -> Pair
-                                .of(currentState.get().getString(BASE_STATE), currentState.get().getString(SUB_STATE)))
+                        .flatMap(readContext -> getInternalRead(newObject.getString(KEY), readContext))
+                        .flatMap(jsonObject -> JsonObject.fromJson(jsonObject).toSingle())
+                        .map(existingObject ->
+                                //todo: extract the state from inner data, handle exceptions if the currentBase state
+                                // is missing
+                                Pair
+                                .of(existingObject.getString(BASE_STATE), existingObject.getString(SUB_STATE)))
                         .flatMap(fromStateToState -> {
+
                             CommonConditionV1 request = new CommonConditionV1()
-                                    .withId(data.getString(KEY))
+                                    .withId(newObject.getString(KEY))
                                     .withData(new Data()
-                                            .withObjectType(data.getString(OBJECT_TYPE))
+                                            .withObjectType(newObject.getString(OBJECT_TYPE))
                                             .withPayloadRef(json)
                                             .withToState(new WorkflowState()
-                                                    .withBaseState(data.getString(BASE_STATE))
-                                                    .withSubState(data.getString(SUB_STATE)))
+                                                    .withBaseState(newObject.getString(BASE_STATE))
+                                                    .withSubState(newObject.getString(SUB_STATE)))
                                             .withFromState(new WorkflowState()
                                                     .withBaseState(fromStateToState.getLeft())
                                                     .withSubState(fromStateToState.getRight())));
+                            if(request.getData().getFromState().equals(request.getData().getToState())){
+                                return Single.just(true);
+                            }
                             return transportClient.events()
                                     .send("common:condition:v1", request, CommonConditionResponseV1.class)
                                     .toSingle()

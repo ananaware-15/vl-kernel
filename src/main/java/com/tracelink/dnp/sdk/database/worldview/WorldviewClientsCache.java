@@ -37,8 +37,8 @@ public class WorldviewClientsCache implements TLCache {
     public synchronized void init(Vertx vertx) {
         if (!initialed) {
             wvClients = getLoadingCache(100,
-                    10,
-                    TimeUnit.MINUTES,
+                    30,
+                    TimeUnit.DAYS,
                     dbConfig -> new WorldviewDatabaseImpl(vertx)
                             .withDB(dbConfig.getDbName())
                             .withAppName(dbConfig.getAppName())

@@ -38,8 +38,8 @@ public class TLDBClientsRxCache implements TLCache {
     public synchronized void init(Vertx vertx) {
         if (!initialized) {
             tldbClients = getLoadingCache(100,
-                    10,
-                    TimeUnit.MINUTES,
+                    30,
+                    TimeUnit.DAYS,
                     dbConfig -> new TLDBClientRxImpl(vertx)
                             .withDB(dbConfig.getDbName())
                             .withAppName(dbConfig.getAppName())

@@ -35,6 +35,7 @@ import com.tracelink.wv.client.api.TLDBWriteBatch;
 import com.tracelink.wv.client.api.TLDBWriteOptions;
 import com.tracelink.wv.client.database.TLDBWriteBatchImpl;
 import com.tracelink.wv.client.exception.WvClientException;
+import com.tracelink.wv.client.exception.WvDbException;
 import com.tracelink.wv.client.exception.WvReadException;
 import com.tracelink.wv.client.exception.WvWriteException;
 import com.tracelink.wv.common.internal.communication.CommunicationChannelFactory;
@@ -182,8 +183,7 @@ public class WorldviewDatabaseImpl implements Database {
         return Optional.ofNullable(internalDatabase)
                 .map(Try::success)
                 .map(Single::just)
-                .orElseGet(this::createInternalDb)
-                .observeOn(Schedulers.io());
+                .orElseGet(this::createInternalDb);
     }
 
     private Single<Try<WriteResult>> insertOneWithDb(
@@ -316,6 +316,8 @@ public class WorldviewDatabaseImpl implements Database {
         DnpException dnpException;
         if (th instanceof DnpException) {
             dnpException = (DnpException) th;
+        } else if (th instanceof WvDbException) {
+            dnpException = dbExceptionToDnpException((WvDbException) th);
         } else if (th instanceof WvWriteException) {
             dnpException = writeExceptionToDnpException((WvWriteException) th);
         } else if (th instanceof WvReadException) {
@@ -324,6 +326,27 @@ public class WorldviewDatabaseImpl implements Database {
             dnpException = new InternalServerErrorException("unexpected client error.", th);
         } else {
             dnpException = new InternalServerErrorException("unexpected error.", th);
+        }
+        return dnpException;
+    }
+
+    private static DnpException dbExceptionToDnpException(WvDbException ex) {
+        DnpException dnpException;
+        WvDbException.Code code = ex.getCode() != null ? ex.getCode() : WvDbException.Code.SERVER_OTHERS;
+        switch (code) {
+            case VALIDATION_ERROR:
+                dnpException = new ValidationException(code.name(), ex);
+                break;
+            case DB_NOT_EXIST:
+                dnpException = new NotFoundException(code.name(), ex);
+                break;
+            case SERVER_BUSY:
+                dnpException = new ServiceTemporaryUnavailableException(code.name(), ex);
+                break;
+            case SERVER_OTHERS:
+            default:
+                dnpException = new InternalServerErrorException(code.name(), ex);
+                break;
         }
         return dnpException;
     }

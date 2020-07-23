@@ -182,7 +182,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
 
                     String addressFQN = prefix + topic;
                     final String address;
-                    if (!propertiesUtils.disableRouting() || !checkCommonEventTopic(topic)) {
+                    if (!propertiesUtils.disableRouting() && !checkCommonEventTopic(topic)) {
                         defaultLogger.info("prefix is {}, topic is {}, the FQN is {}", prefix, topic, addressFQN);
                         address = addressFQN;
                     } else {

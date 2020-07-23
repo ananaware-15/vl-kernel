@@ -55,6 +55,7 @@ import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 
 import org.apache.commons.lang3.tuple.Pair;
+import org.jetbrains.annotations.NotNull;
 
 import java.util.List;
 import java.util.Map;
@@ -70,6 +71,8 @@ public class TLDBClientRxImpl implements TLDBClientRx {
     public static final String BASE_STATE = "testBaseState";
     public static final String SUB_STATE = "testSubState";
     private static final String OBJECT_TYPE = "objectType";
+    private static final String SCHEMA_ID = "schemaId";
+    private static final String SCHEMA_CONNECTOR = "#";
 
     private TLDatabaseRx internalDatabase;
 
@@ -457,7 +460,8 @@ public class TLDBClientRxImpl implements TLDBClientRx {
                     if (newObject.getJsonObject("data").containsKey(BASE_STATE)) {
                         result = Try.of(() -> ReadContext.builder(context.getDnpContextRx().get()).build())
                                 .toSingle()
-                                .flatMap(readContext -> getInternalRead(newObject.getString(KEY), readContext))
+                                .flatMap(readContext -> getInternalRead(getPrimaryKey(newObject),
+                                        readContext))
                                 .flatMap(jsonObject -> JsonObject.fromJson(jsonObject).toSingle())
                                 .map(existingObject ->
                                         //todo: extract the state from inner data, handle exceptions if the currentBase state
@@ -488,6 +492,11 @@ public class TLDBClientRxImpl implements TLDBClientRx {
                     }
                     return result;
                 });
+    }
+
+    @NotNull
+    private String getPrimaryKey(JsonObject newObject) {
+        return newObject.getString(SCHEMA_ID) + SCHEMA_CONNECTOR+ newObject.getString(KEY);
     }
 
 

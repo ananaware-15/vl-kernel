@@ -415,6 +415,7 @@ public class MPFConsumer {
                 .withTLMessageProcessor(messageProcessor)
                 .withMPFMessageInternal(messageInternal)
                 .withModuleContext(moduleContext)
+                .withVertx(vertx)
                 .build();
     }
 

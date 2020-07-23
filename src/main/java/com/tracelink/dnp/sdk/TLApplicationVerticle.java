@@ -236,9 +236,9 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
         return Single.zip(eventHandlersMap, modulesMap, messageHandlersMap, conditionsMap,
                 (events, modules, messages, conditions) -> {
-            // take care of edge cases if the event map is empty and if the TLConditionEventHandler.class is already
+                    // take care of edge cases if the event map is empty and if the TLConditionEventHandler.class is already
                     // present
-                       // events.get(DnpApplicationVerticleDelegateRx.class).add(TLConditionEventHandler.class);
+                    // events.get(DnpApplicationVerticleDelegateRx.class).add(TLConditionEventHandler.class);
                     ScanResultHelper scannerResultHelper = new ScanResultHelper()
                             .withEventHandlersMap(events)
                             .withModulesMap(modules)
@@ -331,20 +331,20 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 .onErrorReturnItem(Maps.newHashMap());
     }
 
-    private Single<Map<Class,Map<ConditionKey, Object>>> buildConditionMap(
+    private Single<Map<Class, Map<ConditionKey, Object>>> buildConditionMap(
             ModuleContext moduleContext, AnnotationProcessor annotationProcessor) {
         return annotationProcessor.findAnnotatedClasses(moduleContext.getJar(),
                 getBasePackageForHandlers(), TLConditionHandler.class)
                 .map(classes -> classes.stream()
                         .collect(Collectors.toMap(condition -> AnnotationProcessor
-                                .getAnnotation(condition, TLConditionHandler.class)
-                                .map(handler -> new ConditionKey(handler.fromState(),
-                                        handler.toState(), handler.objectSchema())).get(),
+                                        .getAnnotation(condition, TLConditionHandler.class)
+                                        .map(handler -> new ConditionKey(handler.fromState(),
+                                                handler.toState(), handler.objectSchema())).get(),
                                 condition -> Try.of(() -> condition.getDeclaredConstructor().newInstance())
                                         .getOrElseGet(ex -> new Object()))))
                 .doOnError(err -> baseLogger.error("Encountered issues while scanning for Conditions", err))
                 .onErrorReturnItem(Maps.newHashMap())
-                .map(conditionMap-> Map.of(DnpApplicationVerticleDelegateRx.class, conditionMap));
+                .map(conditionMap -> Map.of(DnpApplicationVerticleDelegateRx.class, conditionMap));
     }
 
     /**
@@ -451,7 +451,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 return this;
             }
 
-            public ScanResultHelper withConditions(Map<Class,Map<ConditionKey, Object>> conditionsMap) {
+            public ScanResultHelper withConditions(Map<Class, Map<ConditionKey, Object>> conditionsMap) {
                 this.conditions = conditionsMap;
                 return this;
             }
@@ -468,7 +468,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 return modulesMap;
             }
 
-            public Map<Class,Map<ConditionKey, Object>> getConditions() {
+            public Map<Class, Map<ConditionKey, Object>> getConditions() {
                 return conditions;
             }
         }

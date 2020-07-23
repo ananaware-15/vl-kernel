@@ -8,6 +8,7 @@ package com.tracelink.dnp.sdk.handlers.conditions;
 
 import com.tracelink.dnp.api.annotation.TLHandler;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.handlers.conditions.TLCondition;
 import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
 import com.tracelink.dnp.pojos.common.conditionresponsev1.CommonConditionResponseV1;
 import com.tracelink.dnp.pojos.common.conditionresponsev1.Data;
@@ -41,16 +42,24 @@ public class TLConditionEventHandler extends DnpEventHandlerRx<CommonConditionV1
 
     @Override
     public Single<CommonConditionResponseV1> processEvent(DnpContextRx context, CommonConditionV1 event) {
-        return getConditionFromMap(event)
-                .map( object-> object )
-                .evaluateCondition(context, event)
-                .map(evaluation -> new CommonConditionResponseV1().withData(new Data().withIsConditionSuccess(evaluation)));
+
+        return Single.just(event)
+                .map(requestEvent -> getConditionKey(event))
+                .flatMap(conditionKey -> {
+                    Single<Boolean> result = Single.just(true);
+                    if (conditionMap.containsKey(conditionKey)) {
+                        TLCondition condition = (TLCondition) conditionMap.get(conditionKey);
+                        result = condition.evaluateCondition(context, event.getData().getPayloadRef());
+                    }
+                    return result;
+                })
+                .map(evaluation -> new CommonConditionResponseV1()
+                        .withData(new Data().withIsConditionSuccess(evaluation)));
+
     }
 
-    private Single<Object> getConditionFromMap(CommonConditionV1 event) {
-        ConditionKey key = new ConditionKey(event.getData().getFromState().getBaseState(),
+    private ConditionKey getConditionKey(CommonConditionV1 event) {
+        return new ConditionKey(event.getData().getFromState().getBaseState(),
                 event.getData().getToState().getBaseState(), event.getData().getObjectType());
-        Object condition = conditionMap.getOrDefault(key, new Object());
-        return Single.just(condition);
     }
 }

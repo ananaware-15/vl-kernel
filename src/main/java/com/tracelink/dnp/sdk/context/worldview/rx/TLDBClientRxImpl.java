@@ -66,8 +66,9 @@ import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveKey
 public class TLDBClientRxImpl implements TLDBClientRx {
     public static final String KEY = "id";
     public static final String DATA = "data";
-    public static final String BASE_STATE = "currentBaseState";
-    public static final String SUB_STATE = "currentSubState";
+    //todo: update these state names once the data model is fixed
+    public static final String BASE_STATE = "testBaseState";
+    public static final String SUB_STATE = "testSubState";
     private static final String OBJECT_TYPE = "objectType";
 
     private TLDatabaseRx internalDatabase;
@@ -451,36 +452,47 @@ public class TLDBClientRxImpl implements TLDBClientRx {
     private Single<Boolean> handleConditions(String json, WriteContext context) {
         return JsonObject.fromJson(json)
                 .toSingle()
-                .flatMap(newObject -> Try.of(() -> ReadContext.builder(context.getDnpContextRx().get()).build())
-                        .toSingle()
-                        .flatMap(readContext -> getInternalRead(newObject.getString(KEY), readContext))
-                        .flatMap(jsonObject -> JsonObject.fromJson(jsonObject).toSingle())
-                        .map(existingObject ->
-                                //todo: extract the state from inner data, handle exceptions if the currentBase state
-                                // is missing
-                                Pair
-                                .of(existingObject.getString(BASE_STATE), existingObject.getString(SUB_STATE)))
-                        .flatMap(fromStateToState -> {
+                .flatMap(newObject -> {
+                    Single<Boolean> result = Single.just(true);
+                    if (newObject.getJsonObject("data").containsKey(BASE_STATE)) {
+                        result = Try.of(() -> ReadContext.builder(context.getDnpContextRx().get()).build())
+                                .toSingle()
+                                .flatMap(readContext -> getInternalRead(newObject.getString(KEY), readContext))
+                                .flatMap(jsonObject -> JsonObject.fromJson(jsonObject).toSingle())
+                                .map(existingObject ->
+                                        //todo: extract the state from inner data, handle exceptions if the currentBase state
+                                        // is missing
+                                        Pair.of(getConditionState(existingObject, BASE_STATE),
+                                                getConditionState(existingObject, SUB_STATE)))
+                                .flatMap(fromStateToState -> {
 
-                            CommonConditionV1 request = new CommonConditionV1()
-                                    .withId(newObject.getString(KEY))
-                                    .withData(new Data()
-                                            .withObjectType(newObject.getString(OBJECT_TYPE))
-                                            .withPayloadRef(json)
-                                            .withToState(new WorkflowState()
-                                                    .withBaseState(newObject.getString(BASE_STATE))
-                                                    .withSubState(newObject.getString(SUB_STATE)))
-                                            .withFromState(new WorkflowState()
-                                                    .withBaseState(fromStateToState.getLeft())
-                                                    .withSubState(fromStateToState.getRight())));
-                            if(request.getData().getFromState().equals(request.getData().getToState())){
-                                return Single.just(true);
-                            }
-                            return transportClient.events()
-                                    .send("common:condition:v1", request, CommonConditionResponseV1.class)
-                                    .toSingle()
-                                    .map(response -> response.getData().getIsConditionSuccess());
-                        }));
+                                    CommonConditionV1 request = new CommonConditionV1()
+                                            .withId(newObject.getString(KEY))
+                                            .withData(new Data()
+                                                    .withObjectType(newObject.getString(OBJECT_TYPE))
+                                                    .withPayloadRef(json)
+                                                    .withToState(new WorkflowState()
+                                                            .withBaseState(getConditionState(newObject, BASE_STATE))
+                                                            .withSubState(getConditionState(newObject, SUB_STATE)))
+                                                    .withFromState(new WorkflowState()
+                                                            .withBaseState(fromStateToState.getLeft())
+                                                            .withSubState(fromStateToState.getRight())));
+                                    if (request.getData().getFromState().equals(request.getData().getToState())) {
+                                        return Single.just(true);
+                                    }
+                                    return transportClient.events()
+                                            .send("common:condition:v1", request, CommonConditionResponseV1.class)
+                                            .toSingle()
+                                            .map(response -> response.getData().getIsConditionSuccess());
+                                });
+                    }
+                    return result;
+                });
+    }
+
+
+    private String getConditionState(JsonObject jsonObject, String key) {
+        return jsonObject.getJsonObject("data").getString(key);
     }
 
 

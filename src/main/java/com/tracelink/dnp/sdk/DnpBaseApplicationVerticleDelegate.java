@@ -115,9 +115,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                                                     CommonEventHandlerHelper commonHelper) {
         //register condition as well as post transition handlers
         //TODO use COMMON_EVENT_HANDLERS to iterate and decide which handlers need to be established this way
-
-
-        if(!commonHelper.getConditions().isEmpty()){
+        if (!commonHelper.getConditions().isEmpty()) {
             return createConditionProcessor(configMapAsJsonObject, commonHelper)
                     .flatMapCompletable(processor -> processor.register(startupContext))
                     .doOnError(ex -> defaultLogger.error("failed to register " + getType()

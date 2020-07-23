@@ -444,7 +444,7 @@ public class TLDBClientRxImpl implements TLDBClientRx {
                     if (isValidTransition) {
                         return Single.just(true);
                     } else {
-                        return Single.error(new Exception(""));
+                        return Single.error(new Exception("Invalid transition"));
                     }
                 })
                 .flatMap(x -> getDbInstance(writeContext.getLogger())
@@ -464,7 +464,8 @@ public class TLDBClientRxImpl implements TLDBClientRx {
                                         readContext))
                                 .flatMap(jsonObject -> JsonObject.fromJson(jsonObject).toSingle())
                                 .map(existingObject ->
-                                        //todo: extract the state from inner data, handle exceptions if the currentBase state
+                                        //todo: extract the state from inner data, handle exceptions
+                                        // if the currentBase state
                                         // is missing
                                         Pair.of(getConditionState(existingObject, BASE_STATE),
                                                 getConditionState(existingObject, SUB_STATE)))
@@ -473,7 +474,8 @@ public class TLDBClientRxImpl implements TLDBClientRx {
                                     CommonConditionV1 request = new CommonConditionV1()
                                             .withId(newObject.getString(KEY))
                                             .withData(new Data()
-                                                    .withObjectType(newObject.getString(OBJECT_TYPE))
+                                                    //.withObjectType(newObject.getString(OBJECT_TYPE))
+                                                    .withObjectType("TestWorkflowTestDocumentV1")
                                                     .withPayloadRef(json)
                                                     .withToState(new WorkflowState()
                                                             .withBaseState(getConditionState(newObject, BASE_STATE))
@@ -484,10 +486,21 @@ public class TLDBClientRxImpl implements TLDBClientRx {
                                     if (request.getData().getFromState().equals(request.getData().getToState())) {
                                         return Single.just(true);
                                     }
-                                    return transportClient.events()
-                                            .send("common:condition:v1", request, CommonConditionResponseV1.class)
-                                            .toSingle()
+
+                                    return Single.just(context.getDnpContextRx())
+                                            .flatMap(dnpContextRx -> {
+                                                if (dnpContextRx.isPresent()) {
+                                                    return dnpContextRx.get().transport().events()
+                                                            .send("common:condition:v1", request,
+                                                                    CommonConditionResponseV1.class);
+
+                                                } else {
+                                                    return Single.error(new Exception("dnpContextRx is null"));
+                                                }
+                                            })
                                             .map(response -> response.getData().getIsConditionSuccess());
+
+
                                 });
                     }
                     return result;
@@ -496,7 +509,7 @@ public class TLDBClientRxImpl implements TLDBClientRx {
 
     @NotNull
     private String getPrimaryKey(JsonObject newObject) {
-        return newObject.getString(SCHEMA_ID) + SCHEMA_CONNECTOR+ newObject.getString(KEY);
+        return newObject.getString(SCHEMA_ID) + SCHEMA_CONNECTOR + newObject.getString(KEY);
     }
 
 

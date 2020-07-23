@@ -67,7 +67,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
-           <version>2.2.0-integration-introduce-MPF-SNAPSHOT</version>
+           <version>2.3.0-integration-TLNK-16949-system-must-detect-state-chan-SNAPSHOT</version>
         </dependency>
 
         <dependency>

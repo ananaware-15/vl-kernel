@@ -43,7 +43,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 
 public class JsTestBase extends ContextTestHelper {
     private static Vertx vertx;
-    private static GraalContextPool contextPool;
+    protected static GraalContextPool contextPool;
 
     @Mock
     protected ContextLogger contextLogger;
@@ -68,9 +68,7 @@ public class JsTestBase extends ContextTestHelper {
             return null;
         }).when(vertx).runOnContext(any());
 
-        ContextLogger logger = PowerMockito.mock(ContextLogger.class);
-        GraalEngine graalEngine = new GraalEngine(vertx, logger);
-        contextPool = new GraalContextPool(graalEngine, null);
+        contextPool = createGraalContextPool();
     }
 
     @Before
@@ -141,10 +139,10 @@ public class JsTestBase extends ContextTestHelper {
                 .filter(x -> context.getBindings(JsUtils.LANG).hasMember(handlerEntryPoint))
                 .map(x -> new GraalEventContext(dnpContextJs, context, handlerEntryPoint))
                 .recoverWith(ex -> ex instanceof NoSuchElementException
-                        ? Try.failure(new IllegalArgumentException(
-                                String.format("JS file '%s' missing event handler function '%s'",
-                                        scriptLocation, handlerEntryPoint)))
-                        : Try.failure(ex))
+                                   ? Try.failure(new IllegalArgumentException(
+                        String.format("JS file '%s' missing event handler function '%s'",
+                                scriptLocation, handlerEntryPoint)))
+                                   : Try.failure(ex))
                 .orElseThrow(RuntimeException::new);
     }
 
@@ -174,7 +172,16 @@ public class JsTestBase extends ContextTestHelper {
                 .withTimestamp(utcNow());
     }
 
-    private ModuleContext buildModuleContext() {
+    protected ModuleContext buildModuleContext() {
         return ModuleContext.builder().withApplicationId(uuid()).withAppName("test").build();
+    }
+
+    protected static GraalContextPool createGraalContextPool() {
+        return createGraalContextPool(PowerMockito.mock(ContextLogger.class));
+    }
+
+    protected static GraalContextPool createGraalContextPool(ContextLogger logger) {
+        GraalEngine graalEngine = new GraalEngine(vertx, logger);
+        return new GraalContextPool(graalEngine, null);
     }
 }

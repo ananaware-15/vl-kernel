@@ -321,7 +321,6 @@ public class EventUtils {
                 .setDataspace(dataspace)
                 .build();
         wvClients.getWvClient(dbConfig)
-                .map(db -> ((WorldviewDatabaseImpl) db).withContextLogger(contextLogger))
                 .onSuccess(builder::withDatabase);
 
         builder.withSecretClientRx(SMClientManger.getSecretClientRx());

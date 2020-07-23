@@ -30,25 +30,23 @@ import com.tracelink.dnp.sdk.database.result.WorldviewWriteResultImpl;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.client.admin.TLDBAdminClientRxImpl;
 import com.tracelink.wv.client.api.TLDBAdminClientRx;
-import com.tracelink.wv.client.api.TLDatabase;
 import com.tracelink.wv.client.api.TLDBWriteBatch;
 import com.tracelink.wv.client.api.TLDBWriteOptions;
+import com.tracelink.wv.client.api.TLDatabase;
 import com.tracelink.wv.client.database.TLDBWriteBatchImpl;
 import com.tracelink.wv.client.exception.WvClientException;
+import com.tracelink.wv.client.exception.WvDbException;
 import com.tracelink.wv.client.exception.WvReadException;
 import com.tracelink.wv.client.exception.WvWriteException;
 import com.tracelink.wv.common.internal.communication.CommunicationChannelFactory;
 import com.tracelink.wv.common.model.misc.ConsistencyMode;
-import com.tracelink.wv.common.model.query.QueryWithScope;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import io.reactivex.Single;
-import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 
 import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveKey;
 import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveKeys;
@@ -68,122 +66,76 @@ public class WorldviewDatabaseImpl implements Database {
 
     private Map<String, String> topicToSchemaMap = Maps.newHashMap();
 
-    private ContextLogger contextLogger;
-
     /**
-     * Constructor for DefaultDatabase
+     * Constructor for WorldviewDatabaseImpl.
      *
-     * @param vertx pass the vertx context
-     */
-    public WorldviewDatabaseImpl(Vertx vertx) {
-        this.vertx = vertx;
-    }
-
-    /**
-     * Initialize the database.
+     * keep it public for testing purpose
      *
-     * @param dbName of the database
-     * @return a Worldview database
+     * @param builder builder of WorldviewDatabaseImpl
      */
-    public WorldviewDatabaseImpl withDB(String dbName) {
-        this.dbName = dbName;
-        return this;
+    public WorldviewDatabaseImpl(Builder builder) {
+        appName = builder.appName;
+        dbName = builder.dbName;
+        dataspace = builder.dataspace;
+        vertx = builder.vertx;
     }
 
-    /**
-     * provided app name for schema loading
-     *
-     * @param appName application name
-     * @return a Worldview database
-     */
-    public WorldviewDatabaseImpl withAppName(String appName) {
-        this.appName = appName;
-        return this;
+    public static Builder builder() {
+        return new Builder();
     }
 
-    public WorldviewDatabaseImpl withContextLogger(ContextLogger contextLogger) {
-        this.contextLogger = contextLogger;
-        return this;
-    }
-
-    /**
-     * provide data space name
-     *
-     * @param dataspace data space name
-     * @return a Worldview database
-     */
-    public WorldviewDatabaseImpl withDSName(String dataspace) {
-        this.dataspace = dataspace;
-        return this;
-    }
-
-    private Single<Try<TLDatabase>> createInternalDb() {
-        return Single.just(Try.ofNullable(internalDatabase))
-                .observeOn(Schedulers.single())
-                .map(ob -> {
-                    if (internalDatabase == null) {
-                        TLDBAdminClientRx worldviewClientRx =
-                                new TLDBAdminClientRxImpl(new CommunicationChannelFactory(vertx), contextLogger);
-                        DbConfig dbConfig = DbConfig.DbConfigBuilder.newInstance()
-                                .setDbName(dbName)
-                                .setDataspace(dataspace)
-                                .build();
-                        contextLogger.info("Start TLDB client initialization. DB name is {}.", dbName);
-                        // please be careful with blockingGet(), this is a special case to use it here.
-                        // this may be a temporary solution to make sure only 1 thread run create db
-                        // TODO find solution to replace blockingGet
-                        internalDatabase = worldviewClientRx.createDb(dbConfig, ContextUtils.getChildWriteContext())
-                                .flatMap(this::loadSchema)
-                                .blockingGet();
-                        contextLogger.info("Completed TLDB client initialization.");
-                    }
-                    return internalDatabase;
-                })
-                .map(Try::ofNullable)
-                .onErrorReturn(Try::failure);
-    }
-
-    private Single<Try<String>> deleteInternalDb() {
-        contextLogger.info("Worldview initialization. DB name is {}.", dbName);
-        TLDBAdminClientRx worldviewClientRx =
-                new TLDBAdminClientRxImpl(new CommunicationChannelFactory(vertx), contextLogger);
-        return worldviewClientRx.deleteDataspace(dataspace, ContextUtils.getChildWriteContext())
-                .doOnSuccess(dsName -> WorldviewClientsCache.getInstance().removeWvClientsWithDataspace(dataspace))
-                .map(Try::ofNullable)
-                .onErrorReturn(Try::failure);
-    }
-
-    private Single<TLDatabase> loadSchema(TLDatabase db) {
+    private Single<TLDatabase> loadSchema(TLDatabase db, ContextLogger logger) {
         if (appName != null) {
-            List<String> schemas = SchemasRepo.getInstance(contextLogger)
+            List<String> schemas = SchemasRepo.getInstance(logger)
                     .getListOfTypesAndRelationshipsSchemasForApp(appName);
             if (schemas == null || schemas.isEmpty()) {
-                contextLogger.warn("schemas is not found for {}. Will skip schema loading.", appName);
+                logger.warn("schemas is not found for {}. Will skip schema loading.", appName);
                 return Single.just(db);
             } else {
                 return insertSchema(db, schemas)
                         // propagate the exception from Try to Single
                         .map(Try::get)
                         .map(writeResults -> {
-                            contextLogger.info("Loaded {} schemas to TLDB for app {} in dataspace {}",
+                            logger.info("Loaded {} schemas to TLDB for app {} in dataspace {}",
                                     schemas.size(), appName, dataspace);
                             return db;
                         })
-                        .doOnError(e -> contextLogger.error("error in loading schema for app {} in dataspace {}.",
+                        .doOnError(e -> logger.error("error in loading schema for app {} in dataspace {}.",
                                 appName, dataspace, e));
             }
         } else {
-            contextLogger.warn("appName is not assigned for {}, will skip schema loading.", dbName);
+            logger.warn("appName is not assigned for {}, will skip schema loading.", dbName);
             return Single.just(db);
         }
     }
 
-    private Single<Try<TLDatabase>> getDbInstance() {
-        return Optional.ofNullable(internalDatabase)
-                .map(Try::success)
-                .map(Single::just)
-                .orElseGet(this::createInternalDb)
-                .observeOn(Schedulers.io());
+    /**
+     * Initialize the db instance. It will create db if not exist and insert schemas.
+     *
+     * @param logger logger
+     * @return initiated db instance
+     */
+    public WorldviewDatabaseImpl initDbInstance(ContextLogger logger) {
+        if (internalDatabase == null) {
+            TLDBAdminClientRx worldviewClientRx =
+                    new TLDBAdminClientRxImpl(new CommunicationChannelFactory(vertx), logger);
+            DbConfig dbConfig = DbConfig.DbConfigBuilder.newInstance()
+                    .setDbName(dbName)
+                    .setDataspace(dataspace)
+                    .build();
+            logger.info("Start TLDB client initialization. DB name is {}.", dbName);
+            internalDatabase = worldviewClientRx.createDb(dbConfig, ContextUtils.getChildWriteContext())
+                    .flatMap(db -> loadSchema(db, logger))
+                    .doOnSuccess(item -> logger.info("Completed TLDB client initialization."))
+                    .blockingGet();
+        }
+        return this;
+    }
+
+    private Single<TLDatabase> getDbInstance() {
+        return Try.ofNullable(internalDatabase)
+                .mapException(e -> new InternalServerErrorException("Failed to initialize tldb", e))
+                .toSingle();
     }
 
     private Single<Try<WriteResult>> insertOneWithDb(
@@ -316,6 +268,8 @@ public class WorldviewDatabaseImpl implements Database {
         DnpException dnpException;
         if (th instanceof DnpException) {
             dnpException = (DnpException) th;
+        } else if (th instanceof WvDbException) {
+            dnpException = dbExceptionToDnpException((WvDbException) th);
         } else if (th instanceof WvWriteException) {
             dnpException = writeExceptionToDnpException((WvWriteException) th);
         } else if (th instanceof WvReadException) {
@@ -324,6 +278,27 @@ public class WorldviewDatabaseImpl implements Database {
             dnpException = new InternalServerErrorException("unexpected client error.", th);
         } else {
             dnpException = new InternalServerErrorException("unexpected error.", th);
+        }
+        return dnpException;
+    }
+
+    private static DnpException dbExceptionToDnpException(WvDbException ex) {
+        DnpException dnpException;
+        WvDbException.Code code = ex.getCode() != null ? ex.getCode() : WvDbException.Code.SERVER_OTHERS;
+        switch (code) {
+            case VALIDATION_ERROR:
+                dnpException = new ValidationException(code.name(), ex);
+                break;
+            case DB_NOT_EXIST:
+                dnpException = new NotFoundException(code.name(), ex);
+                break;
+            case SERVER_BUSY:
+                dnpException = new ServiceTemporaryUnavailableException(code.name(), ex);
+                break;
+            case SERVER_OTHERS:
+            default:
+                dnpException = new InternalServerErrorException(code.name(), ex);
+                break;
         }
         return dnpException;
     }
@@ -386,8 +361,8 @@ public class WorldviewDatabaseImpl implements Database {
         Single<Try<V>> accept(T subject, U params);
     }
 
-    private <T, V, U> Single<Try<V>> chainAsync(Try<T> tryObj, U params, CheckedAsyncFunction<T, U, V> fx) {
-        return tryObj
+    private <T, V, U> Single<Try<V>> chainAsync(T tryObj, U params, CheckedAsyncFunction<T, U, V> fx) {
+        return Try.ofNullable(tryObj)
                 .map(obj -> fx.accept(obj, params))
                 .getOrElseGet(e -> Single.just(Try.failure(e)));
     }
@@ -449,7 +424,7 @@ public class WorldviewDatabaseImpl implements Database {
      * @return WriteResult from insertSchema
      */
     public Single<Try<WriteResult>> insertSchema(List<String> schemas) {
-        return insertSchema(internalDatabase, schemas);
+        return getDbInstance().flatMap(db -> insertSchema(db, schemas));
     }
 
     @Override
@@ -511,7 +486,8 @@ public class WorldviewDatabaseImpl implements Database {
 
         return getDbInstance()
                 .flatMap(
-                        databases -> databases.flatMap(db -> WorldviewQueryConverter.toWorldviewQueryWithScope(query))
+                        databases -> Try.ofNullable(databases)
+                                .flatMap(db -> WorldviewQueryConverter.toWorldviewQueryWithScope(query))
                                 .map(qws -> Pair.of(qws, readContext))
                                 .mapException(e -> new ValidationException("Bad query content.", e))
                                 .map(params -> chainAsync(databases, params, this::queryWithDb))
@@ -522,5 +498,43 @@ public class WorldviewDatabaseImpl implements Database {
     @Override
     public WriteBatch createWriteBatch() {
         return new WriteBatchImpl();
+    }
+
+    public static class Builder {
+        private String appName;
+        private String dbName;
+        private String dataspace;
+        private Vertx vertx;
+
+        public Builder() {}
+
+        public Builder withAppName(String val) {
+            appName = val;
+            return this;
+        }
+
+        public Builder withDbName(String val) {
+            dbName = val;
+            return this;
+        }
+
+        public Builder withDataspace(String val) {
+            dataspace = val;
+            return this;
+        }
+
+        public Builder withVertx(Vertx val) {
+            vertx = val;
+            return this;
+        }
+
+        /**
+         * Build the tldb client
+         *
+         * @return tldb client
+         */
+        public WorldviewDatabaseImpl build() {
+            return new WorldviewDatabaseImpl(this);
+        }
     }
 }

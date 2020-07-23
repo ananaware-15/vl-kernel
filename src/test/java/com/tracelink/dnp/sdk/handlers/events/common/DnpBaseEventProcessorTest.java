@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.handlers.events.common;
 import com.github.fge.jsonschema.core.exceptions.ProcessingException;
 import com.tracelink.dnp.api.exceptions.SchemaValidationException;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
+import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
 import com.tracelink.dnp.sdk.events.impl.IntermediateRequest;
 import com.tracelink.dnp.sdk.exceptions.HandlerException;
 import com.tracelink.dnp.sdk.handlers.events.DnpEventProcessor;
@@ -11,6 +12,7 @@ import com.tracelink.dnp.sdk.handlers.events.ProcessorTestHelper.TLEventHandlerG
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.eventbus.Message;
+import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
@@ -22,6 +24,7 @@ import org.powermock.reflect.Whitebox;
 
 import java.util.concurrent.TimeUnit;
 
+import static com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils.mockTLDBClientRxInit;
 import static com.tracelink.dnp.sdk.handlers.events.ProcessorTestHelper.buildProcessor;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.instanceOf;
@@ -33,9 +36,14 @@ import static org.junit.Assert.assertThat;
 @SuppressWarnings({"rawtypes"})
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
+@PrepareForTest({TLDBClientRxImpl.class})
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
-@PrepareForTest({})
 public class DnpBaseEventProcessorTest extends ProcessorTestBase {
+
+    @Before
+    public void before() {
+        mockTLDBClientRxInit();
+    }
 
     @Test(timeout = TIMEOUT)
     public void testExtractHeadersAndBuildContextSuccess() throws InterruptedException {

@@ -59,8 +59,11 @@ public class VerticleHelper {
     public Database getDatabase(String appName) {
         String dataSpace = initialSettings.getInitialInternalDataSpace();
         if (StringUtils.isAnyEmpty(appName, dataSpace)) {
-            return new WorldviewDatabaseImpl(vertx)
-                    .withContextLogger(defaultLogger);
+            defaultLogger.error("appName or dataspace cannot be empty. appName {}, dataspace {}", appName, dataSpace);
+            return WorldviewDatabaseImpl.builder()
+                    .withVertx(vertx)
+                    .withAppName(appName)
+                    .build();
         } else {
             String dbName = String.format("%s-%s-db", appName, dataSpace);
             DbConfig dbConfig = DbConfig.DbConfigBuilder.newInstance()
@@ -70,11 +73,12 @@ public class VerticleHelper {
                     .build();
             return WorldviewClientsCache.getInstance()
                     .getWvClient(dbConfig)
-                    .map(db -> ((WorldviewDatabaseImpl) db).withContextLogger(defaultLogger))
                     .getOrElseGet(error -> {
                         defaultLogger.error(format("failed to get wv client for %s", dbName), error);
-                        return new WorldviewDatabaseImpl(vertx)
-                                .withContextLogger(defaultLogger);
+                        return WorldviewDatabaseImpl.builder()
+                                .withVertx(vertx)
+                                .withAppName(appName)
+                                .build();
                     });
         }
     }

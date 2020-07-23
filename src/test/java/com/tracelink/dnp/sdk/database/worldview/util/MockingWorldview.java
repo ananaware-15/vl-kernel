@@ -33,9 +33,10 @@ public class MockingWorldview {
         PowerMockito.whenNew(TLDatabaseImpl.class).withAnyArguments().thenReturn(wv);
         vertx = Vertx.vertx();
         var log = Utils.createLogger("", "", "", MockingWorldview.class, null, null);
-        database = spy(new WorldviewDatabaseImpl(vertx)
-                .withContextLogger(log)
-                .withDB(DB_NAME));
+        database = spy(WorldviewDatabaseImpl.builder()
+                .withVertx(vertx)
+                .withDbName(DB_NAME)
+                .build());
     }
 
     public void mockGetDbInstance() throws Exception {

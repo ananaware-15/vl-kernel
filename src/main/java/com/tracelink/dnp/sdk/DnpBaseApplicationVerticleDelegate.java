@@ -23,6 +23,7 @@ import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -114,13 +115,18 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                                                     CommonEventHandlerHelper commonHelper) {
         //register condition as well as post transition handlers
         //TODO use COMMON_EVENT_HANDLERS to iterate and decide which handlers need to be established this way
-        return createConditionProcessor(configMapAsJsonObject, commonHelper)
-                .flatMapCompletable(processor -> processor.register(startupContext))
-                .doOnError(ex -> defaultLogger.error("failed to register " + getType()
-                        + " event handler, error: ", ex))
-                // ignore error if handler fails to register, we want to keep proceeding
-                .onErrorComplete();
 
+
+        if(!commonHelper.getConditions().isEmpty()){
+            return createConditionProcessor(configMapAsJsonObject, commonHelper)
+                    .flatMapCompletable(processor -> processor.register(startupContext))
+                    .doOnError(ex -> defaultLogger.error("failed to register " + getType()
+                            + " event handler, error: ", ex))
+                    // ignore error if handler fails to register, we want to keep proceeding
+                    .onErrorComplete();
+        } else {
+            return Completable.complete();
+        }
     }
 
     private Single<TLEventProcessor> createConditionProcessor(JsonObject configMapAsJsonObject,
@@ -290,7 +296,6 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
      */
     private CommonEventHandlerHelper getCommonEventHelper(ScanResultHelper scanResultHelper) {
         return new CommonEventHandlerHelper(
-                scanResultHelper.getConditions()
-        );
+                scanResultHelper.getConditions().getOrDefault(this.getClass(), new HashMap<>()));
     }
 }

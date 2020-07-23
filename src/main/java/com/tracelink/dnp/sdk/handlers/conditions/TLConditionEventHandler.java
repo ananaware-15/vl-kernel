@@ -49,7 +49,7 @@ public class TLConditionEventHandler extends DnpEventHandlerRx<CommonConditionV1
                     Single<Boolean> result = Single.just(true);
                     if (conditionMap.containsKey(conditionKey)) {
                         TLCondition condition = (TLCondition) conditionMap.get(conditionKey);
-                        result = condition.evaluateCondition(context, event.getData().getPayloadRef());
+                        result = condition.evaluateCondition(context, event);
                     }
                     return result;
                 })

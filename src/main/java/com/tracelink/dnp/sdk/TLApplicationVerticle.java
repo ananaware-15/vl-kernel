@@ -231,7 +231,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         // Scan to find message handlers
         Single<Map<Class, List<Class>>> messageHandlersMap = findTLMessageHandler(moduleContext, annotationProcessor);
         //Scan for conditions
-        Single<Map<ConditionKey, Object>> conditionsMap = buildConditionMap(moduleContext, annotationProcessor);
+        Single<Map<Class, Map<ConditionKey, Object>>> conditionsMap = buildConditionMap(moduleContext,
+                annotationProcessor);
 
         return Single.zip(eventHandlersMap, modulesMap, messageHandlersMap, conditionsMap,
                 (events, modules, messages, conditions) -> {
@@ -330,7 +331,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 .onErrorReturnItem(Maps.newHashMap());
     }
 
-    private Single<Map<ConditionKey, Object>> buildConditionMap(
+    private Single<Map<Class,Map<ConditionKey, Object>>> buildConditionMap(
             ModuleContext moduleContext, AnnotationProcessor annotationProcessor) {
         return annotationProcessor.findAnnotatedClasses(moduleContext.getJar(),
                 getBasePackageForHandlers(), TLConditionHandler.class)
@@ -342,7 +343,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                                 condition -> Try.of(() -> condition.getDeclaredConstructor().newInstance())
                                         .getOrElseGet(ex -> new Object()))))
                 .doOnError(err -> baseLogger.error("Encountered issues while scanning for Conditions", err))
-                .onErrorReturnItem(Maps.newHashMap());
+                .onErrorReturnItem(Maps.newHashMap())
+                .map(conditionMap-> Map.of(DnpApplicationVerticleDelegateRx.class, conditionMap));
     }
 
     /**
@@ -432,7 +434,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
             Map<Class, List<Class>> eventHandlersMap;
             Map<Class, List<Class>> messageHandlersMap;
             Map<Class, List<Class>> modulesMap;
-            Map<ConditionKey, Object> conditions;
+            Map<Class, Map<ConditionKey, Object>> conditions;
 
             public ScanResultHelper withEventHandlersMap(Map<Class, List<Class>> eventHandlersMap) {
                 this.eventHandlersMap = eventHandlersMap;
@@ -449,7 +451,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 return this;
             }
 
-            public ScanResultHelper withConditions(Map<ConditionKey, Object> conditionsMap) {
+            public ScanResultHelper withConditions(Map<Class,Map<ConditionKey, Object>> conditionsMap) {
                 this.conditions = conditionsMap;
                 return this;
             }
@@ -466,7 +468,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 return modulesMap;
             }
 
-            public Map<ConditionKey, Object> getConditions() {
+            public Map<Class,Map<ConditionKey, Object>> getConditions() {
                 return conditions;
             }
         }

@@ -51,6 +51,7 @@ import com.tracelink.wv.common.model.misc.ConsistencyMode;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 
 import io.reactivex.Single;
+import io.reactivex.SingleSource;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 
@@ -73,6 +74,8 @@ public class TLDBClientRxImpl implements TLDBClientRx {
     private static final String OBJECT_TYPE = "objectType";
     private static final String SCHEMA_ID = "schemaId";
     private static final String SCHEMA_CONNECTOR = "#";
+    private static final String CONDITION_HANDLER_EVENT = "common:condition:v1";
+
 
     private TLDatabaseRx internalDatabase;
 
@@ -452,62 +455,94 @@ public class TLDBClientRxImpl implements TLDBClientRx {
 
     }
 
+    /**
+     * Triggers workflow pre condition handler.
+     *
+     * @param json    string representation of the object.
+     * @param context context
+     * @return Boolean indicating if the transition is valid
+     */
     private Single<Boolean> handleConditions(String json, WriteContext context) {
         return JsonObject.fromJson(json)
                 .toSingle()
                 .flatMap(newObject -> {
                     Single<Boolean> result = Single.just(true);
-                    if (newObject.getJsonObject("data").containsKey(BASE_STATE)) {
-                        result = Try.of(() -> ReadContext.builder(context.getDnpContextRx().get()).build())
-                                .toSingle()
-                                .flatMap(readContext -> getInternalRead(getPrimaryKey(newObject),
-                                        readContext))
-                                .flatMap(jsonObject -> JsonObject.fromJson(jsonObject).toSingle())
-                                .map(existingObject ->
-                                        //todo: extract the state from inner data, handle exceptions
-                                        // if the currentBase state
-                                        // is missing
-                                        Pair.of(getConditionState(existingObject, BASE_STATE),
-                                                getConditionState(existingObject, SUB_STATE)))
-                                .flatMap(fromStateToState -> {
-
-                                    CommonConditionV1 request = new CommonConditionV1()
-                                            .withId(newObject.getString(KEY))
-                                            .withData(new Data()
-                                                    //.withObjectType(newObject.getString(OBJECT_TYPE))
-                                                    .withObjectType("TestWorkflowTestDocumentV1")
-                                                    .withPayloadRef(json)
-                                                    .withToState(new WorkflowState()
-                                                            .withBaseState(getConditionState(newObject, BASE_STATE))
-                                                            .withSubState(getConditionState(newObject, SUB_STATE)))
-                                                    .withFromState(new WorkflowState()
-                                                            .withBaseState(fromStateToState.getLeft())
-                                                            .withSubState(fromStateToState.getRight())));
-                                    if (request.getData().getFromState().equals(request.getData().getToState())) {
-                                        return Single.just(true);
-                                    }
-
-                                    return Single.just(context.getDnpContextRx())
-                                            .flatMap(dnpContextRx -> {
-                                                if (dnpContextRx.isPresent()) {
-                                                    context.getDnpContextRx().get().log().info(
-                                                            "Workflow TLDBClientRxImplinvoking the "
-                                                                    + "condition handler");
-                                                    return dnpContextRx.get().transport().events()
-                                                            .send("common:condition:v1", request,
-                                                                    CommonConditionResponseV1.class);
-
-                                                } else {
-                                                    return Single.error(new Exception("dnpContextRx is null"));
-                                                }
-                                            })
-                                            .map(response -> response.getData().getIsConditionSuccess());
-
-
-                                });
+                    if (newObject.containsKey(DATA) && newObject.getJsonObject(DATA).containsKey(BASE_STATE)) {
+                        result = isValidTransition(json, context, newObject);
                     }
                     return result;
                 });
+    }
+
+    /**
+     * Checks if the transition for an object is valid.
+     *
+     * @param json      string representation of the object.
+     * @param context   write context
+     * @param newObject json representation of the object.
+     * @return Boolean indicating if the transition is valid
+     */
+    private Single<Boolean> isValidTransition(String json, WriteContext context, JsonObject newObject) {
+
+        return Try.of(() -> {
+                    if (context.getDnpContextRx().isPresent()) {
+                        return ReadContext.builder(context.getDnpContextRx().get()).build();
+                    } else {
+                        throw new Exception("dnpContextRx is null");
+                    }
+                }
+        )
+                .toSingle()
+                .flatMap(readContext -> readObject(getPrimaryKey(newObject), readContext))
+                .flatMap(jsonObject -> JsonObject.fromJson(jsonObject).toSingle())
+                .map(existingObject ->
+                        //todo: extract the state from inner data, handle exceptions
+                        Pair.of(getConditionState(existingObject, BASE_STATE),
+                                getConditionState(existingObject, SUB_STATE)))
+                .flatMap(existingBaseStateSubState -> invokeConditionHandler(json, context, newObject,
+                        existingBaseStateSubState));
+    }
+
+    /**
+     * Invokes the condition handler to validate transition
+     *
+     * @param json                      string representation of the object.
+     * @param context                   write context
+     * @param newObject                 json representation of the object
+     * @param existingBaseStateSubState pair of existing base and sub states.
+     * @return Boolean indicating if the transition is valid
+     */
+    private Single<Boolean> invokeConditionHandler(String json, WriteContext context,
+                                                   JsonObject newObject,
+                                                   Pair<String, String> existingBaseStateSubState) {
+        CommonConditionV1 request = new CommonConditionV1()
+                .withId(newObject.getString(KEY))
+                .withData(new Data()
+                        .withObjectType(newObject.getString(OBJECT_TYPE))
+                        .withPayloadRef(json)
+                        .withToState(new WorkflowState()
+                                .withBaseState(getConditionState(newObject, BASE_STATE))
+                                .withSubState(getConditionState(newObject, SUB_STATE)))
+                        .withFromState(new WorkflowState()
+                                .withBaseState(existingBaseStateSubState.getLeft())
+                                .withSubState(existingBaseStateSubState.getRight())));
+        Single<Boolean> result = Single.just(true);
+        if (!request.getData().getFromState().equals(request.getData().getToState())) {
+            result = Single.just(context.getDnpContextRx())
+                    .flatMap(dnpContextRx -> {
+                        if (dnpContextRx.isPresent()) {
+                            context.getDnpContextRx().get().log().debug(
+                                    "Workflow TLDBClientRxImplinvoking the "
+                                            + "condition handler");
+                            return dnpContextRx.get().transport().events()
+                                    .send(CONDITION_HANDLER_EVENT, request, CommonConditionResponseV1.class);
+                        } else {
+                            return Single.error(new Exception("dnpContextRx is null"));
+                        }
+                    })
+                    .map(response -> response.getData().getIsConditionSuccess());
+        }
+        return result;
     }
 
     @NotNull
@@ -521,13 +556,13 @@ public class TLDBClientRxImpl implements TLDBClientRx {
     }
 
 
-    private Single<String> getInternalRead(String primaryKey, ReadContext readContext) {
+    private Single<String> readObject(String primaryKey, ReadContext readContext) {
         return getOne(primaryKey, readContext)
                 .map(readResult -> readResult.documents().stream().findFirst())
                 .map(Optional::get)
                 .map(ReadResultEntry::payload)
                 .map(Optional::get)
-                .onErrorResumeNext(ex -> Single.just(""));
+                .onErrorResumeNext(ex -> Single.just("Exception reading the document:" + primaryKey));
     }
 
     @Override

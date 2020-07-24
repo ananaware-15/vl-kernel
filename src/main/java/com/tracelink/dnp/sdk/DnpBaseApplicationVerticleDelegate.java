@@ -20,12 +20,13 @@ import java.util.stream.Collectors;
 
 abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     TLContext startupContext;
-    private List<TLApplicationModuleHolder> appModuleHolders = Lists.newArrayList();
-    private List<TLEventProcessor> eventProcessors = Lists.newArrayList();
+    protected List<TLApplicationModuleHolder> appModuleHolders = Lists.newArrayList();
+    protected List<TLEventProcessor> eventProcessors = Lists.newArrayList();
 
     enum Type {
         Dnp,
-        DnpRx
+        DnpRx,
+        DnpJs
     }
 
     DnpBaseApplicationVerticleDelegate(TLApplicationVerticle parent) {
@@ -63,8 +64,8 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                         + " handlers or modules: ", err));
     }
 
-    private Completable registerEventHandlers(JsonObject configMapAsJsonObject,
-                                              List<Class> handlersClasses) {
+    protected Completable registerEventHandlers(JsonObject configMapAsJsonObject,
+                                                List<Class> handlersClasses) {
         return Single.just(handlersClasses)
                 .flatMapCompletable(listClasses -> Observable.fromIterable(listClasses)
                         .flatMapCompletable(classHandler ->
@@ -87,7 +88,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
 
     abstract Single<TLEventProcessor> createProcessor(Class clazz, JsonObject configMapAsJsonObject);
 
-    private Completable registerApplicationModules(ModuleContext moduleContext, List<Class> modulesClasses) {
+    protected Completable registerApplicationModules(ModuleContext moduleContext, List<Class> modulesClasses) {
         return Single.just(modulesClasses)
                 .flatMapCompletable(listClasses -> Observable.fromIterable(listClasses)
                         .flatMapCompletable(appModuleClass ->

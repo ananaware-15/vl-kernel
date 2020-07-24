@@ -23,6 +23,7 @@ import com.tracelink.dnp.sdk.healthcheck.TldbHealthCheck;
 import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.InitialSettings;
+import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.sdk.utils.VerticleHelper;
 import com.tracelink.dnp.utils.ResourceUtils;
@@ -37,6 +38,8 @@ import org.apache.commons.lang3.tuple.Pair;
 
 import java.io.InputStream;
 import java.nio.charset.Charset;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -154,6 +157,13 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 legacyDelegate,
                 new DnpApplicationVerticleDelegate(this),
                 new DnpApplicationVerticleDelegateRx(this));
+
+        if (Files.exists(Paths.get(JsUtils.JS_DIRECTORY))) {
+            this.internalDelegates.add(new DnpApplicationVerticleDelegateJs(this));
+        } else {
+            baseLogger.info("The directory " + JsUtils.JS_DIRECTORY
+                    + " does not exist. Therefore no JavaScript modules or handlers will be loaded.");
+        }
 
         AnnotationProcessor annotationProcessor = new AnnotationProcessor(this.getClass().getClassLoader());
         annotationProcessor.setDeployedAt(moduleContext.getDeployedAt());

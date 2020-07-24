@@ -490,6 +490,9 @@ public class TLDBClientRxImpl implements TLDBClientRx {
                                     return Single.just(context.getDnpContextRx())
                                             .flatMap(dnpContextRx -> {
                                                 if (dnpContextRx.isPresent()) {
+                                                    context.getDnpContextRx().get().log().info(
+                                                            "Workflow TLDBClientRxImplinvoking the "
+                                                                    + "condition handler");
                                                     return dnpContextRx.get().transport().events()
                                                             .send("common:condition:v1", request,
                                                                     CommonConditionResponseV1.class);

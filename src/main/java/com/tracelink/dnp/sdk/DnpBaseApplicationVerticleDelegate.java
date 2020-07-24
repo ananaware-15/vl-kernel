@@ -7,7 +7,6 @@ import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRe
 import com.tracelink.dnp.sdk.TLApplicationVerticle.InternalDelegate;
 import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.handlers.conditions.ConditionKey;
 import com.tracelink.dnp.sdk.handlers.conditions.TLConditionEventHandler;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
@@ -25,7 +24,6 @@ import io.reactivex.Single;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.stream.Collectors;
 import org.apache.commons.collections4.CollectionUtils;
 
@@ -293,7 +291,6 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
      * @return object with packed information
      */
     private CommonEventHandlerHelper getCommonEventHelper(ScanResultHelper scanResultHelper) {
-        return new CommonEventHandlerHelper(
-                scanResultHelper.getConditions().getOrDefault(this.getClass(), new HashMap<>()));
+        return scanResultHelper.getCommonHandlerInfo().getOrDefault(this.getClass(), new CommonEventHandlerHelper(new HashMap<>()));
     }
 }

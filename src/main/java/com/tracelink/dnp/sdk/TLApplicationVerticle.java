@@ -32,6 +32,7 @@ import com.tracelink.dnp.sdk.healthcheck.TldbHealthCheck;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.logging.LogLicensePlate;
+import com.tracelink.dnp.sdk.utils.CommonEventHandlerHelper;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.InitialSettings;
 import com.tracelink.dnp.sdk.utils.Utils;
@@ -231,7 +232,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         // Scan to find message handlers
         Single<Map<Class, List<Class>>> messageHandlersMap = findTLMessageHandler(moduleContext, annotationProcessor);
         //Scan for conditions
-        Single<Map<Class, Map<ConditionKey, Object>>> conditionsMap = buildConditionMap(moduleContext,
+        Single<Map<Class, CommonEventHandlerHelper>> conditionsMap = buildConditionMap(moduleContext,
                 annotationProcessor);
 
         return Single.zip(eventHandlersMap, modulesMap, messageHandlersMap, conditionsMap,
@@ -244,7 +245,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                             .withEventHandlersMap(events)
                             .withModulesMap(modules)
                             .withMessageHandlersMap(messages)
-                            .withConditions(conditions);
+                            .withCommonHandlerInfo(conditions);
                     return scannerResultHelper;
                 });
     }
@@ -332,7 +333,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 .onErrorReturnItem(Maps.newHashMap());
     }
 
-    private Single<Map<Class, Map<ConditionKey, Object>>> buildConditionMap(
+    private Single<Map<Class, CommonEventHandlerHelper>> buildConditionMap(
             ModuleContext moduleContext, AnnotationProcessor annotationProcessor) {
         return annotationProcessor.findAnnotatedClasses(moduleContext.getJar(),
                 getBasePackageForHandlers(), TLConditionHandler.class)
@@ -345,7 +346,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                                         .getOrElseGet(ex -> new Object()))))
                 .doOnError(err -> baseLogger.error("Encountered issues while scanning for Conditions", err))
                 .onErrorReturnItem(Maps.newHashMap())
-                .map(conditionMap -> Map.of(DnpApplicationVerticleDelegateRx.class, conditionMap));
+                .map(conditionMap -> new CommonEventHandlerHelper(conditionMap))
+                .map(commonHelper -> Map.of(DnpApplicationVerticleDelegateRx.class, commonHelper));
     }
 
     /**
@@ -435,7 +437,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
             Map<Class, List<Class>> eventHandlersMap;
             Map<Class, List<Class>> messageHandlersMap;
             Map<Class, List<Class>> modulesMap;
-            Map<Class, Map<ConditionKey, Object>> conditions;
+            Map<Class, CommonEventHandlerHelper> commonHandlerInfo;
 
             public ScanResultHelper withEventHandlersMap(Map<Class, List<Class>> eventHandlersMap) {
                 this.eventHandlersMap = eventHandlersMap;
@@ -452,8 +454,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 return this;
             }
 
-            public ScanResultHelper withConditions(Map<Class, Map<ConditionKey, Object>> conditionsMap) {
-                this.conditions = conditionsMap;
+            public ScanResultHelper withCommonHandlerInfo(Map<Class, CommonEventHandlerHelper> conditionsMap) {
+                this.commonHandlerInfo = conditionsMap;
                 return this;
             }
 
@@ -469,8 +471,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 return modulesMap;
             }
 
-            public Map<Class, Map<ConditionKey, Object>> getConditions() {
-                return conditions;
+            public Map<Class, CommonEventHandlerHelper> getCommonHandlerInfo() {
+                return commonHandlerInfo;
             }
         }
 

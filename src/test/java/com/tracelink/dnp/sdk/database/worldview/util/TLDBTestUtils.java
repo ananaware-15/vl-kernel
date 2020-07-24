@@ -5,6 +5,8 @@ import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
 import com.tracelink.dnp.utils.ResourceUtils;
+import com.tracelink.wv.client.result.ReadResultEntry;
+import com.tracelink.wv.common.model.misc.Metadata;
 import com.tracelink.wv.common.util.Guid;
 
 import java.util.ArrayList;
@@ -12,6 +14,7 @@ import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.stream.Collectors;
 
+import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.randomKey;
 import static org.junit.Assert.assertTrue;
 
 /**
@@ -173,5 +176,35 @@ public class TLDBTestUtils {
         s = s.replaceFirst("NAME_PLACEHOLDER", name);
         int age = ThreadLocalRandom.current().nextInt(0,  11);
         return s.replaceFirst("\"WEIGHT_PLACEHOLDER\"", age + "");
+    }
+
+    public static com.tracelink.wv.client.result.ReadResult getMockInternalReadResult(String payload) {
+        ReadResultEntry entry = new ReadResultEntry(Guid.type1(), payload,
+                Metadata.builder().setDbTxId(1).setDataVersion(1).build());
+        com.tracelink.wv.client.result.ReadResult result =
+                com.tracelink.wv.client.result.ReadResult.builder().addPrimaryKey(Guid.type1()).build();
+        result.getDocuments().set(0, entry);
+        return result;
+    }
+
+    //TODO remove once the state variables for objects are not inside a data object anymore
+    public static String getRegularJson() {
+        return "{\n"
+                + "\t\"id\": \"123\",\n"
+                + "    \"data\": {\n"
+                + "    \t\"stuff\": \"" + randomKey() + "\"\n"
+                + "    }\n"
+                + "}";
+    }
+
+    public static String jsonWithState(String baseState, String subState) {
+        return "{\n"
+                + "\t\"id\": \"123\",\n"
+                + "\t\"objectType\": \"workflow:object:v1\",\n"
+                + "    \"data\": {\n"
+                + "    \t\"testBaseState\": \"" + baseState + "\",\n"
+                + "    \t\"testSubState\": \"" + subState + "\"\n"
+                + "    }\n"
+                + "}";
     }
 }

@@ -54,11 +54,11 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                                             List<Class> handlersClasses,
                                             List<Class> modulesClasses) {
         JsonObject configMapAsJsonObject = JsonObject.of(moduleContext.getConfigMap());
-
-        return Single.fromCallable(() -> createStartupContext(moduleContext, configMapAsJsonObject))
-                .doOnSuccess(context -> startupContext = context)
-                .flatMapCompletable(processor -> registerEventHandlers(configMapAsJsonObject, handlersClasses))
-                .andThen(registerApplicationModules(parent.moduleContext, modulesClasses))
+        return registerApplicationModules(parent.moduleContext, modulesClasses)
+                .andThen(Completable.defer(() ->
+                                Completable.fromAction(() ->
+                                        startupContext = createStartupContext(moduleContext, configMapAsJsonObject))))
+                .andThen(registerEventHandlers(configMapAsJsonObject, handlersClasses))
                 .doOnError(err -> defaultLogger.error("Error While registering " + getType()
                         + " handlers or modules: ", err));
     }

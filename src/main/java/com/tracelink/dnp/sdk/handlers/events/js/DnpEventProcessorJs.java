@@ -122,8 +122,7 @@ public class DnpEventProcessorJs<T extends TLObject, V extends TLObject>
                 .withLogger(logger)
                 .withModuleContext(moduleContext)
                 .withVertx(vertx)
-                .buildJs()
-                .init(this.graalContextPool.borrowContext().get());
+                .buildJs();
     }
 
     @Override
@@ -134,8 +133,7 @@ public class DnpEventProcessorJs<T extends TLObject, V extends TLObject>
                 .filter(val -> val)
                 .switchIfEmpty(Single.error(new ForbiddenException("Unauthorized to execute the action")))
                 .flatMap(x -> getContext(input.context()))
-                .flatMap(ctx -> processEventTimer.record(() -> handler.processEvent(ctx, request)
-                        .doFinally(() -> this.graalContextPool.returnContext(ctx.getContext()))))
+                .flatMap(ctx -> processEventTimer.record(() -> handler.processEvent(ctx, request)))
                 .flatMap(resp -> buildResponse(input.event(), input.context(), resp).toSingle())
                 .onErrorResumeNext(ex -> Single.error(handleException(ex, input.event(), topic)));
     }
@@ -211,21 +209,21 @@ public class DnpEventProcessorJs<T extends TLObject, V extends TLObject>
         }
 
         public CompletableSource preRegister(DnpContextJs dnpContextJs) {
-            return execute(dnpContextJs.getContext(), "preRegister", dnpContextJs)
+            return execute(graalContextPool, dnpContextJs, "preRegister", dnpContextJs)
                     .recoverWith(this::ignoreUnsupportedOperationException)
                     .toMaybe()
                     .ignoreElement();
         }
 
         public CompletableSource preDestroy(DnpContextJs dnpContextJs) {
-            return execute(dnpContextJs.getContext(), "preDestroy", dnpContextJs)
+            return execute(graalContextPool, dnpContextJs, "preDestroy", dnpContextJs)
                     .recoverWith(this::ignoreUnsupportedOperationException)
                     .toMaybe()
                     .ignoreElement();
         }
 
         public Single<V> processEvent(DnpContextJs dnpContextJs, T request) {
-            return asyncExecuteAsSingle(dnpContextJs.getContext(), "handleEvent", dnpContextJs, request)
+            return asyncExecute(graalContextPool, dnpContextJs, "handleEvent", dnpContextJs, request)
                     .map(val -> JacksonCodec.decodeValue(val, getResponseType()));
         }
 

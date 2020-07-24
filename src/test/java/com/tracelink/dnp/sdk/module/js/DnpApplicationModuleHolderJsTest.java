@@ -17,7 +17,8 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 public class DnpApplicationModuleHolderJsTest extends JsTestBase {
     private final DnpApplicationModuleHolderJs jsModule = new DnpApplicationModuleHolderJs(
             "module1",
-            JsUtils.getJarResourceFullPath("js/module1/module.js"));
+            JsUtils.getJarResourceFullPath("js/module1/module.js"),
+            createGraalContextPool());
 
     @Test
     public void onStart() {

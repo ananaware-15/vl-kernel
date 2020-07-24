@@ -36,6 +36,6 @@ class GraalContextFactory implements PooledObjectFactory<Context> {
 
     @Override
     public void passivateObject(PooledObject<Context> pooledObject) {
-        // Nothing to do
+        //this will reset the context when context reset is available
     }
 }

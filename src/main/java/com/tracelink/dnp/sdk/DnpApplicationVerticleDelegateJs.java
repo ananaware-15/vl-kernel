@@ -16,7 +16,6 @@ import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import org.apache.commons.lang3.NotImplementedException;
-import org.apache.commons.lang3.StringUtils;
 
 import java.util.List;
 import java.util.Map;
@@ -25,11 +24,13 @@ import java.util.stream.Collectors;
 import static com.tracelink.dnp.sdk.utils.JsUtils.JS_DIRECTORY;
 
 public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticleDelegate {
-    private final GraalContextPool graalContextPool;
 
     DnpApplicationVerticleDelegateJs(TLApplicationVerticle parent) {
         super(parent);
-        this.graalContextPool = new GraalContextPool(
+    }
+
+    private GraalContextPool createGraalContextPool() {
+        return new GraalContextPool(
                 new GraalEngine(getVertex(), defaultLogger),
                 parent.moduleContext);
     }
@@ -47,8 +48,7 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
                 .withLogger(defaultLogger)
                 .withHeader(createStartupHeaders(moduleContext, configMapAsJsonObject))
                 .withModuleContext(moduleContext)
-                .buildJs()
-                .init(this.graalContextPool.borrowContext().get());
+                .buildJs();
     }
 
     @Override
@@ -97,7 +97,7 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
         return Single.just(handlerInfo)
                 .flatMap(hInfo -> new DnpEventProcessorBuilder()
                         .withJsHandlerInfo(hInfo)
-                        .withJsContextPool(this.graalContextPool)
+                        .withJsContextPool(createGraalContextPool())
                         .withVertx(getVertex())
                         .withModuleConfig(configMapAsJsonObject)
                         .withModuleContext(parent.moduleContext)
@@ -118,8 +118,7 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
                 .toSingle()
                 .flatMapCompletable(modulesList -> Observable.fromIterable(modulesList)
                         .flatMapCompletable(moduleName ->
-                                Single.just(new DnpApplicationModuleHolderJs(moduleName,
-                                        StringUtils.joinWith("/", JS_DIRECTORY, moduleName, "module.js")))
+                                Single.just(new DnpApplicationModuleHolderJs(moduleName, createGraalContextPool()))
                                         .map(appModuleHolders::add)
                                         .ignoreElement()
                                         //TODO load schema for JS

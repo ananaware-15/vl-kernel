@@ -6,6 +6,7 @@ import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
+import io.vertx.core.json.JsonObject;
 import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.Source;
 import org.graalvm.polyglot.Value;
@@ -172,7 +173,7 @@ public class JsEntity {
             if (arg.isNull()) {
                 future.completeExceptionally(getJsError("Invalid JavaScript handler, return missing").toThrowable());
             } else {
-                String json = arg.asString();
+                String json = arg.as(JsonObject.class).encode();
                 future.complete(json);
             }
             return null;

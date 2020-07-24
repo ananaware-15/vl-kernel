@@ -43,6 +43,7 @@ import com.tracelink.wv.common.internal.communication.CommunicationChannelFactor
 import com.tracelink.wv.common.model.misc.ConsistencyMode;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.tuple.Pair;
 
@@ -126,6 +127,7 @@ public class TLDBClientRxImpl implements TLDBClientRx {
             com.tracelink.wv.common.model.context.WriteContext writeContext =
                     new com.tracelink.wv.common.model.context.WriteContext(logger.createChildLogger());
             internalDatabase = worldviewClientRx.createDbRx(dbConfig, writeContext)
+                    .subscribeOn(Schedulers.single())
                     .flatMap(db -> loadSchema(db, logger))
                     .doOnSuccess(item -> logger.info("Completed TLDB client initialization."))
                     .blockingGet();

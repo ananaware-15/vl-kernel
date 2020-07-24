@@ -42,6 +42,7 @@ import com.tracelink.wv.common.internal.communication.CommunicationChannelFactor
 import com.tracelink.wv.common.model.misc.ConsistencyMode;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.tuple.Pair;
 
@@ -125,6 +126,7 @@ public class WorldviewDatabaseImpl implements Database {
                     .build();
             logger.info("Start TLDB client initialization. DB name is {}.", dbName);
             internalDatabase = worldviewClientRx.createDb(dbConfig, ContextUtils.getChildWriteContext())
+                    .subscribeOn(Schedulers.single())
                     .flatMap(db -> loadSchema(db, logger))
                     .doOnSuccess(item -> logger.info("Completed TLDB client initialization."))
                     .blockingGet();

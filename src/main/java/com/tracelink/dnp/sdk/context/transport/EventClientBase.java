@@ -175,6 +175,7 @@ public class EventClientBase {
     }
 
     private Single<String> getPrefix(HeadersInternalRequestHeaderV2 headerV2) {
+        //todo: remove the check for COMMON_EVENT_TOPICS once the routes are created as part of TLNK-18688
         if (propertiesUtils.disableRouting() || GlobalConstants.COMMON_EVENT_TOPICS.contains(headerV2.getEventName())) {
             return Single.just("");
         } else {

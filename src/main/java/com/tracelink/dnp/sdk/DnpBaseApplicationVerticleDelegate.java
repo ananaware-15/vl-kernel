@@ -18,13 +18,16 @@ import com.tracelink.dnp.sdk.mpf.repo.TLNotificationHandlersRepo;
 import com.tracelink.dnp.sdk.utils.CommonEventHandlerHelper;
 import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
+
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
+
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.stream.Collectors;
+
 import org.apache.commons.collections4.CollectionUtils;
 
 abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
@@ -35,7 +38,6 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     private TLDecidersRepo decidersRepo = TLDecidersRepo.getInstance();
     private TLActivityHandlersRepo activityHandlersRepo = TLActivityHandlersRepo.getInstance();
     private TLNotificationHandlersRepo notificationHandlersRepo = TLNotificationHandlersRepo.getInstance();
-
 
 
     enum Type {
@@ -66,8 +68,9 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
 
     /**
      * Method to register event handlers, message handlers and start application module
-     * @param moduleContext     - module context
-     * @param scanResultHelper  - scan result that carry event handlers, message handlers and application modules
+     *
+     * @param moduleContext    - module context
+     * @param scanResultHelper - scan result that carry event handlers, message handlers and application modules
      * @return Completable
      */
     @Override
@@ -88,9 +91,10 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .doOnSuccess(context -> startupContext = context)
                 .doOnError(err -> defaultLogger.error("fail to build startupContext"))
                 .flatMapCompletable(processor -> registerEventHandlers(configMapAsJsonObject, eventHandlersClasses))
-                //call common event handlers
-                .andThen(registerCommonEventHandlers(configMapAsJsonObject, commonEventHelper))
                 .doOnError(err -> defaultLogger.error(errMsg, getType(), "event handlers", err))
+                //register common event handlers
+                .andThen(registerCommonEventHandlers(configMapAsJsonObject, commonEventHelper))
+                .doOnError(err -> defaultLogger.error(errMsg, getType(), "common event handlers", err))
                 .andThen(registerApplicationModules(moduleContext, modulesClasses))
                 .doOnError(err -> defaultLogger.error(errMsg, getType(), "modules", err))
                 .andThen(registerMessageHandlers(configMapAsJsonObject, messageHandlersClasses))
@@ -111,8 +115,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
 
     private Completable registerCommonEventHandlers(JsonObject configMapAsJsonObject,
                                                     CommonEventHandlerHelper commonHelper) {
-        //register condition as well as post transition handlers
-        //TODO use COMMON_EVENT_HANDLERS to iterate and decide which handlers need to be established this way
+        //TODO Use COMMON_EVENT_HANDLERS to iterate and decide which handlers need to be established this way TLNK-16950
         if (!commonHelper.getConditions().isEmpty()) {
             return createConditionProcessor(configMapAsJsonObject, commonHelper)
                     .flatMapCompletable(processor -> processor.register(startupContext))
@@ -125,12 +128,19 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
         }
     }
 
+    /**
+     * Creates a processor for Condition handlers.
+     *
+     * @param configMapAsJsonObject map of config
+     * @param helper                Common Event Handler Helper
+     * @return Event Processor
+     */
     private Single<TLEventProcessor> createConditionProcessor(JsonObject configMapAsJsonObject,
                                                               CommonEventHandlerHelper helper) {
         return Single.fromCallable(() -> new TLConditionEventHandler(helper.getConditions()))
                 .map(DnpEventHandlerRx.class::cast)
                 .doOnError(ex -> defaultLogger.error(
-                        "Th   is not a valid event handler", ex))
+                        "This not a valid event handler", ex))
                 .flatMap(handler ->
                         new DnpEventProcessorBuilder()
                                 .withEventHandler(handler)
@@ -157,8 +167,9 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     /**
      * The common logic for both reactive and non-reactive DnpApplicationVerticleDelegate
      * to register message handlers
-     * @param configMapAsJsonObject     - module config
-     * @param messageHandlersClasses    - a list of scanned message handler classes
+     *
+     * @param configMapAsJsonObject  - module config
+     * @param messageHandlersClasses - a list of scanned message handler classes
      * @return Completable
      */
     private Completable registerMessageHandlers(JsonObject configMapAsJsonObject, List<Class> messageHandlersClasses) {
@@ -175,9 +186,10 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     /**
      * The common logic for both reactive and non-reactive DnpApplicationVerticleDelegate
      * to create each message handler processor
-     * @param clazz                     - message handler class
-     * @param configMapAsJsonObject     - module config
-     * @return  Completable
+     *
+     * @param clazz                 - message handler class
+     * @param configMapAsJsonObject - module config
+     * @return Completable
      */
     private Completable createAndRegisterMessageHandlerProcessor(Class clazz, JsonObject configMapAsJsonObject) {
         return createMessageProcessor(clazz, configMapAsJsonObject)
@@ -193,8 +205,9 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     /**
      * The abstract method for reactive and non-reactive DnpApplicationVerticleDelegate
      * to create different type of message handler processor
-     * @param clazz                     - message handler class
-     * @param configMapAsJsonObject     - module config
+     *
+     * @param clazz                 - message handler class
+     * @param configMapAsJsonObject - module config
      * @return Single of TLMessageProcessor
      */
     abstract Single<TLMessageProcessor> createMessageProcessor(Class clazz, JsonObject configMapAsJsonObject);
@@ -291,6 +304,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
      * @return object with packed information
      */
     private CommonEventHandlerHelper getCommonEventHelper(ScanResultHelper scanResultHelper) {
-        return scanResultHelper.getCommonHandlerInfo().getOrDefault(this.getClass(), new CommonEventHandlerHelper(new HashMap<>()));
+        return scanResultHelper.getCommonHandlerInfo()
+                .getOrDefault(this.getClass(), new CommonEventHandlerHelper(new HashMap<>()));
     }
 }

@@ -182,6 +182,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
 
                     String addressFQN = prefix + topic;
                     final String address;
+                    //todo: remove the check for checkCommonEventTopic once the routes are created as part of TLNK-18688
                     if (!propertiesUtils.disableRouting() && !checkCommonEventTopic(topic)) {
                         defaultLogger.info("prefix is {}, topic is {}, the FQN is {}", prefix, topic, addressFQN);
                         address = addressFQN;

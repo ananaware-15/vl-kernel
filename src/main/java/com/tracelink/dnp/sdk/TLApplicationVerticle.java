@@ -188,17 +188,9 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                                                     baseLogger.error("failed to register consumers", ex);
                                                     return Completable.complete();
                                                 }))
-                                .andThen(startMessagePipelineManager(moduleContext, scanResultHelper)
-                                        //.andThen(condition)
-                                ));
+                                .andThen(startMessagePipelineManager(moduleContext, scanResultHelper)));
     }
 
-    private void condition(/*pass in map*/) {
-        //Create TLConditionEventHandler with Map
-        //Follow through the registerConsumers with the following two changes:
-        //The handler FQN will only be the topic (no prefix)
-        //The constructor will have to be declared with the map
-    }
 
     private Completable startMessagePipelineManager(ModuleContext moduleContext, ScanResultHelper scanResultHelper) {
 
@@ -237,10 +229,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
         return Single.zip(eventHandlersMap, modulesMap, messageHandlersMap, conditionsMap,
                 (events, modules, messages, conditions) -> {
-                    // take care of edge cases if the event map is empty and
-                    // if the TLConditionEventHandler.class is already
-                    // present
-                    // events.get(DnpApplicationVerticleDelegateRx.class).add(TLConditionEventHandler.class);
                     ScanResultHelper scannerResultHelper = new ScanResultHelper()
                             .withEventHandlersMap(events)
                             .withModulesMap(modules)
@@ -333,6 +321,13 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 .onErrorReturnItem(Maps.newHashMap());
     }
 
+    /**
+     * Scans classes for Condition handlers and builds a map of conditionHandlers.
+     *
+     * @param moduleContext       module Context
+     * @param annotationProcessor annotationProcessor
+     * @return Map of condition handlers.
+     */
     private Single<Map<Class, CommonEventHandlerHelper>> buildConditionMap(
             ModuleContext moduleContext, AnnotationProcessor annotationProcessor) {
         return annotationProcessor.findAnnotatedClasses(moduleContext.getJar(),

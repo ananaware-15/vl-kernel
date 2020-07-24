@@ -118,7 +118,7 @@ public class TLDBClientRxImpl implements TLDBClientRx {
         this.appName = appName;
         return this;
     }
-    
+
     /**
      * provide data space name
      *

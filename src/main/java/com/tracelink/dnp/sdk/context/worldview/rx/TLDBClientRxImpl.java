@@ -2,7 +2,6 @@ package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.TransportClient;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
@@ -50,17 +49,16 @@ import com.tracelink.wv.common.internal.communication.CommunicationChannelFactor
 import com.tracelink.wv.common.model.misc.ConsistencyMode;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 
-import io.reactivex.Single;
-import io.reactivex.SingleSource;
-import io.reactivex.schedulers.Schedulers;
-import io.vertx.reactivex.core.Vertx;
-
 import org.apache.commons.lang3.tuple.Pair;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+
+import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
+import io.vertx.reactivex.core.Vertx;
 
 import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveKey;
 import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveKeys;
@@ -87,7 +85,6 @@ public class TLDBClientRxImpl implements TLDBClientRx {
 
     private Vertx vertx;
 
-    private TransportClient transportClient;
 
     private Map<String, String> topicToSchemaMap = Maps.newHashMap();
 
@@ -121,18 +118,7 @@ public class TLDBClientRxImpl implements TLDBClientRx {
         this.appName = appName;
         return this;
     }
-
-    /**
-     * provided transport client for event calls
-     *
-     * @param client to make external calls
-     * @return a Worldview database
-     */
-    public TLDBClientRxImpl withTransportClient(TransportClient client) {
-        this.transportClient = client;
-        return this;
-    }
-
+    
     /**
      * provide data space name
      *

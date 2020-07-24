@@ -280,8 +280,8 @@ public class MPFConsumer {
                 .onErrorResumeNext(err -> {
                     // TODO make sure handled all errors and commit messages before this
                     // TODO For notification handlers, only retry those failed ones
-                    contextLogger.error("Something bad, exception not handled by the system.", err);
-                    return Completable.complete();
+                    contextLogger.error("Something wrong, committing the message with exception.", err);
+                    return kafkaConsumer.rxCommit();
                 });
     }
 

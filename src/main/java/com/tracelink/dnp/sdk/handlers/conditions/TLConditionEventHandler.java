@@ -45,14 +45,14 @@ public class TLConditionEventHandler extends DnpEventHandlerRx<CommonConditionV1
 
         return Single.just(event)
                 .map(requestEvent -> {
-                    context.log().info("Workflow: TLConditionEventHandler got invoked");
+                    context.log().debug("Workflow: TLConditionEventHandler got invoked");
                     return getConditionKey(event);
                 })
                 .flatMap(conditionKey -> {
                     Single<Boolean> result = Single.just(true);
-                    context.log().info("Workflow: TLConditionEventHandler Before checking Map");
+                    context.log().debug("Workflow: TLConditionEventHandler Before checking Map");
                     if (conditionMap.containsKey(conditionKey)) {
-                        context.log().info("Workflow: TLConditionEventHandler Map contains key");
+                        context.log().debug("Workflow: TLConditionEventHandler Map contains key");
                         TLCondition condition = (TLCondition) conditionMap.get(conditionKey);
                         result = condition.evaluateCondition(context, event);
                     }

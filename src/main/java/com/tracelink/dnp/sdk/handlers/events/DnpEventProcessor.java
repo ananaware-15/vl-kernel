@@ -101,6 +101,7 @@ public class DnpEventProcessor<T extends TLObject, V extends TLObject>
         return AnnotationProcessor.getAnnotation(handler.getClass(), TLHandler.class);
     }
 
+    // TODO logger
     @Override
     protected TLContext buildContext(HeadersInternalRequestHeaderV2 headers, ContextLogger logger) {
         return DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.NON_RX)

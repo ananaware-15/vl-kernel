@@ -1,6 +1,8 @@
 package com.tracelink.dnp.sdk;
 
 import com.google.common.collect.Lists;
+import com.google.common.collect.Maps;
+import com.tracelink.dnp.sdk.TLApplicationVerticle.InternalDelegate.ScanResultHelper;
 import com.tracelink.dnp.sdk.context.ContextTestHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
@@ -73,7 +75,12 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
     public void registerApplicationModules() {
         AtomicReference<DnpContextJs> dnpContextJsSpy = new AtomicReference<>();
 
-        jsVerticleDelegate.registerEventsAndAppModules(moduleContext, Lists.newArrayList(), Lists.newArrayList())
+        ScanResultHelper scannerResultHelper = new ScanResultHelper()
+                .withEventHandlersMap(Maps.newHashMap())
+                .withModulesMap(Maps.newHashMap())
+                .withMessageHandlersMap(Maps.newHashMap());
+
+        jsVerticleDelegate.registerHandlersAndAppModules(moduleContext, scannerResultHelper)
                 .andThen(Completable.fromRunnable(() -> {
                     //wrapping the startupContext of the jsVerticleDelegate into a Spy
                     // so that we can spy on the methods being called on it
@@ -98,8 +105,11 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
     @Test
     public void rxUnregisterConsumers() {
         AtomicReference<DnpContextJs> dnpContextJsSpy = new AtomicReference<>();
-
-        jsVerticleDelegate.registerEventsAndAppModules(moduleContext, Lists.newArrayList(), Lists.newArrayList())
+        ScanResultHelper scannerResultHelper = new ScanResultHelper()
+                .withEventHandlersMap(Maps.newHashMap())
+                .withModulesMap(Maps.newHashMap())
+                .withMessageHandlersMap(Maps.newHashMap());
+        jsVerticleDelegate.registerHandlersAndAppModules(moduleContext, scannerResultHelper)
                 .andThen(Completable.fromRunnable(() -> {
                     //wrapping the startupContext of the jsVerticleDelegate into a Spy
                     // so that we can spy on the methods being called on it

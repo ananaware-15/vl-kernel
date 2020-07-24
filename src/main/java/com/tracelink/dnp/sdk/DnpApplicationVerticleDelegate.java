@@ -3,14 +3,19 @@ package com.tracelink.dnp.sdk;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.handlers.events.DnpEventHandler;
 import com.tracelink.dnp.api.module.DnpApplicationModule;
+import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.TLDBClientsCache;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
+import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
+import com.tracelink.dnp.sdk.handlers.messages.common.DnpMessageProcessorBuilder;
 import com.tracelink.dnp.sdk.module.DnpApplicationModuleHolder;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
+import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
+import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Single;
@@ -23,7 +28,9 @@ final class DnpApplicationVerticleDelegate extends DnpBaseApplicationVerticleDel
         // and uninitialized in rxUnRegisterConsumers method
         TLDBClientsCache.getInstance().init(getVertex());
         TLOpaClient.getInstance().init(getVertex());
-
+        ProducerRegistry.getInstance().init(getVertex());
+        MPFConfigRetrieverRegistry.getInstance().init(getVertex());
+        MPFMessagePipelineManagerRegistry.getInstance().init(parent.moduleContext, parent.baseLogger, getVertex());
     }
 
     @Override
@@ -58,6 +65,28 @@ final class DnpApplicationVerticleDelegate extends DnpBaseApplicationVerticleDel
                                 .withLicensePlate(defaultLogger.getLicensePlate())
                                 .buildNonRx(parent.moduleContext.getPrefix()));
     }
+
+    /**
+     * createMessageProcessor implementation for DnpApplicationVerticleDelegate
+     * @param clazz                     - Class with message handler annotations
+     * @param configMapAsJsonObject     - module config
+     * @return Single of TLMessageProcessor
+     */
+    @Override
+    Single<TLMessageProcessor> createMessageProcessor(Class clazz, JsonObject configMapAsJsonObject) {
+        return Single.fromCallable(() -> clazz.getDeclaredConstructor().newInstance())
+                .flatMap(messageHandler ->
+                    new DnpMessageProcessorBuilder()
+                            .withMessageHandler(messageHandler)
+                            .withVertx(getVertex())
+                            .withModuleConfig(configMapAsJsonObject)
+                            .withModuleContext(parent.moduleContext)
+                            .withThreadPool(parent.messageHandlersThreadPool)
+                            .withLicensePlate(defaultLogger.getLicensePlate())
+                            .buildNonRx());
+    }
+
+
 
     @Override
     protected Single<TLApplicationModuleHolder> createModule(Class clazz) {

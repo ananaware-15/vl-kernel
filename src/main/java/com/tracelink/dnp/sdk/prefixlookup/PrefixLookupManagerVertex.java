@@ -11,6 +11,9 @@ import org.apache.commons.lang3.StringUtils;
 
 import java.util.List;
 
+/**
+ * The PrefixLookupManager implementation class based on vertx
+ */
 public class PrefixLookupManagerVertex implements PrefixLookupManager {
 
     private static final String DELIMITER = ":";
@@ -21,6 +24,7 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager {
     private Vertx vertx;
     private volatile boolean initialized = false;
     private static final String REDIS_ROUTERING_HASH = "GLOBAL_ROUTERING_TABLE";
+    private static final String REDIS_MESSAGE_ROUTERING_HASH = "GLOBAL_MESSAGE_ROUTING_TABLE";
     private ContextLogger contextLogger;
 
     /**
@@ -99,6 +103,7 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager {
      * @param eventName - the event name
      * @return the prefix value based on application name, owner and event name
      */
+    @Override
     public Single<String> getPrefix(String appName, String owner, String eventName) {
         if (!initialized) {
             return Single.error(new TLRedisClientException("Prefix Lookup Manager not initialized."));
@@ -126,5 +131,57 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager {
             return Single.error(new TLRedisClientException("Prefix Lookup Manager not initialized."));
         }
         return redisClient.rxHashGetAllKeyValues(REDIS_ROUTERING_HASH);
+    }
+
+
+    /**
+     * lookup prefix from Redis for message handler
+     * @param appName           - the application name
+     * @param owner             - the application owner
+     * @param messageService    - the target message service
+     * @param messageType       - the target message type
+     * @param isDecider         - whether is a decider or not
+     * @return  the prefix for message handler
+     */
+    @Override
+    public Single<String> getMsgHandlerPrefix(String appName, String owner, String messageService,
+                                              String messageType, boolean isDecider) {
+        if (!initialized) {
+            return Single.error(new TLRedisClientException("Prefix Lookup Manager not initialized."));
+        }
+        String key = StringUtils.joinWith(DELIMITER, appName, owner, messageService, messageType);
+        return getMsgHandlerPrefix(key)
+                .onErrorResumeNext(err -> {
+                    if (!isDecider) {
+                        contextLogger.warn("Could not find a prefix for owner {}", owner);
+                        return Single.error(err);
+                    } else {
+                        // If it is a decider, will lookup for default decider
+                        contextLogger.debug("Looking up default decider for owner {}", owner);
+                        String defaultDeciderKey = StringUtils.joinWith(DELIMITER, appName, owner, messageService, "*");
+                        return getMsgHandlerPrefix(defaultDeciderKey);
+                    }
+                })
+                .onErrorResumeNext(err -> {
+                    // If the owner is already PROMETHEUS, stop for the further lookup
+                    if (owner.equalsIgnoreCase(PROMETHEUS)) {
+                        contextLogger.warn("Could not find a prefix for owner {}", owner);
+                        return Single.error(err);
+                    }
+                    // If no prefix found, will lookup by using prometheus as the owner
+                    return getMsgHandlerPrefix(appName, PROMETHEUS, messageService, messageType, isDecider);
+                })
+                .doOnError(throwable -> contextLogger.debug("Could not find a prefix for key {}", key));
+    }
+
+    /**
+     * Look up hash REDIS_MESSAGE_ROUTERING_HASH from redis
+     * @param key                - the key inside the hash
+     * @return  Single of prefix
+     */
+    private Single<String> getMsgHandlerPrefix(String key) {
+        contextLogger.debug("looking up message handler prefix for key: {}", key);
+        return redisClient.rxGetHashFieldValue(REDIS_MESSAGE_ROUTERING_HASH, key)
+                .doOnSuccess(res -> contextLogger.debug("found key {} mapped to {}", key, res));
     }
 }

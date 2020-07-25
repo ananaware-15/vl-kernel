@@ -82,7 +82,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .doOnError(err -> defaultLogger.error("fail to build startupContext"))
                 .flatMapCompletable(processor -> registerEventHandlers(configMapAsJsonObject, eventHandlersClasses))
                 .doOnError(err -> defaultLogger.error(errMsg, getType(), "event handlers", err))
-                .andThen(registerApplicationModules(moduleContext, modulesClasses))
+                .andThen(registerApplicationModules(parent.moduleContext, modulesClasses))
                 .doOnError(err -> defaultLogger.error(errMsg, getType(), "modules", err))
                 .andThen(registerMessageHandlers(configMapAsJsonObject, messageHandlersClasses))
                 .doOnError(err -> defaultLogger.error(errMsg, getType(), "message handlers", err));
@@ -117,7 +117,8 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
      * @param messageHandlersClasses    - a list of scanned message handler classes
      * @return Completable
      */
-    private Completable registerMessageHandlers(JsonObject configMapAsJsonObject, List<Class> messageHandlersClasses) {
+    protected Completable registerMessageHandlers(JsonObject configMapAsJsonObject,
+                                                  List<Class> messageHandlersClasses) {
         return Single.just(messageHandlersClasses)
                 .flatMapCompletable(listClasses -> Observable.fromIterable(listClasses)
                         .flatMapCompletable(classHandler ->
@@ -156,7 +157,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
      */
     abstract Single<TLMessageProcessor> createMessageProcessor(Class clazz, JsonObject configMapAsJsonObject);
 
-    private Completable registerApplicationModules(ModuleContext moduleContext, List<Class> modulesClasses) {
+    protected Completable registerApplicationModules(ModuleContext moduleContext, List<Class> modulesClasses) {
         return Single.just(modulesClasses)
                 .flatMapCompletable(listClasses -> Observable.fromIterable(listClasses)
                         .flatMapCompletable(appModuleClass ->

@@ -2,18 +2,26 @@ package com.tracelink.dnp.sdk;
 
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.sdk.TLApplicationVerticle.InternalDelegate.ScanResultHelper;
+import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
+import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.ContextTestHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
+import com.tracelink.dnp.sdk.context.worldview.TLDBClientsCache;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientsRxCache;
+import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
+import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
+import io.reactivex.Single;
 import io.vertx.core.Context;
 import io.vertx.core.Vertx;
 import io.vertx.core.json.JsonObject;
+import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
 import org.apache.commons.lang3.reflect.FieldUtils;
 import org.junit.After;
 import org.junit.Before;
@@ -21,7 +29,9 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.Mockito;
+import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
+import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
@@ -30,10 +40,17 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.fail;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+import static org.powermock.api.mockito.PowerMockito.mockStatic;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
+@PrepareForTest({MPFConfigRetrieverRegistry.class, ProducerRegistry.class, KafkaProducer.class})
 public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
 
     private io.vertx.core.Vertx vertx;
@@ -42,6 +59,30 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
 
     @Before
     public void beforeEach() throws Exception {
+        PrefixLookupManager prefixLookupManager = PowerMockito.mock(PrefixLookupManager.class);
+        PowerMockito.when(prefixLookupManager.getPrefix(anyString(), anyString(), anyString()))
+                .thenAnswer(inv -> {
+                    String appName = inv.getArgument(0);
+                    return Single.just(appName + ":");
+                });
+
+        PrefixLookupRegistry.setPrefixLookupManager(prefixLookupManager);
+
+        MPFConfigRetrieverRegistry mpfConfigRetrieverRegistry = mock(MPFConfigRetrieverRegistry.class);
+        MPFConfigRetriever mpfConfigRetriever = mock(MPFConfigRetriever.class);
+
+        mockStatic(MPFConfigRetrieverRegistry.class);
+        when(MPFConfigRetrieverRegistry.getTlMpfConfigRetriever()).thenReturn(mpfConfigRetriever);
+        when(MPFConfigRetrieverRegistry.getInstance()).thenReturn(mpfConfigRetrieverRegistry);
+
+        KafkaProducer kafkaProducer = mock(KafkaProducer.class);
+        mockStatic(KafkaProducer.class);
+        when(KafkaProducer.create(any(io.vertx.reactivex.core.Vertx.class), anyMap())).thenReturn(kafkaProducer);
+
+        ProducerRegistry producerRegistry = mock(ProducerRegistry.class);
+        when(producerRegistry.getKafkaProducer()).thenReturn(kafkaProducer);
+        mockStatic(ProducerRegistry.class);
+        when(ProducerRegistry.getInstance()).thenReturn(producerRegistry);
         super.beforeEach();
         Try.run(() -> FieldUtils.writeDeclaredStaticField(
                 JsUtils.class,

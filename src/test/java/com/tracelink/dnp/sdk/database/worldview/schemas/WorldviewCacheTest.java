@@ -2,17 +2,29 @@ package com.tracelink.dnp.sdk.database.worldview.schemas;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
+import com.tracelink.dnp.sdk.database.worldview.WorldviewDatabaseImpl;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.junit.runners.BlockJUnit4ClassRunner;
+import org.powermock.core.classloader.annotations.PowerMockIgnore;
+import org.powermock.core.classloader.annotations.PrepareForTest;
+import org.powermock.modules.junit4.PowerMockRunner;
+import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
+import static com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils.mockWorldviewClientInit;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
+@RunWith(PowerMockRunner.class)
+@PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
+@PrepareForTest({WorldviewDatabaseImpl.class})
+@PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 public class WorldviewCacheTest {
 
     Vertx vertx = Vertx.vertx();
@@ -33,6 +45,7 @@ public class WorldviewCacheTest {
         System.out.println("*************************************************************");
 
         contextLogger = Utils.createLogger("", "", "", WorldviewCacheTest.class, null, null);
+        mockWorldviewClientInit();
     }
 
     @After

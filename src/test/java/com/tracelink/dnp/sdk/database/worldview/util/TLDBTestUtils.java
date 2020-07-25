@@ -1,11 +1,16 @@
 package com.tracelink.dnp.sdk.database.worldview.util;
 
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Filters;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
+import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
+import com.tracelink.dnp.sdk.database.worldview.WorldviewDatabaseImpl;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.wv.common.util.Guid;
+import org.mockito.ArgumentMatchers;
+import org.powermock.api.mockito.PowerMockito;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -173,5 +178,23 @@ public class TLDBTestUtils {
         s = s.replaceFirst("NAME_PLACEHOLDER", name);
         int age = ThreadLocalRandom.current().nextInt(0,  11);
         return s.replaceFirst("\"WEIGHT_PLACEHOLDER\"", age + "");
+    }
+
+    public static void mockTLDBClientRxInit() {
+        TLDBClientRxImpl client = PowerMockito.mock(TLDBClientRxImpl.class);
+        PowerMockito.when(client.initDbInstance(ArgumentMatchers.any(ContextLogger.class))).thenReturn(client);
+        TLDBClientRxImpl.Builder builder = PowerMockito.spy(TLDBClientRxImpl.builder());
+        PowerMockito.when(builder.build()).thenReturn(client);
+        PowerMockito.mockStatic(TLDBClientRxImpl.class);
+        PowerMockito.when(TLDBClientRxImpl.builder()).thenReturn(builder);
+    }
+
+    public static void mockWorldviewClientInit() {
+        WorldviewDatabaseImpl client = PowerMockito.mock(WorldviewDatabaseImpl.class);
+        PowerMockito.when(client.initDbInstance(ArgumentMatchers.any(ContextLogger.class))).thenReturn(client);
+        WorldviewDatabaseImpl.Builder builder = PowerMockito.spy(WorldviewDatabaseImpl.builder());
+        PowerMockito.when(builder.build()).thenReturn(client);
+        PowerMockito.mockStatic(WorldviewDatabaseImpl.class);
+        PowerMockito.when(WorldviewDatabaseImpl.builder()).thenReturn(builder);
     }
 }

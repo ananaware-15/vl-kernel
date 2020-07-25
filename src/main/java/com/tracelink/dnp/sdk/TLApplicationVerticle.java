@@ -123,10 +123,9 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     public void registerConsumers() {
         createDelegatesAndRegisterConsumers()
                 .doOnError(err -> baseLogger.error("Failed to register handlers and modules", err))
-                .andThen(Completable.defer(() -> new VerticleHelper(legacyDelegate.defaultLogger,
+                .andThen(Completable.fromAction(() -> new VerticleHelper(legacyDelegate.defaultLogger,
                         legacyDelegate.getVertex(),
-                        legacyDelegate.initialSettings)
-                        .loadSeedDataWithRetry()))
+                        legacyDelegate.initialSettings)))
                 .subscribe();
     }
 

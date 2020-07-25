@@ -84,61 +84,6 @@ public class VerticleHelper {
     }
 
     /**
-     * Attempts to load the seed data. If it fails it will attempt again in 3 seconds.
-     *
-     * @return a Completable
-     */
-    public Completable loadSeedDataWithRetry() {
-        // load seed data
-        // also works for local mode if have valid local config
-        if (StringUtils.isAnyEmpty(initialSettings.getS3bucket(), initialSettings.getSeedFilePath())) {
-            defaultLogger.warn("no seed file to load, just go ahead...");
-            return Completable.complete();
-        } else {
-            // Will retry if any error happens during loading seed file
-            return TLAwsRegistry.getClient(defaultLogger).toSingle()
-                    .flatMapCompletable(awsClient ->
-                            loadSeedData(awsClient)
-                                    .onErrorResumeNext(error -> Completable.timer(3000, TimeUnit.MILLISECONDS)
-                                            .andThen(loadSeedData(awsClient))));
-        }
-    }
-
-    /**
-     * Load seed data to WV, if module has defined a seed file
-     *
-     * @param awsClient - awsClient
-     * @return Single BatchWriteResult
-     */
-    private Completable loadSeedData(AWSClient awsClient) {
-
-        if (StringUtils.isEmpty(initialSettings.getS3bucket())
-                || StringUtils.isEmpty(initialSettings.getSeedFilePath())) {
-            // log an error if there is no seed info
-            return Completable.error(
-                    new IllegalArgumentException("No valid seed data to load, data or dataspace is empty"))
-                    .onErrorComplete();
-        }
-
-        return Maybe.fromCallable(awsClient::s3ClientRx)
-                .flatMap(s3Client -> s3Client.getObject(initialSettings.getS3bucket(),
-                        initialSettings.getSeedFilePath()))
-                .map(String::new)
-                .flatMap(seedData -> Json.decodeValue(seedData, ModuleSeedData.class)
-                        .map(Maybe::just)
-                        .getOrElseGet(Maybe::error))
-                .filter(moduleSeedData -> StringUtils.isNotEmpty(moduleSeedData.getDataspace()))
-                .filter(moduleSeedData -> CollectionUtils.isNotEmpty(moduleSeedData.getSeedData()))
-                .switchIfEmpty(Single.error(
-                        new IllegalArgumentException("No valid seed data to load, data or dataspace is empty")))
-                .flatMapCompletable(this::saveModuleSaveDataToWv)
-                .doOnError(ex -> defaultLogger.error("Failed to load seed data: ", ex))
-                .doOnComplete(() -> defaultLogger.debug("Successfully loaded the seed data"))
-                .onErrorComplete();
-
-    }
-
-    /**
      * Save seed data to WV
      *
      * @param moduleSeedData ModuleSeedData

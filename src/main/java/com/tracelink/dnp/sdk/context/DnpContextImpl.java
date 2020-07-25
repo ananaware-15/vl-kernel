@@ -21,6 +21,7 @@ import com.tracelink.dnp.sdk.context.transport.TransportClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.AwsHub;
 import com.tracelink.dnp.sdk.context.worldview.TLDBClientsCache;
 import com.tracelink.dnp.sdk.context.worldview.WorldviewClientImpl;
+import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 
@@ -65,10 +66,17 @@ public class DnpContextImpl implements DnpContext {
     }
 
     private WorldviewClient initWorldview(Headers headers, ModuleContext moduleContext) {
-        return WorldviewClientImpl.builder()
-                .withTLDB(getTldb(headers))
-                .withS3(getS3(headers.event(), logger, moduleContext))
-                .build();
+        if (EnvironmentUtils.isWvEnabled()) {
+            return WorldviewClientImpl.builder()
+                    .withTLDB(getTldb(headers))
+                    .withS3(getS3(headers.event(), logger, moduleContext))
+                    .build();
+        } else {
+            return WorldviewClientImpl.builder()
+                    .withS3(getS3(headers.event(), logger, moduleContext))
+                    .build();
+        }
+
     }
 
     private TLDBClient getTldb(Headers headers) {

@@ -22,6 +22,7 @@ import com.tracelink.dnp.sdk.events.impl.EventHandlerData.EventHandlerDataBuilde
 import com.tracelink.dnp.sdk.models.ApplicationModuleData;
 import com.tracelink.dnp.sdk.models.ApplicationModuleData.ApplicationModuleDataBuilder;
 import com.tracelink.dnp.sdk.smclient.SMClientManger;
+import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.VerticleHelper;
 import com.tracelink.dnp.sm.VaultClient;
@@ -55,11 +56,27 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
 
     private Single<Context> createContext() {
         EventUtils eventUtils = new EventUtils(getVertex(), defaultLogger);
+        if (EnvironmentUtils.isWvEnabled()) {
+            return getContextWithWv(eventUtils);
+        } else {
+            return getContextWithoutWv(eventUtils);
+        }
+    }
+
+    private Single<Context> getContextWithWv(EventUtils eventUtils) {
         return getModuleContext()
                 .map(moduleContext -> new VerticleHelper(defaultLogger, getVertex(), initialSettings)
                         .getDatabase(moduleContext.getAppName()))
                 .map(db -> {
                     var clients = eventUtils.createClients(initialSettings.getInternalHeader(), db, defaultLogger);
+                    return getDefaultContext(clients);
+                });
+    }
+
+    private Single<Context> getContextWithoutWv(EventUtils eventUtils) {
+        return getModuleContext()
+                .map(context -> {
+                    var clients = eventUtils.createClients(initialSettings.getInternalHeader(), defaultLogger);
                     return getDefaultContext(clients);
                 });
     }

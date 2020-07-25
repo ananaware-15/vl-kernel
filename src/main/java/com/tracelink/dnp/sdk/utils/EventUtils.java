@@ -320,8 +320,10 @@ public class EventUtils {
                 .setAppName(finalAppName)
                 .setDataspace(dataspace)
                 .build();
-        wvClients.getWvClient(dbConfig)
-                .onSuccess(builder::withDatabase);
+        if (EnvironmentUtils.isWvEnabled()) {
+            wvClients.getWvClient(dbConfig)
+                    .onSuccess(builder::withDatabase);
+        }
 
         builder.withSecretClientRx(SMClientManger.getSecretClientRx());
 
@@ -350,7 +352,30 @@ public class EventUtils {
         TLAwsRegistry.getClient(contextLogger)
                 .onSuccess(builder::withAWSClient);
 
-        builder.withDatabase(wvDatabase);
+        if (EnvironmentUtils.isWvEnabled()) {
+            builder.withDatabase(wvDatabase);
+        }
+
+        createTLAuthzClient(headers, contextLogger)
+                .onSuccess(builder::withAuthzClient);
+
+        return builder.build();
+    }
+
+    /**
+     * Create clients from internal headers
+     *
+     * @param headers       - internal headers
+     * @param contextLogger - logger
+     * @return Clients for context
+     */
+    public DefaultClients createClients(HeadersInternalRequestHeaderV2 headers, ContextLogger contextLogger) {
+        var builder = DefaultClients.builder();
+        Try.of(() -> new TLEventClient(vertx, PrefixLookupRegistry.getPrefixLookupManager(), headers, contextLogger))
+                .onSuccess(builder::withEvents);
+
+        TLAwsRegistry.getClient(contextLogger)
+                .onSuccess(builder::withAWSClient);
 
         createTLAuthzClient(headers, contextLogger)
                 .onSuccess(builder::withAuthzClient);

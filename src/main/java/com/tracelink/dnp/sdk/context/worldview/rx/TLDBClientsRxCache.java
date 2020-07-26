@@ -2,15 +2,18 @@ package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.google.common.cache.LoadingCache;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.worldview.TLDBClient;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.sdk.cache.TLCache;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.common.model.tcp.DbConfig;
+import io.reactivex.Maybe;
 import io.vertx.reactivex.core.Vertx;
 
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 
 public class TLDBClientsRxCache implements TLCache {
 
@@ -57,13 +60,17 @@ public class TLDBClientsRxCache implements TLCache {
 
     /**
      * Get the WvClient for specific dbName and appName
+     * @param vertx     the vertx instance
      * @param dbConfig contains information such as dbName, dsName, and appName
      * @return Try of the client
      */
-    public Try<TLDBClientRx> getClient(DbConfig dbConfig) {
-        return Try.of(() -> tldbClients.get(dbConfig));
+    public Maybe<TLDBClientRx> getClient(Vertx vertx, DbConfig dbConfig) {
+        return vertx.rxExecuteBlocking(promise -> Try.of(() -> tldbClients.get(dbConfig))
+                .onSuccess((Consumer<TLDBClientRx>) promise::complete)
+                .onFailure(promise::fail)
+        );
     }
-
+    
     /**
      * Remove all TLDBClients with appName being the given String appName
      * @param appName         - appName

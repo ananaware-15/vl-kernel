@@ -11,6 +11,7 @@ import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
+import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import org.apache.commons.collections4.CollectionUtils;
@@ -34,8 +35,8 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
 
     protected abstract Type getType();
 
-    protected abstract TLContext createStartupContext(ModuleContext moduleContext,
-                                                      JsonObject configMapAsJsonObject);
+    protected abstract Maybe<TLContext> createStartupContext(ModuleContext moduleContext,
+                                                             JsonObject configMapAsJsonObject);
 
     HeadersInternalRequestHeaderV2 createStartupHeaders(ModuleContext moduleContext,
                                                         JsonObject configMapAsJsonObject) {
@@ -55,9 +56,9 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                                             List<Class> modulesClasses) {
         JsonObject configMapAsJsonObject = JsonObject.of(moduleContext.getConfigMap());
         return registerApplicationModules(parent.moduleContext, modulesClasses)
-                .andThen(Completable.defer(() ->
-                                Completable.fromAction(() ->
-                                        startupContext = createStartupContext(moduleContext, configMapAsJsonObject))))
+                .andThen(createStartupContext(moduleContext, configMapAsJsonObject))
+                .doOnSuccess(ctx -> startupContext = ctx)
+                .ignoreElement()
                 .andThen(registerEventHandlers(configMapAsJsonObject, handlersClasses))
                 .doOnError(err -> defaultLogger.error("Error While registering " + getType()
                         + " handlers or modules: ", err));

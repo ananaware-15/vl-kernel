@@ -65,12 +65,11 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
 
     private Single<Context> getContextWithWv(EventUtils eventUtils) {
         return getModuleContext()
-                .map(moduleContext -> new VerticleHelper(defaultLogger, getVertex(), initialSettings)
+                .flatMapMaybe(moduleContext -> new VerticleHelper(defaultLogger, getVertex(), initialSettings)
                         .getDatabase(moduleContext.getAppName()))
-                .map(db -> {
-                    var clients = eventUtils.createClients(initialSettings.getInternalHeader(), db, defaultLogger);
-                    return getDefaultContext(clients);
-                });
+                .map(db -> eventUtils.createClients(initialSettings.getInternalHeader(), db, defaultLogger))
+                .map(this::getDefaultContext)
+                .toSingle();
     }
 
     private Single<Context> getContextWithoutWv(EventUtils eventUtils) {

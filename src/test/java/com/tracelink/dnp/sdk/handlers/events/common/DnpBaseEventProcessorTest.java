@@ -1,6 +1,8 @@
 package com.tracelink.dnp.sdk.handlers.events.common;
 
 import com.github.fge.jsonschema.core.exceptions.ProcessingException;
+import com.tracelink.dnp.api.context.DnpContext;
+import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.exceptions.SchemaValidationException;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
@@ -10,6 +12,7 @@ import com.tracelink.dnp.sdk.handlers.events.DnpEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.ProcessorTestBase;
 import com.tracelink.dnp.sdk.handlers.events.ProcessorTestHelper.TLEventHandlerGood;
 import com.tracelink.dnp.utils.functional.Try;
+import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.eventbus.Message;
 import org.junit.Before;
@@ -61,17 +64,23 @@ public class DnpBaseEventProcessorTest extends ProcessorTestBase {
                 .await(5, TimeUnit.SECONDS);
 
         // Test private method
-        Try<Try<DnpIntermediateRequest<String>>> whiteBoxResult =
+        Try<Maybe<DnpIntermediateRequest<String>>> whiteBoxResult =
                 Try.of(() -> Whitebox.invokeMethod(processor, "extractHeadersAndBuildContext",
                         event, eventName));
 
         assertThat(whiteBoxResult.isSuccess(), is(true));
-        Try<DnpIntermediateRequest<String>> result = whiteBoxResult.get();
-        assertThat(result.isSuccess(), is(true));
 
-        DnpIntermediateRequest<String> request = result.get();
-        assertThat(request.context(), is(not(nullValue())));
-        assertThat(request.payload(), is(eventBody));
+        Maybe<DnpIntermediateRequest<String>> result = whiteBoxResult.get();
+
+        result
+                .doOnSuccess(r -> {
+                    assertThat(r.context(), is(not(nullValue())));
+                    assertThat(r.payload(), is(eventBody));
+                })
+                .test()
+                .awaitDone(5, TimeUnit.SECONDS)
+                .assertNoErrors()
+                .assertComplete();
     }
 
     @Test(timeout = TIMEOUT)
@@ -91,20 +100,25 @@ public class DnpBaseEventProcessorTest extends ProcessorTestBase {
 
         // Test private method
         String eventName2 = "foo:bar:v2";
-        Try<Try<DnpIntermediateRequest<String>>> whiteBoxResult =
+        Try<Maybe<DnpIntermediateRequest<String>>> whiteBoxResult =
                 Try.of(() -> Whitebox.invokeMethod(processor, "extractHeadersAndBuildContext",
                         event, eventName2));
 
         assertThat(whiteBoxResult.isSuccess(), is(true));
-        Try<DnpIntermediateRequest<String>> result = whiteBoxResult.get();
-        assertThat(result.isSuccess(), is(false));
-        assertThat(result.getCause(), is(instanceOf(HandlerException.class)));
 
-        HandlerException ex = (HandlerException) result.getCause();
-        assertThat(ex, is(not(nullValue())));
-        assertThat(ex.getMessage(), is(not(nullValue())));
-        assertThat(ex.getMessage(), is(ex.getResponseMsg()));
-        assertThat(ex.getResponseMsg(), containsString("Failed to match topic"));
+        Maybe<DnpIntermediateRequest<String>> result = whiteBoxResult.get();
+
+        result
+                .doOnError(e -> {
+                    assertThat(e, is(instanceOf(HandlerException.class)));
+                    HandlerException ex = (HandlerException) e;
+                    assertThat(ex, is(not(nullValue())));
+                    assertThat(ex.getMessage(), is(not(nullValue())));
+                    assertThat(ex.getMessage(), is(ex.getResponseMsg()));
+                    assertThat(ex.getResponseMsg(), containsString("Failed to match topic"));
+                })
+                .test()
+                .awaitDone(5, TimeUnit.SECONDS);
     }
 
     @Test(timeout = TIMEOUT)
@@ -131,14 +145,21 @@ public class DnpBaseEventProcessorTest extends ProcessorTestBase {
         Message<String> event = buildMockEvent(eventName, eventBody, "incorrectJsonFieldName");
 
         // Test private method
-        Try<Try<DnpIntermediateRequest<String>>> whiteBoxResult =
+        Try<Maybe<DnpIntermediateRequest<String>>> whiteBoxResult =
                 Try.of(() -> Whitebox.invokeMethod(processor, "extractHeadersAndBuildContext",
                         event, eventName));
 
         assertThat(whiteBoxResult.isSuccess(), is(true));
-        Try<DnpIntermediateRequest<String>> result = whiteBoxResult.get();
-        assertThat(result.isSuccess(), is(false));
-        assertThat(result.getCause(), is(instanceOf(ProcessingException.class)));
+
+        Maybe<DnpIntermediateRequest<String>> result = whiteBoxResult.get();
+
+        result
+                .doOnError(r -> {
+                    assertThat(r, is(instanceOf(ProcessingException.class)));
+                })
+                .test()
+                .awaitDone(5, TimeUnit.SECONDS)
+                .assertError(ProcessingException.class);
     }
 
     @Test
@@ -151,15 +172,21 @@ public class DnpBaseEventProcessorTest extends ProcessorTestBase {
         Message<String> event = buildMockEvent(eventName, eventBody, false);
 
         // Test private method
-        Try<Try<DnpIntermediateRequest<String>>> whiteBoxResult =
+        Try<Maybe<DnpIntermediateRequest<String>>> whiteBoxResult =
                 Try.of(() -> Whitebox.invokeMethod(processor, "extractHeadersAndBuildContext",
                         event, eventName));
 
         assertThat(whiteBoxResult.isSuccess(), is(true));
 
-        Try<DnpIntermediateRequest<String>> result = whiteBoxResult.get();
-        assertThat(result.isFailure(), is(true));
-        assertThat(result.getCause(), is(instanceOf(SchemaValidationException.class)));
-        assertThat(result.getCause().getMessage(), containsString("validation-failed"));
+        Maybe<DnpIntermediateRequest<String>> result = whiteBoxResult.get();
+
+        result
+                .doOnError(r -> {
+                    assertThat(r, is(instanceOf(SchemaValidationException.class)));
+                    assertThat(r.getMessage(), containsString("validation-failed"));
+                })
+                .test()
+                .awaitDone(5, TimeUnit.SECONDS)
+                .assertError(SchemaValidationException.class);
     }
 }

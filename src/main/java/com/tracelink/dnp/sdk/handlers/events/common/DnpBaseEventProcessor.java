@@ -36,8 +36,11 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
+import io.reactivex.Maybe;
+import io.reactivex.MaybeSource;
 import io.reactivex.Single;
 import io.reactivex.disposables.Disposable;
+import io.reactivex.functions.Function;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.eventbus.DeliveryOptions;
 import io.vertx.core.json.Json;
@@ -213,77 +216,88 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
         defaultLogger.error("Something went wrong with handler {" + consumer.address() + "}", ex);
     }
 
-    private Completable processEvent(Message<String> request, String topic, String replyTopic) {
-        Try<DnpIntermediateRequest<String>> extractedRequest = extractHeadersAndBuildContext(request, topic);
-        if (extractedRequest.isFailure()) {
-            defaultLogger.error("Error while extracting header information", extractedRequest.getCause());
-            Throwable cause = extractedRequest.getCause() instanceof DnpContextInitializationException
-                    ? extractedRequest.getCause().getCause()
-                    : extractedRequest.getCause();
+    private Maybe<DnpIntermediateRequest<String>> failedExtraction(Message<String> request, String topic,
+                                                                   String replyTopic, Throwable exception) {
+        defaultLogger.error("Error while extracting header information", exception);
+        Throwable cause = exception instanceof DnpContextInitializationException
+                ? exception.getCause()
+                : exception;
 
-            if (cause instanceof DnpException) {
-                cause = exceptionUtils.createDnpError((DnpException) cause, request, topic);
-            } else if (cause instanceof HttpCodedException) {
-                cause = exceptionUtils.createError((HttpCodedException) cause, request, topic);
-            }
-
-            return replyOnFailure(request, defaultLogger, cause, topic, replyTopic);
+        if (cause instanceof DnpException) {
+            cause = exceptionUtils.createDnpError((DnpException) cause, request, topic);
+        } else if (cause instanceof HttpCodedException) {
+            cause = exceptionUtils.createError((HttpCodedException) cause, request, topic);
         }
 
+        return Maybe.error(cause);
+    }
+
+    private Completable processEvent(Message<String> request, String topic, String replyTopic) {
+        Maybe<DnpIntermediateRequest<String>> extractedRequest = extractHeadersAndBuildContext(request, topic);
         return extractedRequest
-                .flatMap(eventUtils::verifyHealthCheck)
-                .mapException(ex -> exceptionUtils.createDnpError(
-                        (DnpException) ex, extractedRequest.get().event(), topic))
+                .onErrorResumeNext(
+                        (Function<? super Throwable,
+                                ? extends MaybeSource<? extends DnpIntermediateRequest<String>>>) e ->
+                                failedExtraction(request, topic, replyTopic, e)
+                )
+                .flatMap(req -> eventUtils.verifyHealthCheck(req)
+                        .mapException(ex -> exceptionUtils.createDnpError(
+                                (DnpException) ex, req.event(), topic))
+                        .toMaybe())
                 .toSingle()
                 .flatMap(im -> resolveS3PayloadIfNeeded(im, topic))
                 .flatMap(im -> eventValidation(im, topic))
                 .flatMap(im -> invokeHandler(im, topic))
                 .flatMapCompletable(im -> replyOnSuccess(im, replyTopic))
-                .onErrorResumeNext(ex -> replyOnFailure(extractedRequest.get(), ex, topic, replyTopic));
+                .onErrorResumeNext(ex -> replyOnFailure(request, defaultLogger, ex, topic, replyTopic));
     }
 
-    private Try<DnpIntermediateRequest<String>> extractHeadersAndBuildContext(Message<String> event, String topic) {
+    private Maybe<DnpIntermediateRequest<String>> extractHeadersAndBuildContext(Message<String> event, String topic) {
         return eventUtils.getHeadersFromEB(event)
+                .toMaybe()
                 .flatMap(headerV2 -> createIntermediateRequest(event, headerV2, topic));
     }
 
-    private Try<DnpIntermediateRequest<String>> createIntermediateRequest(Message<String> event,
+    private Maybe<DnpIntermediateRequest<String>> createIntermediateRequest(Message<String> event,
                                                                           HeadersInternalRequestHeaderV2 headers,
                                                                           String topic) {
         return Try.ofNullable(event)
                 .map(Message::body)
                 .onFailure(ex -> defaultLogger.error("Message has no body for topic: " + topic, ex))
                 .mapException(ex -> new RuntimeException("Invalid event received: " + event.toString()))
-                .mapTry(payload -> Pair.of(buildContext(headers), payload))
+                .toMaybe()
+                .zipWith(buildContext(headers), (payload, context) -> Pair.of(context, payload))
                 .flatMap(pair -> doesTopicMatch(pair, event, topic))
                 .flatMap(pair -> buildRequest(pair, event));
     }
 
-    protected abstract TLContext buildContext(HeadersInternalRequestHeaderV2 headers, ContextLogger logger);
+    protected abstract Maybe<TLContext> buildContext(HeadersInternalRequestHeaderV2 headers, ContextLogger logger);
 
-    private TLContext buildContext(HeadersInternalRequestHeaderV2 headers) {
+    private Maybe<TLContext> buildContext(HeadersInternalRequestHeaderV2 headers) {
         ContextLogger logger = createLogger(headers);
         this.defaultLogger = createLogger(headers.getLicensePlate());
         return buildContext(headers, logger);
     }
 
-    private Try<Pair<TLContext, String>> doesTopicMatch(Pair<TLContext, String> contextPayload,
+    private Maybe<Pair<TLContext, String>> doesTopicMatch(Pair<TLContext, String> contextPayload,
                                                         Message<String> event,
                                                         String topic) {
         return Try.ofNullable(contextPayload.getLeft().headers().event())
                 .map(EventHeaders::eventTopic)
                 .filter(eventTopic -> StringUtils.isNoneEmpty(eventTopic) && eventTopic.equals(topic))
                 .map(x -> contextPayload)
-                .recover(ex -> handleMismatchedTopic(contextPayload, event, topic));
+                .recover(ex -> handleMismatchedTopic(contextPayload, event, topic))
+                .toMaybe();
     }
 
-    private Try<DnpIntermediateRequest<String>> buildRequest(Pair<TLContext, String> contextPayload,
+    private Maybe<DnpIntermediateRequest<String>> buildRequest(Pair<TLContext, String> contextPayload,
                                                              Message<String> event) {
         return Try.of(() -> DnpIntermediateRequest.<String>builder()
                 .withEvent(event)
                 .withHandlerContext(contextPayload.getLeft())
                 .withPayload(contextPayload.getRight())
-                .build());
+                .build())
+                .toMaybe();
     }
 
     protected Try<DnpIntermediateRequest<V>> buildResponse(Message<String> event,

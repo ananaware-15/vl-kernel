@@ -126,7 +126,7 @@ public class WorldviewDatabaseImpl implements Database {
                     .build();
             logger.info("Start TLDB client initialization. DB name is {}.", dbName);
             internalDatabase = worldviewClientRx.createDb(dbConfig, ContextUtils.getChildWriteContext())
-                    .subscribeOn(Schedulers.newThread())
+                    .subscribeOn(Schedulers.single())
                     .flatMap(db -> loadSchema(db, logger))
                     .doOnSuccess(item -> logger.info("Completed TLDB client initialization."))
                     .blockingGet();

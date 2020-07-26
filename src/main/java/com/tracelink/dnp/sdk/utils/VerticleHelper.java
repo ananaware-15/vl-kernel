@@ -56,14 +56,14 @@ public class VerticleHelper {
      * @param appName the application name
      * @return an instance of the database
      */
-    public Database getDatabase(String appName) {
+    public Maybe<Database> getDatabase(String appName) {
         String dataSpace = initialSettings.getInitialInternalDataSpace();
         if (StringUtils.isAnyEmpty(appName, dataSpace)) {
             defaultLogger.error("appName or dataspace cannot be empty. appName {}, dataspace {}", appName, dataSpace);
-            return WorldviewDatabaseImpl.builder()
+            return Maybe.just(WorldviewDatabaseImpl.builder()
                     .withVertx(vertx)
                     .withAppName(appName)
-                    .build();
+                    .build());
         } else {
             String dbName = String.format("%s-%s-db", appName, dataSpace);
             DbConfig dbConfig = DbConfig.DbConfigBuilder.newInstance()
@@ -72,8 +72,8 @@ public class VerticleHelper {
                     .setDataspace(dataSpace)
                     .build();
             return WorldviewClientsCache.getInstance()
-                    .getWvClient(dbConfig)
-                    .getOrElseGet(error -> {
+                    .getClient(vertx, dbConfig)
+                    .onErrorReturn(error -> {
                         defaultLogger.error(format("failed to get wv client for %s", dbName), error);
                         return WorldviewDatabaseImpl.builder()
                                 .withVertx(vertx)
@@ -92,7 +92,7 @@ public class VerticleHelper {
     private Completable saveModuleSaveDataToWv(ModuleSeedData moduleSeedData) {
         return ApplicationContext.getAppName()
                 .toSingle()
-                .map(this::getDatabase)
+                .flatMapMaybe(this::getDatabase)
                 .flatMapCompletable(wvclient -> {
                     // If have seed data to load, make that wv client
                     // can be accessible from Application Module to use the seed dat

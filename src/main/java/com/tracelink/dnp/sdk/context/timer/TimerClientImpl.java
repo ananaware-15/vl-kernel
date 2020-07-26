@@ -56,8 +56,9 @@ public class TimerClientImpl implements TimerClient {
 
         @Override
         public void run() {
-            DnpContext context = builder.withLogger(logger.createChildLogger()).buildNonRx();
-            handler.accept(context);
+            builder.withLogger(logger.createChildLogger()).buildNonRx()
+                    .doOnSuccess(context -> handler.accept((DnpContext) context))
+                    .subscribe();
         }
     }
 }

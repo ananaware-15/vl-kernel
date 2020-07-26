@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.handlers.events.rx;
 
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.annotation.TLHandler;
+import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
@@ -26,6 +27,7 @@ import com.tracelink.dnp.sdk.models.HelloResponse;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.dnp.utils.parser.TypeReferences;
+import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Observer;
 import io.reactivex.Single;
@@ -128,15 +130,23 @@ public class DnpEventProcessorRxTest extends ProcessorTestBase {
         HeadersInternalRequestHeaderV2 header = buildHeader(eventName, true);
 
         // Test private method
-        Try<TLContext> whiteBoxResult =
+        Try<Maybe<TLContext>> whiteBoxResult =
                 Try.of(() -> Whitebox.invokeMethod(processor, "buildContext",
                         header, contextLogger));
 
         assertThat(whiteBoxResult.isSuccess(), is(true));
 
-        TLContext context = whiteBoxResult.get();
-        assertThat(context, is(not(nullValue())));
-        assertThat(context, is(instanceOf(DnpContextRx.class)));
+        Maybe<TLContext> context = whiteBoxResult.get();
+
+        context
+                .doOnSuccess(ctx -> {
+                    assertThat(ctx, is(not(nullValue())));
+                    assertThat(ctx, is(instanceOf(DnpContextRx.class)));
+                })
+                .test()
+                .awaitDone(5, TimeUnit.SECONDS)
+                .assertNoErrors()
+                .assertComplete();
     }
 
     @Test(timeout = TIMEOUT)
@@ -165,7 +175,9 @@ public class DnpEventProcessorRxTest extends ProcessorTestBase {
                 .withLogger(contextLogger)
                 .withModuleContext(moduleContext)
                 .withVertx(vertx)
-                .buildRx();
+                .buildRx()
+                .map(DnpContextRx.class::cast)
+                .blockingGet();
 
         String eventBody = "DEMO PAYLOAD";
         Message<String> event = buildMockEvent(eventName, eventBody);
@@ -228,7 +240,9 @@ public class DnpEventProcessorRxTest extends ProcessorTestBase {
                 .withLogger(contextLogger)
                 .withModuleContext(moduleContext)
                 .withVertx(vertx)
-                .buildRx();
+                .buildRx()
+                .map(DnpContextRx.class::cast)
+                .blockingGet();
 
         String eventBody = "DEMO PAYLOAD";
         Message<String> event = buildMockEvent(eventName, eventBody);
@@ -374,7 +388,10 @@ public class DnpEventProcessorRxTest extends ProcessorTestBase {
                 .withLogger(contextLogger)
                 .withModuleContext(moduleContext)
                 .withVertx(vertx)
-                .buildRx();
+                .buildRx()
+                .map(DnpContextRx.class::cast)
+                .blockingGet();
+        
         processor.register(context);
 
         String headerStr = Json.encode(header);

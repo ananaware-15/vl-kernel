@@ -7,10 +7,12 @@ import com.tracelink.dnp.sdk.cache.TLCache;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.common.model.tcp.DbConfig;
+import io.reactivex.Maybe;
 import io.vertx.reactivex.core.Vertx;
 
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 
 public class TLDBClientsCache implements TLCache {
 
@@ -57,11 +59,15 @@ public class TLDBClientsCache implements TLCache {
 
     /**
      * Get the TLDBClient for specific dbName and appName
+     * @param vertx     the vertx instance
      * @param dbConfig contains information such as dbName, dsName, and appName
      * @return Try of the client
      */
-    public Try<TLDBClient> getClient(DbConfig dbConfig) {
-        return Try.of(() -> tldbClients.get(dbConfig));
+    public Maybe<TLDBClient> getClient(Vertx vertx, DbConfig dbConfig) {
+        return vertx.rxExecuteBlocking(promise -> Try.of(() -> tldbClients.get(dbConfig))
+                .onSuccess((Consumer<TLDBClient>) promise::complete)
+                .onFailure(promise::fail)
+        );
     }
 
     /**

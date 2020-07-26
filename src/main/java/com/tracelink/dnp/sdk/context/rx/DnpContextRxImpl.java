@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.rx;
 
+import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
@@ -9,9 +10,12 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.secret.rx.SecretClientRx;
 import com.tracelink.dnp.api.context.timer.rx.TimerClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
+import com.tracelink.dnp.api.context.worldview.TLDBClient;
+import com.tracelink.dnp.api.context.worldview.WorldviewClient;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
+import com.tracelink.dnp.sdk.authzclient.policy.DnpPolicyClientImpl;
 import com.tracelink.dnp.sdk.authzclient.policy.DnpPolicyClientRxImpl;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
@@ -20,12 +24,16 @@ import com.tracelink.dnp.sdk.context.configuration.ConfigurationClientImpl;
 import com.tracelink.dnp.sdk.context.headers.HeadersImpl;
 import com.tracelink.dnp.sdk.context.timer.rx.TimerClientRxImpl;
 import com.tracelink.dnp.sdk.context.transport.rx.TransportClientRxImpl;
+import com.tracelink.dnp.sdk.context.worldview.TLDBClientsCache;
+import com.tracelink.dnp.sdk.context.worldview.WorldviewClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.AwsHubRx;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientsRxCache;
 import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewClientRxImpl;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.common.model.tcp.DbConfig;
+import io.reactivex.Maybe;
+import io.vertx.reactivex.core.Vertx;
 
 public class DnpContextRxImpl implements DnpContextRx {
 
@@ -57,40 +65,46 @@ public class DnpContextRxImpl implements DnpContextRx {
      * @param builder - Builder to use for construction
      * @return The DnpContextRx
      */
-    public Try<DnpContextRx> initialize(DnpContextBuilder builder) {
+    public Maybe<DnpContextRx> initialize(DnpContextBuilder builder) {
         return TLAuthzTokenFactory.getInstance().getTokenClient(builder)
-                .onSuccess(tokenClient -> {
+                .toMaybe()
+                .flatMap(tokenClient -> {
                     this.headers = new HeadersImpl(builder.getHeader(), tokenClient);
                     this.policyClient = new DnpPolicyClientRxImpl(builder, tokenClient);
-                    this.worldviewClient = initWorldview(this.headers, builder.getModuleContext());
+                    return initWorldview(builder.getVertx(), this.headers, builder.getModuleContext());
                 })
-                .map(x -> this);
+                .map(wv -> {
+                    this.worldviewClient = wv;
+                    return this;
+                });
     }
 
-    private WorldviewClientRx initWorldview(Headers headers, ModuleContext moduleContext) {
+    private Maybe<WorldviewClientRx> initWorldview(Vertx vertx, Headers headers, ModuleContext moduleContext) {
         if (EnvironmentUtils.isWvEnabled()) {
-            return WorldviewClientRxImpl.builder()
-                    .withTLDB(getTldb(headers))
-                    .withS3(getS3(headers.event(), logger, moduleContext))
-                    .build();
+            return getTldb(vertx, headers)
+                    .map(tldb -> WorldviewClientRxImpl.builder()
+                            .withTLDB(tldb)
+                            .withS3(getS3(headers.event(), logger, moduleContext))
+                            .build());
         } else {
-            return WorldviewClientRxImpl.builder()
+            return Maybe.fromCallable(() -> WorldviewClientRxImpl.builder()
                     .withS3(getS3(headers.event(), logger, moduleContext))
-                    .build();
+                    .build());
         }
-    }
 
-    private TLDBClientRx getTldb(Headers headers) {
+    }
+    
+    private Maybe<TLDBClientRx> getTldb(Vertx vertx, Headers headers) {
         String appName = headers.event().appName();
         String dataspace = headers.event().dataSpace();
         String dbName = String.format("%s-%s-db", appName, dataspace);
-        return TLDBClientsRxCache.getInstance().getClient(DbConfig.builder()
+        return TLDBClientsRxCache.getInstance().getClient(vertx, DbConfig.builder()
                 .setDbName(dbName)
                 .setAppName(appName)
                 .setDataspace(dataspace)
-                .build())
-                .get();
+                .build());
     }
+
 
     private static S3ClientRx getS3(EventHeaders eventHeaders, ContextLogger logger, ModuleContext moduleContext) {
         return AwsHubRx.getInstance(logger, moduleContext).getS3ClientRx(eventHeaders);

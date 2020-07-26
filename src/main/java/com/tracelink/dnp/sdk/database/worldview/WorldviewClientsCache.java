@@ -2,15 +2,18 @@ package com.tracelink.dnp.sdk.database.worldview;
 
 import com.google.common.cache.LoadingCache;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.worldview.TLDBClient;
 import com.tracelink.dnp.api.database.Database;
 import com.tracelink.dnp.sdk.cache.TLCache;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.common.model.tcp.DbConfig;
+import io.reactivex.Maybe;
 import io.vertx.reactivex.core.Vertx;
 
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 
 @Deprecated
 public class WorldviewClientsCache implements TLCache {
@@ -57,11 +60,17 @@ public class WorldviewClientsCache implements TLCache {
 
     /**
      * Get the WvClient for specific dbName and appName
+     * @param vertx the vertx instance
      * @param dbConfig contains information such as dbName, dsName, and appName
      * @return Try of the client
      */
-    public Try<Database> getWvClient(DbConfig dbConfig) {
-        return Try.of(() -> wvClients.get(dbConfig));
+    public Maybe<Database> getClient(Vertx vertx, DbConfig dbConfig) {
+        return vertx.rxExecuteBlocking(promise -> {
+                    Try.of(() -> wvClients.get(dbConfig))
+                            .onSuccess(db -> promise.complete(db))
+                            .onFailure(e -> promise.fail(e));
+                }
+        );
     }
 
     /**

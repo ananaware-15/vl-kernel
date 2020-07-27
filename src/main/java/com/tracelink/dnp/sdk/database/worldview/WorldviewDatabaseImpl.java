@@ -129,9 +129,15 @@ public class WorldviewDatabaseImpl implements Database {
                     .subscribeOn(Schedulers.single())
                     .flatMap(db -> loadSchema(db, logger))
                     .doOnSuccess(item -> logger.info("Completed TLDB client initialization."))
+                    .onErrorResumeNext(e -> handleInitDbError(e, logger))
                     .blockingGet();
         }
         return this;
+    }
+
+    private Single<TLDatabase> handleInitDbError(Throwable th, ContextLogger logger) {
+        logger.info("Failed to initialize TLDB client.", th);
+        return Single.error(toDnpException(th));
     }
 
     private Single<TLDatabase> getDbInstance() {

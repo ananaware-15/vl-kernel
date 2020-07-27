@@ -17,6 +17,7 @@ import com.tracelink.dnp.sdk.models.s3.StaticS3;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Maybe;
 import org.apache.commons.lang3.StringUtils;
+import software.amazon.awssdk.core.sync.ResponseTransformer;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
@@ -202,13 +203,13 @@ public abstract class BaseS3Client {
      */
     protected Boolean doesObjectExist(String bucket, String fullKey) {
         if (!isEmpty(fullKey)) {
-            HeadObjectRequest request = HeadObjectRequest.builder()
+            GetObjectRequest request = GetObjectRequest.builder()
                     .bucket(bucket)
                     .key(fullKey)
                     .build();
 
             try {
-                HeadObjectResponse response = s3Client.headObject(request);
+                s3Client.getObject(request, ResponseTransformer.toBytes());
                 return true;
             } catch (NoSuchKeyException e) {
                 return false;
@@ -358,5 +359,11 @@ public abstract class BaseS3Client {
             s3Configuration.setS3Category2BucketMap(mapping);
             return mapping;
         }
+    }
+
+    protected NotFoundException createNotFoundException(String bucket, String fullKey) {
+        return new NotFoundException(String.format("S3 object in bucket %s with fullKey %s does not exist",
+                bucket,
+                fullKey));
     }
 }

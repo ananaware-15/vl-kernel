@@ -1,0 +1,8 @@
+handlers:
+  - input: 'demo:hello-world:v1'
+    output: 'demo:hello-world-response:v1'
+    handler: /handlers/handler1
+
+  - input: 'demo:bye-world:v1'
+    output: 'demo:bye-world-response:v1'
+    handler: /handlers/handler2

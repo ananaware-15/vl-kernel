@@ -24,16 +24,17 @@ import org.apache.commons.collections4.CollectionUtils;
 
 abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     TLContext startupContext;
-    private List<TLApplicationModuleHolder> appModuleHolders = Lists.newArrayList();
-    private List<TLEventProcessor> eventProcessors = Lists.newArrayList();
-    private List<TLMessageProcessor> messageProcessors = Lists.newArrayList();
-    private TLDecidersRepo decidersRepo = TLDecidersRepo.getInstance();
-    private TLActivityHandlersRepo activityHandlersRepo = TLActivityHandlersRepo.getInstance();
-    private TLNotificationHandlersRepo notificationHandlersRepo = TLNotificationHandlersRepo.getInstance();
+    protected List<TLApplicationModuleHolder> appModuleHolders = Lists.newArrayList();
+    protected List<TLEventProcessor> eventProcessors = Lists.newArrayList();
+    protected List<TLMessageProcessor> messageProcessors = Lists.newArrayList();
+    protected TLDecidersRepo decidersRepo = TLDecidersRepo.getInstance();
+    protected TLActivityHandlersRepo activityHandlersRepo = TLActivityHandlersRepo.getInstance();
+    protected TLNotificationHandlersRepo notificationHandlersRepo = TLNotificationHandlersRepo.getInstance();
 
     enum Type {
         Dnp,
-        DnpRx
+        DnpRx,
+        DnpJs
     }
 
     DnpBaseApplicationVerticleDelegate(TLApplicationVerticle parent) {
@@ -81,14 +82,14 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .doOnError(err -> defaultLogger.error("fail to build startupContext"))
                 .flatMapCompletable(processor -> registerEventHandlers(configMapAsJsonObject, eventHandlersClasses))
                 .doOnError(err -> defaultLogger.error(errMsg, getType(), "event handlers", err))
-                .andThen(registerApplicationModules(moduleContext, modulesClasses))
+                .andThen(registerApplicationModules(parent.moduleContext, modulesClasses))
                 .doOnError(err -> defaultLogger.error(errMsg, getType(), "modules", err))
                 .andThen(registerMessageHandlers(configMapAsJsonObject, messageHandlersClasses))
                 .doOnError(err -> defaultLogger.error(errMsg, getType(), "message handlers", err));
     }
 
-    private Completable registerEventHandlers(JsonObject configMapAsJsonObject,
-                                              List<Class> handlersClasses) {
+    protected Completable registerEventHandlers(JsonObject configMapAsJsonObject,
+                                                List<Class> handlersClasses) {
         return Single.just(handlersClasses)
                 .flatMapCompletable(listClasses -> Observable.fromIterable(listClasses)
                         .flatMapCompletable(classHandler ->
@@ -116,7 +117,8 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
      * @param messageHandlersClasses    - a list of scanned message handler classes
      * @return Completable
      */
-    private Completable registerMessageHandlers(JsonObject configMapAsJsonObject, List<Class> messageHandlersClasses) {
+    protected Completable registerMessageHandlers(JsonObject configMapAsJsonObject,
+                                                  List<Class> messageHandlersClasses) {
         return Single.just(messageHandlersClasses)
                 .flatMapCompletable(listClasses -> Observable.fromIterable(listClasses)
                         .flatMapCompletable(classHandler ->
@@ -145,6 +147,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
 
     abstract Single<TLEventProcessor> createProcessor(Class clazz, JsonObject configMapAsJsonObject);
 
+
     /**
      * The abstract method for reactive and non-reactive DnpApplicationVerticleDelegate
      * to create different type of message handler processor
@@ -154,7 +157,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
      */
     abstract Single<TLMessageProcessor> createMessageProcessor(Class clazz, JsonObject configMapAsJsonObject);
 
-    private Completable registerApplicationModules(ModuleContext moduleContext, List<Class> modulesClasses) {
+    protected Completable registerApplicationModules(ModuleContext moduleContext, List<Class> modulesClasses) {
         return Single.just(modulesClasses)
                 .flatMapCompletable(listClasses -> Observable.fromIterable(listClasses)
                         .flatMapCompletable(appModuleClass ->

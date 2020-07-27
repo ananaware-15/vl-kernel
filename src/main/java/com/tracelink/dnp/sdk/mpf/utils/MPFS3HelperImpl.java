@@ -27,7 +27,7 @@ import software.amazon.awssdk.services.s3.model.PutObjectResponse;
  */
 public class MPFS3HelperImpl implements MPFS3Helper {
     public static final String S3_RETURNED_EMPTY_RESPONSE =
-            "s3 putStringWithoutCheckingForExistingObject call returned an empty response.";
+            "s3 getStringWithoutCheckingForExistingObject call returned an empty response.";
     private final ContextLogger contextLogger;
     private final ModuleContext moduleContext;
 
@@ -51,19 +51,16 @@ public class MPFS3HelperImpl implements MPFS3Helper {
     public Single<MessageInternal> getMPFMessageFromS3(MPFKafkaMessageInternal mpfKafkaMessageInternal) {
         S3ClientRx s3Client = AwsHubRx.getInstance(contextLogger, moduleContext)
                 .getS3ClientRx(mpfKafkaMessageInternal.getDnpMessageHeaderInternal());
-        Maybe<String> response =
-                // TODO - https://tracelink.jira.com/browse/TLNK-18548 -
-                //  This is a temporary workaround for the MPF team, we will remove these methods once
-                //  data services addresses the blocking issue, change back to getString
-                s3Client.getStringWithoutCheckingForExistingObject(
-                        S3TypeEnum.DYNAMIC, mpfKafkaMessageInternal.getS3ObjectId());
 
-        return response.flatMapSingle(responseString -> {
-            // TODO change to debug after testing.
-            contextLogger.info("Response string from s3: " + responseString);
-            MessageInternal messageInternal = Json.decodeValue(responseString, MessageInternal.class);
-            return Single.just(messageInternal);
-        });
+
+        return s3Client.getString(S3TypeEnum.DYNAMIC, mpfKafkaMessageInternal.getS3ObjectId())
+                .switchIfEmpty(Single.error(new NotFoundException(S3_RETURNED_EMPTY_RESPONSE)))
+                .flatMap(responseString -> {
+                    // TODO change to debug after testing.
+                    contextLogger.info("Response string from s3: " + responseString);
+                    MessageInternal messageInternal = Json.decodeValue(responseString, MessageInternal.class);
+                    return Single.just(messageInternal);
+                });
     }
 
     /**
@@ -77,23 +74,16 @@ public class MPFS3HelperImpl implements MPFS3Helper {
                 .getS3ClientRx(messageInternal.getDnpMessageHeaderInternal());
         String messageProcessingId = messageInternal.getMpfContextInternal().getMessageProcessingId();
         String s3ObjectId = generateS3ObjectId(messageProcessingId);
-        Maybe<PutObjectResponse> response =
-                // TODO - https://tracelink.jira.com/browse/TLNK-18548 -
-                //  This is a temporary workaround for the MPF team, we will remove these methods once
-                //  data services addresses the blocking issue, change back to putString
-                s3Client.putStringWithoutCheckingForExistingObject(S3TypeEnum.DYNAMIC, s3ObjectId,
-                        Json.encode(messageInternal));
-
-        return response.switchIfEmpty(Single.error(new NotFoundException(S3_RETURNED_EMPTY_RESPONSE)))
-            .flatMap(putObjectResponse -> {
-                MPFKafkaMessageInternal kafkaMessageInternal = new MPFKafkaMessageInternal();
-                kafkaMessageInternal.setS3ObjectId(s3ObjectId);
-                // TODO will use s3 object version parameter once multi version support is introduced.
-                // kafkaMessageInternal.setS3ObjectVersion();
-                kafkaMessageInternal.setMpfHeaderInternal(messageInternal.getMpfHeaderInternal());
-                kafkaMessageInternal.setDnpMessageHeaderInternal(messageInternal.getDnpMessageHeaderInternal());
-                return Single.just(kafkaMessageInternal);
-            });
+        return s3Client.putString(S3TypeEnum.DYNAMIC, s3ObjectId, Json.encode(messageInternal))
+                .flatMap(putObjectResponse -> {
+                    MPFKafkaMessageInternal kafkaMessageInternal = new MPFKafkaMessageInternal();
+                    kafkaMessageInternal.setS3ObjectId(s3ObjectId);
+                    // TODO will use s3 object version parameter once multi version support is introduced.
+                    // kafkaMessageInternal.setS3ObjectVersion();
+                    kafkaMessageInternal.setMpfHeaderInternal(messageInternal.getMpfHeaderInternal());
+                    kafkaMessageInternal.setDnpMessageHeaderInternal(messageInternal.getDnpMessageHeaderInternal());
+                    return Single.just(kafkaMessageInternal);
+                });
     }
 
     /**

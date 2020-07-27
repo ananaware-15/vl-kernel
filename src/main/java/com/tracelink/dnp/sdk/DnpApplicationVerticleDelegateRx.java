@@ -13,6 +13,7 @@ import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.module.rx.DnpApplicationModuleHolderRx;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
+import io.reactivex.Maybe;
 import io.reactivex.Single;
 
 final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleDelegate {
@@ -30,7 +31,7 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
     }
 
     @Override
-    protected TLContext createStartupContext(ModuleContext moduleContext, JsonObject configMapAsJsonObject) {
+    protected Maybe<TLContext> createStartupContext(ModuleContext moduleContext, JsonObject configMapAsJsonObject) {
         return DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
                 .withVertx(getVertex())
                 .withConfig(configMapAsJsonObject)

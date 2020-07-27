@@ -56,11 +56,14 @@ public class VerticleHelper {
      * @param appName the application name
      * @return an instance of the database
      */
-    public Database getDatabase(String appName) {
+    public Maybe<Database> getDatabase(String appName) {
         String dataSpace = initialSettings.getInitialInternalDataSpace();
         if (StringUtils.isAnyEmpty(appName, dataSpace)) {
-            return new WorldviewDatabaseImpl(vertx)
-                    .withContextLogger(defaultLogger);
+            defaultLogger.error("appName or dataspace cannot be empty. appName {}, dataspace {}", appName, dataSpace);
+            return Maybe.just(WorldviewDatabaseImpl.builder()
+                    .withVertx(vertx)
+                    .withAppName(appName)
+                    .build());
         } else {
             String dbName = String.format("%s-%s-db", appName, dataSpace);
             DbConfig dbConfig = DbConfig.DbConfigBuilder.newInstance()
@@ -69,69 +72,15 @@ public class VerticleHelper {
                     .setDataspace(dataSpace)
                     .build();
             return WorldviewClientsCache.getInstance()
-                    .getWvClient(dbConfig)
-                    .map(db -> ((WorldviewDatabaseImpl) db).withContextLogger(defaultLogger))
-                    .getOrElseGet(error -> {
+                    .getClient(vertx, dbConfig)
+                    .onErrorReturn(error -> {
                         defaultLogger.error(format("failed to get wv client for %s", dbName), error);
-                        return new WorldviewDatabaseImpl(vertx)
-                                .withContextLogger(defaultLogger);
+                        return WorldviewDatabaseImpl.builder()
+                                .withVertx(vertx)
+                                .withAppName(appName)
+                                .build();
                     });
         }
-    }
-
-    /**
-     * Attempts to load the seed data. If it fails it will attempt again in 3 seconds.
-     *
-     * @return a Completable
-     */
-    public Completable loadSeedDataWithRetry() {
-        // load seed data
-        // also works for local mode if have valid local config
-        if (StringUtils.isAnyEmpty(initialSettings.getS3bucket(), initialSettings.getSeedFilePath())) {
-            defaultLogger.warn("no seed file to load, just go ahead...");
-            return Completable.complete();
-        } else {
-            // Will retry if any error happens during loading seed file
-            return TLAwsRegistry.getClient(defaultLogger).toSingle()
-                    .flatMapCompletable(awsClient ->
-                            loadSeedData(awsClient)
-                                    .onErrorResumeNext(error -> Completable.timer(3000, TimeUnit.MILLISECONDS)
-                                            .andThen(loadSeedData(awsClient))));
-        }
-    }
-
-    /**
-     * Load seed data to WV, if module has defined a seed file
-     *
-     * @param awsClient - awsClient
-     * @return Single BatchWriteResult
-     */
-    private Completable loadSeedData(AWSClient awsClient) {
-
-        if (StringUtils.isEmpty(initialSettings.getS3bucket())
-                || StringUtils.isEmpty(initialSettings.getSeedFilePath())) {
-            // log an error if there is no seed info
-            return Completable.error(
-                    new IllegalArgumentException("No valid seed data to load, data or dataspace is empty"))
-                    .onErrorComplete();
-        }
-
-        return Maybe.fromCallable(awsClient::s3ClientRx)
-                .flatMap(s3Client -> s3Client.getObject(initialSettings.getS3bucket(),
-                        initialSettings.getSeedFilePath()))
-                .map(String::new)
-                .flatMap(seedData -> Json.decodeValue(seedData, ModuleSeedData.class)
-                        .map(Maybe::just)
-                        .getOrElseGet(Maybe::error))
-                .filter(moduleSeedData -> StringUtils.isNotEmpty(moduleSeedData.getDataspace()))
-                .filter(moduleSeedData -> CollectionUtils.isNotEmpty(moduleSeedData.getSeedData()))
-                .switchIfEmpty(Single.error(
-                        new IllegalArgumentException("No valid seed data to load, data or dataspace is empty")))
-                .flatMapCompletable(this::saveModuleSaveDataToWv)
-                .doOnError(ex -> defaultLogger.error("Failed to load seed data: ", ex))
-                .doOnComplete(() -> defaultLogger.debug("Successfully loaded the seed data"))
-                .onErrorComplete();
-
     }
 
     /**
@@ -143,7 +92,7 @@ public class VerticleHelper {
     private Completable saveModuleSaveDataToWv(ModuleSeedData moduleSeedData) {
         return ApplicationContext.getAppName()
                 .toSingle()
-                .map(this::getDatabase)
+                .flatMapMaybe(this::getDatabase)
                 .flatMapCompletable(wvclient -> {
                     // If have seed data to load, make that wv client
                     // can be accessible from Application Module to use the seed dat

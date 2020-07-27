@@ -13,18 +13,20 @@ import com.tracelink.dnp.api.context.transport.TransportClient;
 import com.tracelink.dnp.api.context.worldview.S3Client;
 import com.tracelink.dnp.api.context.worldview.TLDBClient;
 import com.tracelink.dnp.api.context.worldview.WorldviewClient;
-import com.tracelink.dnp.sdk.context.policy.DnpPolicyClientImpl;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
 import com.tracelink.dnp.sdk.context.configuration.ConfigurationClientImpl;
 import com.tracelink.dnp.sdk.context.headers.HeadersImpl;
+import com.tracelink.dnp.sdk.context.policy.DnpPolicyClientImpl;
 import com.tracelink.dnp.sdk.context.timer.TimerClientImpl;
 import com.tracelink.dnp.sdk.context.transport.TransportClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.AwsHub;
 import com.tracelink.dnp.sdk.context.worldview.TLDBClientsCache;
 import com.tracelink.dnp.sdk.context.worldview.WorldviewClientImpl;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
-import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.wv.common.model.tcp.DbConfig;
+import io.reactivex.Maybe;
+import io.vertx.reactivex.core.Vertx;
 
 public class DnpContextImpl implements DnpContext {
 
@@ -36,7 +38,7 @@ public class DnpContextImpl implements DnpContext {
     private final SecretClient secretClient;
     private final TransportClient transportClient;
     private WorldviewClient worldviewClient;
-    private MetricClient metricClient;
+    private final MetricClient metricClient;
 
     /**
      * Construct new DnpContextImpl.
@@ -58,33 +60,44 @@ public class DnpContextImpl implements DnpContext {
      * @param builder - Builder to use for construction
      * @return The DnpContext
      */
-    public Try<DnpContext> initialize(DnpContextBuilder builder) {
+    public Maybe<DnpContext> initialize(DnpContextBuilder builder) {
         return TLAuthzTokenFactory.getInstance().getTokenClient(builder)
-                .onSuccess(tokenClient -> {
+                .toMaybe()
+                .flatMap(tokenClient -> {
                     this.headers = new HeadersImpl(builder.getHeader(), tokenClient);
                     this.policyClient = new DnpPolicyClientImpl(builder, tokenClient);
-                    this.worldviewClient = initWorldview(this.headers, builder.getModuleContext());
+                    return initWorldview(builder.getVertx(), this.headers, builder.getModuleContext());
                 })
-                .map(x -> this);
+                .map(wv -> {
+                    this.worldviewClient = wv;
+                    return this;
+                });
     }
 
-    private WorldviewClient initWorldview(Headers headers, ModuleContext moduleContext) {
-        return WorldviewClientImpl.builder()
-                .withTLDB(getTldb(headers))
-                .withS3(getS3(headers.event(), logger, moduleContext))
-                .build();
+    private Maybe<WorldviewClient> initWorldview(Vertx vertx, Headers headers, ModuleContext moduleContext) {
+        if (EnvironmentUtils.isWvEnabled()) {
+            return getTldb(vertx, headers)
+                    .map(tldb -> WorldviewClientImpl.builder()
+                            .withTLDB(tldb)
+                            .withS3(getS3(headers.event(), logger, moduleContext))
+                            .build());
+        } else {
+            return Maybe.fromCallable(() -> WorldviewClientImpl.builder()
+                    .withS3(getS3(headers.event(), logger, moduleContext))
+                    .build());
+        }
+
     }
 
-    private TLDBClient getTldb(Headers headers) {
+    private Maybe<TLDBClient> getTldb(Vertx vertx, Headers headers) {
         String appName = headers.event().appName();
         String dataspace = headers.event().dataSpace();
         String dbName = String.format("%s-%s-db", appName, dataspace);
-        return TLDBClientsCache.getInstance().getClient(DbConfig.builder()
+        return TLDBClientsCache.getInstance().getClient(vertx, DbConfig.builder()
                 .setDbName(dbName)
                 .setAppName(appName)
                 .setDataspace(dataspace)
-                .build())
-                .get();
+                .build());
     }
 
     private static S3Client getS3(EventHeaders eventHeaders, ContextLogger logger, ModuleContext moduleContext) {

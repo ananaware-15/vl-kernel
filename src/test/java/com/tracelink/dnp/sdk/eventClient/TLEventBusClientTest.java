@@ -1,8 +1,10 @@
 package com.tracelink.dnp.sdk.eventClient;
 
+import com.google.common.cache.LoadingCache;
 import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.database.Database;
 import com.tracelink.dnp.api.exceptions.HttpCodedException;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
@@ -15,12 +17,14 @@ import com.tracelink.dnp.sdk.context.DefaultContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
+import com.tracelink.dnp.sdk.database.worldview.WorldviewDatabaseImpl;
 import com.tracelink.dnp.sdk.eventClient.testClasses.BootVerticle;
 import com.tracelink.dnp.sdk.events.client.TLEventClient;
 import com.tracelink.dnp.sdk.healthcheck.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.wv.common.model.tcp.DbConfig;
 import io.jsonwebtoken.SignatureAlgorithm;
 import io.jsonwebtoken.security.Keys;
 import io.reactivex.Single;
@@ -42,6 +46,7 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.Mockito;
+import org.powermock.reflect.Whitebox;
 
 import java.io.IOException;
 import java.net.MalformedURLException;
@@ -140,6 +145,7 @@ public class TLEventBusClientTest {
                 Utils.createLogger("", "", "", TLEventBusClientTest.class, null, null);
 
         WorldviewClientsCache.getInstance().init(vertx);
+        mockTLDBClientCache();
         //Clearing the ApplicationHealthCheck INSTANCE in case it was already initialized.
         Try.run(() -> FieldUtils.writeDeclaredStaticField(ApplicationHealthCheck.class, "INSTANCE", null, true));
         ApplicationHealthCheck.init(vertx.getDelegate(), 60000L);
@@ -176,6 +182,27 @@ public class TLEventBusClientTest {
                         .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue)))
                 .flatMapCompletable(map -> SchemasRepo.getInstance(contextLogger).appendSchemasForApp("demo", map))
                 .blockingGet();
+    }
+
+    // prepare all db will be use ahead.
+    private void mockTLDBClientCache() {
+        addTLDBClientMock("demo", "default");
+        addTLDBClientMock("app1", "default");
+    }
+
+    private void addTLDBClientMock(String appName, String dataspace) {
+        LoadingCache<DbConfig, Database> wvClients = Whitebox.getInternalState(WorldviewClientsCache.class, "wvClients");
+        Database db = WorldviewDatabaseImpl.builder().build();
+        wvClients.put(getDbConfig(appName, dataspace), db);
+    }
+
+    private static DbConfig getDbConfig(String appName, String dataspace) {
+        String dbName = String.format("%s-%s-db", appName, dataspace);
+        return DbConfig.builder()
+                .setDbName(dbName)
+                .setAppName(appName)
+                .setDataspace(dataspace)
+                .build();
     }
 
     @After

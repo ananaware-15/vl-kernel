@@ -21,7 +21,7 @@ public class DnpBaseApplicationVerticleDelegateTest {
         Mockito.when(mc.getAppName()).thenReturn("testApp");
 
         JsonObject config = JsonObject.of(
-                Map.of("initialInternalDataSpace", "default",
+                Map.of("initialOutboundDataSpace", "default",
                         "initialOwner", "prometheus"));
 
         TLApplicationVerticle parentVerticle = new TLApplicationVerticle();

@@ -33,6 +33,7 @@ import com.tracelink.dnp.sdk.models.HelloResponse;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.micrometer.core.instrument.Counter;
+import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.reactivex.observers.TestObserver;
 import io.reactivex.plugins.RxJavaPlugins;
@@ -263,13 +264,22 @@ public class TLEventProcessorTest {
                 .await(5, TimeUnit.SECONDS);
 
         // Test private method
-        Try<Try<IntermediateRequest<String>>> whiteBoxResult =
-                Try.of(() -> Whitebox.invokeMethod(processor, "extractHeadersAndBuildContext", event, eventName));
+        Try<Maybe<IntermediateRequest<String>>> whiteBoxResult =
+                Try.of(() -> Whitebox.invokeMethod(processor, "extractHeadersAndBuildContext",
+                        event, eventName));
 
-        assertTrue("Private method invocation should succeed", whiteBoxResult.isSuccess());
-        Try<IntermediateRequest<String>> result = whiteBoxResult.get();
+        Assert.assertThat(whiteBoxResult.isSuccess(), is(true));
 
-        assertTrue("extractHeadersAndBuildContext shoud succeed", result.isSuccess());
+        Maybe<IntermediateRequest<String>> result = whiteBoxResult.get();
+
+        result
+                .doOnSuccess(r -> {
+                    Assert.assertThat(r.handlerContext(), is(not(nullValue())));
+                })
+                .test()
+                .awaitDone(5, TimeUnit.SECONDS)
+                .assertNoErrors()
+                .assertComplete();
     }
 
     @Test(timeout = TIMEOUT)
@@ -320,17 +330,23 @@ public class TLEventProcessorTest {
                 .await(5, TimeUnit.SECONDS);
 
         // Test private method
-        Try<Try<IntermediateRequest<String>>> whiteBoxResult =
-                Try.of(() -> Whitebox.invokeMethod(processor, "extractHeadersAndBuildContext", event, eventName2));
+        Try<Maybe<IntermediateRequest<String>>> whiteBoxResult =
+                Try.of(() -> Whitebox.invokeMethod(processor, "extractHeadersAndBuildContext",
+                        event, eventName2));
 
-        assertTrue("Private method invocation should succeed", whiteBoxResult.isSuccess());
-        Try<IntermediateRequest<String>> result = whiteBoxResult.get();
+        Assert.assertThat(whiteBoxResult.isSuccess(), is(true));
+
+        Maybe<IntermediateRequest<String>> result = whiteBoxResult.get();
+
         result
-                .onFailure(ex -> {
-                    assertTrue(ex instanceof HandlerException);
+                .doOnError(e -> {
+                    Assert.assertThat(e, is(instanceOf(HandlerException.class)));
+                    HandlerException ex = (HandlerException) e;
                     assertNotNull("Error message must not be null", ex.getMessage());
                     assertTrue(((HandlerException) ex).getResponseMsg().contains("Failed to match topic"));
-                });
+                })
+                .test()
+                .awaitDone(5, TimeUnit.SECONDS);
     }
 
     @Test(timeout = TIMEOUT)
@@ -422,20 +438,23 @@ public class TLEventProcessorTest {
         when(event.body()).thenReturn("DEMO PAYLOAD");
 
         // Test private method
-        Try<Try<IntermediateRequest<String>>> whiteBoxResult =
+        Try<Maybe<IntermediateRequest<String>>> whiteBoxResult =
                 Try.of(() -> Whitebox.invokeMethod(processor, "extractHeadersAndBuildContext",
                         event, "foo:bar:v1"));
 
-        Try<IntermediateRequest<String>> iRequest = whiteBoxResult.get();
+        Assert.assertThat(whiteBoxResult.isSuccess(), is(true));
 
-        assertFalse("Private method invocation should fail", whiteBoxResult.isFailure());
+        Maybe<IntermediateRequest<String>> result = whiteBoxResult.get();
 
-        iRequest
-                .onFailure(ex -> {
+        result
+                .doOnError(ex -> {
                     assertEquals("Handler processing should return known error",
                             ProcessingException.class.getSimpleName(),
                             ((ProcessingException) ex).getClass().getSimpleName());
-                });
+                })
+                .test()
+                .awaitDone(5, TimeUnit.SECONDS)
+                .assertError(ProcessingException.class);
     }
 
     @Test(timeout = TIMEOUT)
@@ -476,16 +495,22 @@ public class TLEventProcessorTest {
         when(event.body()).thenReturn("DEMO PAYLOAD");
 
         // Test private method
-        Try<Try<IntermediateRequest<String>>> whiteBoxResult =
+        Try<Maybe<IntermediateRequest<String>>> whiteBoxResult =
                 Try.of(() -> Whitebox.invokeMethod(processor, "extractHeadersAndBuildContext",
                         event, "foo:bar:v1"));
 
-        assertThat(whiteBoxResult.isSuccess(), is(true));
+        Assert.assertThat(whiteBoxResult.isSuccess(), is(true));
 
-        Try<IntermediateRequest<String>> result = whiteBoxResult.get();
-        assertThat(result.isFailure(), is(true));
-        assertThat(result.getCause(), is(instanceOf(SchemaValidationException.class)));
-        assertThat(result.getCause().getMessage(), containsString("validation-failed"));
+        Maybe<IntermediateRequest<String>> result = whiteBoxResult.get();
+
+        result
+                .doOnError(r -> {
+                    Assert.assertThat(r, is(instanceOf(SchemaValidationException.class)));
+                    Assert.assertThat(r.getMessage(), containsString("validation-failed"));
+                })
+                .test()
+                .awaitDone(5, TimeUnit.SECONDS)
+                .assertError(SchemaValidationException.class);
     }
 
     @Test(timeout = TIMEOUT)

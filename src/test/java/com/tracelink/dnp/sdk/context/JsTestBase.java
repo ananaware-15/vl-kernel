@@ -98,13 +98,14 @@ public class JsTestBase extends ContextTestHelper {
         HeadersInternalRequestHeaderV2 header = createRequestHeader();
         ModuleContext moduleContext = buildModuleContext();
 
-        dnpContext = DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
+        dnpContext = (DnpContextRx) DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
                 .withConfig(defaultConfig)
                 .withHeader(header)
                 .withLogger(contextLogger)
                 .withModuleContext(moduleContext)
                 .withVertx(vertx)
-                .buildRx();
+                .buildRx()
+                .blockingGet();
         dnpContextJs = new DnpContextJs(dnpContext);
         allocatedContexts = Lists.newArrayList();
     }

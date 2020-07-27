@@ -23,6 +23,7 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.CompletableSource;
+import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.core.json.jackson.JacksonCodec;
 import io.vertx.reactivex.core.Vertx;
@@ -115,7 +116,7 @@ public class DnpEventProcessorJs<T extends TLObject, V extends TLObject>
     }
 
     @Override
-    protected TLContext buildContext(HeadersInternalRequestHeaderV2 headers, ContextLogger logger) {
+    protected Maybe<TLContext> buildContext(HeadersInternalRequestHeaderV2 headers, ContextLogger logger) {
         return DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.JS)
                 .withConfig(moduleConfig)
                 .withHeader(headers)
@@ -157,6 +158,7 @@ public class DnpEventProcessorJs<T extends TLObject, V extends TLObject>
         }
     }
 
+    @SuppressWarnings("TypeParameterHidesVisibleType")
     private class JsHandler<T extends TLObject, V extends TLObject> extends JsEntity {
         private final DnpJsYml.JsHandlerInfo handlerInfo;
         private final TLHandler annotationData;

@@ -1,36 +1,31 @@
 package com.tracelink.dnp.sdk.context.rx;
 
-import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.metric.MetricClient;
 import com.tracelink.dnp.api.context.policy.rx.PolicyClientRx;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.secret.rx.SecretClientRx;
 import com.tracelink.dnp.api.context.timer.rx.TimerClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
-import com.tracelink.dnp.api.context.worldview.TLDBClient;
-import com.tracelink.dnp.api.context.worldview.WorldviewClient;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
-import com.tracelink.dnp.sdk.authzclient.policy.DnpPolicyClientImpl;
-import com.tracelink.dnp.sdk.authzclient.policy.DnpPolicyClientRxImpl;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.configuration.ConfigurationClientImpl;
 import com.tracelink.dnp.sdk.context.headers.HeadersImpl;
+import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
 import com.tracelink.dnp.sdk.context.timer.rx.TimerClientRxImpl;
 import com.tracelink.dnp.sdk.context.transport.rx.TransportClientRxImpl;
-import com.tracelink.dnp.sdk.context.worldview.TLDBClientsCache;
-import com.tracelink.dnp.sdk.context.worldview.WorldviewClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.AwsHubRx;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientsRxCache;
 import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewClientRxImpl;
+import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
-import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import io.reactivex.Maybe;
 import io.vertx.reactivex.core.Vertx;
@@ -45,6 +40,7 @@ public class DnpContextRxImpl implements DnpContextRx {
     private final SecretClientRx secretClient;
     private final TransportClientRx transportClient;
     private WorldviewClientRx worldviewClient;
+    private final MetricClient metricClient;
 
     /**
      * Construct new DnpContextRxImpl.
@@ -57,6 +53,7 @@ public class DnpContextRxImpl implements DnpContextRx {
         this.timerClient = new TimerClientRxImpl(builder);
         this.transportClient = new TransportClientRxImpl(builder);
         this.secretClient = null;       // TODO
+        this.metricClient = DefaultMetricRegistry.instance();
     }
 
     /**
@@ -148,5 +145,10 @@ public class DnpContextRxImpl implements DnpContextRx {
     @Override
     public WorldviewClientRx worldview() {
         return worldviewClient;
+    }
+
+    @Override
+    public MetricClient metric() {
+        return metricClient;
     }
 }

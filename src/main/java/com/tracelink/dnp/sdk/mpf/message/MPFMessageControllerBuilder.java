@@ -25,6 +25,7 @@ import com.tracelink.dnp.sdk.utils.PojoSchemaUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import io.reactivex.Maybe;
 import io.vertx.reactivex.core.Vertx;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.createLoggerForHandler;
@@ -36,7 +37,7 @@ import static java.util.Objects.isNull;
 public  class MPFMessageControllerBuilder {
 
     private MessageInternal messageInternal;
-    private TLContext context;
+    private Maybe<TLContext> context;
     private MPFContext mpfContext;
     private TLObject payload;
     private TLMessageProcessor messageProcessor;
@@ -87,7 +88,7 @@ public  class MPFMessageControllerBuilder {
         return new MPFMessageController(mpfIntermidateMessage, messageProcessor);
     }
 
-    private TLContext buildContext() {
+    private Maybe<TLContext> buildContext() {
         if (messageProcessor instanceof DnpDeciderProcessor
                 || messageProcessor instanceof DnpActivityProcessor
                 || messageProcessor instanceof DnpNotificationProcessor) {

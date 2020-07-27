@@ -81,9 +81,12 @@ public class DnpActivityProcessorRx extends DnpBaseActivityProcessor {
 
     @Override
     protected Single<TLActivityMessageReturn> handleMessage(MPFIntermidateMessage mpfIntermidateMessage) {
-        DnpContextRx dnpContextRx = (DnpContextRx)mpfIntermidateMessage.getContext();
         MPFContext mpfContext = mpfIntermidateMessage.getMpfContext();
+        return mpfIntermidateMessage.getContext()
+                .switchIfEmpty(Single.error(new IllegalStateException("Fail to get DnpContextRx")))
+                .map(ctx -> (DnpContextRx)ctx)
+                .flatMap(dnpContextRx -> activityMessageHandler.processMessage(dnpContextRx, mpfContext,
+                        mpfIntermidateMessage.getPayload()));
 
-        return activityMessageHandler.processMessage(dnpContextRx , mpfContext, mpfIntermidateMessage.getPayload());
     }
 }

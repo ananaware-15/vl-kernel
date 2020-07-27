@@ -18,6 +18,7 @@ import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
+import io.reactivex.Maybe;
 import io.reactivex.Single;
 
 final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleDelegate {
@@ -38,7 +39,7 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
     }
 
     @Override
-    protected TLContext createStartupContext(ModuleContext moduleContext, JsonObject configMapAsJsonObject) {
+    protected Maybe<TLContext> createStartupContext(ModuleContext moduleContext, JsonObject configMapAsJsonObject) {
         return DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
                 .withVertx(getVertex())
                 .withConfig(configMapAsJsonObject)

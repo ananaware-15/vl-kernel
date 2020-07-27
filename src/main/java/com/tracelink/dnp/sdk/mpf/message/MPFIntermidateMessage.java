@@ -11,13 +11,14 @@ package com.tracelink.dnp.sdk.mpf.message;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.messages.MPFContext;
+import io.reactivex.Maybe;
 
 /**
  * The Intermidate class that contains required information and clients that can be used to execute message handlers
  */
 public class MPFIntermidateMessage {
     private MessageInternal messageInternal;
-    private TLContext context;
+    private Maybe<TLContext> context;
     private MPFContext mpfContext;
     private TLObject payload;
 
@@ -30,11 +31,11 @@ public class MPFIntermidateMessage {
         this.messageInternal = messageInternal;
     }
 
-    public TLContext getContext() {
+    public Maybe<TLContext> getContext() {
         return context;
     }
 
-    public void setContext(TLContext context) {
+    public void setContext(Maybe<TLContext> context) {
         this.context = context;
     }
 
@@ -61,11 +62,11 @@ public class MPFIntermidateMessage {
     /**
      * The constructor for MPFIntermidateMessage
      * @param messageInternal       - messageInternal
-     * @param context               - DnpContext or DnpContextRx
+     * @param context               - Maybe of DnpContext or DnpContextRx
      * @param mpfContext            - An instance of MPFContext implementation
      * @param payload               - payload
      */
-    public MPFIntermidateMessage(MessageInternal messageInternal, TLContext context,
+    public MPFIntermidateMessage(MessageInternal messageInternal, Maybe<TLContext> context,
                                  MPFContext mpfContext, TLObject payload) {
 
         this.messageInternal = messageInternal;

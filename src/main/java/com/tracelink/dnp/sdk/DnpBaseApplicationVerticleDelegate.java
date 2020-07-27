@@ -15,6 +15,7 @@ import com.tracelink.dnp.sdk.mpf.repo.TLNotificationHandlersRepo;
 import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
+import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import java.util.ArrayList;
@@ -43,14 +44,14 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
 
     protected abstract Type getType();
 
-    protected abstract TLContext createStartupContext(ModuleContext moduleContext,
-                                                      JsonObject configMapAsJsonObject);
+    protected abstract Maybe<TLContext> createStartupContext(ModuleContext moduleContext,
+                                                             JsonObject configMapAsJsonObject);
 
     HeadersInternalRequestHeaderV2 createStartupHeaders(ModuleContext moduleContext,
                                                         JsonObject configMapAsJsonObject) {
         HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2()
                 .withLicensePlate(defaultLogger.getLicensePlate())
-                .withDataspace(configMapAsJsonObject.getString("initialInternalDataSpace"));
+                .withDataspace(configMapAsJsonObject.getString("initialOutboundDataSpace"));
         headers.getContext()
                 .withAppName(moduleContext.getAppName())
                 .withOwnerId(configMapAsJsonObject.getString("initialOwner"))
@@ -67,7 +68,6 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     @Override
     Completable registerHandlersAndAppModules(ModuleContext moduleContext, ScanResultHelper scanResultHelper) {
         JsonObject configMapAsJsonObject = JsonObject.of(moduleContext.getConfigMap());
-
         List<Class> eventHandlersClasses = scanResultHelper.getEventHandlersMap()
                 .getOrDefault(this.getClass(), new ArrayList<>());
         List<Class> modulesClasses = scanResultHelper.getModulesMap()
@@ -77,13 +77,14 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
 
         String errMsg = "Error While registering {} with {}";
 
-        return Single.fromCallable(() -> createStartupContext(moduleContext, configMapAsJsonObject))
-                .doOnSuccess(context -> startupContext = context)
-                .doOnError(err -> defaultLogger.error("fail to build startupContext"))
-                .flatMapCompletable(processor -> registerEventHandlers(configMapAsJsonObject, eventHandlersClasses))
-                .doOnError(err -> defaultLogger.error(errMsg, getType(), "event handlers", err))
-                .andThen(registerApplicationModules(parent.moduleContext, modulesClasses))
+        return registerApplicationModules(parent.moduleContext, modulesClasses)
                 .doOnError(err -> defaultLogger.error(errMsg, getType(), "modules", err))
+                .andThen(createStartupContext(moduleContext, configMapAsJsonObject))
+                .doOnSuccess(ctx -> startupContext = ctx)
+                .doOnError(err -> defaultLogger.error("fail to build startupContext"))
+                .ignoreElement()
+                .andThen(registerEventHandlers(configMapAsJsonObject, eventHandlersClasses))
+                .doOnError(err -> defaultLogger.error(errMsg, getType(), "event handlers", err))
                 .andThen(registerMessageHandlers(configMapAsJsonObject, messageHandlersClasses))
                 .doOnError(err -> defaultLogger.error(errMsg, getType(), "message handlers", err));
     }

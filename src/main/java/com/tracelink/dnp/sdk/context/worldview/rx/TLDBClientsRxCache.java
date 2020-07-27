@@ -1,17 +1,23 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.google.common.cache.LoadingCache;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.worldview.TLDBClient;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.sdk.cache.TLCache;
+import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.common.model.tcp.DbConfig;
+import io.reactivex.Maybe;
 import io.vertx.reactivex.core.Vertx;
 
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 
 public class TLDBClientsRxCache implements TLCache {
 
+    private static final ContextLogger LOG = DnpLoggerFactory.builder().createLogger(TLDBClientsRxCache.class);
 
     /**
      * The pair has dbName as left part, appName as right part.
@@ -38,12 +44,15 @@ public class TLDBClientsRxCache implements TLCache {
     public synchronized void init(Vertx vertx) {
         if (!initialized) {
             tldbClients = getLoadingCache(100,
-                    10,
-                    TimeUnit.MINUTES,
-                    dbConfig -> new TLDBClientRxImpl(vertx)
-                            .withDB(dbConfig.getDbName())
+                    30,
+                    TimeUnit.DAYS,
+                    dbConfig -> TLDBClientRxImpl.builder()
+                            .withVertx(vertx)
+                            .withDbName(dbConfig.getDbName())
                             .withAppName(dbConfig.getAppName())
-                            .withDSName(dbConfig.getDataspace())
+                            .withDataspace(dbConfig.getDataspace())
+                            .build()
+                            .initDbInstance(LOG)
             );
             initialized = true;
         }
@@ -51,13 +60,17 @@ public class TLDBClientsRxCache implements TLCache {
 
     /**
      * Get the WvClient for specific dbName and appName
+     * @param vertx     the vertx instance
      * @param dbConfig contains information such as dbName, dsName, and appName
      * @return Try of the client
      */
-    public Try<TLDBClientRx> getClient(DbConfig dbConfig) {
-        return Try.of(() -> tldbClients.get(dbConfig));
+    public Maybe<TLDBClientRx> getClient(Vertx vertx, DbConfig dbConfig) {
+        return vertx.rxExecuteBlocking(promise -> Try.of(() -> tldbClients.get(dbConfig))
+                .onSuccess((Consumer<TLDBClientRx>) promise::complete)
+                .onFailure(promise::fail)
+        );
     }
-
+    
     /**
      * Remove all TLDBClients with appName being the given String appName
      * @param appName         - appName

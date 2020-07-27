@@ -97,7 +97,7 @@ public class DnpNotificationProcessor extends DnpBaseNotificationProcessor {
 
     private Try<TLNotificationMessageReturn> handleMessageNonRx(MPFIntermidateMessage mpfIntermidateMessage) {
 
-        DnpContext dnpContext = (DnpContext)mpfIntermidateMessage.getContext();
+        DnpContext dnpContext = (DnpContext)(mpfIntermidateMessage.getContext().blockingGet());
         MPFContext mpfContext = mpfIntermidateMessage.getMpfContext();
 
         return Try.of(() ->

@@ -10,6 +10,7 @@ import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.worldview.TLDBClientsCache;
+import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientsRxCache;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
@@ -18,6 +19,7 @@ import com.tracelink.dnp.sdk.models.HelloResponse;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.EventBus;
@@ -28,13 +30,16 @@ import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.Mock;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
+import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
 
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
+import static com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils.mockTLDBClientRxInit;
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.hamcrest.Matchers.instanceOf;
@@ -45,6 +50,7 @@ import static org.junit.Assert.assertThat;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
+@PrepareForTest({TLDBClientRxImpl.class})
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 public class DnpContextBuilderTest extends ContextTestHelper {
 
@@ -86,6 +92,7 @@ public class DnpContextBuilderTest extends ContextTestHelper {
         defaultConfig.put("initialOutboundDataSpace", "test");
 
         header = buildHeader();
+        mockTLDBClientRxInit();
         TLDBClientsCache.getInstance().init(vertx);
         TLDBClientsRxCache.getInstance().init(vertx);
 
@@ -95,29 +102,52 @@ public class DnpContextBuilderTest extends ContextTestHelper {
     @Test
     public void testBuildByTypeRx() {
         DnpContextBuilder builder = fill(DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX));
+        
+        builder.build()
+                .doOnSuccess(tlContext -> { 
+                    assertThat(tlContext, is(not(nullValue())));
+                    assertThat(tlContext, is(instanceOf(DnpContextRx.class)));
+                    assertThat(tlContext.log(), is(contextLogger)); 
+                })
+                .test()
+                .awaitDone(5, TimeUnit.SECONDS)
+                .assertComplete();
+        
 
-        TLContext tlContext = builder.build();
-        assertThat(tlContext, is(not(nullValue())));
-        assertThat(tlContext, is(instanceOf(DnpContextRx.class)));
-        assertThat(tlContext.log(), is(contextLogger));
-
-        DnpContextRx dnpContextRx = builder.buildRx();
-        assertThat(dnpContextRx, is(not(nullValue())));
-        assertThat(dnpContextRx.log(), is(contextLogger));
+        builder.buildRx()
+                .doOnSuccess(dnpContextRx -> {
+                    assertThat(dnpContextRx, is(not(nullValue())));
+                    assertThat(dnpContextRx.log(), is(contextLogger));            
+                })
+                .test()
+                .awaitDone(5, TimeUnit.SECONDS)
+                .assertComplete();
+        
     }
 
     @Test
     public void testBuildByTypeNonRx() {
         DnpContextBuilder builder = fill(DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.NON_RX));
 
-        TLContext tlContext = builder.build();
-        assertThat(tlContext, is(not(nullValue())));
-        assertThat(tlContext, is(instanceOf(DnpContext.class)));
-        assertThat(tlContext.log(), is(contextLogger));
+        builder.build()
+                .doOnSuccess(tlContext -> {
+                    assertThat(tlContext, is(not(nullValue())));
+                    assertThat(tlContext, is(instanceOf(DnpContext.class)));
+                    assertThat(tlContext.log(), is(contextLogger));
+                })
+                .test()
+                .awaitDone(5, TimeUnit.SECONDS)
+                .assertComplete();
 
-        DnpContext dnpContext = builder.buildNonRx();
-        assertThat(dnpContext, is(not(nullValue())));
-        assertThat(dnpContext.log(), is(contextLogger));
+
+        builder.buildNonRx()
+                .doOnSuccess(dnpContextRx -> {
+                    assertThat(dnpContextRx, is(not(nullValue())));
+                    assertThat(dnpContextRx.log(), is(contextLogger));
+                })
+                .test()
+                .awaitDone(5, TimeUnit.SECONDS)
+                .assertComplete();
     }
 
     @Test
@@ -126,14 +156,25 @@ public class DnpContextBuilderTest extends ContextTestHelper {
 
         DnpContextBuilder builder = fill(DnpContextBuilder.forProcessor(processor));
 
-        TLContext tlContext = builder.build();
-        assertThat(tlContext, is(not(nullValue())));
-        assertThat(tlContext, is(instanceOf(DnpContextRx.class)));
-        assertThat(tlContext.log(), is(contextLogger));
+        builder.build()
+                .doOnSuccess(tlContext -> {
+                    assertThat(tlContext, is(not(nullValue())));
+                    assertThat(tlContext, is(instanceOf(DnpContextRx.class)));
+                    assertThat(tlContext.log(), is(contextLogger));
+                })
+                .test()
+                .awaitDone(5, TimeUnit.SECONDS)
+                .assertComplete();
 
-        DnpContextRx dnpContextRx = builder.buildRx();
-        assertThat(dnpContextRx, is(not(nullValue())));
-        assertThat(dnpContextRx.log(), is(contextLogger));
+
+        builder.buildRx()
+                .doOnSuccess(dnpContextRx -> {
+                    assertThat(dnpContextRx, is(not(nullValue())));
+                    assertThat(dnpContextRx.log(), is(contextLogger));
+                })
+                .test()
+                .awaitDone(5, TimeUnit.SECONDS)
+                .assertComplete();
     }
 
     @Test
@@ -142,14 +183,25 @@ public class DnpContextBuilderTest extends ContextTestHelper {
 
         DnpContextBuilder builder = fill(DnpContextBuilder.forProcessor(processor));
 
-        TLContext tlContext = builder.build();
-        assertThat(tlContext, is(not(nullValue())));
-        assertThat(tlContext, is(instanceOf(DnpContext.class)));
-        assertThat(tlContext.log(), is(contextLogger));
+        builder.build()
+                .doOnSuccess(tlContext -> {
+                    assertThat(tlContext, is(not(nullValue())));
+                    assertThat(tlContext, is(instanceOf(DnpContext.class)));
+                    assertThat(tlContext.log(), is(contextLogger));
+                })
+                .test()
+                .awaitDone(5, TimeUnit.SECONDS)
+                .assertComplete();
 
-        DnpContext dnpContext = builder.buildNonRx();
-        assertThat(dnpContext, is(not(nullValue())));
-        assertThat(dnpContext.log(), is(contextLogger));
+
+        builder.buildNonRx()
+                .doOnSuccess(dnpContextRx -> {
+                    assertThat(dnpContextRx, is(not(nullValue())));
+                    assertThat(dnpContextRx.log(), is(contextLogger));
+                })
+                .test()
+                .awaitDone(5, TimeUnit.SECONDS)
+                .assertComplete();
     }
 
     private DnpContextBuilder fill(DnpContextBuilder builder) {

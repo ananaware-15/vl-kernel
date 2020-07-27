@@ -1,10 +1,12 @@
-package com.tracelink.dnp.sdk.authzclient.policy;
+package com.tracelink.dnp.sdk.context.policy.rx;
 
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.policy.rx.PolicyClientRx;
 import com.tracelink.dnp.sdk.authzclient.opa.DnpOpaInput;
+import com.tracelink.dnp.sdk.authzclient.opa.EventInfo;
 import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
+import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.authzclient.utils.DnpOpaUtils;
 import com.tracelink.dnp.sdk.authzclient.utils.PolicyUtils;
@@ -53,13 +55,13 @@ public class DnpPolicyClientRxImpl implements PolicyClientRx {
     }
 
     private Single<Boolean> verifyMultiplePolicies(DnpOpaInput opaInputJson, String policyName) {
-        logger.debug("Rx-verifyMultiplePolicies(): policy to verify {}", policyName);
-        logger.debug("Rx-verifyMultiplePolicies(): input to  verify {}", opaInputJson.toJson().toString());
-        PolicyUtils policyUtils = initialize();
-
         if (opaInputJson == null) {
             return Single.just(false);
         }
+
+        logger.debug("Rx-verifyMultiplePolicies(): policy to verify {}", policyName);
+        logger.debug("Rx-verifyMultiplePolicies(): input to  verify {}", opaInputJson.toJson().toString());
+        PolicyUtils policyUtils = initialize();
 
         List<String> availablePolicies
                 = policyUtils.sortAvailablePolicies(TLPolicyLoader.searchPolicyEndWith(policyName));

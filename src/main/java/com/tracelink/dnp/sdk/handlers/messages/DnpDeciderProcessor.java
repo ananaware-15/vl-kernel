@@ -90,7 +90,7 @@ public class DnpDeciderProcessor extends DnpBaseDeciderProcessor {
     }
 
     private Try<TLDeciderMessageReturn> handleMessageNonRx(MPFIntermidateMessage mpfIntermidateMessage) {
-        DnpContext dnpContext = (DnpContext)mpfIntermidateMessage.getContext();
+        DnpContext dnpContext = (DnpContext)(mpfIntermidateMessage.getContext().blockingGet());
         MPFContext mpfContext = mpfIntermidateMessage.getMpfContext();
 
         return Try.of(() ->

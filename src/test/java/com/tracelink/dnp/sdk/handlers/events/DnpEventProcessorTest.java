@@ -12,6 +12,7 @@ import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalR
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
+import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
 import com.tracelink.dnp.sdk.exceptions.HandlerException;
 import com.tracelink.dnp.sdk.handlers.events.ProcessorTestHelper.TLEventHandlerBad;
 import com.tracelink.dnp.sdk.handlers.events.ProcessorTestHelper.TLEventHandlerGood;
@@ -26,6 +27,7 @@ import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.dnp.utils.parser.TypeReferences;
+import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Observer;
 import io.reactivex.Single;
@@ -60,6 +62,7 @@ import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
+import static com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils.mockTLDBClientRxInit;
 import static com.tracelink.dnp.sdk.handlers.events.ProcessorTestHelper.buildProcessor;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.instanceOf;
@@ -74,6 +77,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 @SuppressWarnings({"rawtypes", "unchecked"})
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
+@PrepareForTest({TLDBClientRxImpl.class})
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 public class DnpEventProcessorTest extends ProcessorTestBase {
     
@@ -96,6 +100,7 @@ public class DnpEventProcessorTest extends ProcessorTestBase {
         Whitebox.setInternalState(MPFConfigRetrieverRegistry.class, "initialized", true);
         ProducerRegistry producerRegistry = ProducerRegistry.getInstance();
         Whitebox.setInternalState(producerRegistry, "initialized", true);
+        mockTLDBClientRxInit();
     }
 
     @After
@@ -148,15 +153,23 @@ public class DnpEventProcessorTest extends ProcessorTestBase {
         HeadersInternalRequestHeaderV2 header = buildHeader(eventName, true);
 
         // Test private method
-        Try<TLContext> whiteBoxResult =
+        Try<Maybe<TLContext>> whiteBoxResult =
                 Try.of(() -> Whitebox.invokeMethod(processor, "buildContext",
                         header, contextLogger));
 
         assertThat(whiteBoxResult.isSuccess(), is(true));
 
-        TLContext context = whiteBoxResult.get();
-        assertThat(context, is(not(nullValue())));
-        assertThat(context, is(instanceOf(DnpContext.class)));
+        Maybe<TLContext> context = whiteBoxResult.get();
+
+        context
+                .doOnSuccess(ctx -> {
+                    assertThat(ctx, is(not(nullValue())));
+                    assertThat(ctx, is(instanceOf(DnpContext.class)));
+                })
+                .test()
+                .awaitDone(5, TimeUnit.SECONDS)
+                .assertNoErrors()
+                .assertComplete();
     }
 
     @Test(timeout = TIMEOUT)
@@ -185,7 +198,9 @@ public class DnpEventProcessorTest extends ProcessorTestBase {
                 .withLogger(contextLogger)
                 .withModuleContext(moduleContext)
                 .withVertx(vertx)
-                .buildNonRx();
+                .buildNonRx()
+                .map(DnpContext.class::cast)
+                .blockingGet();
 
         String eventBody = "DEMO PAYLOAD";
         Message<String> event = buildMockEvent(eventName, eventBody);
@@ -248,7 +263,9 @@ public class DnpEventProcessorTest extends ProcessorTestBase {
                 .withLogger(contextLogger)
                 .withModuleContext(moduleContext)
                 .withVertx(vertx)
-                .buildNonRx();
+                .buildNonRx()
+                .map(DnpContext.class::cast)
+                .blockingGet();
 
         String eventBody = "DEMO PAYLOAD";
         Message<String> event = buildMockEvent(eventName, eventBody);
@@ -393,7 +410,9 @@ public class DnpEventProcessorTest extends ProcessorTestBase {
                 .withLogger(contextLogger)
                 .withModuleContext(moduleContext)
                 .withVertx(vertx)
-                .buildNonRx();
+                .buildNonRx()
+                .map(DnpContext.class::cast)
+                .blockingGet();
         processor.register(context);
 
         String headerStr = Json.encode(header);

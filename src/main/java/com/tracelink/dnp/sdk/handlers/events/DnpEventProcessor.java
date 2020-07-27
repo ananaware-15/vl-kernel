@@ -19,6 +19,7 @@ import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
+import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 
@@ -101,9 +102,8 @@ public class DnpEventProcessor<T extends TLObject, V extends TLObject>
         return AnnotationProcessor.getAnnotation(handler.getClass(), TLHandler.class);
     }
 
-    // TODO logger
     @Override
-    protected TLContext buildContext(HeadersInternalRequestHeaderV2 headers, ContextLogger logger) {
+    protected Maybe<TLContext> buildContext(HeadersInternalRequestHeaderV2 headers, ContextLogger logger) {
         return DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.NON_RX)
                 .withConfig(moduleConfig)
                 .withHeader(headers)

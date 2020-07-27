@@ -136,7 +136,7 @@ public class WorldviewDatabaseImpl implements Database {
     }
 
     private Single<TLDatabase> handleInitDbError(Throwable th, ContextLogger logger) {
-        logger.info("Failed to initialize TLDB client.", th);
+        logger.error("Failed to initialize TLDB client.", th);
         return Single.error(toDnpException(th));
     }
 

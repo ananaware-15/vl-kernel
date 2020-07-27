@@ -1,5 +1,8 @@
 package com.tracelink.dnp.sdk.models;
 
+import org.apache.commons.lang3.builder.EqualsBuilder;
+import org.apache.commons.lang3.builder.HashCodeBuilder;
+
 import java.util.Random;
 
 public class Hello {
@@ -22,6 +25,30 @@ public class Hello {
 
     public void setIntValue(int intValue) {
         this.intValue = intValue;
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        if (this == o)
+            return true;
+
+        if (!(o instanceof Hello))
+            return false;
+
+        Hello hello = (Hello) o;
+
+        return new EqualsBuilder()
+                .append(intValue, hello.intValue)
+                .append(strValue, hello.strValue)
+                .isEquals();
+    }
+
+    @Override
+    public int hashCode() {
+        return new HashCodeBuilder(17, 37)
+                .append(strValue)
+                .append(intValue)
+                .toHashCode();
     }
 
     private static int rand() {

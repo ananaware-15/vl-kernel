@@ -8,3 +8,5 @@ target/
 .DS_Store
 examples/
 ignite/
+build/
+src/main/resources/localConfig.json

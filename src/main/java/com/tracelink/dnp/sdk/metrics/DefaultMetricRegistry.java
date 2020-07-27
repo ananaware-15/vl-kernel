@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.metrics;
 
+import com.tracelink.dnp.api.context.metric.MetricClient;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.DistributionSummary;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -12,7 +13,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.function.ToDoubleFunction;
 
-public class DefaultMetricRegistry {
+public class DefaultMetricRegistry implements MetricClient {
 
     private static final DefaultMetricRegistry INSTANCE = new DefaultMetricRegistry();
     private final MeterRegistry registry;

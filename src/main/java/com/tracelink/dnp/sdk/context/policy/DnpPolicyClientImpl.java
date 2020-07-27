@@ -1,11 +1,13 @@
-package com.tracelink.dnp.sdk.authzclient.policy;
+package com.tracelink.dnp.sdk.context.policy;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.policy.PolicyClient;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.sdk.authzclient.opa.DnpOpaInput;
+import com.tracelink.dnp.sdk.authzclient.opa.EventInfo;
 import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
+import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.authzclient.utils.DnpOpaUtils;
 import com.tracelink.dnp.sdk.authzclient.utils.PolicyUtils;
@@ -52,6 +54,10 @@ public class DnpPolicyClientImpl implements PolicyClient {
     }
 
     private Boolean verifyMultiplePolicies(DnpOpaInput opaInputJson, String policyName) throws DnpException {
+        if (opaInputJson == null) {
+            return false;
+        }
+
         logger.debug("NonRx-verifyMultiplePolicies(): policy to verify {}", policyName);
         logger.debug("NonRx-verifyMultiplePolicies(): input to  verify {}", opaInputJson.toJson().toString());
         PolicyUtils policyUtils = initialize();

@@ -172,10 +172,12 @@ public class DnpContextBuilder {
      *
      * @return Instance of DnpContextJs
      */
-    public DnpContextJs buildJs() {
+    public Maybe<TLContext> buildJs() {
         return new DnpContextRxImpl(this)
                 .initialize(this)
                 .map(DnpContextJs::new)
-                .orElseThrow(ex -> new DnpContextInitializationException(BuilderType.JS, ex));
+                .map(TLContext.class::cast)
+                .onErrorResumeNext((Function<? super Throwable, ? extends MaybeSource<? extends TLContext>>) ex ->
+                        Maybe.error(new DnpContextInitializationException(BuilderType.JS, ex)));
     }
 }

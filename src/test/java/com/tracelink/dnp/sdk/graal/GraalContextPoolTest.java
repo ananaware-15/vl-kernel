@@ -1,0 +1,184 @@
+package com.tracelink.dnp.sdk.graal;
+
+import com.google.common.collect.Maps;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
+import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.utils.JsUtils;
+import com.tracelink.dnp.utils.functional.Try;
+import io.vertx.reactivex.core.Vertx;
+import org.graalvm.polyglot.Context;
+import org.graalvm.polyglot.Source;
+import org.junit.Before;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.junit.runners.BlockJUnit4ClassRunner;
+import org.powermock.api.mockito.PowerMockito;
+import org.powermock.core.classloader.annotations.PowerMockIgnore;
+import org.powermock.modules.junit4.PowerMockRunner;
+import org.powermock.modules.junit4.PowerMockRunnerDelegate;
+
+import java.nio.file.Files;
+import java.nio.file.Paths;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+
+import static org.hamcrest.Matchers.instanceOf;
+import static org.hamcrest.Matchers.is;
+import static org.junit.Assert.assertThat;
+
+@RunWith(PowerMockRunner.class)
+@PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
+@PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
+public class GraalContextPoolTest {
+
+    private static final String scriptLocationBase = "src/test/resources/js/pool/";
+
+    private GraalEngine graalEngine;
+    private ModuleContext moduleContext;
+    private final Map<String, Object> configMap = Maps.newHashMap();
+
+    @Before
+    public void beforeEach() {
+        Vertx vertx = PowerMockito.mock(Vertx.class);
+        ContextLogger contextLogger = PowerMockito.mock(ContextLogger.class);
+
+        graalEngine = new GraalEngine(vertx, contextLogger);
+
+        moduleContext = PowerMockito.mock(ModuleContext.class);
+        PowerMockito.when(moduleContext.getConfigMap()).thenReturn(configMap);
+    }
+
+    @Test
+    public void borrowReturnContextTest() {
+        configMap.put("jsContextMinIdle", 1);
+        configMap.put("jsContextMaxIdle", 1);
+        configMap.put("jsContextMaxTotal", 3);
+
+        GraalContextPool pool = new GraalContextPool(graalEngine, moduleContext);
+
+        // Borrow a context
+        Try<Context> contextTry = pool.borrowContext();
+        assertThat(contextTry.isSuccess(), is(true));
+        Context context = contextTry.get();
+
+        // Return
+        Try<Void> returnTry = pool.returnContext(context);
+        assertThat(returnTry.isSuccess(), is(true));
+
+        // Get it back again
+        contextTry = pool.borrowContext();
+
+        // Sould be the same context
+        assertThat(contextTry.isSuccess(), is(true));
+        assertThat(contextTry.get().hashCode(), is(context.hashCode()));
+    }
+
+    @Test
+    public void borrowContextFailMaxCount() {
+        int maxTotal = 3;
+        int getTotal = maxTotal + 1;
+
+        configMap.put("jsContextMinIdle", 1);
+        configMap.put("jsContextMaxIdle", 1);
+        configMap.put("jsContextMaxTotal", maxTotal);
+
+        GraalContextPool pool = new GraalContextPool(graalEngine, moduleContext);
+
+        List<Try<Context>> contextTries =
+                IntStream.range(0, getTotal).mapToObj(i -> pool.borrowContext()).collect(Collectors.toList());
+
+        for (int i = 0; i < getTotal; i++) {
+            Try<Context> contextTry = contextTries.get(i);
+            if (i < maxTotal) {
+                assertThat(contextTry.isSuccess(), is(true));
+            } else {
+                assertThat(contextTry.isSuccess(), is(false));
+                assertThat(contextTry.getCause(), is(instanceOf(ServiceTemporaryUnavailableException.class)));
+            }
+        }
+    }
+
+    @Test
+    public void testReuseContext() throws Throwable {
+        GraalContextPool pool = new GraalContextPool(graalEngine, moduleContext);
+
+        // Borrow a context and run handler-1
+        Try<Context> contextTry = pool.borrowContext();
+        assertThat(contextTry.isSuccess(), is(true));
+        Context context = contextTry.get();
+
+        String message = executeHandler(context, "handleEvent1.js");
+        assertThat(message, is("handleEvent-1"));
+
+        // Return context to pool
+        pool.returnContext(context);
+
+        // Re-borrow context for handler-2
+        contextTry = pool.borrowContext();
+        assertThat(contextTry.isSuccess(), is(true));
+        assertThat(contextTry.get().hashCode(), is(context.hashCode()));
+
+        context = contextTry.get();
+        message = executeHandler(context, "handleEvent2.js");
+        assertThat(message, is("handleEvent-2"));
+    }
+
+    @Test
+    public void getStatsTest() throws Throwable {
+        configMap.put("jsContextMinIdle", 1);
+        configMap.put("jsContextMaxIdle", 2);
+        configMap.put("jsContextMaxTotal", 4);
+
+        GraalContextPool pool = new GraalContextPool(graalEngine, moduleContext);
+        Map<String, Object> stats = pool.getStats();
+        assertThat(stats.containsKey("numActive"), is(true));
+        assertThat(stats.containsKey("numIdle"), is(true));
+        assertThat(stats.get("numActive"), is(0));
+        assertThat(stats.get("numIdle"), is(0));
+
+        Context context1 = pool.borrowContext().orElseThrow(ex -> ex);
+        stats = pool.getStats();
+        assertThat(stats.get("numActive"), is(1));
+        assertThat(stats.get("numIdle"), is(0));
+
+        pool.returnContext(context1);
+        stats = pool.getStats();
+        assertThat(stats.get("numActive"), is(0));
+        assertThat(stats.get("numIdle"), is(1));
+
+        context1 = pool.borrowContext().orElseThrow(ex -> ex);
+        Context context2 = pool.borrowContext().orElseThrow(ex -> ex);
+        Context context3 = pool.borrowContext().orElseThrow(ex -> ex);
+        stats = pool.getStats();
+        assertThat(stats.get("numActive"), is(3));
+        assertThat(stats.get("numIdle"), is(0));
+
+        pool.returnContext(context1);
+        pool.returnContext(context2);
+        stats = pool.getStats();
+        assertThat(stats.get("numActive"), is(1));
+        assertThat(stats.get("numIdle"), is(2));
+
+        pool.returnContext(context3);
+        stats = pool.getStats();
+        assertThat(stats.get("numActive"), is(0));
+        assertThat(stats.get("numIdle"), is(2));
+    }
+
+    private String executeHandler(Context context, String scriptName) throws Throwable {
+        String scriptLocation = scriptLocationBase + scriptName;
+        return Try.of(() -> Files.readString(Paths.get(scriptLocation)))
+                .map(source -> context.eval(Source.create(JsUtils.LANG, source)))
+                .map(val -> context.getBindings(JsUtils.LANG).getMember("handleEvent"))
+                .filter(Objects::nonNull)
+                .map(val -> val.execute())
+                .map(val -> val.as(Map.class))
+                .map(map -> map.get("message"))
+                .map(Object::toString)
+                .orElseThrow(ex -> ex);
+    }
+}

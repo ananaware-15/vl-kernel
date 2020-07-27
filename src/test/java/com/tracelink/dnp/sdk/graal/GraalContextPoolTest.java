@@ -23,6 +23,7 @@ import java.nio.file.Paths;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
@@ -40,6 +41,7 @@ public class GraalContextPoolTest {
     private GraalEngine graalEngine;
     private ModuleContext moduleContext;
     private final Map<String, Object> configMap = Maps.newHashMap();
+    private final ConcurrentHashMap<String, Source> sourceMap = new ConcurrentHashMap<>();
 
     @Before
     public void beforeEach() {
@@ -125,6 +127,18 @@ public class GraalContextPoolTest {
         context = contextTry.get();
         message = executeHandler(context, "handleEvent2.js");
         assertThat(message, is("handleEvent-2"));
+
+        // Return context to pool
+        pool.returnContext(context);
+
+        // Re-borrow context for handler-1 again
+        contextTry = pool.borrowContext();
+        assertThat(contextTry.isSuccess(), is(true));
+        assertThat(contextTry.get().hashCode(), is(context.hashCode()));
+
+        context = contextTry.get();
+        message = executeHandler(context, "handleEvent1.js");
+        assertThat(message, is("handleEvent-1"));
     }
 
     @Test
@@ -170,9 +184,8 @@ public class GraalContextPoolTest {
     }
 
     private String executeHandler(Context context, String scriptName) throws Throwable {
-        String scriptLocation = scriptLocationBase + scriptName;
-        return Try.of(() -> Files.readString(Paths.get(scriptLocation)))
-                .map(source -> context.eval(Source.create(JsUtils.LANG, source)))
+        return Try.ofNullable(getSource(scriptName))
+                .map(context::eval)
                 .map(val -> context.getBindings(JsUtils.LANG).getMember("handleEvent"))
                 .filter(Objects::nonNull)
                 .map(val -> val.execute())
@@ -180,5 +193,15 @@ public class GraalContextPoolTest {
                 .map(map -> map.get("message"))
                 .map(Object::toString)
                 .orElseThrow(ex -> ex);
+    }
+
+    private Source getSource(String scriptName) {
+        return sourceMap.computeIfAbsent(scriptName, name -> {
+            String scriptLocation = scriptLocationBase + scriptName;
+            return Try.of(() -> Paths.get(scriptLocation))
+                    .mapTry(Files::readString)
+                    .map(source -> Source.create(JsUtils.LANG, source))
+                    .getOrElseGet(ex -> null);
+        });
     }
 }

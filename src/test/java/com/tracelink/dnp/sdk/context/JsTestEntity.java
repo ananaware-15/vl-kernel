@@ -2,7 +2,7 @@ package com.tracelink.dnp.sdk.context;
 
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
-import com.tracelink.dnp.sdk.context.js.JsEntity;
+import com.tracelink.dnp.sdk.graal.JsEntity;
 import com.tracelink.dnp.sdk.graal.GraalContextPool;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import io.reactivex.Single;

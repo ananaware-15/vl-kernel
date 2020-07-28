@@ -11,8 +11,10 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import io.reactivex.Single;
+import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.MapUtils;
 import org.graalvm.polyglot.Context;
+import org.graalvm.polyglot.PolyglotException;
 import org.graalvm.polyglot.Source;
 import org.graalvm.polyglot.Value;
 import org.graalvm.polyglot.proxy.ProxyExecutable;
@@ -20,6 +22,7 @@ import org.graalvm.polyglot.proxy.ProxyExecutable;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Paths;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
@@ -107,6 +110,34 @@ public class JsEntity {
             } else {
                 throw new UnsupportedOperationException(funcName);
             }
+        }).recoverWith(ex -> {
+            Throwable throwable = ex;
+            if (ex instanceof PolyglotException) {
+                // If this is a JavaScript Error the exception message will be "ErrorName: Message"
+                List<String> exParts = Try.ofNullable(ex.getMessage())
+                        .filter(msg -> msg.contains(":"))
+                        .map(msg -> {
+                            int idx = msg.indexOf(":");
+                            String name = msg.substring(0, idx).trim();
+                            String message = msg.substring(idx + 1).trim();
+                            return Lists.newArrayList(name, message);
+                        })
+                        .getOrElseGet(ex1 -> new ArrayList<>());
+
+                if (CollectionUtils.isNotEmpty(exParts)) {
+                    Try.ofNullable(ex.getStackTrace())
+                            .filter(trace -> trace.length > 0)
+                            .map(trace -> trace[0])
+                            .map(StackTraceElement::toString)
+                            .onSuccess(str -> exParts.add("at " + str));
+
+                    throwable = getJsError(exParts)
+                            .map(JsError::toThrowable)
+                            .getOrElseGet(ex1 -> ex);
+                }
+            }
+
+            return Try.failure(throwable);
         });
     }
 
@@ -257,10 +288,7 @@ public class JsEntity {
                         .getOrElseGet(th -> "");
 
                 // If "name" is a JSErrorType then this is a JavaScript error
-                jsError = Try.of(() -> JSErrorType.valueOf(name))
-                        .map(err -> "JavaScript error '" + name + ": " + message + "' " + stack)
-                        .map(this::genJsError)
-                        .getOrElseGet(th -> null);
+                jsError = getJsError(name, message, stack).getOrElseGet(th -> null);
             }
 
             if (jsError == null) {
@@ -271,6 +299,19 @@ public class JsEntity {
 
             return jsError.toThrowable();
         });
+    }
+
+    private Try<JsError> getJsError(List<String> parts) {
+        String name = parts.get(0);
+        String message = (parts.size() > 1) ? parts.get(1) : "";
+        String stack = (parts.size() > 2) ? parts.get(2) : "";
+        return getJsError(name, message, stack);
+    }
+
+    private Try<JsError> getJsError(String name, String message, String stack) {
+        return Try.of(() -> JSErrorType.valueOf(name))
+                .map(err -> "JavaScript error '" + name + ": " + message + "' " + stack)
+                .map(this::genJsError);
     }
 
     private JsError genJsError(String msg) {

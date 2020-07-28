@@ -36,6 +36,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 
 public class JsTestBase extends ContextTestHelper {
+    protected static final long TIMEOUT = 10000;
+
     private static Vertx vertx;
     protected static GraalContextPool contextPool;
 

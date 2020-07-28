@@ -37,7 +37,6 @@ import static org.mockito.ArgumentMatchers.anyString;
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 public class EventClientJsTest extends JsTestBase {
 
-    private static final long TIMEOUT = 10000;
     private static final String scriptLocation = "src/test/resources/js/context/event/eventClientTest.js";
     private static final String REQ_MSG = "DEMO";
     private static final String RESP_MSG = ":RESP";

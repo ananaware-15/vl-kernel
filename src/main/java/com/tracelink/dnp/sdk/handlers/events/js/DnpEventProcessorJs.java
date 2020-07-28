@@ -10,7 +10,7 @@ import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRe
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
-import com.tracelink.dnp.sdk.context.js.JsEntity;
+import com.tracelink.dnp.sdk.graal.JsEntity;
 import com.tracelink.dnp.sdk.graal.GraalContextPool;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpBaseEventProcessor;

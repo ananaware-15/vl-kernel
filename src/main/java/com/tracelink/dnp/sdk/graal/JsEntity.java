@@ -1,9 +1,10 @@
-package com.tracelink.dnp.sdk.context.js;
+package com.tracelink.dnp.sdk.graal;
 
 import com.google.common.collect.Lists;
 import com.oracle.truffle.js.runtime.JSErrorType;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
-import com.tracelink.dnp.sdk.graal.GraalContextPool;
+import com.tracelink.dnp.sdk.context.js.DnpContextJs;
+import com.tracelink.dnp.sdk.context.js.JsError;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;

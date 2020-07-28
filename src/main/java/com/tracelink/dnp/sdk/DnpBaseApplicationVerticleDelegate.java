@@ -5,10 +5,14 @@ import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.TLApplicationVerticle.InternalDelegate;
 import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
+import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
+import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
+import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
+import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLActivityHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLDecidersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLNotificationHandlersRepo;
@@ -31,6 +35,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     protected TLDecidersRepo decidersRepo = TLDecidersRepo.getInstance();
     protected TLActivityHandlersRepo activityHandlersRepo = TLActivityHandlersRepo.getInstance();
     protected TLNotificationHandlersRepo notificationHandlersRepo = TLNotificationHandlersRepo.getInstance();
+    private TLMessagePipelineManager messagePipelineManager;
 
     enum Type {
         Dnp,
@@ -40,6 +45,10 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
 
     DnpBaseApplicationVerticleDelegate(TLApplicationVerticle parent) {
         super(parent);
+        ProducerRegistry.getInstance().init(getVertex());
+        MPFConfigRetrieverRegistry.getInstance().init(getVertex());
+        MPFMessagePipelineManagerRegistry.getInstance().init(parent.moduleContext, parent.baseLogger, getVertex());
+        messagePipelineManager = MPFMessagePipelineManagerRegistry.getInstance().getTlMessagePipelineManager();
     }
 
     protected abstract Type getType();
@@ -109,6 +118,19 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                         + " event handler, error: ", ex))
                 // ignore error if handler fails to register, we want to keep proceeding
                 .onErrorComplete();
+    }
+
+    @Override
+    Completable startMessagePipelineManager(ModuleContext moduleContext, ScanResultHelper scanResultHelper) {
+
+        if (scanResultHelper.messageHandlersMap.size() == 0) {
+            // No message handler scanned, no need to start message pipeline manager
+            return Completable.complete();
+        } else {
+            return messagePipelineManager.start()
+                    .doOnError(err -> defaultLogger.error("Fail to start message pipeline manager", err))
+                    .doOnComplete(() -> defaultLogger.info("Successfully start the message pipeline"));
+        }
     }
 
     /**

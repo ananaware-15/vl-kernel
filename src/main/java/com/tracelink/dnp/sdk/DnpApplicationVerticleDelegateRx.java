@@ -28,9 +28,6 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
         // and uninitialized in rxUnRegisterConsumers method
         TLDBClientsRxCache.getInstance().init(getVertex());
         TLOpaClient.getInstance().init(getVertex());
-        ProducerRegistry.getInstance().init(getVertex());
-        MPFConfigRetrieverRegistry.getInstance().init(getVertex());
-        MPFMessagePipelineManagerRegistry.getInstance().init(parent.moduleContext, parent.baseLogger, getVertex());
     }
 
     @Override

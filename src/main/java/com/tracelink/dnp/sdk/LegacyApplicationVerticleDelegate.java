@@ -232,6 +232,11 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
                 .doOnError(err -> defaultLogger.error("Error While registering Legacy handlers or modules: ", err));
     }
 
+    @Override
+    Completable startMessagePipelineManager(ModuleContext moduleContext, ScanResultHelper scanResultHelper) {
+        return Completable.complete();
+    }
+
     /**
      * Helper method to register event handlers
      *

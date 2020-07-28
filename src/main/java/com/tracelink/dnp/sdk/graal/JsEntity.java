@@ -82,9 +82,9 @@ public class JsEntity {
      * @param funcArgs     the java script args of the function to be executed.
      * @return returns a Try with graal Value of the execution result.
      */
-    public Try<Value> execute(DnpContextJs dnpContextJs,
-                              String funcName,
-                              Object... funcArgs) {
+    private Try<Value> execute(DnpContextJs dnpContextJs,
+                               String funcName,
+                               Object... funcArgs) {
         return Try.ofNullable(dnpContextJs.getContext())
                 .flatMap(gctx -> execute(gctx, funcName, funcArgs));
     }
@@ -97,7 +97,7 @@ public class JsEntity {
      * @param funcArgs the java script args of the function to be executed.
      * @return returns a Try with graal Value of the execution result.
      */
-    public Try<Value> execute(Context context, String funcName, Object... funcArgs) {
+    private Try<Value> execute(Context context, String funcName, Object... funcArgs) {
         return Try.of(() -> {
             context.eval(sourceCode);//this is evaluated the first time then it is used from cache.
             Value jsBinding = context.getBindings(JsUtils.LANG);
@@ -146,9 +146,9 @@ public class JsEntity {
      * @param funcArgs     the java script args of the function to be executed.
      * @return returns a Single with graal Value as a String of the execution result.
      */
-    public Single<String> asyncExecute(DnpContextJs dnpContextJs,
-                                       String funcName,
-                                       Object... funcArgs) {
+    private Single<String> asyncExecute(DnpContextJs dnpContextJs,
+                                        String funcName,
+                                        Object... funcArgs) {
         return Single.just(dnpContextJs.getContext())
                 .flatMap(gctx -> asyncExecute(gctx, funcName, funcArgs));
     }
@@ -162,7 +162,7 @@ public class JsEntity {
      * @param funcArgs the java script args of the function to be executed.
      * @return returns a Single with graal Value as a String of the execution result.
      */
-    public Single<String> asyncExecute(Context context, String funcName, Object... funcArgs) {
+    private Single<String> asyncExecute(Context context, String funcName, Object... funcArgs) {
         return RxUtils.fromFuture(asyncExecuteAsFuture(context, funcName, funcArgs));
     }
 
@@ -175,7 +175,7 @@ public class JsEntity {
      * @param funcArgs the java script args of the function to be executed.
      * @return a CompletableFuture with graal Value as a String of the execution result.
      */
-    public CompletableFuture<String> asyncExecuteAsFuture(Context context, String funcName, Object... funcArgs) {
+    private CompletableFuture<String> asyncExecuteAsFuture(Context context, String funcName, Object... funcArgs) {
         final CompletableFuture<String> future = new CompletableFuture<>();
 
         ProxyExecutable onResolve = onResoleArguments -> {

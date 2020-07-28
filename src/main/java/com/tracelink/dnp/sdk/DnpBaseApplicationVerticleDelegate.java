@@ -11,6 +11,7 @@ import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
+import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import org.apache.commons.collections4.CollectionUtils;
@@ -20,12 +21,13 @@ import java.util.stream.Collectors;
 
 abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     TLContext startupContext;
-    private List<TLApplicationModuleHolder> appModuleHolders = Lists.newArrayList();
-    private List<TLEventProcessor> eventProcessors = Lists.newArrayList();
+    protected List<TLApplicationModuleHolder> appModuleHolders = Lists.newArrayList();
+    protected List<TLEventProcessor> eventProcessors = Lists.newArrayList();
 
     enum Type {
         Dnp,
-        DnpRx
+        DnpRx,
+        DnpJs
     }
 
     DnpBaseApplicationVerticleDelegate(TLApplicationVerticle parent) {
@@ -34,14 +36,14 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
 
     protected abstract Type getType();
 
-    protected abstract TLContext createStartupContext(ModuleContext moduleContext,
-                                                      JsonObject configMapAsJsonObject);
+    protected abstract Maybe<TLContext> createStartupContext(ModuleContext moduleContext,
+                                                             JsonObject configMapAsJsonObject);
 
     HeadersInternalRequestHeaderV2 createStartupHeaders(ModuleContext moduleContext,
                                                         JsonObject configMapAsJsonObject) {
         HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2()
                 .withLicensePlate(defaultLogger.getLicensePlate())
-                .withDataspace(configMapAsJsonObject.getString("initialInternalDataSpace"));
+                .withDataspace(configMapAsJsonObject.getString("initialOutboundDataSpace"));
         headers.getContext()
                 .withAppName(moduleContext.getAppName())
                 .withOwnerId(configMapAsJsonObject.getString("initialOwner"))
@@ -54,17 +56,17 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                                             List<Class> handlersClasses,
                                             List<Class> modulesClasses) {
         JsonObject configMapAsJsonObject = JsonObject.of(moduleContext.getConfigMap());
-
-        return Single.fromCallable(() -> createStartupContext(moduleContext, configMapAsJsonObject))
-                .doOnSuccess(context -> startupContext = context)
-                .flatMapCompletable(processor -> registerEventHandlers(configMapAsJsonObject, handlersClasses))
-                .andThen(registerApplicationModules(parent.moduleContext, modulesClasses))
+        return registerApplicationModules(parent.moduleContext, modulesClasses)
+                .andThen(createStartupContext(moduleContext, configMapAsJsonObject))
+                .doOnSuccess(ctx -> startupContext = ctx)
+                .ignoreElement()
+                .andThen(registerEventHandlers(configMapAsJsonObject, handlersClasses))
                 .doOnError(err -> defaultLogger.error("Error While registering " + getType()
                         + " handlers or modules: ", err));
     }
 
-    private Completable registerEventHandlers(JsonObject configMapAsJsonObject,
-                                              List<Class> handlersClasses) {
+    protected Completable registerEventHandlers(JsonObject configMapAsJsonObject,
+                                                List<Class> handlersClasses) {
         return Single.just(handlersClasses)
                 .flatMapCompletable(listClasses -> Observable.fromIterable(listClasses)
                         .flatMapCompletable(classHandler ->
@@ -87,7 +89,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
 
     abstract Single<TLEventProcessor> createProcessor(Class clazz, JsonObject configMapAsJsonObject);
 
-    private Completable registerApplicationModules(ModuleContext moduleContext, List<Class> modulesClasses) {
+    protected Completable registerApplicationModules(ModuleContext moduleContext, List<Class> modulesClasses) {
         return Single.just(modulesClasses)
                 .flatMapCompletable(listClasses -> Observable.fromIterable(listClasses)
                         .flatMapCompletable(appModuleClass ->

@@ -5,12 +5,16 @@ import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.exceptions.DnpContextInitializationException;
 import com.tracelink.dnp.sdk.handlers.events.DnpEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.rx.DnpEventProcessorRx;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import io.reactivex.Maybe;
+import io.reactivex.MaybeSource;
+import io.reactivex.functions.Function;
 import io.vertx.reactivex.core.Vertx;
 
 @SuppressWarnings("rawtypes")
@@ -25,7 +29,8 @@ public class DnpContextBuilder {
 
     public enum BuilderType {
         RX,
-        NON_RX
+        NON_RX,
+        JS
     }
 
     /**
@@ -132,7 +137,7 @@ public class DnpContextBuilder {
         return this;
     }
 
-    public TLContext build() {
+    public Maybe<TLContext> build() {
         return builderType == BuilderType.RX ? buildRx() : buildNonRx();
     }
 
@@ -141,10 +146,12 @@ public class DnpContextBuilder {
      *
      * @return Instance of DnpContextRx
      */
-    public DnpContextRx buildRx() {
+    public Maybe<TLContext> buildRx() {
         return new DnpContextRxImpl(this)
                 .initialize(this)
-                .orElseThrow(ex -> new DnpContextInitializationException(BuilderType.RX, ex));
+                .map(TLContext.class::cast)
+                .onErrorResumeNext((Function<? super Throwable, ? extends MaybeSource<? extends TLContext>>) ex ->
+                        Maybe.error(new DnpContextInitializationException(BuilderType.RX, ex)));
     }
 
     /**
@@ -152,9 +159,25 @@ public class DnpContextBuilder {
      *
      * @return Instance of DnpContext
      */
-    public DnpContext buildNonRx() {
+    public Maybe<TLContext> buildNonRx() {
         return new DnpContextImpl(this)
                 .initialize(this)
-                .orElseThrow(ex -> new DnpContextInitializationException(BuilderType.NON_RX, ex));
+                .map(TLContext.class::cast)
+                .onErrorResumeNext((Function<? super Throwable, ? extends MaybeSource<? extends TLContext>>) ex ->
+                        Maybe.error(new DnpContextInitializationException(BuilderType.NON_RX, ex)));
+    }
+
+    /**
+     * Build a new DnpContextJs.
+     *
+     * @return Instance of DnpContextJs
+     */
+    public Maybe<TLContext> buildJs() {
+        return new DnpContextRxImpl(this)
+                .initialize(this)
+                .map(DnpContextJs::new)
+                .map(TLContext.class::cast)
+                .onErrorResumeNext((Function<? super Throwable, ? extends MaybeSource<? extends TLContext>>) ex ->
+                        Maybe.error(new DnpContextInitializationException(BuilderType.JS, ex)));
     }
 }

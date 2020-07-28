@@ -41,7 +41,6 @@ import static org.mockito.ArgumentMatchers.anyString;
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 public class PolicyClientJsTest extends JsTestBase {
 
-    private static final long TIMEOUT = 10000;
     private static final String scriptLocation = "src/test/resources/js/context/policy/policyClientTest.js";
     private static final String ERR_MSG = "Expected error";
 

@@ -17,11 +17,13 @@ import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import org.apache.commons.lang3.NotImplementedException;
+import org.apache.commons.lang3.StringUtils;
 
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+import static com.tracelink.dnp.sdk.context.SchemasRepo.loadJsSchemasToCacheRepo;
 import static com.tracelink.dnp.sdk.utils.JsUtils.JS_DIRECTORY;
 
 public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticleDelegate {
@@ -122,8 +124,9 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
                                 Single.just(new DnpApplicationModuleHolderJs(moduleName, createGraalContextPool()))
                                         .map(appModuleHolders::add)
                                         .ignoreElement()
-                                        //TODO load schema for JS
-                                        //.andThen(loadSchemasToCacheRepo(moduleContext, moduleName, defaultLogger))
+                                        .andThen(loadJsSchemasToCacheRepo(moduleContext,
+                                                StringUtils.joinWith("/", JS_DIRECTORY, moduleName),
+                                                defaultLogger))
                                         // ignore the error if modules fails to register or fail to load schemas,
                                         // move to next
                                         .onErrorComplete()))

@@ -20,7 +20,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
-import static com.tracelink.dnp.sdk.TLApplicationVerticle.EVENTS_KEY;
 import static java.lang.String.format;
 import static org.apache.commons.collections4.IteratorUtils.toList;
 import static org.apache.commons.lang3.StringUtils.isEmpty;
@@ -28,7 +27,7 @@ import static org.apache.commons.lang3.StringUtils.join;
 import static org.apache.commons.lang3.StringUtils.splitByWholeSeparatorPreserveAllTokens;
 
 public class JsonSchemaManager {
-
+    private static final String EVENTS_KEY = "events";
     private static final JsonSchemaManager INSTANCE = new JsonSchemaManager();
     private JsonValidator validator = JsonSchemaFactory.byDefault().getValidator();
     private Map<String, JsonNode> topicToHeadersMap;
@@ -96,7 +95,7 @@ public class JsonSchemaManager {
      * Completes the method if validation passes, otherwise return an error
      *
      * @param processingReport ProcessingReport
-     * @param jsonInput Input Json
+     * @param jsonInput        Input Json
      * @return Completable
      */
     private Try<Void> processValidationReport(ProcessingReport processingReport, String jsonInput) {
@@ -114,7 +113,7 @@ public class JsonSchemaManager {
      * Helper method to validate json
      * Will either complete this method or return an error if validation fails
      *
-     * @param schema Schema to validate the input against
+     * @param schema    Schema to validate the input against
      * @param jsonInput input json
      * @return Completable
      */
@@ -140,10 +139,9 @@ public class JsonSchemaManager {
      * Validate the JSON input against the JSON schema.
      * This is used for validating both events and headers
      *
-     *
-     * @param appName app name
-     * @param jsonInput The JSON string to be validated
-     * @param topic     The topic of the schema to validate
+     * @param appName       app name
+     * @param jsonInput     The JSON string to be validated
+     * @param topic         The topic of the schema to validate
      * @param contextLogger the context logger
      * @return Return input string in Success() if valid
      */
@@ -152,7 +150,7 @@ public class JsonSchemaManager {
             contextLogger.error("Invalid arguments found while trying to validate json, either jsonInput is null "
                     + "or topic is empty");
             return Try.failure(new SchemaValidationException(
-                            "Validation failed for jsonInput. Invalid input arguments."));
+                    "Validation failed for jsonInput. Invalid input arguments."));
         } else {
             return retrieveSchema(appName, topic, contextLogger)
                     .flatMap(schema -> validate(schema, jsonInput));

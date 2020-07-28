@@ -1,9 +1,10 @@
 package com.tracelink.dnp.sdk.context.transport.js;
 
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
 import com.tracelink.dnp.sdk.context.JsTestBase;
-import com.tracelink.dnp.sdk.graal.GraalEventContext;
+import com.tracelink.dnp.sdk.context.JsTestEntity;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
 import com.tracelink.dnp.utils.parser.Json;
@@ -42,13 +43,17 @@ public class EventClientJsTest extends JsTestBase {
     private static final String RESP_MSG = ":RESP";
     private static final String ERR_MSG = "Expected error";
 
-    private GraalEventContext graalEventContext;
+    private JsTestEntity jsEntity;
+
+    public EventClientJsTest() {
+        super(scriptLocation);
+    }
 
     @Before
     public void beforeEach() throws Exception {
         super.beforeEach();
 
-        graalEventContext = createEventContext(scriptLocation);
+        jsEntity = createEntity();
     }
 
     @Test(timeout = TIMEOUT)
@@ -57,8 +62,7 @@ public class EventClientJsTest extends JsTestBase {
         AtomicBoolean complete = new AtomicBoolean(false);
 
         HelloRequest request = new HelloRequest(REQ_MSG);
-        String event = Json.encode(request).orElse("");
-        graalEventContext.handleEvent(event)
+        asyncExecute(request)
                 .doOnSuccess(data -> {
                     assertThat(data, is(not(emptyOrNullString())));
 
@@ -78,11 +82,9 @@ public class EventClientJsTest extends JsTestBase {
         mockEventBusForResponseSuccess("myapp");
         AtomicBoolean complete = new AtomicBoolean(false);
 
-        var graalEventContext = createEventContext(dnpContextJs, scriptLocation, "handleEventForApp");
-
         HelloRequest request = new HelloRequest(REQ_MSG);
-        String event = Json.encode(request).orElse("");
-        graalEventContext.handleEvent(event)
+        jsEntity = createEntity("handleEventForApp");
+        asyncExecute(request)
                 .doOnSuccess(data -> {
                     assertThat(data, is(not(emptyOrNullString())));
 
@@ -103,8 +105,7 @@ public class EventClientJsTest extends JsTestBase {
         AtomicBoolean complete = new AtomicBoolean(false);
 
         HelloRequest request = new HelloRequest(REQ_MSG);
-        String event = Json.encode(request).orElse("");
-        graalEventContext.handleEvent(event)
+        asyncExecute(request)
                 .doOnError(ex -> {
                     assertThat(ex, is(not(nullValue())));
                     assertThat(ex.getMessage(), is(ERR_MSG));
@@ -121,16 +122,20 @@ public class EventClientJsTest extends JsTestBase {
         AtomicBoolean complete = new AtomicBoolean(false);
 
         HelloRequest request = new HelloRequest("throwThen");
-        String event = Json.encode(request).orElse("");
-        graalEventContext.handleEvent(event)
+        asyncExecute(request)
                 .doOnError(ex -> {
                     assertThat(ex, is(not(nullValue())));
-                    assertThat(ex.getMessage(), startsWith("[foo:foo-bar:v1] JavaScript error 'Error: Bad request'"));
+                    assertThat(ex.getMessage(), startsWith("JavaScript error 'Error: Bad request'"));
                     complete.set(true);
                 })
                 .test()
-                .assertError(ex -> ex instanceof IllegalArgumentException);
+                .assertError(ex -> ex instanceof InternalServerErrorException);
         assertThat(complete.get(), is(true));
+    }
+
+    private Single<String> asyncExecute(HelloRequest request) {
+        String event = Json.encode(request).orElse("");
+        return jsEntity.asyncExecute(event);
     }
 
     private void mockEventBusForResponseSuccess() {

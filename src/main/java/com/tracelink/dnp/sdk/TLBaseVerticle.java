@@ -198,8 +198,8 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         baseLogger.info("Shutting down verticle");
         return onStop()
                 // unregister the consumers
-                .andThen(this.rxUnRegisterConsumers())
-                .doOnComplete(() -> baseLogger.info("Unregistered consumers for verticle"))
+                .andThen(this.rxUnRegisterConsumers()
+                        .doOnComplete(() -> baseLogger.info("Unregistered consumers for verticle")))
                 // close hazelcast instance cleanly
                 .andThen(this.shutdownInstance())
                 .timeout(10, TimeUnit.SECONDS)

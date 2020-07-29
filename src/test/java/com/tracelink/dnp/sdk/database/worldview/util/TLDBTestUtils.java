@@ -208,6 +208,7 @@ public class TLDBTestUtils {
         PowerMockito.when(builder.build()).thenReturn(client);
         PowerMockito.mockStatic(WorldviewDatabaseImpl.class);
         PowerMockito.when(WorldviewDatabaseImpl.builder()).thenReturn(builder);
+    }
 
     //TODO remove once the state variables for objects are not inside a data object anymore
     public static String getRegularJson() {

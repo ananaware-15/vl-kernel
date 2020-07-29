@@ -1,9 +1,7 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
-import com.github.fge.jsonpatch.diff.JsonDiff;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.transport.TransportClient;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
@@ -56,6 +54,7 @@ import org.jetbrains.annotations.NotNull;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;

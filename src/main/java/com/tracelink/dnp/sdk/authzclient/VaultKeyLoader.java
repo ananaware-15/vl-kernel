@@ -24,7 +24,8 @@ public class VaultKeyLoader {
     private static final int RETRY_FOR_KEY = 2;
     private static final String ENV_MANAGER_APP_NAME = "environment-manager";
     private static final String AUTHZ_MANAGER_APP_NAME = "authorization-manager";
-    private static VaultKeyLoader INSTANCE = null;
+    private static volatile VaultKeyLoader INSTANCE = null;
+    private static final Object LOCK = new Object();
     private Context defaultContext;
     private PublicKey publicKey;
 
@@ -38,7 +39,11 @@ public class VaultKeyLoader {
      */
     public static VaultKeyLoader getInstance() {
         if (INSTANCE == null) {
-            INSTANCE = new VaultKeyLoader();
+            synchronized (LOCK) {
+                if (INSTANCE == null) {
+                    INSTANCE = new VaultKeyLoader();
+                }
+            }
         }
         return INSTANCE;
     }

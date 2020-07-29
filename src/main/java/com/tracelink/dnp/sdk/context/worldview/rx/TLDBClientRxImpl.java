@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
+import com.github.fge.jsonpatch.diff.JsonDiff;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.transport.TransportClient;
@@ -425,10 +426,15 @@ public class TLDBClientRxImpl implements TLDBClientRx {
 
     @Override
     public Single<WriteResult> saveOne(String json, WriteContext context) {
+        return saveOne(json, context, false);
+    }
+
+    @Override
+    public Single<WriteResult> saveOne(String json, WriteContext context, boolean bypassWorkflow) {
         com.tracelink.wv.common.model.context.WriteContext writeContext =
                 new com.tracelink.wv.common.model.context.WriteContext(context.getContextLogger());
         Pair<String, com.tracelink.wv.common.model.context.WriteContext> params = Pair.of(json, writeContext);
-        return handleConditions(json, context)
+        return (bypassWorkflow ? Single.just(true) : handleConditions(json, context))
                 .flatMap(isValidTransition -> {
                     if (isValidTransition) {
                         return Single.just(true);

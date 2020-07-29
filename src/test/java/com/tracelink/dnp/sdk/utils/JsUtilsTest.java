@@ -37,11 +37,11 @@ public class JsUtilsTest {
         assertEquals(2, module1Info.getHandlers().size());
         //asserting module1 handler1
         assertEquals("/handlers/handler3", module2Info.getHandlers().get(0).getHandler());
-        assertEquals("demo:hello-world:v1", module2Info.getHandlers().get(0).getInput());
-        assertEquals("demo:hello-world-response:v1", module2Info.getHandlers().get(0).getOutput());
+        assertEquals("demo:hello-world3:v1", module2Info.getHandlers().get(0).getInput());
+        assertEquals("demo:hello-world3-response:v1", module2Info.getHandlers().get(0).getOutput());
         //asserting module1 handler2
         assertEquals("/handlers/handler4", module2Info.getHandlers().get(1).getHandler());
-        assertEquals("demo:bye-world:v1", module2Info.getHandlers().get(1).getInput());
-        assertEquals("demo:bye-world-response:v1", module2Info.getHandlers().get(1).getOutput());
+        assertEquals("demo:bye-world4:v1", module2Info.getHandlers().get(1).getInput());
+        assertEquals("demo:bye-world4-response:v1", module2Info.getHandlers().get(1).getOutput());
     }
 }

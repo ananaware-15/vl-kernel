@@ -10,8 +10,8 @@ import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRe
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
-import com.tracelink.dnp.sdk.graal.JsEntity;
 import com.tracelink.dnp.sdk.graal.GraalContextPool;
+import com.tracelink.dnp.sdk.graal.JsEntity;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpBaseEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpIntermediateRequest;
@@ -225,7 +225,11 @@ public class DnpEventProcessorJs<T extends TLObject, V extends TLObject>
         }
 
         public Single<V> processEvent(DnpContextJs dnpContextJs, T request) {
-            return asyncExecute(graalContextPool, dnpContextJs, "handleEvent", dnpContextJs, request)
+            return asyncExecute(graalContextPool,
+                    dnpContextJs,
+                    "handleEvent",
+                    dnpContextJs,
+                    JsUtils.wrapObjectForJavaScript(request))
                     .map(val -> JacksonCodec.decodeValue(val, getResponseType()));
         }
 

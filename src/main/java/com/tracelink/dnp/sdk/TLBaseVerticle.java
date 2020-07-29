@@ -201,8 +201,8 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
                 .andThen(this.rxUnRegisterConsumers()
                         .doOnComplete(() -> baseLogger.info("Unregistered consumers for verticle")))
                 // close hazelcast instance cleanly
-                .andThen(this.shutdownInstance())
-                .timeout(10, TimeUnit.SECONDS)
+                .andThen(this.shutdownInstance()
+                        .timeout(10, TimeUnit.SECONDS))
                 .doOnComplete(() -> baseLogger.info("Unregistered member from Ignite Cluster Manager"))
                 // we need to close the vertx even if there is an error raised
                 .doOnError(ex -> shutdownInstance())

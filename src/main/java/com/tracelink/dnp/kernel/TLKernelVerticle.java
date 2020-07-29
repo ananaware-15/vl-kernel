@@ -221,7 +221,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
         }
     }
 
-    private void onConfigChange(ConfigChange configChange) {
+    private synchronized void onConfigChange(ConfigChange configChange) {
         configChangeItem.setPreviousConfiguration(configChange.getPreviousConfiguration());
         configChangeItem.setNewConfiguration(configChange.getNewConfiguration());
         kernelLogger.info("onConfigChange : new  : {}", configChange.getNewConfiguration().toString());
@@ -254,16 +254,22 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .filter(moduleContext -> deployJarList.contains(moduleContext.getJar()))
                 .collect(Collectors.toList());
 
-        undeployList.stream()
+        Completable.merge(undeployList.stream()
                 .map(deploymentIds::get)
                 .filter(Objects::nonNull)
-                .forEach(id -> vertx.undeploy(id.getLeft()));
+                .map(Pair::getLeft)
+                .map(vertx::rxUndeploy)
+                .collect(Collectors.toList()))
+                .subscribe();
+
         undeployList.forEach(deploymentIds::remove);
 
         Single.merge(deployList.stream()
                 .map(this::deployVerticle)
                 .collect(Collectors.toList()))
                 .subscribe();
+
+        kernelLogger.info("onConfigChange : Finished applying config changes");
     }
 
     private void processConfig(JsonObject obj) {
@@ -404,7 +410,6 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .doOnSuccess(res -> processDeploymentResult(jarName, res))
                 .doOnError(e -> kernelLogger.error("Error in deploying verticle", e));
     }
-
 
     private GetObjectRequest.Builder downloadJarReq(String name, GetObjectRequest.Builder gor) {
         return gor.key(name).bucket(bucket_name);

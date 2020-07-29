@@ -196,9 +196,9 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
          * Remove the WorldviewClient from WorldviewClientCache,
          * Unregister processors.
          */
-
-        WorldviewClientsCache.getInstance().removeWvClientsForApp(parent.moduleContext.getAppName());
         var completableProcessor = processorList.stream()
+                .peek(ign -> WorldviewClientsCache.getInstance()
+                        .removeWvClientsForApp(parent.moduleContext.getAppName()))
                 .peek(tlEventProcessor -> defaultLogger.debug("Unregistering handler: ",
                         tlEventProcessor.getPrefix().getClass().getName()))
                 .map(tlEventProcessor -> tlEventProcessor.unregister()

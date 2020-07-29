@@ -117,7 +117,6 @@ public class TLEventBusClientTest {
                 .withDeploymentName("dep1")
                 .withProvider("tracelink")
                 .withModuleName("module-unit-test")
-                .withModuleType("java")
                 .withBuildName("build1")
                 .withAppName("app1")
                 .withConfigMap(configMap)

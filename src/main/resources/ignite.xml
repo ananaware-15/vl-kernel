@@ -59,6 +59,9 @@
     <list>
       <util:constant static-field="org.apache.ignite.events.EventType.EVT_CACHE_OBJECT_PUT"/>
       <util:constant static-field="org.apache.ignite.events.EventType.EVT_CACHE_OBJECT_REMOVED"/>
+      <util:constant static-field="org.apache.ignite.events.EventType.EVT_NODE_FAILED"/>
+      <util:constant static-field="org.apache.ignite.events.EventType.EVT_NODE_JOINED"/>
+      <util:constant static-field="org.apache.ignite.events.EventType.EVT_NODE_LEFT"/>
     </list>
   </property>
 

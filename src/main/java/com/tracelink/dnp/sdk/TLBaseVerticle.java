@@ -198,12 +198,12 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         baseLogger.info("Shutting down verticle");
         return onStop()
                 // unregister the consumers
-                .andThen(Completable.defer(this::rxUnRegisterConsumers)
-                        .doOnComplete(() -> baseLogger.info("Stopped app")))
+                .andThen(Completable.fromCallable(this::rxUnRegisterConsumers)
+                        .doOnComplete(() -> baseLogger.info("Unregistered consumers for verticle")))
                 // close hazelcast instance cleanly
-                .andThen(Completable.defer(this::shutdownInstance)
+                .andThen(Completable.fromCallable(this::shutdownInstance)
                         .timeout(10, TimeUnit.SECONDS))
-                .doOnComplete(() -> baseLogger.info("Unregistered member from Ignite"))
+                .doOnComplete(() -> baseLogger.info("Unregistered member from Ignite Cluster Manager"))
                 // we need to close the vertx even if there is an error raised
                 .doOnError(ex -> shutdownInstance())
                 .onErrorComplete();
@@ -223,10 +223,10 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         // When Deployed in the cluster  shutdown will get  triggered in vl-kernel
         if (isLocal) {
             return vertx.rxClose()
-                    .andThen(Completable.defer(() -> Completable.fromAction(() -> {
+                    .andThen(Completable.fromAction(() -> {
                         baseLogger.info("Vertx instance has been closed");
                         TLThreadHelper.terminate();
-                    })));
+                    }));
         }
         return Completable.complete();
     }

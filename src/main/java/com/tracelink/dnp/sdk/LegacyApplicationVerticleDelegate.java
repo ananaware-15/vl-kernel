@@ -27,7 +27,6 @@ import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.VerticleHelper;
 import com.tracelink.dnp.sm.VaultClient;
 import com.tracelink.dnp.utils.RxUtils;
-import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
@@ -41,7 +40,6 @@ import java.util.stream.Collectors;
 
 @SuppressWarnings("rawtypes")
 final class LegacyApplicationVerticleDelegate extends InternalDelegate {
-    private List<EventHandlerData> eventHandlers = Lists.newArrayList();
     private List<ApplicationModuleData> applicationModules = Lists.newArrayList();
     Context startupContext;
     private List<TLEventProcessor> processorList = new ArrayList<>();
@@ -198,18 +196,15 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
          * Remove the WorldviewClient from WorldviewClientCache,
          * Unregister processors.
          */
-
-        WorldviewClientsCache.getInstance().removeWvClientsForApp(parent.moduleContext.getAppName());
-
-        eventHandlers.forEach(handler -> {
-            defaultLogger.debug("Unregistering handler: " + handler.getClass().getName());
-            Try.run(() -> handler.eventBusHandler().unregister())
-                    .onSuccess(() -> defaultLogger.debug("Successfully unregistered Legacy event handlers"))
-                    .onFailure(ex -> defaultLogger.error("Failed to unregister Legacy event handlers", ex));
-        });
-
         var completableProcessor = processorList.stream()
-                .map(TLEventProcessor::unregister)
+                .peek(ign -> WorldviewClientsCache.getInstance()
+                        .removeWvClientsForApp(parent.moduleContext.getAppName()))
+                .peek(tlEventProcessor -> defaultLogger.debug("Unregistering handler: ",
+                        tlEventProcessor.getPrefix().getClass().getName()))
+                .map(tlEventProcessor -> tlEventProcessor.unregister()
+                        .doOnError(err -> defaultLogger.error("Error while unregistering handler", err))
+                        .doOnComplete(() -> defaultLogger.debug("Unregistered handler: {}",
+                                tlEventProcessor.getPrefix().getClass().getName())))
                 .collect(Collectors.toList());
 
         return Completable.merge(completableProcessor)
@@ -243,9 +238,7 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
                         .doOnError(err -> defaultLogger.error("Error while registering event: ",err))
                         // ignore the error if handlers fail to register
                         .onErrorComplete())
-                .doOnError(err -> defaultLogger.error("Some event Handlers did not get registered: ", err))
-                .doOnComplete(() -> defaultLogger.debug("Total Legacy Event Handlers registered: {}",
-                        eventHandlers.size()));
+                .doOnError(err -> defaultLogger.error("Some event Handlers did not get registered: ", err));
     }
 
     /**
@@ -349,8 +342,7 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
                         .flatMap(dataBuilder -> getInputEventFromAnnotation(classHandler, dataBuilder))
                         .map(dataBuilder -> dataBuilder.withModuleContext(moduleContext))
                         .map(dataBuilder -> dataBuilder.withHandler(classHandler))
-                        .flatMap(eventHandlerDataBuilder -> Single.fromCallable(eventHandlerDataBuilder::build))
-                        .doOnSuccess(data -> eventHandlers.add(data)));
+                        .flatMap(eventHandlerDataBuilder -> Single.fromCallable(eventHandlerDataBuilder::build)));
     }
 
     private Single<ApplicationModuleData> convertToAppModule(Class clazz) {

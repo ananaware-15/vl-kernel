@@ -31,7 +31,6 @@ import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
 import com.tracelink.dnp.sdk.events.impl.IntermediateRequest;
 import com.tracelink.dnp.sdk.exceptions.DnpContextInitializationException;
 import com.tracelink.dnp.sdk.exceptions.HandlerException;
-import com.tracelink.dnp.sdk.handlers.events.common.DnpIntermediateRequest;
 import com.tracelink.dnp.sdk.logging.ContextKeys;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.utils.ErrorHandlingUtils;
@@ -86,11 +85,17 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
     private String className;
     private Vertx vertx;
     private EventBus eventBus;
+    private MessageConsumer<String> consumer;
     private Disposable consumerDisposable;
     private ContextLogger defaultLogger;
 
+    /**
+     * Unregister and dispose of eventBus
+     * @return the result of unregister action
+     */
     public Completable unregister() {
-        return Completable.fromAction(() -> this.consumerDisposable.dispose());
+        return Completable.fromAction(() -> this.consumerDisposable.dispose())
+                .andThen(this.consumer.rxUnregister());
     }
 
     public String getPrefix() {
@@ -255,7 +260,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
             });
             String addressFQN = prefix + topic;
 
-            final MessageConsumer<String> consumer;
+
             String address;
             if (!propertiesUtils.disableRouting()) {
                 defaultLogger.info(String

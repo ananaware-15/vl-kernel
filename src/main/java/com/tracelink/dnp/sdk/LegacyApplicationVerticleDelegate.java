@@ -201,7 +201,10 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
         var completableProcessor = processorList.stream()
                 .peek(tlEventProcessor -> defaultLogger.debug("Unregistering handler: ",
                         tlEventProcessor.getPrefix().getClass().getName()))
-                .map(TLEventProcessor::unregister)
+                .map(tlEventProcessor -> tlEventProcessor.unregister()
+                        .doOnError(err -> defaultLogger.error("Error while unregistering handler", err))
+                        .doOnComplete(() -> defaultLogger.debug("Unregistered handler: {}",
+                                tlEventProcessor.getPrefix().getClass().getName())))
                 .collect(Collectors.toList());
 
         return Completable.merge(completableProcessor)

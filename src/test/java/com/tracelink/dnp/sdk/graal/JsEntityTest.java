@@ -41,9 +41,14 @@ public class JsEntityTest extends JsTestBase {
 
     @Test(timeout = TIMEOUT)
     public void executeSuccess() {
+        JsEntity jsEntity = createJsEntity("execute.js");
+        executeSuccess(jsEntity);
+    }
+
+    private void executeSuccess(JsEntity jsEntity) {
         String msg = uuid();
         Value event = createEvent(msg);
-        JsEntity jsEntity = createJsEntity("execute.js");
+
         Try<Value> execute = jsEntity.execute(contextPool, dnpContextJs, funcName, event);
         assertThat(execute.isSuccess(), is(true));
 
@@ -54,9 +59,14 @@ public class JsEntityTest extends JsTestBase {
 
     @Test(timeout = TIMEOUT)
     public void executeFail() {
+        JsEntity jsEntity = createJsEntity("execute.js");
+        executeFail(jsEntity);
+    }
+
+    private void executeFail(JsEntity jsEntity) {
         String msg = "fail";
         Value event = createEvent(msg);
-        JsEntity jsEntity = createJsEntity("execute.js");
+
         Try<Value> execute = jsEntity.execute(contextPool, dnpContextJs, funcName, event);
         assertThat(execute.isSuccess(), is(false));
         assertThat(execute.getCause(), is(instanceOf(InternalServerErrorException.class)));
@@ -65,9 +75,14 @@ public class JsEntityTest extends JsTestBase {
 
     @Test(timeout = TIMEOUT)
     public void asyncExecuteSuccess() {
+        JsEntity jsEntity = createJsEntity("asyncExecute.js");
+        asyncExecuteSuccess(jsEntity);
+    }
+
+    private void asyncExecuteSuccess(JsEntity jsEntity) {
         String msg = uuid();
         Value event = createEvent(msg);
-        JsEntity jsEntity = createJsEntity("asyncExecute.js");
+
         jsEntity.asyncExecute(contextPool, dnpContextJs, funcName, event)
                 .doOnSuccess(str -> {
                     assertThat(str, is(not(emptyOrNullString())));
@@ -81,9 +96,14 @@ public class JsEntityTest extends JsTestBase {
 
     @Test(timeout = TIMEOUT)
     public void asyncExecuteFail() {
+        JsEntity jsEntity = createJsEntity("asyncExecute.js");
+        asyncExecuteFail(jsEntity);
+    }
+
+    private void asyncExecuteFail(JsEntity jsEntity) {
         String msg = "fail";
         Value event = createEvent(msg);
-        JsEntity jsEntity = createJsEntity("asyncExecute.js");
+
         jsEntity.asyncExecute(contextPool, dnpContextJs, funcName, event)
                 .doOnError(ex -> {
                     assertThat(ex, is(instanceOf(InternalServerErrorException.class)));
@@ -95,9 +115,14 @@ public class JsEntityTest extends JsTestBase {
 
     @Test(timeout = TIMEOUT)
     public void asyncExecuteReject() {
+        JsEntity jsEntity = createJsEntity("asyncExecute.js");
+        asyncExecuteReject(jsEntity);
+    }
+
+    private void asyncExecuteReject(JsEntity jsEntity) {
         String msg = "reject";
         Value event = createEvent(msg);
-        JsEntity jsEntity = createJsEntity("asyncExecute.js");
+
         jsEntity.asyncExecute(contextPool, dnpContextJs, funcName, event)
                 .doOnError(ex -> {
                     assertThat(ex, is(instanceOf(InternalServerErrorException.class)));
@@ -107,9 +132,12 @@ public class JsEntityTest extends JsTestBase {
                 .assertError(InternalServerErrorException.class);
     }
 
-    @Test
+    @Test(timeout = TIMEOUT)
     public void loadTest() {
         // This test runs the above tests repeatedly, reusing the same Context over and over
+        JsEntity jsEntity = createJsEntity("execute.js");
+        JsEntity jsEntityAsync = createJsEntity("asyncExecute.js");
+
         AtomicInteger numExec = new AtomicInteger();
         AtomicInteger numAsyncExec = new AtomicInteger();
 
@@ -118,27 +146,27 @@ public class JsEntityTest extends JsTestBase {
             switch (i % 5) {
                 case 0:
                     numExec.incrementAndGet();
-                    executeSuccess();
+                    executeSuccess(jsEntity);
                     break;
 
                 case 1:
                     numExec.incrementAndGet();
-                    executeFail();
+                    executeFail(jsEntity);
                     break;
 
                 case 2:
                     numAsyncExec.incrementAndGet();
-                    asyncExecuteSuccess();
+                    asyncExecuteSuccess(jsEntityAsync);
                     break;
 
                 case 3:
                     numAsyncExec.incrementAndGet();
-                    asyncExecuteFail();
+                    asyncExecuteFail(jsEntityAsync);
                     break;
 
                 case 4:
                     numAsyncExec.incrementAndGet();
-                    asyncExecuteReject();
+                    asyncExecuteReject(jsEntityAsync);
                     break;
             }
         });

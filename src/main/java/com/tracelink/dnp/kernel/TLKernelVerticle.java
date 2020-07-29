@@ -221,7 +221,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
         }
     }
 
-    private void onConfigChange(ConfigChange configChange) {
+    private synchronized void onConfigChange(ConfigChange configChange) {
         configChangeItem.setPreviousConfiguration(configChange.getPreviousConfiguration());
         configChangeItem.setNewConfiguration(configChange.getNewConfiguration());
         kernelLogger.info("onConfigChange : new  : {}", configChange.getNewConfiguration().toString());
@@ -268,6 +268,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .map(this::deployVerticle)
                 .collect(Collectors.toList()))
                 .subscribe();
+
+        kernelLogger.info("onConfigChange : Finished applying config changes");
     }
 
     private void processConfig(JsonObject obj) {

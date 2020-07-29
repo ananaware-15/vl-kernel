@@ -31,6 +31,7 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.common.model.tcp.DbConfig;
+import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.Message;
@@ -299,7 +300,7 @@ public class EventUtils {
      * @param contextLogger - logger
      * @return Clients for context
      */
-    public DefaultClients createClients(HeadersInternalRequestHeaderV2 headers,
+    public Maybe<DefaultClients> createClients(HeadersInternalRequestHeaderV2 headers,
                                         WorldviewClientsCache wvClients, ContextLogger contextLogger) {
         var builder = DefaultClients.builder();
         Try.of(() -> new TLEventClient(vertx, PrefixLookupRegistry.getPrefixLookupManager(), headers, contextLogger))
@@ -320,18 +321,28 @@ public class EventUtils {
                 .setAppName(finalAppName)
                 .setDataspace(dataspace)
                 .build();
-        wvClients.getWvClient(dbConfig)
-                .map(db -> ((WorldviewDatabaseImpl) db).withContextLogger(contextLogger))
-                .onSuccess(builder::withDatabase);
 
-        builder.withSecretClientRx(SMClientManger.getSecretClientRx());
+        Maybe<DefaultClients.DefaultClientsBuilder> wvBuilder;
+        if (EnvironmentUtils.isWvEnabled()) {
+            wvBuilder = wvClients.getClient(vertx, dbConfig)
+                    .map(builder::withDatabase);
+        } else {
+            wvBuilder = Maybe.just(builder);
+        }
 
-        createTLAuthzClient(headers, contextLogger)
-                .onSuccess(builder::withAuthzClient)
+        Maybe<DefaultClients.DefaultClientsBuilder> secretBuilder = wvBuilder
+                .map(bld -> builder.withSecretClientRx(SMClientManger.getSecretClientRx()));
+
+        Maybe<DefaultClients.DefaultClientsBuilder> authzBuilder = createTLAuthzClient(headers, contextLogger)
+                .map(builder::withAuthzClient)
                 .onFailure(e -> contextLogger.error("Failed to construct authz client", e))
-                .orElseThrow(ex -> new DnpContextInitializationException(DnpContextBuilder.BuilderType.NON_RX, ex));
+                .mapException(ex -> new DnpContextInitializationException(DnpContextBuilder.BuilderType.NON_RX, ex))
+                .toMaybe();
 
-        return builder.build();
+
+        return secretBuilder
+                .flatMap(bld -> authzBuilder)
+                .map(bld -> builder.build());
     }
 
     /**
@@ -351,7 +362,30 @@ public class EventUtils {
         TLAwsRegistry.getClient(contextLogger)
                 .onSuccess(builder::withAWSClient);
 
-        builder.withDatabase(wvDatabase);
+        if (EnvironmentUtils.isWvEnabled()) {
+            builder.withDatabase(wvDatabase);
+        }
+
+        createTLAuthzClient(headers, contextLogger)
+                .onSuccess(builder::withAuthzClient);
+
+        return builder.build();
+    }
+
+    /**
+     * Create clients from internal headers
+     *
+     * @param headers       - internal headers
+     * @param contextLogger - logger
+     * @return Clients for context
+     */
+    public DefaultClients createClients(HeadersInternalRequestHeaderV2 headers, ContextLogger contextLogger) {
+        var builder = DefaultClients.builder();
+        Try.of(() -> new TLEventClient(vertx, PrefixLookupRegistry.getPrefixLookupManager(), headers, contextLogger))
+                .onSuccess(builder::withEvents);
+
+        TLAwsRegistry.getClient(contextLogger)
+                .onSuccess(builder::withAWSClient);
 
         createTLAuthzClient(headers, contextLogger)
                 .onSuccess(builder::withAuthzClient);

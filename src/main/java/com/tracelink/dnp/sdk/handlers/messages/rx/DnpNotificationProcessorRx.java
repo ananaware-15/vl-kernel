@@ -86,10 +86,12 @@ public class DnpNotificationProcessorRx extends DnpBaseNotificationProcessor {
 
     @Override
     protected Single<TLNotificationMessageReturn> handleMessage(MPFIntermidateMessage mpfIntermidateMessage) {
-        DnpContextRx dnpContextRx = (DnpContextRx)mpfIntermidateMessage.getContext();
         MPFContext mpfContext = mpfIntermidateMessage.getMpfContext();
-
-        return notificationMessageHandler.processMessage(dnpContextRx , mpfContext, mpfIntermidateMessage.getPayload());
+        return mpfIntermidateMessage.getContext()
+                .switchIfEmpty(Single.error(new IllegalStateException("Fail to get DnpContextRx")))
+                .map(ctx -> (DnpContextRx)ctx)
+                .flatMap(dnpContextRx -> notificationMessageHandler.processMessage(dnpContextRx, mpfContext,
+                        mpfIntermidateMessage.getPayload()));
     }
 
     @Override

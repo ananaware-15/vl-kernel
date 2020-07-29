@@ -18,6 +18,7 @@ import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
+import io.reactivex.Maybe;
 import io.reactivex.Single;
 
 final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleDelegate {
@@ -27,9 +28,6 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
         // and uninitialized in rxUnRegisterConsumers method
         TLDBClientsRxCache.getInstance().init(getVertex());
         TLOpaClient.getInstance().init(getVertex());
-        ProducerRegistry.getInstance().init(getVertex());
-        MPFConfigRetrieverRegistry.getInstance().init(getVertex());
-        MPFMessagePipelineManagerRegistry.getInstance().init(parent.moduleContext, parent.baseLogger, getVertex());
     }
 
     @Override
@@ -38,7 +36,7 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
     }
 
     @Override
-    protected TLContext createStartupContext(ModuleContext moduleContext, JsonObject configMapAsJsonObject) {
+    protected Maybe<TLContext> createStartupContext(ModuleContext moduleContext, JsonObject configMapAsJsonObject) {
         return DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
                 .withVertx(getVertex())
                 .withConfig(configMapAsJsonObject)

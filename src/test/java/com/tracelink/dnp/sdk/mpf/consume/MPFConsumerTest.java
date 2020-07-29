@@ -55,6 +55,7 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import io.reactivex.Completable;
+import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.vertx.kafka.client.consumer.impl.KafkaConsumerRecordsImpl;
@@ -247,6 +248,9 @@ public class MPFConsumerTest extends MPFBaseTest {
 
     @Before
     public void beforeEach() throws Exception {
+
+        Vertx vertx = Vertx.vertx();
+
         classLoader = mock(ClassLoader.class);
         Class clazz = ApplicationManagerFetchAppMessageInfoResponseV1.class;
         PowerMockito.when(classLoader.loadClass(anyString())).thenReturn(clazz);
@@ -294,7 +298,7 @@ public class MPFConsumerTest extends MPFBaseTest {
 
         tldbClientRx = mock(TLDBClientRx.class);
         tldbClientsRxCache = mock(TLDBClientsRxCache.class);
-        when(tldbClientsRxCache.getClient(any(DbConfig.class))).thenReturn(Try.of(() -> tldbClientRx));
+        when(tldbClientsRxCache.getClient(any(Vertx.class), any(DbConfig.class))).thenReturn(Maybe.just(tldbClientRx));
 
         mockStatic(TLDBClientsRxCache.class);
         when(TLDBClientsRxCache.getInstance()).thenReturn(tldbClientsRxCache);
@@ -373,7 +377,7 @@ public class MPFConsumerTest extends MPFBaseTest {
                 .withMaxMessageProcessingTimeInMins(MAX_MESSAGE_PROCESSING_TIME_IN_MINS)
                 .withTopicsToPoll(topicsToPoll);
 
-        mpfConsumer = new MPFConsumer(Vertx.vertx(), moduleContext, contextLogger, consumerConfig);
+        mpfConsumer = new MPFConsumer(vertx, moduleContext, contextLogger, consumerConfig);
         spiedMpfConsumer = spy(mpfConsumer);
     }
 

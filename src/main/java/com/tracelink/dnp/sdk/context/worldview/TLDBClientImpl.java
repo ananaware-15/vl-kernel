@@ -30,44 +30,28 @@ public class TLDBClientImpl implements TLDBClient {
     private Map<String, String> topicToSchemaMap = Maps.newHashMap();
 
     /**
-     * Constructor for DefaultDatabase
+     * Constructor for TLDBClientImpl.
      *
-     * @param vertx pass the vertx context
+     * keep it public for testing purpose
+     *
+     * @param dbRx TLDBClientRxImpl will be used by TLDBClientImpl
      */
-    public TLDBClientImpl(Vertx vertx) {
-        dbRx = new TLDBClientRxImpl(vertx);
+    public TLDBClientImpl(TLDBClientRxImpl dbRx) {
+        this.dbRx = dbRx;
+    }
+
+    public static Builder builder() {
+        return new Builder();
     }
 
     /**
-     * Initialize the database.
+     * Initialize the db instance. It will create db if not exist and insert schemas.
      *
-     * @param dbName of the database
-     * @return a Worldview database
+     * @param logger logger
+     * @return initiated db instance
      */
-    public TLDBClientImpl withDB(String dbName) {
-        dbRx.withDB(dbName);
-        return this;
-    }
-
-    /**
-     * provided app name for schema loading
-     *
-     * @param appName application name
-     * @return a Worldview database
-     */
-    public TLDBClientImpl withAppName(String appName) {
-        dbRx.withAppName(appName);
-        return this;
-    }
-
-    /**
-     * provide data space name
-     *
-     * @param dataspace data space name
-     * @return a Worldview database
-     */
-    public TLDBClientImpl withDSName(String dataspace) {
-        dbRx.withDSName(dataspace);
+    public TLDBClientImpl initDbInstance(ContextLogger logger) {
+        dbRx.initDbInstance(logger);
         return this;
     }
 
@@ -211,5 +195,42 @@ public class TLDBClientImpl implements TLDBClient {
     @Override
     public WriteBatch createWriteBatch() {
         return new WriteBatchImpl();
+    }
+
+    public static class Builder {
+
+        private TLDBClientRxImpl.Builder builder = TLDBClientRxImpl.builder();
+
+        public Builder() {}
+
+        public Builder withAppName(String val) {
+            builder.withAppName(val);
+            return this;
+        }
+
+        public Builder withDbName(String val) {
+            builder.withDbName(val);
+            return this;
+        }
+
+        public Builder withDataspace(String val) {
+            builder.withDataspace(val);
+            return this;
+        }
+
+        public Builder withVertx(Vertx val) {
+            builder.withVertx(val);
+            return this;
+        }
+
+        /**
+         * Build the tldb client
+         *
+         * @return tldb client
+         */
+        public TLDBClientImpl build() {
+            TLDBClientRxImpl dbRx = builder.build();
+            return new TLDBClientImpl(dbRx);
+        }
     }
 }

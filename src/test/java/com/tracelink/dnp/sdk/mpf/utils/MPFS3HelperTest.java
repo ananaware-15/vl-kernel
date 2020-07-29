@@ -12,6 +12,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
+import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.rx.AwsHubRx;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
@@ -124,14 +125,9 @@ public class MPFS3HelperTest {
 
         s3ClientRx = mock(S3ClientRxImpl.class);
 
-        // TODO - https://tracelink.jira.com/browse/TLNK-18548 -
-        //  This is a temporary workaround for the MPF team, we will remove these methods once
-        //  data services addresses the blocking issue, change back to putString
-        when(s3ClientRx.putStringWithoutCheckingForExistingObject(any(S3TypeEnum.class), anyString(), anyString())).thenReturn(getMockMaybePutObjectResponse());
-        // TODO - https://tracelink.jira.com/browse/TLNK-18548 -
-        //  This is a temporary workaround for the MPF team, we will remove these methods once
-        //  data services addresses the blocking issue, change back to getString
-        when(s3ClientRx.getStringWithoutCheckingForExistingObject(any(S3TypeEnum.class), anyString())).thenReturn(getMockMaybeString());
+        when(s3ClientRx.putString(any(S3TypeEnum.class), anyString(), anyString())).thenReturn(getMockSinglePutObjectResponse());
+
+        when(s3ClientRx.getString(any(S3TypeEnum.class), anyString())).thenReturn(getMockMaybeString());
 
         awsHubRx = mock(AwsHubRx.class);
         when(awsHubRx.getS3ClientRx(any(DNPMessageHeaderInternal.class))).thenReturn(s3ClientRx);
@@ -173,10 +169,7 @@ public class MPFS3HelperTest {
 
     @Test
     public void testRetrieveFromS3Failure() {
-        // TODO - https://tracelink.jira.com/browse/TLNK-18548 -
-        //  This is a temporary workaround for the MPF team, we will remove these methods once
-        //  data services addresses the blocking issue, change back to getString
-        when(s3ClientRx.getStringWithoutCheckingForExistingObject(any(S3TypeEnum.class), anyString())).thenReturn(getMockEmptyMaybeString());
+        when(s3ClientRx.getString(any(S3TypeEnum.class), anyString())).thenReturn(getMockEmptyMaybeString());
 
         MessageInternal messageInternal = createMockMessageInternal();
 
@@ -190,23 +183,20 @@ public class MPFS3HelperTest {
                 .doOnSuccess(s -> System.out.println("retrieve succeeded: messageInternal: " + Json.encode(s).get()))
                 .doOnError(e -> System.out.println("error encountered: " + e))
                 .test()
-                .assertFailure(err -> "java.util.NoSuchElementException".equals(err.toString()));
+                .assertFailure(err -> S3_RETURNED_EMPTY_RESPONSE.equals(err.getMessage()));
     }
 
     @Test
     public void testSaveToS3Failure() {
-        // TODO - https://tracelink.jira.com/browse/TLNK-18548 -
-        //  This is a temporary workaround for the MPF team, we will remove these methods once
-        //  data services addresses the blocking issue, change back to putString
-        when(s3ClientRx.putStringWithoutCheckingForExistingObject(any(S3TypeEnum.class), anyString(), anyString()))
-                .thenReturn(getMockEmptyMaybePutObjectResponse());
+        when(s3ClientRx.putString(any(S3TypeEnum.class), anyString(), anyString()))
+                .thenReturn(Single.error(new NotFoundException("No such key")));
 
         spiedMpfs3Helper.saveMPFMessageToS3(createMockMessageInternal())
                 .flatMap(Single::just)
                 .doOnSuccess(s -> System.out.println("save succeeded: s3Id: " + s.getS3ObjectId() + " - kafkaMessage: " + s))
                 .doOnError(e -> System.out.println("error encountered: " + e))
                 .test()
-                .assertFailure(err -> S3_RETURNED_EMPTY_RESPONSE.equals(err.getMessage()));
+                .assertFailure(err -> "No such key".equals(err.getMessage()));
     }
 
     /**
@@ -277,19 +267,19 @@ public class MPFS3HelperTest {
         return defaultConfigMap;
     }
 
-    private static Maybe<PutObjectResponse> getMockMaybePutObjectResponse(){
+    private static Single<PutObjectResponse> getMockSinglePutObjectResponse(){
         PutObjectResponse putObjectResponse = PutObjectResponse.builder()
                 .eTag("123")
                 .build();
-        return Maybe.just(putObjectResponse);
+        return Single.just(putObjectResponse);
     }
 
     private static Maybe<String>getMockMaybeString() {
         return Maybe.just(messageInternalAsString);
     }
 
-    private static Maybe<PutObjectResponse> getMockEmptyMaybePutObjectResponse(){
-        return Maybe.empty();
+    private static Single<PutObjectResponse> getMockEmptyMaybePutObjectResponse(){
+        return Single.just(null);
     }
 
     private static Maybe<String>getMockEmptyMaybeString() {

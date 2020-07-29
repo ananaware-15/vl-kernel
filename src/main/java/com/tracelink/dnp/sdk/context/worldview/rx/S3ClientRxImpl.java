@@ -3,31 +3,18 @@ package com.tracelink.dnp.sdk.context.worldview.rx;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
-import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.sdk.context.worldview.BaseS3Client;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
+import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
-import java.io.ByteArrayInputStream;
-import java.io.InputStream;
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
-import java.nio.ByteBuffer;
-import java.nio.charset.Charset;
-import java.nio.charset.StandardCharsets;
-import java.util.Collection;
-import java.util.concurrent.CompletableFuture;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
-import software.amazon.awssdk.awscore.exception.AwsServiceException;
 import software.amazon.awssdk.core.BytesWrapper;
 import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.core.async.AsyncRequestBody;
 import software.amazon.awssdk.core.async.AsyncResponseTransformer;
-import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.core.sync.ResponseTransformer;
 import software.amazon.awssdk.services.s3.model.AbortMultipartUploadRequest;
@@ -48,6 +35,17 @@ import software.amazon.awssdk.services.s3.model.PutObjectRequest.Builder;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 import software.amazon.awssdk.services.s3.model.ServerSideEncryption;
 import software.amazon.awssdk.services.s3.model.UploadPartRequest;
+import java.io.ByteArrayInputStream;
+import java.io.InputStream;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.ByteBuffer;
+import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
+import java.util.Collection;
+import java.util.concurrent.CompletableFuture;
 
 import static org.apache.commons.lang3.StringUtils.isEmpty;
 
@@ -70,8 +68,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
      * {@inheritDoc}
      */
     @Override
-    public Maybe<Boolean> doesObjectExist(S3TypeEnum s3TypeEnum, String keyRelative) {
-        return Maybe.just(super.doesObjectExistInternal(s3TypeEnum, keyRelative));
+    public Single<Boolean> doesObjectExist(S3TypeEnum s3TypeEnum, String keyRelative) {
+        return Single.fromCallable(() -> super.doesObjectExistInternal(s3TypeEnum, keyRelative));
     }
 
     /**
@@ -81,7 +79,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
      * @param inputStream payload
      * @return {@code Maybe<PutObjectResponse>} Maybe.empty() means object doesn't exist
      */
-    private Maybe<PutObjectResponse> putObject(
+    private Single<PutObjectResponse> putObject(
             String bucket, String fullKey, InputStream inputStream, String contentEncoding, Boolean update) {
 
         return Try.of(inputStream::available)
@@ -109,108 +107,31 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
                     return s3Client.putObject(request, body);
 
-                }).toMaybe();
+                }).toSingle();
     }
 
     /**
      * {@inheritDoc}
      */
     @Override
-    public Maybe<PutObjectResponse> putObject(S3TypeEnum s3TypeEnum, String keyRelative, InputStream inputStream) {
+    public Single<PutObjectResponse> putObject(S3TypeEnum s3TypeEnum, String keyRelative, InputStream inputStream) {
         return putObject(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative), inputStream,
-                 "application/octet-stream", false);
+                "application/octet-stream", false);
     }
 
     /**
      * {@inheritDoc}
      */
     @Override
-    public Maybe<PutObjectResponse> putString(S3TypeEnum s3TypeEnum, String keyRelative, String input) {
-
-        Maybe<PutObjectResponse> retVal = Maybe.empty();
-
-        if (!StringUtils.isEmpty(input)) {
+    public Single<PutObjectResponse> putString(S3TypeEnum s3TypeEnum, String keyRelative, String input) {
+        if (!isEmpty(input) && !isEmpty(keyRelative)) {
             InputStream inputStream = new ByteArrayInputStream(input.getBytes(StandardCharsets.UTF_8));
             Long length = Integer.toUnsignedLong(input.getBytes(StandardCharsets.UTF_8).length);
 
-            retVal = putObject(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative), inputStream,
+            return putObject(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative), inputStream,
                     "text/plain", false);
         }
-        return retVal;
-    }
-
-    /**
-     * {@inheritDoc}
-     */
-    // TODO - https://tracelink.jira.com/browse/TLNK-18548 -
-    //  This is a temporary workaround for the MPF team,
-    //  we will remove these methods once data services addresses the blocking issue
-    @Override
-    public Maybe<PutObjectResponse> putStringWithoutCheckingForExistingObject(S3TypeEnum s3TypeEnum,
-                                                                              String keyRelative, String input) {
-        Maybe<PutObjectResponse> retVal = Maybe.empty();
-
-        if (!StringUtils.isEmpty(input)) {
-            InputStream inputStream = new ByteArrayInputStream(input.getBytes(StandardCharsets.UTF_8));
-            Long length = Integer.toUnsignedLong(input.getBytes(StandardCharsets.UTF_8).length);
-
-            retVal = putObjectResponse(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative), inputStream,
-                    "text/plain");
-        }
-        return retVal;
-    }
-
-    // TODO - Jira https://tracelink.jira.com/browse/TLNK-18548 -
-    //  This is a temporary workaround for the MPF team,
-    //  we will remove these methods once data services addresses the blocking issue
-    /**
-     * Makes the call to s3 to put the object in the given bucket information.
-     *
-     * @param bucket          S3 bucket
-     * @param fullKey         prefix + keyRelative
-     * @param inputStream     payload
-     * @param contentEncoding the type of encoding to perform on the input stream.
-     * @return {@code Maybe<PutObjectResponse>} Maybe.error of aws exception if encountered
-     *     Maybe.empty if fullKey is empty or input stream is not available.
-     */
-    private Maybe<PutObjectResponse> putObjectResponse(String bucket, String fullKey, InputStream inputStream,
-                                                       String contentEncoding) {
-        Maybe<PutObjectResponse> retVal = Maybe.empty();
-
-        if (!isEmpty(fullKey)) {
-            Try<Long> available = Try.of(inputStream::available)
-                    .map(Integer::toUnsignedLong);
-
-            if (available.isFailure()) {
-                return Maybe.empty();
-            }
-            Long contentLength = available.get();
-
-            PutObjectRequest.Builder builderRequest = PutObjectRequest.builder()
-                    .bucket(bucket)
-                    .key(fullKey)
-                    .contentLength(contentLength)
-                    .contentEncoding(contentEncoding);
-                /*
-                    Handle special case for SSE
-                 */
-            String bucketType = StringUtils.substringAfterLast(bucket, "-");
-            if (bucketMap.get(bucketType).getServerSideEncryption()) {
-                builderRequest
-                        .serverSideEncryption(ServerSideEncryption.AES256);
-
-            }
-            PutObjectRequest request = builderRequest.build();
-            RequestBody body = RequestBody.fromInputStream(inputStream, contentLength);
-
-            try {
-                retVal = Maybe.just(Try.ofNullable(s3Client.putObject(request, body)).get());
-            } catch (AwsServiceException | SdkClientException awsException) {
-                contextLogger.error("S3 GetObject encountered an error: " + awsException.getMessage());
-                retVal = Maybe.error(awsException);
-            }
-        }
-        return retVal;
+        return Single.error(new IllegalArgumentException("input and keyRelative cannot be empty"));
     }
 
     /**
@@ -244,51 +165,6 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     /**
      * {@inheritDoc}
      */
-    // TODO - https://tracelink.jira.com/browse/TLNK-18548 -
-    //  This is a temporary workaround for the MPF team,
-    //  we will remove these methods once data services addresses the blocking issue
-    @Override
-    public Maybe<String> getStringWithoutCheckingForExistingObject(S3TypeEnum s3TypeEnum, String keyRelative) {
-        String bucket = getBucketByType(s3TypeEnum);
-        String fullKey = generateKey(s3TypeEnum, keyRelative);
-
-        return getObjectResponse(bucket, fullKey)
-            .map(BytesWrapper::asInputStream)
-            .map(is -> IOUtils.toString(is, Charset.defaultCharset()));
-    }
-
-    // TODO - https://tracelink.jira.com/browse/TLNK-18548 -
-    //  This is a temporary workaround for the MPF team,
-    //  we will remove these methods once data services addresses the blocking issue
-    /**
-     * internal implementation GET/READ (Should be used for internal calls)
-     * @param bucket S3 bucket
-     * @param fullKey prefix + keyRelative
-     * @return {@code Maybe<ResponseBytes<GetObjectResponse>} Maybe.empty if fullKey is empty
-     *
-     */
-    private Maybe<ResponseBytes<GetObjectResponse>> getObjectResponse(String bucket, String fullKey) {
-        Maybe<ResponseBytes<GetObjectResponse>> retVal = Maybe.empty();
-        if (!isEmpty(fullKey)) {
-            GetObjectRequest request = GetObjectRequest.builder()
-                    .bucket(bucket)
-                    .key(fullKey)
-                    .build();
-
-            try {
-                retVal = Maybe.just(Try.ofNullable(
-                        s3Client.getObject(request, ResponseTransformer.toBytes())).get());
-            } catch (AwsServiceException | SdkClientException awsException) {
-                contextLogger.error("S3 GetObject encountered an error: " + awsException.getMessage());
-                retVal = Maybe.error(awsException);
-            }
-        }
-        return retVal;
-    }
-
-    /**
-     * {@inheritDoc}
-     */
     @Override
     public Maybe<String> getString(S3TypeEnum s3TypeEnum, String keyRelative) {
         String bucket = getBucketByType(s3TypeEnum);
@@ -297,8 +173,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         Maybe<String> retVal = Maybe.empty();
         if (doesObjectExist(bucket, fullKey)) {
             retVal = Try.ofNullable(getObject(bucket, fullKey)
-                .map(BytesWrapper::asInputStream)
-                .map(is -> IOUtils.toString(is, Charset.defaultCharset()))).get();
+                    .map(BytesWrapper::asInputStream)
+                    .map(is -> IOUtils.toString(is, Charset.defaultCharset()))).get();
         }
         return retVal;
     }
@@ -321,23 +197,22 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     /**
      * {@inheritDoc}
      */
-    private Maybe<PutObjectResponse> updateObject(
+    private Single<PutObjectResponse> updateObject(
             String bucket, String fullKey, InputStream inputStream, String contentEncoding) {
-
-        Maybe<PutObjectResponse> result = Maybe.empty();
         if (!isEmpty(fullKey)) {
             if (doesObjectExist(bucket, fullKey)) {
-                result = putObject(bucket, fullKey, inputStream, contentEncoding, true);
+                return putObject(bucket, fullKey, inputStream, contentEncoding, true);
             }
+            return Single.error(createNotFoundException(bucket, fullKey));
         }
-        return result;
+        return Single.error(new IllegalArgumentException("fullKey cannot be empty"));
     }
 
     /**
      * {@inheritDoc}
      */
     @Override
-    public Maybe<PutObjectResponse> updateObject(
+    public Single<PutObjectResponse> updateObject(
             S3TypeEnum s3TypeEnum, String keyRelative, InputStream inputStream) {
         return updateObject(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative), inputStream,
                 "application/octet-stream");
@@ -347,16 +222,14 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
      * {@inheritDoc}
      */
     @Override
-    public Maybe<PutObjectResponse> updateString(S3TypeEnum s3TypeEnum, String keyRelative, String input) {
-
-        Maybe<PutObjectResponse> retVal = Maybe.empty();
+    public Single<PutObjectResponse> updateString(S3TypeEnum s3TypeEnum, String keyRelative, String input) {
         if (input != null) {
             InputStream inputStream = new ByteArrayInputStream(input.getBytes(StandardCharsets.UTF_8));
-            retVal = updateObject(
+            return updateObject(
                     getBucketByType(s3TypeEnum),
                     generateKey(s3TypeEnum, keyRelative), inputStream, "text/plain");
         }
-        return retVal;
+        return Single.error(new IllegalArgumentException("input and keyRelative cannot be empty"));
     }
 
     /**
@@ -385,7 +258,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
      */
     @Override
     public Maybe<ListObjectsV2Response> listNextBatchOfObjects(S3TypeEnum s3TypeEnum, String keyRelative,
-                                                                  String continuationToken) {
+                                                               String continuationToken) {
 
         Maybe<ListObjectsV2Response> retVal = Maybe.empty();
         if (continuationToken != null) {
@@ -410,17 +283,20 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
      * @return {@code Maybe<Boolean>} Maybe.empty() means object doesn't exist
      */
     @Override
-    public Maybe<Boolean> delObject(S3TypeEnum s3TypeEnum, String keyRelative) {
-        String bucket = getBucketByType(s3TypeEnum);
-        String fullKey = generateKey(s3TypeEnum, keyRelative);
-        Maybe<Boolean> retVal = Maybe.just(false);
+    public Single<Boolean> delObject(S3TypeEnum s3TypeEnum, String keyRelative) {
+        Single<Boolean> retVal = Single.just(false);
         if (!isEmpty(keyRelative)) {
+            String bucket = getBucketByType(s3TypeEnum);
+            String fullKey = generateKey(s3TypeEnum, keyRelative);
             if (doesObjectExist(bucket, fullKey)) {
                 DeleteObjectRequest request = DeleteObjectRequest.builder()
                         .bucket(bucket)
                         .key(fullKey)
                         .build();
-                retVal = Maybe.just(Try.run(() -> s3Client.deleteObject(request)).isSuccess());
+                retVal = Try.of(() -> s3Client.deleteObject(request)).map(resp -> true)
+                        .toSingle();
+            } else {
+                return Single.error(createNotFoundException(bucket, fullKey));
             }
         }
         return retVal;
@@ -430,8 +306,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
      * {@inheritDoc}
      */
     @Override
-    public Single<PutObjectResponse> putObjectBytes(S3TypeEnum s3TypeEnum, String keyRelative, byte[] bytes)
-            throws InternalServerErrorException {
+    public Single<PutObjectResponse> putObjectBytes(S3TypeEnum s3TypeEnum, String keyRelative, byte[] bytes) {
         return Try.of(() -> s3AsyncClient.putObject(
                 builder -> porBuilder(
                         getBucketByType(s3TypeEnum),
@@ -444,8 +319,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
      * {@inheritDoc}
      */
     @Override
-    public Maybe<byte[]> getObjectBytes(S3TypeEnum s3TypeEnum, String keyRelative)
-            throws InternalServerErrorException {
+    public Maybe<byte[]> getObjectBytes(S3TypeEnum s3TypeEnum, String keyRelative) {
         return Try.of(() -> s3AsyncClient.getObject(
                 builder -> gorBuilder(
                         getBucketByType(s3TypeEnum),
@@ -488,15 +362,13 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
      */
     @Override
     public Single<CreateMultipartUploadResponse> createMultipartUpload(S3TypeEnum s3TypeEnum, String keyRelative) {
+        CompletableFuture<CreateMultipartUploadResponse> response =
+                s3AsyncClient.createMultipartUpload(CreateMultipartUploadRequest.builder()
+                        .bucket(getBucketByType(s3TypeEnum))
+                        .key(generateKey(s3TypeEnum, keyRelative))
+                        .build());
 
-        return Single.fromCallable(() -> {
-            CompletableFuture<CreateMultipartUploadResponse> response =
-                    s3AsyncClient.createMultipartUpload(CreateMultipartUploadRequest.builder()
-                            .bucket(getBucketByType(s3TypeEnum))
-                            .key(generateKey(s3TypeEnum, keyRelative))
-                            .build());
-            return response.get();
-        });
+        return RxUtils.fromFuture(response);
     }
 
     /**
@@ -508,21 +380,19 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                             ByteBuffer buffer,
                                             Integer partNumber,
                                             String uploadId) {
+        CompletableFuture<CompletedPart> part =
+                s3AsyncClient.uploadPart(UploadPartRequest.builder()
+                        .bucket(getBucketByType(s3TypeEnum))
+                        .key(generateKey(s3TypeEnum, keyRelative))
+                        .uploadId(uploadId)
+                        .partNumber(partNumber)
+                        .build(), AsyncRequestBody.fromByteBuffer(buffer))
+                        .thenApply(response -> CompletedPart.builder()
+                                .partNumber(partNumber)
+                                .eTag(response.eTag())
+                                .build());
 
-        return Single.fromCallable(() -> {
-            CompletableFuture<CompletedPart> part =
-                    s3AsyncClient.uploadPart(UploadPartRequest.builder()
-                            .bucket(getBucketByType(s3TypeEnum))
-                            .key(generateKey(s3TypeEnum, keyRelative))
-                            .uploadId(uploadId)
-                            .partNumber(partNumber)
-                            .build(), AsyncRequestBody.fromByteBuffer(buffer))
-                            .thenApply(response -> CompletedPart.builder()
-                                    .partNumber(partNumber)
-                                    .eTag(response.eTag())
-                                    .build());
-            return part.get();
-        });
+        return RxUtils.fromFuture(part);
     }
 
     /**
@@ -533,21 +403,18 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                                                            String keyRelative,
                                                                            Collection<CompletedPart> parts,
                                                                            String uploadId) {
-        return Single.fromCallable(() -> {
-            CompleteMultipartUploadRequest completeMultipartUploadRequest =
-                    CompleteMultipartUploadRequest.builder()
-                            .bucket(getBucketByType(s3TypeEnum))
-                            .key(generateKey(s3TypeEnum, keyRelative))
-                            .uploadId(uploadId)
-                            .multipartUpload(CompletedMultipartUpload.builder().parts(parts).build())
-                            .build();
+        CompleteMultipartUploadRequest completeMultipartUploadRequest =
+                CompleteMultipartUploadRequest.builder()
+                        .bucket(getBucketByType(s3TypeEnum))
+                        .key(generateKey(s3TypeEnum, keyRelative))
+                        .uploadId(uploadId)
+                        .multipartUpload(CompletedMultipartUpload.builder().parts(parts).build())
+                        .build();
 
-            CompletableFuture<CompleteMultipartUploadResponse> response =
-                    s3AsyncClient.completeMultipartUpload(completeMultipartUploadRequest);
+        CompletableFuture<CompleteMultipartUploadResponse> response =
+                s3AsyncClient.completeMultipartUpload(completeMultipartUploadRequest);
 
-            return response.get();
-        });
-
+        return RxUtils.fromFuture(response);
     }
 
     /**
@@ -557,18 +424,16 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     public Single<AbortMultipartUploadResponse> abortMultipartUpload(S3TypeEnum s3TypeEnum,
                                                                      String keyRelative,
                                                                      String uploadId) {
-        return Single.fromCallable(() -> {
-            AbortMultipartUploadRequest abortMultipartUploadRequest =
-                    AbortMultipartUploadRequest.builder()
-                            .bucket(getBucketByType(s3TypeEnum))
-                            .key(generateKey(s3TypeEnum, keyRelative))
-                            .uploadId(uploadId)
-                            .build();
+        AbortMultipartUploadRequest abortMultipartUploadRequest =
+                AbortMultipartUploadRequest.builder()
+                        .bucket(getBucketByType(s3TypeEnum))
+                        .key(generateKey(s3TypeEnum, keyRelative))
+                        .uploadId(uploadId)
+                        .build();
 
-            CompletableFuture<AbortMultipartUploadResponse> response =
-                    s3AsyncClient.abortMultipartUpload(abortMultipartUploadRequest);
+        CompletableFuture<AbortMultipartUploadResponse> response =
+                s3AsyncClient.abortMultipartUpload(abortMultipartUploadRequest);
 
-            return response.get();
-        });
+        return RxUtils.fromFuture(response);
     }
 }

@@ -35,6 +35,7 @@ import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.utils.CommonEventHandlerHelper;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.InitialSettings;
+import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.sdk.utils.VerticleHelper;
 import com.tracelink.dnp.utils.ResourceUtils;
@@ -51,6 +52,8 @@ import org.apache.commons.lang3.tuple.Pair;
 
 import java.io.InputStream;
 import java.nio.charset.Charset;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -73,7 +76,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
     private LegacyApplicationVerticleDelegate legacyDelegate;
     private List<InternalDelegate> internalDelegates;
-    private TLMessagePipelineManager messagePipelineManager;
 
     @Override
     protected String getVerticleName() {
@@ -140,13 +142,10 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     public void registerConsumers() {
         createDelegatesAndRegisterConsumers()
                 .doOnError(err -> baseLogger.error("Failed to register handlers and modules", err))
-                .andThen(Completable.defer(() -> new VerticleHelper(legacyDelegate.defaultLogger,
+                .andThen(Completable.fromAction(() -> new VerticleHelper(legacyDelegate.defaultLogger,
                         legacyDelegate.getVertex(),
-                        legacyDelegate.initialSettings)
-                        .loadSeedDataWithRetry()))
-                .subscribe(
-                        () -> baseLogger.debug("Successfully register consumers"),
-                        err -> baseLogger.error("Failed to register consumers", err));
+                        legacyDelegate.initialSettings)))
+                .subscribe();
     }
 
     protected String getBasePackageForEvents() {
@@ -174,7 +173,15 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 new DnpApplicationVerticleDelegate(this),
                 new DnpApplicationVerticleDelegateRx(this));
 
-        AnnotationProcessor annotationProcessor = new AnnotationProcessor(moduleContext.getModuleClassLoader());
+        if (Files.exists(Paths.get(JsUtils.JS_DIRECTORY))) {
+            this.internalDelegates.add(new DnpApplicationVerticleDelegateJs(this));
+        } else {
+            baseLogger.info("The directory " + JsUtils.JS_DIRECTORY
+                    + " does not exist. Therefore no JavaScript modules or handlers will be loaded.");
+        }
+
+        AnnotationProcessor annotationProcessor = new AnnotationProcessor(this.getClass().getClassLoader());
+
         annotationProcessor.setDeployedAt(moduleContext.getDeployedAt());
         Single<ScanResultHelper> scanResultHelperSingle = scanForAnnotations(moduleContext, annotationProcessor);
 
@@ -187,27 +194,10 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                                                 .onErrorResumeNext(ex -> {
                                                     baseLogger.error("failed to register consumers", ex);
                                                     return Completable.complete();
-                                                }))
-                                .andThen(startMessagePipelineManager(moduleContext, scanResultHelper)));
-    }
 
-
-    private Completable startMessagePipelineManager(ModuleContext moduleContext, ScanResultHelper scanResultHelper) {
-
-        if (scanResultHelper.messageHandlersMap.size() == 0) {
-            // No message handler scanned, no need to start message pipeline manager
-            return Completable.complete();
-        } else {
-            return Single.just(MPFMessagePipelineManagerRegistry.getInstance().getTlMessagePipelineManager())
-                    .map(msgPipelineManager -> {
-                        this.messagePipelineManager = msgPipelineManager;
-                        return msgPipelineManager;
-                    })
-                    .doOnError(err -> baseLogger.error("Fail to create message pipeline manager", err))
-                    .flatMapCompletable(messagePipelineManager -> messagePipelineManager.start())
-                    .doOnError(err -> baseLogger.error("Fail to start message pipeline manager", err))
-                    .doOnComplete(() -> baseLogger.info("Successfully start the message pipeline"));
-        }
+                                                })
+                                        .andThen(delegate.startMessagePipelineManager(moduleContext, scanResultHelper))
+                                ));
     }
 
     /**
@@ -392,6 +382,9 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
         abstract Completable registerHandlersAndAppModules(ModuleContext moduleContext,
                                                            ScanResultHelper scanResultHelper);
+
+        abstract Completable startMessagePipelineManager(ModuleContext moduleContext,
+                                                         ScanResultHelper scanResultHelper);
 
         /**
          * This method is implemented by all Application Verticles

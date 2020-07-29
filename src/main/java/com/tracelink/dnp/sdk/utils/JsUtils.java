@@ -1,0 +1,96 @@
+package com.tracelink.dnp.sdk.utils;
+
+import com.tracelink.dnp.sdk.models.js.DnpJsYml;
+import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.Json;
+import com.tracelink.dnp.utils.parser.TypeReferences;
+import com.tracelink.dnp.utils.parser.Yaml;
+import org.apache.commons.io.FileUtils;
+import org.apache.commons.lang3.StringUtils;
+import org.graalvm.polyglot.Value;
+import org.graalvm.polyglot.proxy.ProxyObject;
+
+import java.io.File;
+import java.io.IOException;
+import java.nio.charset.Charset;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.Map;
+import java.util.Objects;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+
+public class JsUtils {
+
+    public static final String LANG = "js";
+    public static String JS_DIRECTORY = "./build/output/js";
+
+    /**
+     * Wrap a native Java object for access in JavaScript.
+     *
+     * @param object - Java object to access
+     * @return Value for JavaScript
+     */
+    public static Value wrapObjectForJavaScript(Object object) {
+        return Try.ofNullable(object)
+                .flatMap(obj -> Json.convertValue(obj, TypeReferences.MAP_STRING_OBJECT))
+                .flatMap(JsUtils::wrapMap)
+                .orElse(Value.asValue(object));
+    }
+
+    /**
+     * Wrap a native object that had been JSON serialized for access in JavaScript.
+     *
+     * @param json - JSON serialize object
+     * @return Value for JavaScript
+     */
+    public static Value wrapObjectForJavaScript(String json) {
+        return Json.decodeValue(json, TypeReferences.MAP_STRING_OBJECT)
+                .flatMap(JsUtils::wrapMap)
+                .orElse(Value.asValue(json));
+    }
+
+    private static Try<Value> wrapMap(Map<String, Object> map) {
+        return Try.ofNullable(map)
+                .map(ProxyObject::fromMap)
+                .map(Value::asValue);
+    }
+
+    /**
+     * @param fromJsDirectory the directory where the java script module can be found.
+     * @return the java script module info.
+     */
+    public static Try<Map<String, DnpJsYml>> getModulesInfo(String fromJsDirectory) {
+        String sourceDirectory = fromJsDirectory.endsWith("/")
+                                 ? fromJsDirectory
+                                 : fromJsDirectory + "/";
+        String fileExtension = "dnpJS.yml";
+        String fileExtensionWithPath = "/" + fileExtension;
+        try (Stream<Path> jsPaths = Files.walk(Paths.get(Objects.requireNonNull(sourceDirectory)))) {
+            return Try.of(() -> {
+                //group by module name
+                Function<File, String> classifier = file -> StringUtils
+                        .substringBetween(file.getAbsolutePath(), sourceDirectory, fileExtensionWithPath);
+                //for each module get the YML file
+                Function<File, DnpJsYml> mapper = file ->
+                        Try.of(() -> FileUtils.readFileToString(file, Charset.defaultCharset()))
+                                .flatMap(yml -> Yaml.decodeValue(yml, DnpJsYml.class))
+                                .onFailure(Throwable::printStackTrace)
+                                .orElseThrow(RuntimeException::new);
+
+                return jsPaths
+                        .filter(path -> path.endsWith(fileExtension))
+                        .map(Path::toFile)
+                        .collect(Collectors.toMap(classifier, mapper));
+            });
+        } catch (IOException exception) {
+            return Try.failure(exception);
+        }
+    }
+
+    public static String getJarResourceFullPath(String jarResourceRelativePath) {
+        return Objects.requireNonNull(JsUtils.class.getClassLoader().getResource(jarResourceRelativePath)).getPath();
+    }
+}

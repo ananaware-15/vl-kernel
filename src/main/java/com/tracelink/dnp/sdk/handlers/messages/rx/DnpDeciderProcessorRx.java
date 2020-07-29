@@ -84,9 +84,11 @@ public class DnpDeciderProcessorRx extends DnpBaseDeciderProcessor {
 
     @Override
     protected Single<TLDeciderMessageReturn> handleMessage(MPFIntermidateMessage mpfIntermidateMessage) {
-        DnpContextRx dnpContextRx = (DnpContextRx)mpfIntermidateMessage.getContext();
         MPFContext mpfContext = mpfIntermidateMessage.getMpfContext();
-
-        return deciderMessageHandler.processMessage(dnpContextRx , mpfContext, mpfIntermidateMessage.getPayload());
+        return mpfIntermidateMessage.getContext()
+                .switchIfEmpty(Single.error(new IllegalStateException("Fail to get DnpContextRx")))
+                .map(ctx -> (DnpContextRx)ctx)
+                .flatMap(dnpContextRx -> deciderMessageHandler.processMessage(dnpContextRx, mpfContext,
+                        mpfIntermidateMessage.getPayload()));
     }
 }

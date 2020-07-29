@@ -19,6 +19,7 @@ import com.tracelink.dnp.sdk.utils.TypeReferenceWrapper;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
+import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 
@@ -102,7 +103,7 @@ public class DnpEventProcessorRx<T extends TLObject, V extends TLObject>
     }
 
     @Override
-    protected TLContext buildContext(HeadersInternalRequestHeaderV2 headers, ContextLogger logger) {
+    protected Maybe<TLContext> buildContext(HeadersInternalRequestHeaderV2 headers, ContextLogger logger) {
         return DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
                 .withConfig(moduleConfig)
                 .withHeader(headers)
@@ -134,8 +135,7 @@ public class DnpEventProcessorRx<T extends TLObject, V extends TLObject>
         boolean handlerEnforcement = moduleConfig.getBoolean("enableHandlerEnforcement", false);
         JsonObject payload = JsonObject.mapFrom(request).orElse(new JsonObject());
         if (handlerEnforcement) {
-            String topic = input.context().headers().event().eventTopic();
-            String policyName = topic.replace("-", ".").replace(":", ".");
+            String policyName = input.context().headers().event().appName().replace("-", ".");
             return getContext(input.context())
                     .flatMap(ctx -> ctx.policy().verify(policyName,payload))
                     .doOnError(ex ->

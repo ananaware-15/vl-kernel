@@ -1,0 +1,15 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "title": "event:v1",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "Id of the object. If left blank, new id will be created",
+      "example": "8f996821-fd3f-402a-b3cd-8c5cd32f4e1d"
+    }
+  },
+  "required": [
+    "id"
+  ]
+}

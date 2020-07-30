@@ -39,6 +39,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
+import static com.tracelink.dnp.sdk.context.SchemasRepo.loadJarSchemasToCacheRepo;
+
 @SuppressWarnings("rawtypes")
 final class LegacyApplicationVerticleDelegate extends InternalDelegate {
     private List<EventHandlerData> eventHandlers = Lists.newArrayList();
@@ -237,10 +239,10 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
         return Single.just(handlersClasses)
                 .flatMapCompletable(listClasses -> Observable.fromIterable(listClasses)
                         .flatMapSingle(classHandler -> convertToHandlerData(classHandler, moduleContext)
-                                .doOnError(err -> defaultLogger.error("Error while registering event: ",err)))
-                                .doOnError(err -> defaultLogger.error("Error while registering event: ",err))
+                                .doOnError(err -> defaultLogger.error("Error while registering event: ", err)))
+                        .doOnError(err -> defaultLogger.error("Error while registering event: ", err))
                         .flatMapCompletable(this::registerEvent)
-                        .doOnError(err -> defaultLogger.error("Error while registering event: ",err))
+                        .doOnError(err -> defaultLogger.error("Error while registering event: ", err))
                         // ignore the error if handlers fail to register
                         .onErrorComplete())
                 .doOnError(err -> defaultLogger.error("Some event Handlers did not get registered: ", err))
@@ -259,7 +261,7 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
                         .flatMapCompletable(appModuleClass ->
                                 convertToAppModule(appModuleClass)
                                         .flatMapCompletable(ign ->
-                                                loadSchemasToCacheRepo(moduleContext, appModuleClass, defaultLogger))
+                                                loadJarSchemasToCacheRepo(moduleContext, appModuleClass, defaultLogger))
                                         // ignore the error if modules fails to register or fail to load schemas,
                                         // move to next
                                         .onErrorComplete()))

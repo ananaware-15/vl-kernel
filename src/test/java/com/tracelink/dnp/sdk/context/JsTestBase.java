@@ -1,6 +1,5 @@
 package com.tracelink.dnp.sdk.context;
 
-import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
@@ -12,10 +11,7 @@ import com.tracelink.dnp.sdk.context.worldview.TLDBClientsCache;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientsRxCache;
 import com.tracelink.dnp.sdk.graal.GraalContextPool;
 import com.tracelink.dnp.sdk.graal.GraalEngine;
-import com.tracelink.dnp.sdk.graal.GraalEventContext;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
-import com.tracelink.dnp.sdk.utils.JsUtils;
-import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Single;
 import io.reactivex.plugins.RxJavaPlugins;
@@ -24,24 +20,24 @@ import io.vertx.core.Handler;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.EventBus;
 import org.graalvm.polyglot.Context;
-import org.graalvm.polyglot.Source;
-import org.junit.After;
+import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
 import org.mockito.Mock;
 import org.powermock.api.mockito.PowerMockito;
 
-import java.nio.file.Files;
-import java.nio.file.Paths;
-import java.util.List;
-import java.util.NoSuchElementException;
+import java.util.Map;
 
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
+import static org.hamcrest.Matchers.is;
+import static org.junit.Assert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 
 public class JsTestBase extends ContextTestHelper {
+    protected static final long TIMEOUT = 10000;
+
     private static Vertx vertx;
     protected static GraalContextPool contextPool;
 
@@ -54,7 +50,15 @@ public class JsTestBase extends ContextTestHelper {
     protected DnpContextJs dnpContextJs;
     protected DnpContextRx dnpContext;
 
-    private List<Context> allocatedContexts;
+    private final String sourceCodeLocation;
+
+    protected JsTestBase() {
+        this("");
+    }
+
+    protected JsTestBase(String sourceCodeLocation) {
+        this.sourceCodeLocation = sourceCodeLocation;
+    }
 
     @BeforeClass
     public static void beforeAll() {
@@ -107,44 +111,36 @@ public class JsTestBase extends ContextTestHelper {
                 .buildRx()
                 .blockingGet();
         dnpContextJs = new DnpContextJs(dnpContext);
-        allocatedContexts = Lists.newArrayList();
     }
 
-    @After
-    public void afterEach() {
-        allocatedContexts.forEach(this::returnContext);
+    @AfterClass
+    public static void afterAll() {
+        Map<String, Object> stats = contextPool.getStats();
+        assertThat(stats.get("numActive"), is(0));
     }
 
     protected Context createContext() {
-        Context context = contextPool.borrowContext().orElseThrow(RuntimeException::new);
-        allocatedContexts.add(context);
-        return context;
+        return contextPool.borrowContext().orElseThrow(RuntimeException::new);
     }
 
     protected void returnContext(Context context) {
         contextPool.returnContext(context);
     }
 
-    protected GraalEventContext createEventContext(String scriptLocation) {
-        return createEventContext(dnpContextJs, scriptLocation, GraalEventContext.EVENT_HANDLER_NAME);
+    protected JsTestEntity createEntity() {
+        return createEntity(dnpContextJs);
     }
 
-    protected GraalEventContext createEventContext(DnpContextJs dnpContextJs,
-                                                   String scriptLocation,
-                                                   String handlerEntryPoint) {
-        Context context = createContext();
+    protected JsTestEntity createEntity(String funcName) {
+        return createEntity(dnpContextJs, funcName);
+    }
 
-        // Load event script into the context and return
-        return Try.of(() -> Files.readString(Paths.get(scriptLocation)))
-                .map(source -> context.eval(Source.create(JsUtils.LANG, source)))
-                .filter(x -> context.getBindings(JsUtils.LANG).hasMember(handlerEntryPoint))
-                .map(x -> new GraalEventContext(dnpContextJs, context, handlerEntryPoint))
-                .recoverWith(ex -> ex instanceof NoSuchElementException
-                                   ? Try.failure(new IllegalArgumentException(
-                        String.format("JS file '%s' missing event handler function '%s'",
-                                scriptLocation, handlerEntryPoint)))
-                                   : Try.failure(ex))
-                .orElseThrow(RuntimeException::new);
+    protected JsTestEntity createEntity(DnpContextJs dnpContext) {
+        return new JsTestEntity(sourceCodeLocation, contextPool, dnpContext);
+    }
+
+    protected JsTestEntity createEntity(DnpContextJs dnpContext, String funcName) {
+        return new JsTestEntity(sourceCodeLocation, contextPool, dnpContext, funcName);
     }
 
     protected HeadersInternalRequestHeaderV2 createRequestHeader() {

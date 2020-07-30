@@ -231,11 +231,11 @@ public class TLKernelVerticle extends TLBaseVerticle {
         configChangePublisher.concatMapSingle(this::handleConfigChange).subscribe();
     }
 
-    protected void onConfigChange(ConfigChange configChange) {
+    private void onConfigChange(ConfigChange configChange) {
         configChangePublisher.onNext(configChange);
     }
 
-    protected Single<List<String>> handleConfigChange(ConfigChange configChange) {
+    private Single<List<String>> handleConfigChange(ConfigChange configChange) {
         configChangeItem.setPreviousConfiguration(configChange.getPreviousConfiguration());
         configChangeItem.setNewConfiguration(configChange.getNewConfiguration());
         kernelLogger.info("onConfigChange : new  : {}", configChange.getNewConfiguration().toString());
@@ -259,20 +259,9 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .filter(depKey -> !jarList.contains(depKey))
                 .collect(Collectors.toList());
 
-        kernelLogger.info("Map Size: {}", deploymentIds.size());
-        kernelLogger.info("Map key set: {}", deploymentIds.keySet());
-        kernelLogger.info("Map Values: {}", deploymentIds.values());
-
         Set<String> deployJarList = jarList.stream()
-                .peek(jar -> {
-                    kernelLogger.info("Jar i got from list: {}", jar);
-                    kernelLogger.info("does deploymentIds: {} conatins this jar: {} ? {}", deploymentIds.keySet(),
-                            jar, !deploymentIds.containsKey(jar));
-                })
                 .filter(name -> !deploymentIds.containsKey(name))
                 .collect(Collectors.toSet());
-
-        kernelLogger.info("Deploy Jar List Size: {}", deployJarList);
 
         List<ModuleContext> deployList = moduleContextList
                 .stream()
@@ -280,25 +269,13 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .collect(Collectors.toList());
 
         var undeployWork = Observable.fromIterable(undeployList)
-                .map(deploymentIds::get)
-                .map(Pair::getLeft)
-                .flatMapSingle(id -> vertx.rxUndeploy(id).toSingle(() -> id)
-                        .doOnSuccess(ids -> {
-                            kernelLogger.info("Successfully Undeployed Verticle : {}", ids);
-                            kernelLogger.info("Before Removing Map Size: {}", deploymentIds.size());
-                            kernelLogger.info("Before Removing  Map key set: {}", deploymentIds.keySet());
-                            kernelLogger.info("Before Removing  Map Values: {}", deploymentIds.values());
-                            deploymentIds.remove(ids);
-                            kernelLogger.info("After Removing Map Size: {}", deploymentIds.size());
-                            kernelLogger.info("After Removing  Map key set: {}", deploymentIds.keySet());
-                            kernelLogger.info("After Removing  Map Values: {}", deploymentIds.values());
-                        }))
+                .map(key -> Pair.of(key, deploymentIds.get(key).getLeft()))
+                .flatMapSingle(pair -> vertx.rxUndeploy(pair.getRight()).toSingle(pair::getLeft))
+                .doOnNext(deploymentIds::remove)
                 .toList()
                 .doOnSuccess(succ -> kernelLogger.info("Undeployed all verticles from the list: size: {}",
                         succ.size()))
                 .doOnError(err -> kernelLogger.error("Error while undeploying verticle:", err));
-
-        kernelLogger.info("Size of the deployList:{}", deployList.size());
 
         var deployWork = Observable.fromIterable(deployList)
                 .flatMapSingle(this::deployVerticle)
@@ -308,21 +285,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
                         succ.size()))
                 .doOnError(err -> kernelLogger.error("Error while deploying verticle:", err));
 
-        if (undeployList.isEmpty()) {
-            return deployWork
-                    .doOnSuccess(ign ->
-                            kernelLogger.info("Nothing to undeploy Starting to deploy verticles in thelist: {}",
-                                    deployList.size()))
-                    .doOnSuccess(id -> kernelLogger.info("onConfigChange : Finished applying config changes"));
-        } else if (deployList.isEmpty()) {
-            return undeployWork
-                    .doOnSuccess(ign ->
-                            kernelLogger.info("undeployed all verticles in the list"))
-                    .doOnSuccess(ign -> kernelLogger.info("onConfigChange : Finished applying config changes"));
-        } else {
-            kernelLogger.info("Nothing to deploy or undeploy");
-            return deployWork;
-        }
+        return undeployWork.flatMap(x -> deployWork)
+                .doOnSuccess(id -> kernelLogger.info("onConfigChange : Finished applying config changes"));
     }
 
     private void processConfig(JsonObject obj) {

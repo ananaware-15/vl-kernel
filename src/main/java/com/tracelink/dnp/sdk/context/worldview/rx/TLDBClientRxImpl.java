@@ -421,7 +421,7 @@ public class TLDBClientRxImpl implements TLDBClientRx {
         com.tracelink.wv.common.model.context.WriteContext writeContext =
                 new com.tracelink.wv.common.model.context.WriteContext(context.getContextLogger());
         Pair<String, com.tracelink.wv.common.model.context.WriteContext> params = Pair.of(json, writeContext);
-        return (bypassWorkflow ? Single.just(true) : handleConditions(json, context))
+        return (bypassWorkflow ? Single.just(true) : handleWorkflowConditions(json, context))
                 .flatMap(isValidTransition -> {
                     if (isValidTransition) {
                         return Single.just(true);
@@ -441,7 +441,7 @@ public class TLDBClientRxImpl implements TLDBClientRx {
      * @param context context
      * @return Boolean indicating if the transition is valid
      */
-    private Single<Boolean> handleConditions(String json, WriteContext context) {
+    private Single<Boolean> handleWorkflowConditions(String json, WriteContext context) {
         return JsonObject.fromJson(json)
                 .toSingle()
                 .flatMap(newObject -> {
@@ -474,12 +474,7 @@ public class TLDBClientRxImpl implements TLDBClientRx {
                 .toSingle()
                 .flatMap(readContext -> readObject(getPrimaryKey(newObject), readContext))
                 .flatMap(jsonObject -> JsonObject.fromJson(jsonObject).toSingle())
-                .map(existingObject ->
-                        //todo: extract the state from inner data, handle exceptions
-                        Pair.of(getConditionState(existingObject, BASE_STATE),
-                                getConditionState(existingObject, SUB_STATE)))
-                .flatMap(existingBaseStateSubState -> invokeConditionHandler(json, context, newObject,
-                        existingBaseStateSubState));
+                .flatMap(existingObject -> invokeConditionHandler(json, context, newObject, existingObject));
     }
 
     /**
@@ -488,23 +483,24 @@ public class TLDBClientRxImpl implements TLDBClientRx {
      * @param json                      string representation of the object.
      * @param context                   write context
      * @param newObject                 json representation of the object
-     * @param existingBaseStateSubState pair of existing base and sub states.
+     * @param existingObject            pair of existing base and sub states.
      * @return Boolean indicating if the transition is valid
      */
     private Single<Boolean> invokeConditionHandler(String json, WriteContext context,
                                                    JsonObject newObject,
-                                                   Pair<String, String> existingBaseStateSubState) {
+                                                   JsonObject existingObject) {
         CommonConditionV1 request = new CommonConditionV1()
                 .withId(newObject.getString(KEY))
                 .withData(new Data()
                         .withObjectType(newObject.getString(OBJECT_TYPE))
                         .withPayloadRef(json)
                         .withToState(new WorkflowState()
+                                //TODO: extract the state from inner data in 'getConditionState', handle exceptions
                                 .withBaseState(getConditionState(newObject, BASE_STATE))
                                 .withSubState(getConditionState(newObject, SUB_STATE)))
                         .withFromState(new WorkflowState()
-                                .withBaseState(existingBaseStateSubState.getLeft())
-                                .withSubState(existingBaseStateSubState.getRight())));
+                                .withBaseState(getConditionState(existingObject, BASE_STATE))
+                                .withSubState(getConditionState(existingObject, SUB_STATE))));
         Single<Boolean> result = Single.just(true);
         if (!request.getData().getFromState().equals(request.getData().getToState())) {
             result = Single.just(context.getDnpContextRx())

@@ -907,13 +907,6 @@ public class TLEventProcessorTest {
         DeliveryOptions options = new DeliveryOptions();
         options.setHeaders(headerMap.getDelegate());
 
-        processor.unregister().test().awaitCount(1).assertComplete().assertNoErrors();
-
-        vertx.eventBus()
-                .rxRequest(processor.getPrefix() + header.getEventName(), Json.encode(request), options)
-                .test()
-                .assertNotComplete();
-
         assertNotNull("Processor must have been created.", processor);
 
         SchemasRepo.getInstance(contextLogger).getSchemasFromResource(TLEventProcessorTest.class)
@@ -1043,7 +1036,7 @@ public class TLEventProcessorTest {
         assertEquals("Exception Name must match", BadRequestException.class.getSimpleName(),
                 tryResponseHdrs.get().getExceptionName());
         Assert.assertTrue(tryResponseHdrs.get().getErrMsg().contains("DEMO"));
-        processor.unregister().test().assertNoErrors().assertComplete();
+        processor.unregister().test().awaitCount(1000).assertNoErrors().assertComplete();
     }
 
     @Test
@@ -1089,7 +1082,7 @@ public class TLEventProcessorTest {
         DeliveryOptions options = new DeliveryOptions();
         options.setHeaders(headerMap.getDelegate());
 
-        processor.unregister().test().assertNoErrors().assertComplete();
+        processor.unregister().test().awaitCount(1000).assertNoErrors().assertComplete();
 
         assertNotNull("Processor must have been created.", processor);
 
@@ -1144,7 +1137,7 @@ public class TLEventProcessorTest {
                 tryResponseHdrs.get().getExceptionName());
         Assert.assertTrue(tryResponseHdrs.get().getErrMsg().contains("unavailable"));
 
-        processor.unregister().test().assertNoErrors().assertComplete();
+        processor.unregister().test().awaitCount(1000).assertNoErrors().assertComplete();
     }
 
     private EventHandlerData<HelloRequest, HelloResponse> createEventHandlerData(

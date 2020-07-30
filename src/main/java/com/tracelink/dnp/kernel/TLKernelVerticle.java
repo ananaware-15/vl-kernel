@@ -23,7 +23,9 @@ import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
 import io.reactivex.Flowable;
 import io.reactivex.Maybe;
+import io.reactivex.Observable;
 import io.reactivex.Single;
+import io.reactivex.subjects.PublishSubject;
 import io.vertx.config.ConfigChange;
 import io.vertx.core.DeploymentOptions;
 import io.vertx.core.json.JsonObject;
@@ -66,6 +68,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
     private ContextLogger kernelLogger;
     final ConfigChange configChangeItem = new ConfigChange();
     private Router router;
+    private PublishSubject<ConfigChange> configChangePublisher;
 
     private static DeploymentData setExpandPath(DeploymentData dd) {
         return dd.setExpandedPath(ResourceUtils.expandJarToTempDirectory(dd.jarPath()));
@@ -87,6 +90,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
             kernelLogger = Utils.createLogger("default", "kernelLogger", "prometheus",
                     TLKernelVerticle.class, baseLogger.getLicensePlate(), moduleContext);
         }
+
+        setupConfigChange();
 
         TLConfigRetriever tlConfigRetriever = new TLConfigRetriever(vertx, kernelLogger);
         tlConfigRetriever.initialize(this::onConfigChange);
@@ -221,7 +226,16 @@ public class TLKernelVerticle extends TLBaseVerticle {
         }
     }
 
-    private synchronized void onConfigChange(ConfigChange configChange) {
+    private void setupConfigChange() {
+        configChangePublisher = PublishSubject.create();
+        configChangePublisher.concatMapSingle(this::handleConfigChange).subscribe();
+    }
+
+    private void onConfigChange(ConfigChange configChange) {
+        configChangePublisher.onNext(configChange);
+    }
+
+    private Single<List<String>> handleConfigChange(ConfigChange configChange) {
         configChangeItem.setPreviousConfiguration(configChange.getPreviousConfiguration());
         configChangeItem.setNewConfiguration(configChange.getNewConfiguration());
         kernelLogger.info("onConfigChange : new  : {}", configChange.getNewConfiguration().toString());
@@ -254,22 +268,20 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .filter(moduleContext -> deployJarList.contains(moduleContext.getJar()))
                 .collect(Collectors.toList());
 
-        Completable.merge(undeployList.stream()
+        var undeployWork = Observable.fromIterable(undeployList)
                 .map(deploymentIds::get)
-                .filter(Objects::nonNull)
                 .map(Pair::getLeft)
-                .map(vertx::rxUndeploy)
-                .collect(Collectors.toList()))
-                .subscribe();
+                .flatMapSingle(id -> vertx.rxUndeploy(id).toSingle(() -> id))
+                .doOnNext(deploymentIds::remove)
+                .toList();
 
-        undeployList.forEach(deploymentIds::remove);
+        var deployWork = Observable.fromIterable(deployList)
+                .flatMapSingle(this::deployVerticle)
+                .map(Pair::getLeft)
+                .toList();
 
-        Single.merge(deployList.stream()
-                .map(this::deployVerticle)
-                .collect(Collectors.toList()))
-                .subscribe();
-
-        kernelLogger.info("onConfigChange : Finished applying config changes");
+        return undeployWork.flatMap(x -> deployWork)
+                .doOnSuccess(id -> kernelLogger.info("onConfigChange : Finished applying config changes"));
     }
 
     private void processConfig(JsonObject obj) {

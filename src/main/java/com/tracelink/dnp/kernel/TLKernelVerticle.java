@@ -273,12 +273,18 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .map(Pair::getLeft)
                 .flatMapSingle(id -> vertx.rxUndeploy(id).toSingle(() -> id))
                 .doOnNext(deploymentIds::remove)
-                .toList();
+                .toList()
+                .doOnSuccess(succ -> kernelLogger.info("Undeployed all verticles from the list: size: {}",
+                        succ.size()))
+                .doOnError(err -> kernelLogger.error("Error while undeploying verticle:", err));
 
         var deployWork = Observable.fromIterable(deployList)
                 .flatMapSingle(this::deployVerticle)
                 .map(Pair::getLeft)
-                .toList();
+                .toList()
+                .doOnSuccess(succ -> kernelLogger.info("Deployed all verticles from the list: size: {}",
+                        succ.size()))
+                .doOnError(err -> kernelLogger.error("Error while deploying verticle:", err));
 
         return undeployWork.flatMap(x -> deployWork)
                 .doOnSuccess(id -> kernelLogger.info("onConfigChange : Finished applying config changes"));

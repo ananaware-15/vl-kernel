@@ -282,8 +282,17 @@ public class TLKernelVerticle extends TLBaseVerticle {
         var undeployWork = Observable.fromIterable(undeployList)
                 .map(deploymentIds::get)
                 .map(Pair::getLeft)
-                .flatMapSingle(id -> vertx.rxUndeploy(id).toSingle(() -> id))
-                .doOnNext(deploymentIds::remove)
+                .flatMapSingle(id -> vertx.rxUndeploy(id).toSingle(() -> id)
+                        .doOnSuccess(ids -> {
+                            kernelLogger.info("Successfully Undeployed Verticle : {}", ids);
+                            kernelLogger.info("Before Removing Map Size: {}", deploymentIds.size());
+                            kernelLogger.info("Before Removing  Map key set: {}", deploymentIds.keySet());
+                            kernelLogger.info("Before Removing  Map Values: {}", deploymentIds.values());
+                            deploymentIds.remove(ids);
+                            kernelLogger.info("After Removing Map Size: {}", deploymentIds.size());
+                            kernelLogger.info("After Removing  Map key set: {}", deploymentIds.keySet());
+                            kernelLogger.info("After Removing  Map Values: {}", deploymentIds.values());
+                        }))
                 .toList()
                 .doOnSuccess(succ -> kernelLogger.info("Undeployed all verticles from the list: size: {}",
                         succ.size()))

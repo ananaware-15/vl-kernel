@@ -25,18 +25,18 @@ import io.reactivex.Single;
         input = "common:condition:v1",
         output = "common:condition-response:v1"
 )
-public class TLConditionEventHandler extends DnpEventHandlerRx<CommonConditionV1, CommonConditionResponseV1> {
+public class CommonConditionEventHandler extends DnpEventHandlerRx<CommonConditionV1, CommonConditionResponseV1> {
 
     Map<ConditionKey, Object> conditionMap;
 
     /**
      * Default Constructor.
      */
-    public TLConditionEventHandler() {
+    public CommonConditionEventHandler() {
     }
 
 
-    public TLConditionEventHandler(Map<ConditionKey, Object> conditionMap) {
+    public CommonConditionEventHandler(Map<ConditionKey, Object> conditionMap) {
         this.conditionMap = conditionMap;
     }
 

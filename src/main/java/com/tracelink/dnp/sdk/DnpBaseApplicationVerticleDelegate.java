@@ -8,7 +8,7 @@ import com.tracelink.dnp.sdk.TLApplicationVerticle.InternalDelegate;
 import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.handlers.conditions.TLConditionEventHandler;
+import com.tracelink.dnp.sdk.handlers.conditions.CommonConditionEventHandler;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
@@ -148,7 +148,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
      */
     private Single<TLEventProcessor> createConditionProcessor(JsonObject configMapAsJsonObject,
                                                               CommonEventHandlerHelper helper) {
-        return Single.fromCallable(() -> new TLConditionEventHandler(helper.getConditions()))
+        return Single.fromCallable(() -> new CommonConditionEventHandler(helper.getConditions()))
                 .map(DnpEventHandlerRx.class::cast)
                 .doOnError(ex -> defaultLogger.error(
                         "This not a valid event handler", ex))

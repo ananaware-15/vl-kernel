@@ -45,13 +45,13 @@ import static org.mockito.Mockito.when;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
 @PrepareForTest({DnpContextRx.class})
-public class TLConditionEventHandlerTest extends TestCase {
+public class CommonConditionEventHandlerTest extends TestCase {
     private static final String FROM_STATE = "original";
     private static final String TO_STATE = "new";
     private static final String OBJECT_TYPE = "typeDef";
 
     private static DnpContextRx context;
-    private static TLConditionEventHandler handler;
+    private static CommonConditionEventHandler handler;
     private static CommonConditionV1 event;
 
     private static ConditionKey defaultKey = new ConditionKey(FROM_STATE, TO_STATE, OBJECT_TYPE);
@@ -59,20 +59,20 @@ public class TLConditionEventHandlerTest extends TestCase {
     @BeforeClass
     public static void before() {
         System.out.println("*************************************************************");
-        System.out.println(String.format("**** Begin Test %s", TLConditionEventHandlerTest.class.getSimpleName()));
+        System.out.println(String.format("**** Begin Test %s", CommonConditionEventHandlerTest.class.getSimpleName()));
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
 
         context = spy(DnpContextRx.class);
         when(context.log()).thenReturn(mock(ContextLogger.class));
-        handler = spy(TLConditionEventHandler.class);
+        handler = spy(CommonConditionEventHandler.class);
         event = new CommonConditionV1();
     }
 
     @AfterClass
     public static void afterClass() {
         System.out.println("*************************************************************");
-        System.out.println(String.format("**** End Test %s", TLConditionEventHandlerTest.class.getSimpleName()));
+        System.out.println(String.format("**** End Test %s", CommonConditionEventHandlerTest.class.getSimpleName()));
         System.out.println("*************************************************************");
     }
 

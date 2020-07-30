@@ -94,11 +94,11 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
      * @return the result of unregister action
      */
     public Completable unregister() {
-        return Completable.fromAction(() -> {
-            this.consumer.unregister();
-            this.consumerDisposable.dispose();
-            defaultLogger.debug("Handler unregistered successfully :{}", this.consumer.address());
-        });
+        return Completable.fromAction(() -> this.consumerDisposable.dispose())
+                .andThen(this.consumer.rxUnregister())
+                .doOnError(err -> defaultLogger.error("Error While Unregistering Consumer:", err))
+                .doOnComplete(() -> defaultLogger.info("Handler unregistered successfully :{}",
+                        this.consumer.address()));
     }
 
     public String getPrefix() {

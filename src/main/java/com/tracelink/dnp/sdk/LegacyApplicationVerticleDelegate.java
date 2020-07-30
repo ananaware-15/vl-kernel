@@ -176,8 +176,6 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
                         defaultLogger.info("Application Module List size before getting cleared: {}",
                                 applicationModules.size());
                         applicationModules.clear();
-                        defaultLogger.info("Application Module size after getting cleared: {}",
-                                applicationModules.size());
                     });
         }
         return Completable.complete()
@@ -211,12 +209,11 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
                 .collect(Collectors.toList());
 
         return Completable.merge(completableProcessor)
-                .andThen(Completable.fromAction(() -> {
+                .doOnComplete(() -> {
+                    defaultLogger.debug("Successfully unregistered Legacy event processors");
                     defaultLogger.info("Processor List size before getting cleared: {}", processorList.size());
                     processorList.clear();
-                    defaultLogger.info("Processor List size after getting cleared: {}", processorList.size());
-                }))
-                .doOnComplete(() -> defaultLogger.debug("Successfully unregistered Legacy event processors"))
+                })
                 .doOnError(ex -> defaultLogger.error("Failed to unregister Legacy event processors", ex))
                 .onErrorComplete();
     }

@@ -259,9 +259,20 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .filter(depKey -> !jarList.contains(depKey))
                 .collect(Collectors.toList());
 
+        kernelLogger.info("Map Size: {}", deploymentIds.size());
+        kernelLogger.info("Map key set: {}", deploymentIds.keySet());
+        kernelLogger.info("Map Values: {}", deploymentIds.values());
+
         Set<String> deployJarList = jarList.stream()
+                .peek(jar -> {
+                    kernelLogger.info("Jar i got from list: {}", jar);
+                    kernelLogger.info("does deploymentIds: {} conatins this jar: {} ? {}", deploymentIds.keySet(),
+                            jar, !deploymentIds.containsKey(jar));
+                })
                 .filter(name -> !deploymentIds.containsKey(name))
                 .collect(Collectors.toSet());
+
+        kernelLogger.info("Deploy Jar List Size: {}", deployJarList);
 
         List<ModuleContext> deployList = moduleContextList
                 .stream()
@@ -294,11 +305,14 @@ public class TLKernelVerticle extends TLBaseVerticle {
                             kernelLogger.info("Nothing to undeploy Starting to deploy verticles in thelist: {}",
                                     deployList.size()))
                     .doOnSuccess(id -> kernelLogger.info("onConfigChange : Finished applying config changes"));
-        } else {
+        } else if (deployList.isEmpty()){
             return undeployWork
                     .doOnSuccess(ign ->
                             kernelLogger.info("undeployed all verticles in the list"))
                     .doOnSuccess(ign -> kernelLogger.info("onConfigChange : Finished applying config changes"));
+        } else {
+            kernelLogger.info("Nothing to deploy or undeploy");
+            return deployWork;
         }
     }
 

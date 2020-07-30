@@ -199,12 +199,8 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
         var completableProcessor = processorList.stream()
                 .peek(ign -> WorldviewClientsCache.getInstance()
                         .removeWvClientsForApp(parent.moduleContext.getAppName()))
-                .peek(tlEventProcessor -> defaultLogger.debug("Unregistering handler: ",
-                        tlEventProcessor.getPrefix().getClass().getName()))
                 .map(tlEventProcessor -> tlEventProcessor.unregister()
-                        .doOnError(err -> defaultLogger.error("Error while unregistering handler", err))
-                        .doOnComplete(() -> defaultLogger.debug("Unregistered handler: {}",
-                                tlEventProcessor.getPrefix().getClass().getName())))
+                        .doOnError(err -> defaultLogger.error("Error while unregistering handler", err)))
                 .collect(Collectors.toList());
 
         return Completable.merge(completableProcessor)

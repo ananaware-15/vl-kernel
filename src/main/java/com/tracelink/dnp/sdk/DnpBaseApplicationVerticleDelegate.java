@@ -152,8 +152,6 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
          */
 
         var unregisterProcessorsCompletable = eventProcessors.stream()
-                .peek(eventProcessor -> defaultLogger.debug("Unregistering handler: "
-                        + eventProcessor.getClass().getName()))
                 .map(processor -> processor.unregister(startupContext))
                 .collect(Collectors.toList());
 

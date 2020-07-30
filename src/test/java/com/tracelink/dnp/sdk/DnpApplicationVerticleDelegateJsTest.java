@@ -3,7 +3,7 @@ package com.tracelink.dnp.sdk;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.PrefixLookupManager;
-import com.tracelink.dnp.sdk.TLApplicationVerticle.InternalDelegate.ScanResultHelper;
+import com.tracelink.dnp.sdk.annotations.ScanResultHelper;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.ContextTestHelper;

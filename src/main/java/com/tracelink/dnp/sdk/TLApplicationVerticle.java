@@ -1,25 +1,9 @@
 package com.tracelink.dnp.sdk;
 
 import com.google.common.collect.Lists;
-import com.google.common.collect.Maps;
-import com.tracelink.dnp.api.ApplicationModule;
-import com.tracelink.dnp.api.TLEventHandler;
-import com.tracelink.dnp.api.TLEventHandlerReactive;
-import com.tracelink.dnp.api.annotation.TLApplicationModule;
-import com.tracelink.dnp.api.annotation.TLHandler;
-import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.handlers.events.DnpEventHandler;
-import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
-import com.tracelink.dnp.api.handlers.messages.TLActivityMessageHandler;
-import com.tracelink.dnp.api.handlers.messages.TLDeciderMessageHandler;
-import com.tracelink.dnp.api.handlers.messages.TLNotificationMessageHandler;
-import com.tracelink.dnp.api.handlers.messages.rx.TLActivityMessageHandlerRx;
-import com.tracelink.dnp.api.handlers.messages.rx.TLDeciderMessageHandlerRx;
-import com.tracelink.dnp.api.handlers.messages.rx.TLNotificationMessageHandlerRx;
-import com.tracelink.dnp.api.module.DnpApplicationModule;
-import com.tracelink.dnp.api.module.rx.DnpApplicationModuleRx;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
+import com.tracelink.dnp.sdk.annotations.ScanResultHelper;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.OpaConfigurationConstants;
 import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
@@ -27,8 +11,6 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.healthcheck.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.healthcheck.TldbHealthCheck;
-import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
-import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.InitialSettings;
@@ -55,8 +37,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
 import java.util.stream.Collectors;
-
-import static com.tracelink.dnp.sdk.TLApplicationVerticle.InternalDelegate.ScanResultHelper;
 
 @SuppressWarnings("rawtypes")
 public class TLApplicationVerticle extends TLBaseVerticle {
@@ -178,7 +158,9 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         AnnotationProcessor annotationProcessor = new AnnotationProcessor(this.getClass().getClassLoader());
 
         annotationProcessor.setDeployedAt(moduleContext.getDeployedAt());
-        Single<ScanResultHelper> scanResultHelperSingle = scanForAnnotations(moduleContext, annotationProcessor);
+        ScanUtils scanUtils = new ScanUtils(getBasePackageForHandlers(), baseLogger);
+        Single<ScanResultHelper> scanResultHelperSingle =
+                scanUtils.scanForAnnotations(moduleContext, annotationProcessor);
 
         return scanResultHelperSingle
                 .flatMapCompletable(scanResultHelper ->
@@ -191,110 +173,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                                                 })
                                         .andThen(delegate.startMessagePipelineManager(moduleContext, scanResultHelper))
                                 ));
-    }
-
-    /**
-     * Method to scan event handler, message handler and TLApplicationModule
-     * @param moduleContext                 - module context
-     * @param annotationProcessor           - annotationProcessor
-     * @return  a single of helper class to carry all scanned result
-     */
-    private Single<ScanResultHelper> scanForAnnotations(ModuleContext moduleContext,
-                                                        AnnotationProcessor annotationProcessor) {
-        Single<Map<Class, List<Class>>> eventHandlersMap = findTLHandlerClasses(moduleContext, annotationProcessor);
-        Single<Map<Class, List<Class>>> modulesMap = findTLApplicationModuleClasses(moduleContext, annotationProcessor);
-        // Scan to find message handlers
-        Single<Map<Class, List<Class>>> messageHandlersMap = findTLMessageHandler(moduleContext, annotationProcessor);
-
-        return Single.zip(eventHandlersMap, modulesMap, messageHandlersMap, (events, modules, messages) -> {
-            ScanResultHelper scannerResultHelper = new ScanResultHelper()
-                    .withEventHandlersMap(events)
-                    .withModulesMap(modules)
-                    .withMessageHandlersMap(messages);
-            return scannerResultHelper;
-        });
-    }
-
-    private Single<Map<Class, List<Class>>> findTLApplicationModuleClasses(ModuleContext moduleContext,
-                                                                           AnnotationProcessor annotationProcessor) {
-        Function<Class, Class> groupingFunction = moduleClass -> {
-            if (ApplicationModule.class.isAssignableFrom(moduleClass)) {
-                return LegacyApplicationVerticleDelegate.class;
-            }
-            if (DnpApplicationModule.class.isAssignableFrom(moduleClass)) {
-                return DnpApplicationVerticleDelegate.class;
-            }
-            if (DnpApplicationModuleRx.class.isAssignableFrom(moduleClass)) {
-                return DnpApplicationVerticleDelegateRx.class;
-            }
-            baseLogger.error(moduleClass.getName() + " class does not extend any supported modules");
-            return Void.class;
-        };
-        baseLogger.debug("Scanning for modules");
-        return annotationProcessor.findAnnotatedClasses(moduleContext.getJar(),
-                getBasePackageForHandlers(), TLApplicationModule.class)
-                .map(classes -> classes.stream().collect(Collectors.groupingBy(groupingFunction, Collectors.toList())))
-                .doOnError(err -> baseLogger.error("Encountered issues while scanning for modules", err))
-                .onErrorReturnItem(Maps.newHashMap());
-    }
-
-    private Single<Map<Class, List<Class>>> findTLHandlerClasses(ModuleContext moduleContext,
-                                                                 AnnotationProcessor annotationProcessor) {
-        Function<Class, Class> groupingFunction = handlerClass -> {
-            if (TLEventHandlerReactive.class.isAssignableFrom(handlerClass)) {
-                return LegacyApplicationVerticleDelegate.class;
-            }
-            if (TLEventHandler.class.isAssignableFrom(handlerClass)) {
-                return LegacyApplicationVerticleDelegate.class;
-            }
-            if (DnpEventHandler.class.isAssignableFrom(handlerClass)) {
-                return DnpApplicationVerticleDelegate.class;
-            }
-            if (DnpEventHandlerRx.class.isAssignableFrom(handlerClass)) {
-                return DnpApplicationVerticleDelegateRx.class;
-            }
-            baseLogger.error(handlerClass.getName() + " class does not extend any supported handlers");
-            return Void.class;
-        };
-        baseLogger.debug("Scanning for handlers");
-        return annotationProcessor.findAnnotatedClasses(moduleContext.getJar(),
-                getBasePackageForHandlers(), TLHandler.class)
-                .map(classes -> classes.stream().collect(Collectors.groupingBy(groupingFunction, Collectors.toList())))
-                .doOnError(err -> baseLogger.error("Encountered issues while scanning for handlers", err))
-                .onErrorReturnItem(Maps.newHashMap());
-    }
-
-
-    /**
-     * Scan to get all the message handler classes
-     * @param moduleContext         the context for the module
-     * @param annotationProcessor   annotation scanner
-     * @return                      map of message handler classes that grouped by different type of InternalDelegate
-     */
-    private Single<Map<Class, List<Class>>> findTLMessageHandler(ModuleContext moduleContext,
-                                                                 AnnotationProcessor annotationProcessor) {
-
-        Function<Class, Class> groupingFunction = messageHandlerClass -> {
-            if (TLDeciderMessageHandler.class.isAssignableFrom(messageHandlerClass)
-                    || TLActivityMessageHandler.class.isAssignableFrom(messageHandlerClass)
-                    || TLNotificationMessageHandler.class.isAssignableFrom(messageHandlerClass)) {
-                return DnpApplicationVerticleDelegate.class;
-            }
-            if (TLDeciderMessageHandlerRx.class.isAssignableFrom(messageHandlerClass)
-                    || TLActivityMessageHandlerRx.class.isAssignableFrom(messageHandlerClass)
-                    || TLNotificationMessageHandlerRx.class.isAssignableFrom(messageHandlerClass)) {
-                return DnpApplicationVerticleDelegateRx.class;
-            }
-            baseLogger.error(messageHandlerClass.getName() + " class does not extend any supported message handlers");
-            return Void.class;
-        };
-
-        baseLogger.debug("Scanning for message handlers");
-        return annotationProcessor.findAnnotatedClasses(moduleContext.getJar(),
-                getBasePackageForHandlers(), TLMessageHandler.class)
-                .map(classes -> classes.stream().collect(Collectors.groupingBy(groupingFunction, Collectors.toList())))
-                .doOnError(err -> baseLogger.error("Encountered issues while scanning for message handlers", err))
-                .onErrorReturnItem(Maps.newHashMap());
     }
 
     /**
@@ -378,42 +256,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
         Single<ModuleContext> getModuleContext() {
             return Single.just(parent.moduleContext);
-        }
-
-        /**
-         * A helper class to carry different types of scanned classes
-         */
-        static class ScanResultHelper {
-            Map<Class, List<Class>> eventHandlersMap;
-            Map<Class, List<Class>> messageHandlersMap;
-            Map<Class, List<Class>> modulesMap;
-
-            public ScanResultHelper withEventHandlersMap(Map<Class, List<Class>> eventHandlersMap) {
-                this.eventHandlersMap = eventHandlersMap;
-                return this;
-            }
-
-            public ScanResultHelper withMessageHandlersMap(Map<Class, List<Class>> messageHandlersMap) {
-                this.messageHandlersMap = messageHandlersMap;
-                return this;
-            }
-
-            public ScanResultHelper withModulesMap(Map<Class, List<Class>> modulesMap) {
-                this.modulesMap = modulesMap;
-                return this;
-            }
-
-            public Map<Class, List<Class>> getEventHandlersMap() {
-                return eventHandlersMap;
-            }
-
-            public Map<Class, List<Class>> getMessageHandlersMap() {
-                return messageHandlersMap;
-            }
-
-            public Map<Class, List<Class>> getModulesMap() {
-                return modulesMap;
-            }
         }
 
         /**

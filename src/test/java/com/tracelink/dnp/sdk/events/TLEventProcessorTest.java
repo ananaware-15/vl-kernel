@@ -907,6 +907,13 @@ public class TLEventProcessorTest {
         DeliveryOptions options = new DeliveryOptions();
         options.setHeaders(headerMap.getDelegate());
 
+        processor.unregister().test().awaitCount(1).assertComplete().assertNoErrors();
+
+        vertx.eventBus()
+                .rxRequest(processor.getPrefix() + header.getEventName(), Json.encode(request), options)
+                .test()
+                .assertNotComplete();
+
         assertNotNull("Processor must have been created.", processor);
 
         SchemasRepo.getInstance(contextLogger).getSchemasFromResource(TLEventProcessorTest.class)
@@ -1054,6 +1061,7 @@ public class TLEventProcessorTest {
                 .blockingGet();
 
         processor.register();
+
 
         // Create dummy header
         HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2();

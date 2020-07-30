@@ -144,8 +144,6 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                         defaultLogger.info("Application Module List size before getting cleared: {}",
                                 appModuleHolders.size());
                         appModuleHolders.clear();
-                        defaultLogger.info("Application Module size after getting cleared: {}",
-                                appModuleHolders.size());
                     });
         }
         return Completable.complete()
@@ -163,13 +161,11 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .collect(Collectors.toList());
 
         return Completable.merge(unregisterProcessorsCompletable)
-                .andThen(Completable.fromAction(() -> {
+                .doOnComplete(() -> {
+                    defaultLogger.debug("Successfully unregistered {} event handlers and processors", getType());
                     defaultLogger.info("Processor List size before getting cleared: {}", eventProcessors.size());
                     eventProcessors.clear();
-                    defaultLogger.info("Processor List size after getting cleared: {}", eventProcessors.size());
-                }))
-                .doOnComplete(() ->
-                        defaultLogger.debug("Successfully unregistered {} event handlers and processors", getType()))
+                })
                 .doOnError(ex -> defaultLogger.error("Failed to unregister " + getType()
                         + " event handlers and processors", ex))
                 .onErrorComplete();

@@ -155,10 +155,8 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     }
 
     protected Completable baseUnregister() {
-        return Completable.fromAction(() -> {
-            this.consumerDisposable.dispose();
-            this.messageConsumer.unregister();
-        });
+        return this.messageConsumer.rxUnregister()
+                .andThen(Completable.fromAction(() -> this.consumerDisposable.dispose()));
     }
 
     protected abstract String getLoggerName();

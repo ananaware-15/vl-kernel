@@ -94,8 +94,8 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
      * @return the result of unregister action
      */
     public Completable unregister() {
-        return Completable.fromAction(() -> this.consumerDisposable.dispose())
-                .andThen(this.consumer.rxUnregister());
+        return this.consumer.rxUnregister()
+                .andThen(Completable.fromAction(() -> this.consumerDisposable.dispose()));
     }
 
     public String getPrefix() {

@@ -286,8 +286,18 @@ public class TLKernelVerticle extends TLBaseVerticle {
                         succ.size()))
                 .doOnError(err -> kernelLogger.error("Error while deploying verticle:", err));
 
-        return undeployWork.flatMap(x -> deployWork)
-                .doOnSuccess(id -> kernelLogger.info("onConfigChange : Finished applying config changes"));
+        if (undeployList.isEmpty()) {
+            return deployWork
+                    .doOnSuccess(ign ->
+                            kernelLogger.info("Nothing to undeploy Starting to deploy verticles in thelist: {}",
+                                    deployList.size()))
+                    .doOnSuccess(id -> kernelLogger.info("onConfigChange : Finished applying config changes"));
+        } else {
+            return undeployWork
+                    .doOnSuccess(ign ->
+                            kernelLogger.info("undeployed all verticles in the list"))
+                    .doOnSuccess(ign -> kernelLogger.info("onConfigChange : Finished applying config changes"));
+        }
     }
 
     private void processConfig(JsonObject obj) {

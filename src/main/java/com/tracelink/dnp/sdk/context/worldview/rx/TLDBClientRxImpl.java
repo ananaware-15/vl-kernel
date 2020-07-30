@@ -73,6 +73,7 @@ public class TLDBClientRxImpl implements TLDBClientRx {
     private static final String SCHEMA_ID = "schemaId";
     private static final String SCHEMA_CONNECTOR = "#";
     private static final String CONDITION_HANDLER_EVENT = "common:condition:v1";
+    private static final String DOCUMENT_NOT_FOUND = "Document not found: ";
 
 
     private TLDatabaseRx internalDatabase;
@@ -375,11 +376,17 @@ public class TLDBClientRxImpl implements TLDBClientRx {
 
     @Override
     public Single<WriteResult> insertOne(String json, WriteContext context) {
+        return insertOne(json, context, false);
+    }
+
+    @Override
+    public Single<WriteResult> insertOne(String json, WriteContext context, boolean bypassWorkflow) {
         com.tracelink.wv.common.model.context.WriteContext writeContext =
                 new com.tracelink.wv.common.model.context.WriteContext(context.getContextLogger());
         Pair<String, com.tracelink.wv.common.model.context.WriteContext> params = Pair.of(json, writeContext);
-        return getDbInstance(writeContext.getLogger())
-                .flatMap(TLDatabaseRx -> chainAsync(TLDatabaseRx, params, this::insertOneWithDb));
+        return processWorkflow(json, context, bypassWorkflow)
+                .flatMap(valid -> getDbInstance(writeContext.getLogger())
+                .flatMap(TLDatabaseRx -> chainAsync(TLDatabaseRx, params, this::insertOneWithDb)));
     }
 
     @Override
@@ -421,6 +428,21 @@ public class TLDBClientRxImpl implements TLDBClientRx {
         com.tracelink.wv.common.model.context.WriteContext writeContext =
                 new com.tracelink.wv.common.model.context.WriteContext(context.getContextLogger());
         Pair<String, com.tracelink.wv.common.model.context.WriteContext> params = Pair.of(json, writeContext);
+        return processWorkflow(json, context, bypassWorkflow)
+                .flatMap(valid -> getDbInstance(writeContext.getLogger())
+                        .flatMap(TLDatabaseRx -> chainAsync(TLDatabaseRx, params, this::saveOneWithDb)));
+
+    }
+
+    /**
+     * Determine if workflows needs to be processed, and handle the conditions if applicable.
+     *
+     * @param json new object payload
+     * @param context write context
+     * @param bypassWorkflow true if workflows should be skipped
+     * @return true if the transition is valid or no workflow is applicable.
+     */
+    private Single<Boolean> processWorkflow(String json, WriteContext context, boolean bypassWorkflow) {
         return (bypassWorkflow ? Single.just(true) : handleWorkflowConditions(json, context))
                 .flatMap(isValidTransition -> {
                     if (isValidTransition) {
@@ -428,10 +450,7 @@ public class TLDBClientRxImpl implements TLDBClientRx {
                     } else {
                         return Single.error(new Exception("Invalid transition"));
                     }
-                })
-                .flatMap(x -> getDbInstance(writeContext.getLogger())
-                        .flatMap(TLDatabaseRx -> chainAsync(TLDatabaseRx, params, this::saveOneWithDb)));
-
+                });
     }
 
     /**
@@ -473,7 +492,13 @@ public class TLDBClientRxImpl implements TLDBClientRx {
         )
                 .toSingle()
                 .flatMap(readContext -> readObject(getPrimaryKey(newObject), readContext))
-                .flatMap(jsonObject -> JsonObject.fromJson(jsonObject).toSingle())
+                .flatMap(jsonString -> {
+                    String existingJson = jsonString;
+                    if (jsonString.contains(DOCUMENT_NOT_FOUND)) {
+                        existingJson = getBeginStateJson();
+                    }
+                    return JsonObject.fromJson(existingJson).toSingle();
+                })
                 .flatMap(existingObject -> invokeConditionHandler(json, context, newObject, existingObject));
     }
 
@@ -537,7 +562,7 @@ public class TLDBClientRxImpl implements TLDBClientRx {
                 .map(Optional::get)
                 .map(ReadResultEntry::payload)
                 .map(Optional::get)
-                .onErrorResumeNext(ex -> Single.just("Exception reading the document:" + primaryKey));
+                .onErrorResumeNext(ex -> Single.just(DOCUMENT_NOT_FOUND + primaryKey));
     }
 
     @Override
@@ -742,5 +767,20 @@ public class TLDBClientRxImpl implements TLDBClientRx {
         public TLDBClientRxImpl build() {
             return new TLDBClientRxImpl(this);
         }
+    }
+
+    /**
+     * If an object doesn't exist, the system needs to be able to parse a Begin state.
+     * TODO Update this reference to the base object schema once that change is live
+     *
+     * @return begin state json
+     */
+    private String getBeginStateJson() {
+        return "{\n"
+                + "    \"data\": {\n"
+                + "        \"testBaseState\": \"Begin\",\n"
+                + "        \"testSubState\": \"Begin\"\n"
+                + "    }\n"
+                + "}";
     }
 }

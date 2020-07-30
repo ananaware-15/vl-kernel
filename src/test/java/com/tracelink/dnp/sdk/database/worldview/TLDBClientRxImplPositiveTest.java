@@ -115,8 +115,26 @@ public class TLDBClientRxImplPositiveTest {
 
     @Test
     public void insertOnePositiveTest() {
-        WriteResult writeResult = clientRx.insertOne(randomDnpUser(), mockWriteContext()).blockingGet();
+        CommonConditionResponseV1 response = new CommonConditionResponseV1().withData(new Data().withIsConditionSuccess(true));
+        WriteContext mockContext = mockWriteContext();
+        when(mockContext.getDnpContextRx().get().transport().events()
+                .send(anyString(), any(), eq(CommonConditionResponseV1.class))).thenReturn(Single.just(response));
+        WriteResult writeResult = clientRx.insertOne(TLDBTestUtils.jsonWithState("new", "newSub"), mockContext).blockingGet();
         assertTargetWriteResult(writeResult, TLDatabaseRxPositiveTestImp.MOCKING_WRITE_RESULT);
+        verify(mockContext.getDnpContextRx().get().transport().events(),
+                times(1)).send(anyString(), any(), eq(CommonConditionResponseV1.class));
+    }
+
+    @Test
+    public void insertOneBypassWorkflowPositiveTest() {
+        CommonConditionResponseV1 response = new CommonConditionResponseV1().withData(new Data().withIsConditionSuccess(true));
+        WriteContext mockContext = mockWriteContext();
+        when(mockContext.getDnpContextRx().get().transport().events()
+                .send(anyString(), any(), eq(CommonConditionResponseV1.class))).thenReturn(Single.just(response));
+        WriteResult writeResult = clientRx.insertOne(TLDBTestUtils.jsonWithState("new", "newSub"), mockContext, true).blockingGet();
+        assertTargetWriteResult(writeResult, TLDatabaseRxPositiveTestImp.MOCKING_WRITE_RESULT);
+        verify(mockContext.getDnpContextRx().get().transport().events(),
+                never()).send(anyString(), any(), eq(CommonConditionResponseV1.class));
     }
 
     @Test

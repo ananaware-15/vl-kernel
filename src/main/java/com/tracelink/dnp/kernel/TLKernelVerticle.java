@@ -278,6 +278,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
                         succ.size()))
                 .doOnError(err -> kernelLogger.error("Error while undeploying verticle:", err));
 
+        kernelLogger.info("Size of the deployList:{}", deployList.size());
+
         var deployWork = Observable.fromIterable(deployList)
                 .flatMapSingle(this::deployVerticle)
                 .map(Pair::getLeft)

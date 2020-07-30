@@ -231,11 +231,11 @@ public class TLKernelVerticle extends TLBaseVerticle {
         configChangePublisher.concatMapSingle(this::handleConfigChange).subscribe();
     }
 
-    private void onConfigChange(ConfigChange configChange) {
+    protected void onConfigChange(ConfigChange configChange) {
         configChangePublisher.onNext(configChange);
     }
 
-    private Single<List<String>> handleConfigChange(ConfigChange configChange) {
+    protected Single<List<String>> handleConfigChange(ConfigChange configChange) {
         configChangeItem.setPreviousConfiguration(configChange.getPreviousConfiguration());
         configChangeItem.setNewConfiguration(configChange.getNewConfiguration());
         kernelLogger.info("onConfigChange : new  : {}", configChange.getNewConfiguration().toString());
@@ -305,7 +305,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
                             kernelLogger.info("Nothing to undeploy Starting to deploy verticles in thelist: {}",
                                     deployList.size()))
                     .doOnSuccess(id -> kernelLogger.info("onConfigChange : Finished applying config changes"));
-        } else if (deployList.isEmpty()){
+        } else if (deployList.isEmpty()) {
             return undeployWork
                     .doOnSuccess(ign ->
                             kernelLogger.info("undeployed all verticles in the list"))

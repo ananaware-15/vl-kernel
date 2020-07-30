@@ -171,7 +171,14 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
                     .flatMapCompletable(this::stopModule)
                     .doOnError(ex -> defaultLogger.error("Failed to stop Legacy application module", ex))
                     .onErrorComplete()
-                    .doOnComplete(() -> defaultLogger.info("Successfully stopped all Legacy application modules"));
+                    .doOnComplete(() -> {
+                        defaultLogger.info("Successfully stopped all Legacy application modules");
+                        defaultLogger.info("Application Module List size before getting cleared: {}",
+                                applicationModules.size());
+                        applicationModules.clear();
+                        defaultLogger.info("Application Module size after getting cleared: {}",
+                                applicationModules.size());
+                    });
         }
         return Completable.complete()
                 .doOnComplete(() -> defaultLogger.info("No Legacy application modules found to stop"));
@@ -204,6 +211,11 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
                 .collect(Collectors.toList());
 
         return Completable.merge(completableProcessor)
+                .andThen(Completable.fromAction(() -> {
+                    defaultLogger.info("Processor List size before getting cleared: {}", processorList.size());
+                    processorList.clear();
+                    defaultLogger.info("Processor List size after getting cleared: {}", processorList.size());
+                }))
                 .doOnComplete(() -> defaultLogger.debug("Successfully unregistered Legacy event processors"))
                 .doOnError(ex -> defaultLogger.error("Failed to unregister Legacy event processors", ex))
                 .onErrorComplete();

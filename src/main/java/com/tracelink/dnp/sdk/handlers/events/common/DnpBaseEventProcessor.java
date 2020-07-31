@@ -17,6 +17,7 @@ import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.exceptions.HttpCodedException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.api.exceptions.SchemaValidationException;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
@@ -220,8 +221,8 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                                                                    String replyTopic, Throwable exception) {
         defaultLogger.error("Error while extracting header information", exception);
         Throwable cause = exception instanceof DnpContextInitializationException
-                ? exception.getCause()
-                : exception;
+                          ? exception.getCause()
+                          : exception;
 
         if (cause instanceof DnpException) {
             cause = exceptionUtils.createDnpError((DnpException) cause, request, topic);
@@ -246,9 +247,10 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                         .toMaybe())
                 .toSingle()
                 .flatMap(im -> resolveS3PayloadIfNeeded(im, topic))
-                .flatMap(im -> eventValidation(im, topic))
+                .flatMap(im -> validateRequest(im, topic))
                 .flatMap(im -> invokeHandler(im, topic))
-                .flatMapCompletable(im -> replyOnSuccess(im, replyTopic))
+                .flatMap(im -> createAndValidateResponse(im, replyTopic))
+                .flatMapCompletable(this::replyOnSuccess)
                 .onErrorResumeNext(ex -> replyOnFailure(request, defaultLogger, ex, topic, replyTopic));
     }
 
@@ -259,8 +261,8 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     }
 
     private Maybe<DnpIntermediateRequest<String>> createIntermediateRequest(Message<String> event,
-                                                                          HeadersInternalRequestHeaderV2 headers,
-                                                                          String topic) {
+                                                                            HeadersInternalRequestHeaderV2 headers,
+                                                                            String topic) {
         return Try.ofNullable(event)
                 .map(Message::body)
                 .onFailure(ex -> defaultLogger.error("Message has no body for topic: " + topic, ex))
@@ -280,8 +282,8 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     }
 
     private Maybe<Pair<TLContext, String>> doesTopicMatch(Pair<TLContext, String> contextPayload,
-                                                        Message<String> event,
-                                                        String topic) {
+                                                          Message<String> event,
+                                                          String topic) {
         return Try.ofNullable(contextPayload.getLeft().headers().event())
                 .map(EventHeaders::eventTopic)
                 .filter(eventTopic -> StringUtils.isNoneEmpty(eventTopic) && eventTopic.equals(topic))
@@ -291,7 +293,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     }
 
     private Maybe<DnpIntermediateRequest<String>> buildRequest(Pair<TLContext, String> contextPayload,
-                                                             Message<String> event) {
+                                                               Message<String> event) {
         return Try.of(() -> DnpIntermediateRequest.<String>builder()
                 .withEvent(event)
                 .withHandlerContext(contextPayload.getLeft())
@@ -344,18 +346,6 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     private Single<String> retrieveBodyFromS3IfNecessary(TLContext context, String payload) {
         // return messageHelper.retrieveBodyFromS3IfNecessary(jsonMessage, requestClazz);
         return Single.just(payload);
-    }
-
-    private Single<DnpIntermediateRequest<String>> eventValidation(DnpIntermediateRequest<String> input, String topic) {
-        String appName = Optional.ofNullable(input.context().headers().event())
-                .map(EventHeaders::appName)
-                .orElse("??");
-
-        return eventUtils.validateJson(appName, input.payload(), topic, input.context().log())
-                .mapException(ex -> exceptionUtils.createDnpError(
-                        new BadRequestException(ex.getMessage()), input.event(), topic))
-                .map(x -> input)
-                .toSingle();
     }
 
     private Single<DnpIntermediateRequest<V>> invokeHandler(DnpIntermediateRequest<String> input, String topic) {
@@ -417,19 +407,63 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
         }
     }
 
+    private Single<DnpIntermediateRequest<String>> validateRequest(DnpIntermediateRequest<String> input, String topic) {
+        return validateJson(input, topic)
+                .onErrorResumeNext(ex ->
+                        Single.error(exceptionUtils.createDnpError(
+                                new BadRequestException(ex.getMessage()), input.event(), topic)));
+    }
+
+    private Single<Pair<DeliveryOptions, DnpIntermediateRequest<String>>> createAndValidateResponse(
+            DnpIntermediateRequest<V> input,
+            String replyTopic) {
+        return Single.just(createSuccessMessage(input, replyTopic))
+                .flatMap(responsePair -> this.validateResponse(input, replyTopic, responsePair));
+    }
+
+    private Single<Pair<DeliveryOptions, DnpIntermediateRequest<String>>> validateResponse(
+            DnpIntermediateRequest<V> originalResponse,
+            String replyTopic,
+            Pair<DeliveryOptions, String> responsePair) {
+        return Single.just(
+                DnpIntermediateRequest.<String>builder()
+                        .withEvent(originalResponse.event())
+                        .withHandlerContext(originalResponse.context())
+                        .withPayload(responsePair.getRight())
+                        .build())
+                .flatMap(responseWithString -> validateJson(responseWithString, replyTopic))
+                .onErrorResumeNext(ex ->
+                        Single.error(exceptionUtils.createDnpError(
+                                new SchemaValidationException("Bad response. Verify the event logic "
+                                        + "and ensure that the response it returns has the right format "
+                                        + ex.getMessage()),
+                                originalResponse.event(),
+                                replyTopic)))
+                .map(resp -> Pair.of(responsePair.getLeft(), resp));
+    }
+
+    private Single<DnpIntermediateRequest<String>> validateJson(DnpIntermediateRequest<String> input, String topic) {
+        String appName = Optional.ofNullable(input.context().headers().event())
+                .map(EventHeaders::appName)
+                .orElse("??");
+
+        return eventUtils.validateJson(appName, input.payload(), topic, input.context().log())
+                .map(x -> input)
+                .toSingle();
+    }
+
     /**
      * Helper method to call when the EventProcessor has a successful response
      * This method replies the response on the event bus
      *
-     * @param input IntermediateRequest
+     * @param resultPair IntermediateRequest with all result info
      * @return Completable
      */
-    private Completable replyOnSuccess(DnpIntermediateRequest<V> input, String replyTopic) {
-        return Single.just(createSuccessMessage(input, replyTopic))
-                .flatMapCompletable(msg ->
-                        Completable.fromAction(() -> input.event().reply(msg.getRight(), msg.getLeft())))
-                .doOnError(ex -> input.context().log().error(
-                        "Failed to reply for topic: " + input.event().address(), ex))
+    private Completable replyOnSuccess(Pair<DeliveryOptions, DnpIntermediateRequest<String>> resultPair) {
+        return Completable.fromAction(() ->
+                resultPair.getRight().event().reply(resultPair.getRight().payload(), resultPair.getLeft()))
+                .doOnError(ex -> resultPair.getRight().context().log().error(
+                        "Failed to reply for topic: " + resultPair.getRight().event().address(), ex))
                 .onErrorComplete();
     }
 

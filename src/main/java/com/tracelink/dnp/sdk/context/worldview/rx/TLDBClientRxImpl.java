@@ -448,7 +448,7 @@ public class TLDBClientRxImpl implements TLDBClientRx {
                     if (isValidTransition) {
                         return Single.just(true);
                     } else {
-                        return Single.error(new Exception("Invalid transition"));
+                        return Single.error(new ValidationException("Invalid transition"));
                     }
                 });
     }
@@ -486,7 +486,7 @@ public class TLDBClientRxImpl implements TLDBClientRx {
                     if (context.getDnpContextRx().isPresent()) {
                         return ReadContext.builder(context.getDnpContextRx().get()).build();
                     } else {
-                        throw new Exception("dnpContextRx is null");
+                        throw new ValidationException("dnpContextRx is null");
                     }
                 }
         )
@@ -537,7 +537,7 @@ public class TLDBClientRxImpl implements TLDBClientRx {
                             return dnpContextRx.get().transport().events()
                                     .send(CONDITION_HANDLER_EVENT, request, CommonConditionResponseV1.class);
                         } else {
-                            return Single.error(new Exception("dnpContextRx is null"));
+                            return Single.error(new ValidationException("dnpContextRx is null"));
                         }
                     })
                     .map(response -> response.getData().getIsConditionSuccess());

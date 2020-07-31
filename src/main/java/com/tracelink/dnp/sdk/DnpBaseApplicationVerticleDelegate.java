@@ -332,6 +332,6 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
      */
     private CommonEventHandlerHelper getCommonEventHelper(ScanResultHelper scanResultHelper) {
         return scanResultHelper.getCommonHandlerInfo()
-                .getOrDefault(this.getClass(), new CommonEventHandlerHelper(new HashMap<>()));
+                .getOrDefault(this.getClass(), new CommonEventHandlerHelper());
     }
 }

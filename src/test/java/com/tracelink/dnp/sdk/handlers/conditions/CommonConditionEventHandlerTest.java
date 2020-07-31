@@ -14,6 +14,7 @@ import com.tracelink.dnp.pojos.common.conditionresponsev1.CommonConditionRespons
 import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
 import com.tracelink.dnp.pojos.common.conditionv1.Data;
 import com.tracelink.dnp.pojos.common.conditionv1.WorkflowState;
+import com.tracelink.dnp.sdk.utils.TransitionKey;
 
 import junit.framework.TestCase;
 
@@ -54,7 +55,7 @@ public class CommonConditionEventHandlerTest extends TestCase {
     private static CommonConditionEventHandler handler;
     private static CommonConditionV1 event;
 
-    private static ConditionKey defaultKey = new ConditionKey(FROM_STATE, TO_STATE, OBJECT_TYPE);
+    private static TransitionKey defaultKey = new TransitionKey(FROM_STATE, TO_STATE, OBJECT_TYPE);
 
     @BeforeClass
     public static void before() {

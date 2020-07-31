@@ -4,14 +4,14 @@
  * www.tracelink.com
  */
 
-package com.tracelink.dnp.sdk.handlers.conditions;
+package com.tracelink.dnp.sdk.utils;
 
 import java.util.Objects;
 
 /**
  * Identifies the unique combination that forms a condition to use in a map.
  */
-public class ConditionKey {
+public class TransitionKey {
     private String fromState;
     private String toState;
     private String objectType;
@@ -19,7 +19,7 @@ public class ConditionKey {
     /**
      * Instantiates a new Condition key.
      */
-    public ConditionKey() {
+    public TransitionKey() {
     }
 
     /**
@@ -29,7 +29,7 @@ public class ConditionKey {
      * @param toState    the to state
      * @param objectType the object type
      */
-    public ConditionKey(String fromState, String toState, String objectType) {
+    public TransitionKey(String fromState, String toState, String objectType) {
         this.fromState = fromState;
         this.toState = toState;
         this.objectType = objectType;
@@ -94,10 +94,10 @@ public class ConditionKey {
         if (this == object) {
             return true;
         }
-        if (!(object instanceof ConditionKey)) {
+        if (!(object instanceof TransitionKey)) {
             return false;
         }
-        ConditionKey that = (ConditionKey) object;
+        TransitionKey that = (TransitionKey) object;
         return Objects.equals(fromState, that.fromState)
                 && Objects.equals(toState, that.toState)
                 && Objects.equals(objectType, that.objectType);
@@ -110,7 +110,7 @@ public class ConditionKey {
 
     @Override
     public String toString() {
-        return "ConditionKey{"
+        return "TransitionKey{"
                 + "fromState=" + fromState
                 + ", toState=" + toState
                 + ", objectType='" + objectType + '\''

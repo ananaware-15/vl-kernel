@@ -13,6 +13,7 @@ import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
 import com.tracelink.dnp.pojos.common.conditionresponsev1.CommonConditionResponseV1;
 import com.tracelink.dnp.pojos.common.conditionresponsev1.Data;
 import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
+import com.tracelink.dnp.sdk.utils.TransitionKey;
 
 import java.util.Map;
 
@@ -27,7 +28,7 @@ import io.reactivex.Single;
 )
 public class CommonConditionEventHandler extends DnpEventHandlerRx<CommonConditionV1, CommonConditionResponseV1> {
 
-    Map<ConditionKey, Object> conditionMap;
+    Map<TransitionKey, Object> conditionMap;
 
     /**
      * Default Constructor.
@@ -36,7 +37,7 @@ public class CommonConditionEventHandler extends DnpEventHandlerRx<CommonConditi
     }
 
 
-    public CommonConditionEventHandler(Map<ConditionKey, Object> conditionMap) {
+    public CommonConditionEventHandler(Map<TransitionKey, Object> conditionMap) {
         this.conditionMap = conditionMap;
     }
 
@@ -63,8 +64,8 @@ public class CommonConditionEventHandler extends DnpEventHandlerRx<CommonConditi
 
     }
 
-    private ConditionKey getConditionKey(CommonConditionV1 event) {
-        return new ConditionKey(event.getData().getFromState().getBaseState(),
+    private TransitionKey getConditionKey(CommonConditionV1 event) {
+        return new TransitionKey(event.getData().getFromState().getBaseState(),
                 event.getData().getToState().getBaseState(), event.getData().getObjectType());
     }
 }

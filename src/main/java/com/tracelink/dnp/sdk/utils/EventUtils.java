@@ -45,7 +45,7 @@ import static org.apache.commons.lang3.StringUtils.defaultIfEmpty;
 
 public class EventUtils {
 
-    private static final String VERTX_EVENT_BUS_HEADER_KEY = "headerJson";
+    public static final String VERTX_EVENT_BUS_HEADER_KEY = "headerJson";
     private static final String FROM_METHOD_DELIMITER = ":";
     private final JsonSchemaManager schemaManager = JsonSchemaManager.getInstance();
     private final Vertx vertx;
@@ -270,6 +270,10 @@ public class EventUtils {
                 .onErrorResumeNext(event -> Single.just(internalHeader.getEventName().split(":")[0]))
                 .onErrorResumeNext(err -> Single.error(new HttpCodedException(HandlerErrorCode._404_NOT_FOUND,
                         "Invalid topic, doesn't include appName")));
+    }
+
+    public JsonSchemaManager getSchemaManager() {
+        return this.schemaManager;
     }
 
     /**

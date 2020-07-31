@@ -328,6 +328,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                                         .map(handler -> new ConditionKey(handler.fromState(),
                                                 handler.toState(), handler.objectSchema())).get(),
                                 condition -> Try.of(() -> condition.getDeclaredConstructor().newInstance())
+                                        //TODO Instead of returning an object, filter Try.failure with an error log.
                                         .getOrElseGet(ex -> new Object()))))
                 .doOnError(err -> baseLogger.error("Encountered issues while scanning for Conditions", err))
                 .onErrorReturnItem(Maps.newHashMap())

@@ -66,7 +66,8 @@ import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveKey
 public class TLDBClientRxImpl implements TLDBClientRx {
     public static final String KEY = "id";
     public static final String DATA = "data";
-    //todo: update these state names once the data model is fixed
+    //TODO update these state names once the data model is fixed
+    //TODO add JSON field names to JsonAttributes in lib-wv-common
     public static final String BASE_STATE = "testBaseState";
     public static final String SUB_STATE = "testSubState";
     private static final String OBJECT_TYPE = "objectType";
@@ -448,7 +449,7 @@ public class TLDBClientRxImpl implements TLDBClientRx {
                     if (isValidTransition) {
                         return Single.just(true);
                     } else {
-                        return Single.error(new Exception("Invalid transition"));
+                        return Single.error(new ValidationException("Invalid transition"));
                     }
                 });
     }
@@ -486,7 +487,7 @@ public class TLDBClientRxImpl implements TLDBClientRx {
                     if (context.getDnpContextRx().isPresent()) {
                         return ReadContext.builder(context.getDnpContextRx().get()).build();
                     } else {
-                        throw new Exception("dnpContextRx is null");
+                        throw new ValidationException("dnpContextRx is null");
                     }
                 }
         )
@@ -537,7 +538,7 @@ public class TLDBClientRxImpl implements TLDBClientRx {
                             return dnpContextRx.get().transport().events()
                                     .send(CONDITION_HANDLER_EVENT, request, CommonConditionResponseV1.class);
                         } else {
-                            return Single.error(new Exception("dnpContextRx is null"));
+                            return Single.error(new ValidationException("dnpContextRx is null"));
                         }
                     })
                     .map(response -> response.getData().getIsConditionSuccess());

@@ -60,6 +60,8 @@ public abstract class BaseS3Client {
 
     protected BaseS3Client(String dataspace,
                            String application,
+                           S3Client s3Client,
+                           S3AsyncClient s3AsyncClient,
                            AwsClientConfiguration clientConfig,
                            ContextLogger contextLogger) {
 
@@ -67,18 +69,8 @@ public abstract class BaseS3Client {
         this.application = application;
         this.contextLogger = contextLogger;
         this.s3Configuration = clientConfig.getS3Configuration();
-
-        this.s3Client = S3Client.builder()
-                .credentialsProvider(clientConfig.getCredentialsProvider())
-                .overrideConfiguration(clientConfig.getClientOverrides())
-                .region(clientConfig.getRegion())
-                .build();
-
-        this.s3AsyncClient = S3AsyncClient.builder()
-                .credentialsProvider(clientConfig.getCredentialsProvider())
-                .overrideConfiguration(clientConfig.getClientOverrides())
-                .region(clientConfig.getRegion())
-                .build();
+        this.s3Client = s3Client;
+        this.s3AsyncClient = s3AsyncClient;
 
         this.presigner = S3Presigner.builder()
                 .credentialsProvider(clientConfig.getCredentialsProvider())

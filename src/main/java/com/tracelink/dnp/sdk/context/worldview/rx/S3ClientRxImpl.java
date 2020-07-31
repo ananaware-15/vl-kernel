@@ -17,6 +17,8 @@ import software.amazon.awssdk.core.async.AsyncRequestBody;
 import software.amazon.awssdk.core.async.AsyncResponseTransformer;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.core.sync.ResponseTransformer;
+import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.model.AbortMultipartUploadRequest;
 import software.amazon.awssdk.services.s3.model.AbortMultipartUploadResponse;
 import software.amazon.awssdk.services.s3.model.CompleteMultipartUploadRequest;
@@ -56,12 +58,19 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
      * Rx Concrete S3Client Constructor
      * @param dataspace DNP dataspace
      * @param application DNP Application
+     * @param s3Client AWS S3Client
+     * @param s3AsyncClient AWS S3AsyncClient
      * @param clientConfig {@link AwsClientConfiguration}
      * @param contextLogger Shared Logger {@link ContextLogger}
      */
     public S3ClientRxImpl(
-            String dataspace, String application, AwsClientConfiguration clientConfig, ContextLogger contextLogger) {
-        super(dataspace, application, clientConfig, contextLogger);
+            String dataspace,
+            String application,
+            S3Client s3Client,
+            S3AsyncClient s3AsyncClient,
+            AwsClientConfiguration clientConfig,
+            ContextLogger contextLogger) {
+        super(dataspace, application, s3Client, s3AsyncClient, clientConfig, contextLogger);
     }
 
     /**

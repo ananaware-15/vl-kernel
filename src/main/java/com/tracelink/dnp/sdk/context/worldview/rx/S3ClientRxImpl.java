@@ -395,39 +395,6 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         return RxUtils.fromFuture(part);
     }
 
-    @Override
-    public Single<String> getPresignedUrl(S3TypeEnum type, String keyRelative, int signatureDurationInMinutes) {
-        return null;
-    }
-
-    @Override
-    public Single<byte[]> getPresignedObjectBytes(String presignedUrl) {
-        return null;
-    }
-
-    @Override
-    public Single<CreateMultipartUploadResponse> createMultipartUpload(S3TypeEnum type, String keyRelative) {
-        return null;
-    }
-
-    @Override
-    public Single<CompletedPart> uploadPart(S3TypeEnum type, String keyRelative, ByteBuffer buffer, Integer partNumber,
-            String uploadId) {
-        return null;
-    }
-
-    @Override
-    public Single<CompleteMultipartUploadResponse> completeMultipartUpload(S3TypeEnum type, String keyRelative,
-            Collection<CompletedPart> parts, String uploadId) {
-        return null;
-    }
-
-    @Override
-    public Single<AbortMultipartUploadResponse> abortMultipartUpload(S3TypeEnum type, String keyRelative,
-            String uploadId) {
-        return null;
-    }
-
     /**
      * {@inheritDoc}
      */

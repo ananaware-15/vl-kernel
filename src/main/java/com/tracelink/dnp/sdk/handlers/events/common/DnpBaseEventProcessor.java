@@ -277,7 +277,6 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
 
     private Maybe<DnpIntermediateRequest<String>> extractHeadersAndBuildContext(Message<String> event, String topic) {
         return eventUtils.getHeadersFromEB(event)
-                .toMaybe()
                 .flatMap(headerV2 -> createIntermediateRequest(event, headerV2, topic));
     }
 
@@ -373,12 +372,10 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
         String appName = Optional.ofNullable(input.context().headers().event())
                 .map(EventHeaders::appName)
                 .orElse("??");
-
-        return eventUtils.validateJson(appName, input.payload(), topic, input.context().log())
-                .mapException(ex -> exceptionUtils.createDnpError(
-                        new BadRequestException(ex.getMessage()), input.event(), topic))
-                .map(x -> input)
-                .toSingle();
+        return eventUtils.validateJson(vertx, appName, input.payload(), topic, input.context().log())
+                .toSingleDefault(input)
+                .onErrorResumeNext(ex -> Single.error(exceptionUtils
+                        .createDnpError(new BadRequestException(ex.getMessage()), input.event(), topic)));
     }
 
     private Single<DnpIntermediateRequest<V>> invokeHandler(DnpIntermediateRequest<String> input, String topic) {

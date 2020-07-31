@@ -66,7 +66,8 @@ import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveKey
 public class TLDBClientRxImpl implements TLDBClientRx {
     public static final String KEY = "id";
     public static final String DATA = "data";
-    //todo: update these state names once the data model is fixed
+    //TODO update these state names once the data model is fixed
+    //TODO add JSON field names to JsonAttributes in lib-wv-common
     public static final String BASE_STATE = "testBaseState";
     public static final String SUB_STATE = "testSubState";
     private static final String OBJECT_TYPE = "objectType";

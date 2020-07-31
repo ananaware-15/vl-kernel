@@ -124,6 +124,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                         getType(), eventProcessors.size()));
     }
 
+    //TODO Move common event handler registration to a centralized place, try to minimize repeated code in the process.
     private Completable registerCommonEventHandlers(JsonObject configMapAsJsonObject,
                                                     CommonEventHandlerHelper commonHelper) {
         //TODO Use COMMON_EVENT_HANDLERS to iterate and decide which handlers need to be established this way TLNK-16950

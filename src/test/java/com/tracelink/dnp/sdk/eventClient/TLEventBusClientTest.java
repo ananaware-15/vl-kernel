@@ -176,12 +176,12 @@ public class TLEventBusClientTest {
                 .doOnSuccess(id -> deploymentId = id)
                 .flatMap(id -> {
                     Path resourcesPath = Path.of(currentRelativePath.toAbsolutePath().toString() + "/src/test/resources");
-                    return SchemasRepo.getInstance(contextLogger).getSchemasFromDirPath(resourcesPath);
+                    return SchemasRepo.getInstance(vertx, contextLogger).getSchemasFromDirPath(resourcesPath);
                 })
                 .map(map -> map.entrySet().stream()
                         .filter(entry -> entry.getKey().startsWith("events/demo:"))
                         .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue)))
-                .flatMapCompletable(map -> SchemasRepo.getInstance(contextLogger).appendSchemasForApp("demo", map))
+                .flatMapCompletable(map -> SchemasRepo.getInstance(vertx, contextLogger).appendSchemasForApp("demo", map))
                 .blockingGet();
     }
 

@@ -12,6 +12,7 @@ import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import software.amazon.awssdk.regions.Region;
+import software.amazon.awssdk.services.s3.S3AsyncClient;
 
 import java.util.Arrays;
 import java.util.List;
@@ -81,9 +82,24 @@ public class AwsHub {
                 if (s3ClientFromCache2 != null && s3ClientFromCache2 instanceof S3Client) {
                     return (S3Client) s3ClientFromCache2;
                 } else {
+                    software.amazon.awssdk.services.s3.S3Client awsS3Client =
+                            software.amazon.awssdk.services.s3.S3Client.builder()
+                            .credentialsProvider(clientConfig.getCredentialsProvider())
+                            .overrideConfiguration(clientConfig.getClientOverrides())
+                            .region(clientConfig.getRegion())
+                            .build();
+
+                    S3AsyncClient awsS3AsyncClient = S3AsyncClient.builder()
+                            .credentialsProvider(clientConfig.getCredentialsProvider())
+                            .overrideConfiguration(clientConfig.getClientOverrides())
+                            .region(clientConfig.getRegion())
+                            .build();
+
                     S3Client s3Client = new S3ClientImpl(
                             eventHeaders.dataSpace(),
                             eventHeaders.appName(),
+                            awsS3Client,
+                            awsS3AsyncClient,
                             clientConfig,
                             contextLogger);
                     clientsCache.putClient(clientConfig.getRegion(), eventHeaders.dataSpace(),
@@ -117,9 +133,24 @@ public class AwsHub {
                 if (s3ClientRxFromCache2 != null && s3ClientRxFromCache2 instanceof S3ClientRx) {
                     return (S3ClientRx) s3ClientRxFromCache2;
                 } else {
+                    software.amazon.awssdk.services.s3.S3Client awsS3Client =
+                            software.amazon.awssdk.services.s3.S3Client.builder()
+                            .credentialsProvider(clientConfig.getCredentialsProvider())
+                            .overrideConfiguration(clientConfig.getClientOverrides())
+                            .region(clientConfig.getRegion())
+                            .build();
+
+                    S3AsyncClient awsS3AsyncClient = S3AsyncClient.builder()
+                            .credentialsProvider(clientConfig.getCredentialsProvider())
+                            .overrideConfiguration(clientConfig.getClientOverrides())
+                            .region(clientConfig.getRegion())
+                            .build();
+
                     S3ClientRx s3ClientRx = new S3ClientRxImpl(
                             eventHeaders.dataSpace(),
                             eventHeaders.appName(),
+                            awsS3Client,
+                            awsS3AsyncClient,
                             clientConfig,
                             contextLogger);
                     clientsCache.putClient(clientConfig.getRegion(), eventHeaders.dataSpace(),

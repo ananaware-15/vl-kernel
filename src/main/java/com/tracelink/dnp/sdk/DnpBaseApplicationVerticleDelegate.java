@@ -28,6 +28,8 @@ import java.util.List;
 import java.util.stream.Collectors;
 import org.apache.commons.collections4.CollectionUtils;
 
+import static com.tracelink.dnp.sdk.context.SchemasRepo.loadJarSchemasToCacheRepo;
+
 abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     TLContext startupContext;
     protected List<TLApplicationModuleHolder> appModuleHolders = Lists.newArrayList();
@@ -189,7 +191,9 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                                         .map(appModuleHolders::add)
                                         .ignoreElement()
                                         //createModule(classHandler)
-                                        .andThen(loadSchemasToCacheRepo(moduleContext, appModuleClass, defaultLogger))
+                                        .andThen(loadJarSchemasToCacheRepo(moduleContext,
+                                                appModuleClass,
+                                                defaultLogger))
                                         // ignore the error if modules fails to register or fail to load schemas,
                                         // move to next
                                         .onErrorComplete()))

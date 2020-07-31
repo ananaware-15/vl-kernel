@@ -8,7 +8,6 @@ import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.OpaConfigurationConstants;
 import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.healthcheck.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.healthcheck.TldbHealthCheck;
 import com.tracelink.dnp.sdk.logging.LogLicensePlate;
@@ -17,21 +16,16 @@ import com.tracelink.dnp.sdk.utils.InitialSettings;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.sdk.utils.VerticleHelper;
-import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
-import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
-import java.io.InputStream;
-import java.nio.charset.Charset;
 import java.nio.file.Files;
 import java.nio.file.Paths;
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -40,15 +34,6 @@ import java.util.stream.Collectors;
 
 @SuppressWarnings("rawtypes")
 public class TLApplicationVerticle extends TLBaseVerticle {
-    public static final String EVENTS_KEY = "events";
-    public static final String TYPES_KEY = "types";
-    public static final String RELATIONSHIPS_KEY = "relationships";
-    private static final List<String> SCHEMA_DIRS = Collections.unmodifiableList(
-            Lists.newArrayList(
-                    "/schemas/types",
-                    "/schemas/relationships",
-                    "/schemas/events"));
-
     private LegacyApplicationVerticleDelegate legacyDelegate;
     private List<InternalDelegate> internalDelegates;
 
@@ -292,74 +277,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                     .toMaybe()
                     .ignoreElement()
                     .andThen(this.registerHandlersAndAppModules(moduleContext, scanResultHelper));
-        }
-
-        /**
-         * Method to load schemas from file locations to cache
-         *
-         * @param moduleContext ModuleContext used for getting app and module name
-         * @param classHandler  Class used to load resources
-         * @return Completable
-         */
-        static Completable loadSchemasToCacheRepo(ModuleContext moduleContext, Class<?> classHandler,
-                                                  ContextLogger logger) {
-            String appName = moduleContext.getAppName();
-            String moduleName = moduleContext.getModuleName();
-            return listTypesRelationshipsAndEvents(classHandler)
-                    .flatMapCompletable(listOfRelationshipsAndEvents ->
-                            Observable.fromIterable(listOfRelationshipsAndEvents)
-                                    .flatMapSingle(filePath ->
-                                            Single.fromCallable(() ->
-                                                    ResourceUtils.loadResource(filePath, classHandler))
-                                                    .map(schema -> {
-                                                        // saving folder name and event name as key
-                                                        // eg events/something.json.v1, types/something.json.v2
-                                                        String[] locationArray = filePath.split("/");
-                                                        int length = locationArray.length;
-                                                        String key = locationArray[length - 2] + "/"
-                                                                + locationArray[length - 1];
-                                                        return Pair.of(key, schema);
-                                                    }))
-                                    .toMap(Pair::getLeft, Pair::getRight)
-                                    .flatMapCompletable(mapOfTypesAndSchema ->
-                                            SchemasRepo.getInstance(logger)
-                                                    .appendSchemasForApp(appName, mapOfTypesAndSchema)))
-                    //printing schemas that were loaded
-                    .doOnComplete(() -> {
-                        Map<String, String> schemasForApp = SchemasRepo.getInstance(logger).getSchemasForApp(appName);
-                        logger.info("{} schemas loaded for app:{} from module:{}",
-                                schemasForApp.size(), appName, moduleName);
-                        logger.info("The schemas are listed below:");
-                        schemasForApp.forEach((eventName, schema) -> logger.info("Schema for: " + eventName));
-                        logger.info("Done listing all schemas");
-                    });
-        }
-
-        /**
-         * Helper method to return list of file location containing schema for types and relationships
-         *
-         * @param classHandler module class
-         * @return List of String
-         */
-        private static Single<List<String>> listTypesRelationshipsAndEvents(Class<?> classHandler) {
-            return Observable.fromIterable(SCHEMA_DIRS)
-                    // filter out empty and null directory locations
-                    .filter(StringUtils::isNotEmpty)
-                    .flatMapIterable(location -> {
-                        InputStream resourceStream = classHandler.getResourceAsStream(location);
-                        List<String> listOfSchemas = Try.of(() ->
-                                IOUtils.readLines(resourceStream, Charset.defaultCharset()))
-                                .orElse(Lists.newArrayList())
-                                .stream()
-                                .map(str -> location + "/" + str)
-                                .collect(Collectors.toList());
-                        // close resource stream to prevent leak
-                        if (Objects.nonNull(resourceStream)) {
-                            resourceStream.close();
-                        }
-                        return listOfSchemas;
-                    })
-                    .toList();
         }
     }
 }

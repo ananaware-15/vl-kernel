@@ -1,15 +1,25 @@
 package com.tracelink.dnp.sdk.database.worldview;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
+import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
+import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
+import com.tracelink.dnp.pojos.common.conditionresponsev1.CommonConditionResponseV1;
+import com.tracelink.dnp.pojos.common.conditionresponsev1.Data;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
+import com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxNegativeTestImp;
+import com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.wv.client.api.TLDatabaseRx;
 import com.tracelink.wv.common.model.tcp.DbConfig;
+
+import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.After;
 import org.junit.Before;
@@ -18,8 +28,17 @@ import org.powermock.reflect.Whitebox;
 
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils.generateRandomDnpUsers;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils.randomDnpUser;
+import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.assertTargetWriteResult;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 // TODO: add test case for getOneAfterTransaction() after it got implemented
 // TODO: add test case for getManyAfterTransaction() after it got implemented
@@ -42,7 +61,7 @@ public class TLDBClientRxImpNegativeTest {
 
     private DbConfig dbConfig;
     private TLDBClientRx clientRx;
-    private TLDatabaseRx internalTLDB = new TLDatabaseRxNegativeTestImp();
+    private TLDatabaseRx internalTLDB = spy(new TLDatabaseRxNegativeTestImp());
 
     @Before
     public void before() {
@@ -71,6 +90,10 @@ public class TLDBClientRxImpNegativeTest {
         WriteContext writeContext = new WriteContext();
         Whitebox.setInternalState(writeContext, "skipVerChk", false);
         Whitebox.setInternalState(writeContext, "contextLogger", logger);
+        Whitebox.setInternalState(writeContext, "dnpContextRx", spy(DnpContextRx.class));
+        doReturn(spy(TransportClientRx.class)).when(writeContext.getDnpContextRx().get()).transport();
+        when(writeContext.getDnpContextRx().get().transport().events()).thenReturn(spy(EventClientRx.class));
+        when(writeContext.getDnpContextRx().get().log()).thenReturn(logger);
         return writeContext;
     }
 
@@ -99,6 +122,25 @@ public class TLDBClientRxImpNegativeTest {
         } catch (Exception e) {
             assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.SAVE_ONE_ERROR_MSG));
         }
+    }
+
+    @Test
+    public void saveOneConditionFailedNegativeTest() {
+        com.tracelink.wv.client.result.ReadResult result = TLDBTestUtils
+                .getMockInternalReadResult(TLDBTestUtils.jsonWithState("original", "originalSub"));
+        doReturn(Single.just(result)).when(internalTLDB).getOne(any(), any());
+        CommonConditionResponseV1 response = new CommonConditionResponseV1().withData(new Data().withIsConditionSuccess(false));
+        WriteContext mockContext = mockWriteContext();
+        when(mockContext.getDnpContextRx().get().transport().events()
+                .send(anyString(), any(), eq(CommonConditionResponseV1.class))).thenReturn(Single.just(response));
+        try {
+            clientRx.saveOne(TLDBTestUtils.jsonWithState("new", "newSub"), mockContext).blockingGet();
+            fail(FAILURE_MESSAGE);
+        } catch (Exception e) {
+            assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.INVALID_TRANSITION));
+        }
+        verify(mockContext.getDnpContextRx().get().transport().events(),
+                times(1)).send(anyString(), any(), eq(CommonConditionResponseV1.class));
     }
 
     @Test

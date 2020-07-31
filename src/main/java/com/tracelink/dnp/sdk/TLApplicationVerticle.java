@@ -6,6 +6,7 @@ import com.tracelink.dnp.api.ApplicationModule;
 import com.tracelink.dnp.api.TLEventHandler;
 import com.tracelink.dnp.api.TLEventHandlerReactive;
 import com.tracelink.dnp.api.annotation.TLApplicationModule;
+import com.tracelink.dnp.api.annotation.TLConditionHandler;
 import com.tracelink.dnp.api.annotation.TLHandler;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -25,11 +26,13 @@ import com.tracelink.dnp.sdk.authzclient.opa.OpaConfigurationConstants;
 import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
+import com.tracelink.dnp.sdk.handlers.conditions.ConditionKey;
 import com.tracelink.dnp.sdk.healthcheck.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.healthcheck.TldbHealthCheck;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.logging.LogLicensePlate;
+import com.tracelink.dnp.sdk.utils.CommonEventHandlerHelper;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.InitialSettings;
 import com.tracelink.dnp.sdk.utils.JsUtils;
@@ -37,10 +40,12 @@ import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.sdk.utils.VerticleHelper;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
+
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
+
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
@@ -182,12 +187,14 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
         return scanResultHelperSingle
                 .flatMapCompletable(scanResultHelper ->
+
                         Observable.fromIterable(internalDelegates)
                                 .flatMapCompletable(delegate ->
                                         delegate.registerConsumers(moduleContext, scanResultHelper)
                                                 .onErrorResumeNext(ex -> {
                                                     baseLogger.error("failed to register consumers", ex);
                                                     return Completable.complete();
+
                                                 })
                                         .andThen(delegate.startMessagePipelineManager(moduleContext, scanResultHelper))
                                 ));
@@ -195,9 +202,10 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
     /**
      * Method to scan event handler, message handler and TLApplicationModule
-     * @param moduleContext                 - module context
-     * @param annotationProcessor           - annotationProcessor
-     * @return  a single of helper class to carry all scanned result
+     *
+     * @param moduleContext       - module context
+     * @param annotationProcessor - annotationProcessor
+     * @return a single of helper class to carry all scanned result
      */
     private Single<ScanResultHelper> scanForAnnotations(ModuleContext moduleContext,
                                                         AnnotationProcessor annotationProcessor) {
@@ -205,14 +213,19 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         Single<Map<Class, List<Class>>> modulesMap = findTLApplicationModuleClasses(moduleContext, annotationProcessor);
         // Scan to find message handlers
         Single<Map<Class, List<Class>>> messageHandlersMap = findTLMessageHandler(moduleContext, annotationProcessor);
+        //Scan for conditions
+        Single<Map<Class, CommonEventHandlerHelper>> conditionsMap = buildConditionMap(moduleContext,
+                annotationProcessor);
 
-        return Single.zip(eventHandlersMap, modulesMap, messageHandlersMap, (events, modules, messages) -> {
-            ScanResultHelper scannerResultHelper = new ScanResultHelper()
-                    .withEventHandlersMap(events)
-                    .withModulesMap(modules)
-                    .withMessageHandlersMap(messages);
-            return scannerResultHelper;
-        });
+        return Single.zip(eventHandlersMap, modulesMap, messageHandlersMap, conditionsMap,
+                (events, modules, messages, conditions) -> {
+                    ScanResultHelper scannerResultHelper = new ScanResultHelper()
+                            .withEventHandlersMap(events)
+                            .withModulesMap(modules)
+                            .withMessageHandlersMap(messages)
+                            .withCommonHandlerInfo(conditions);
+                    return scannerResultHelper;
+                });
     }
 
     private Single<Map<Class, List<Class>>> findTLApplicationModuleClasses(ModuleContext moduleContext,
@@ -267,9 +280,10 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
     /**
      * Scan to get all the message handler classes
-     * @param moduleContext         the context for the module
-     * @param annotationProcessor   annotation scanner
-     * @return                      map of message handler classes that grouped by different type of InternalDelegate
+     *
+     * @param moduleContext       the context for the module
+     * @param annotationProcessor annotation scanner
+     * @return map of message handler classes that grouped by different type of InternalDelegate
      */
     private Single<Map<Class, List<Class>>> findTLMessageHandler(ModuleContext moduleContext,
                                                                  AnnotationProcessor annotationProcessor) {
@@ -295,6 +309,31 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 .map(classes -> classes.stream().collect(Collectors.groupingBy(groupingFunction, Collectors.toList())))
                 .doOnError(err -> baseLogger.error("Encountered issues while scanning for message handlers", err))
                 .onErrorReturnItem(Maps.newHashMap());
+    }
+
+    /**
+     * Scans classes for Condition handlers and builds a map of conditionHandlers.
+     *
+     * @param moduleContext       module Context
+     * @param annotationProcessor annotationProcessor
+     * @return Map of condition handlers.
+     */
+    private Single<Map<Class, CommonEventHandlerHelper>> buildConditionMap(
+            ModuleContext moduleContext, AnnotationProcessor annotationProcessor) {
+        return annotationProcessor.findAnnotatedClasses(moduleContext.getJar(),
+                getBasePackageForHandlers(), TLConditionHandler.class)
+                .map(classes -> classes.stream()
+                        .collect(Collectors.toMap(condition -> AnnotationProcessor
+                                        .getAnnotation(condition, TLConditionHandler.class)
+                                        .map(handler -> new ConditionKey(handler.fromState(),
+                                                handler.toState(), handler.objectSchema())).get(),
+                                condition -> Try.of(() -> condition.getDeclaredConstructor().newInstance())
+                                        //TODO Instead of returning an object, filter Try.failure with an error log.
+                                        .getOrElseGet(ex -> new Object()))))
+                .doOnError(err -> baseLogger.error("Encountered issues while scanning for Conditions", err))
+                .onErrorReturnItem(Maps.newHashMap())
+                .map(conditionMap -> new CommonEventHandlerHelper(conditionMap))
+                .map(commonHelper -> Map.of(DnpApplicationVerticleDelegateRx.class, commonHelper));
     }
 
     /**
@@ -387,6 +426,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
             Map<Class, List<Class>> eventHandlersMap;
             Map<Class, List<Class>> messageHandlersMap;
             Map<Class, List<Class>> modulesMap;
+            Map<Class, CommonEventHandlerHelper> commonHandlerInfo;
 
             public ScanResultHelper withEventHandlersMap(Map<Class, List<Class>> eventHandlersMap) {
                 this.eventHandlersMap = eventHandlersMap;
@@ -403,6 +443,11 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 return this;
             }
 
+            public ScanResultHelper withCommonHandlerInfo(Map<Class, CommonEventHandlerHelper> conditionsMap) {
+                this.commonHandlerInfo = conditionsMap;
+                return this;
+            }
+
             public Map<Class, List<Class>> getEventHandlersMap() {
                 return eventHandlersMap;
             }
@@ -413,6 +458,10 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
             public Map<Class, List<Class>> getModulesMap() {
                 return modulesMap;
+            }
+
+            public Map<Class, CommonEventHandlerHelper> getCommonHandlerInfo() {
+                return commonHandlerInfo;
             }
         }
 

@@ -31,6 +31,7 @@ public class TLDatabaseRxNegativeTestImp implements TLDatabaseRx {
     public static String GET_MANY_ERROR_MSG = "Expected mocking error for negative tests for getMany()";
     public static String QUERY_ERROR_MSG = "Expected mocking error for negative tests for query()";
     public static String SCAN_ERROR_MSG = "Expected mocking error for negative tests for scan()";
+    public static String INVALID_TRANSITION = "Invalid transition";
 
     @Override
     public Single<WriteResult> insertOne(String s, WriteContext writeContext) {

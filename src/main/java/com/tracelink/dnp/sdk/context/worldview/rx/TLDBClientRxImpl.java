@@ -10,6 +10,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.request.WriteBatch;
 import com.tracelink.dnp.api.context.worldview.tldb.result.BatchWriteResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.DeleteResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
+import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResultEntry;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.DnpException;
@@ -20,6 +21,10 @@ import com.tracelink.dnp.api.exceptions.OptimisticLockingException;
 import com.tracelink.dnp.api.exceptions.SchemaValidationException;
 import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.api.exceptions.ValidationException;
+import com.tracelink.dnp.pojos.common.conditionresponsev1.CommonConditionResponseV1;
+import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
+import com.tracelink.dnp.pojos.common.conditionv1.Data;
+import com.tracelink.dnp.pojos.common.conditionv1.WorkflowState;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.worldview.TLDBQueryConverter;
 import com.tracelink.dnp.sdk.context.worldview.request.WriteBatchImpl;
@@ -29,6 +34,7 @@ import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewWriteResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.utils.ContextUtils;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.client.admin.TLDBAdminClientRxImpl;
 import com.tracelink.wv.client.api.TLDBAdminClientRx;
 import com.tracelink.wv.client.api.TLDBWriteBatch;
@@ -42,18 +48,34 @@ import com.tracelink.wv.client.exception.WvWriteException;
 import com.tracelink.wv.common.internal.communication.CommunicationChannelFactory;
 import com.tracelink.wv.common.model.misc.ConsistencyMode;
 import com.tracelink.wv.common.model.tcp.DbConfig;
-import io.reactivex.Single;
-import io.reactivex.schedulers.Schedulers;
-import io.vertx.reactivex.core.Vertx;
+
 import org.apache.commons.lang3.tuple.Pair;
+import org.jetbrains.annotations.NotNull;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+
+import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
+import io.vertx.reactivex.core.Vertx;
 
 import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveKey;
 import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveKeys;
 
 public class TLDBClientRxImpl implements TLDBClientRx {
+    public static final String KEY = "id";
+    public static final String DATA = "data";
+    //TODO update these state names once the data model is fixed
+    //TODO add JSON field names to JsonAttributes in lib-wv-common
+    public static final String BASE_STATE = "testBaseState";
+    public static final String SUB_STATE = "testSubState";
+    private static final String OBJECT_TYPE = "objectType";
+    private static final String SCHEMA_ID = "schemaId";
+    private static final String SCHEMA_CONNECTOR = "#";
+    private static final String CONDITION_HANDLER_EVENT = "common:condition:v1";
+    private static final String DOCUMENT_NOT_FOUND = "Document not found: ";
+
 
     private TLDatabaseRx internalDatabase;
 
@@ -64,6 +86,7 @@ public class TLDBClientRxImpl implements TLDBClientRx {
     private String dataspace;
 
     private Vertx vertx;
+
 
     private Map<String, String> topicToSchemaMap = Maps.newHashMap();
 
@@ -216,7 +239,7 @@ public class TLDBClientRxImpl implements TLDBClientRx {
     private Single<BatchWriteResult> batchWriteWithDb(
             TLDatabaseRx db, Pair<WriteBatch, com.tracelink.wv.common.model.context.WriteContext> params) {
         return db.saveMany(((WriteBatchImpl) params.getLeft()).toTLDBWriteBatch(),
-                            ContextUtils.getChildWriteContext(params.getRight()))
+                ContextUtils.getChildWriteContext(params.getRight()))
                 .map(WorldviewBatchWriteResultImpl::new)
                 .map(res -> (BatchWriteResult) res)
                 .onErrorResumeNext(TLDBClientRxImpl::toSingleDnpException);
@@ -227,16 +250,16 @@ public class TLDBClientRxImpl implements TLDBClientRx {
             com.tracelink.wv.common.model.context.ReadContext> params) {
         Pair<String, Integer> scanInfo = params.getLeft();
         return db.scan(toEffectiveKey(scanInfo.getLeft()),
-                        scanInfo.getRight(),
-                        ContextUtils.getChildReadContext(params.getRight()))
+                scanInfo.getRight(),
+                ContextUtils.getChildReadContext(params.getRight()))
                 .map(WorldviewReadResultImpl::new)
                 .map(res -> (ReadResult) res)
                 .onErrorResumeNext(TLDBClientRxImpl::toSingleDnpException);
     }
 
     private Single<ReadResult> queryWithDb(TLDatabaseRx db,
-                                                Pair<com.tracelink.wv.common.model.query.QueryWithScope,
-                                                        com.tracelink.wv.common.model.context.ReadContext> params) {
+                                           Pair<com.tracelink.wv.common.model.query.QueryWithScope,
+                                                   com.tracelink.wv.common.model.context.ReadContext> params) {
         return db.query(params.getLeft(), ContextUtils.getChildReadContext(params.getRight()))
                 .map(WorldviewReadResultImpl::new)
                 .map(res -> (ReadResult) res)
@@ -354,11 +377,17 @@ public class TLDBClientRxImpl implements TLDBClientRx {
 
     @Override
     public Single<WriteResult> insertOne(String json, WriteContext context) {
+        return insertOne(json, context, false);
+    }
+
+    @Override
+    public Single<WriteResult> insertOne(String json, WriteContext context, boolean bypassWorkflow) {
         com.tracelink.wv.common.model.context.WriteContext writeContext =
                 new com.tracelink.wv.common.model.context.WriteContext(context.getContextLogger());
         Pair<String, com.tracelink.wv.common.model.context.WriteContext> params = Pair.of(json, writeContext);
-        return getDbInstance(writeContext.getLogger())
-                .flatMap(TLDatabaseRx -> chainAsync(TLDatabaseRx, params, this::insertOneWithDb));
+        return processWorkflow(json, context, bypassWorkflow)
+                .flatMap(valid -> getDbInstance(writeContext.getLogger())
+                .flatMap(TLDatabaseRx -> chainAsync(TLDatabaseRx, params, this::insertOneWithDb)));
     }
 
     @Override
@@ -392,11 +421,149 @@ public class TLDBClientRxImpl implements TLDBClientRx {
 
     @Override
     public Single<WriteResult> saveOne(String json, WriteContext context) {
+        return saveOne(json, context, false);
+    }
+
+    @Override
+    public Single<WriteResult> saveOne(String json, WriteContext context, boolean bypassWorkflow) {
         com.tracelink.wv.common.model.context.WriteContext writeContext =
                 new com.tracelink.wv.common.model.context.WriteContext(context.getContextLogger());
         Pair<String, com.tracelink.wv.common.model.context.WriteContext> params = Pair.of(json, writeContext);
-        return getDbInstance(writeContext.getLogger())
-                .flatMap(TLDatabaseRx -> chainAsync(TLDatabaseRx, params, this::saveOneWithDb));
+        return processWorkflow(json, context, bypassWorkflow)
+                .flatMap(valid -> getDbInstance(writeContext.getLogger())
+                        .flatMap(TLDatabaseRx -> chainAsync(TLDatabaseRx, params, this::saveOneWithDb)));
+
+    }
+
+    /**
+     * Determine if workflows needs to be processed, and handle the conditions if applicable.
+     *
+     * @param json new object payload
+     * @param context write context
+     * @param bypassWorkflow true if workflows should be skipped
+     * @return true if the transition is valid or no workflow is applicable.
+     */
+    private Single<Boolean> processWorkflow(String json, WriteContext context, boolean bypassWorkflow) {
+        return (bypassWorkflow ? Single.just(true) : handleWorkflowConditions(json, context))
+                .flatMap(isValidTransition -> {
+                    if (isValidTransition) {
+                        return Single.just(true);
+                    } else {
+                        return Single.error(new ValidationException("Invalid transition"));
+                    }
+                });
+    }
+
+    /**
+     * Triggers workflow pre condition handler.
+     *
+     * @param json    string representation of the object.
+     * @param context context
+     * @return Boolean indicating if the transition is valid
+     */
+    private Single<Boolean> handleWorkflowConditions(String json, WriteContext context) {
+        return JsonObject.fromJson(json)
+                .toSingle()
+                .flatMap(newObject -> {
+                    Single<Boolean> result = Single.just(true);
+                    if (newObject.containsKey(DATA) && newObject.getJsonObject(DATA).containsKey(BASE_STATE)) {
+                        result = isValidTransition(json, context, newObject);
+                    }
+                    return result;
+                });
+    }
+
+    /**
+     * Checks if the transition for an object is valid.
+     *
+     * @param json      string representation of the object.
+     * @param context   write context
+     * @param newObject json representation of the object.
+     * @return Boolean indicating if the transition is valid
+     */
+    private Single<Boolean> isValidTransition(String json, WriteContext context, JsonObject newObject) {
+
+        return Try.of(() -> {
+                    if (context.getDnpContextRx().isPresent()) {
+                        return ReadContext.builder(context.getDnpContextRx().get()).build();
+                    } else {
+                        throw new ValidationException("dnpContextRx is null");
+                    }
+                }
+        )
+                .toSingle()
+                .flatMap(readContext -> readObject(getPrimaryKey(newObject), readContext))
+                .flatMap(jsonString -> {
+                    String existingJson = jsonString;
+                    if (jsonString.contains(DOCUMENT_NOT_FOUND)) {
+                        existingJson = getBeginStateJson();
+                    }
+                    return JsonObject.fromJson(existingJson).toSingle();
+                })
+                .flatMap(existingObject -> invokeConditionHandler(json, context, newObject, existingObject));
+    }
+
+    /**
+     * Invokes the condition handler to validate transition
+     *
+     * @param json                      string representation of the object.
+     * @param context                   write context
+     * @param newObject                 json representation of the object
+     * @param existingObject            pair of existing base and sub states.
+     * @return Boolean indicating if the transition is valid
+     */
+    private Single<Boolean> invokeConditionHandler(String json, WriteContext context,
+                                                   JsonObject newObject,
+                                                   JsonObject existingObject) {
+        CommonConditionV1 request = new CommonConditionV1()
+                .withId(newObject.getString(KEY))
+                .withData(new Data()
+                        .withObjectType(newObject.getString(OBJECT_TYPE))
+                        .withPayloadRef(json)
+                        .withToState(new WorkflowState()
+                                //TODO: extract the state from inner data in 'getConditionState', handle exceptions
+                                .withBaseState(getConditionState(newObject, BASE_STATE))
+                                .withSubState(getConditionState(newObject, SUB_STATE)))
+                        .withFromState(new WorkflowState()
+                                .withBaseState(getConditionState(existingObject, BASE_STATE))
+                                .withSubState(getConditionState(existingObject, SUB_STATE))));
+        Single<Boolean> result = Single.just(true);
+        if (!request.getData().getFromState().equals(request.getData().getToState())) {
+            result = Single.just(context.getDnpContextRx())
+                    .flatMap(dnpContextRx -> {
+                        if (dnpContextRx.isPresent()) {
+                            context.getDnpContextRx().get().log().debug(
+                                    "Workflow TLDBClientRxImplinvoking the "
+                                            + "condition handler");
+                            return dnpContextRx.get().transport().events()
+                                    .send(CONDITION_HANDLER_EVENT, request, CommonConditionResponseV1.class);
+                        } else {
+                            return Single.error(new ValidationException("dnpContextRx is null"));
+                        }
+                    })
+                    .map(response -> response.getData().getIsConditionSuccess());
+        }
+        return result;
+    }
+
+    @NotNull
+    private String getPrimaryKey(JsonObject newObject) {
+        return newObject.getString(SCHEMA_ID) + SCHEMA_CONNECTOR + newObject.getString(KEY);
+    }
+
+
+    private String getConditionState(JsonObject jsonObject, String key) {
+        return jsonObject.getJsonObject("data").getString(key);
+    }
+
+
+    private Single<String> readObject(String primaryKey, ReadContext readContext) {
+        return getOne(primaryKey, readContext)
+                .map(readResult -> readResult.documents().stream().findFirst())
+                .map(Optional::get)
+                .map(ReadResultEntry::payload)
+                .map(Optional::get)
+                .onErrorResumeNext(ex -> Single.just(DOCUMENT_NOT_FOUND + primaryKey));
     }
 
     @Override
@@ -425,11 +592,11 @@ public class TLDBClientRxImpl implements TLDBClientRx {
 
     /**
      * Insert Schemas with worldview api.
-     *
+     * <p>
      * "Admin" method, not used by users.
      *
      * @param schemas to be inserted
-     * @param logger logger received
+     * @param logger  logger received
      * @return WriteResult from insertSchema
      */
     public Single<WriteResult> insertSchema(List<String> schemas, ContextLogger logger) {
@@ -601,5 +768,20 @@ public class TLDBClientRxImpl implements TLDBClientRx {
         public TLDBClientRxImpl build() {
             return new TLDBClientRxImpl(this);
         }
+    }
+
+    /**
+     * If an object doesn't exist, the system needs to be able to parse a Begin state.
+     * TODO Update this reference to the base object schema once that change is live
+     *
+     * @return begin state json
+     */
+    private String getBeginStateJson() {
+        return "{\n"
+                + "    \"data\": {\n"
+                + "        \"testBaseState\": \"Begin\",\n"
+                + "        \"testSubState\": \"Begin\"\n"
+                + "    }\n"
+                + "}";
     }
 }

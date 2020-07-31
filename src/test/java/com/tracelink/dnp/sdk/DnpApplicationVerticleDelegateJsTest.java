@@ -1,18 +1,25 @@
 package com.tracelink.dnp.sdk;
 
 import com.google.common.collect.Lists;
+import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.PrefixLookupManager;
+import com.tracelink.dnp.sdk.annotations.ScanResultHelper;
+import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
+import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
+import com.tracelink.dnp.sdk.context.ContextTestHelper;
+import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.js.DnpContextJs;
+import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientsRxCache;
+import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
+import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
-import com.tracelink.dnp.sdk.context.ContextTestHelper;
-import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.transport.EventClientImplTest;
-import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientsRxCache;
 import com.tracelink.dnp.sdk.handlers.events.js.JsTLObject;
 import com.tracelink.dnp.sdk.healthcheck.ApplicationHealthCheck;
+
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -22,6 +29,7 @@ import io.vertx.core.Context;
 import io.vertx.core.Vertx;
 import io.vertx.core.json.Json;
 import io.vertx.core.json.JsonObject;
+import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
 import org.apache.commons.lang3.reflect.FieldUtils;
 import org.junit.After;
 import org.junit.Before;
@@ -44,12 +52,17 @@ import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+import static org.powermock.api.mockito.PowerMockito.mockStatic;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
-@PrepareForTest({ApplicationHealthCheck.class})
+@PrepareForTest({MPFConfigRetrieverRegistry.class, ProducerRegistry.class, KafkaProducer.class, ApplicationHealthCheck.class})
 public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
     private final String appName = "testApp";
     private final String moduleName = "testModule";
@@ -60,6 +73,30 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
 
     @Before
     public void beforeEach() throws Exception {
+        PrefixLookupManager prefixLookupManager = PowerMockito.mock(PrefixLookupManager.class);
+        PowerMockito.when(prefixLookupManager.getPrefix(anyString(), anyString(), anyString()))
+                .thenAnswer(inv -> {
+                    String appName = inv.getArgument(0);
+                    return Single.just(appName + ":");
+                });
+
+        PrefixLookupRegistry.setPrefixLookupManager(prefixLookupManager);
+
+        MPFConfigRetrieverRegistry mpfConfigRetrieverRegistry = mock(MPFConfigRetrieverRegistry.class);
+        MPFConfigRetriever mpfConfigRetriever = mock(MPFConfigRetriever.class);
+
+        mockStatic(MPFConfigRetrieverRegistry.class);
+        when(MPFConfigRetrieverRegistry.getTlMpfConfigRetriever()).thenReturn(mpfConfigRetriever);
+        when(MPFConfigRetrieverRegistry.getInstance()).thenReturn(mpfConfigRetrieverRegistry);
+
+        KafkaProducer kafkaProducer = mock(KafkaProducer.class);
+        mockStatic(KafkaProducer.class);
+        when(KafkaProducer.create(any(io.vertx.reactivex.core.Vertx.class), anyMap())).thenReturn(kafkaProducer);
+
+        ProducerRegistry producerRegistry = mock(ProducerRegistry.class);
+        when(producerRegistry.getKafkaProducer()).thenReturn(kafkaProducer);
+        mockStatic(ProducerRegistry.class);
+        when(ProducerRegistry.getInstance()).thenReturn(producerRegistry);
         super.beforeEach();
         Try.run(() -> FieldUtils.writeDeclaredStaticField(
                 JsUtils.class,
@@ -93,7 +130,12 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
     public void registerApplicationModules() {
         AtomicReference<DnpContextJs> dnpContextJsSpy = new AtomicReference<>();
 
-        jsVerticleDelegate.registerEventsAndAppModules(moduleContext, Lists.newArrayList(), Lists.newArrayList())
+        ScanResultHelper scannerResultHelper = new ScanResultHelper()
+                .withEventHandlersMap(Maps.newHashMap())
+                .withModulesMap(Maps.newHashMap())
+                .withMessageHandlersMap(Maps.newHashMap());
+
+        jsVerticleDelegate.registerHandlersAndAppModules(moduleContext, scannerResultHelper)
                 .andThen(Completable.fromRunnable(() -> {
                     //wrapping the startupContext of the jsVerticleDelegate into a Spy
                     // so that we can spy on the methods being called on it
@@ -118,8 +160,11 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
     @Test
     public void rxUnregisterConsumers() {
         AtomicReference<DnpContextJs> dnpContextJsSpy = new AtomicReference<>();
-
-        jsVerticleDelegate.registerEventsAndAppModules(moduleContext, Lists.newArrayList(), Lists.newArrayList())
+        ScanResultHelper scannerResultHelper = new ScanResultHelper()
+                .withEventHandlersMap(Maps.newHashMap())
+                .withModulesMap(Maps.newHashMap())
+                .withMessageHandlersMap(Maps.newHashMap());
+        jsVerticleDelegate.registerHandlersAndAppModules(moduleContext, scannerResultHelper)
                 .andThen(Completable.fromRunnable(() -> {
                     //wrapping the startupContext of the jsVerticleDelegate into a Spy
                     // so that we can spy on the methods being called on it
@@ -199,7 +244,12 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
     }
 
     private EventClient setupForEventProcessingAndGetEventClient(String eventInputName) {
-        jsVerticleDelegate.registerEventsAndAppModules(moduleContext, Lists.newArrayList(), Lists.newArrayList())
+
+        ScanResultHelper scannerResultHelper = new ScanResultHelper()
+                .withEventHandlersMap(Maps.newHashMap())
+                .withModulesMap(Maps.newHashMap())
+                .withMessageHandlersMap(Maps.newHashMap());
+        jsVerticleDelegate.registerHandlersAndAppModules(moduleContext, scannerResultHelper)
                 .blockingGet();
 
         PowerMockito.mockStatic(ApplicationHealthCheck.class);

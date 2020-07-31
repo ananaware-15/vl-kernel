@@ -1,0 +1,175 @@
+/*
+ *
+ *  * Copyright (C) 2020. TraceLink Inc.
+ *  * All rights reserved.
+ *  * www.tracelink.com
+ *
+ */
+
+package com.tracelink.dnp.sdk.mpf.consume;
+
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.AppMessageInfo;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.MessagePipeline;
+import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
+import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
+import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.utils.functional.Try;
+import io.reactivex.Completable;
+import io.reactivex.Observable;
+import io.reactivex.Single;
+import io.vertx.reactivex.core.Vertx;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * The class for message pipeline manager, it responsible to start and stop message pipelines,
+ * and update the message pipeline if there is any configuration change
+ * 
+ */
+public class TLMessagePipelineManager {
+
+    private Map<String, TLMessagePipeline> messagePipelines = new ConcurrentHashMap<>();
+    private MPFConfigRetriever mpfConfigRetriever;
+    private ModuleContext moduleContext;
+    private ContextLogger contextLogger;
+    private Vertx vertx;
+    private volatile boolean started = false;
+
+    /**
+     * The constructor for TLMessagePipelineManager
+     * @param moduleContext     - module context
+     * @param contextLogger     - context logger
+     * @param vertx             - vertx
+     */
+    public TLMessagePipelineManager(ModuleContext moduleContext, ContextLogger contextLogger, Vertx vertx) {
+        this.moduleContext = moduleContext;
+        this.contextLogger = contextLogger;
+        this.vertx = vertx;
+        this.mpfConfigRetriever = MPFConfigRetrieverRegistry.getInstance().getTlMpfConfigRetriever();
+    }
+
+    private static final long CONFIG_CHECK_INTERVAL = 5000;
+
+    /**
+     * The method to start TLMessagePipelineManager
+     * @return  Completable
+     */
+    public synchronized Completable start() {
+        if (!started) {
+            return getMessagePipelineConfigs()
+                    .doOnSuccess(messagePipelineList -> contextLogger.debug("messagePipelineList size is {}",
+                            messagePipelineList.size()))
+                    .flatMapObservable(Observable::fromIterable)
+                    .map(this::createMessagePipeline)
+                    .flatMapCompletable(this::startAndStoreMessagePipeline)
+                    .doOnError(err -> contextLogger.error("Fail to init", err))
+                    .doOnComplete(() -> {
+                        vertx.setPeriodic(CONFIG_CHECK_INTERVAL, timerId -> {
+                            checkAndConfigChange()
+                                    .doOnError(err -> contextLogger.error("Fail to check and apply config"))
+                                    .subscribe();
+                        });
+                        started = true;
+                        contextLogger.error("Successfully started message pipeline manager.");
+                    });
+        }
+        return Completable.complete();
+    }
+
+    private Single<List<MessagePipeline>> getMessagePipelineConfigs() {
+        return Try.ofNullable(moduleContext.getAppName())
+                .toSingle()
+                .doOnError(err -> contextLogger.error("App name is empty", err))
+                .flatMap(mpfConfigRetriever::getConfigForAppMesssageInfo)
+                .doOnSuccess(appMessageInfo -> contextLogger.debug("appMessageInfo is {}", appMessageInfo))
+                .doOnError(err -> contextLogger.error("Fail to get app message info", err))
+                .map(AppMessageInfo::getMessagePipelineList);
+    }
+
+    private TLMessagePipeline createMessagePipeline(MessagePipeline messagePipeline) {
+        return new TLMessagePipeline(vertx, moduleContext, messagePipeline, contextLogger);
+    }
+
+    private Completable startAndStoreMessagePipeline(TLMessagePipeline tlMessagePipeline) {
+        return tlMessagePipeline.start()
+                .doOnError(err -> contextLogger.error("Fail to start message pipeline {}", tlMessagePipeline.getName()))
+                .doOnComplete(() -> messagePipelines.put(tlMessagePipeline.getName(), tlMessagePipeline));
+    }
+
+    private Completable shutdownAndDeleteMessagePipeline(TLMessagePipeline tlMessagePipeline) {
+        return tlMessagePipeline.shutdown()
+                .doOnError(err -> contextLogger.error("Fail to shutdown message pipeline {}",
+                        tlMessagePipeline.getName()))
+                .doFinally(() -> messagePipelines.remove(tlMessagePipeline.getName()));
+    }
+
+    private Completable updateMessagePipeline(TLMessagePipeline tlMessagePipeline) {
+        return shutdownAndDeleteMessagePipeline(tlMessagePipeline)
+                .onErrorResumeNext(err -> {
+                    contextLogger.error("Failed to stop {} for the update, "
+                                    + "will continue and delete the old instance",
+                            tlMessagePipeline.getName(), err);
+                    return Completable.complete();
+                })
+                .andThen(startAndStoreMessagePipeline(tlMessagePipeline));
+    }
+
+    private Completable checkAndConfigChange() {
+        return getMessagePipelineConfigs()
+                .flatMapCompletable(messagePipeConfigs -> {
+
+                    Map<String, MessagePipeline> latestConfigs = new HashMap<>();
+                    for (MessagePipeline messagePipeline : messagePipeConfigs) {
+                        latestConfigs.put(messagePipeline.getMessagePipelineName(), messagePipeline);
+                    }
+
+                    List<TLMessagePipeline> toBeCreate = new ArrayList<>();
+                    List<TLMessagePipeline> toBeDelete = new ArrayList<>();
+                    List<TLMessagePipeline> toBeUpdate = new ArrayList<>();
+                    // Check for delete
+                    for (TLMessagePipeline tlMessagePipeline : this.messagePipelines.values()) {
+                        if (!latestConfigs.containsKey(tlMessagePipeline)) {
+                            toBeDelete.add(tlMessagePipeline);
+                        }
+                    }
+                    // Check for craete
+                    for (MessagePipeline newConfig : latestConfigs.values()) {
+                        String pipelineName = newConfig.getMessagePipelineName();
+                        if (!this.messagePipelines.containsKey(pipelineName)) {
+                            TLMessagePipeline messagePipelineToBeAdd = createMessagePipeline(newConfig);
+                            toBeCreate.add(messagePipelineToBeAdd);
+                        } else {
+                            MessagePipeline oldConfig = messagePipelines.get(pipelineName).getConfig();
+                            if (!oldConfig.equals(newConfig)) {
+                                toBeUpdate.add(createMessagePipeline(newConfig));
+                            }
+                        }
+                    }
+
+                    Completable deleteCompletable = Completable.fromObservable(Observable
+                            .fromIterable(toBeDelete)
+                            .map(this::shutdownAndDeleteMessagePipeline)
+                    );
+
+                    Completable createCompletable = Completable.fromObservable(Observable
+                            .fromIterable(toBeCreate)
+                            .map(this::startAndStoreMessagePipeline)
+                    );
+
+                    Completable updateCompletable = Completable.fromObservable(Observable
+                            .fromIterable(toBeUpdate)
+                            .map(this::shutdownAndDeleteMessagePipeline)
+                    );
+
+                    return deleteCompletable
+                            .andThen(createCompletable)
+                            .andThen(updateCompletable);
+
+                });
+    }
+}

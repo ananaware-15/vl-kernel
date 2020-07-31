@@ -7,6 +7,7 @@ import com.tracelink.dnp.sdk.graal.GraalContextPool;
 import com.tracelink.dnp.sdk.graal.GraalEngine;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
+import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.models.js.DnpJsYml;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.module.js.DnpApplicationModuleHolderJs;
@@ -58,6 +59,20 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
     Single<TLEventProcessor> createProcessor(Class clazz, JsonObject configMapAsJsonObject) {
         throw new NotImplementedException("The " + this.getClass().getName()
                 + " does not implement createProcessor method based on class");
+    }
+
+    /**
+     * The abstract method for reactive and non-reactive DnpApplicationVerticleDelegate
+     * to create different type of message handler processor
+     *
+     * @param clazz                 - message handler class
+     * @param configMapAsJsonObject - module config
+     * @return Single of TLMessageProcessor
+     */
+    @Override
+    Single<TLMessageProcessor> createMessageProcessor(Class clazz, JsonObject configMapAsJsonObject) {
+        throw new NotImplementedException("The " + this.getClass().getName()
+                + " does not implement createMessageProcessor method based on class");
     }
 
     @Override

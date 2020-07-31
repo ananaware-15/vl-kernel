@@ -36,6 +36,8 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
     public static final String LOCAL_CONFIG_NAME = "localConfig.json";
 
     protected static ExecutorService threadPool;
+    // A thread pool to handle non-reactive message handlers
+    protected static ExecutorService messageHandlersThreadPool;
     protected String namespace;
     protected JsonObject config;
     protected boolean isLocal;
@@ -84,7 +86,10 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         loadLocalConfig();
         setupThreadPool();
 
-        moduleContext = ModuleContext.fromConfig(config);
+        ModuleContext moduleContextFromConfig = ModuleContext.fromConfig(config);
+        moduleContext = ModuleContext.builder(moduleContextFromConfig)
+                .withModuleClassLoader(this.getClass().getClassLoader())
+                .build();
         if (config.size() > 0) {
             ApplicationContext.init(moduleContext);
         }
@@ -95,6 +100,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         baseLogger.info(String.format("Library SDK Version: %s",
                 TLBaseVerticle.class.getPackage().getImplementationVersion()));
 
+
         ModuleConfigMonitor.register(moduleContext.getModuleName(), this::onConfigChange);
 
         if (isLocal && disableRouting) {
@@ -104,6 +110,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
                     .flatMapCompletable(lookupManager -> postBuildLookupMgrStage());
         }
     }
+
 
     private void onConfigChange(Map<String, Object> configMap) {
         baseLogger.info("onConfigChange : new  : {}", Json.encode(configMap).orElse(""));
@@ -124,12 +131,26 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
             RxJavaPlugins.setComputationSchedulerHandler(scheduler -> vertxEventLoopScheduler);
             RxJavaPlugins.setIoSchedulerHandler(scheduler -> TLThreadHelper.getThreadPoolScheduler());
         }
+        setupMessageThreadPoolIfNecessary();
+    }
+
+    private synchronized void setupMessageThreadPoolIfNecessary() {
+        // Get configuration for message handlers threads pool
+        int msgThreadPoolSize = Integer.parseInt(config.getString("msgThreadPoolSize", "0"));
+        // Use a separate thread pool if configured, otherwise use the default thread pool
+        if (msgThreadPoolSize > 0) {
+            messageHandlersThreadPool = Executors.newFixedThreadPool(msgThreadPoolSize);
+        } else {
+            // Use the event handler thread pool by default
+            messageHandlersThreadPool = threadPool;
+        }
     }
 
     private Completable postBuildLookupMgrStage() {
         // NOTE: the use of defer here, since we want to chain completables
         // but wait for the previous one to complete
         return RxUtils.rxBlocking(this::registerConsumers, threadPool)
+                .doOnError(err -> baseLogger.info("Failed to register consumers from rxBlocking"))
                 .andThen(Completable.fromAction(() -> baseLogger.info("Completed registering of consumers")))
                 .andThen(Completable.defer(this::onStartup));
 

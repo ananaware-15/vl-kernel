@@ -257,8 +257,8 @@ public class TLEventProcessorTest {
         when(event.headers()).thenReturn(headerMap);
         when(event.body()).thenReturn("DEMO PAYLOAD");
 
-        SchemasRepo.getInstance(contextLogger).getSchemasFromResource(TLEventProcessorTest.class)
-                .flatMapCompletable(m -> SchemasRepo.getInstance(contextLogger).putSchemasForApp("foo", m))
+        SchemasRepo.getInstance(vertx, contextLogger).getSchemasFromResource(TLEventProcessorTest.class)
+                .flatMapCompletable(m -> SchemasRepo.getInstance(vertx, contextLogger).putSchemasForApp("foo", m))
                 .test()
                 .assertNoErrors()
                 .await(5, TimeUnit.SECONDS);
@@ -323,8 +323,8 @@ public class TLEventProcessorTest {
         when(event.headers()).thenReturn(headerMap);
         when(event.body()).thenReturn("DEMO PAYLOAD");
 
-        SchemasRepo.getInstance(contextLogger).getSchemasFromResource(TLEventProcessorTest.class)
-                .flatMapCompletable(m -> SchemasRepo.getInstance(contextLogger).putSchemasForApp("foo", m))
+        SchemasRepo.getInstance(vertx, contextLogger).getSchemasFromResource(TLEventProcessorTest.class)
+                .flatMapCompletable(m -> SchemasRepo.getInstance(vertx, contextLogger).putSchemasForApp("foo", m))
                 .test()
                 .assertNoErrors()
                 .await(5, TimeUnit.SECONDS);
@@ -673,8 +673,8 @@ public class TLEventProcessorTest {
                         .build()
                 ).orElseThrow(RuntimeException::new);
 
-        SchemasRepo.getInstance(contextLogger).getSchemasFromResource(TLEventProcessorTest.class)
-                .flatMapCompletable(m -> SchemasRepo.getInstance(contextLogger).putSchemasForApp("foo", m))
+        SchemasRepo.getInstance(vertx, contextLogger).getSchemasFromResource(TLEventProcessorTest.class)
+                .flatMapCompletable(m -> SchemasRepo.getInstance(vertx, contextLogger).putSchemasForApp("foo", m))
                 .test()
                 .assertNoErrors()
                 .await(5, TimeUnit.SECONDS);
@@ -910,8 +910,8 @@ public class TLEventProcessorTest {
 
         assertNotNull("Processor must have been created.", processor);
 
-        SchemasRepo.getInstance(contextLogger).getSchemasFromResource(TLEventProcessorTest.class)
-                .flatMapCompletable(m -> SchemasRepo.getInstance(contextLogger).putSchemasForApp("foo", m))
+        SchemasRepo.getInstance(vertx, contextLogger).getSchemasFromResource(TLEventProcessorTest.class)
+                .flatMapCompletable(m -> SchemasRepo.getInstance(vertx, contextLogger).putSchemasForApp("foo", m))
                 .test()
                 .assertNoErrors()
                 .await(5, TimeUnit.SECONDS);
@@ -994,7 +994,7 @@ public class TLEventProcessorTest {
 
         assertNotNull("Processor must have been created.", processor);
 
-        SchemasRepo.getInstance(contextLogger).getSchemasFromResource(TLEventProcessorTest.class)
+        SchemasRepo.getInstance(vertx, contextLogger).getSchemasFromResource(TLEventProcessorTest.class)
                 .test()
                 .assertNoErrors()
                 .await(5, TimeUnit.SECONDS);
@@ -1083,7 +1083,7 @@ public class TLEventProcessorTest {
 
         assertNotNull("Processor must have been created.", processor);
 
-        SchemasRepo.getInstance(contextLogger).getSchemasFromResource(TLEventProcessorTest.class)
+        SchemasRepo.getInstance(vertx, contextLogger).getSchemasFromResource(TLEventProcessorTest.class)
                 .test()
                 .assertNoErrors()
                 .await(5, TimeUnit.SECONDS);

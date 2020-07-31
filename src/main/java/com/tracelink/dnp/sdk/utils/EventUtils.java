@@ -31,6 +31,7 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.common.model.tcp.DbConfig;
+import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
@@ -282,7 +283,7 @@ public class EventUtils {
      * @param event - event bus message
      * @return Try of internal header format
      */
-    public Try<HeadersInternalRequestHeaderV2> getHeadersFromEB(Message<String> event) {
+    public Maybe<HeadersInternalRequestHeaderV2> getHeadersFromEB(Message<String> event) {
         return Try.of(event::headers) // Get headers
                 .mapException(e -> new ProcessingException("Header data missing from event"))
                 .onFailure(e -> defaultLogger.error("Error while getting header data: ", e))
@@ -290,10 +291,11 @@ public class EventUtils {
                 .mapException(e -> new ProcessingException("headerJson missing from Header data"))
                 .onFailure(e -> defaultLogger.error("Error while getting headerJson from header: ", e))
                 .flatMap(JsonObject::fromJson)
-                .flatMap(json -> schemaManager.validateJson("", json.toString(),
+                .toMaybe()
+                .flatMap(json -> schemaManager.validateJson(vertx, "", json.toString(),
                         "headers:internal-request-header:v2", defaultLogger)
-                        .map(json::toString))
-                .flatMap(x -> Json.decodeValue(x, HeadersInternalRequestHeaderV2.class));
+                        .andThen(Maybe.just(json.toString())))
+                .flatMap(x -> Json.decodeValue(x, HeadersInternalRequestHeaderV2.class).toMaybe());
     }
 
     /**
@@ -424,8 +426,9 @@ public class EventUtils {
         return new FromMethodInfo(parts);
     }
 
-    public Try<Void> validateJson(String appName, String json, String topic, ContextLogger contextLogger) {
-        return schemaManager.validateJson(appName, json, topic, contextLogger);
+    public Completable validateJson(Vertx vertx, String appName, String json,
+            String topic, ContextLogger contextLogger) {
+        return schemaManager.validateJson(vertx, appName, json, topic, contextLogger);
     }
 
     /**

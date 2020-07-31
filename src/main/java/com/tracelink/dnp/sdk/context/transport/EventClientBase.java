@@ -3,7 +3,10 @@ package com.tracelink.dnp.sdk.context.transport;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.DnpException;
+import com.tracelink.dnp.api.exceptions.GatewayTimeoutException;
+import com.tracelink.dnp.api.exceptions.HttpCodedException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
@@ -25,6 +28,7 @@ import io.reactivex.Flowable;
 import io.reactivex.Single;
 import io.reactivex.functions.BiFunction;
 import io.vertx.core.eventbus.DeliveryOptions;
+import io.vertx.core.eventbus.ReplyException;
 import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.Message;
@@ -182,6 +186,25 @@ public class EventClientBase {
     private DnpException mapException(Throwable ex, String eventName, String appName) {
         if (ex instanceof DnpException) {
             return (DnpException) ex;
+        } else if (ex instanceof ReplyException) {
+            var replyException = (ReplyException) ex;
+            switch (replyException.failureType()) {
+                case TIMEOUT: {
+                    var splitMsg = replyException.getMessage().split("\\. ");
+                    var details = splitMsg[1].split(", repliedAddress: ");
+                    var msg = String.format("[%s] %s", details[1], splitMsg[0]);
+                    return new GatewayTimeoutException(msg);
+                }
+                case NO_HANDLERS: {
+                    return new NotFoundException(replyException.getMessage());
+
+                }
+                case RECIPIENT_FAILURE:
+                default:
+                    return new BadRequestException(ex.getMessage(), ex);
+            }
+        } else if (ex instanceof TooManyRetriesException) {
+            return new ServiceTemporaryUnavailableException(ex.getMessage(), ex);
         } else {
             String msg = "Failed to send event [" + eventName + "]";
             if (StringUtils.isNotEmpty(appName)) {

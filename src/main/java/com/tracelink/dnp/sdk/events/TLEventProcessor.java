@@ -36,6 +36,8 @@ import com.tracelink.dnp.sdk.events.impl.HandlerReturn;
 import com.tracelink.dnp.sdk.events.impl.IntermediateRequest;
 import com.tracelink.dnp.sdk.exceptions.DnpContextInitializationException;
 import com.tracelink.dnp.sdk.exceptions.HandlerException;
+import com.tracelink.dnp.sdk.exceptions.TooManyRetriesException;
+import com.tracelink.dnp.sdk.handlers.events.common.DnpIntermediateRequest;
 import com.tracelink.dnp.sdk.logging.ContextKeys;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
@@ -510,23 +512,42 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
 
     }
 
-
-    private HandlerException handleException(Throwable exception, Message<String> event, String topic) {
-        if (exception instanceof HttpCodedException) {
-            HttpCodedException hce = (HttpCodedException) exception;
-            if (hce.getCause() != null) {
-                return exceptionUtils.createError(hce.getErrorCode(), hce.getCause(), event, topic);
-            } else {
-                return exceptionUtils.createErrorNoStackTrace(hce.getErrorCode(), hce.getErrorMessage(), event, topic);
+    protected Single<IntermediateRequest<V>> handleException(IntermediateRequest<String> input, Throwable err,
+            String topic) {
+        // TODO Backward Compatibility for Edison 2 need to remove this in Edison 3,
+        if (err instanceof HttpCodedException) {
+            return Single.error(exceptionUtils.createError((HttpCodedException) err,
+                    input.event(), topic));
+        } else if (err instanceof DnpException) {
+            return Single.error(exceptionUtils.createDnpError((DnpException) err,
+                    input.event(), topic));
+        } else if (err instanceof ReplyException) {
+            var replyException = (ReplyException) err;
+            switch (replyException.failureType()) {
+                case TIMEOUT: {
+                    var splitMsg = replyException.getMessage().split("\\. ");
+                    var details = splitMsg[1].split(", repliedAddress: ");
+                    var msg = String.format("[%s] %s", details[1], splitMsg[0]);
+                    var errOut = new GatewayTimeoutException(msg);
+                    return Single.error(exceptionUtils.createDnpError((DnpException) errOut,
+                            input.event(), topic));
+                }
+                case NO_HANDLERS: {
+                    var errOut = new NotFoundException(replyException.getMessage());
+                    return Single.error(exceptionUtils.createDnpError((DnpException) errOut,
+                            input.event(), topic));
+                }
+                case RECIPIENT_FAILURE:
+                default:
+                    return Single.error(exceptionUtils.createDnpError(new BadRequestException(err.getMessage(),
+                            err), input.event(), topic));
             }
-        } else if (exception instanceof HandlerException) {
-            return (HandlerException) exception;
-        } else if (exception instanceof DnpException) {
-            DnpException hce = (DnpException) exception;
-            return exceptionUtils.createDnpError(hce, event, topic);
+        } else if (err instanceof TooManyRetriesException) {
+            return Single.error(exceptionUtils.createDnpError(new ServiceTemporaryUnavailableException(err.getMessage(),
+                    err), input.event(), topic));
         } else {
-            return exceptionUtils.createDnpError(new InternalServerErrorException(exception.getMessage(), exception),
-                    event, topic);
+            return Single.error(exceptionUtils.createDnpError(new BadRequestException(err.getMessage(),
+                    err), input.event(), topic));
         }
     }
 
@@ -580,7 +601,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                 .flatMap(x -> Single.fromCallable(() ->
                         processEventTimer.recordCallable(() -> handler.processEvent(input.handlerContext(), request)))
                         .flatMap(payload -> buildRequest(input.event(), input.handlerContext(), payload))
-                        .onErrorResumeNext(e -> Single.error(handleException(e, input.event(), topic)))).blockingGet();
+                ).blockingGet();
     }
 
     /**
@@ -602,9 +623,10 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
      *
      * @param input   IntermediateRequest
      * @param request Message request
+     * @param topic Topic of incoming message
      * @return Single of Intermediate Request
      */
-    private Single<IntermediateRequest<V>> handleRxEvent(IntermediateRequest<String> input, T request) {
+    private Single<IntermediateRequest<V>> handleRxEvent(IntermediateRequest<String> input, T request, String topic) {
         return verifyPolicy(input, request)
                 .filter(val -> val)
                 .switchIfEmpty(Single.error(new ForbiddenException("Unauthorized to execute the action")))
@@ -620,7 +642,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
 //                .observeOn(Schedulers.io())
                 .doOnSuccess(in -> logRequest(in.handlerContext().log(), topic, request))
                 .flatMap(in -> useReactive
-                               ? handleRxEvent(in, request)
+                               ? handleRxEvent(in, request, topic)
                                : handleBlocking(in, request, topic))
                 .doOnSuccess(req -> {
                     logResponse(input.handlerContext().log(), topic, req.payload());
@@ -637,40 +659,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
 
         var log = input.handlerContext().log();
         return handleEvent(input, JacksonCodec.decodeValue(input.payload(), requestClass), topic)
-                .onErrorResumeNext(err -> {
-                    // TODO Backward Compatibility for Edison 2 need to remove this in Edison 3,
-                    if (err instanceof HttpCodedException) {
-                        return Single.error(exceptionUtils.createError((HttpCodedException) err,
-                                input.event(), topic));
-                    } else if (err instanceof DnpException) {
-                        return Single.error(exceptionUtils.createDnpError((DnpException) err,
-                                input.event(), topic));
-                    } else if (err instanceof ReplyException) {
-                        var replyException = (ReplyException) err;
-                        switch (replyException.failureType()) {
-                            case TIMEOUT: {
-                                var splitMsg = replyException.getMessage().split("\\. ");
-                                var details = splitMsg[1].split(", repliedAddress: ");
-                                var msg = String.format("[%s] %s", details[1], splitMsg[0]);
-                                var errOut = new GatewayTimeoutException(msg);
-                                return Single.error(exceptionUtils.createDnpError((DnpException) errOut,
-                                        input.event(), topic));
-                            }
-                            case NO_HANDLERS: {
-                                var errOut = new NotFoundException(replyException.getMessage());
-                                return Single.error(exceptionUtils.createDnpError((DnpException) errOut,
-                                        input.event(), topic));
-                            }
-                            case RECIPIENT_FAILURE:
-                            default:
-                                return Single.error(exceptionUtils.createDnpError(
-                                        new BadRequestException(err.getMessage(), err), input.event(), topic));
-                        }
-                    } else {
-                        return Single.error(exceptionUtils.createDnpError(new BadRequestException(err.getMessage(),
-                                err), input.event(), topic));
-                    }
-                });
+                .onErrorResumeNext(e -> handleException(input, e, topic));
     }
 
     /**

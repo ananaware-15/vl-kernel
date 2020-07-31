@@ -406,8 +406,8 @@ public class DnpEventProcessorRxTest extends ProcessorTestBase {
         DeliveryOptions options = new DeliveryOptions();
         options.setHeaders(headerMap.getDelegate());
 
-        SchemasRepo.getInstance(contextLogger).getSchemasFromResource(getClass())
-                .flatMapCompletable(m -> SchemasRepo.getInstance(contextLogger).putSchemasForApp("foo", m))
+        SchemasRepo.getInstance(vertx, contextLogger).getSchemasFromResource(getClass())
+                .flatMapCompletable(m -> SchemasRepo.getInstance(vertx, contextLogger).putSchemasForApp("foo", m))
                 .test()
                 .assertNoErrors()
                 .await(5, TimeUnit.SECONDS);

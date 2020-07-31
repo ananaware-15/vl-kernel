@@ -17,6 +17,9 @@ import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import io.reactivex.Completable;
+import io.reactivex.Maybe;
+import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.Map;
@@ -47,20 +50,20 @@ public class JsonSchemaManager {
     }
 
 
-    private Try<JsonSchema> retrieveSchema(String appName, String topic, ContextLogger contextLogger) {
+    private Maybe<JsonSchema> retrieveSchema(Vertx vertx, String appName, String topic, ContextLogger contextLogger) {
         if (topic.contains(":")) {
             if (topicToHeadersMap.containsKey(topic)) {
-                return Try.success(topicToHeadersMap.get(topic));
+                return Maybe.just(topicToHeadersMap.get(topic));
             }
 
             // If not header load event from cache or populate cache
             if (!topic.contains("headers:")) {
                 String eventName = format("%s/%s.json", EVENTS_KEY, topic);
                 if (StringUtils.isEmpty(appName)) {
-                    return Try.failure(new BadRequestException("appName cannot be null or empty"));
+                    return Maybe.error(new BadRequestException("appName cannot be null or empty"));
                 }
-                return SchemasRepo.getInstance(contextLogger).getSchemaForEventAndApp(appName, eventName)
-                        .mapTry(jsonSchemaFactory::getSchema);
+                return SchemasRepo.getInstance(vertx, contextLogger).getSchemaForEventAndApp(appName, eventName)
+                        .map(jsonSchemaFactory::getSchema);
             }
 
             // If header load header
@@ -69,9 +72,10 @@ public class JsonSchemaManager {
                     .mapTry(jsonSchemaFactory::getSchema)
                     .peek(schema -> topicToHeadersMap.put(topic, schema))
                     .orElse(() -> Try.failure(new BadRequestException("Schema associated with " + topic
-                            + " does not exists.")));
+                            + " does not exists.")))
+                    .toMaybe();
         } else {
-            return Try.failure(new BadRequestException("Invalid topic:  " + topic));
+            return Maybe.error(new BadRequestException("Invalid topic:  " + topic));
         }
     }
 
@@ -122,21 +126,24 @@ public class JsonSchemaManager {
      * This is used for validating both events and headers
      *
      *
+     * @param vertx the vertx instance
      * @param appName app name
      * @param jsonInput The JSON string to be validated
      * @param topic     The topic of the schema to validate
      * @param contextLogger the context logger
      * @return Return input string in Success() if valid
      */
-    public Try<Void> validateJson(String appName, String jsonInput, String topic, ContextLogger contextLogger) {
+    public Completable validateJson(Vertx vertx, String appName, String jsonInput,
+            String topic, ContextLogger contextLogger) {
         if (jsonInput == null || isEmpty(topic)) {
             contextLogger.error("Invalid arguments found while trying to validate json, either jsonInput is null "
                     + "or topic is empty");
-            return Try.failure(new SchemaValidationException(
+            return Completable.error(new SchemaValidationException(
                             "Validation failed for jsonInput. Invalid input arguments."));
         } else {
-            return retrieveSchema(appName, topic, contextLogger)
-                    .flatMap(schema -> validate(schema, jsonInput));
+            return retrieveSchema(vertx, appName, topic, contextLogger)
+                    .flatMap(schema -> validate(schema, jsonInput).toMaybe())
+                    .ignoreElement();
         }
 
 

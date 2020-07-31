@@ -465,7 +465,6 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
 
     private Maybe<IntermediateRequest<String>> extractHeadersAndBuildContext(Message<String> event, String topic) {
         return eventUtils.getHeadersFromEB(event)
-                .toMaybe()
                 .flatMap(headerV2 -> createIntermediateRequest(event, headerV2, topic));
     }
 
@@ -504,11 +503,10 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                         return Single.error(new NullPointerException("Invalid input received"));
                     }
                 })
-                .flatMap(json -> eventUtils.validateJson(appName, json, topic, input.handlerContext().log())
-                        .mapException(ex -> exceptionUtils
-                                .createDnpError(new BadRequestException(ex.getMessage()), input.event(), topic))
-                        .map(ignore -> input)
-                        .toSingle());
+                .flatMap(json -> eventUtils.validateJson(vertx, appName, json, topic, input.handlerContext().log())
+                        .toSingleDefault(input)
+                        .onErrorResumeNext(ex -> Single.error(exceptionUtils
+                                .createDnpError(new BadRequestException(ex.getMessage()), input.event(), topic))));
 
     }
 

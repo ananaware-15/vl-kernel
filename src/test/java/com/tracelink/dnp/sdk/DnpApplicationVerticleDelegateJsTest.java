@@ -14,6 +14,7 @@ import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.api.exceptions.SchemaValidationException;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.context.transport.EventClientImplTest;
@@ -263,6 +264,26 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
                 prefixLookupManager,
                 createRequestHeader(eventInputName),
                 jsVerticleDelegate.defaultLogger);
+    }
+
+    @Test
+    public void invokeProcessOnRegisteredHandlerFailedResponse() {
+        String eventInputName = "demo:hello-world:v1";
+        EventClient eventClient = setupForEventProcessingAndGetEventClient(eventInputName);
+
+        //test missing required field message
+        JsonObject request1 = new JsonObject()
+                .put("message", "giveMeBadResult");
+
+        Try<String> responseTry1 = eventClient.send(eventInputName, request1.encode());
+        assertTrue(responseTry1.isFailure());
+        assertTrue(responseTry1.getCause() instanceof SchemaValidationException);
+        assertTrue(Stream.of(
+                "Bad response",
+                "validation-failed",
+                "object has missing required properties",
+                "\"missing\":[\"message\"]")
+                .allMatch(responseTry1.getCause().getMessage()::contains));
     }
 
     private HeadersInternalRequestHeaderV2 createRequestHeader(String eventName) {

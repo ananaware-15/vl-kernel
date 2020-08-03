@@ -34,9 +34,10 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
     }
 
     private GraalContextPool createGraalContextPool() {
-        return new GraalContextPool(
-                new GraalEngine(getVertex(), defaultLogger),
-                parent.moduleContext);
+        return GraalContextPool.builder()
+                .withEngine(new GraalEngine(getVertex(), defaultLogger))
+                .withModuleContext(parent.moduleContext)
+                .build();
     }
 
     @Override

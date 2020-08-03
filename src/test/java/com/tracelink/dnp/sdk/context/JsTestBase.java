@@ -215,6 +215,6 @@ public class JsTestBase extends ContextTestHelper {
 
     protected static GraalContextPool createGraalContextPool(ContextLogger logger) {
         GraalEngine graalEngine = new GraalEngine(vertx, logger);
-        return new GraalContextPool(graalEngine, null);
+        return GraalContextPool.builder().withEngine(graalEngine).build();
     }
 }

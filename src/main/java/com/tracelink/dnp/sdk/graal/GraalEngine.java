@@ -1,14 +1,13 @@
 package com.tracelink.dnp.sdk.graal;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.logging.js.ContextLoggerJs;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.sdk.utils.TlLogHandler;
-import com.tracelink.dnp.utils.functional.Try;
 import io.netty.buffer.Unpooled;
 import io.vertx.core.buffer.Buffer;
 import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.lang3.tuple.Pair;
 import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.Engine;
 import org.graalvm.polyglot.EnvironmentAccess;
@@ -18,13 +17,10 @@ import org.graalvm.polyglot.Source;
 import org.graalvm.polyglot.Value;
 
 import java.nio.ByteBuffer;
-import java.nio.file.Files;
-import java.nio.file.Paths;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.NoSuchElementException;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -139,9 +135,21 @@ public class GraalEngine {
     /**
      * Create a new Context.
      *
+     * @param buildOptions - Additional options for the context builder
      * @return New Graal Context
      */
-    public Context newContext() {
+    @SafeVarargs
+    public final Context newContext(Pair<String, String>... buildOptions) {
+        return newContext(Arrays.asList(buildOptions));
+    }
+
+    /**
+     * Create a new Context.
+     *
+     * @param buildOptions - Additional options for the context builder
+     * @return New Graal Context
+     */
+    public Context newContext(List<Pair<String, String>> buildOptions) {
         final List<String> allowedClasses = Arrays.asList(
                 "java.lang.System",
                 "java.time.Instant",
@@ -164,6 +172,9 @@ public class GraalEngine {
 
         // allow specifying the custom ecma version
         builder.option("js.ecmascript-version", System.getProperty("js.ecmascript-version", "2019"));
+
+        // Set any custom options
+        buildOptions.forEach(pair -> builder.option(pair.getLeft(), pair.getRight()));
 
         Context context = builder.build();
 

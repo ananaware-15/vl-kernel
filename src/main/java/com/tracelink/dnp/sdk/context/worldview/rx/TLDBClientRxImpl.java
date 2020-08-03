@@ -55,8 +55,10 @@ import org.jetbrains.annotations.NotNull;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import io.reactivex.Single;
+import io.reactivex.SingleSource;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 
@@ -429,10 +431,20 @@ public class TLDBClientRxImpl implements TLDBClientRx {
         com.tracelink.wv.common.model.context.WriteContext writeContext =
                 new com.tracelink.wv.common.model.context.WriteContext(context.getContextLogger());
         Pair<String, com.tracelink.wv.common.model.context.WriteContext> params = Pair.of(json, writeContext);
+        AtomicBoolean triggerWorkflow = new AtomicBoolean(false);
         return processWorkflow(json, context, bypassWorkflow)
-                .flatMap(valid -> getDbInstance(writeContext.getLogger())
-                        .flatMap(TLDatabaseRx -> chainAsync(TLDatabaseRx, params, this::saveOneWithDb)));
+                .flatMap(valid -> {
+                    triggerWorkflow.set(!bypassWorkflow && valid);
+                    return getDbInstance(writeContext.getLogger());
+                })
+                .map(TLDatabaseRx -> chainAsync(TLDatabaseRx, params, this::saveOneWithDb))
+                .flatMap(result -> processTransition(triggerWorkflow, context, result));
+    }
 
+    private Single<WriteResult> processTransition(AtomicBoolean triggerWorkflow,
+                                                  WriteContext context, Single<WriteResult> result) {
+        //TODO trigger transitions
+        return result;
     }
 
     /**

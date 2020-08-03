@@ -93,7 +93,6 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .getOrDefault(this.getClass(), new ArrayList<>());
         List<Class> messageHandlersClasses = scanResultHelper.getMessageHandlersMap()
                 .getOrDefault(this.getClass(), new ArrayList<>());
-        CommonEventHandlerHelper commonEventHelper = getCommonEventHelper(scanResultHelper);
 
         String errMsg = "Error While registering {} with {}";
 
@@ -105,11 +104,11 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .ignoreElement()
                 .andThen(registerEventHandlers(configMapAsJsonObject, eventHandlersClasses))
                 .doOnError(err -> defaultLogger.error(errMsg, getType(), "event handlers", err))
-                //register common event handlers
-                .andThen(registerCommonEventHandlers(configMapAsJsonObject, commonEventHelper))
                 .doOnError(err -> defaultLogger.error(errMsg, getType(), "common event handlers", err))
                 .andThen(registerMessageHandlers(configMapAsJsonObject, messageHandlersClasses))
-                .doOnError(err -> defaultLogger.error(errMsg, getType(), "message handlers", err));
+                .doOnError(err -> defaultLogger.error(errMsg, getType(), "message handlers", err))
+                .andThen(postRegistration(moduleContext, scanResultHelper))
+                .doOnError(err -> defaultLogger.error(errMsg, getType(), "post event handler registration", err));
     }
 
     protected Completable registerEventHandlers(JsonObject configMapAsJsonObject,
@@ -124,47 +123,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                         getType(), eventProcessors.size()));
     }
 
-    //TODO Move common event handler registration to a centralized place, try to minimize repeated code in the process.
-    private Completable registerCommonEventHandlers(JsonObject configMapAsJsonObject,
-                                                    CommonEventHandlerHelper commonHelper) {
-        //TODO Use COMMON_EVENT_HANDLERS to iterate and decide which handlers need to be established this way TLNK-16950
-        if (!commonHelper.getConditions().isEmpty()) {
-            return createConditionProcessor(configMapAsJsonObject, commonHelper)
-                    .flatMapCompletable(processor -> processor.register(startupContext))
-                    .doOnError(ex -> defaultLogger.error("failed to register " + getType()
-                            + " event handler, error: ", ex))
-                    // ignore error if handler fails to register, we want to keep proceeding
-                    .onErrorComplete();
-        } else {
-            return Completable.complete();
-        }
-    }
 
-    /**
-     * Creates a processor for Condition handlers.
-     *
-     * @param configMapAsJsonObject map of config
-     * @param helper                Common Event Handler Helper
-     * @return Event Processor
-     */
-    private Single<TLEventProcessor> createConditionProcessor(JsonObject configMapAsJsonObject,
-                                                              CommonEventHandlerHelper helper) {
-        return Single.fromCallable(() -> new CommonConditionEventHandler(helper.getConditions()))
-                .map(DnpEventHandlerRx.class::cast)
-                .doOnError(ex -> defaultLogger.error(
-                        "This not a valid event handler", ex))
-                .flatMap(handler ->
-                        new DnpEventProcessorBuilder()
-                                .withEventHandler(handler)
-                                .withVertx(getVertex())
-                                .withModuleConfig(configMapAsJsonObject)
-                                .withModuleContext(parent.moduleContext)
-                                .withThreadPool(TLBaseVerticle.threadPool)
-                                .withLicensePlate(defaultLogger.getLicensePlate())
-                                .buildRx(parent.moduleContext.getPrefix()));
-
-
-    }
 
     private Completable createAndRegisterProcessor(Class clazz, JsonObject configMapAsJsonObject) {
         return createProcessor(clazz, configMapAsJsonObject)
@@ -174,6 +133,18 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                         + " event handler, error: ", ex))
                 // ignore error if handler fails to register, we want to keep proceeding
                 .onErrorComplete();
+    }
+
+    /**
+     * Any application vertical delegate can execute specific functionality regarding registering services by
+     * overriding this method, called at the very end of the registration process.
+     *
+     * @param moduleContext    - module context
+     * @param scanResultHelper - scan result that carry event handlers, message handlers and application modules
+     * @return Completable
+     */
+    protected Completable postRegistration(ModuleContext moduleContext, ScanResultHelper scanResultHelper) {
+        return Completable.complete();
     }
 
     @Override
@@ -322,16 +293,5 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
 
     private Completable stopModule(TLApplicationModuleHolder moduleHolder) {
         return RxUtils.rxBlocking(() -> moduleHolder.onFinish(startupContext), TLBaseVerticle.threadPool);
-    }
-
-    /**
-     * Builds a common event helper from the various objects required for common handlers.
-     *
-     * @param scanResultHelper Contains objects needed to instantiate common helpers
-     * @return object with packed information
-     */
-    private CommonEventHandlerHelper getCommonEventHelper(ScanResultHelper scanResultHelper) {
-        return scanResultHelper.getCommonHandlerInfo()
-                .getOrDefault(this.getClass(), new CommonEventHandlerHelper());
     }
 }

@@ -212,8 +212,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         Single<Map<Class, List<Class>>> modulesMap = findTLApplicationModuleClasses(moduleContext, annotationProcessor);
         // Scan to find message handlers
         Single<Map<Class, List<Class>>> messageHandlersMap = findTLMessageHandler(moduleContext, annotationProcessor);
-
-        //Scan for conditions
+        //Scan for conditions, transitions
         Single<Map<Class, CommonEventHandlerHelper>> commonHandlerMap = getCommonEventHandlerHelper(moduleContext,
                 annotationProcessor);
 

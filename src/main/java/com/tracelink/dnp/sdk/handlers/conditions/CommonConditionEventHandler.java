@@ -15,6 +15,7 @@ import com.tracelink.dnp.pojos.common.conditionresponsev1.Data;
 import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
 import com.tracelink.dnp.sdk.utils.TransitionKey;
 
+import java.util.HashMap;
 import java.util.Map;
 
 import io.reactivex.Single;
@@ -34,6 +35,7 @@ public class CommonConditionEventHandler extends DnpEventHandlerRx<CommonConditi
      * Default Constructor.
      */
     public CommonConditionEventHandler() {
+        conditionMap = new HashMap<>();
     }
 
 
@@ -43,17 +45,16 @@ public class CommonConditionEventHandler extends DnpEventHandlerRx<CommonConditi
 
     @Override
     public Single<CommonConditionResponseV1> processEvent(DnpContextRx context, CommonConditionV1 event) {
-
         return Single.just(event)
                 .map(requestEvent -> {
-                    context.log().debug("Workflow: TLConditionEventHandler got invoked");
+                    context.log().debug("Workflow: CommonConditionEventHandler got invoked");
                     return getConditionKey(event);
                 })
                 .flatMap(conditionKey -> {
                     Single<Boolean> result = Single.just(true);
-                    context.log().debug("Workflow: TLConditionEventHandler Before checking Map");
+                    context.log().debug("Workflow: CommonConditionEventHandler Before checking Map");
                     if (conditionMap.containsKey(conditionKey)) {
-                        context.log().debug("Workflow: TLConditionEventHandler Map contains key");
+                        context.log().debug("Workflow: CommonConditionEventHandler Map contains key");
                         TLCondition condition = (TLCondition) conditionMap.get(conditionKey);
                         result = condition.evaluateCondition(context, event);
                     }

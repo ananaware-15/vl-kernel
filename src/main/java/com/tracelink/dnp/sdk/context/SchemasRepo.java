@@ -275,9 +275,7 @@ public class SchemasRepo implements TLCache {
                 .flatMapCompletable(listOfRelationshipsAndEvents ->
                         Observable.fromIterable(listOfRelationshipsAndEvents)
                                 .flatMapSingle(filePath ->
-                                        Single.fromCallable(() -> inputStreamFetcher.getContent(filePath.startsWith("/")
-                                                                                                ? filePath
-                                                                                                : "/" + filePath))
+                                        Single.fromCallable(() -> inputStreamFetcher.getContent(filePath))
                                                 .map(schema -> {
                                                     // saving folder name and event name as key
                                                     // eg events/something.json.v1, types/something.json.v2
@@ -338,8 +336,11 @@ public class SchemasRepo implements TLCache {
         }
 
         String getContent(String filePath) {
+            final String sanitizedFilePath = !filePath.startsWith("/") && !filePath.startsWith(".")
+                                             ? "/" + filePath
+                                             : filePath;
             return Try.of(() -> {
-                try (InputStream is = getInputStream(filePath)) {
+                try (InputStream is = getInputStream(sanitizedFilePath)) {
                     return IOUtils.toString(is, Charset.defaultCharset());
                 }
             }).orElse("");

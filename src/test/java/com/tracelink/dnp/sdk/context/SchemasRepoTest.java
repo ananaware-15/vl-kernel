@@ -4,6 +4,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.annotations.testCases.schema.HelloResponseSchema;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.utils.functional.Try;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.reflect.FieldUtils;
 import org.junit.After;
 import org.junit.Before;
@@ -38,11 +39,11 @@ public class SchemasRepoTest {
         Map<String, String> schemasMap = SchemasRepo.getInstance(logger).getSchemasForApp(appName);
         //ensure that only the jar schemas were loaded.
         assertEquals(5, schemasMap.size());
-        assertTrue(schemasMap.containsKey("events/demo:hello-request:v1.json"));
-        assertTrue(schemasMap.containsKey("events/demo:hello-response:v1.json"));
-        assertTrue(schemasMap.containsKey("events/foo:bar:v1.json"));
-        assertTrue(schemasMap.containsKey("events/foo:bar-response:v1.json"));
-        assertTrue(schemasMap.containsKey("types/type-event.json"));
+        assertTrue(StringUtils.isNotEmpty(schemasMap.get("events/demo:hello-request:v1.json")));
+        assertTrue(StringUtils.isNotEmpty(schemasMap.get("events/demo:hello-response:v1.json")));
+        assertTrue(StringUtils.isNotEmpty(schemasMap.get("events/foo:bar:v1.json")));
+        assertTrue(StringUtils.isNotEmpty(schemasMap.get("events/foo:bar-response:v1.json")));
+        assertTrue(StringUtils.isNotEmpty(schemasMap.get("types/type-event.json")));
         assertFalse(schemasMap.containsKey("relationships/no-relation.json"));
 
         //assert that there are no schemas of a fake app
@@ -64,9 +65,9 @@ public class SchemasRepoTest {
         Map<String, String> schemasMap = SchemasRepo.getInstance(logger).getSchemasForApp(appName);
         //ensure that only the JS schemas were loaded.
         assertEquals(3, schemasMap.size());
-        assertTrue(schemasMap.containsKey("events/demo:hello-world:v1.json"));
-        assertTrue(schemasMap.containsKey("events/demo:hello-world-response:v1.json"));
-        assertTrue(schemasMap.containsKey("types/js-type-event.json"));
+        assertTrue(StringUtils.isNotEmpty(schemasMap.get("events/demo:hello-world:v1.json")));
+        assertTrue(StringUtils.isNotEmpty(schemasMap.get("events/demo:hello-world-response:v1.json")));
+        assertTrue(StringUtils.isNotEmpty(schemasMap.get("types/js:event:v1.json")));
         assertFalse(schemasMap.containsKey("relationships/no-relation.json"));
 
         //assert that there are no schemas of a fake app
@@ -99,16 +100,16 @@ public class SchemasRepoTest {
         assertEquals(8, schemasMap.size());
 
         //ensure that the JS schemas were loaded.
-        assertTrue(schemasMap.containsKey("events/demo:hello-world:v1.json"));
-        assertTrue(schemasMap.containsKey("events/demo:hello-world-response:v1.json"));
-        assertTrue(schemasMap.containsKey("types/type-event.json"));
+        assertTrue(StringUtils.isNotEmpty(schemasMap.get("events/demo:hello-world:v1.json")));
+        assertTrue(StringUtils.isNotEmpty(schemasMap.get("events/demo:hello-world-response:v1.json")));
+        assertTrue(StringUtils.isNotEmpty(schemasMap.get("types/type-event.json")));
         assertFalse(schemasMap.containsKey("relationships/no-relation.json"));
         //ensure that the jar schemas were loaded.
-        assertTrue(schemasMap.containsKey("events/demo:hello-request:v1.json"));
-        assertTrue(schemasMap.containsKey("events/demo:hello-response:v1.json"));
-        assertTrue(schemasMap.containsKey("events/foo:bar:v1.json"));
-        assertTrue(schemasMap.containsKey("events/foo:bar-response:v1.json"));
-        assertTrue(schemasMap.containsKey("types/type-event.json"));
+        assertTrue(StringUtils.isNotEmpty(schemasMap.get("events/demo:hello-request:v1.json")));
+        assertTrue(StringUtils.isNotEmpty(schemasMap.get("events/demo:hello-response:v1.json")));
+        assertTrue(StringUtils.isNotEmpty(schemasMap.get("events/foo:bar:v1.json")));
+        assertTrue(StringUtils.isNotEmpty(schemasMap.get("events/foo:bar-response:v1.json")));
+        assertTrue(StringUtils.isNotEmpty(schemasMap.get("types/type-event.json")));
         assertFalse(schemasMap.containsKey("relationships/no-relation.json"));
 
         //assert that there are no schemas of a fake app

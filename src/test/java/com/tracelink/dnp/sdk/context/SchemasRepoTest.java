@@ -1,0 +1,125 @@
+package com.tracelink.dnp.sdk.context;
+
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.annotations.testCases.schema.HelloResponseSchema;
+import com.tracelink.dnp.sdk.utils.JsUtils;
+import com.tracelink.dnp.utils.functional.Try;
+import org.apache.commons.lang3.reflect.FieldUtils;
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+import org.powermock.api.mockito.PowerMockito;
+
+import java.util.Map;
+
+import static com.tracelink.dnp.utils.DnpUtils.uuid;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
+
+public class SchemasRepoTest {
+    private final ContextLogger logger = PowerMockito.mock(ContextLogger.class);
+    private final String appName = "test";
+
+    @Before
+    public void beforeEach() {
+    }
+
+    @After
+    public void afterEach() {
+        Try.run(() -> FieldUtils.writeStaticField(SchemasRepo.class, "INSTANCE", null, true));
+    }
+
+    @Test
+    public void loadJarSchemasToCacheRepo() {
+        loadJarSchemas();
+        //assert the schemas of an existing app
+        Map<String, String> schemasMap = SchemasRepo.getInstance(logger).getSchemasForApp(appName);
+        //ensure that only the jar schemas were loaded.
+        assertEquals(5, schemasMap.size());
+        assertTrue(schemasMap.containsKey("events/demo:hello-request:v1.json"));
+        assertTrue(schemasMap.containsKey("events/demo:hello-response:v1.json"));
+        assertTrue(schemasMap.containsKey("events/foo:bar:v1.json"));
+        assertTrue(schemasMap.containsKey("events/foo:bar-response:v1.json"));
+        assertTrue(schemasMap.containsKey("types/type-event.json"));
+        assertFalse(schemasMap.containsKey("relationships/no-relation.json"));
+
+        //assert that there are no schemas of a fake app
+        assertTrue(SchemasRepo.getInstance(logger).getSchemasForApp("fakeApp").isEmpty());
+    }
+
+    private void loadJarSchemas() {
+        String moduleName = "jarModule1";
+        SchemasRepo.loadJarSchemasToCacheRepo(createModuleContext(moduleName), HelloResponseSchema.class, logger)
+                .doOnError(Throwable::printStackTrace)
+                .test()
+                .assertNoErrors();
+    }
+
+    @Test
+    public void loadJsSchemasToCacheRepo() {
+        loadJsSchemas();
+        //assert the schemas of an existing app
+        Map<String, String> schemasMap = SchemasRepo.getInstance(logger).getSchemasForApp(appName);
+        //ensure that only the JS schemas were loaded.
+        assertEquals(3, schemasMap.size());
+        assertTrue(schemasMap.containsKey("events/demo:hello-world:v1.json"));
+        assertTrue(schemasMap.containsKey("events/demo:hello-world-response:v1.json"));
+        assertTrue(schemasMap.containsKey("types/js-type-event.json"));
+        assertFalse(schemasMap.containsKey("relationships/no-relation.json"));
+
+        //assert that there are no schemas of a fake app
+        assertTrue(SchemasRepo.getInstance(logger).getSchemasForApp("fakeApp").isEmpty());
+    }
+
+    private void loadJsSchemas() {
+        Try.run(() -> FieldUtils.writeDeclaredStaticField(
+                JsUtils.class,
+                "JS_DIRECTORY",
+                JsUtils.getJarResourceFullPath("js"),
+                true)
+        ).onFailure(ex -> fail(ex.getMessage()));
+
+        String moduleName = "module1";
+        String moduleDirectory = JsUtils.JS_DIRECTORY + "/" + moduleName;
+        SchemasRepo.loadJsSchemasToCacheRepo(createModuleContext(moduleName), moduleDirectory, logger)
+                .doOnError(Throwable::printStackTrace)
+                .test()
+                .assertNoErrors();
+    }
+
+    @Test
+    public void loadJarAndJsSchemasToCacheRepo() {
+        loadJarSchemas();
+        loadJsSchemas();
+
+        //assert the schemas of an existing app
+        Map<String, String> schemasMap = SchemasRepo.getInstance(logger).getSchemasForApp(appName);
+        assertEquals(8, schemasMap.size());
+
+        //ensure that the JS schemas were loaded.
+        assertTrue(schemasMap.containsKey("events/demo:hello-world:v1.json"));
+        assertTrue(schemasMap.containsKey("events/demo:hello-world-response:v1.json"));
+        assertTrue(schemasMap.containsKey("types/type-event.json"));
+        assertFalse(schemasMap.containsKey("relationships/no-relation.json"));
+        //ensure that the jar schemas were loaded.
+        assertTrue(schemasMap.containsKey("events/demo:hello-request:v1.json"));
+        assertTrue(schemasMap.containsKey("events/demo:hello-response:v1.json"));
+        assertTrue(schemasMap.containsKey("events/foo:bar:v1.json"));
+        assertTrue(schemasMap.containsKey("events/foo:bar-response:v1.json"));
+        assertTrue(schemasMap.containsKey("types/type-event.json"));
+        assertFalse(schemasMap.containsKey("relationships/no-relation.json"));
+
+        //assert that there are no schemas of a fake app
+        assertTrue(SchemasRepo.getInstance(logger).getSchemasForApp("fakeApp").isEmpty());
+    }
+
+    private ModuleContext createModuleContext(String moduleName) {
+        return ModuleContext.builder()
+                .withApplicationId(uuid())
+                .withAppName(appName)
+                .withModuleName(moduleName)
+                .build();
+    }
+}

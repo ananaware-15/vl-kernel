@@ -221,7 +221,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         baseLogger.info("shutdown of base verticle triggered");
         // When a module is deployed locally with sdk
         // When Deployed in the cluster  shutdown will get  triggered in vl-kernel
-        if (isLocal) {
+        if (isLocal && !propertiesUtils.disableShutdown()) {
             return vertx.rxClose()
                     .andThen(Completable.fromAction(() -> {
                         baseLogger.info("Vertx instance has been closed");

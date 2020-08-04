@@ -177,42 +177,6 @@ public class GraalEngine {
     }
 
     /**
-     * Construct a new Graal Context that wraps a JavaScript event handler.
-     *
-     * @param dnpContextJs   - DNP Context JS
-     * @param scriptLocation - Script location
-     * @return GraalEventContext
-     */
-    public Try<GraalEventContext> newEventContext(DnpContextJs dnpContextJs, String scriptLocation) {
-        return newEventContext(dnpContextJs, scriptLocation, GraalEventContext.EVENT_HANDLER_NAME);
-    }
-
-    /**
-     * Construct a new Graal Context that wraps a JavaScript event handler.
-     *
-     * @param dnpContextJs      - DNP Context JS
-     * @param scriptLocation    - Script location
-     * @param handlerEntryPoint - Name of the function that is the handler's entry point
-     * @return GraalEventContext
-     */
-    public Try<GraalEventContext> newEventContext(DnpContextJs dnpContextJs,
-                                                  String scriptLocation,
-                                                  String handlerEntryPoint) {
-        Context context = newContext();
-
-        // Load event script into the context and return
-        return Try.of(() -> Files.readString(Paths.get(scriptLocation)))
-                .map(source -> context.eval(Source.create(JsUtils.LANG, source)))
-                .filter(x -> context.getBindings(JsUtils.LANG).hasMember(handlerEntryPoint))
-                .map(x -> new GraalEventContext(dnpContextJs, context, handlerEntryPoint))
-                .recoverWith(ex -> ex instanceof NoSuchElementException
-                        ? Try.failure(new IllegalArgumentException(
-                        String.format("JS file '%s' missing event handler function '%s'",
-                                scriptLocation, GraalEventContext.EVENT_HANDLER_NAME)))
-                        : Try.failure(ex));
-    }
-
-    /**
      * Is script like object.
      *
      * @param value the value to consider

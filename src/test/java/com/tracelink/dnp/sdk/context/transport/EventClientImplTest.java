@@ -237,6 +237,13 @@ public class EventClientImplTest {
     }
 
     private EventClient createClient(HeadersInternalRequestHeaderV2 header) {
+        return createClient(vertx, prefixLookupManager, header, logger);
+    }
+
+    public static EventClient createClient(Vertx vertx,
+                                           PrefixLookupManager prefixLookupManager,
+                                           HeadersInternalRequestHeaderV2 header,
+                                           ContextLogger logger) {
         return new EventClientImpl(vertx, prefixLookupManager, header, logger);
     }
 }

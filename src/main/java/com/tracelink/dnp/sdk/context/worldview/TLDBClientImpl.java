@@ -99,7 +99,7 @@ public class TLDBClientImpl implements TLDBClient {
 
     @Override
     public Try<WriteResult> insertOne(String json, WriteContext context) {
-        return blockingTry(dbRx.insertOne(json, context));
+        return blockingTry(dbRx.insertOne(json, context, true));
     }
 
     @Override
@@ -119,7 +119,7 @@ public class TLDBClientImpl implements TLDBClient {
 
     @Override
     public Try<WriteResult> saveOne(String json, WriteContext context) {
-        return blockingTry(dbRx.saveOne(json, context));
+        return blockingTry(dbRx.saveOne(json, context, true));
     }
 
     @Override

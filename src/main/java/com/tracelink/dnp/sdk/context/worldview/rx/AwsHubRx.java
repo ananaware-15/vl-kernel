@@ -7,6 +7,7 @@ import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
+import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import software.amazon.awssdk.regions.Region;
 
 import java.util.Map;
@@ -40,24 +41,45 @@ public class AwsHubRx {
     }
 
     /**
-     * Creates and Returns an Aws S3Client w/ preconfigured DnpContext attributes
-     * @param eventHeaders Event specific context
+     * Creates and Returns an Rx-enabled Aws S3Client w/ preconfigured DnpContextRx attributes
+     * @param eventHeaders the event header containing dataspace and appName.
+     *
      * @return {@link S3ClientRx}
      */
     public S3ClientRx getS3ClientRx(EventHeaders eventHeaders) {
+        return getS3ClientRxByDataSpaceAndAppName(eventHeaders.dataSpace(), eventHeaders.appName());
+    }
+
+    /**
+     * Creates and Returns an Rx-enabled Aws S3Client w/ preconfigured DnpContextRx attributes
+     * @param dnpMessageHeaderInternal the dnp message internal containing dataspace and appName.
+     *
+     * @return {@link S3ClientRx}
+     */
+    public S3ClientRx getS3ClientRx(DNPMessageHeaderInternal dnpMessageHeaderInternal) {
+        return getS3ClientRxByDataSpaceAndAppName(dnpMessageHeaderInternal.getDataSpace(),
+                dnpMessageHeaderInternal.getAppName());
+    }
+
+    /**
+     * Creates and Returns an Aws S3Client w/ preconfigured DnpContext attributes
+     * @param dataspace the dataspace
+     * @param appName the app name
+     * @return {@link S3ClientRx}
+     */
+    private S3ClientRx getS3ClientRxByDataSpaceAndAppName(String dataspace, String appName) {
         Region region = clientConfig.getRegion();
-        String mapKey = region + eventHeaders.dataSpace();
+        String mapKey = region + dataspace;
 
         if (!S3CLIENT_MAP.containsKey(mapKey)) {
             S3ClientRx s3 = new S3ClientRxImpl(
-                    eventHeaders.dataSpace(),
-                    eventHeaders.appName(),
+                    dataspace,
+                    appName,
                     clientConfig,
                     contextLogger);
             S3CLIENT_MAP.put(mapKey, s3);
         }
         return S3CLIENT_MAP.get(mapKey);
     }
-
 
 }

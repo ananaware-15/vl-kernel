@@ -3,16 +3,23 @@ package com.tracelink.dnp.sdk;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.PrefixLookupManager;
-import com.tracelink.dnp.sdk.TLApplicationVerticle.InternalDelegate.ScanResultHelper;
+import com.tracelink.dnp.sdk.annotations.ScanResultHelper;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.ContextTestHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
-import com.tracelink.dnp.sdk.context.worldview.TLDBClientsCache;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientsRxCache;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
+import com.tracelink.dnp.api.context.transport.EventClient;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.pojos.headers.HeaderContextV2;
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.sdk.context.transport.EventClientImplTest;
+import com.tracelink.dnp.sdk.handlers.events.js.JsTLObject;
+import com.tracelink.dnp.sdk.healthcheck.ApplicationHealthCheck;
+
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -20,11 +27,13 @@ import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.core.Context;
 import io.vertx.core.Vertx;
+import io.vertx.core.json.Json;
 import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
 import org.apache.commons.lang3.reflect.FieldUtils;
 import org.junit.After;
 import org.junit.Before;
+import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
@@ -37,8 +46,12 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
 
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Stream;
 
+import static com.tracelink.dnp.utils.DnpUtils.utcNow;
+import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
@@ -50,8 +63,10 @@ import static org.powermock.api.mockito.PowerMockito.mockStatic;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
-@PrepareForTest({MPFConfigRetrieverRegistry.class, ProducerRegistry.class, KafkaProducer.class})
+@PrepareForTest({MPFConfigRetrieverRegistry.class, ProducerRegistry.class, KafkaProducer.class, ApplicationHealthCheck.class})
 public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
+    private final String appName = "testApp";
+    private final String moduleName = "testModule";
 
     private io.vertx.core.Vertx vertx;
     ModuleContext moduleContext;
@@ -90,8 +105,7 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
                 JsUtils.getJarResourceFullPath("js"),
                 true)
         ).onFailure(ex -> fail(ex.getMessage()));
-        moduleContext = Mockito.mock(ModuleContext.class);
-        Mockito.when(moduleContext.getAppName()).thenReturn("testApp");
+        moduleContext = createModuleContext();
 
         TLApplicationVerticle parentVerticle = new TLApplicationVerticle();
         this.vertx = Vertx.vertx();
@@ -107,6 +121,7 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
 
     @After
     public void afterEach() {
+        jsVerticleDelegate.eventProcessors.clear();
         vertx.close();
         moduleContext = null;
         jsVerticleDelegate = null;
@@ -170,5 +185,113 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
         // The preDestroy method of handler1 invokes the context.transport() where preDestroy method of the handler2 does not exist.
         // Both handlers use the same startupContext. Therefore the total number of context.transport() calls should be 1
         Mockito.verify(dnpContextJsSpy.get(), Mockito.times(1)).transport();
+    }
+
+    @Test
+    public void invokeProcessOnRegisteredHandlerSuccess() {
+        String eventInputName = "demo:hello-world:v1";
+        EventClient eventClient = setupForEventProcessingAndGetEventClient(eventInputName);
+
+        //test successful request with all fields
+        JsonObject request1 = new JsonObject()
+                .put("message", "Test")
+                .put("hello", "");
+
+        Try<JsTLObject> responseTry1 = eventClient.send(eventInputName,
+                Json.decodeValue(request1.encode(), JsTLObject.class),
+                JsTLObject.class);
+
+        assertTrue(responseTry1.isSuccess());
+        assertEquals("Hi from JS", responseTry1.get().get("message"));
+
+        //test successful request with optional field missing
+        JsonObject request2 = new JsonObject()
+                .put("message", "Test");
+
+        Try<JsTLObject> responseTry2 = eventClient.send(eventInputName,
+                Json.decodeValue(request2.encode(), JsTLObject.class),
+                JsTLObject.class).onFailure(Throwable::printStackTrace);
+
+        assertTrue(responseTry2.isSuccess());
+        assertEquals("Hi from JS", responseTry2.get().get("message"));
+    }
+
+    @Test
+    public void invokeProcessOnRegisteredHandlerFailedRequest() {
+        String eventInputName = "demo:hello-world:v1";
+        EventClient eventClient = setupForEventProcessingAndGetEventClient(eventInputName);
+
+        //test missing required field message
+        JsonObject request1 = new JsonObject()
+                .put("message1", "Test")
+                .put("hello", "");
+
+        Try<JsTLObject> responseTry1 = eventClient.send(eventInputName,
+                Json.decodeValue(request1.encode(), JsTLObject.class),
+                JsTLObject.class);
+
+        assertTrue(responseTry1.isFailure());
+        assertTrue(responseTry1.getCause() instanceof BadRequestException);
+        assertTrue(Stream.of("validation-failed", "object has missing required properties", "\"missing\":[\"message\"]")
+                .allMatch(responseTry1.getCause().getMessage()::contains));
+
+        //test malformed request
+        Try<String> responseTry2 = eventClient.send(eventInputName,
+                "bad_string");
+
+        assertTrue(responseTry2.isFailure());
+        assertTrue(Stream.of("Unrecognized token 'bad_string'")
+                .allMatch(responseTry2.getCause().getCause().getMessage()::contains));
+    }
+
+    private EventClient setupForEventProcessingAndGetEventClient(String eventInputName) {
+
+        ScanResultHelper scannerResultHelper = new ScanResultHelper()
+                .withEventHandlersMap(Maps.newHashMap())
+                .withModulesMap(Maps.newHashMap())
+                .withMessageHandlersMap(Maps.newHashMap());
+        jsVerticleDelegate.registerHandlersAndAppModules(moduleContext, scannerResultHelper)
+                .blockingGet();
+
+        PowerMockito.mockStatic(ApplicationHealthCheck.class);
+        PowerMockito.when(ApplicationHealthCheck.isHealthy()).thenReturn(true);
+
+        PrefixLookupManager prefixLookupManager = PowerMockito.mock(PrefixLookupManager.class);
+        PowerMockito.when(prefixLookupManager.getPrefix(anyString(), anyString(), anyString()))
+                .thenReturn(Single.just(moduleContext.getPrefix()));
+
+        return EventClientImplTest.createClient(jsVerticleDelegate.getVertex(),
+                prefixLookupManager,
+                createRequestHeader(eventInputName),
+                jsVerticleDelegate.defaultLogger);
+    }
+
+    private HeadersInternalRequestHeaderV2 createRequestHeader(String eventName) {
+        return new HeadersInternalRequestHeaderV2()
+                .withContext(createHeaderContext())
+                .withDataspace("default")
+                .withEventName(eventName)
+                .withLicensePlate("XXYY");
+    }
+
+    private HeaderContextV2 createHeaderContext() {
+        return new HeaderContextV2()
+                .withAuthzToken("Authz")
+                .withEventId(uuid())
+                .withOwnerId(uuid())
+                .withPublisher(uuid())
+                .withAppName(appName)
+                .withTimestamp(utcNow());
+    }
+
+    private ModuleContext createModuleContext() {
+        return ModuleContext.builder()
+                .withApplicationId(uuid())
+                .withDeploymentName("testDep")
+                .withProvider("prometheus")
+                .withModuleName(moduleName)
+                .withBuildName("testBuild")
+                .withAppName(appName)
+                .build();
     }
 }

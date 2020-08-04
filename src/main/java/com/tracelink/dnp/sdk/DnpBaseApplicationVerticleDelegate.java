@@ -5,6 +5,7 @@ import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.TLApplicationVerticle.InternalDelegate;
+import com.tracelink.dnp.sdk.annotations.ScanResultHelper;
 import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -34,6 +35,8 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 import org.apache.commons.collections4.CollectionUtils;
+
+import static com.tracelink.dnp.sdk.context.SchemasRepo.loadJarSchemasToCacheRepo;
 
 abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     TLContext startupContext;
@@ -150,7 +153,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     @Override
     Completable startMessagePipelineManager(ModuleContext moduleContext, ScanResultHelper scanResultHelper) {
 
-        if (scanResultHelper.messageHandlersMap.size() == 0) {
+        if (scanResultHelper.getMessageHandlersMap().size() == 0) {
             // No message handler scanned, no need to start message pipeline manager
             return Completable.complete();
         } else {
@@ -218,7 +221,9 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                                         .map(appModuleHolders::add)
                                         .ignoreElement()
                                         //createModule(classHandler)
-                                        .andThen(loadSchemasToCacheRepo(moduleContext, appModuleClass, defaultLogger))
+                                        .andThen(loadJarSchemasToCacheRepo(moduleContext,
+                                                appModuleClass,
+                                                defaultLogger))
                                         // ignore the error if modules fails to register or fail to load schemas,
                                         // move to next
                                         .onErrorComplete()))

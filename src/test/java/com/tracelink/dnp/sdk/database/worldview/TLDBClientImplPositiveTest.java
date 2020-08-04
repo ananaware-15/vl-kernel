@@ -113,7 +113,7 @@ public class TLDBClientImplPositiveTest {
 
     @Test
     public void saveOnePositiveTest() {
-        WriteResult writeResult = client.insertOne(randomKey(), mockWriteContext()).get();
+        WriteResult writeResult = client.saveOne(randomKey(), mockWriteContext()).get();
         assertTargetWriteResult(writeResult, TLDatabaseRxPositiveTestImp.MOCKING_WRITE_RESULT);
     }
 

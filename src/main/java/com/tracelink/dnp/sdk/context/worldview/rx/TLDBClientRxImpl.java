@@ -154,9 +154,15 @@ public class TLDBClientRxImpl implements TLDBClientRx {
                     .subscribeOn(Schedulers.single())
                     .flatMap(db -> loadSchema(db, logger))
                     .doOnSuccess(item -> logger.info("Completed TLDB client initialization."))
+                    .onErrorResumeNext(e -> handleInitDbError(e, logger))
                     .blockingGet();
         }
         return this;
+    }
+
+    private Single<TLDatabaseRx> handleInitDbError(Throwable th, ContextLogger logger) {
+        logger.error("Failed to initialize TLDB client.", th);
+        return toSingleDnpException(th);
     }
 
     private Single<TLDatabaseRx> getDbInstance(ContextLogger logger) {

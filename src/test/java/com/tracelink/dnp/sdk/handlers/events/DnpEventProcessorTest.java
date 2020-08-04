@@ -25,6 +25,7 @@ import com.tracelink.dnp.sdk.models.HelloResponse;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.dnp.utils.parser.TypeReferences;
+import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Observer;
@@ -111,6 +112,7 @@ public class DnpEventProcessorTest extends ProcessorTestBase {
         Whitebox.setInternalState(processor, consumerDisposable, DnpBaseEventProcessor.class);
 
         MessageConsumer messageConsumer = PowerMockito.mock(MessageConsumer.class);
+        PowerMockito.when(messageConsumer.rxUnregister()).thenReturn(Completable.complete());
         Whitebox.setInternalState(processor, messageConsumer, DnpBaseEventProcessor.class);
 
         DnpContext context = PowerMockito.mock(DnpContext.class);

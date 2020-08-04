@@ -172,8 +172,7 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
                     .doOnError(ex -> defaultLogger.error("Failed to stop Legacy application module", ex))
                     .onErrorComplete()
                     .doOnComplete(() -> {
-                        defaultLogger.info("Successfully stopped all Legacy application modules");
-                        defaultLogger.info("Application Module List size before getting cleared: {}",
+                        defaultLogger.info("Successfully stopped all ({}) Legacy application modules",
                                 applicationModules.size());
                         applicationModules.clear();
                     });
@@ -210,8 +209,8 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
 
         return Completable.merge(completableProcessor)
                 .doOnComplete(() -> {
-                    defaultLogger.debug("Successfully unregistered Legacy event processors");
-                    defaultLogger.info("Processor List size before getting cleared: {}", processorList.size());
+                    defaultLogger.debug("Successfully unregistered ({}) Legacy event processors",
+                            processorList.size());
                     processorList.clear();
                 })
                 .doOnError(ex -> defaultLogger.error("Failed to unregister Legacy event processors", ex))

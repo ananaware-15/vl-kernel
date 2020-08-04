@@ -1055,7 +1055,6 @@ public class TLEventProcessorTest {
 
         processor.register();
 
-
         // Create dummy header
         HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2();
         HeaderContextV2 contextV1 = new HeaderContextV2();

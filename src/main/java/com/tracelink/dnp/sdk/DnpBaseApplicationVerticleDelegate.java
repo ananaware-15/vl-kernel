@@ -139,10 +139,8 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                             "Failed to stop " + getType() + " application module", ex))
                     .onErrorComplete()
                     .doOnComplete(() -> {
-                        defaultLogger.info("Successfully stopped all {} application modules",
-                                getType());
-                        defaultLogger.info("Application Module List size before getting cleared: {}",
-                                appModuleHolders.size());
+                        defaultLogger.info("Successfully stopped all ({}) {} application modules",
+                                appModuleHolders.size(), getType());
                         appModuleHolders.clear();
                     });
         }
@@ -162,8 +160,8 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
 
         return Completable.merge(unregisterProcessorsCompletable)
                 .doOnComplete(() -> {
-                    defaultLogger.debug("Successfully unregistered {} event handlers and processors", getType());
-                    defaultLogger.info("Processor List size before getting cleared: {}", eventProcessors.size());
+                    defaultLogger.debug("Successfully unregistered ({}) {} event handlers and processors",
+                            eventProcessors.size(), getType());
                     eventProcessors.clear();
                 })
                 .doOnError(ex -> defaultLogger.error("Failed to unregister " + getType()

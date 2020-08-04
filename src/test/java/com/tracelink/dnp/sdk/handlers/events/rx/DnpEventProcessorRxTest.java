@@ -2,7 +2,6 @@ package com.tracelink.dnp.sdk.handlers.events.rx;
 
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.annotation.TLHandler;
-import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
@@ -27,6 +26,7 @@ import com.tracelink.dnp.sdk.models.HelloResponse;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.dnp.utils.parser.TypeReferences;
+import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Observer;
@@ -113,6 +113,7 @@ public class DnpEventProcessorRxTest extends ProcessorTestBase {
         Whitebox.setInternalState(processor, consumerDisposable, DnpBaseEventProcessor.class);
 
         MessageConsumer messageConsumer = PowerMockito.mock(MessageConsumer.class);
+        PowerMockito.when(messageConsumer.rxUnregister()).thenReturn(Completable.complete());
         Whitebox.setInternalState(processor, messageConsumer, DnpBaseEventProcessor.class);
 
         DnpContextRx context = PowerMockito.mock(DnpContextRx.class);

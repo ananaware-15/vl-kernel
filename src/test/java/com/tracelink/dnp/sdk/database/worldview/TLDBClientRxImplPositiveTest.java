@@ -16,6 +16,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.pojos.common.conditionresponsev1.CommonConditionResponseV1;
 import com.tracelink.dnp.pojos.common.conditionresponsev1.Data;
+import com.tracelink.dnp.pojos.common.transitionresponsev1.CommonTransitionResponseV1;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp;
@@ -116,13 +117,19 @@ public class TLDBClientRxImplPositiveTest {
     @Test
     public void insertOnePositiveTest() {
         CommonConditionResponseV1 response = new CommonConditionResponseV1().withData(new Data().withIsConditionSuccess(true));
+        CommonTransitionResponseV1 response2 = new CommonTransitionResponseV1()
+                .withData(new com.tracelink.dnp.pojos.common.transitionresponsev1.Data().withIsTransitionSuccess(true));
         WriteContext mockContext = mockWriteContext();
         when(mockContext.getDnpContextRx().get().transport().events()
                 .send(anyString(), any(), eq(CommonConditionResponseV1.class))).thenReturn(Single.just(response));
+        when(mockContext.getDnpContextRx().get().transport().events()
+                .send(anyString(), any(), eq(CommonTransitionResponseV1.class))).thenReturn(Single.just(response2));
         WriteResult writeResult = clientRx.insertOne(TLDBTestUtils.jsonWithState("new", "newSub"), mockContext).blockingGet();
         assertTargetWriteResult(writeResult, TLDatabaseRxPositiveTestImp.MOCKING_WRITE_RESULT);
         verify(mockContext.getDnpContextRx().get().transport().events(),
                 times(1)).send(anyString(), any(), eq(CommonConditionResponseV1.class));
+        verify(mockContext.getDnpContextRx().get().transport().events(),
+                times(1)).send(anyString(), any(), eq(CommonTransitionResponseV1.class));
     }
 
     @Test
@@ -162,13 +169,19 @@ public class TLDBClientRxImplPositiveTest {
         doReturn(Single.just(result)).when(internalTLDB).getOne(any(), any());
         CommonConditionResponseV1 response = new CommonConditionResponseV1().withData(new Data().withIsConditionSuccess(true));
         WriteContext mockContext = mockWriteContext();
+        CommonTransitionResponseV1 response2 = new CommonTransitionResponseV1()
+                .withData(new com.tracelink.dnp.pojos.common.transitionresponsev1.Data().withIsTransitionSuccess(true));
         when(mockContext.getDnpContextRx().get().transport().events()
                 .send(anyString(), any(), eq(CommonConditionResponseV1.class))).thenReturn(Single.just(response));
+        when(mockContext.getDnpContextRx().get().transport().events()
+                .send(anyString(), any(), eq(CommonTransitionResponseV1.class))).thenReturn(Single.just(response2));
         WriteResult writeResult = clientRx.saveOne(TLDBTestUtils.jsonWithState("new", "newSub"), mockContext).blockingGet();
 
         assertTargetWriteResult(writeResult, TLDatabaseRxPositiveTestImp.MOCKING_WRITE_RESULT);
         verify(mockContext.getDnpContextRx().get().transport().events(),
                 times(1)).send(anyString(), any(), eq(CommonConditionResponseV1.class));
+        verify(mockContext.getDnpContextRx().get().transport().events(),
+                times(1)).send(anyString(), any(), eq(CommonTransitionResponseV1.class));
     }
 
     @Test
@@ -176,15 +189,14 @@ public class TLDBClientRxImplPositiveTest {
         com.tracelink.wv.client.result.ReadResult result = TLDBTestUtils
                 .getMockInternalReadResult(TLDBTestUtils.jsonWithState("original", "originalSub"));
         doReturn(Single.just(result)).when(internalTLDB).getOne(any(), any());
-        CommonConditionResponseV1 response = new CommonConditionResponseV1().withData(new Data().withIsConditionSuccess(true));
         WriteContext mockContext = mockWriteContext();
-        when(mockContext.getDnpContextRx().get().transport().events()
-                .send(anyString(), any(), eq(CommonConditionResponseV1.class))).thenReturn(Single.just(response));
 
         WriteResult writeResult = clientRx.saveOne(TLDBTestUtils.jsonWithState("original", "originalSub"), mockContext).blockingGet();
         assertTargetWriteResult(writeResult, TLDatabaseRxPositiveTestImp.MOCKING_WRITE_RESULT);
         verify(mockContext.getDnpContextRx().get().transport().events(),
                 never()).send(anyString(), any(), eq(CommonConditionResponseV1.class));
+        verify(mockContext.getDnpContextRx().get().transport().events(),
+                never()).send(anyString(), any(), eq(CommonTransitionResponseV1.class));
     }
 
     @Test

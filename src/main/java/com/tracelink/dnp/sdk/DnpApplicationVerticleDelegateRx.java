@@ -18,6 +18,7 @@ import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.module.rx.DnpApplicationModuleHolderRx;
 import com.tracelink.dnp.sdk.utils.CommonEventHandlerHelper;
 import com.tracelink.dnp.utils.parser.JsonObject;
+
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
@@ -53,21 +54,14 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
                 .map(DnpEventHandlerRx.class::cast)
                 .doOnError(ex -> defaultLogger.error(
                         "The class " + clazz.getSimpleName() + " is not a valid event handler", ex))
-                .flatMap(handler ->
-                        new DnpEventProcessorBuilder()
-                                .withEventHandler(handler)
-                                .withVertx(getVertex())
-                                .withModuleConfig(configMapAsJsonObject)
-                                .withModuleContext(parent.moduleContext)
-                                .withThreadPool(TLBaseVerticle.threadPool)
-                                .withLicensePlate(defaultLogger.getLicensePlate())
-                                .buildRx(parent.moduleContext.getPrefix()));
+                .flatMap(handler -> buildDnpProcessor(configMapAsJsonObject, handler));
     }
 
     /**
      * createMessageProcessor implementation for DnpApplicationVerticleDelegateRx
-     * @param clazz                     - Class with message handler annotations
-     * @param configMapAsJsonObject     - module config
+     *
+     * @param clazz                 - Class with message handler annotations
+     * @param configMapAsJsonObject - module config
      * @return Single of TLMessageProcessor
      */
     @Override
@@ -123,7 +117,13 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
                 .getOrDefault(this.getClass(), new CommonEventHandlerHelper());
     }
 
-    //TODO Move common event handler registration to a centralized place, try to minimize repeated code in the process.
+    /**
+     * Registers a copy of every common event handler not specific to the module.
+     *
+     * @param configMapAsJsonObject module config
+     * @param commonHelper          Contains objects needed to instantiate common helpers
+     * @return Completable for registration
+     */
     private Completable registerCommonEventHandlers(JsonObject configMapAsJsonObject,
                                                     CommonEventHandlerHelper commonHelper) {
         return createConditionProcessor(configMapAsJsonObject, commonHelper)
@@ -139,9 +139,9 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
      * @return Event Processor
      */
     private Completable createConditionProcessor(JsonObject configMapAsJsonObject,
-                                                              CommonEventHandlerHelper helper) {
+                                                 CommonEventHandlerHelper helper) {
         return helper.getConditions().isEmpty() ? Completable.complete()
-                    : Single.fromCallable(() -> new CommonConditionEventHandler(helper.getConditions()))
+                : Single.fromCallable(() -> new CommonConditionEventHandler(helper.getConditions()))
                 .map(DnpEventHandlerRx.class::cast)
                 .doOnError(ex -> defaultLogger.error(
                         "This not a valid condition event handler", ex))
@@ -157,9 +157,9 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
      * @return Event Processor
      */
     private Completable createTransitionProcessor(JsonObject configMapAsJsonObject,
-                                                                      CommonEventHandlerHelper helper) {
+                                                  CommonEventHandlerHelper helper) {
         return helper.getTransitions().isEmpty() ? Completable.complete()
-                    : Single.fromCallable(() -> new CommonTransitionEventHandler(helper.getTransitions()))
+                : Single.fromCallable(() -> new CommonTransitionEventHandler(helper.getTransitions()))
                 .map(DnpEventHandlerRx.class::cast)
                 .doOnError(ex -> defaultLogger.error(
                         "This not a valid transition event handler", ex))
@@ -193,8 +193,8 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
      */
     private Completable registerProcessor(TLEventProcessor processor) {
         return processor.register(startupContext)
-                    .doOnError(ex -> defaultLogger.error("failed to register " + getType()
-                + " event handler, error: ", ex))
+                .doOnError(ex -> defaultLogger.error("failed to register " + getType()
+                        + " event handler, error: ", ex))
                 // ignore error if handler fails to register, we want to keep proceeding
                 .onErrorComplete();
     }

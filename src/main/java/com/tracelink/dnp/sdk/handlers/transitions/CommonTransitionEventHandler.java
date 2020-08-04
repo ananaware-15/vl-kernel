@@ -29,7 +29,7 @@ import io.reactivex.Single;
         output = "common:transition-response:v1"
 )
 public class CommonTransitionEventHandler extends DnpEventHandlerRx<CommonTransitionV1, CommonTransitionResponseV1> {
-    private Map<TransitionKey, Object> transitionMap;
+    Map<TransitionKey, Object> transitionMap;
 
     /**
      * Instantiates a new Common transition event handler.

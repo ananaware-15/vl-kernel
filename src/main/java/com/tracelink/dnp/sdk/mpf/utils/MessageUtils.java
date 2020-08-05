@@ -86,13 +86,15 @@ public class MessageUtils {
     /**
      * The method to create HeadersInternalRequestHeaderV2 based on DNP message header
      * @param dnpMessageHeaderInternal  - dnp message header
+     * @param moduleContext             - module context
      * @return  HeadersInternalRequestHeaderV2
      */
     public static HeadersInternalRequestHeaderV2 getHeadersFromMessage(DNPMessageHeaderInternal
-                                                                               dnpMessageHeaderInternal) {
+                                                                               dnpMessageHeaderInternal,
+                                                                       ModuleContext moduleContext) {
 
         HeaderContextV2 contextV2 = new HeaderContextV2();
-        contextV2.setAppName(dnpMessageHeaderInternal.getAppName());
+        contextV2.setAppName(moduleContext.getAppName());
         contextV2.setOwnerId(dnpMessageHeaderInternal.getOwnerId());
         // TODO remove below line once the default AuthzToken issue fixed
         contextV2.setAuthzToken("Authz");

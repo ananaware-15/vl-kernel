@@ -454,7 +454,8 @@ public class MPFConsumer {
         Set<String> messageServices;
         // Means this is pub sub for fact
         if (MPFMessageClass.FACT.equals(messageClass) && mpfHeader.getDestinationMessageService() == null) {
-            messageServices = notificationHandlersRepo.getNotificationMessageServices();
+            messageServices = notificationHandlersRepo
+                    .getNotificationMessageServicesForMessageType(mpfHeader.getInputMessageType());
         } else {
             // For fact it could also has a destination service if it's a retry not the first time publish
             messageServices = Set.of(mpfHeader.getDestinationMessageService());

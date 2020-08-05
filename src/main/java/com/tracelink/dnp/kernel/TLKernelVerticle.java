@@ -214,11 +214,13 @@ public class TLKernelVerticle extends TLBaseVerticle {
     }
 
     @Override
-    public void registerConsumers() {
+    public Completable registerConsumers() {
         if (kernelLogger == null) {
             kernelLogger = Utils.createLogger("default", "kernelLogger", "prometheus",
                     TLKernelVerticle.class, baseLogger.getLicensePlate(), moduleContext);
+
         }
+        return Completable.complete();
     }
 
     private void onConfigChange(ConfigChange configChange) {

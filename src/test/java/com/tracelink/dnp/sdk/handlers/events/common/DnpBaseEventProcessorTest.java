@@ -1,8 +1,6 @@
 package com.tracelink.dnp.sdk.handlers.events.common;
 
 import com.github.fge.jsonschema.core.exceptions.ProcessingException;
-import com.tracelink.dnp.api.context.DnpContext;
-import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.exceptions.SchemaValidationException;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;

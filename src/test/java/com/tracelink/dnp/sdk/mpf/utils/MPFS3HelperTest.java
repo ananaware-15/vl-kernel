@@ -183,7 +183,7 @@ public class MPFS3HelperTest {
                 .doOnSuccess(s -> System.out.println("retrieve succeeded: messageInternal: " + Json.encode(s).get()))
                 .doOnError(e -> System.out.println("error encountered: " + e))
                 .test()
-                .assertFailure(err -> S3_RETURNED_EMPTY_RESPONSE.equals(err.getMessage()));
+                .assertFailure(err -> err.getMessage().contains(S3_RETURNED_EMPTY_RESPONSE));
     }
 
     @Test

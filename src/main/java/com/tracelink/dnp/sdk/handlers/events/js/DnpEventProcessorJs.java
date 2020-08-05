@@ -136,7 +136,7 @@ public class DnpEventProcessorJs<T extends TLObject, V extends TLObject>
                 .flatMap(x -> getContext(input.context()))
                 .flatMap(ctx -> processEventTimer.record(() -> handler.processEvent(ctx, request)))
                 .flatMap(resp -> buildResponse(input.event(), input.context(), resp).toSingle())
-                .onErrorResumeNext(ex -> Single.error(handleException(ex, input.event(), topic)));
+                .onErrorResumeNext(ex -> handleException(input, ex, topic));
     }
 
     private Single<DnpContextJs> getContext(TLContext context) {

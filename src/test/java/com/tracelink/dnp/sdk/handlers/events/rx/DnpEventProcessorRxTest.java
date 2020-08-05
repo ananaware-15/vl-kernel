@@ -27,9 +27,8 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import io.reactivex.Completable;
+import io.reactivex.Flowable;
 import io.reactivex.Maybe;
-import io.reactivex.Observable;
-import io.reactivex.Observer;
 import io.reactivex.Single;
 import io.reactivex.disposables.Disposable;
 import io.reactivex.observers.TestObserver;
@@ -52,6 +51,7 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
+import org.reactivestreams.Subscriber;
 
 import java.util.List;
 import java.util.Map;
@@ -86,13 +86,15 @@ public class DnpEventProcessorRxTest extends ProcessorTestBase {
     @Test
     public void testRegister() {
         MessageConsumer consumer = PowerMockito.mock(MessageConsumer.class);
-        PowerMockito.when(consumer.toObservable()).thenReturn(new Observable() {
+        PowerMockito.when(consumer.toFlowable()).thenReturn(new Flowable() {
             @Override
-            protected void subscribeActual(Observer observer) {
+            protected void subscribeActual(Subscriber s) {
 
             }
         });
         PowerMockito.when(eventBus.consumer(anyString())).thenReturn(consumer);
+        PowerMockito.when(consumer.pause()).thenReturn(null);
+        PowerMockito.when(consumer.resume()).thenReturn(null);
 
         TLEventHandlerRxGood handler = new TLEventHandlerRxGood();
         DnpEventProcessorRx processor = buildProcessor(handler);
@@ -403,8 +405,8 @@ public class DnpEventProcessorRxTest extends ProcessorTestBase {
         DeliveryOptions options = new DeliveryOptions();
         options.setHeaders(headerMap.getDelegate());
 
-        SchemasRepo.getInstance(contextLogger).getSchemasFromResource(getClass())
-                .flatMapCompletable(m -> SchemasRepo.getInstance(contextLogger).putSchemasForApp("foo", m))
+        SchemasRepo.getInstance(vertx, contextLogger).getSchemasFromResource(getClass())
+                .flatMapCompletable(m -> SchemasRepo.getInstance(vertx, contextLogger).putSchemasForApp("foo", m))
                 .test()
                 .assertNoErrors()
                 .await(5, TimeUnit.SECONDS);

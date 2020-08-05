@@ -1,18 +1,9 @@
 package com.tracelink.dnp.sdk;
 
 import com.google.common.collect.Lists;
-import com.google.common.collect.Maps;
-import com.tracelink.dnp.api.ApplicationModule;
-import com.tracelink.dnp.api.TLEventHandler;
-import com.tracelink.dnp.api.TLEventHandlerReactive;
-import com.tracelink.dnp.api.annotation.TLApplicationModule;
-import com.tracelink.dnp.api.annotation.TLHandler;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.handlers.events.DnpEventHandler;
-import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
-import com.tracelink.dnp.api.module.DnpApplicationModule;
-import com.tracelink.dnp.api.module.rx.DnpApplicationModuleRx;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
+import com.tracelink.dnp.sdk.annotations.ScanResultHelper;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.OpaConfigurationConstants;
 import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
@@ -150,70 +141,23 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         }
 
         AnnotationProcessor annotationProcessor = new AnnotationProcessor(this.getClass().getClassLoader());
-        annotationProcessor.setDeployedAt(moduleContext.getDeployedAt());
-        Single<Map<Class, List<Class>>> handlersMap = findTLHandlerClasses(moduleContext, annotationProcessor);
-        Single<Map<Class, List<Class>>> modulesMap = findTLApplicationModuleClasses(moduleContext, annotationProcessor);
 
-        return handlersMap.zipWith(modulesMap, Pair::of)
-                .flatMapCompletable(handlersModulesMapsPair ->
+        annotationProcessor.setDeployedAt(moduleContext.getDeployedAt());
+        ScanUtils scanUtils = new ScanUtils(getBasePackageForHandlers(), baseLogger);
+        Single<ScanResultHelper> scanResultHelperSingle =
+                scanUtils.scanForAnnotations(moduleContext, annotationProcessor);
+
+        return scanResultHelperSingle
+                .flatMapCompletable(scanResultHelper ->
                         Observable.fromIterable(internalDelegates)
                                 .flatMapCompletable(delegate ->
-                                        delegate.registerConsumers(moduleContext,
-                                                handlersModulesMapsPair.getLeft().getOrDefault(delegate.getClass(),
-                                                        Lists.newArrayList()),
-                                                handlersModulesMapsPair.getRight().getOrDefault(delegate.getClass(),
-                                                        Lists.newArrayList()))
-                                                .onErrorResumeNext(ex -> Completable.complete())));
-    }
-
-
-    private Single<Map<Class, List<Class>>> findTLApplicationModuleClasses(ModuleContext moduleContext,
-                                                                           AnnotationProcessor annotationProcessor) {
-        Function<Class, Class> groupingFunction = moduleClass -> {
-            if (ApplicationModule.class.isAssignableFrom(moduleClass)) {
-                return LegacyApplicationVerticleDelegate.class;
-            }
-            if (DnpApplicationModule.class.isAssignableFrom(moduleClass)) {
-                return DnpApplicationVerticleDelegate.class;
-            }
-            if (DnpApplicationModuleRx.class.isAssignableFrom(moduleClass)) {
-                return DnpApplicationVerticleDelegateRx.class;
-            }
-            baseLogger.error(moduleClass.getName() + " class does not extend any supported modules");
-            return Void.class;
-        };
-        baseLogger.debug("Scanning for modules");
-        return annotationProcessor.findAnnotatedClasses(moduleContext.getJar(),
-                getBasePackageForHandlers(), TLApplicationModule.class)
-                .map(classes -> classes.stream().collect(Collectors.groupingBy(groupingFunction, Collectors.toList())))
-                .doOnError(err -> baseLogger.error("Encountered issues while scanning for modules", err))
-                .onErrorReturnItem(Maps.newHashMap());
-    }
-
-    private Single<Map<Class, List<Class>>> findTLHandlerClasses(ModuleContext moduleContext,
-                                                                 AnnotationProcessor annotationProcessor) {
-        Function<Class, Class> groupingFunction = handlerClass -> {
-            if (TLEventHandlerReactive.class.isAssignableFrom(handlerClass)) {
-                return LegacyApplicationVerticleDelegate.class;
-            }
-            if (TLEventHandler.class.isAssignableFrom(handlerClass)) {
-                return LegacyApplicationVerticleDelegate.class;
-            }
-            if (DnpEventHandler.class.isAssignableFrom(handlerClass)) {
-                return DnpApplicationVerticleDelegate.class;
-            }
-            if (DnpEventHandlerRx.class.isAssignableFrom(handlerClass)) {
-                return DnpApplicationVerticleDelegateRx.class;
-            }
-            baseLogger.error(handlerClass.getName() + " class does not extend any supported handlers");
-            return Void.class;
-        };
-        baseLogger.debug("Scanning for handlers");
-        return annotationProcessor.findAnnotatedClasses(moduleContext.getJar(),
-                getBasePackageForHandlers(), TLHandler.class)
-                .map(classes -> classes.stream().collect(Collectors.groupingBy(groupingFunction, Collectors.toList())))
-                .doOnError(err -> baseLogger.error("Encountered issues while scanning for handlers", err))
-                .onErrorReturnItem(Maps.newHashMap());
+                                        delegate.registerConsumers(moduleContext, scanResultHelper)
+                                                .onErrorResumeNext(ex -> {
+                                                    baseLogger.error("failed to register consumers", ex);
+                                                    return Completable.complete();
+                                                })
+                                        .andThen(delegate.startMessagePipelineManager(moduleContext, scanResultHelper))
+                                ));
     }
 
     /**
@@ -261,9 +205,11 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                     this.getClass(), logLicensePlate.generateChildLicensePlate(), parent.moduleContext);
         }
 
-        abstract Completable registerEventsAndAppModules(ModuleContext moduleContext,
-                                                         List<Class> handlersClasses,
-                                                         List<Class> modulesClasses);
+        abstract Completable registerHandlersAndAppModules(ModuleContext moduleContext,
+                                                           ScanResultHelper scanResultHelper);
+
+        abstract Completable startMessagePipelineManager(ModuleContext moduleContext,
+                                                         ScanResultHelper scanResultHelper);
 
         /**
          * This method is implemented by all Application Verticles
@@ -300,9 +246,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         /**
          * Method to register consumers
          */
-        Completable registerConsumers(ModuleContext moduleContext,
-                                      List<Class> handlersClasses,
-                                      List<Class> modulesClasses) {
+        Completable registerConsumers(ModuleContext moduleContext, ScanResultHelper scanResultHelper) {
 
             defaultLogger.info("IS DEBUG ENABLED {}, IS INFO ENABLED {}, IS ERROR ENABLED {}, IS WARN ENABLED {},"
                             + " IS TRACE ENABLED {} ", parent.baseLogger.isDebugEnabled(),
@@ -332,7 +276,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                     })
                     .toMaybe()
                     .ignoreElement()
-                    .andThen(this.registerEventsAndAppModules(moduleContext, handlersClasses, modulesClasses));
+                    .andThen(this.registerHandlersAndAppModules(moduleContext, scanResultHelper));
         }
     }
 }

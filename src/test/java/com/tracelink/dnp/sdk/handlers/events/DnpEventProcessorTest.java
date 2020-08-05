@@ -9,6 +9,7 @@ import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.api.handlers.events.DnpEventHandler;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
+import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
@@ -22,6 +23,7 @@ import com.tracelink.dnp.sdk.healthcheck.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.logging.ContextKeys;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
+import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.dnp.utils.parser.TypeReferences;
@@ -38,7 +40,10 @@ import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.Message;
 import io.vertx.reactivex.core.eventbus.MessageConsumer;
 import org.hamcrest.junit.MatcherAssert;
+import org.junit.After;
+import org.junit.AfterClass;
 import org.junit.Before;
+import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
@@ -75,11 +80,31 @@ import static org.mockito.ArgumentMatchers.anyString;
 @PrepareForTest({TLDBClientRxImpl.class})
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 public class DnpEventProcessorTest extends ProcessorTestBase {
+    
+    @BeforeClass
+    public static void before() {
+        System.out.println("*************************************************************");
+        System.out.println(String.format("**** Begin Test %s", DnpEventProcessorTest.class));
+        System.out.println("**** Any warning and errors after this point are expected");
+        System.out.println("*************************************************************");
+    }
+    @AfterClass
+    public static void after() {
+        System.out.println("*************************************************************");
+        System.out.println(String.format("**** End Test %s", DnpEventProcessorTest.class));
+        System.out.println("*************************************************************");
+    }
 
     @Before
-    public void before() {
+    public void init() {
+        Whitebox.setInternalState(MPFConfigRetrieverRegistry.class, "initialized", true);
+        ProducerRegistry producerRegistry = ProducerRegistry.getInstance();
+        Whitebox.setInternalState(producerRegistry, "initialized", true);
         mockTLDBClientRxInit();
     }
+
+    @After
+    public void clean() {}
 
     @Test
     public void testRegister() {

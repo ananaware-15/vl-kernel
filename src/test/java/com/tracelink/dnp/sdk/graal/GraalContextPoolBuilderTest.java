@@ -4,7 +4,6 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.Vertx;
-import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.pool2.impl.GenericObjectPoolConfig;
 import org.junit.BeforeClass;
 import org.junit.Test;
@@ -16,9 +15,7 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
-import java.util.Arrays;
 import java.util.Collections;
-import java.util.List;
 import java.util.Map;
 
 import static org.hamcrest.Matchers.is;
@@ -51,7 +48,7 @@ public class GraalContextPoolBuilderTest {
         assertThat(config.get("jsContextMinIdle"), is(GraalContextPoolImpl.DEFAULT_MIN_IDLE));
         assertThat(config.get("jsContextMaxIdle"), is(GraalContextPoolImpl.DEFAULT_MAX_IDLE));
         assertThat(config.get("jsContextMaxTotal"), is(GraalContextPoolImpl.DEFAULT_MAX_TOTAL));
-        assertThat(config.get("jsContextOptions"), is(Collections.emptyList()));
+        assertThat(config.get("jsContextOptions"), is(Collections.emptyMap()));
     }
 
     @Test
@@ -77,7 +74,7 @@ public class GraalContextPoolBuilderTest {
         assertThat(config.get("jsContextMinIdle"), is(minIdle));
         assertThat(config.get("jsContextMaxIdle"), is(maxIdle));
         assertThat(config.get("jsContextMaxTotal"), is(maxTotal));
-        assertThat(config.get("jsContextOptions"), is(Collections.emptyList()));
+        assertThat(config.get("jsContextOptions"), is(Collections.emptyMap()));
     }
 
     @Test
@@ -105,12 +102,7 @@ public class GraalContextPoolBuilderTest {
         assertThat(config.get("jsContextMinIdle"), is(minIdle));
         assertThat(config.get("jsContextMaxIdle"), is(maxIdle));
         assertThat(config.get("jsContextMaxTotal"), is(maxTotal));
-
-        List<? extends Pair<String, String>> expected = Arrays.asList(
-                Pair.of("inspect", "4242"),
-                Pair.of("inspect.Path", "/path/to/my/thing")
-        );
-        assertThat(config.get("jsContextOptions"), is(expected));
+        assertThat(config.get("jsContextOptions"), is(options));
     }
 
     @Test(expected = IllegalArgumentException.class)

@@ -1,20 +1,19 @@
 package com.tracelink.dnp.sdk.graal;
 
 import com.tracelink.dnp.utils.functional.Try;
-import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.pool2.PooledObject;
 import org.apache.commons.pool2.PooledObjectFactory;
 import org.apache.commons.pool2.impl.DefaultPooledObject;
 import org.graalvm.polyglot.Context;
 
-import java.util.List;
+import java.util.Map;
 
 class GraalContextFactory implements PooledObjectFactory<Context> {
 
     private final GraalEngine engine;
-    private final List<Pair<String, String>> contextOptions;
+    private final Map<String, String> contextOptions;
 
-    public GraalContextFactory(GraalEngine engine, List<Pair<String, String>> contextOptions) {
+    public GraalContextFactory(GraalEngine engine, Map<String, String> contextOptions) {
         this.engine = engine;
         this.contextOptions = contextOptions;
     }

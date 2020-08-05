@@ -1,19 +1,16 @@
 package com.tracelink.dnp.sdk.graal;
 
-import com.google.common.collect.Lists;
+import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import org.apache.commons.collections4.MapUtils;
-import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.pool2.impl.GenericObjectPool;
 import org.apache.commons.pool2.impl.GenericObjectPoolConfig;
 import org.graalvm.polyglot.Context;
 
-import java.util.List;
 import java.util.Map;
-import java.util.stream.Collectors;
 
 public class GraalContextPoolImpl implements GraalContextPool {
 
@@ -38,17 +35,13 @@ public class GraalContextPoolImpl implements GraalContextPool {
         config.setMaxTotal(MapUtils.getInteger(configMap, "jsContextMaxTotal", DEFAULT_MAX_TOTAL));
         config.setBlockWhenExhausted(false);
 
-        List<Pair<String, String>> contextOptions;
+        Map<String, String> contextOptions;
         if (configMap.containsKey("jsContextOptions")) {
             String jsContextOptions = MapUtils.getString(configMap, "jsContextOptions");
-
             contextOptions = Json.decodeValue(jsContextOptions, TypeReferences.MAP_STRING_STRING)
-                    .map(map -> map.entrySet().stream()
-                            .map(entry -> Pair.of(entry.getKey(), entry.getValue()))
-                            .collect(Collectors.toList()))
-                    .orElse(Lists.newArrayList());
+                    .orElse(Maps.newHashMap());
         } else {
-            contextOptions = Lists.newArrayList();
+            contextOptions = Maps.newHashMap();
         }
 
         var factory = new GraalContextFactory(engine, contextOptions);

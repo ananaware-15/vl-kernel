@@ -171,7 +171,11 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
                     .flatMapCompletable(this::stopModule)
                     .doOnError(ex -> defaultLogger.error("Failed to stop Legacy application module", ex))
                     .onErrorComplete()
-                    .doOnComplete(() -> defaultLogger.info("Successfully stopped all Legacy application modules"));
+                    .doOnComplete(() -> {
+                        defaultLogger.info("Successfully stopped all ({}) Legacy application modules",
+                                applicationModules.size());
+                        applicationModules.clear();
+                    });
         }
         return Completable.complete()
                 .doOnComplete(() -> defaultLogger.info("No Legacy application modules found to stop"));
@@ -199,16 +203,16 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
         var completableProcessor = processorList.stream()
                 .peek(ign -> WorldviewClientsCache.getInstance()
                         .removeWvClientsForApp(parent.moduleContext.getAppName()))
-                .peek(tlEventProcessor -> defaultLogger.debug("Unregistering handler: ",
-                        tlEventProcessor.getPrefix().getClass().getName()))
                 .map(tlEventProcessor -> tlEventProcessor.unregister()
-                        .doOnError(err -> defaultLogger.error("Error while unregistering handler", err))
-                        .doOnComplete(() -> defaultLogger.debug("Unregistered handler: {}",
-                                tlEventProcessor.getPrefix().getClass().getName())))
+                        .doOnError(err -> defaultLogger.error("Error while unregistering handler", err)))
                 .collect(Collectors.toList());
 
         return Completable.merge(completableProcessor)
-                .doOnComplete(() -> defaultLogger.debug("Successfully unregistered Legacy event processors"))
+                .doOnComplete(() -> {
+                    defaultLogger.debug("Successfully unregistered ({}) Legacy event processors",
+                            processorList.size());
+                    processorList.clear();
+                })
                 .doOnError(ex -> defaultLogger.error("Failed to unregister Legacy event processors", ex))
                 .onErrorComplete();
     }

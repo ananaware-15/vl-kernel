@@ -22,6 +22,14 @@ public class PropertiesUtils {
     }
 
     /**
+     * Check if disabled shutdown of kernel verticle (special local debug flag)
+     * @return disableShutdown
+     */
+    public boolean disableShutdown() {
+        return getBooleanProperty("disableShutdown", "false");
+    }
+
+    /**
      * Check if to skip vault initialization
      * @return skipVaultInit
      */

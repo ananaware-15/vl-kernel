@@ -84,7 +84,9 @@ public class TLNotificationHandlersRepo extends TLMessageHandlersRepo {
      */
     public void addNotificationMessageService(String messageService, String messageType) {
         if (StringUtils.isEmpty(messageService) || StringUtils.isEmpty(messageType)) {
-            throw new IllegalArgumentException("messageService is empty!");
+            String errMsg =
+                    String.format("messageService: %s or messageType: %s is empty", messageService, messageType);
+            throw new IllegalArgumentException(errMsg);
         }
         notificationMessageServices.putIfAbsent(messageService, ConcurrentHashMap.newKeySet());
         notificationMessageServices.get(messageService).add(messageType);

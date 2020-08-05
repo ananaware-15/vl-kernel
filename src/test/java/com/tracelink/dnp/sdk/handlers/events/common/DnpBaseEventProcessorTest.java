@@ -1,8 +1,6 @@
 package com.tracelink.dnp.sdk.handlers.events.common;
 
 import com.github.fge.jsonschema.core.exceptions.ProcessingException;
-import com.tracelink.dnp.api.context.DnpContext;
-import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.exceptions.SchemaValidationException;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
@@ -14,6 +12,7 @@ import com.tracelink.dnp.sdk.handlers.events.ProcessorTestHelper.TLEventHandlerG
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
+import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.Message;
 import org.junit.Before;
 import org.junit.Test;
@@ -53,12 +52,13 @@ public class DnpBaseEventProcessorTest extends ProcessorTestBase {
         DnpEventProcessor processor = buildProcessor(new TLEventHandlerGood());
         assertThat(processor, is(not(nullValue())));
 
+        Vertx actualVertx = Vertx.vertx();
         String eventName = "foo:bar:v1";
         String eventBody = "DEMO PAYLOAD";
         Message<String> event = buildMockEvent(eventName, eventBody);
 
-        SchemasRepo.getInstance(contextLogger).getSchemasFromResource(getClass())
-                .flatMapCompletable(m -> SchemasRepo.getInstance(contextLogger).putSchemasForApp("foo", m))
+        SchemasRepo.getInstance(actualVertx, contextLogger).getSchemasFromResource(getClass())
+                .flatMapCompletable(m -> SchemasRepo.getInstance(actualVertx, contextLogger).putSchemasForApp("foo", m))
                 .test()
                 .assertNoErrors()
                 .await(5, TimeUnit.SECONDS);
@@ -91,9 +91,10 @@ public class DnpBaseEventProcessorTest extends ProcessorTestBase {
         String eventName = "foo:bar:v1";
         String eventBody = "DEMO PAYLOAD";
         Message<String> event = buildMockEvent(eventName, eventBody);
+        Vertx actualVertx = Vertx.vertx();
 
-        SchemasRepo.getInstance(contextLogger).getSchemasFromResource(getClass())
-                .flatMapCompletable(m -> SchemasRepo.getInstance(contextLogger).putSchemasForApp("foo", m))
+        SchemasRepo.getInstance(actualVertx, contextLogger).getSchemasFromResource(getClass())
+                .flatMapCompletable(m -> SchemasRepo.getInstance(actualVertx, contextLogger).putSchemasForApp("foo", m))
                 .test()
                 .assertNoErrors()
                 .await(5, TimeUnit.SECONDS);

@@ -347,7 +347,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                     })
                     .toMaybe()
                     .ignoreElement()
-                    .andThen(this.registerEventsAndAppModules(moduleContext, handlersClasses, modulesClasses));
+                    .andThen(Completable.defer(() ->
+                            registerEventsAndAppModules(moduleContext, handlersClasses, modulesClasses)));
         }
 
         /**

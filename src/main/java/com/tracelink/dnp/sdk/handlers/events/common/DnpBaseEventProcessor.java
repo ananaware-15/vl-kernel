@@ -156,7 +156,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
 
     protected Completable baseUnregister() {
         return Completable.fromAction(() -> this.consumerDisposable.dispose())
-                .andThen(this.messageConsumer.rxUnregister())
+                .andThen(Completable.defer(messageConsumer::rxUnregister))
                 .doOnError(err -> defaultLogger.error("Error While Unregistering Consumer:", err))
                 .doOnComplete(() -> defaultLogger.info("Handler unregistered successfully :{}",
                         this.messageConsumer.address()));

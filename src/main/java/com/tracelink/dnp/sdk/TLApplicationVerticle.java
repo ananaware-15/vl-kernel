@@ -123,13 +123,12 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     }
 
     @Override
-    public void registerConsumers() {
-        createDelegatesAndRegisterConsumers()
+    public Completable registerConsumers() {
+        return createDelegatesAndRegisterConsumers()
                 .doOnError(err -> baseLogger.error("Failed to register handlers and modules", err))
                 .andThen(Completable.fromAction(() -> new VerticleHelper(legacyDelegate.defaultLogger,
                         legacyDelegate.getVertex(),
-                        legacyDelegate.initialSettings)))
-                .subscribe();
+                        legacyDelegate.initialSettings)));
     }
 
     protected String getBasePackageForEvents() {
@@ -347,7 +346,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                     })
                     .toMaybe()
                     .ignoreElement()
-                    .andThen(this.registerEventsAndAppModules(moduleContext, handlersClasses, modulesClasses));
+                    .andThen(Completable.defer(() ->
+                            registerEventsAndAppModules(moduleContext, handlersClasses, modulesClasses)));
         }
 
         /**

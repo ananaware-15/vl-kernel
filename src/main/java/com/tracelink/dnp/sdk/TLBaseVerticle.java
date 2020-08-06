@@ -129,7 +129,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
     private Completable postBuildLookupMgrStage() {
         // NOTE: the use of defer here, since we want to chain completables
         // but wait for the previous one to complete
-        return RxUtils.rxBlocking(this::registerConsumers, threadPool)
+        return this.registerConsumers()
                 .andThen(Completable.fromAction(() -> baseLogger.info("Completed registering of consumers")))
                 .andThen(Completable.defer(this::onStartup));
 
@@ -278,7 +278,9 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
 
     /**
      * Method to register consumers
+     * 
+     * @return Completable of the consumer registration progress
      */
-    public abstract void registerConsumers();
+    public abstract Completable registerConsumers();
 
 }

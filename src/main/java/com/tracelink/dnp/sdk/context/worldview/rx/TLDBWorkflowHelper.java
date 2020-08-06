@@ -73,7 +73,7 @@ public class TLDBWorkflowHelper {
                     Single<Boolean> result = Single.just(true);
                     if (newObject.containsKey(DATA)
                             && newObject.getJsonObject(DATA)
-                            .containsKey(JsonAttributes.BASE_STATE)) {
+                            .containsKey(JsonAttributes.WORKFLOW_BASE_STATE)) {
                         result = isValidTransition(json, context, newObject, condition, tldb);
                     }
                     return result;
@@ -135,11 +135,11 @@ public class TLDBWorkflowHelper {
                         .withPayloadRef(json)
                         .withToState(new WorkflowState()
                                 //TODO: extract the state from inner data in 'getConditionState', handle exceptions
-                                .withBaseState(getConditionState(newObject, JsonAttributes.BASE_STATE))
-                                .withSubState(getConditionState(newObject, JsonAttributes.SUB_STATE)))
+                                .withBaseState(getConditionState(newObject, JsonAttributes.WORKFLOW_BASE_STATE))
+                                .withSubState(getConditionState(newObject, JsonAttributes.WORKFLOW_SUB_STATE)))
                         .withFromState(new WorkflowState()
-                                .withBaseState(getConditionState(existingObject, JsonAttributes.BASE_STATE))
-                                .withSubState(getConditionState(existingObject, JsonAttributes.SUB_STATE))));
+                                .withBaseState(getConditionState(existingObject, JsonAttributes.WORKFLOW_BASE_STATE))
+                                .withSubState(getConditionState(existingObject, JsonAttributes.WORKFLOW_SUB_STATE))));
         Single<Boolean> result = Single.just(true);
         if (!condition.getData().getFromState().equals(condition.getData().getToState())) {
             result = Single.just(context.getDnpContextRx())

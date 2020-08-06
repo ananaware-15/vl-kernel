@@ -1,6 +1,5 @@
 package com.tracelink.dnp.sdk.events;
 
-import com.github.fge.jsonschema.core.exceptions.ProcessingException;
 import com.google.common.collect.Lists;
 import com.jayway.jsonpath.Configuration;
 import com.jayway.jsonpath.DocumentContext;
@@ -32,12 +31,10 @@ import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
 import com.tracelink.dnp.sdk.context.DefaultContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
-import com.tracelink.dnp.sdk.events.impl.HandlerReturn;
 import com.tracelink.dnp.sdk.events.impl.IntermediateRequest;
 import com.tracelink.dnp.sdk.exceptions.DnpContextInitializationException;
 import com.tracelink.dnp.sdk.exceptions.HandlerException;
 import com.tracelink.dnp.sdk.exceptions.TooManyRetriesException;
-import com.tracelink.dnp.sdk.handlers.events.common.DnpIntermediateRequest;
 import com.tracelink.dnp.sdk.logging.ContextKeys;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
@@ -57,19 +54,15 @@ import io.reactivex.MaybeSource;
 import io.reactivex.Single;
 import io.reactivex.disposables.Disposable;
 import io.reactivex.functions.Function;
-import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.eventbus.DeliveryOptions;
 import io.vertx.core.eventbus.ReplyException;
-import io.vertx.core.http.ConnectionPoolTooBusyException;
 import io.vertx.core.json.Json;
 import io.vertx.core.json.jackson.JacksonCodec;
-import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.RxHelper;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.EventBus;
 import io.vertx.reactivex.core.eventbus.Message;
 import io.vertx.reactivex.core.eventbus.MessageConsumer;
-import io.vertx.reactivex.micrometer.MetricsService;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
@@ -84,10 +77,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
-import static com.tracelink.dnp.sdk.utils.EventUtils.VERTX_EVENT_BUS_HEADER_KEY;
 import static java.lang.String.format;
 import static java.util.Objects.nonNull;
-import static org.apache.commons.lang3.StringUtils.splitByWholeSeparatorPreserveAllTokens;
 
 @SuppressWarnings("unused")
 public class TLEventProcessor<T extends TLObject, V extends TLObject> {
@@ -306,7 +297,6 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                     .doOnNext(s -> consumer.pause())
                     .flatMapCompletable(request -> {
                         consumer.resume();
-                        defaultLogger.info("Process Requestr");
                         return processEvent(request, topic.get(), replyTopic.get());
                     })
                     .subscribe(this::handleOnComplete,

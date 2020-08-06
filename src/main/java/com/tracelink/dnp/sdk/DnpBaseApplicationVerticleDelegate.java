@@ -8,7 +8,6 @@ import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
-import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
@@ -169,10 +168,10 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     }
 
     private Completable startModule(TLApplicationModuleHolder moduleHolder) {
-        return RxUtils.rxBlocking(() -> moduleHolder.onStart(startupContext), TLBaseVerticle.threadPool);
+        return moduleHolder.onStart(startupContext);
     }
 
     private Completable stopModule(TLApplicationModuleHolder moduleHolder) {
-        return RxUtils.rxBlocking(() -> moduleHolder.onFinish(startupContext), TLBaseVerticle.threadPool);
+        return moduleHolder.onFinish(startupContext);
     }
 }

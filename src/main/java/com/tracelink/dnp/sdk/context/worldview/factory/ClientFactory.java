@@ -1,0 +1,33 @@
+package com.tracelink.dnp.sdk.context.worldview.factory;
+
+import com.tracelink.dnp.api.context.headers.EventHeaders;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.worldview.AwsClient;
+import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
+
+/**
+ * Abstract class that specifies common method to create different
+ * types of worldview client
+ */
+public abstract class ClientFactory {
+
+    Class<?> clientClass;
+
+    /**
+     * Create worldview client
+     *
+     * @param eventHeaders eventHeaders
+     * @param clientConfiguration AWS client configuration
+     * @param contextLogger Shared Logger {@link ContextLogger}
+     * @return {@link AwsClient}
+     */
+    public abstract AwsClient createClient(EventHeaders eventHeaders,
+                                           AwsClientConfiguration clientConfiguration,
+                                           ContextLogger contextLogger);
+
+    /**
+     * Get the client class for type checking
+     * @return {@link java.lang.Class}
+     */
+    public abstract Class<?> getClientClass();
+}

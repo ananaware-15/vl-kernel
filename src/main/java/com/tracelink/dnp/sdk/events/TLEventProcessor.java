@@ -110,7 +110,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
      */
     public Completable unregister() {
         return Completable.fromAction(() -> this.consumerDisposable.dispose())
-                .andThen(this.consumer.rxUnregister())
+                .andThen(Completable.defer(consumer::rxUnregister))
                 .doOnError(err -> defaultLogger.error("Error While Unregistering Consumer:", err))
                 .doOnComplete(() -> defaultLogger.info("Handler unregistered successfully :{}",
                         this.consumer.address()));

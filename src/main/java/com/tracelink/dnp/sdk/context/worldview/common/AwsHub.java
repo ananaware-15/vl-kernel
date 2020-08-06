@@ -7,12 +7,10 @@ import com.tracelink.dnp.api.context.worldview.AwsClient;
 import com.tracelink.dnp.api.context.worldview.S3Client;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.worldview.S3ClientImpl;
-import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
+import com.tracelink.dnp.sdk.context.worldview.factory.ClientFactory;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import software.amazon.awssdk.regions.Region;
-import software.amazon.awssdk.services.s3.S3AsyncClient;
 
 import java.util.Arrays;
 import java.util.List;
@@ -61,101 +59,43 @@ public class AwsHub {
     }
 
     /**
-     * Returns S3Client if exists in the clients
-     * Creates, stores and returns S3Client w/ preconfigured DnpContext attributes if it does not exists in cache
+     * Returns S3ClientRx if exists in the clients
+     * Creates, stores and returns S3ClientRx w/ preconfigured DnpContext attributes if it does not exists in cache
      *
      * @param eventHeaders eventHeaders
-     * @return S3Client instance
+     * @param clientFactory Factory class that has details on how to build the client
+     * @return AwsClient instance
      */
-    public S3Client getS3Client(EventHeaders eventHeaders) {
+    public AwsClient getClient(EventHeaders eventHeaders, ClientFactory clientFactory) {
         // try to get from cache
-        AwsClient s3ClientFromCache = getClient(clientConfig.getRegion(), eventHeaders.dataSpace(), S3Client.class);
-        if (s3ClientFromCache != null && s3ClientFromCache instanceof S3Client) {
-            return (S3Client) s3ClientFromCache;
+        AwsClient clientFromCache = getClient(
+                clientConfig.getRegion(),
+                eventHeaders.dataSpace(),
+                clientFactory.getClientClass());
+
+        if (clientFromCache != null && clientFactory.getClientClass().isInstance(clientFromCache)) {
+            return clientFromCache;
         } else {
             // if not found in cache, or not an instance of S3Client create a new one and add it to cache
             synchronized (clientsCache) {
                 // try to get from cache again
                 // (in case of any other thread has already put the client to the cache during synchronization)
-                AwsClient s3ClientFromCache2 =
-                        getClient(clientConfig.getRegion(), eventHeaders.dataSpace(), S3Client.class);
-                if (s3ClientFromCache2 != null && s3ClientFromCache2 instanceof S3Client) {
-                    return (S3Client) s3ClientFromCache2;
+                AwsClient clientFromCache2 =
+                        getClient(
+                                clientConfig.getRegion(),
+                                eventHeaders.dataSpace(),
+                                clientFactory.getClientClass());
+
+                if (clientFromCache2 != null && clientFactory.getClientClass().isInstance(clientFromCache2)) {
+                    return clientFromCache2;
                 } else {
-                    software.amazon.awssdk.services.s3.S3Client awsS3Client =
-                            software.amazon.awssdk.services.s3.S3Client.builder()
-                            .credentialsProvider(clientConfig.getCredentialsProvider())
-                            .overrideConfiguration(clientConfig.getClientOverrides())
-                            .region(clientConfig.getRegion())
-                            .build();
-
-                    S3AsyncClient awsS3AsyncClient = S3AsyncClient.builder()
-                            .credentialsProvider(clientConfig.getCredentialsProvider())
-                            .overrideConfiguration(clientConfig.getClientOverrides())
-                            .region(clientConfig.getRegion())
-                            .build();
-
-                    S3Client s3Client = new S3ClientImpl(
-                            eventHeaders.dataSpace(),
-                            eventHeaders.appName(),
-                            awsS3Client,
-                            awsS3AsyncClient,
+                    AwsClient awsClient = clientFactory.createClient(
+                            eventHeaders,
                             clientConfig,
                             contextLogger);
                     clientsCache.putClient(clientConfig.getRegion(), eventHeaders.dataSpace(),
-                            S3Client.class, s3Client);
-                    return s3Client;
-                }
-            }
-        }
-    }
-
-    /**
-     * Returns S3ClientRx if exists in the clients
-     * Creates, stores and returns S3ClientRx w/ preconfigured DnpContext attributes if it does not exists in cache
-     *
-     * @param eventHeaders eventHeaders
-     * @return S3ClientRx instance
-     */
-    public S3ClientRx getS3ClientRx(EventHeaders eventHeaders) {
-        // try to get from cache
-        AwsClient s3ClientRxFromCache =
-                getClient(clientConfig.getRegion(), eventHeaders.dataSpace(), S3ClientRx.class);
-        if (s3ClientRxFromCache != null && s3ClientRxFromCache instanceof S3ClientRx) {
-            return (S3ClientRx) s3ClientRxFromCache;
-        } else {
-            // if not found in cache, or not an instance of S3ClientRx create a new one and add it to cache
-            synchronized (clientsCache) {
-                // try to get from cache again
-                // (in case of any other thread has already put the client to the cache during synchronization)
-                AwsClient s3ClientRxFromCache2 =
-                        getClient(clientConfig.getRegion(), eventHeaders.dataSpace(), S3ClientRx.class);
-                if (s3ClientRxFromCache2 != null && s3ClientRxFromCache2 instanceof S3ClientRx) {
-                    return (S3ClientRx) s3ClientRxFromCache2;
-                } else {
-                    software.amazon.awssdk.services.s3.S3Client awsS3Client =
-                            software.amazon.awssdk.services.s3.S3Client.builder()
-                            .credentialsProvider(clientConfig.getCredentialsProvider())
-                            .overrideConfiguration(clientConfig.getClientOverrides())
-                            .region(clientConfig.getRegion())
-                            .build();
-
-                    S3AsyncClient awsS3AsyncClient = S3AsyncClient.builder()
-                            .credentialsProvider(clientConfig.getCredentialsProvider())
-                            .overrideConfiguration(clientConfig.getClientOverrides())
-                            .region(clientConfig.getRegion())
-                            .build();
-
-                    S3ClientRx s3ClientRx = new S3ClientRxImpl(
-                            eventHeaders.dataSpace(),
-                            eventHeaders.appName(),
-                            awsS3Client,
-                            awsS3AsyncClient,
-                            clientConfig,
-                            contextLogger);
-                    clientsCache.putClient(clientConfig.getRegion(), eventHeaders.dataSpace(),
-                            S3ClientRx.class, s3ClientRx);
-                    return s3ClientRx;
+                            clientFactory.getClientClass(), awsClient);
+                    return awsClient;
                 }
             }
         }

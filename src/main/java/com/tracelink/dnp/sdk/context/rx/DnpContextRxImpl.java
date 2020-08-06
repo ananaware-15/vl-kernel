@@ -23,7 +23,6 @@ import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
 import com.tracelink.dnp.sdk.context.timer.rx.TimerClientRxImpl;
 import com.tracelink.dnp.sdk.context.transport.rx.TransportClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
-import com.tracelink.dnp.sdk.context.worldview.factory.ClientFactory;
 import com.tracelink.dnp.sdk.context.worldview.factory.ElasticSearchClientRxFactory;
 import com.tracelink.dnp.sdk.context.worldview.factory.S3ClientRxFactory;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientsRxCache;
@@ -127,7 +126,7 @@ public class DnpContextRxImpl implements DnpContextRx {
         return (ElasticSearchClientRx) AwsHub.getInstance(vertx, logger, moduleContext).getClient(eventHeaders, new ElasticSearchClientRxFactory());
     }
 
-        @Override
+    @Override
     public ConfigurationClient configuration() {
         return configurationClient;
     }

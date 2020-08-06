@@ -129,7 +129,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
     private Completable postBuildLookupMgrStage() {
         // NOTE: the use of defer here, since we want to chain completables
         // but wait for the previous one to complete
-        return RxUtils.rxBlocking(this::registerConsumers, threadPool)
+        return this.registerConsumers()
                 .andThen(Completable.fromAction(() -> baseLogger.info("Completed registering of consumers")))
                 .andThen(Completable.defer(this::onStartup));
 
@@ -198,10 +198,10 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         baseLogger.info("Shutting down verticle");
         return onStop()
                 // unregister the consumers
-                .andThen(Completable.fromCallable(this::rxUnRegisterConsumers)
-                        .doOnComplete(() -> baseLogger.info("Unregistered consumers for verticle")))
+                .andThen(Completable.defer(this::rxUnRegisterConsumers)
+                        .doOnComplete(() -> baseLogger.info("Stopped app")))
                 // close hazelcast instance cleanly
-                .andThen(Completable.fromCallable(this::shutdownInstance)
+                .andThen(Completable.defer(this::shutdownInstance)
                         .timeout(10, TimeUnit.SECONDS))
                 .doOnComplete(() -> baseLogger.info("Unregistered member from Ignite Cluster Manager"))
                 // we need to close the vertx even if there is an error raised
@@ -221,7 +221,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         baseLogger.info("shutdown of base verticle triggered");
         // When a module is deployed locally with sdk
         // When Deployed in the cluster  shutdown will get  triggered in vl-kernel
-        if (isLocal) {
+        if (isLocal && !propertiesUtils.disableShutdown()) {
             return vertx.rxClose()
                     .andThen(Completable.fromAction(() -> {
                         baseLogger.info("Vertx instance has been closed");
@@ -278,7 +278,9 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
 
     /**
      * Method to register consumers
+     * 
+     * @return Completable of the consumer registration progress
      */
-    public abstract void registerConsumers();
+    public abstract Completable registerConsumers();
 
 }

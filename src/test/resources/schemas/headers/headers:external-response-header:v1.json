@@ -1,0 +1,72 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "headerVersion": {
+      "type": "integer",
+      "title": "Version",
+      "description": "Header version",
+      "constant": 1
+    },
+    "eventName": {
+      "type": "string",
+      "title": "Event Name",
+      "description": "The string representing the event name"
+    },
+    "ownerId": {
+      "type": "string",
+      "title": "Owner ID",
+      "description": "The unique identifier assigned to the owner that is the owning context"
+    },
+    "correlationId": {
+      "type": "string",
+      "title": "Correlation UUID",
+      "description": "The unique identifier used to identify which command the responses belong to"
+    },
+    "appName": {
+      "type": "string",
+      "title": "Application Name",
+      "description": "The application name used to identify which application the responses belong to"
+    },
+    "dataspace": {
+      "type": "string",
+      "title": "Dataspace",
+      "description": "The dataspace used to identify which dataspace the responses belong to"
+    },
+    "isMock": {
+      "type": "boolean",
+      "title": "Is Mock Message",
+      "description": "Flag to indicate that message is for test purposes and should return default mock."
+    },
+    "isErr": {
+      "type": "boolean",
+      "title": "Is Error Response Message",
+      "description": "Flag to indicate that this is an error response message."
+    },
+    "errCode": {
+      "type": "string",
+      "title": "Error Code",
+      "description": "HTTP code of the error. Values[200_OK, 400_BAD_REQUEST, 500_INTERNAL_SERVER_ERROR, 501_NOT_IMPLEMENTED]"
+    },
+    "errMsg": {
+      "type": "string",
+      "title": "Error Message",
+      "description": "Any error message relaying failure reason."
+    },
+    "licensePlate": {
+      "type": "string",
+      "title": "Log license plate",
+      "description": "The log license plate."
+    },
+    "exceptionName": {
+      "type": "string",
+      "title": "Exception Name",
+      "description": "Exception Name. Values[AccessDeniedException, BadRequestException, ConflictException, ForbiddenException, InternalServerErrorException, NotFoundException, NotUniqueException, OptimisticLockingException, SchemaValidationException, ServiceTemporaryUnavailableException, ValidationException]"
+    }
+  },
+  "required": [
+    "headerVersion",
+    "eventName",
+    "ownerId"
+  ]
+}

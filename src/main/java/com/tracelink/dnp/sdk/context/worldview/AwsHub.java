@@ -60,7 +60,8 @@ public class AwsHub {
         if (!S3CLIENT_MAP.containsKey(mapKey)) {
 
             // init aws s3 client
-            software.amazon.awssdk.services.s3.S3Client awsS3Client = software.amazon.awssdk.services.s3.S3Client.builder()
+            software.amazon.awssdk.services.s3.S3Client awsS3Client =
+                    software.amazon.awssdk.services.s3.S3Client.builder()
                     .credentialsProvider(clientConfig.getCredentialsProvider())
                     .overrideConfiguration(clientConfig.getClientOverrides())
                     .region(clientConfig.getRegion())

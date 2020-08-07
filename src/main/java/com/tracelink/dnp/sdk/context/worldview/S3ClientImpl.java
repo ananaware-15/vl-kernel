@@ -238,10 +238,6 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
 
     /**
      * {@inheritDoc}
-     *
-     * @param s3TypeEnum
-     * @param keyRelative
-     * @return
      */
     @Override
     public Boolean doesObjectExist(S3TypeEnum s3TypeEnum, String keyRelative) {
@@ -253,216 +249,234 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
 
     /**
      * {@inheritDoc}
-     *
-     * @param s3TypeEnum
-     * @param keyRelative
-     * @return
      */
     @Override
     public Try<JsonObject> getObject(S3TypeEnum s3TypeEnum, String keyRelative) {
-        contextLogger.info(String.format("Invoked getObject on S3Client, s3TypeEnum:%s, keyRelative:%s", s3TypeEnum, keyRelative));
+        contextLogger.info(String.format("Invoked getObject on S3Client, s3TypeEnum:%s, keyRelative:%s",
+                s3TypeEnum, keyRelative));
         getObjectCounter.increment();
-        return getObjectTimer.record(() -> Try.of(() -> {
-                    // handle empty relativeKey
-                    if (isEmpty(keyRelative)) throw keyRelativeEmptyException();
+        return getObjectTimer
+                .record(() ->
+                        Try.of(() -> {
+                            // handle empty relativeKey
+                            if (isEmpty(keyRelative)) {
+                                throw keyRelativeEmptyException();
+                            }
 
-                    String bucket = getBucketByType(s3TypeEnum);
-                    String fullKey = generateKey(s3TypeEnum, keyRelative);
-                    GetObjectRequest request = GetObjectRequest.builder()
-                            .bucket(bucket)
-                            .key(fullKey)
-                            .build();
+                            String bucket = getBucketByType(s3TypeEnum);
+                            String fullKey = generateKey(s3TypeEnum, keyRelative);
+                            GetObjectRequest request = GetObjectRequest.builder()
+                                    .bucket(bucket)
+                                    .key(fullKey)
+                                    .build();
 
-                    ResponseBytes<GetObjectResponse> getObjectResponse = s3Client.getObject(request, ResponseTransformer.toBytes());
-                    // construct the metadata
-                    JsonObject jsonObject = new JsonObject();
-                    // get metadata
-                    Map<String, String> metadata = getObjectResponse.response().metadata();
-                    metadata.keySet().forEach(key -> {
-                        jsonObject.put(key, metadata.get(key));
-                    });
-                    // get object
-                    JsonObject data = JsonObject.fromJson(getObjectResponse.asUtf8String()).get();
-                    jsonObject.put("data", data);
-                    return jsonObject;
-                })
-        );
+                            ResponseBytes<GetObjectResponse> getObjectResponse =
+                                    s3Client.getObject(request, ResponseTransformer.toBytes());
+                            // construct the metadata
+                            JsonObject jsonObject = new JsonObject();
+                            // get metadata
+                            Map<String, String> metadata = getObjectResponse.response().metadata();
+                            metadata.keySet().forEach(key -> {
+                                jsonObject.put(key, metadata.get(key));
+                            });
+                            // get object
+                            JsonObject data = JsonObject.fromJson(getObjectResponse.asUtf8String()).get();
+                            jsonObject.put("data", data);
+                            return jsonObject;
+                        })
+                );
     }
 
     /**
      * {@inheritDoc}
-     *
-     * @param s3TypeEnum
-     * @param keyRelative
-     * @return
      */
     @Override
     public Try<byte[]> getObjectAsBytes(S3TypeEnum s3TypeEnum, String keyRelative) {
-        contextLogger.info(String.format("Invoked getObjectAsBytes on S3Client, s3TypeEnum:%s, keyRelative:%s", s3TypeEnum, keyRelative));
+        contextLogger.info(String.format("Invoked getObjectAsBytes on S3Client, s3TypeEnum:%s, keyRelative:%s",
+                s3TypeEnum, keyRelative));
         getObjectAsBytesCounter.increment();
-        return getObjectAsBytesTimer.record(() -> Try.of(() -> {
-                    // handle empty relativeKey
-                    if (isEmpty(keyRelative)) throw keyRelativeEmptyException();
+        return getObjectAsBytesTimer
+                .record(() ->
+                        Try.of(() -> {
+                            // handle empty relativeKey
+                            if (isEmpty(keyRelative)) {
+                                throw keyRelativeEmptyException();
+                            }
 
-                    String bucket = getBucketByType(s3TypeEnum);
-                    String fullKey = generateKey(s3TypeEnum, keyRelative);
-                    GetObjectRequest request = GetObjectRequest.builder()
-                            .bucket(bucket)
-                            .key(fullKey)
-                            .build();
+                            String bucket = getBucketByType(s3TypeEnum);
+                            String fullKey = generateKey(s3TypeEnum, keyRelative);
+                            GetObjectRequest request = GetObjectRequest.builder()
+                                    .bucket(bucket)
+                                    .key(fullKey)
+                                    .build();
 
-                    ResponseBytes<GetObjectResponse> getObjectResponse = s3Client.getObject(request, ResponseTransformer.toBytes());
-                    return getObjectResponse.asByteArray();
-                })
-        );
+                            ResponseBytes<GetObjectResponse> getObjectResponse =
+                                    s3Client.getObject(request, ResponseTransformer.toBytes());
+                            return getObjectResponse.asByteArray();
+                        })
+                );
     }
 
     /**
      * {@inheritDoc}
-     *
-     * @param s3TypeEnum
-     * @param keyRelative
-     * @return
      */
     @Override
     public Try<Map<String, String>> getMetadata(S3TypeEnum s3TypeEnum, String keyRelative) {
-        contextLogger.info(String.format("Invoked getMetadata on S3Client, s3TypeEnum:%s, keyRelative:%s", s3TypeEnum, keyRelative));
+        contextLogger.info(String.format("Invoked getMetadata on S3Client, s3TypeEnum:%s, keyRelative:%s",
+                s3TypeEnum, keyRelative));
         getMetadataCounter.increment();
         return getMetadataTimer.record(() -> Try.of(() -> super.getObjectMetadataInternal(s3TypeEnum, keyRelative)));
     }
 
     /**
      * {@inheritDoc}
-     *
-     * @param s3TypeEnum
-     * @param keyRelative
-     * @param jsonObject
-     * @param s3Options
-     * @return
      */
     @Override
-    public Try<PutObjectResponse> putObject(S3TypeEnum s3TypeEnum, String keyRelative, JsonObject jsonObject, S3Options s3Options) {
-        contextLogger.info(String.format("Invoked putObject on S3Client, s3TypeEnum:%s, keyRelative:%s", s3TypeEnum, keyRelative));
+    public Try<PutObjectResponse> putObject(
+            S3TypeEnum s3TypeEnum,
+            String keyRelative,
+            JsonObject jsonObject,
+            S3Options s3Options) {
+        contextLogger.info(String.format("Invoked putObject on S3Client, s3TypeEnum:%s, keyRelative:%s",
+                s3TypeEnum, keyRelative));
         putObjectCounter.increment();
-        return putObjectTimer.record(() -> Try.of(() -> {
-                    // handle empty relativeKey
-                    if (isEmpty(keyRelative)) throw keyRelativeEmptyException();
+        return putObjectTimer
+                .record(() ->
+                        Try.of(() -> {
+                            // handle empty relativeKey
+                            if (isEmpty(keyRelative)) {
+                                throw keyRelativeEmptyException();
+                            }
 
-                    // get bytes
-                    byte[] bytes = jsonObject.toString().getBytes();
-                    // prepare metadata
-                    Map<String, String> metadata = new HashMap<>();
-                    s3Options.getMetadata().keySet().forEach(key -> metadata.put(key, s3Options.getMetadata().get(key)));
-                    // TODO: add ownerId to the metadata
-                    return putObject(s3TypeEnum, keyRelative, bytes, "application/octet-stream", metadata, false);
-                }).get()
-        );
+                            // get bytes
+                            byte[] bytes = jsonObject.toString().getBytes();
+                            // prepare metadata
+                            Map<String, String> metadata = new HashMap<>();
+                            s3Options
+                                    .getMetadata()
+                                    .keySet()
+                                    .forEach(key -> metadata.put(key, s3Options.getMetadata().get(key)));
+                            // TODO: add ownerId to the metadata
+                            return putObjectInternal(s3TypeEnum, keyRelative, bytes,
+                                    "application/octet-stream", metadata, false);
+                        }).get()
+                );
     }
 
     /**
      * {@inheritDoc}
-     *
-     * @param s3TypeEnum
-     * @param keyRelative
-     * @param bytes
-     * @param s3Options
-     * @return
      */
     @Override
-    public Try<PutObjectResponse> putObjectAsBytes(S3TypeEnum s3TypeEnum, String keyRelative, byte[] bytes, S3Options s3Options) {
-        contextLogger.info(String.format("Invoked putObjectAsBytes on S3Client, s3TypeEnum:%s, keyRelative:%s", s3TypeEnum, keyRelative));
+    public Try<PutObjectResponse> putObjectAsBytes(
+            S3TypeEnum s3TypeEnum,
+            String keyRelative,
+            byte[] bytes,
+            S3Options s3Options) {
+        contextLogger.info(String.format("Invoked putObjectAsBytes on S3Client, s3TypeEnum:%s, keyRelative:%s",
+                s3TypeEnum, keyRelative));
         putObjectAsBytesCounter.increment();
-        return putObjectAsBytesTimer.record(() -> Try.of(() -> {
-                    // handle empty relativeKey
-                    if (isEmpty(keyRelative)) throw keyRelativeEmptyException();
+        return putObjectAsBytesTimer
+                .record(() ->
+                        Try.of(() -> {
+                            // handle empty relativeKey
+                            if (isEmpty(keyRelative)) {
+                                throw keyRelativeEmptyException();
+                            }
 
-                    // prepare metadata
-                    Map<String, String> metadata = new HashMap<>();
-                    s3Options.getMetadata().keySet().forEach(key -> metadata.put(key, s3Options.getMetadata().get(key)));
-                    // TODO: add ownerId to the metadata
-                    return putObject(s3TypeEnum, keyRelative, bytes, "application/octet-stream", metadata, false);
-                }).get()
-        );
+                            // prepare metadata
+                            Map<String, String> metadata = new HashMap<>();
+                            s3Options.getMetadata()
+                                    .keySet()
+                                    .forEach(key -> metadata.put(key, s3Options.getMetadata().get(key)));
+                            // TODO: add ownerId to the metadata
+                            return putObjectInternal(s3TypeEnum, keyRelative, bytes,
+                                    "application/octet-stream", metadata, false);
+                        }).get()
+                );
     }
 
     /**
      * {@inheritDoc}
-     *
-     * @param s3TypeEnum
-     * @param keyRelative
-     * @param jsonObject
-     * @param s3Options
-     * @return
      */
     @Override
-    public Try<PutObjectResponse> updateObject(S3TypeEnum s3TypeEnum, String keyRelative, JsonObject jsonObject, S3Options s3Options) {
-        contextLogger.info(String.format("Invoked updateObject on S3Client, s3TypeEnum:%s, keyRelative:%s", s3TypeEnum, keyRelative));
+    public Try<PutObjectResponse> updateObject(
+            S3TypeEnum s3TypeEnum,
+            String keyRelative,
+            JsonObject jsonObject,
+            S3Options s3Options) {
+        contextLogger.info(String.format("Invoked updateObject on S3Client, s3TypeEnum:%s, keyRelative:%s",
+                s3TypeEnum, keyRelative));
         updateObjectCounter.increment();
-        return updateObjectTimer.record(() -> Try.of(() -> {
-                    // handle empty relativeKey
-                    if (isEmpty(keyRelative)) throw keyRelativeEmptyException();
+        return updateObjectTimer
+                .record(() ->
+                        Try.of(() -> {
+                            // handle empty relativeKey
+                            if (isEmpty(keyRelative)) {
+                                throw keyRelativeEmptyException();
+                            }
 
-                    // get bytes
-                    byte[] bytes = jsonObject.toString().getBytes();
-                    // prepare metadata
-                    Map<String, String> metadata = new HashMap<>();
-                    s3Options.getMetadata().keySet().forEach(key -> metadata.put(key, s3Options.getMetadata().get(key)));
-                    // TODO: add ownerId to the metadata
-                    return putObject(s3TypeEnum, keyRelative, bytes, "application/octet-stream", metadata, true);
-                }).get()
-        );
+                            // get bytes
+                            byte[] bytes = jsonObject.toString().getBytes();
+                            // prepare metadata
+                            Map<String, String> metadata = new HashMap<>();
+                            s3Options.getMetadata()
+                                    .keySet().forEach(key -> metadata.put(key, s3Options.getMetadata().get(key)));
+                            // TODO: add ownerId to the metadata
+                            return putObjectInternal(s3TypeEnum, keyRelative, bytes,
+                                    "application/octet-stream", metadata, true);
+                        }).get()
+                );
     }
 
     /**
      * {@inheritDoc}
-     *
-     * @param s3TypeEnum
-     * @param keyRelative
-     * @param bytes
-     * @param s3Options
-     * @return
      */
     @Override
-    public Try<PutObjectResponse> updateObjectAsBytes(S3TypeEnum s3TypeEnum, String keyRelative, byte[] bytes, S3Options s3Options) {
-        contextLogger.info(String.format("Invoked updateObjectAsBytes on S3Client, s3TypeEnum:%s, keyRelative:%s", s3TypeEnum, keyRelative));
+    public Try<PutObjectResponse> updateObjectAsBytes(
+            S3TypeEnum s3TypeEnum,
+            String keyRelative,
+            byte[] bytes,
+            S3Options s3Options) {
+        contextLogger.info(String.format("Invoked updateObjectAsBytes on S3Client, s3TypeEnum:%s, keyRelative:%s",
+                s3TypeEnum, keyRelative));
         updateObjectAsBytesCounter.increment();
-        return updateObjectAsBytesTimer.record(() -> Try.of(() -> {
-                    // handle empty relativeKey
-                    if (isEmpty(keyRelative)) throw keyRelativeEmptyException();
+        return updateObjectAsBytesTimer
+                .record(() ->
+                        Try.of(() -> {
+                            // handle empty relativeKey
+                            if (isEmpty(keyRelative)) {
+                                throw keyRelativeEmptyException();
+                            }
 
-                    // prepare metadata
-                    Map<String, String> metadata = new HashMap<>();
-                    s3Options.getMetadata().keySet().forEach(key -> metadata.put(key, s3Options.getMetadata().get(key)));
-                    // TODO: add ownerId to the metadata
-                    return putObject(s3TypeEnum, keyRelative, bytes, "application/octet-stream", metadata, true);
-                }).get()
-        );
+                            // prepare metadata
+                            Map<String, String> metadata = new HashMap<>();
+                            s3Options.getMetadata()
+                                    .keySet().forEach(key -> metadata.put(key, s3Options.getMetadata().get(key)));
+                            // TODO: add ownerId to the metadata
+                            return putObjectInternal(s3TypeEnum, keyRelative, bytes,
+                                    "application/octet-stream", metadata, true);
+                        }).get()
+                );
     }
 
     /**
      * {@inheritDoc}
-     *
-     * @param s3TypeEnum
-     * @param keyRelative
-     * @return
      */
     @Override
     public Try<Boolean> deleteObject(S3TypeEnum s3TypeEnum, String keyRelative) {
-        contextLogger.info(String.format("Invoked deleteObject on S3Client, s3TypeEnum:%s, keyRelative:%s", s3TypeEnum, keyRelative));
+        contextLogger.info(String.format("Invoked deleteObject on S3Client, s3TypeEnum:%s, keyRelative:%s",
+                s3TypeEnum, keyRelative));
         deleteObjectCounter.increment();
         return deleteObjectTimer.record(() -> deleteObjectInternal(s3TypeEnum, keyRelative));
     }
 
     /**
      * {@inheritDoc}
-     *
-     * @param s3TypeEnum
-     * @param keyRelatives
-     * @return
      */
     @Override
     public Try<List<String>> deleteObjects(S3TypeEnum s3TypeEnum, List<String> keyRelatives) {
-        contextLogger.info(String.format("Invoked deleteObjects on S3Client, s3TypeEnum:%s, keyRelatives:%s", s3TypeEnum, keyRelatives));
+        contextLogger.info(String.format("Invoked deleteObjects on S3Client, s3TypeEnum:%s, keyRelatives:%s",
+                s3TypeEnum, keyRelatives));
         deleteObjectsCounter.increment();
         return deleteObjectsTimer.record(() -> {
             List<String> deletedKeys = new ArrayList<>();
@@ -480,124 +494,109 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
 
     /**
      * {@inheritDoc}
-     *
-     * @param s3TypeEnum
-     * @param keyRelative
-     * @param s3Options
-     * @return
      */
     @Override
     public Try<ListObjectsV2Response> listObjects(S3TypeEnum s3TypeEnum, String keyRelative, S3Options s3Options) {
-        contextLogger.info(String.format("Invoked listObjects on S3Client, s3TypeEnum:%s, keyRelative:%s", s3TypeEnum, keyRelative));
+        contextLogger.info(String.format("Invoked listObjects on S3Client, s3TypeEnum:%s, keyRelative:%s",
+                s3TypeEnum, keyRelative));
         listObjectsCounter.increment();
         return listObjectsTimer.record(() -> {
             int maxKeysToList = s3Options.getMaxKeysToList();
             if (maxKeysToList < 0 || maxKeysToList > 1000) {
                 maxKeysToList = 1000;
             }
-            if (!isEmpty(keyRelative)) {
-                return listObjectsInternal(s3TypeEnum, keyRelative, maxKeysToList, null);
-            } else {
-                return Try.failure(new Exception("keyRelative cannot be empty"));
+
+            // handle empty relativeKey
+            if (isEmpty(keyRelative)) {
+                return Try.failure(keyRelativeEmptyException());
             }
+            return listObjectsInternal(s3TypeEnum, keyRelative, maxKeysToList, null);
         });
     }
 
     /**
      * {@inheritDoc}
-     *
-     * @param s3TypeEnum
-     * @param keyRelative
-     * @param continuationToken
-     * @param s3Options
-     * @return
      */
     @Override
-    public Try<ListObjectsV2Response> listNextBatchOfObjects(S3TypeEnum s3TypeEnum, String keyRelative, String continuationToken, S3Options s3Options) {
-        contextLogger.info(String.format("Invoked listNextBatchOfObjects on S3Client, s3TypeEnum:%s, keyRelative:%s", s3TypeEnum, keyRelative));
+    public Try<ListObjectsV2Response> listNextBatchOfObjects(
+            S3TypeEnum s3TypeEnum,
+            String keyRelative,
+            String continuationToken,
+            S3Options s3Options) {
+        contextLogger.info(String.format("Invoked listNextBatchOfObjects on S3Client, s3TypeEnum:%s, keyRelative:%s",
+                s3TypeEnum, keyRelative));
         listNextBatchOfObjectsCounter.increment();
         return listNextBatchOfObjectsTimer.record(() -> {
             int maxKeysToList = s3Options.getMaxKeysToList();
             if (maxKeysToList < 0 || maxKeysToList > 1000) {
                 maxKeysToList = 1000;
             }
-            if (!isEmpty(keyRelative)) {
-                return listObjectsInternal(s3TypeEnum, keyRelative, maxKeysToList, continuationToken);
-            } else {
-                return Try.failure(new Exception("keyRelative cannot be empty"));
+            // handle empty relativeKey
+            if (isEmpty(keyRelative)) {
+                return Try.failure(keyRelativeEmptyException());
             }
+            return listObjectsInternal(s3TypeEnum, keyRelative, maxKeysToList, continuationToken);
         });
     }
 
     /**
      * {@inheritDoc}
-     *
-     * @param s3TypeEnum
-     * @param keyRelative
-     * @param signatureDurationInMinutes
-     * @return
      */
     @Override
     public Try<String> getPresignedUrl(S3TypeEnum s3TypeEnum, String keyRelative, int signatureDurationInMinutes) {
-        contextLogger.info(String.format("Invoked getPresignedUrl on S3Client, s3TypeEnum:%s, keyRelative:%s", s3TypeEnum, keyRelative));
+        contextLogger.info(String.format("Invoked getPresignedUrl on S3Client, s3TypeEnum:%s, keyRelative:%s",
+                s3TypeEnum, keyRelative));
         getPresignedUrlCounter.increment();
-        return getPresignedUrlTimer.record(() -> Try.of(() -> super.getPresignedUrlInternal(s3TypeEnum, keyRelative, signatureDurationInMinutes)));
+        return getPresignedUrlTimer
+                .record(() ->
+                        Try.of(() -> super.getPresignedUrlInternal(s3TypeEnum, keyRelative, signatureDurationInMinutes))
+                );
     }
 
     /**
      * {@inheritDoc}
-     *
-     * @param presignedUrl
-     * @return
      */
     @Override
     public Try<byte[]> getPresignedObjectBytes(String presignedUrl) {
         contextLogger.info(String.format("Invoked getPresignedObjectBytes on S3Client, presignedUrl:%s", presignedUrl));
         getPresignedObjectBytesCounter.increment();
-        return getPresignedObjectBytesTimer.record(() -> Try.of(() -> {
-            HttpRequest request = HttpRequest.newBuilder()
-                    .uri(new URI(presignedUrl))
-                    .GET()
-                    .build();
+        return getPresignedObjectBytesTimer
+                .record(() ->
+                        Try.of(() -> {
+                            HttpRequest request = HttpRequest.newBuilder()
+                                    .uri(new URI(presignedUrl))
+                                    .GET()
+                                    .build();
 
-            HttpResponse<InputStream> httpResponse = HttpClient.newBuilder()
-                    .build()
-                    .send(request, HttpResponse.BodyHandlers.ofInputStream());
+                            HttpResponse<InputStream> httpResponse = HttpClient.newBuilder()
+                                    .build()
+                                    .send(request, HttpResponse.BodyHandlers.ofInputStream());
 
-            return IOUtils.toByteArray(httpResponse.body());
-        }).filter(byteResponse -> byteResponse != null && byteResponse.length > 0));
+                            return IOUtils.toByteArray(httpResponse.body());
+                        }).filter(byteResponse -> byteResponse != null && byteResponse.length > 0));
     }
 
     /**
      * {@inheritDoc}
-     *
-     * @param s3TypeEnum
-     * @param keyRelative
-     * @return
      */
     @Override
     public Try<CreateMultipartUploadResponse> createMultipartUpload(S3TypeEnum s3TypeEnum, String keyRelative) {
-        contextLogger.info(String.format("Invoked createMultipartUpload on S3Client, s3TypeEnum:%s, keyRelative:%s", s3TypeEnum, keyRelative));
+        contextLogger.info(String.format(
+                "Invoked createMultipartUpload on S3Client, s3TypeEnum:%s, keyRelative:%s", s3TypeEnum, keyRelative));
         createMultipartUploadCounter.increment();
-        return createMultipartUploadTimer.record(() -> {
-            CreateMultipartUploadRequest createMultipartUploadRequest = CreateMultipartUploadRequest.builder()
-                    .bucket(getBucketByType(s3TypeEnum))
-                    .key(generateKey(s3TypeEnum, keyRelative))
-                    .build();
+        return createMultipartUploadTimer
+                .record(() -> {
+                    CreateMultipartUploadRequest createMultipartUploadRequest = CreateMultipartUploadRequest.builder()
+                            .bucket(getBucketByType(s3TypeEnum))
+                            .key(generateKey(s3TypeEnum, keyRelative))
+                            .build();
 
-            return Try.of(() -> s3Client.createMultipartUpload(createMultipartUploadRequest));
-        });
+                    return Try.of(() -> s3Client.createMultipartUpload(createMultipartUploadRequest));
+                });
     }
 
     /**
      * {@inheritDoc}
-     *
-     * @param s3TypeEnum
-     * @param keyRelative
-     * @param buffer
-     * @param partNumber
-     * @param uploadId
-     * @return
      */
     @Override
     public Try<CompletedPart> uploadPart(S3TypeEnum s3TypeEnum,
@@ -605,78 +604,77 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                                          ByteBuffer buffer,
                                          Integer partNumber,
                                          String uploadId) {
-        contextLogger.info(String.format("Invoked uploadPart on S3Client, s3TypeEnum:%s, keyRelative:%s, partNumber:%d, uploadId:%s", s3TypeEnum, keyRelative, partNumber, uploadId));
+        contextLogger.info(String.format(
+                "Invoked uploadPart on S3Client, s3TypeEnum:%s, keyRelative:%s, partNumber:%d, uploadId:%s",
+                s3TypeEnum, keyRelative, partNumber, uploadId));
         uploadPartCounter.increment();
-        return uploadPartTimer.record(() -> {
-            UploadPartRequest uploadPartRequest = UploadPartRequest.builder()
-                    .bucket(getBucketByType(s3TypeEnum))
-                    .key(generateKey(s3TypeEnum, keyRelative))
-                    .uploadId(uploadId)
-                    .partNumber(partNumber)
-                    .build();
+        return uploadPartTimer
+                .record(() -> {
+                    UploadPartRequest uploadPartRequest = UploadPartRequest.builder()
+                            .bucket(getBucketByType(s3TypeEnum))
+                            .key(generateKey(s3TypeEnum, keyRelative))
+                            .uploadId(uploadId)
+                            .partNumber(partNumber)
+                            .build();
 
-            return Try.of(CompletedPart.builder()
-                    .partNumber(partNumber)
-                    .eTag(s3Client
-                            .uploadPart(uploadPartRequest, RequestBody.fromByteBuffer(buffer))
-                            .eTag())::build);
-        });
+                    return Try.of(CompletedPart.builder()
+                            .partNumber(partNumber)
+                            .eTag(s3Client
+                                    .uploadPart(uploadPartRequest, RequestBody.fromByteBuffer(buffer))
+                                    .eTag())::build);
+                });
     }
 
     /**
      * {@inheritDoc}
-     *
-     * @param s3TypeEnum
-     * @param keyRelative
-     * @param parts
-     * @param uploadId
-     * @return
      */
     @Override
     public Try<CompleteMultipartUploadResponse> completeMultipartUpload(S3TypeEnum s3TypeEnum,
                                                                         String keyRelative,
                                                                         Collection<CompletedPart> parts,
                                                                         String uploadId) {
-        contextLogger.info(String.format("Invoked completeMultipartUpload on S3Client, s3TypeEnum:%s, keyRelative:%s, uploadId:%s", s3TypeEnum, keyRelative, uploadId));
+        contextLogger.info(String.format(
+                "Invoked completeMultipartUpload on S3Client, s3TypeEnum:%s, keyRelative:%s, uploadId:%s",
+                s3TypeEnum, keyRelative, uploadId));
         completeMultipartUploadCounter.increment();
-        return completeMultipartUploadTimer.record(() -> {
-            CompletedMultipartUpload completedMultipartUpload = CompletedMultipartUpload.builder().parts(parts).build();
-            CompleteMultipartUploadRequest completeMultipartUploadRequest =
-                    CompleteMultipartUploadRequest.builder()
-                            .bucket(getBucketByType(s3TypeEnum))
-                            .key(generateKey(s3TypeEnum, keyRelative))
-                            .uploadId(uploadId)
-                            .multipartUpload(completedMultipartUpload)
-                            .build();
+        return completeMultipartUploadTimer
+                .record(() -> {
+                    CompletedMultipartUpload completedMultipartUpload =
+                            CompletedMultipartUpload.builder().parts(parts).build();
+                    CompleteMultipartUploadRequest completeMultipartUploadRequest =
+                            CompleteMultipartUploadRequest.builder()
+                                    .bucket(getBucketByType(s3TypeEnum))
+                                    .key(generateKey(s3TypeEnum, keyRelative))
+                                    .uploadId(uploadId)
+                                    .multipartUpload(completedMultipartUpload)
+                                    .build();
 
-            return Try.of(() -> s3Client.completeMultipartUpload(completeMultipartUploadRequest));
-        });
+                    return Try.of(() -> s3Client.completeMultipartUpload(completeMultipartUploadRequest));
+                });
     }
 
     /**
      * {@inheritDoc}
-     *
-     * @param s3TypeEnum
-     * @param keyRelative
-     * @param uploadId
-     * @return
      */
     @Override
     public Try<AbortMultipartUploadResponse> abortMultipartUpload(S3TypeEnum s3TypeEnum,
                                                                   String keyRelative,
                                                                   String uploadId) {
-        contextLogger.info(String.format("Invoked abortMultipartUpload on S3Client, s3TypeEnum:%s, keyRelative:%s, uploadId:%s", s3TypeEnum, keyRelative, uploadId));
+        contextLogger.info(String.format(
+                "Invoked abortMultipartUpload on S3Client, s3TypeEnum:%s, keyRelative:%s, uploadId:%s",
+                s3TypeEnum, keyRelative, uploadId));
         abortMultipartUploadCounter.increment();
-        return abortMultipartUploadTimer.record(() -> {
-            AbortMultipartUploadRequest abortMultipartUploadRequest =
-                    AbortMultipartUploadRequest.builder()
-                            .bucket(getBucketByType(s3TypeEnum))
-                            .key(generateKey(s3TypeEnum, keyRelative))
-                            .uploadId(uploadId)
-                            .build();
+        return abortMultipartUploadTimer
+                .record(() -> {
+                    AbortMultipartUploadRequest abortMultipartUploadRequest =
+                            AbortMultipartUploadRequest.builder()
+                                    .bucket(getBucketByType(s3TypeEnum))
+                                    .key(generateKey(s3TypeEnum, keyRelative))
+                                    .uploadId(uploadId)
+                                    .build();
 
-            return Try.of(() -> s3Client.abortMultipartUpload(abortMultipartUploadRequest));
-        });
+                    return Try.of(() -> s3Client.abortMultipartUpload(abortMultipartUploadRequest));
+                });
     }
 
     /**
@@ -690,12 +688,14 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
      * @param update          is an update operation
      * @return {@code Try<PutObjectResponse>}
      */
-    private Try<PutObjectResponse> putObject(
+    private Try<PutObjectResponse> putObjectInternal(
             S3TypeEnum s3TypeEnum, String keyRelative, byte[] bytes, String
             contentEncoding, Map<String, String> metadata, Boolean update) {
 
         // handle empty relativeKey
-        if (isEmpty(keyRelative)) return Try.failure(keyRelativeEmptyException());
+        if (isEmpty(keyRelative)) {
+            return Try.failure(keyRelativeEmptyException());
+        }
 
         Boolean objectExists = doesObjectExistInternal(s3TypeEnum, keyRelative);
         if (!objectExists || update) {
@@ -735,7 +735,9 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
      */
     private Try<Boolean> deleteObjectInternal(S3TypeEnum s3TypeEnum, String keyRelative) {
         // handle empty relativeKey
-        if (isEmpty(keyRelative)) return Try.failure(keyRelativeEmptyException());
+        if (isEmpty(keyRelative)) {
+            return Try.failure(keyRelativeEmptyException());
+        }
 
         String bucket = getBucketByType(s3TypeEnum);
         String fullKey = generateKey(s3TypeEnum, keyRelative);
@@ -768,7 +770,9 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                                                            int maxKeys, String continuationToken) {
 
         // handle empty relativeKey
-        if (isEmpty(keyRelative)) return Try.failure(keyRelativeEmptyException());
+        if (isEmpty(keyRelative)) {
+            return Try.failure(keyRelativeEmptyException());
+        }
 
         ListObjectsV2Request.Builder requestBuilder = ListObjectsV2Request.builder()
                 .bucket(getBucketByType(s3TypeEnum))

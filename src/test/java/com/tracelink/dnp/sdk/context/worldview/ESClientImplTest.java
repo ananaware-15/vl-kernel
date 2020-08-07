@@ -7,7 +7,6 @@ import org.apache.commons.io.IOUtils;
 import org.apache.http.HttpHost;
 import org.elasticsearch.client.Response;
 import org.elasticsearch.client.RestClient;
-import org.elasticsearch.client.RestHighLevelClient;
 import org.junit.BeforeClass;
 import org.junit.ClassRule;
 import org.junit.Test;
@@ -45,8 +44,6 @@ public class ESClientImplTest {
     private static final String ELASTICSEARCH_PASSWORD = "changeme";
 
     private static RestClient restClient = null;
-
-    private static RestHighLevelClient restHighLevelClient = null;
 
     private static FirehoseClient firehoseClient = null;
 
@@ -145,7 +142,7 @@ public class ESClientImplTest {
                 "\"interests\": [ \"sports\", \"videogame\" ]}}";
 
         List<String> payload = Arrays.asList(payload1, payload2, payload3);
-        Try<PutRecordBatchResponse> response = elasticsearchClient.index(ESIndexEnumType.MUTABLE, payload);
+        Try<PutRecordBatchResponse> response = elasticsearchClient.index(ESIndexTypeEnum.MUTABLE, payload);
         assertEquals(0, response.get().failedPutCount().intValue());
         //Sleep for 1 sec to ensure that the indexing is done
         Thread.sleep(1000);
@@ -153,7 +150,7 @@ public class ESClientImplTest {
 
     @Test
     public void testSearch() throws IOException {
-        Try<Response> searchResponse = elasticsearchClient.search(ESIndexEnumType.MUTABLE, Arrays.asList("Hewitt", "surfing"));
+        Try<Response> searchResponse = elasticsearchClient.search(ESIndexTypeEnum.MUTABLE, Arrays.asList("Hewitt", "surfing"));
         String searchResult = IOUtils.toString(searchResponse.get().getEntity().getContent(), StandardCharsets.UTF_8);
 
         System.out.println("****** Search employee ******");
@@ -163,7 +160,7 @@ public class ESClientImplTest {
 
     @Test
     public void testGet() throws IOException {
-        Try<Response> getResponse = elasticsearchClient.get(ESIndexEnumType.MUTABLE, Arrays.asList("1", "2"));
+        Try<Response> getResponse = elasticsearchClient.get(ESIndexTypeEnum.MUTABLE, Arrays.asList("1", "2"));
         String getResult = IOUtils.toString(getResponse.get().getEntity().getContent(), StandardCharsets.UTF_8);
 
         System.out.println("****** Get employee ******");
@@ -173,7 +170,7 @@ public class ESClientImplTest {
 
     @Test
     public void testDelete() throws IOException {
-        Try<Response> deleteResponse = elasticsearchClient.delete(ESIndexEnumType.MUTABLE, Arrays.asList("1"));
+        Try<Response> deleteResponse = elasticsearchClient.delete(ESIndexTypeEnum.MUTABLE, Arrays.asList("1"));
         String deleteResult = IOUtils.toString(deleteResponse.get().getEntity().getContent(), StandardCharsets.UTF_8);
 
         System.out.println("****** Delete employee ******");

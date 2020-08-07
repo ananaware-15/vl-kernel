@@ -56,128 +56,128 @@ public class ESClientImplTest {
 
     private static ElasticSearchClientImpl elasticsearchClient = null;
 
-//    @ClassRule
-//    public static LocalStackContainer localstack = new LocalStackContainer()
-//            .withServices(FIREHOSE, IAM, ELASTICSEARCH_SERVICE, ELASTICSEARCH);
-//
-//    @BeforeClass
-//    public static void startContainers() throws InterruptedException {
-//        firehoseClient = FirehoseClient.builder()
-//                .endpointOverride(localstack.getEndpointOverride(FIREHOSE))
-//                .credentialsProvider(StaticCredentialsProvider.create(AwsBasicCredentials.create(
-//                        localstack.getAccessKey(), localstack.getSecretKey()
-//                )))
-//                .region(Region.of(localstack.getRegion()))
-//                .build();
-//
-//        iamClient = IamClient.builder()
-//                .endpointOverride(localstack.getEndpointOverride(IAM))
-//                .credentialsProvider(StaticCredentialsProvider.create(AwsBasicCredentials.create(
-//                        localstack.getAccessKey(), localstack.getSecretKey()
-//                )))
-//                .region(Region.of(localstack.getRegion()))
-//                .build();
-//
-//        esClient = ElasticsearchClient.builder()
-//                .endpointOverride(localstack.getEndpointOverride(ELASTICSEARCH_SERVICE))
-//                .credentialsProvider(StaticCredentialsProvider.create(AwsBasicCredentials.create(
-//                        localstack.getAccessKey(), localstack.getSecretKey()
-//                )))
-//                .region(Region.of(localstack.getRegion()))
-//                .build();
-//
-//        CreateElasticsearchDomainResponse esCreateDomainResponse =
-//                esClient.createElasticsearchDomain(build -> build.domainName("es1").build());
-//
-//        restClient = RestClient.builder(HttpHost.create(localstack.getEndpointOverride(ELASTICSEARCH).toString()))
-//                .build();
-//
-//        CreateRoleResponse createRoleResponse = iamClient.createRole(builder -> builder
-//                .roleName("super-role")
-//                .assumeRolePolicyDocument("{\n" +
-//                        "  \"Version\": \"2012-10-17\",\n" +
-//                        "  \"Statement\": [\n" +
-//                        "    {\n" +
-//                        "      \"Sid\": \"Stmt1572416334166\",\n" +
-//                        "      \"Action\": \"*\",\n" +
-//                        "      \"Effect\": \"Allow\",\n" +
-//                        "      \"Resource\": \"*\"\n" +
-//                        "    }\n" +
-//                        "  ]\n" +
-//                        "}")
-//                .build());
-//
-//        CreateDeliveryStreamResponse createDeliveryStreamResponse = firehoseClient.createDeliveryStream(builder -> builder
-//                .elasticsearchDestinationConfiguration(esDestBuilder -> esDestBuilder
-//                        .roleARN(createRoleResponse.role().arn())
-//                        .clusterEndpoint(localstack.getEndpointOverride(ELASTICSEARCH).toString())
-//                        .indexName("mutable")
-//                        .typeName("employee")
-//                        .build())
-//                .deliveryStreamType("DirectPut")
-//                .deliveryStreamName("mutable").build());
-//        assertEquals(createDeliveryStreamResponse.sdkHttpResponse().statusCode(), 200);
-//
-//        elasticsearchClient = new ElasticSearchClientImpl(restClient, firehoseClient);
-//
-//        String payload1 = "{\"employee\":" +
-//                " {\"id\": 1," +
-//                "\"first_name\" : \"Carlos\"," +
-//                "\"last_name\" : \"Moya\"," +
-//                "\"age\" : 25," +
-//                "\"about\" : \"I love to go rock climbing\"," +
-//                "\"interests\": [ \"sports\", \"music\" ]}}";
-//
-//        String payload2 = "{\"employee\":" +
-//                " {\"id\": 2," +
-//                "\"first_name\" : \"Andy\"," +
-//                "\"last_name\" : \"Roddick\"," +
-//                "\"age\" : 35," +
-//                "\"about\" : \"I love to go surfing\"," +
-//                "\"interests\": [ \"sports\", \"music\" ]}}";
-//
-//        String payload3 = "{\"employee\":" +
-//                " {\"id\": 3," +
-//                "\"first_name\" : \"Lleyton\"," +
-//                "\"last_name\" : \"Hewitt\"," +
-//                "\"age\" : 45," +
-//                "\"about\" : \"I love to go fishing\"," +
-//                "\"interests\": [ \"sports\", \"videogame\" ]}}";
-//
-//        List<String> payload = Arrays.asList(payload1, payload2, payload3);
-//        Try<PutRecordBatchResponse> response = elasticsearchClient.index(ESIndexEnumType.MUTABLE, payload);
-//        assertEquals(0, response.get().failedPutCount().intValue());
-//        //Sleep for 1 sec to ensure that the indexing is done
-//        Thread.sleep(1000);
-//    }
-//
-//    @Test
-//    public void testSearch() throws IOException {
-//        Try<Response> searchResponse = elasticsearchClient.search(ESIndexEnumType.MUTABLE, Arrays.asList("Hewitt", "surfing"));
-//        String searchResult = IOUtils.toString(searchResponse.get().getEntity().getContent(), StandardCharsets.UTF_8);
-//
-//        System.out.println("****** Search employee ******");
-//        System.out.println(JsonObject.fromJson(searchResult).get());
-//        assertEquals(2, JsonObject.fromJson(searchResult).get().getJsonObject("hits").getInteger("total").intValue());
-//    }
-//
-//    @Test
-//    public void testGet() throws IOException {
-//        Try<Response> getResponse = elasticsearchClient.get(ESIndexEnumType.MUTABLE, Arrays.asList("1", "2"));
-//        String getResult = IOUtils.toString(getResponse.get().getEntity().getContent(), StandardCharsets.UTF_8);
-//
-//        System.out.println("****** Get employee ******");
-//        System.out.println(JsonObject.fromJson(getResult).get());
-//        assertEquals(2, JsonObject.fromJson(getResult).get().getJsonObject("hits").getInteger("total").intValue());
-//    }
-//
-//    @Test
-//    public void testDelete() throws IOException {
-//        Try<Response> deleteResponse = elasticsearchClient.delete(ESIndexEnumType.MUTABLE, Arrays.asList("1"));
-//        String deleteResult = IOUtils.toString(deleteResponse.get().getEntity().getContent(), StandardCharsets.UTF_8);
-//
-//        System.out.println("****** Delete employee ******");
-//        System.out.println(JsonObject.fromJson(deleteResult).get());
-//        assertEquals(1, JsonObject.fromJson(deleteResult).get().getInteger("deleted").intValue());
-//    }
+    @ClassRule
+    public static LocalStackContainer localstack = new LocalStackContainer()
+            .withServices(FIREHOSE, IAM, ELASTICSEARCH_SERVICE, ELASTICSEARCH);
+
+    @BeforeClass
+    public static void startContainers() throws InterruptedException {
+        firehoseClient = FirehoseClient.builder()
+                .endpointOverride(localstack.getEndpointOverride(FIREHOSE))
+                .credentialsProvider(StaticCredentialsProvider.create(AwsBasicCredentials.create(
+                        localstack.getAccessKey(), localstack.getSecretKey()
+                )))
+                .region(Region.of(localstack.getRegion()))
+                .build();
+
+        iamClient = IamClient.builder()
+                .endpointOverride(localstack.getEndpointOverride(IAM))
+                .credentialsProvider(StaticCredentialsProvider.create(AwsBasicCredentials.create(
+                        localstack.getAccessKey(), localstack.getSecretKey()
+                )))
+                .region(Region.of(localstack.getRegion()))
+                .build();
+
+        esClient = ElasticsearchClient.builder()
+                .endpointOverride(localstack.getEndpointOverride(ELASTICSEARCH_SERVICE))
+                .credentialsProvider(StaticCredentialsProvider.create(AwsBasicCredentials.create(
+                        localstack.getAccessKey(), localstack.getSecretKey()
+                )))
+                .region(Region.of(localstack.getRegion()))
+                .build();
+
+        CreateElasticsearchDomainResponse esCreateDomainResponse =
+                esClient.createElasticsearchDomain(build -> build.domainName("es1").build());
+
+        restClient = RestClient.builder(HttpHost.create(localstack.getEndpointOverride(ELASTICSEARCH).toString()))
+                .build();
+
+        CreateRoleResponse createRoleResponse = iamClient.createRole(builder -> builder
+                .roleName("super-role")
+                .assumeRolePolicyDocument("{\n" +
+                        "  \"Version\": \"2012-10-17\",\n" +
+                        "  \"Statement\": [\n" +
+                        "    {\n" +
+                        "      \"Sid\": \"Stmt1572416334166\",\n" +
+                        "      \"Action\": \"*\",\n" +
+                        "      \"Effect\": \"Allow\",\n" +
+                        "      \"Resource\": \"*\"\n" +
+                        "    }\n" +
+                        "  ]\n" +
+                        "}")
+                .build());
+
+        CreateDeliveryStreamResponse createDeliveryStreamResponse = firehoseClient.createDeliveryStream(builder -> builder
+                .elasticsearchDestinationConfiguration(esDestBuilder -> esDestBuilder
+                        .roleARN(createRoleResponse.role().arn())
+                        .clusterEndpoint(localstack.getEndpointOverride(ELASTICSEARCH).toString())
+                        .indexName("mutable")
+                        .typeName("employee")
+                        .build())
+                .deliveryStreamType("DirectPut")
+                .deliveryStreamName("mutable").build());
+        assertEquals(createDeliveryStreamResponse.sdkHttpResponse().statusCode(), 200);
+
+        elasticsearchClient = new ElasticSearchClientImpl(restClient, firehoseClient);
+
+        String payload1 = "{\"employee\":" +
+                " {\"id\": 1," +
+                "\"first_name\" : \"John\"," +
+                "\"last_name\" : \"Smith\"," +
+                "\"age\" : 25," +
+                "\"about\" : \"I love to go rock climbing\"," +
+                "\"interests\": [ \"sports\", \"music\" ]}}";
+
+        String payload2 = "{\"employee\":" +
+                " {\"id\": 2," +
+                "\"first_name\" : \"Andy\"," +
+                "\"last_name\" : \"Roddick\"," +
+                "\"age\" : 35," +
+                "\"about\" : \"I love to go surfing\"," +
+                "\"interests\": [ \"sports\", \"music\" ]}}";
+
+        String payload3 = "{\"employee\":" +
+                " {\"id\": 3," +
+                "\"first_name\" : \"Lleyton\"," +
+                "\"last_name\" : \"Hewitt\"," +
+                "\"age\" : 45," +
+                "\"about\" : \"I love to go fishing\"," +
+                "\"interests\": [ \"sports\", \"videogame\" ]}}";
+
+        List<String> payload = Arrays.asList(payload1, payload2, payload3);
+        Try<PutRecordBatchResponse> response = elasticsearchClient.index(ESIndexEnumType.MUTABLE, payload);
+        assertEquals(0, response.get().failedPutCount().intValue());
+        //Sleep for 1 sec to ensure that the indexing is done
+        Thread.sleep(1000);
+    }
+
+    @Test
+    public void testSearch() throws IOException {
+        Try<Response> searchResponse = elasticsearchClient.search(ESIndexEnumType.MUTABLE, Arrays.asList("Hewitt", "surfing"));
+        String searchResult = IOUtils.toString(searchResponse.get().getEntity().getContent(), StandardCharsets.UTF_8);
+
+        System.out.println("****** Search employee ******");
+        System.out.println(JsonObject.fromJson(searchResult).get());
+        assertEquals(2, JsonObject.fromJson(searchResult).get().getJsonObject("hits").getInteger("total").intValue());
+    }
+
+    @Test
+    public void testGet() throws IOException {
+        Try<Response> getResponse = elasticsearchClient.get(ESIndexEnumType.MUTABLE, Arrays.asList("1", "2"));
+        String getResult = IOUtils.toString(getResponse.get().getEntity().getContent(), StandardCharsets.UTF_8);
+
+        System.out.println("****** Get employee ******");
+        System.out.println(JsonObject.fromJson(getResult).get());
+        assertEquals(2, JsonObject.fromJson(getResult).get().getJsonObject("hits").getInteger("total").intValue());
+    }
+
+    @Test
+    public void testDelete() throws IOException {
+        Try<Response> deleteResponse = elasticsearchClient.delete(ESIndexEnumType.MUTABLE, Arrays.asList("1"));
+        String deleteResult = IOUtils.toString(deleteResponse.get().getEntity().getContent(), StandardCharsets.UTF_8);
+
+        System.out.println("****** Delete employee ******");
+        System.out.println(JsonObject.fromJson(deleteResult).get());
+        assertEquals(1, JsonObject.fromJson(deleteResult).get().getInteger("deleted").intValue());
+    }
 }

@@ -23,9 +23,8 @@ public class ElasticSearchClientImpl implements ElasticSearchClient {
     private final FirehoseClient firehoseClient;
 
     public ElasticSearchClientImpl(RestClient elasticsearchRestClient, FirehoseClient firehoseClient) {
-        throw new UnsupportedOperationException("not yet implemented");
-       // this.elasticsearchRestClient = elasticsearchRestClient;
-       // this.firehoseClient = firehoseClient;
+        this.elasticsearchRestClient = elasticsearchRestClient;
+        this.firehoseClient = firehoseClient;
     }
 
     /**

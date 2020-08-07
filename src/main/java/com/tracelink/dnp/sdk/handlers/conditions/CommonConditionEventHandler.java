@@ -13,7 +13,9 @@ import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
 import com.tracelink.dnp.pojos.common.conditionresponsev1.CommonConditionResponseV1;
 import com.tracelink.dnp.pojos.common.conditionresponsev1.Data;
 import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
+import com.tracelink.dnp.sdk.utils.TransitionKey;
 
+import java.util.HashMap;
 import java.util.Map;
 
 import io.reactivex.Single;
@@ -25,34 +27,34 @@ import io.reactivex.Single;
         input = "common:condition:v1",
         output = "common:condition-response:v1"
 )
-public class TLConditionEventHandler extends DnpEventHandlerRx<CommonConditionV1, CommonConditionResponseV1> {
+public class CommonConditionEventHandler extends DnpEventHandlerRx<CommonConditionV1, CommonConditionResponseV1> {
 
-    Map<ConditionKey, Object> conditionMap;
+    Map<TransitionKey, Object> conditionMap;
 
     /**
      * Default Constructor.
      */
-    public TLConditionEventHandler() {
+    public CommonConditionEventHandler() {
+        conditionMap = new HashMap<>();
     }
 
 
-    public TLConditionEventHandler(Map<ConditionKey, Object> conditionMap) {
+    public CommonConditionEventHandler(Map<TransitionKey, Object> conditionMap) {
         this.conditionMap = conditionMap;
     }
 
     @Override
     public Single<CommonConditionResponseV1> processEvent(DnpContextRx context, CommonConditionV1 event) {
-
         return Single.just(event)
                 .map(requestEvent -> {
-                    context.log().debug("Workflow: TLConditionEventHandler got invoked");
+                    context.log().debug("Workflow: CommonConditionEventHandler got invoked");
                     return getConditionKey(event);
                 })
                 .flatMap(conditionKey -> {
                     Single<Boolean> result = Single.just(true);
-                    context.log().debug("Workflow: TLConditionEventHandler Before checking Map");
+                    context.log().debug("Workflow: CommonConditionEventHandler Before checking Map");
                     if (conditionMap.containsKey(conditionKey)) {
-                        context.log().debug("Workflow: TLConditionEventHandler Map contains key");
+                        context.log().debug("Workflow: CommonConditionEventHandler Map contains key");
                         TLCondition condition = (TLCondition) conditionMap.get(conditionKey);
                         result = condition.evaluateCondition(context, event);
                     }
@@ -63,8 +65,8 @@ public class TLConditionEventHandler extends DnpEventHandlerRx<CommonConditionV1
 
     }
 
-    private ConditionKey getConditionKey(CommonConditionV1 event) {
-        return new ConditionKey(event.getData().getFromState().getBaseState(),
+    private TransitionKey getConditionKey(CommonConditionV1 event) {
+        return new TransitionKey(event.getData().getFromState().getBaseState(),
                 event.getData().getToState().getBaseState(), event.getData().getObjectType());
     }
 }

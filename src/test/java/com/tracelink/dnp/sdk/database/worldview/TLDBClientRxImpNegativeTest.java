@@ -8,15 +8,16 @@ import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
-import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
 import com.tracelink.dnp.pojos.common.conditionresponsev1.CommonConditionResponseV1;
 import com.tracelink.dnp.pojos.common.conditionresponsev1.Data;
+import com.tracelink.dnp.pojos.common.transitionresponsev1.CommonTransitionResponseV1;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxNegativeTestImp;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.wv.client.api.TLDatabaseRx;
+import com.tracelink.wv.client.result.WriteResult;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 
 import io.reactivex.Single;
@@ -35,6 +36,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -141,6 +143,34 @@ public class TLDBClientRxImpNegativeTest {
         }
         verify(mockContext.getDnpContextRx().get().transport().events(),
                 times(1)).send(anyString(), any(), eq(CommonConditionResponseV1.class));
+        verify(mockContext.getDnpContextRx().get().transport().events(),
+                never()).send(anyString(), any(), eq(CommonTransitionResponseV1.class));
+    }
+
+    @Test
+    public void saveOneTransitionFailedNegativeTest() {
+        doReturn(TLDBTestUtils.getPositiveDbSaveForNegativeTest()).when(internalTLDB).saveOne(anyString(), any());
+        com.tracelink.wv.client.result.ReadResult result = TLDBTestUtils
+                .getMockInternalReadResult(TLDBTestUtils.jsonWithState("original", "originalSub"));
+        doReturn(Single.just(result)).when(internalTLDB).getOne(any(), any());
+        CommonConditionResponseV1 response = new CommonConditionResponseV1().withData(new Data().withIsConditionSuccess(true));
+        CommonTransitionResponseV1 response2 = new CommonTransitionResponseV1()
+                .withData(new com.tracelink.dnp.pojos.common.transitionresponsev1.Data().withIsTransitionSuccess(false));
+        WriteContext mockContext = mockWriteContext();
+        when(mockContext.getDnpContextRx().get().transport().events()
+                .send(anyString(), any(), eq(CommonConditionResponseV1.class))).thenReturn(Single.just(response));
+        when(mockContext.getDnpContextRx().get().transport().events()
+                .send(anyString(), any(), eq(CommonTransitionResponseV1.class))).thenReturn(Single.just(response2));
+        try {
+            clientRx.saveOne(TLDBTestUtils.jsonWithState("new", "newSub"), mockContext).blockingGet();
+            fail(FAILURE_MESSAGE);
+        } catch (Exception e) {
+            assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.TRANSITION_FAILED));
+        }
+        verify(mockContext.getDnpContextRx().get().transport().events(),
+                times(1)).send(anyString(), any(), eq(CommonConditionResponseV1.class));
+        verify(mockContext.getDnpContextRx().get().transport().events(),
+                times(1)).send(anyString(), any(), eq(CommonTransitionResponseV1.class));
     }
 
     @Test

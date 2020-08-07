@@ -16,6 +16,7 @@ import com.tracelink.dnp.api.annotation.TLApplicationModule;
 import com.tracelink.dnp.api.annotation.TLConditionHandler;
 import com.tracelink.dnp.api.annotation.TLHandler;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
+import com.tracelink.dnp.api.annotation.TLTransitionEventHandler;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.handlers.events.DnpEventHandler;
 import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
@@ -30,12 +31,13 @@ import com.tracelink.dnp.api.module.rx.DnpApplicationModuleRx;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.annotations.ScanResultHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.handlers.conditions.ConditionKey;
 import com.tracelink.dnp.sdk.utils.CommonEventHandlerHelper;
+import com.tracelink.dnp.sdk.utils.TransitionKey;
 import com.tracelink.dnp.utils.functional.Try;
 
 import io.reactivex.Single;
 
+import java.lang.annotation.Annotation;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -136,28 +138,73 @@ final class ScanUtils {
     }
 
     /**
+     * Builds common event handler info with a map of classes.
+     *
+     * @param moduleContext       - module context
+     * @param annotationProcessor - annotationProcessor
+     * @return Map of aplication verticle with the common evnet info
+     */
+    private Single<Map<Class, CommonEventHandlerHelper>> getCommonEventHandlerHelper(ModuleContext moduleContext,
+                                                                             AnnotationProcessor annotationProcessor) {
+        Single<Map<TransitionKey, Object>> conditionsMap = buildTransitionMap(moduleContext, annotationProcessor,
+                TLConditionHandler.class, getConditionKeyFunction());
+        Single<Map<TransitionKey, Object>> transitionsMap = buildTransitionMap(moduleContext, annotationProcessor,
+                TLTransitionEventHandler.class, getTransitionKeyFunction());
+        return Single.zip(conditionsMap, transitionsMap, (conditions, transitions) -> new CommonEventHandlerHelper()
+                .withTransitions(transitions)
+                .withConditions(conditions))
+                .map(commonHelper -> Map.of(DnpApplicationVerticleDelegateRx.class, commonHelper));
+    }
+
+    /**
      * Scans classes for Condition handlers and builds a map of conditionHandlers.
      *
      * @param moduleContext       module Context
      * @param annotationProcessor annotationProcessor
      * @return Map of condition handlers.
      */
-    private Single<Map<Class, CommonEventHandlerHelper>> buildConditionMap(
-            ModuleContext moduleContext, AnnotationProcessor annotationProcessor) {
+    protected Single<Map<TransitionKey, Object>> buildTransitionMap(ModuleContext moduleContext,
+                                                                    AnnotationProcessor annotationProcessor,
+                                                                    Class<? extends Annotation> annotation,
+                                                                    Function<Class, TransitionKey> keyFunction) {
         return annotationProcessor.findAnnotatedClasses(moduleContext.getJar(),
-                basePackageName, TLConditionHandler.class)
-                .map(classes -> classes.stream()
-                        .collect(Collectors.toMap(condition -> AnnotationProcessor
-                                        .getAnnotation(condition, TLConditionHandler.class)
-                                        .map(handler -> new ConditionKey(handler.fromState(),
-                                                handler.toState(), handler.objectSchema())).get(),
-                                condition -> Try.of(() -> condition.getDeclaredConstructor().newInstance())
-                                        //TODO Instead of returning an object, filter Try.failure with an error log.
-                                        .getOrElseGet(ex -> new Object()))))
-                .doOnError(err -> logger.error("Encountered issues while scanning for Conditions", err))
-                .onErrorReturnItem(Maps.newHashMap())
-                .map(conditionMap -> new CommonEventHandlerHelper(conditionMap))
-                .map(commonHelper -> Map.of(DnpApplicationVerticleDelegateRx.class, commonHelper));
+                basePackageName, annotation).map(classes -> classes.stream().collect(Collectors
+                .toMap(keyFunction, condition -> Try.of(() -> condition.getDeclaredConstructor().newInstance())
+                        .getOrElseGet(Try::failure)))).map(annotationMap -> {
+                            annotationMap.entrySet().stream().filter(entry ->
+                                    entry.getValue().getClass().isAssignableFrom(Try.class))
+                                    .map(Map.Entry::getKey).forEach(key -> logger
+                                    .error("Annotated class with params " + key
+                                    + " could not be instantiated. There needs to be a public default constructor."));
+                            annotationMap.values().removeIf(value -> value.getClass().isAssignableFrom(Try.class));
+                            return annotationMap;
+                        })
+                .doOnError(err -> logger.error("Encountered issues while scanning for annotated classes", err))
+                .onErrorReturnItem(Maps.newHashMap());
+    }
+
+    /**
+     * Gets the function necessary to populate the key for a map of condition handlers.
+     *
+     * @return key function
+     */
+    private Function<Class, TransitionKey> getConditionKeyFunction() {
+        return annotatedClass -> AnnotationProcessor
+                .getAnnotation(annotatedClass, TLConditionHandler.class)
+                .map(handler -> new TransitionKey(handler.fromState(),
+                        handler.toState(), handler.objectSchema())).get();
+    }
+
+    /**
+     * Gets the function necessary to populate the key for a map of transition handlers.
+     *
+     * @return key function
+     */
+    private Function<Class, TransitionKey> getTransitionKeyFunction() {
+        return annotatedClass -> AnnotationProcessor
+                .getAnnotation(annotatedClass, TLTransitionEventHandler.class)
+                .map(handler -> new TransitionKey(handler.fromState(),
+                        handler.toState(), handler.objectSchema())).get();
     }
 
     /**
@@ -175,17 +222,17 @@ final class ScanUtils {
         // Scan to find message handlers
         Single<Map<Class, List<Class>>> messageHandlersMap =
                 findTLMessageHandler(moduleContext, annotationProcessor);
-        //Scan for conditions
-        Single<Map<Class, CommonEventHandlerHelper>> conditionsMap = buildConditionMap(moduleContext,
+        //Scan for common event handler info
+        Single<Map<Class, CommonEventHandlerHelper>> commonHelperMap = getCommonEventHandlerHelper(moduleContext,
                 annotationProcessor);
 
-        return Single.zip(eventHandlersMap, modulesMap, messageHandlersMap, conditionsMap,
-                (events, modules, messages, conditions) -> {
+        return Single.zip(eventHandlersMap, modulesMap, messageHandlersMap, commonHelperMap,
+                (events, modules, messages, commonHelper) -> {
                 ScanResultHelper scanResultHelper = new ScanResultHelper()
                         .withEventHandlersMap(events)
                         .withModulesMap(modules)
                         .withMessageHandlersMap(messages)
-                        .withCommonHandlerInfo(conditions);
+                        .withCommonHandlerInfo(commonHelper);
                 return scanResultHelper;
             });
     }

@@ -6,7 +6,8 @@
 
 package com.tracelink.dnp.sdk.utils;
 
-import com.tracelink.dnp.sdk.handlers.conditions.TLConditionEventHandler;
+import com.tracelink.dnp.sdk.handlers.conditions.CommonConditionEventHandler;
+import com.tracelink.dnp.sdk.handlers.transitions.CommonTransitionEventHandler;
 
 import java.util.Arrays;
 import java.util.List;
@@ -20,14 +21,8 @@ import java.util.List;
 public class GlobalConstants {
     public static final String CROSS_REGION_HAS_NOT_BEEN_IMPLEMENTED = "Cross Region has not been implemented";
 
-    //todo:Add post transition event hanler TLNK-16950
-    public static final List<Class> COMMON_EVENT_HANDLERS = Arrays.asList(
-            TLConditionEventHandler.class
-    );
-
-    //todo:Add post transition event hanler name TLNK-16950
     public static final List<String> COMMON_EVENT_TOPICS = Arrays.asList(
-            "common:condition:v1"
+            "common:condition:v1",
+            "common:transition:v1"
     );
-
 }

@@ -4,16 +4,17 @@
  * www.tracelink.com
  */
 
-package com.tracelink.dnp.sdk.handlers.conditions;
+package com.tracelink.dnp.sdk.handlers.transitions;
 
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
-import com.tracelink.dnp.api.handlers.conditions.TLCondition;
-import com.tracelink.dnp.pojos.common.conditionresponsev1.CommonConditionResponseV1;
-import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
-import com.tracelink.dnp.pojos.common.conditionv1.Data;
-import com.tracelink.dnp.pojos.common.conditionv1.WorkflowState;
+import com.tracelink.dnp.api.handlers.transitions.TLTransition;
+import com.tracelink.dnp.pojos.common.transitionresponsev1.CommonTransitionResponseV1;
+import com.tracelink.dnp.pojos.common.transitionv1.CommonTransitionV1;
+import com.tracelink.dnp.pojos.common.transitionv1.Data;
+import com.tracelink.dnp.pojos.common.transitionv1.WorkflowState;
+import com.tracelink.dnp.sdk.utils.TransitionKey;
 
 import junit.framework.TestCase;
 
@@ -33,7 +34,6 @@ import java.util.HashMap;
 import io.reactivex.Single;
 
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
@@ -45,48 +45,48 @@ import static org.mockito.Mockito.when;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
 @PrepareForTest({DnpContextRx.class})
-public class TLConditionEventHandlerTest extends TestCase {
+public class CommonTransitionEventHandlerTest extends TestCase {
     private static final String FROM_STATE = "original";
     private static final String TO_STATE = "new";
     private static final String OBJECT_TYPE = "typeDef";
 
     private static DnpContextRx context;
-    private static TLConditionEventHandler handler;
-    private static CommonConditionV1 event;
+    private static CommonTransitionEventHandler handler;
+    private static CommonTransitionV1 event;
 
-    private static ConditionKey defaultKey = new ConditionKey(FROM_STATE, TO_STATE, OBJECT_TYPE);
+    private static TransitionKey defaultKey = new TransitionKey(FROM_STATE, TO_STATE, OBJECT_TYPE);
 
     @BeforeClass
     public static void before() {
         System.out.println("*************************************************************");
-        System.out.println(String.format("**** Begin Test %s", TLConditionEventHandlerTest.class.getSimpleName()));
+        System.out.println(String.format("**** Begin Test %s", CommonTransitionEventHandlerTest.class.getSimpleName()));
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
 
         context = spy(DnpContextRx.class);
         when(context.log()).thenReturn(mock(ContextLogger.class));
-        handler = spy(TLConditionEventHandler.class);
-        event = new CommonConditionV1();
+        handler = spy(CommonTransitionEventHandler.class);
+        event = new CommonTransitionV1();
     }
 
     @AfterClass
     public static void afterClass() {
         System.out.println("*************************************************************");
-        System.out.println(String.format("**** End Test %s", TLConditionEventHandlerTest.class.getSimpleName()));
+        System.out.println(String.format("**** End Test %s", CommonTransitionEventHandlerTest.class.getSimpleName()));
         System.out.println("*************************************************************");
     }
 
     @Before
     public void beforeTest() {
-        TLCondition defaultCondition = spy(new TLCondition() {
+        TLTransition defaultTransition = spy(new TLTransition() {
             @Override
-            public Single<Boolean> evaluateCondition(DnpContextRx dnpContextRx, TLObject tlObject) {
-                return Single.just(Boolean.valueOf(((CommonConditionV1) tlObject).getData().getPayloadRef()));
+            public Single<Boolean> triggerTransition(DnpContextRx dnpContextRx, TLObject tlObject) {
+                return Single.just(Boolean.valueOf(((CommonTransitionV1) tlObject).getData().getPayloadRef()));
             }
         });
 
-        handler.conditionMap = new HashMap<>();
-        handler.conditionMap.put(defaultKey, defaultCondition);
+        handler.transitionMap = new HashMap<>();
+        handler.transitionMap.put(defaultKey, defaultTransition);
     }
 
     @Test
@@ -94,12 +94,12 @@ public class TLConditionEventHandlerTest extends TestCase {
         event.withData(new Data().withFromState(new WorkflowState().withBaseState(FROM_STATE))
                 .withToState(new WorkflowState().withBaseState(TO_STATE)).withObjectType(OBJECT_TYPE)
         .withPayloadRef("true"));
-        CommonConditionResponseV1 response = handler.processEvent(context, event).blockingGet();
+        CommonTransitionResponseV1 response = handler.processEvent(context, event).blockingGet();
 
-        assertTrue(response.getData().getIsConditionSuccess());
+        assertTrue(response.getData().getIsTransitionSuccess());
 
-        TLCondition tlCondition = (TLCondition) handler.conditionMap.get(defaultKey);
-        verify(tlCondition, times(1)).evaluateCondition(any(), any());
+        TLTransition TLTransition = (TLTransition) handler.transitionMap.get(defaultKey);
+        verify(TLTransition, times(1)).triggerTransition(any(), any());
 
     }
 
@@ -108,24 +108,24 @@ public class TLConditionEventHandlerTest extends TestCase {
         event.withData(new Data().withFromState(new WorkflowState().withBaseState("differentState"))
                 .withToState(new WorkflowState().withBaseState(TO_STATE)).withObjectType(OBJECT_TYPE)
                 .withPayloadRef("true"));
-        CommonConditionResponseV1 response = handler.processEvent(context, event).blockingGet();
+        CommonTransitionResponseV1 response = handler.processEvent(context, event).blockingGet();
 
-        assertTrue(response.getData().getIsConditionSuccess());
+        assertTrue(response.getData().getIsTransitionSuccess());
 
-        TLCondition tlCondition = (TLCondition) handler.conditionMap.get(defaultKey);
-        verify(tlCondition, never()).evaluateCondition(any(), any());
+        TLTransition TLTransition = (TLTransition) handler.transitionMap.get(defaultKey);
+        verify(TLTransition, never()).triggerTransition(any(), any());
     }
 
     @Test
-    public void testConditionFailed() {
+    public void testTransitionFailed() {
         event.withData(new Data().withFromState(new WorkflowState().withBaseState(FROM_STATE))
                 .withToState(new WorkflowState().withBaseState(TO_STATE)).withObjectType(OBJECT_TYPE)
                 .withPayloadRef("false"));
-        CommonConditionResponseV1 response = handler.processEvent(context, event).blockingGet();
+        CommonTransitionResponseV1 response = handler.processEvent(context, event).blockingGet();
 
-        assertFalse(response.getData().getIsConditionSuccess());
+        assertFalse(response.getData().getIsTransitionSuccess());
 
-        TLCondition tlCondition = (TLCondition) handler.conditionMap.get(defaultKey);
-        verify(tlCondition, times(1)).evaluateCondition(any(), any());
+        TLTransition TLTransition = (TLTransition) handler.transitionMap.get(defaultKey);
+        verify(TLTransition, times(1)).triggerTransition(any(), any());
     }
 }

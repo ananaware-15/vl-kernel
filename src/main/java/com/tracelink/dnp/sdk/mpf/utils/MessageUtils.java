@@ -116,7 +116,7 @@ public class MessageUtils {
         DNPMessageHeaderInternal dnpMessageHeaderInternal = new DNPMessageHeaderInternal();
         HeaderContextV2 contextV2 = headerV2.getContext();
 
-        //TODO Networkobject id and authz token？
+        //TODO Networkobject id and authz token?
         dnpMessageHeaderInternal.setOwnerId(contextV2.getOwnerId());
         dnpMessageHeaderInternal.setAppName(contextV2.getAppName());
         dnpMessageHeaderInternal.setLicensePlate(headerV2.getLicensePlate());

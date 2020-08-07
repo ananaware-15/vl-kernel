@@ -1,8 +1,6 @@
 package com.tracelink.dnp.sdk;
 
 import com.google.common.collect.Lists;
-import com.google.common.collect.Maps;
-import com.tracelink.dnp.api.annotation.TLConditionHandler;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.annotations.ScanResultHelper;
@@ -10,11 +8,9 @@ import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.OpaConfigurationConstants;
 import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.handlers.conditions.ConditionKey;
 import com.tracelink.dnp.sdk.healthcheck.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.healthcheck.TldbHealthCheck;
 import com.tracelink.dnp.sdk.logging.LogLicensePlate;
-import com.tracelink.dnp.sdk.utils.CommonEventHandlerHelper;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.InitialSettings;
 import com.tracelink.dnp.sdk.utils.JsUtils;
@@ -28,15 +24,11 @@ import io.reactivex.Single;
 import io.vertx.core.json.Json;
 
 import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.lang3.tuple.Pair;
 
 import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 
 @SuppressWarnings("rawtypes")
 public class TLApplicationVerticle extends TLBaseVerticle {
@@ -155,14 +147,12 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
         return scanResultHelperSingle
                 .flatMapCompletable(scanResultHelper ->
-
                         Observable.fromIterable(internalDelegates)
                                 .flatMapCompletable(delegate ->
                                         delegate.registerConsumers(moduleContext, scanResultHelper)
                                                 .onErrorResumeNext(ex -> {
                                                     baseLogger.error("failed to register consumers", ex);
                                                     return Completable.complete();
-
                                                 })
                                         .andThen(delegate.startMessagePipelineManager(moduleContext, scanResultHelper))
                                 ));

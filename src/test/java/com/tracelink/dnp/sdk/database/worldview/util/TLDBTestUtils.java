@@ -9,6 +9,7 @@ import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
 import com.tracelink.dnp.sdk.database.worldview.WorldviewDatabaseImpl;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.wv.client.result.ReadResultEntry;
+import com.tracelink.wv.client.result.WriteResultEntry;
 import com.tracelink.wv.common.model.misc.Metadata;
 import com.tracelink.wv.common.util.Guid;
 import org.mockito.ArgumentMatchers;
@@ -18,6 +19,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.stream.Collectors;
+
+import io.reactivex.Single;
 
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.randomKey;
 import static org.junit.Assert.assertTrue;
@@ -208,6 +211,15 @@ public class TLDBTestUtils {
         PowerMockito.when(builder.build()).thenReturn(client);
         PowerMockito.mockStatic(WorldviewDatabaseImpl.class);
         PowerMockito.when(WorldviewDatabaseImpl.builder()).thenReturn(builder);
+    }
+
+    public static Single<com.tracelink.wv.client.result.WriteResult> getPositiveDbSaveForNegativeTest() {
+        return Single.just(
+                com.tracelink.wv.client.result.WriteResult.builder().withEntry(WriteResultEntry.builder()
+                        .withPrimaryKey(Guid.type1())
+                        .withPayload(Guid.type1())
+                        .withMetadata(Metadata.builder().setDbTxId(1).setDataVersion(1).build())
+                        .build()).build());
     }
 
     //TODO remove once the state variables for objects are not inside a data object anymore

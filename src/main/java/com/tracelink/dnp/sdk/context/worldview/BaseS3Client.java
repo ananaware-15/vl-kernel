@@ -2,11 +2,12 @@ package com.tracelink.dnp.sdk.context.worldview;
 
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
-import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.models.s3.DynamicS3;
 import com.tracelink.dnp.sdk.models.s3.EphemeralS3;
@@ -23,10 +24,10 @@ import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
-import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PresignedGetObjectRequest;
+
 import java.net.URISyntaxException;
 import java.time.Duration;
 import java.util.List;
@@ -40,6 +41,9 @@ import static java.util.Objects.isNull;
 import static org.apache.commons.lang3.StringUtils.isEmpty;
 import static org.apache.commons.lang3.StringUtils.join;
 
+/*
+    Contains common code shared by S3ClientImpl and S3ClientRxImpl
+ */
 public abstract class BaseS3Client {
 
     protected Map<String, S3BucketConfiguration> bucketMap;
@@ -55,30 +59,32 @@ public abstract class BaseS3Client {
     protected final S3Client s3Client;
     protected final S3AsyncClient s3AsyncClient;
 
+    // type of buckets supported
     protected static final List<Class<? extends IS3Category>> S3_BUCKET_TYPE_CLASSES =
             Lists.newArrayList(DynamicS3.class, StaticS3.class, EphemeralS3.class);
 
-    protected BaseS3Client(String dataspace,
-                           String application,
+    /**
+     * Constructor
+     *
+     * @param eventHeaders  eventHeaders from dnp context
+     * @param clientConfig  aws client configuration
+     * @param s3Client      instance of aws s3 client
+     * @param s3AsyncClient instance of aws s3 async client
+     * @param contextLogger context logger
+     */
+    protected BaseS3Client(EventHeaders eventHeaders,
                            AwsClientConfiguration clientConfig,
+                           S3Client s3Client,
+                           S3AsyncClient s3AsyncClient,
                            ContextLogger contextLogger) {
 
-        this.dataspace = dataspace;
-        this.application = application;
+        this.dataspace = eventHeaders.dataSpace();
+        this.application = eventHeaders.appName();
         this.contextLogger = contextLogger;
         this.s3Configuration = clientConfig.getS3Configuration();
 
-        this.s3Client = S3Client.builder()
-                .credentialsProvider(clientConfig.getCredentialsProvider())
-                .overrideConfiguration(clientConfig.getClientOverrides())
-                .region(clientConfig.getRegion())
-                .build();
-
-        this.s3AsyncClient = S3AsyncClient.builder()
-                .credentialsProvider(clientConfig.getCredentialsProvider())
-                .overrideConfiguration(clientConfig.getClientOverrides())
-                .region(clientConfig.getRegion())
-                .build();
+        this.s3Client = s3Client;
+        this.s3AsyncClient = s3AsyncClient;
 
         this.presigner = S3Presigner.builder()
                 .credentialsProvider(clientConfig.getCredentialsProvider())
@@ -88,152 +94,6 @@ public abstract class BaseS3Client {
         Try.run(this::initialize)
                 .onFailure(e -> contextLogger.error("Failed to initialize s3 instance", e))
                 .orElseThrow(e -> new RuntimeException("Failed to initialize S3", e));
-    }
-
-
-    public Map<Class<? extends IS3Category>, List<String>> getS3TypeToBucketMap() {
-        return s3TypeToBucketMap;
-    }
-
-    public Map<String, S3BucketConfiguration> getBucketMap() {
-        return bucketMap;
-    }
-
-    private String getBucketOrDefault(String bucketName) {
-        return isEmpty(bucketName) ? defaultBucketName : bucketName;
-    }
-
-    public String getDefaultBucketName() {
-        return defaultBucketName;
-    }
-
-    /**
-     * Get the bucket for the given type.
-     *
-     * @param bucketType - Bucket type
-     * @return Bucket name on success; empty string otherwise
-     */
-    public String getBucketByType(Class<? extends IS3Category> bucketType) {
-        return this.getS3TypeToBucketMap()
-                .getOrDefault(bucketType, Lists.newArrayList())
-                .stream()
-                .map(bucketName -> getBucketMap().getOrDefault(bucketName, null))
-                .filter(Objects::nonNull)
-                .map(S3BucketConfiguration::getBucket)
-                .findFirst()
-                .orElse("");
-    }
-
-    /**
-     * Overloaded method that wraps its "sibling", by converting the Enum to the BucketType classes.
-     * @param s3TypeEnum :
-     * @return bucket name
-     */
-    public String getBucketByType(S3TypeEnum s3TypeEnum) {
-        switch (s3TypeEnum) {
-            case EPHEMERAL:
-                return getBucketByType(EphemeralS3.class);
-            case STATIC:
-                return getBucketByType(StaticS3.class);
-
-            case DYNAMIC:
-            default:
-                // For now we'll return the Dynamic type for default.
-                return getBucketByType(DynamicS3.class);
-        }
-    }
-
-    /**
-     * Generates Full S3 Path/Key
-     * @param s3TypeEnum Bucket Compartment Type
-     * @param keyRelative Suffix
-     * @return String representation of S3 key path
-     */
-    protected String generateKey(S3TypeEnum s3TypeEnum, String keyRelative) {
-        String delimiter = "/";
-        return String.join(delimiter,
-                s3TypeEnum.toString().toLowerCase(),
-                dataspace,
-                application,
-                keyRelative
-        );
-    }
-
-    protected String getPresignedUrlInternal(S3TypeEnum s3TypeEnum, String keyRelative, int signatureDurationInMinutes)
-            throws NotFoundException, URISyntaxException {
-        final String bucket = this.getBucketByType(s3TypeEnum);
-        final String fullKey = this.generateKey(s3TypeEnum, keyRelative);
-
-        if (doesObjectExist(bucket, fullKey)) {
-
-            GetObjectRequest getObjectRequest =
-                    GetObjectRequest.builder()
-                            .bucket(bucket)
-                            .key(fullKey)
-                            .build();
-
-            // Create a GetObjectPresignRequest to specify the signature duration
-            GetObjectPresignRequest getObjectPresignRequest =
-                    GetObjectPresignRequest.builder()
-                            .signatureDuration(Duration.ofMinutes(signatureDurationInMinutes))
-                            .getObjectRequest(getObjectRequest)
-                            .build();
-
-            PresignedGetObjectRequest presignedRequest =
-                    presigner.presignGetObject(getObjectPresignRequest);
-
-            return presignedRequest.url().toURI().toString();
-        }
-        throw new NotFoundException(
-                String.format("Cannot get presigned URL since the bucket %s, key %s does not exist",
-                        bucket,
-                        fullKey));
-    }
-
-    /*
-     * *
-     * Internal implementation to check if object exists.
-     *
-     * NOTE: this should be used for all internal calls, so we aren't double dipping to get bucket or build key
-     *
-     * @param bucket S3 bucketName
-     * @param fullKey prefix + keyRelative
-     * @return Boolean
-     */
-    protected Boolean doesObjectExist(String bucket, String fullKey) {
-        if (!isEmpty(fullKey)) {
-            HeadObjectRequest request = HeadObjectRequest.builder()
-                    .bucket(bucket)
-                    .key(fullKey)
-                    .build();
-
-            try {
-                HeadObjectResponse response = s3Client.headObject(request);
-                return true;
-            } catch (NoSuchKeyException e) {
-                return false;
-            }
-        }
-        return false;
-    }
-
-    protected Boolean doesObjectExistInternal(S3TypeEnum s3TypeEnum, String keyRelative) {
-        if (!isEmpty(keyRelative)) {
-            return doesObjectExist(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative));
-        }
-        return false;
-    }
-
-    protected void gorBuilder(String bucketName, String key, GetObjectRequest.Builder gor) {
-        gor.key(key).bucket(bucketName);
-    }
-
-    protected void porBuilder(String bucketName, String key, PutObjectRequest.Builder por) {
-        por.key(key).bucket(bucketName);
-    }
-
-    protected InternalServerErrorException throwInternalServerError(Throwable throwable) {
-        return new InternalServerErrorException("IntervalServerError [500]", throwable);
     }
 
     private void initialize() throws Exception {
@@ -323,7 +183,7 @@ public abstract class BaseS3Client {
 
         bucketMap = s3Configuration.getConfiguredBuckets().stream()
                 .collect(Collectors.toMap(S3BucketConfiguration::getBucketName, Function.identity()));
-        s3TypeToBucketMap =  getBucketNamesForS3TypeMap();
+        s3TypeToBucketMap = getBucketNamesForS3TypeMap();
         // Potentially local vars
         Boolean failOnClassNotMapped = s3Configuration.getFailOnClassNotMapped();
     }
@@ -345,7 +205,7 @@ public abstract class BaseS3Client {
 
             s3Configuration.getS3Category2BucketMappings().forEach(m -> {
 
-                Try<Class<? extends IS3Category>> clazzTry = Try.of(() -> S3ClientRxImpl.S3_BUCKET_TYPE_CLASSES.stream()
+                Try<Class<? extends IS3Category>> clazzTry = Try.of(() -> S3_BUCKET_TYPE_CLASSES.stream()
                         .filter(is3Category -> (Objects.equals(Optional.ofNullable(is3Category)
                                 .map(Class::getSimpleName)
                                 .orElse(""), m.getS3Category())))
@@ -360,9 +220,199 @@ public abstract class BaseS3Client {
         }
     }
 
+
+    public Map<Class<? extends IS3Category>, List<String>> getS3TypeToBucketMap() {
+        return s3TypeToBucketMap;
+    }
+
+    public Map<String, S3BucketConfiguration> getBucketMap() {
+        return bucketMap;
+    }
+
+    private String getBucketOrDefault(String bucketName) {
+        return isEmpty(bucketName) ? defaultBucketName : bucketName;
+    }
+
+    public String getDefaultBucketName() {
+        return defaultBucketName;
+    }
+
+    /**
+     * Get the bucket for the given type.
+     *
+     * @param bucketType - Bucket type
+     * @return Bucket name on success; empty string otherwise
+     */
+    public String getBucketByType(Class<? extends IS3Category> bucketType) {
+        return this.getS3TypeToBucketMap()
+                .getOrDefault(bucketType, Lists.newArrayList())
+                .stream()
+                .map(bucketName -> getBucketMap().getOrDefault(bucketName, null))
+                .filter(Objects::nonNull)
+                .map(S3BucketConfiguration::getBucket)
+                .findFirst()
+                .orElse("");
+    }
+
+    /**
+     * Overloaded method that wraps its "sibling", by converting the Enum to the BucketType classes.
+     *
+     * @param s3TypeEnum :
+     * @return bucket name
+     */
+    public String getBucketByType(S3TypeEnum s3TypeEnum) {
+        switch (s3TypeEnum) {
+            case EPHEMERAL:
+                return getBucketByType(EphemeralS3.class);
+            case STATIC:
+                return getBucketByType(StaticS3.class);
+
+            case DYNAMIC:
+            default:
+                // For now we'll return the Dynamic type for default.
+                return getBucketByType(DynamicS3.class);
+        }
+    }
+
+    /**
+     * Generates Full S3 Path/Key
+     *
+     * @param s3TypeEnum  Bucket Compartment Type
+     * @param keyRelative Suffix
+     * @return String representation of S3 key path
+     */
+    protected String generateKey(S3TypeEnum s3TypeEnum, String keyRelative) {
+        String delimiter = "/";
+        return String.join(delimiter,
+                s3TypeEnum.toString().toLowerCase(),
+                dataspace,
+                application,
+                keyRelative
+        );
+    }
+
+    /**
+     * Internal implementation to get the presigned url
+     *
+     * @param s3TypeEnum                 s3TypeEnum
+     * @param keyRelative                keyRelative
+     * @param signatureDurationInMinutes signatureDurationInMinutes
+     * @return presigned url string
+     * @throws NotFoundException  NotFoundException
+     * @throws URISyntaxException URISyntaxException
+     */
+    protected String getPresignedUrlInternal(S3TypeEnum s3TypeEnum, String keyRelative, int signatureDurationInMinutes)
+            throws NotFoundException, URISyntaxException {
+        final String bucket = this.getBucketByType(s3TypeEnum);
+        final String fullKey = this.generateKey(s3TypeEnum, keyRelative);
+
+        if (doesObjectExist(bucket, fullKey)) {
+
+            GetObjectRequest getObjectRequest =
+                    GetObjectRequest.builder()
+                            .bucket(bucket)
+                            .key(fullKey)
+                            .build();
+
+            // Create a GetObjectPresignRequest to specify the signature duration
+            GetObjectPresignRequest getObjectPresignRequest =
+                    GetObjectPresignRequest.builder()
+                            .signatureDuration(Duration.ofMinutes(signatureDurationInMinutes))
+                            .getObjectRequest(getObjectRequest)
+                            .build();
+
+            PresignedGetObjectRequest presignedRequest =
+                    presigner.presignGetObject(getObjectPresignRequest);
+
+            return presignedRequest.url().toURI().toString();
+        }
+        throw new NotFoundException(
+                String.format("Cannot get presigned URL since the bucket %s, key %s does not exist",
+                        bucket,
+                        fullKey));
+    }
+
+    /*
+     * Internal implementation to check if object exists.
+     *
+     * NOTE: this should be used for all internal calls, so we aren't double dipping to get bucket or build key
+     *
+     * @param bucket S3 bucketName
+     * @param fullKey prefix + keyRelative
+     * @return Boolean
+     */
+    protected Boolean doesObjectExist(String bucket, String fullKey) {
+        if (!isEmpty(fullKey)) {
+            HeadObjectRequest request = HeadObjectRequest.builder()
+                    .bucket(bucket)
+                    .key(fullKey)
+                    .build();
+
+            try {
+                HeadObjectResponse response = s3Client.headObject(request);
+                return true;
+            } catch (NoSuchKeyException e) {
+                return false;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Internal implementation to check if object exists
+     *
+     * @param s3TypeEnum  s3TypeEnum
+     * @param keyRelative keyRelative
+     * @return Boolean
+     */
+    protected Boolean doesObjectExistInternal(S3TypeEnum s3TypeEnum, String keyRelative) {
+        if (!isEmpty(keyRelative)) {
+            return doesObjectExist(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative));
+        }
+        return false;
+    }
+
+    /**
+     * Internal implementation to get the object's metadata
+     *
+     * @param s3TypeEnum  s3TypeEnum
+     * @param keyRelative keyRelative
+     * @return Map<String, String>
+     */
+    protected Map<String, String> getObjectMetadataInternal(S3TypeEnum s3TypeEnum, String keyRelative) {
+        if (!isEmpty(keyRelative)) {
+            String bucket = getBucketByType(s3TypeEnum);
+            String fullKey = generateKey(s3TypeEnum, keyRelative);
+            HeadObjectRequest request = HeadObjectRequest.builder()
+                    .bucket(bucket)
+                    .key(fullKey)
+                    .build();
+            try {
+                HeadObjectResponse response = s3Client.headObject(request);
+                return response.metadata();
+            } catch (NoSuchKeyException e) {
+                contextLogger.info(
+                        String.format("Trying to get metadata for object, which does not exists (bucket=%s, key=%s)",
+                                bucket, fullKey));
+            }
+        }
+        return null;
+    }
+
+    /*
+        Exceptions
+     */
+    protected InternalServerErrorException throwInternalServerError(Throwable throwable) {
+        return new InternalServerErrorException("IntervalServerError [500]", throwable);
+    }
+
     protected NotFoundException createNotFoundException(String bucket, String fullKey) {
         return new NotFoundException(String.format("S3 object in bucket %s with fullKey %s does not exist",
                 bucket,
                 fullKey));
+    }
+
+    protected BadRequestException keyRelativeEmptyException() {
+        return new BadRequestException("keyRelative cannot be empty");
     }
 }

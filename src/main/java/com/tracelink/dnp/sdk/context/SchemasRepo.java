@@ -21,6 +21,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
@@ -131,6 +132,7 @@ public class SchemasRepo implements TLCache {
     public Maybe<Map<String, String>> getSchemasForApp(String appName) {
         return vertx.rxExecuteBlocking(promise -> {
             var ouput = Try.of(() -> schemasCache.getIfPresent(appName))
+                    .filter(Objects::nonNull)
                     .getOrElseGet(error -> new HashMap<>());
             promise.complete(ouput);
         });

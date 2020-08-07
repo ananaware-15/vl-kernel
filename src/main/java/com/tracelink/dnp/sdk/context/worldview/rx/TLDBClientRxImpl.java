@@ -88,21 +88,26 @@ public class TLDBClientRxImpl implements TLDBClientRx {
     private Single<TLDatabaseRx> loadSchema(TLDatabaseRx db, ContextLogger logger) {
         if (appName != null) {
             logger.info("loading schemas of app {} to db {}", appName, dbName);
-            List<String> schemas =
-                    SchemasRepo.getInstance(logger).getListOfTypesAndRelationshipsSchemasForApp(appName);
-            if (schemas == null || schemas.isEmpty()) {
-                logger.warn("schemas is not found for {}. Will skip schema loading.", appName);
-                return Single.just(db);
-            } else {
-                return insertSchema(db, schemas, logger)
-                        .map(writeResults -> {
-                            logger.info("Loaded {} schemas to TLDB for app {} in dataspace {}",
-                                    schemas.size(), appName, dataspace);
-                            return db;
-                        })
-                        .doOnError(e -> logger.error("error in loading schema for app {} in dataspace {}.",
-                                appName, dataspace, e));
-            }
+            var schemasList =
+                    SchemasRepo.getInstance(vertx, logger)
+                            .getListOfTypesAndRelationshipsSchemasForApp(appName);
+
+            return schemasList.flatMapSingle(schemas -> {
+                if (schemas == null || schemas.isEmpty()) {
+                    logger.warn("schemas is not found for {}. Will skip schema loading.", appName);
+                    return Single.just(db);
+                } else {
+                    return insertSchema(db, schemas, logger)
+                            .map(writeResults -> {
+                                logger.info("Loaded {} schemas to TLDB for app {} in dataspace {}",
+                                        schemas.size(), appName, dataspace);
+                                return db;
+                            })
+                            .doOnError(e -> logger.error("error in loading schema for app {} in dataspace {}.",
+                                    appName, dataspace, e));
+                }
+            });
+
         } else {
             logger.warn("appName is not assigned for {}, will skip schema loading.", dbName);
             return Single.just(db);

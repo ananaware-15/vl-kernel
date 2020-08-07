@@ -146,7 +146,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
      * @param s3AsyncClient Aws S3 async client
      * @param contextLogger context logger {@link ContextLogger}
      */
-    protected S3ClientRxImpl(
+    public S3ClientRxImpl(
             EventHeaders headers,
             AwsClientConfiguration clientConfig,
             S3Client s3Client,

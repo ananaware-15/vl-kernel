@@ -15,8 +15,11 @@ import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.DnpException;
+import com.tracelink.dnp.api.exceptions.GatewayTimeoutException;
 import com.tracelink.dnp.api.exceptions.HttpCodedException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.api.exceptions.NotFoundException;
+import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
@@ -24,8 +27,10 @@ import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.exceptions.DnpContextInitializationException;
 import com.tracelink.dnp.sdk.exceptions.HandlerException;
+import com.tracelink.dnp.sdk.exceptions.TooManyRetriesException;
 import com.tracelink.dnp.sdk.handlers.events.DnpEventProcessor;
 import com.tracelink.dnp.sdk.logging.ContextKeys;
+import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.ErrorHandlingUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
@@ -41,10 +46,11 @@ import io.reactivex.MaybeSource;
 import io.reactivex.Single;
 import io.reactivex.disposables.Disposable;
 import io.reactivex.functions.Function;
-import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.eventbus.DeliveryOptions;
+import io.vertx.core.eventbus.ReplyException;
 import io.vertx.core.json.Json;
 import io.vertx.core.json.jackson.JacksonCodec;
+import io.vertx.reactivex.RxHelper;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.EventBus;
 import io.vertx.reactivex.core.eventbus.Message;
@@ -155,10 +161,11 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     }
 
     protected Completable baseUnregister() {
-        return Completable.fromAction(() -> {
-            this.consumerDisposable.dispose();
-            this.messageConsumer.unregister();
-        });
+        return Completable.fromAction(() -> this.consumerDisposable.dispose())
+                .andThen(Completable.defer(messageConsumer::rxUnregister))
+                .doOnError(err -> defaultLogger.error("Error While Unregistering Consumer:", err))
+                .doOnComplete(() -> defaultLogger.info("Handler unregistered successfully :{}",
+                        this.messageConsumer.address()));
     }
 
     protected abstract String getLoggerName();
@@ -194,8 +201,24 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
 
                     messageConsumer = eventBus.consumer(address);
                     consumerDisposable = messageConsumer
-                            .toObservable()
-                            .flatMapCompletable(request -> processEvent(request, topic, replyTopic))
+                            .toFlowable()
+                            .onBackpressureDrop(msg -> {
+                                ErrorHandlingUtils errorHandlingUtils = new ErrorHandlingUtils();
+                                defaultLogger.info("Backpressure detected dropping");
+                                var err = errorHandlingUtils.createDnpError(
+                                        new ServiceTemporaryUnavailableException(moduleContext.getAppName()),
+                                        msg,
+                                        topic
+                                );
+                                replyOnFailure(msg, defaultLogger, err, topic, replyTopic).subscribe();
+                            })
+                            .observeOn(RxHelper.scheduler(vertx.getDelegate()),
+                                    false, EnvironmentUtils.getEventProcessorBufferSize())
+                            .doOnNext(s -> messageConsumer.pause())
+                            .flatMapCompletable(request -> {
+                                messageConsumer.resume();
+                                return processEvent(request, topic, replyTopic);
+                            })
                             .subscribe(this::handleOnComplete, ex -> logExceptionForConsumer(ex, messageConsumer));
                     defaultLogger.info("Registered event handler [{}]", topic);
 
@@ -254,7 +277,6 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
 
     private Maybe<DnpIntermediateRequest<String>> extractHeadersAndBuildContext(Message<String> event, String topic) {
         return eventUtils.getHeadersFromEB(event)
-                .toMaybe()
                 .flatMap(headerV2 -> createIntermediateRequest(event, headerV2, topic));
     }
 
@@ -350,30 +372,16 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
         String appName = Optional.ofNullable(input.context().headers().event())
                 .map(EventHeaders::appName)
                 .orElse("??");
-
-        return eventUtils.validateJson(appName, input.payload(), topic, input.context().log())
-                .mapException(ex -> exceptionUtils.createDnpError(
-                        new BadRequestException(ex.getMessage()), input.event(), topic))
-                .map(x -> input)
-                .toSingle();
+        return eventUtils.validateJson(vertx, appName, input.payload(), topic, input.context().log())
+                .toSingleDefault(input)
+                .onErrorResumeNext(ex -> Single.error(exceptionUtils
+                        .createDnpError(new BadRequestException(ex.getMessage()), input.event(), topic)));
     }
 
     private Single<DnpIntermediateRequest<V>> invokeHandler(DnpIntermediateRequest<String> input, String topic) {
 
         return handleEventBase(input, JacksonCodec.decodeValue(input.payload(), requestClass), topic)
-                .onErrorResumeNext(err -> {
-                    // TODO Backward Compatibility for Edison 2 need to remove this in Edison 3,
-                    if (err instanceof HttpCodedException) {
-                        return Single.error(exceptionUtils.createError((HttpCodedException) err,
-                                input.event(), topic));
-                    } else if (err instanceof DnpException) {
-                        return Single.error(exceptionUtils.createDnpError((DnpException) err,
-                                input.event(), topic));
-                    } else {
-                        return Single.error(exceptionUtils.createDnpError(new BadRequestException(err.getMessage(),
-                                err), input.event(), topic));
-                    }
-                });
+                .onErrorResumeNext(err -> handleException(input, err, topic));
     }
 
     private Single<DnpIntermediateRequest<V>> handleEventBase(DnpIntermediateRequest<String> input,
@@ -381,7 +389,6 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                                                               String topic) {
 
         return Single.just(input)
-                .observeOn(Schedulers.io())
                 .doOnSuccess(in -> logRequest(in.context().log(), topic, request))
                 .flatMap(in -> handleEvent(in, request, topic))
                 .doOnSuccess(req -> {
@@ -398,22 +405,42 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                                                                      T request,
                                                                      String topic);
 
-    protected HandlerException handleException(Throwable exception, Message<String> event, String topic) {
-        if (exception instanceof HttpCodedException) {
-            HttpCodedException hce = (HttpCodedException) exception;
-            if (hce.getCause() != null) {
-                return exceptionUtils.createError(hce.getErrorCode(), hce.getCause(), event, topic);
-            } else {
-                return exceptionUtils.createErrorNoStackTrace(hce.getErrorCode(), hce.getErrorMessage(), event, topic);
+    protected Single<DnpIntermediateRequest<V>> handleException(DnpIntermediateRequest<String> input, Throwable err,
+                                                       String topic) {
+        // TODO Backward Compatibility for Edison 2 need to remove this in Edison 3,
+        if (err instanceof HttpCodedException) {
+            return Single.error(exceptionUtils.createError((HttpCodedException) err,
+                    input.event(), topic));
+        } else if (err instanceof DnpException) {
+            return Single.error(exceptionUtils.createDnpError((DnpException) err,
+                    input.event(), topic));
+        } else if (err instanceof ReplyException) {
+            var replyException = (ReplyException) err;
+            switch (replyException.failureType()) {
+                case TIMEOUT: {
+                    var splitMsg = replyException.getMessage().split("\\. ");
+                    var details = splitMsg[1].split(", repliedAddress: ");
+                    var msg = String.format("[%s] %s", details[1], splitMsg[0]);
+                    var errOut = new GatewayTimeoutException(msg);
+                    return Single.error(exceptionUtils.createDnpError((DnpException) errOut,
+                            input.event(), topic));
+                }
+                case NO_HANDLERS: {
+                    var errOut = new NotFoundException(replyException.getMessage());
+                    return Single.error(exceptionUtils.createDnpError((DnpException) errOut,
+                            input.event(), topic));
+                }
+                case RECIPIENT_FAILURE:
+                default:
+                    return Single.error(exceptionUtils.createDnpError(new BadRequestException(err.getMessage(),
+                            err), input.event(), topic));
             }
-        } else if (exception instanceof HandlerException) {
-            return (HandlerException) exception;
-        } else if (exception instanceof DnpException) {
-            DnpException hce = (DnpException) exception;
-            return exceptionUtils.createDnpError(hce, event, topic);
+        } else if (err instanceof TooManyRetriesException) {
+            return Single.error(exceptionUtils.createDnpError(new ServiceTemporaryUnavailableException(err.getMessage(),
+                    err), input.event(), topic));
         } else {
-            return exceptionUtils.createDnpError(new InternalServerErrorException(exception.getMessage(), exception),
-                    event, topic);
+            return Single.error(exceptionUtils.createDnpError(new BadRequestException(err.getMessage(),
+                    err), input.event(), topic));
         }
     }
 

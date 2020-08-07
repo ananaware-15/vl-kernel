@@ -2,13 +2,16 @@ package com.tracelink.dnp.sdk.context;
 
 import com.google.common.cache.Cache;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.HandlerErrorCode;
 import com.tracelink.dnp.api.exceptions.HttpCodedException;
 import com.tracelink.dnp.sdk.cache.TLCache;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
+import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
+import io.vertx.reactivex.core.Vertx;
 
 import javax.annotation.Nonnull;
 import java.nio.file.Files;
@@ -18,6 +21,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
@@ -29,20 +33,28 @@ public class SchemasRepo implements TLCache {
     private static Cache<String, Map<String, String>> schemasCache;
     private ContextLogger contextLogger;
     private static SchemasRepo INSTANCE = null;
+    private static final Object LOCK = new Object();
+    private Vertx vertx;
 
-    private SchemasRepo(ContextLogger contextLogger) {
+    private SchemasRepo(Vertx vertx, ContextLogger contextLogger) {
         schemasCache = getNoExpireCache();
         this.contextLogger = contextLogger;
+        this.vertx = vertx;
     }
 
     /**
      * Get the singleton instance
+     * @param vertx - The vertx instance
      * @param contextLogger - The logger to use with the schema repo instance
      * @return schemaRepo
      */
-    public static SchemasRepo getInstance(ContextLogger contextLogger) {
+    public static SchemasRepo getInstance(Vertx vertx, ContextLogger contextLogger) {
         if (INSTANCE == null) {
-            INSTANCE = new SchemasRepo(contextLogger);
+            synchronized (LOCK) {
+                if (INSTANCE == null) {
+                    INSTANCE = new SchemasRepo(vertx, contextLogger);
+                }
+            }
         }
         return INSTANCE;
     }
@@ -117,9 +129,13 @@ public class SchemasRepo implements TLCache {
      * @param appName - appName
      * @return - a set of string
      */
-    public Map<String, String> getSchemasForApp(String appName) {
-        return Try.ofNullable(schemasCache.getIfPresent(appName))
-                .getOrElseGet(error -> new HashMap<>());
+    public Maybe<Map<String, String>> getSchemasForApp(String appName) {
+        return vertx.rxExecuteBlocking(promise -> {
+            var ouput = Try.of(() -> schemasCache.getIfPresent(appName))
+                    .filter(Objects::nonNull)
+                    .getOrElseGet(error -> new HashMap<>());
+            promise.complete(ouput);
+        });
     }
 
     /**
@@ -133,16 +149,15 @@ public class SchemasRepo implements TLCache {
      * @param appName app name
      * @return List of Json Schemas as strings
      */
-    public List<String> getListOfTypesAndRelationshipsSchemasForApp(String appName) {
-        List<String> schemas = new ArrayList<>();
-        Try.ofNullable(schemasCache.getIfPresent(appName))
-                .getOrElseGet(error -> new HashMap<>())
-                .forEach((key, value) -> {
-                    if (key.startsWith(TYPES_KEY) || key.startsWith(RELATIONSHIPS_KEY)) {
-                        schemas.add(value);
-                    }
-                });
-        return schemas;
+    public Maybe<List<String>> getListOfTypesAndRelationshipsSchemasForApp(String appName) {
+        return getSchemasForApp(appName)
+                .map(appSchemas -> appSchemas.entrySet().stream()
+                        .filter(entry -> entry.getKey().startsWith(TYPES_KEY)
+                                || entry.getKey().startsWith(RELATIONSHIPS_KEY)
+                        )
+                        .map(Map.Entry::getValue)
+                        .collect(Collectors.toList())
+                );
     }
 
     /**
@@ -165,7 +180,11 @@ public class SchemasRepo implements TLCache {
      * @return - a Try to indicate succeed or not
      */
     public Completable putSchemasForApp(String appName, Map<String, String> schemas) {
-        return Completable.fromAction(() -> schemasCache.put(appName, schemas));
+        return vertx.rxExecuteBlocking(promise -> {
+            Try.run(() -> schemasCache.put(appName, schemas))
+                    .onSuccess((Runnable) promise::complete)
+                    .onFailure(promise::fail);
+        }).ignoreElement();
     }
 
     /**
@@ -176,8 +195,12 @@ public class SchemasRepo implements TLCache {
      */
     // TODO Revisit this later upon undeploying manifest all the schemas associated with an app is removed
     //  which is wrong, only the schemas associated with module should be removed
-    public Try<Void> removeSchemasForApp(String appName) {
-        return Try.run(() -> schemasCache.invalidate(appName));
+    public Completable removeSchemasForApp(String appName) {
+        return vertx.rxExecuteBlocking(promise -> {
+            Try.run(() -> schemasCache.invalidate(appName))
+                    .onSuccess((Runnable) promise::complete)
+                    .onFailure(promise::fail);
+        }).ignoreElement();
     }
 
     /**
@@ -187,16 +210,14 @@ public class SchemasRepo implements TLCache {
      * @param eventName Event name
      * @return Try of String which is schema as string
      */
-    public Try<String> getSchemaForEventAndApp(String appName, String eventName) {
-
-        return Try.ofNullable(schemasCache.getIfPresent(appName))
-                .mapTry(mapOfSchemas -> mapOfSchemas.get(eventName))
-                .orElse(() -> {
+    public Maybe<String> getSchemaForEventAndApp(String appName, String eventName) {
+        return getSchemasForApp(appName)
+                .map(mapOfSchemas -> mapOfSchemas.get(eventName))
+                .onErrorResumeNext(e -> {
                     String msg = String.format("Failed to load schema for event: "
                             + "%s and application: %s", eventName, appName);
                     contextLogger.error(msg);
-                    return Try.failure(
-                            new HttpCodedException(HandlerErrorCode._400_BAD_REQUEST, msg));
+                    return Maybe.<String>error(new BadRequestException(msg));
                 });
     }
 
@@ -209,20 +230,12 @@ public class SchemasRepo implements TLCache {
      */
     public Completable appendSchemasForApp(String appName, Map<String, String> mapOfEventAndSchema) {
 
-        return Single.just(Optional.ofNullable(schemasCache.getIfPresent(appName)))
-                .flatMap(op -> {
-                    if (op.isPresent()) {
-                        return Single.just(op.get());
-                    } else {
-                        return Single.just(new HashMap<String, String>());
-                    }
-                })
-                .doOnSuccess(schemasForApp -> {
+        return getSchemasForApp(appName)
+                .flatMapCompletable(schemasForApp -> {
                     schemasForApp.putAll(mapOfEventAndSchema);
-                    schemasCache.put(appName, schemasForApp);
+                    return putSchemasForApp(appName, schemasForApp);
                 })
                 .doOnError(ex -> contextLogger.error("Failed to load schemas in memory", ex))
-                .ignoreElement()
                 .onErrorComplete();
     }
 }

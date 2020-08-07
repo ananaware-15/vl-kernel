@@ -1,0 +1,48 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "headerVersion": {
+      "type": "integer",
+      "title": "Version",
+      "description": "Header version",
+      "constant": 1
+    },
+    "eventName": {
+      "type": "string",
+      "title": "Event Name",
+      "description": "The string representing the event name app:action:version format"
+    },
+    "ownerId": {
+      "type": "string",
+      "title": "Owner ID",
+      "description": "The unique identifier assigned to the owner that is the owning context"
+    },
+    "correlationId": {
+      "type": "string",
+      "title": "Correlation UUID",
+      "description": "The unique identifier used to identify which command the responses belong to"
+    },
+    "appName": {
+      "type": "string",
+      "title": "Application Name",
+      "description": "The application name used to identify which application the request belong to"
+    },
+    "dataspace": {
+      "type": "string",
+      "title": "Dataspace",
+      "description": "The dataspace used to identify which version the request belong to"
+    },
+    "isMock": {
+      "type": "boolean",
+      "title": "Is Mock Message",
+      "description": "Flag to indicate that message is for test purposes and should return default mock."
+    }
+  },
+  "required": [
+    "headerVersion",
+    "eventName",
+    "ownerId",
+    "appName"
+  ]
+}

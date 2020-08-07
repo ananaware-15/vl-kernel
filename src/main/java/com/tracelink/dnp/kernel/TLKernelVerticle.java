@@ -23,7 +23,9 @@ import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
 import io.reactivex.Flowable;
 import io.reactivex.Maybe;
+import io.reactivex.Observable;
 import io.reactivex.Single;
+import io.reactivex.subjects.PublishSubject;
 import io.vertx.config.ConfigChange;
 import io.vertx.core.DeploymentOptions;
 import io.vertx.core.json.JsonObject;
@@ -66,6 +68,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
     private ContextLogger kernelLogger;
     final ConfigChange configChangeItem = new ConfigChange();
     private Router router;
+    private PublishSubject<ConfigChange> configChangePublisher;
 
     private static DeploymentData setExpandPath(DeploymentData dd) {
         return dd.setExpandedPath(ResourceUtils.expandJarToTempDirectory(dd.jarPath()));
@@ -87,6 +90,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
             kernelLogger = Utils.createLogger("default", "kernelLogger", "prometheus",
                     TLKernelVerticle.class, baseLogger.getLicensePlate(), moduleContext);
         }
+
+        setupConfigChange();
 
         TLConfigRetriever tlConfigRetriever = new TLConfigRetriever(vertx, kernelLogger);
         tlConfigRetriever.initialize(this::onConfigChange);
@@ -223,7 +228,16 @@ public class TLKernelVerticle extends TLBaseVerticle {
         return Completable.complete();
     }
 
+    private void setupConfigChange() {
+        configChangePublisher = PublishSubject.create();
+        configChangePublisher.concatMapSingle(this::handleConfigChange).subscribe();
+    }
+
     private void onConfigChange(ConfigChange configChange) {
+        configChangePublisher.onNext(configChange);
+    }
+
+    private Single<List<String>> handleConfigChange(ConfigChange configChange) {
         configChangeItem.setPreviousConfiguration(configChange.getPreviousConfiguration());
         configChangeItem.setNewConfiguration(configChange.getNewConfiguration());
         kernelLogger.info("onConfigChange : new  : {}", configChange.getNewConfiguration().toString());
@@ -256,16 +270,25 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .filter(moduleContext -> deployJarList.contains(moduleContext.getJar()))
                 .collect(Collectors.toList());
 
-        undeployList.stream()
-                .map(deploymentIds::get)
-                .filter(Objects::nonNull)
-                .forEach(id -> vertx.undeploy(id.getLeft()));
-        undeployList.forEach(deploymentIds::remove);
+        var undeployWork = Observable.fromIterable(undeployList)
+                .map(key -> Pair.of(key, deploymentIds.get(key).getLeft()))
+                .flatMapSingle(pair -> vertx.rxUndeploy(pair.getRight()).toSingle(pair::getLeft))
+                .doOnNext(deploymentIds::remove)
+                .toList()
+                .doOnSuccess(succ -> kernelLogger.info("Undeployed all verticles from the list: size: {}",
+                        succ.size()))
+                .doOnError(err -> kernelLogger.error("Error while undeploying verticle:", err));
 
-        Single.merge(deployList.stream()
-                .map(this::deployVerticle)
-                .collect(Collectors.toList()))
-                .subscribe();
+        var deployWork = Observable.fromIterable(deployList)
+                .flatMapSingle(this::deployVerticle)
+                .map(Pair::getLeft)
+                .toList()
+                .doOnSuccess(succ -> kernelLogger.info("Deployed all verticles from the list: size: {}",
+                        succ.size()))
+                .doOnError(err -> kernelLogger.error("Error while deploying verticle:", err));
+
+        return undeployWork.flatMap(x -> deployWork)
+                .doOnSuccess(id -> kernelLogger.info("onConfigChange : Finished applying config changes"));
     }
 
     private void processConfig(JsonObject obj) {
@@ -406,7 +429,6 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .doOnSuccess(res -> processDeploymentResult(jarName, res))
                 .doOnError(e -> kernelLogger.error("Error in deploying verticle", e));
     }
-
 
     private GetObjectRequest.Builder downloadJarReq(String name, GetObjectRequest.Builder gor) {
         return gor.key(name).bucket(bucket_name);

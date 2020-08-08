@@ -15,6 +15,7 @@ import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import software.amazon.awssdk.core.ResponseBytes;
+import software.amazon.awssdk.core.ResponseInputStream;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.core.sync.ResponseTransformer;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
@@ -66,6 +67,10 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
     // metrics - getObjectAsBytes
     private Counter getObjectAsBytesCounter;
     private Timer getObjectAsBytesTimer;
+
+    // metrics - getObjectAsInputStream
+    private Counter getObjectAsInputStreamCounter;
+    private Timer getObjectAsInputStreamTimer;
 
     // metrics - getMetadata
     private Counter getMetadataCounter;
@@ -159,6 +164,11 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                 .counter(this.getClass(), "getObjectAsBytes", Pair.of("app", headers.appName()));
         getObjectAsBytesTimer = DefaultMetricRegistry.instance()
                 .timer(this.getClass(), "getObjectAsBytes", Pair.of("app", headers.appName()));
+
+        getObjectAsInputStreamCounter = DefaultMetricRegistry.instance()
+                .counter(this.getClass(), "getObjectAsInputStream", Pair.of("app", headers.appName()));
+        getObjectAsInputStreamTimer = DefaultMetricRegistry.instance()
+                .timer(this.getClass(), "getObjectAsInputStream", Pair.of("app", headers.appName()));
 
         getMetadataCounter = DefaultMetricRegistry.instance()
                 .counter(this.getClass(), "getMetadata", Pair.of("app", headers.appName()));
@@ -313,6 +323,36 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                             ResponseBytes<GetObjectResponse> getObjectResponse =
                                     s3Client.getObject(request, ResponseTransformer.toBytes());
                             return getObjectResponse.asByteArray();
+                        })
+                );
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public Try<InputStream> getObjectAsInputStream(S3TypeEnum s3TypeEnum, String keyRelative) {
+        contextLogger.info(String.format("Invoked getObjectAsInputStream on S3Client, s3TypeEnum:%s, keyRelative:%s",
+                s3TypeEnum, keyRelative));
+        getObjectAsInputStreamCounter.increment();
+        return getObjectAsInputStreamTimer
+                .record(() ->
+                        Try.of(() -> {
+                            // handle empty relativeKey
+                            if (isEmpty(keyRelative)) {
+                                throw keyRelativeEmptyException();
+                            }
+
+                            String bucket = getBucketByType(s3TypeEnum);
+                            String fullKey = generateKey(s3TypeEnum, keyRelative);
+                            GetObjectRequest request = GetObjectRequest.builder()
+                                    .bucket(bucket)
+                                    .key(fullKey)
+                                    .build();
+
+                            ResponseInputStream<GetObjectResponse> getObjectResponse =
+                                    s3Client.getObject(request, ResponseTransformer.toInputStream());
+                            return getObjectResponse;
                         })
                 );
     }

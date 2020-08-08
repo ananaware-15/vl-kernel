@@ -2,7 +2,6 @@ package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.metric.MetricClient;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
@@ -63,8 +62,6 @@ import static org.apache.commons.lang3.StringUtils.isEmpty;
 @SuppressWarnings({"unused", "WeakerAccess"})
 public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
-    private MetricClient metricClient;
-
     // metrics - doesObjectExist
     private Counter doesObjectExistsCounter;
     private Timer doesObjectExistsTimer;
@@ -76,6 +73,10 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     // metrics - getObjectAsBytes
     private Counter getObjectAsBytesCounter;
     private Timer getObjectAsBytesTimer;
+
+    // metrics - getObjectAsInputStream
+    private Counter getObjectAsInputStreamCounter;
+    private Timer getObjectAsInputStreamTimer;
 
     // metrics - getMetadata
     private Counter getMetadataCounter;
@@ -169,6 +170,11 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 .counter(this.getClass(), "getObjectAsBytes", Pair.of("app", headers.appName()));
         getObjectAsBytesTimer = DefaultMetricRegistry.instance()
                 .timer(this.getClass(), "getObjectAsBytes", Pair.of("app", headers.appName()));
+
+        getObjectAsInputStreamCounter = DefaultMetricRegistry.instance()
+                .counter(this.getClass(), "getObjectAsInputStream", Pair.of("app", headers.appName()));
+        getObjectAsInputStreamTimer = DefaultMetricRegistry.instance()
+                .timer(this.getClass(), "getObjectAsInputStream", Pair.of("app", headers.appName()));
 
         getMetadataCounter = DefaultMetricRegistry.instance()
                 .counter(this.getClass(), "getMetadata", Pair.of("app", headers.appName()));
@@ -328,6 +334,33 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                     s3AsyncClient.getObject(request, AsyncResponseTransformer.toBytes());
                             return RxUtils.fromFuture(completableFuture)
                                     .map(BytesWrapper::asByteArray);
+                        }).get().toMaybe());
+    }
+
+    @Override
+    public Maybe<InputStream> getObjectAsInputStream(S3TypeEnum s3TypeEnum, String keyRelative) {
+        contextLogger.info(String.format("Invoked getObjectAsInputStream on S3ClientRx, s3TypeEnum:%s, keyRelative:%s",
+                s3TypeEnum, keyRelative));
+        getObjectAsInputStreamCounter.increment();
+        return getObjectAsInputStreamTimer
+                .record(() ->
+                        Try.of(() -> {
+                            // handle empty relativeKey
+                            if (isEmpty(keyRelative)) {
+                                throw keyRelativeEmptyException();
+                            }
+
+                            String bucket = getBucketByType(s3TypeEnum);
+                            String fullKey = generateKey(s3TypeEnum, keyRelative);
+                            GetObjectRequest request = GetObjectRequest.builder()
+                                    .bucket(bucket)
+                                    .key(fullKey)
+                                    .build();
+
+                            CompletableFuture<ResponseBytes<GetObjectResponse>> completableFuture =
+                                    s3AsyncClient.getObject(request, AsyncResponseTransformer.toBytes());
+                            return RxUtils.fromFuture(completableFuture)
+                                    .map(BytesWrapper::asInputStream);
                         }).get().toMaybe());
     }
 

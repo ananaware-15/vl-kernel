@@ -197,7 +197,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
             return Void.class;
         };
         baseLogger.debug("Scanning for modules");
-        return annotationProcessor.findAnnotatedClasses(moduleContext.getJar(),
+        return annotationProcessor.findAnnotatedClasses(vertx, moduleContext.getJar(),
                 getBasePackageForHandlers(), TLApplicationModule.class)
                 .map(classes -> classes.stream().collect(Collectors.groupingBy(groupingFunction, Collectors.toList())))
                 .doOnError(err -> baseLogger.error("Encountered issues while scanning for modules", err))
@@ -223,7 +223,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
             return Void.class;
         };
         baseLogger.debug("Scanning for handlers");
-        return annotationProcessor.findAnnotatedClasses(moduleContext.getJar(),
+        return annotationProcessor.findAnnotatedClasses(vertx, moduleContext.getJar(),
                 getBasePackageForHandlers(), TLHandler.class)
                 .map(classes -> classes.stream().collect(Collectors.groupingBy(groupingFunction, Collectors.toList())))
                 .doOnError(err -> baseLogger.error("Encountered issues while scanning for handlers", err))

@@ -229,13 +229,17 @@ public class SchemasRepo implements TLCache {
      * @return - Try of Void
      */
     public Completable appendSchemasForApp(String appName, Map<String, String> mapOfEventAndSchema) {
-
-        return getSchemasForApp(appName)
-                .flatMapCompletable(schemasForApp -> {
-                    schemasForApp.putAll(mapOfEventAndSchema);
-                    return putSchemasForApp(appName, schemasForApp);
-                })
-                .doOnError(ex -> contextLogger.error("Failed to load schemas in memory", ex))
-                .onErrorComplete();
+        return vertx.rxExecuteBlocking(promise -> {
+            var schemasForApp = Try.of(() -> schemasCache.getIfPresent(appName))
+                        .filter(Objects::nonNull)
+                        .getOrElseGet(error -> new HashMap<>());
+            schemasForApp.putAll(mapOfEventAndSchema);
+            Try.run(() -> schemasCache.put(appName, schemasForApp))
+                        .onSuccess((Runnable) promise::complete)
+                        .onFailure(promise::fail);
+        })
+        .doOnError(ex -> contextLogger.error("Failed to load schemas in memory", ex))
+        .ignoreElement()
+        .onErrorComplete();
     }
 }

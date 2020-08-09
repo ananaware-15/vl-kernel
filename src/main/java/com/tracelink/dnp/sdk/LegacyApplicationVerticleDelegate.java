@@ -52,7 +52,11 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
         TLOpaClient.getInstance().init(getVertex());
     }
 
-    private Single<Context> createContext() {
+    /**
+     * Create a context for the legacy verticle
+     * @return Single of waiting context
+     */
+    public Single<Context> createContext() {
         EventUtils eventUtils = new EventUtils(getVertex(), defaultLogger);
         if (EnvironmentUtils.isWvEnabled()) {
             return getContextWithWv(eventUtils);

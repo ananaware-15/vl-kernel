@@ -189,7 +189,10 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                                                         Lists.newArrayList()))
                                                 .onErrorResumeNext(ex -> Completable.complete())));
 
-        return loadAuthzSecretKeyFromVault().andThen(Completable.defer(() -> processHandlersPipe));
+        return legacyDelegate.createContext()
+                    .doOnSuccess(context -> legacyDelegate.startupContext = context)
+                    .flatMapCompletable(context -> loadAuthzSecretKeyFromVault())
+                    .andThen(Completable.defer(() -> processHandlersPipe));
     }
 
 

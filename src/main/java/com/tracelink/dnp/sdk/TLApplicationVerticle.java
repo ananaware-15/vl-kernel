@@ -189,7 +189,12 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                                                         Lists.newArrayList()))
                                                 .onErrorResumeNext(ex -> Completable.complete())));
 
-        return legacyDelegate.createContext()
+        var generateInitialSettings = Observable.fromIterable(internalDelegates)
+                    .flatMapSingle(delegate -> delegate.initialize(moduleContext).toSingleDefault(delegate))
+                    .toList();
+
+        return generateInitialSettings
+                    .flatMap(list -> legacyDelegate.createContext())
                     .doOnSuccess(context -> legacyDelegate.startupContext = context)
                     .flatMapCompletable(context -> loadAuthzSecretKeyFromVault())
                     .andThen(Completable.defer(() -> processHandlersPipe));
@@ -334,6 +339,21 @@ public class TLApplicationVerticle extends TLBaseVerticle {
             return Single.just(parent.moduleContext);
         }
 
+        Completable initialize(ModuleContext moduleContext) {
+            return Try.of(() -> {
+                initialSettings = new InitialSettings(moduleContext.getConfigMap(), moduleContext);
+                if (Objects.isNull(initialSettings.getInternalHeader())) {
+                    defaultLogger.error("Failed to create internal header, "
+                                            + "missing required configuration settings.  Config={}",
+                                Json.encode(moduleContext.getConfigMap()));
+                    throw new IllegalArgumentException("Failed to create internal header");
+                }
+                return initialSettings;
+            }).onFailure(err -> defaultLogger.error("Error While generating initial settings for module", err))
+            .toSingle()
+            .ignoreElement();
+        }
+
         /**
          * Method to register consumers
          */
@@ -347,16 +367,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                     parent.baseLogger.isWarnEnabled(), parent.baseLogger.isTraceEnabled());
 
             return Try.run(() -> {
-                initialSettings = new InitialSettings(moduleContext.getConfigMap(), moduleContext);
-                if (Objects.isNull(initialSettings.getInternalHeader())) {
-                    defaultLogger.error("Failed to create internal header, "
-                                    + "missing required configuration settings.  Config={}",
-                            Json.encode(moduleContext.getConfigMap()));
-                    throw new IllegalArgumentException("Failed to create internal header");
-                }
-            })
-                    .onFailure(err -> defaultLogger.error("Error While generating initial settings for module", err))
-                    .andThen(() -> {
                         if (parent.getBasePackageForEvents().length() == 0
                                 && (moduleContext.getJar() == null
                                 && moduleContext.getDeployedAt() == null)) {

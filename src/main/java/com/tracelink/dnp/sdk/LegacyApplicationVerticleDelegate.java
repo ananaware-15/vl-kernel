@@ -65,16 +65,19 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
         return getModuleContext()
                 .flatMapMaybe(moduleContext -> new VerticleHelper(defaultLogger, getVertex(), initialSettings)
                         .getDatabase(moduleContext.getAppName()))
-                .map(db -> eventUtils.createClients(initialSettings.getInternalHeader(), db, defaultLogger))
+                .flatMap(db -> eventUtils.createClients(initialSettings.getInternalHeader(), db,
+                            defaultLogger, parent.getVaultKeyLoader()))
                 .map(this::getDefaultContext)
                 .toSingle();
     }
 
     private Single<Context> getContextWithoutWv(EventUtils eventUtils) {
         return getModuleContext()
-                .map(context -> {
-                    var clients = eventUtils.createClients(initialSettings.getInternalHeader(), defaultLogger);
-                    return getDefaultContext(clients);
+                .flatMap(context -> {
+                    var clients = eventUtils.createClients(initialSettings.getInternalHeader(),
+                                defaultLogger, parent.getVaultKeyLoader());
+                    return clients.toSingle()
+                                .map(this::getDefaultContext);
                 });
     }
 
@@ -100,7 +103,7 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
 
         if (applicationModules.size() > 0) {
             return createContextResult
-                    .map(this::initialSecretClientRx)
+                    .flatMap(this::initialSecretClientRx)
                     .flatMapCompletable(startupContext -> {
                         var appStarters = applicationModules.stream()
                                 .peek(applicationModuleData -> defaultLogger.info("Starting {}",
@@ -124,7 +127,7 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
         }
     }
 
-    private Context initialSecretClientRx(Context ctx) {
+    private Single<Context> initialSecretClientRx(Context ctx) {
         var builder = DefaultClients.builder();
         var clients = ctx.client();
         var appName = parent.moduleContext.getAppName();
@@ -132,27 +135,30 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
         boolean enableSMClient = Optional.ofNullable(ctx.configuration().get("enableSMClient"))
                 .map(p -> BooleanUtils.toBoolean(p.toString())).orElse(false);
 
-        SecretClientRx secretClientRx;
         if (enableSMClient
                 && !ENV_MANAGER_APP_NAME.equalsIgnoreCase(appName)
                 && !AUTHZ_MANAGER_APP_NAME.equalsIgnoreCase(appName)) {
             // Env-Mgr and Authz-Mgr will skip this step and use a different interface
             // because the init process here is supported by a running EM
-            secretClientRx = new VaultClient(ctx);
-            SMClientManger.setSecretClientRx(secretClientRx);
+            var vaultClient = new VaultClient(parent.getRxVertx(), ctx, ctx.configuration(), ctx.log());
+            return vaultClient.initialize()
+                        .doOnComplete(() -> SMClientManger.setSecretClientRx(vaultClient))
+                        .toSingle(() -> {
+                            return getDefaultContext(builder
+                                        .withAuthzClient(clients.authzClient())
+                                        .withAWSClient(clients.awsClient())
+                                        .withDatabase(clients.database())
+                                        .withEvents(clients.events())
+                                        .withSecretClientRx(vaultClient)
+                                        .build());
+                        });
         } else {
             defaultLogger.warn("skip init smClientRx, "
                     + "applicationName: " + appName + " enableSMClient: " + enableSMClient);
-            return ctx;
+            return Single.just(ctx);
         }
 
-        return getDefaultContext(builder
-                .withAuthzClient(clients.authzClient())
-                .withAWSClient(clients.awsClient())
-                .withDatabase(clients.database())
-                .withEvents(clients.events())
-                .withSecretClientRx(secretClientRx)
-                .build());
+
     }
 
     /**
@@ -273,6 +279,7 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
                 .withModuleContext(parent.moduleContext)
                 .withThreadPool(parent.threadPool)
                 .withLicensePlate(defaultLogger.getLicensePlate())
+                .withVaultKeyLoader(parent.getVaultKeyLoader())
                 .build()
                 .doOnSuccess(processor -> processorList.add(processor))
                 .flatMap(processor -> processor.register())

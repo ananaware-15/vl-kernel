@@ -24,6 +24,7 @@ import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.InitialSettings;
 import com.tracelink.dnp.sdk.utils.JsUtils;
+import com.tracelink.dnp.sdk.utils.TestInjector;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.sdk.utils.VerticleHelper;
 import com.tracelink.dnp.utils.ResourceUtils;
@@ -32,6 +33,7 @@ import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
+import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
@@ -60,10 +62,19 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
     private LegacyApplicationVerticleDelegate legacyDelegate;
     private List<InternalDelegate> internalDelegates;
+    protected VaultKeyLoader vaultKeyLoader;
 
     @Override
     protected String getVerticleName() {
         return this.getClass().getName();
+    }
+
+    protected Vertx getRxVertx() {
+        return vertx;
+    }
+
+    public VaultKeyLoader getVaultKeyLoader() {
+        return vaultKeyLoader;
     }
 
     /**
@@ -84,7 +95,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
         return Observable.fromIterable(internalDelegates).flatMapCompletable(InternalDelegate::onStartup)
                 .andThen(Completable.defer(this::initializePolicyClient))
-                .andThen(Completable.defer(this::loadAuthzSecretKeyFromVault))
                 .andThen(Completable.defer(this::startHealthChecks))
                 .andThen(Completable.fromAction(() -> baseLogger.info("Application module onStartup complete")));
     }
@@ -168,7 +178,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         Single<Map<Class, List<Class>>> handlersMap = findTLHandlerClasses(moduleContext, annotationProcessor);
         Single<Map<Class, List<Class>>> modulesMap = findTLApplicationModuleClasses(moduleContext, annotationProcessor);
 
-        return handlersMap.zipWith(modulesMap, Pair::of)
+        var processHandlersPipe = handlersMap.zipWith(modulesMap, Pair::of)
                 .flatMapCompletable(handlersModulesMapsPair ->
                         Observable.fromIterable(internalDelegates)
                                 .flatMapCompletable(delegate ->
@@ -178,6 +188,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                                                 handlersModulesMapsPair.getRight().getOrDefault(delegate.getClass(),
                                                         Lists.newArrayList()))
                                                 .onErrorResumeNext(ex -> Completable.complete())));
+
+        return loadAuthzSecretKeyFromVault().andThen(Completable.defer(() -> processHandlersPipe));
     }
 
 
@@ -243,11 +255,19 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         }
     }
 
+
+
     private Completable loadAuthzSecretKeyFromVault() {
-        if (!propertiesUtils.skipVaultInit()) {
-            VaultKeyLoader vaultKeyLoader =
-                    VaultKeyLoader.getInstance().setDefaultContext(legacyDelegate.startupContext);
-            return Completable.fromSingle(vaultKeyLoader.loadSecretFromVault(legacyDelegate.startupContext));
+        if (propertiesUtils.debugVaultInst()) {
+            this.vaultKeyLoader = TestInjector.getVaultKeyLoader();
+            return vaultKeyLoader.loadSecretFromVault()
+                        .ignoreElement();
+        } else if (!propertiesUtils.skipVaultInit()) {
+            vaultKeyLoader = new VaultKeyLoader(vertx, legacyDelegate.startupContext);
+
+            return vaultKeyLoader.initialize()
+                        .flatMap(s -> vaultKeyLoader.loadSecretFromVault())
+                        .ignoreElement();
         } else {
             return Completable.complete();
         }

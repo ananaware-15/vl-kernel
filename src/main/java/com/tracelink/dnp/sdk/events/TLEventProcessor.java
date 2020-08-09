@@ -27,6 +27,7 @@ import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
+import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
 import com.tracelink.dnp.sdk.context.DefaultContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -123,6 +124,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
     private Counter processEventSuccess;
     private Counter processEventFailed;
     private Timer processEventTimer;
+    private VaultKeyLoader vaultKeyLoader;
 
     private static final ParseContext PARSE_CONTEXT;
 
@@ -145,7 +147,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
 
     TLEventProcessor(Vertx vertx, ExecutorService threadPool,
                      Map<String, Object> moduleConfigMap, String licensePlate,
-                     ModuleContext moduleContext) {
+                     ModuleContext moduleContext, VaultKeyLoader vaultKeyLoader) {
         moduleConfigMap = moduleConfigMap.entrySet()
                 .stream()
                 .filter(Objects::nonNull)
@@ -164,6 +166,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         this.eventUtils = new EventUtils(vertx, defaultLogger);
         this.exceptionUtils = new ErrorHandlingUtils(defaultLogger);
         this.businessContextCfg = parseBusinessContextConfiguration(this.moduleConfigMap);
+        this.vaultKeyLoader = vaultKeyLoader;
 
         ModuleConfigMonitor.register(moduleContext.getModuleName(), this::onConfigChange);
     }
@@ -407,7 +410,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
     private Maybe<Context> buildContext(HeadersInternalRequestHeaderV2 headers) {
         ContextLogger logger = createLogger(headers);
         this.defaultLogger = createLogger(headers.getLicensePlate());
-        return eventUtils.createClients(headers, wvClients, logger)
+        return eventUtils.createClients(headers, vaultKeyLoader, wvClients, logger)
                 .map(defaultClients -> DefaultContext.builder()
                         .withClients(defaultClients)
                         .withEventHeaders(headers)

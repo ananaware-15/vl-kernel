@@ -35,6 +35,7 @@ public class MockingWorldview {
         var log = Utils.createLogger("", "", "", MockingWorldview.class, null, null);
         database = spy(WorldviewDatabaseImpl.builder()
                 .withVertx(vertx)
+                .withLogger(log)
                 .withDbName(DB_NAME)
                 .build());
     }

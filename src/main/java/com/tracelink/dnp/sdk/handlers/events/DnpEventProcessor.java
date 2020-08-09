@@ -9,6 +9,7 @@ import com.tracelink.dnp.api.exceptions.ForbiddenException;
 import com.tracelink.dnp.api.handlers.events.DnpEventHandler;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
+import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpBaseEventProcessor;
@@ -43,6 +44,7 @@ public class DnpEventProcessor<T extends TLObject, V extends TLObject>
      * @param licensePlate  - License plate
      * @param prefix        - Prefix
      * @param moduleContext - Module context
+     * @param vaultKeyLoader - the secrets key loader
      * @param handler       - Event handler
      */
     public DnpEventProcessor(Vertx vertx,
@@ -51,8 +53,9 @@ public class DnpEventProcessor<T extends TLObject, V extends TLObject>
                              String licensePlate,
                              String prefix,
                              ModuleContext moduleContext,
+                             VaultKeyLoader vaultKeyLoader,
                              DnpEventHandler<T, V> handler) {
-        super(vertx, threadPool, moduleConfig, licensePlate, prefix, moduleContext);
+        super(vertx, threadPool, moduleConfig, licensePlate, prefix, moduleContext, vaultKeyLoader);
 
         this.handler = handler;
         this.requestClass = new TypeReferenceWrapper<>(handler.getRequestType());
@@ -110,6 +113,7 @@ public class DnpEventProcessor<T extends TLObject, V extends TLObject>
                 .withLogger(logger)
                 .withModuleContext(moduleContext)
                 .withVertx(vertx)
+                .withVaultKeyLoader(vaultKeyLoader)
                 .build();
     }
 

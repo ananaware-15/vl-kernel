@@ -1,6 +1,8 @@
 package com.tracelink.dnp.sdk.context;
 
 import com.google.common.cache.Cache;
+import com.google.common.collect.Lists;
+import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.HandlerErrorCode;
@@ -23,6 +25,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.TLApplicationVerticle.RELATIONSHIPS_KEY;
@@ -30,16 +33,18 @@ import static com.tracelink.dnp.sdk.TLApplicationVerticle.TYPES_KEY;
 
 public class SchemasRepo implements TLCache {
 
-    private static Cache<String, Map<String, String>> schemasCache;
+    private ConcurrentHashMap<String, Map<String, String>> schemasCache;
     private ContextLogger contextLogger;
     private static SchemasRepo INSTANCE = null;
     private static final Object LOCK = new Object();
     private Vertx vertx;
+    private List<SchemaRepoObserver> observers;
 
     private SchemasRepo(Vertx vertx, ContextLogger contextLogger) {
-        schemasCache = getNoExpireCache();
+        schemasCache = new ConcurrentHashMap<>();
         this.contextLogger = contextLogger;
         this.vertx = vertx;
+        observers = Lists.newArrayList();
     }
 
     /**
@@ -131,10 +136,8 @@ public class SchemasRepo implements TLCache {
      */
     public Maybe<Map<String, String>> getSchemasForApp(String appName) {
         return vertx.rxExecuteBlocking(promise -> {
-            var ouput = Try.of(() -> schemasCache.getIfPresent(appName))
-                    .filter(Objects::nonNull)
-                    .getOrElseGet(error -> new HashMap<>());
-            promise.complete(ouput);
+            var output = schemasCache.getOrDefault(appName, Maps.newHashMap());
+            promise.complete(output);
         });
     }
 
@@ -182,7 +185,10 @@ public class SchemasRepo implements TLCache {
     public Completable putSchemasForApp(String appName, Map<String, String> schemas) {
         return vertx.rxExecuteBlocking(promise -> {
             Try.run(() -> schemasCache.put(appName, schemas))
-                    .onSuccess((Runnable) promise::complete)
+                    .onSuccess(() -> {
+                        notify(appName, schemas);
+                        promise.complete();
+                    })
                     .onFailure(promise::fail);
         }).ignoreElement();
     }
@@ -197,8 +203,11 @@ public class SchemasRepo implements TLCache {
     //  which is wrong, only the schemas associated with module should be removed
     public Completable removeSchemasForApp(String appName) {
         return vertx.rxExecuteBlocking(promise -> {
-            Try.run(() -> schemasCache.invalidate(appName))
-                    .onSuccess((Runnable) promise::complete)
+            Try.run(() -> schemasCache.remove(appName))
+                    .onSuccess(() -> {
+                        notifyRemove(appName);
+                        promise.complete();
+                    })
                     .onFailure(promise::fail);
         }).ignoreElement();
     }
@@ -229,13 +238,34 @@ public class SchemasRepo implements TLCache {
      * @return - Try of Void
      */
     public Completable appendSchemasForApp(String appName, Map<String, String> mapOfEventAndSchema) {
+        return vertx.rxExecuteBlocking(promise -> {
+            var schemasForApp = schemasCache.getOrDefault(appName, Maps.newHashMap());
+            schemasForApp.putAll(mapOfEventAndSchema);
+            Try.run(() -> schemasCache.put(appName, schemasForApp))
+                        .onSuccess(() -> {
+                            notify(appName, schemasForApp);
+                            promise.complete();
+                        })
+                        .onFailure(promise::fail);
+        })
+        .doOnError(ex -> contextLogger.error("Failed to load schemas in memory", ex))
+        .ignoreElement()
+        .onErrorComplete();
+    }
 
-        return getSchemasForApp(appName)
-                .flatMapCompletable(schemasForApp -> {
-                    schemasForApp.putAll(mapOfEventAndSchema);
-                    return putSchemasForApp(appName, schemasForApp);
-                })
-                .doOnError(ex -> contextLogger.error("Failed to load schemas in memory", ex))
-                .onErrorComplete();
+    private void notify(String appName, Map<String, String> newItems) {
+        this.observers.forEach(observer -> observer.update(this, appName, newItems));
+    }
+
+    private void notifyRemove(String appName) {
+        this.observers.forEach(observer -> observer.remove(this, appName));
+    }
+
+    public void addListener(SchemaRepoObserver observer) {
+        this.observers.add(observer);
+    }
+
+    public void removeListener(SchemaRepoObserver observer) {
+        this.observers.remove(observer);
     }
 }

@@ -1,13 +1,18 @@
 package com.tracelink.dnp.sdk.authzclient;
 
 import com.tracelink.dnp.api.context.Context;
+import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.secret.rx.SecretClientRx;
+import com.tracelink.dnp.api.context.transport.EventClient;
+import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sm.VaultAdminClient;
 import com.tracelink.dnp.sm.VaultClient;
+import com.tracelink.dnp.sm.VaultClientBase;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
+import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.StringEscapeUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.bouncycastle.asn1.x509.SubjectPublicKeyInfo;
@@ -28,24 +33,83 @@ public class VaultKeyLoader {
     private static final Object LOCK = new Object();
     private Context defaultContext;
     private PublicKey publicKey;
+    private VaultClientBase secretClient;
+    private ContextLogger logger;
+    private boolean isInitialized = false;
 
-    private VaultKeyLoader() {
+    /**
+     * Constructor for legacy context
+     * @param vertx - vertx instance
+     * @param context - legacy context
+     */
+    public VaultKeyLoader(Vertx vertx, Context context) {
+        logger = context.log();
+        logger.info("getSecretFromVault(): start");
+        String app = ApplicationContext.getAppName().orElse("");
+        if (ENV_MANAGER_APP_NAME.equalsIgnoreCase(app) || AUTHZ_MANAGER_APP_NAME.equalsIgnoreCase(app)) {
+            secretClient = new VaultAdminClient(vertx, context, context.configuration(), context.log());
+        } else {
+            secretClient = new VaultClient(vertx, context, context.configuration(), context.log());
+        }
     }
 
     /**
-     * Get singleton instance.
-     *
-     * @return instance of the class
+     * Constructor for rx context
+     * @param vertx - vertx instance
+     * @param eventClient - the rx event client
+     * @param configuration - the dnp configuration client
+     * @param logger - the logger
      */
-    public static VaultKeyLoader getInstance() {
-        if (INSTANCE == null) {
-            synchronized (LOCK) {
-                if (INSTANCE == null) {
-                    INSTANCE = new VaultKeyLoader();
-                }
-            }
+    public VaultKeyLoader(Vertx vertx, EventClientRx eventClient,
+                ConfigurationClient configuration, ContextLogger logger) {
+        this.logger = logger;
+        logger.info("getSecretFromVault(): start");
+        String app = ApplicationContext.getAppName().orElse("");
+        if (ENV_MANAGER_APP_NAME.equalsIgnoreCase(app) || AUTHZ_MANAGER_APP_NAME.equalsIgnoreCase(app)) {
+            secretClient = new VaultAdminClient(vertx, eventClient, configuration, logger);
+        } else {
+            secretClient = new VaultClient(vertx, eventClient, configuration, logger);
         }
-        return INSTANCE;
+    }
+
+    /**
+     * Constructor for context
+     * @param vertx - vertx instance
+     * @param eventClient - the event client
+     * @param configuration - the dnp configuration client
+     * @param logger - the logger
+     */
+    public VaultKeyLoader(Vertx vertx, EventClient eventClient,
+                ConfigurationClient configuration, ContextLogger logger) {
+        this.logger = logger;
+        logger.info("getSecretFromVault(): start");
+        String app = ApplicationContext.getAppName().orElse("");
+        if (ENV_MANAGER_APP_NAME.equalsIgnoreCase(app) || AUTHZ_MANAGER_APP_NAME.equalsIgnoreCase(app)) {
+            secretClient = new VaultAdminClient(vertx, eventClient, configuration, logger);
+        } else {
+            secretClient = new VaultClient(vertx, eventClient, configuration, logger);
+        }
+    }
+
+    // FOR TESTING ONLY
+    public VaultKeyLoader(VaultClientBase client, ContextLogger logger) {
+        this.logger = logger;
+        this.secretClient = client;
+    }
+
+    /**
+     * Loader initialization, must be called before any other
+     * @return Public key
+     */
+    public Single<PublicKey> initialize() {
+        return secretClient.initialize()
+                    .doOnError(err -> logger.error("failed to get vaultAdminClient", err))
+                    .toSingleDefault("")
+                    .flatMap(ign -> getKey(secretClient, logger))
+                    .doOnSuccess(pubKey -> {
+                        this.publicKey = pubKey;
+                        this.isInitialized = true;
+                    });
     }
 
     /**
@@ -60,11 +124,11 @@ public class VaultKeyLoader {
     /**
      * Set the default API context for any future calls.
      *
-     * @param context - Default API context
+     * @param contextLogger - Default API context
      * @return The current instance
      */
-    public VaultKeyLoader setDefaultContext(Context context) {
-        defaultContext = context;
+    public VaultKeyLoader setContextLogger(ContextLogger contextLogger) {
+        this.logger = contextLogger;
         return this;
     }
 
@@ -73,38 +137,16 @@ public class VaultKeyLoader {
      *
      * @return The newly loaded public key
      */
-    public Try<PublicKey> loadSecretFromVault() {
-        return Try.of(() -> loadSecretFromVault(defaultContext).blockingGet())
-                .mapException(Throwable::getCause);
-    }
-
-    /**
-     * Load public key from vault.
-     *
-     * @param context - API context
-     * @return The newly loaded public key
-     */
-    public Single<PublicKey> loadSecretFromVault(Context context) {
-        ContextLogger logger = context.log();
+    public Single<PublicKey> loadSecretFromVault() {
         logger.info("getSecretFromVault(): start");
-        String app = ApplicationContext.getAppName().orElse("");
-        if (ENV_MANAGER_APP_NAME.equalsIgnoreCase(app) || AUTHZ_MANAGER_APP_NAME.equalsIgnoreCase(app)) {
-            return Single.fromCallable(() -> new VaultAdminClient(context))
-                    .doOnError(err -> logger.error("failed to get vaultAdminClient", err))
-                    .flatMap(client -> getKey(client, logger));
-        } else {
-            return Single.fromCallable(() -> new VaultClient(context))
-                    .doOnError(err -> logger.error("failed to get vaultClient", err))
-                    .flatMap(client -> getKey(client, logger));
-        }
+        return getKey(secretClient, logger);
     }
 
     private Single<PublicKey> getKey(SecretClientRx client, ContextLogger logger) {
         return client.getGlobalSecret(AUTH_SM_PUBLIC_KEY_PATH, AUTH_SM_PUBLIC_KEY_NAME)
                 .retry(RETRY_FOR_KEY)
                 .doOnError(err -> logger.error("decodeSecretKey: failed to load public key from vault", err))
-                .flatMap(key -> decodeSecretKey(key, logger))
-                .doOnSuccess(pk -> publicKey = pk);
+                .flatMap(key -> decodeSecretKey(key, logger));
     }
 
     private Single<PublicKey> decodeSecretKey(String pemKey, ContextLogger logger) {

@@ -1,6 +1,8 @@
 package com.tracelink.dnp.sdk.authzclient.vault;
 
+import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.utils.functional.Try;
+import io.reactivex.Single;
 
 import java.security.PublicKey;
 
@@ -12,7 +14,8 @@ public interface PublicKeyFactory {
     /**
      * Returns a public key.
      *
+     * @param vaultKeyLoader - the secret key loader
      * @return PublicKey - The public key
      */
-    Try<PublicKey> getPublicKey();
+    Single<PublicKey> getPublicKey(VaultKeyLoader vaultKeyLoader);
 }

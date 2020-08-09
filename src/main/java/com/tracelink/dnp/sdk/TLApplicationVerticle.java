@@ -38,6 +38,7 @@ import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
+import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.Charset;
 import java.nio.file.Files;
@@ -411,38 +412,24 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                                                   ContextLogger logger) {
             String appName = moduleContext.getAppName();
             String moduleName = moduleContext.getModuleName();
-            return listTypesRelationshipsAndEvents(classHandler)
-                    .flatMapCompletable(listOfRelationshipsAndEvents ->
-                            Observable.fromIterable(listOfRelationshipsAndEvents)
-                                    .flatMapSingle(filePath ->
-                                            Single.fromCallable(() ->
-                                                    ResourceUtils.loadResource(filePath, classHandler))
-                                                    .map(schema -> {
-                                                        // saving folder name and event name as key
-                                                        // eg events/something.json.v1, types/something.json.v2
-                                                        String[] locationArray = filePath.split("/");
-                                                        int length = locationArray.length;
-                                                        String key = locationArray[length - 2] + "/"
-                                                                + locationArray[length - 1];
-                                                        return Pair.of(key, schema);
-                                                    }))
-                                    .toMap(Pair::getLeft, Pair::getRight)
-                                    .flatMapCompletable(mapOfTypesAndSchema ->
-                                            SchemasRepo.getInstance(parent.vertx, logger)
-                                                    .appendSchemasForApp(appName, mapOfTypesAndSchema)))
-                    //printing schemas that were loaded
-                    .andThen(SchemasRepo.getInstance(parent.vertx, logger)
-                                    .getSchemasForApp(appName)
-                            .doOnSuccess(schemasForApp -> {
-                                logger.info("{} schemas loaded for app:{} from module:{}",
-                                        schemasForApp.size(), appName, moduleName);
-                                logger.info("The schemas are listed below:");
-                                schemasForApp
+            var mapOfTypesAndSchema = listTypesRelationshipsAndEvents(classHandler)
+                    .stream()
+                    .map(filePath -> loadSchemaFile(filePath, classHandler))
+                    .filter(Try::isSuccess)
+                    .map(Try::get)
+                    .collect(Collectors.toMap(Pair::getKey, Pair::getValue));
+
+
+            return SchemasRepo.getInstance(parent.vertx, logger)
+                        .appendSchemasForApp(appName, mapOfTypesAndSchema)
+                        .doOnComplete(() -> {
+                            logger.info("{} schemas loaded for app:{} from module:{}",
+                                        mapOfTypesAndSchema.size(), appName, moduleName);
+                            logger.info("The schemas are listed below:");
+                            mapOfTypesAndSchema
                                         .forEach((eventName, schema) -> logger.info("Schema for: " + eventName));
-                                logger.info("Done listing all schemas");
-                            })
-                    )
-                    .ignoreElement();
+                            logger.info("Done listing all schemas");
+                        });
         }
 
         /**
@@ -451,25 +438,44 @@ public class TLApplicationVerticle extends TLBaseVerticle {
          * @param classHandler module class
          * @return List of String
          */
-        private Single<List<String>> listTypesRelationshipsAndEvents(Class<?> classHandler) {
-            return Observable.fromIterable(SCHEMA_DIRS)
+        private List<String> listTypesRelationshipsAndEvents(Class<?> classHandler) {
+            return SCHEMA_DIRS.stream()
                     // filter out empty and null directory locations
                     .filter(StringUtils::isNotEmpty)
-                    .flatMapIterable(location -> {
-                        InputStream resourceStream = classHandler.getResourceAsStream(location);
-                        List<String> listOfSchemas = Try.of(() ->
-                                IOUtils.readLines(resourceStream, Charset.defaultCharset()))
-                                .orElse(Lists.newArrayList())
+                    .flatMap(location -> Try.of(() -> readSchemaDirectory(classHandler, location))
+                                .getOrElseGet(e -> Lists.newArrayList())
                                 .stream()
-                                .map(str -> location + "/" + str)
-                                .collect(Collectors.toList());
-                        // close resource stream to prevent leak
-                        if (Objects.nonNull(resourceStream)) {
-                            resourceStream.close();
-                        }
-                        return listOfSchemas;
-                    })
-                    .toList();
+                    )
+                    .collect(Collectors.toList());
+        }
+
+        private List<String> readSchemaDirectory(Class<?> classHandler, String location) throws IOException {
+            InputStream resourceStream = classHandler.getResourceAsStream(location);
+            List<String> listOfSchemas = Try.of(() ->
+                        IOUtils.readLines(resourceStream, Charset.defaultCharset()))
+                        .orElse(Lists.newArrayList())
+                        .stream()
+                        .map(str -> location + "/" + str)
+                        .collect(Collectors.toList());
+            // close resource stream to prevent leak
+            if (Objects.nonNull(resourceStream)) {
+                resourceStream.close();
+            }
+            return listOfSchemas;
+        }
+
+        private Try<Pair<String, String>> loadSchemaFile(String filePath, Class<?> classHandler) {
+            return Try.of(() -> ResourceUtils.loadResource(filePath, classHandler))
+                        .map(schema -> {
+                            // saving folder name and event name as key
+                            // eg events/something.json.v1, types/something.json.v2
+                            String[] locationArray = filePath.split("/");
+                            int length = locationArray.length;
+                            String key = locationArray[length - 2] + "/"
+                                        + locationArray[length - 1];
+                            return Pair.of(key, schema);
+                        });
+
         }
     }
 }

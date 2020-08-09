@@ -23,11 +23,14 @@ import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
 import io.reactivex.Flowable;
 import io.reactivex.Maybe;
+import io.reactivex.Observable;
 import io.reactivex.Single;
+import io.reactivex.subjects.PublishSubject;
 import io.vertx.config.ConfigChange;
 import io.vertx.core.DeploymentOptions;
 import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.core.Promise;
+import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.http.HttpServer;
 import io.vertx.reactivex.ext.healthchecks.HealthCheckHandler;
 import io.vertx.reactivex.ext.healthchecks.HealthChecks;
@@ -53,6 +56,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
 import static java.lang.String.format;
@@ -66,9 +70,22 @@ public class TLKernelVerticle extends TLBaseVerticle {
     private ContextLogger kernelLogger;
     final ConfigChange configChangeItem = new ConfigChange();
     private Router router;
+    private PublishSubject<ConfigChange> configChangePublisher;
 
-    private static DeploymentData setExpandPath(DeploymentData dd) {
-        return dd.setExpandedPath(ResourceUtils.expandJarToTempDirectory(dd.jarPath()));
+
+    private static Maybe<DeploymentData> expandJarToTmpDir(Vertx vertx, DeploymentData dd) {
+        return vertx.rxExecuteBlocking(promise -> {
+            ResourceUtils.expandJarToTempDirectory(dd.jarPath())
+                        .map(dd::setExpandedPath)
+                        .onSuccess((Consumer<DeploymentData>) promise::complete)
+                        .onFailure(promise::fail);
+        });
+    }
+
+    private static Maybe<DeploymentData> createTemplateVerticle(DeploymentData dd) {
+        return ResourceUtils.createTemplateVerticle(dd.expandJarToTempDirectory())
+                    .map(dd::setTemplateVerticle)
+                    .toMaybe();
     }
 
     protected String getVerticleName() {
@@ -87,6 +104,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
             kernelLogger = Utils.createLogger("default", "kernelLogger", "prometheus",
                     TLKernelVerticle.class, baseLogger.getLicensePlate(), moduleContext);
         }
+
+        setupConfigChange();
 
         TLConfigRetriever tlConfigRetriever = new TLConfigRetriever(vertx, kernelLogger);
         tlConfigRetriever.initialize(this::onConfigChange);
@@ -223,7 +242,16 @@ public class TLKernelVerticle extends TLBaseVerticle {
         return Completable.complete();
     }
 
+    private void setupConfigChange() {
+        configChangePublisher = PublishSubject.create();
+        configChangePublisher.concatMapSingle(this::handleConfigChange).subscribe();
+    }
+
     private void onConfigChange(ConfigChange configChange) {
+        configChangePublisher.onNext(configChange);
+    }
+
+    private Single<List<String>> handleConfigChange(ConfigChange configChange) {
         configChangeItem.setPreviousConfiguration(configChange.getPreviousConfiguration());
         configChangeItem.setNewConfiguration(configChange.getNewConfiguration());
         kernelLogger.info("onConfigChange : new  : {}", configChange.getNewConfiguration().toString());
@@ -256,16 +284,25 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .filter(moduleContext -> deployJarList.contains(moduleContext.getJar()))
                 .collect(Collectors.toList());
 
-        undeployList.stream()
-                .map(deploymentIds::get)
-                .filter(Objects::nonNull)
-                .forEach(id -> vertx.undeploy(id.getLeft()));
-        undeployList.forEach(deploymentIds::remove);
+        var undeployWork = Observable.fromIterable(undeployList)
+                .map(key -> Pair.of(key, deploymentIds.get(key).getLeft()))
+                .flatMapSingle(pair -> vertx.rxUndeploy(pair.getRight()).toSingle(pair::getLeft))
+                .doOnNext(deploymentIds::remove)
+                .toList()
+                .doOnSuccess(succ -> kernelLogger.info("Undeployed all verticles from the list: size: {}",
+                        succ.size()))
+                .doOnError(err -> kernelLogger.error("Error while undeploying verticle:", err));
 
-        Single.merge(deployList.stream()
-                .map(this::deployVerticle)
-                .collect(Collectors.toList()))
-                .subscribe();
+        var deployWork = Observable.fromIterable(deployList)
+                .flatMapSingle(this::deployVerticle)
+                .map(Pair::getLeft)
+                .toList()
+                .doOnSuccess(succ -> kernelLogger.info("Deployed all verticles from the list: size: {}",
+                        succ.size()))
+                .doOnError(err -> kernelLogger.error("Error while deploying verticle:", err));
+
+        return undeployWork.flatMap(x -> deployWork)
+                .doOnSuccess(id -> kernelLogger.info("onConfigChange : Finished applying config changes"));
     }
 
     private void processConfig(JsonObject obj) {
@@ -336,37 +373,36 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .map((dd) -> dd.setModuleContext(moduleContext))
                 .map((dd) -> dd.setJarLocation(currentDir + "/" + jarName))
                 .map((dd) -> dd.setJarFile(new File(dd.jarLocation())))
-                .map(TLKernelVerticle::setExpandPath)
-                .map((dd) -> dd.setTemplateVerticle(
-                        ResourceUtils.createTemplateVerticle(dd.expandJarToTempDirectory().get())))
-                .map((dd) -> dd.setDeploymentOptions(
-                        createDeploymentOptions(isoGroup, dd)))
-                .map(this::vertxDeployVerticle)
-                .getOrElseGet(Single::error)
+                .toMaybe()
+                .flatMap(dd -> expandJarToTmpDir(vertx, dd))
+                .flatMap(TLKernelVerticle::createTemplateVerticle)
+                .map((dd) -> createDeploymentOptions(isoGroup, dd))
+                .flatMapSingle(this::vertxDeployVerticle)
                 .map(res -> Pair.of(res, isoGroup))
                 .doOnSuccess(res -> kernelLogger.info("Done"))
                 .doOnError(e -> kernelLogger.error("Error in deploying verticle", e));
     }
 
-    private DeploymentOptions createDeploymentOptions(String isoGroup, DeploymentData deploymentData) {
-        Try<Path> paths = deploymentData.expandJarToTempDirectory();
-        JsonObject depOptions = new JsonObject();
-        depOptions.put("isolationGroup", isoGroup);
-        depOptions.put("extraClasspath", Collections.singletonList(paths.get().toString()));
-        return new DeploymentOptions(depOptions)
+    private DeploymentData createDeploymentOptions(String isoGroup, DeploymentData deploymentData) {
+        Path paths = deploymentData.expandJarToTempDirectory();
+        JsonObject jsonDepOptions = new JsonObject();
+        jsonDepOptions.put("isolationGroup", isoGroup);
+        jsonDepOptions.put("extraClasspath", Collections.singletonList(paths.toString()));
+        var depOptions =  new DeploymentOptions(jsonDepOptions)
                 .setConfig(createDeploymentOptionsConfig(deploymentData));
+        return deploymentData.setDeploymentOptions(depOptions);
     }
 
     private JsonObject createDeploymentOptionsConfig(DeploymentData deploymentData) {
 
         String jarLocation = deploymentData.jarLocation();
-        Try<Path> paths = deploymentData.expandJarToTempDirectory();
+        Path paths = deploymentData.expandJarToTempDirectory();
         ModuleContext moduleContext = deploymentData.moduleContext();
         Map<String, Object> moduleConfigMap = getModuleConfigMap(moduleContext);
 
         JsonObject config = new JsonObject()
                 .put("jar", jarLocation)
-                .put("deployedAt", paths.get().toString())
+                .put("deployedAt", paths.toString())
                 .put("deploymentName", deploymentConfig.getDeploymentName())
                 .put("deploymentTag", deploymentConfig.getDeploymentTag())
                 .put("moduleName", moduleContext.getModuleName())
@@ -406,7 +442,6 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .doOnSuccess(res -> processDeploymentResult(jarName, res))
                 .doOnError(e -> kernelLogger.error("Error in deploying verticle", e));
     }
-
 
     private GetObjectRequest.Builder downloadJarReq(String name, GetObjectRequest.Builder gor) {
         return gor.key(name).bucket(bucket_name);
@@ -464,8 +499,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
         private DeploymentOptions deploymentOptions;
         private File jarFile;
-        private Try<Path> expandJarToTempDirectory;
-        private Try<String> templateVerticle;
+        private Path expandJarToTempDirectory;
+        private String templateVerticle;
         private String jarLocation;
         private ModuleContext moduleContext;
 
@@ -497,21 +532,21 @@ public class TLKernelVerticle extends TLBaseVerticle {
             return jarFile.getPath();
         }
 
-        public DeploymentData setExpandedPath(Try<Path> expandJarToTempDirectory) {
+        public DeploymentData setExpandedPath(Path expandJarToTempDirectory) {
             this.expandJarToTempDirectory = expandJarToTempDirectory;
             return this;
         }
 
-        public Try<Path> expandJarToTempDirectory() {
+        public Path expandJarToTempDirectory() {
             return expandJarToTempDirectory;
         }
 
-        public DeploymentData setTemplateVerticle(Try<String> templateVerticle) {
+        public DeploymentData setTemplateVerticle(String templateVerticle) {
             this.templateVerticle = templateVerticle;
             return this;
         }
 
-        public Try<String> templateVerticle() {
+        public String templateVerticle() {
             return templateVerticle;
         }
 
@@ -525,7 +560,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
         }
 
         public String javaDeploymentName() {
-            return "java:" + templateVerticle().get();
+            return "java:" + templateVerticle();
         }
     }
 }

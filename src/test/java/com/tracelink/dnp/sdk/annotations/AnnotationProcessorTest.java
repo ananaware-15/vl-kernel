@@ -5,6 +5,7 @@ import com.tracelink.dnp.sdk.annotations.testCases.testRec.TestEventHandler2;
 import com.tracelink.dnp.sdk.annotations.testCases.testRec.inner.TestEventHandler3;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
+import io.vertx.reactivex.core.Vertx;
 import org.junit.AfterClass;
 import org.junit.Assert;
 import org.junit.BeforeClass;
@@ -12,6 +13,7 @@ import org.junit.Test;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 
 public class AnnotationProcessorTest {
 
@@ -30,29 +32,31 @@ public class AnnotationProcessorTest {
         System.out.println("*************************************************************");
     }
 
-    @Test(timeout = 1000)
-    public void testHello() {
+    @Test
+    public void testHello() throws InterruptedException {
         AnnotationProcessor annotationProcessor = new AnnotationProcessor(this.getClass().getClassLoader());
         Single<List<Class>> annotatedClasses = annotationProcessor
-                .findAnnotatedClasses(null, "com.tracelink.dnp.sdk.annotations.testCases.test1",
+                .findAnnotatedClasses(Vertx.vertx(), null, "com.tracelink.dnp.sdk.annotations.testCases.test1",
                         TLHandler.class);
 
         annotatedClasses
                 .test()
+                .awaitDone(10, TimeUnit.SECONDS)
                 .assertNoErrors()
                 .assertValue(classes -> "TestEventHandler".equals(classes.get(0).getSimpleName()))
                 .assertValue(classes -> 1 == classes.size());
     }
 
-    @Test(timeout = 1000)
-    public void testHelloRecursive() {
+    @Test
+    public void testHelloRecursive() throws InterruptedException {
         AnnotationProcessor annotationProcessor = new AnnotationProcessor(this.getClass().getClassLoader());
         Single<List<Class>> annotatedClasses = annotationProcessor
-                .findAnnotatedClasses(null,"com.tracelink.dnp.sdk.annotations.testCases.testRec",
+                .findAnnotatedClasses(Vertx.vertx(),null, "com.tracelink.dnp.sdk.annotations.testCases.testRec",
                         TLHandler.class);
 
         annotatedClasses
                 .test()
+                .awaitDone(10, TimeUnit.SECONDS)
                 .assertValue(classes -> classes.contains(TestEventHandler2.class))
                 .assertValue(classes -> classes.contains(TestEventHandler3.class))
                 .assertValue(classes -> 2 == classes.size())

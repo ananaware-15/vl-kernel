@@ -49,6 +49,7 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
                 .withLogger(defaultLogger)
                 .withHeader(createStartupHeaders(moduleContext, configMapAsJsonObject))
                 .withModuleContext(moduleContext)
+                .withVaultKeyLoader(parent.getVaultKeyLoader())
                 .buildJs();
     }
 
@@ -103,6 +104,7 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
                         .withModuleConfig(configMapAsJsonObject)
                         .withModuleContext(parent.moduleContext)
                         .withThreadPool(TLBaseVerticle.threadPool)
+                        .withVaultKeyLoader(parent.getVaultKeyLoader())
                         .withLicensePlate(defaultLogger.getLicensePlate())
                         .buildJs(parent.moduleContext.getPrefix()))
                 .doOnSuccess(eventProcessors::add)

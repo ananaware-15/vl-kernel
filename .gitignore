@@ -11,3 +11,4 @@ ignite/
 __MACOSX/
 build/
 src/main/resources/localConfig.json
+src/main/resources/localConfig.json

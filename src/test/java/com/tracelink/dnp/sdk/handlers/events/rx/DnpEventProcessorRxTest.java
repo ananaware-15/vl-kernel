@@ -391,6 +391,7 @@ public class DnpEventProcessorRxTest extends ProcessorTestBase {
                 .withLogger(contextLogger)
                 .withModuleContext(moduleContext)
                 .withVertx(vertx)
+                .withVaultKeyLoader(vaultKeyLoader)
                 .buildRx()
                 .map(DnpContextRx.class::cast)
                 .blockingGet();

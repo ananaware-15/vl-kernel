@@ -5,6 +5,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.TLDBClient;
 import com.tracelink.dnp.api.database.Database;
 import com.tracelink.dnp.sdk.cache.TLCache;
+import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.common.model.tcp.DbConfig;
@@ -23,9 +24,10 @@ public class WorldviewClientsCache implements TLCache {
     /**
      * The pair has dbName as left part, appName as right part.
      */
-    private static LoadingCache<DbConfig, Database> wvClients;
+    private static LoadingCache<DbConfig, WorldviewDatabaseImpl> wvClients;
     private static volatile boolean initialed = false;
     private static WorldviewClientsCache INSTANCE;
+    private Vertx vertx;
 
     private WorldviewClientsCache() {}
 
@@ -43,6 +45,7 @@ public class WorldviewClientsCache implements TLCache {
      */
     public synchronized void init(Vertx vertx) {
         if (!initialed) {
+            this.vertx = vertx;
             wvClients = getLoadingCache(100,
                     30,
                     TimeUnit.DAYS,
@@ -51,6 +54,7 @@ public class WorldviewClientsCache implements TLCache {
                             .withDbName(dbConfig.getDbName())
                             .withAppName(dbConfig.getAppName())
                             .withDataspace(dbConfig.getDataspace())
+                            .withLogger(LOG)
                             .build()
                             .initDbInstance(LOG)
             );
@@ -83,6 +87,8 @@ public class WorldviewClientsCache implements TLCache {
             Set<DbConfig> keys = wvClients.asMap().keySet();
             for (DbConfig key : keys) {
                 if (key != null && key.getAppName() != null && key.getAppName().equals(appName)) {
+                    var client = wvClients.get(key);
+                    SchemasRepo.getInstance(vertx, LOG).removeListener(client);
                     wvClients.invalidate(key);
                 }
             }
@@ -99,6 +105,8 @@ public class WorldviewClientsCache implements TLCache {
             Set<DbConfig> keys = wvClients.asMap().keySet();
             for (DbConfig key : keys) {
                 if (key != null && key.getDataspace() != null && key.getDataspace().equals(dataspace)) {
+                    var client = wvClients.get(key);
+                    SchemasRepo.getInstance(vertx, LOG).removeListener(client);
                     wvClients.invalidate(key);
                 }
             }

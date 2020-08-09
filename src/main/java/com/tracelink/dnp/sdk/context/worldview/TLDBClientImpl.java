@@ -14,6 +14,8 @@ import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.sdk.context.SchemaRepoObserver;
+import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.worldview.request.WriteBatchImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
 import com.tracelink.dnp.utils.functional.Try;
@@ -23,7 +25,7 @@ import io.vertx.reactivex.core.Vertx;
 import java.util.List;
 import java.util.Map;
 
-public class TLDBClientImpl implements TLDBClient {
+public class TLDBClientImpl implements TLDBClient, SchemaRepoObserver {
 
     private TLDBClientRxImpl dbRx;
 
@@ -197,6 +199,16 @@ public class TLDBClientImpl implements TLDBClient {
         return new WriteBatchImpl();
     }
 
+    @Override
+    public void update(SchemasRepo repo, String appName, Map<String, String> newItems) {
+        dbRx.update(repo, appName, newItems);
+    }
+
+    @Override
+    public void remove(SchemasRepo repo, String appName) {
+        dbRx.remove(repo, appName);
+    }
+
     public static class Builder {
 
         private TLDBClientRxImpl.Builder builder = TLDBClientRxImpl.builder();
@@ -220,6 +232,11 @@ public class TLDBClientImpl implements TLDBClient {
 
         public Builder withVertx(Vertx val) {
             builder.withVertx(val);
+            return this;
+        }
+
+        public Builder withContextLogger(ContextLogger val) {
+            builder.withContextLogger(val);
             return this;
         }
 

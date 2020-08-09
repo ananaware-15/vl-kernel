@@ -8,6 +8,7 @@ import com.tracelink.dnp.api.handlers.events.DnpEventHandler;
 import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.context.worldview.TLDBClientsCache;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientsRxCache;
@@ -44,6 +45,7 @@ import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.Assert.assertThat;
+import static org.powermock.api.mockito.PowerMockito.mock;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
@@ -65,6 +67,8 @@ public class DnpContextBuilderTest extends ContextTestHelper {
     @Mock
     protected EventBus eventBus;
 
+    protected VaultKeyLoader vaultKeyLoader;
+
     @Before
     public void beforeEach() throws Exception {
         super.beforeEach();
@@ -75,9 +79,10 @@ public class DnpContextBuilderTest extends ContextTestHelper {
         jsonObject.put("buildName", "build1");
         jsonObject.put("appName", "app1");
 
-        contextLogger = PowerMockito.mock(ContextLogger.class);
-        vertx = PowerMockito.mock(Vertx.class);
-        eventBus = PowerMockito.mock(EventBus.class);
+        contextLogger = mock(ContextLogger.class);
+        vertx = mock(Vertx.class);
+        eventBus = mock(EventBus.class);
+        vaultKeyLoader = mock(VaultKeyLoader.class);
         PowerMockito.when(vertx.eventBus()).thenReturn(eventBus);
 
         defaultConfig = new JsonObject();
@@ -212,6 +217,7 @@ public class DnpContextBuilderTest extends ContextTestHelper {
                 .withModuleContext(moduleContext)
                 .withThreadPool(threadPool)
                 .withVertx(vertx)
+                .withVaultKeyLoader(vaultKeyLoader)
                 .build("test")
                 .blockingGet();
     }

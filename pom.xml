@@ -98,7 +98,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-sm-client</artifactId>
-            <version>1.1.6-integration-schema-repo-loading-SNAPSHOT</version>
+            <version>1.2.0</version>
         </dependency>
 
         <dependency>

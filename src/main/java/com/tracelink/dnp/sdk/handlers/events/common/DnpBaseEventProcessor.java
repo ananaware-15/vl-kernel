@@ -23,6 +23,7 @@ import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
+import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.exceptions.DnpContextInitializationException;
@@ -98,6 +99,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     private final ErrorHandlingUtils exceptionUtils;
     private final PropertiesUtils propertiesUtils = new PropertiesUtils();
     private final String prefix;
+    protected final VaultKeyLoader vaultKeyLoader;
 
     private final String className;
     private MessageConsumer<String> messageConsumer;
@@ -109,13 +111,15 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                                     JsonObject moduleConfig,
                                     String licensePlate,
                                     String prefix,
-                                    ModuleContext moduleContext) {
+                                    ModuleContext moduleContext,
+                                    VaultKeyLoader vaultKeyLoader) {
         this.vertx = vertx;
         this.threadPool = threadPool;
         this.moduleConfig = JsonObject.of(moduleConfig.getMap());
         this.prefix = prefix;
         this.moduleContext = moduleContext;
         this.defaultLogger = createLogger(licensePlate);
+        this.vaultKeyLoader = vaultKeyLoader;
 
         this.className = getClass().getSimpleName();
         this.eventBus = vertx.eventBus();

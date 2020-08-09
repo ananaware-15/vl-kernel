@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.events;
 
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.events.impl.EventHandlerData;
 import com.tracelink.dnp.sdk.utils.TypeReferenceWrapper;
@@ -12,6 +13,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ExecutorService;
 
+import static java.util.Objects.isNull;
+
 public class TLEventProcessorBuilder {
 
     private Vertx vertx;
@@ -20,8 +23,14 @@ public class TLEventProcessorBuilder {
     private Map<String, Object> moduleConfiguration;
     private String licensePlate;
     private ModuleContext moduleContext;
+    private VaultKeyLoader vaultKeyLoader;
 
     TLEventProcessorBuilder() {
+    }
+
+    public TLEventProcessorBuilder withVaultKeyLoader(VaultKeyLoader vaultKeyLoader) {
+        this.vaultKeyLoader = vaultKeyLoader;
+        return this;
     }
 
     public TLEventProcessorBuilder withVertx(Vertx vertx) {
@@ -78,12 +87,16 @@ public class TLEventProcessorBuilder {
             moduleConfiguration = Maps.newHashMap();
         }
 
-        if (Objects.isNull(eventHandlerData)) {
+        if (isNull(eventHandlerData)) {
             return Try.failure(new IllegalArgumentException("eventHandlerData cannot be null!"));
         }
 
+        if (isNull(vaultKeyLoader)) {
+            return Try.failure(new IllegalArgumentException("Must specify vault key loader"));
+        }
+
         var tlEventProcessor = new TLEventProcessor<>(vertx, threadPool, moduleConfiguration,
-                licensePlate, moduleContext);
+                licensePlate, moduleContext, vaultKeyLoader);
 
         return Try.of(() -> initProcessorFromEventHandlerData(tlEventProcessor));
     }

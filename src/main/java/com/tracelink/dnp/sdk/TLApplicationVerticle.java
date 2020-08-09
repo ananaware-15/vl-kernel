@@ -24,6 +24,7 @@ import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.InitialSettings;
 import com.tracelink.dnp.sdk.utils.JsUtils;
+import com.tracelink.dnp.sdk.utils.TestInjector;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.sdk.utils.VerticleHelper;
 import com.tracelink.dnp.utils.ResourceUtils;
@@ -32,10 +33,12 @@ import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
+import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
+import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.Charset;
 import java.nio.file.Files;
@@ -60,10 +63,19 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
     private LegacyApplicationVerticleDelegate legacyDelegate;
     private List<InternalDelegate> internalDelegates;
+    protected VaultKeyLoader vaultKeyLoader;
 
     @Override
     protected String getVerticleName() {
         return this.getClass().getName();
+    }
+
+    protected Vertx getRxVertx() {
+        return vertx;
+    }
+
+    public VaultKeyLoader getVaultKeyLoader() {
+        return vaultKeyLoader;
     }
 
     /**
@@ -84,7 +96,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
         return Observable.fromIterable(internalDelegates).flatMapCompletable(InternalDelegate::onStartup)
                 .andThen(Completable.defer(this::initializePolicyClient))
-                .andThen(Completable.defer(this::loadAuthzSecretKeyFromVault))
                 .andThen(Completable.defer(this::startHealthChecks))
                 .andThen(Completable.fromAction(() -> baseLogger.info("Application module onStartup complete")));
     }
@@ -168,7 +179,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         Single<Map<Class, List<Class>>> handlersMap = findTLHandlerClasses(moduleContext, annotationProcessor);
         Single<Map<Class, List<Class>>> modulesMap = findTLApplicationModuleClasses(moduleContext, annotationProcessor);
 
-        return handlersMap.zipWith(modulesMap, Pair::of)
+        var processHandlersPipe = handlersMap.zipWith(modulesMap, Pair::of)
                 .flatMapCompletable(handlersModulesMapsPair ->
                         Observable.fromIterable(internalDelegates)
                                 .flatMapCompletable(delegate ->
@@ -178,6 +189,25 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                                                 handlersModulesMapsPair.getRight().getOrDefault(delegate.getClass(),
                                                         Lists.newArrayList()))
                                                 .onErrorResumeNext(ex -> Completable.complete())));
+
+        var generateInitialSettings = Observable.fromIterable(internalDelegates)
+                    .zipWith(modulesMap.toObservable(), Pair::of)
+                    .flatMapSingle(pair -> loadSchemasForDelegate(pair.getRight(), pair.getLeft()))
+                    .flatMapSingle(delegate -> delegate.initialize(moduleContext).toSingleDefault(delegate))
+                    .toList();
+
+        return generateInitialSettings
+                    .flatMap(list -> legacyDelegate.createContext())
+                    .doOnSuccess(context -> legacyDelegate.startupContext = context)
+                    .flatMapCompletable(context -> loadAuthzSecretKeyFromVault())
+                    .andThen(Completable.defer(() -> processHandlersPipe));
+    }
+
+    private Single<InternalDelegate> loadSchemasForDelegate(Map<Class, List<Class>> moduleMap,
+                InternalDelegate delegate) {
+        var moduleClasses = moduleMap.getOrDefault(delegate.getClass(), Lists.newArrayList());
+        return delegate.loadAllSchemasToCacheRepo(moduleContext, moduleClasses, baseLogger)
+                    .toSingleDefault(delegate);
     }
 
 
@@ -197,7 +227,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
             return Void.class;
         };
         baseLogger.debug("Scanning for modules");
-        return annotationProcessor.findAnnotatedClasses(moduleContext.getJar(),
+        return annotationProcessor.findAnnotatedClasses(vertx, moduleContext.getJar(),
                 getBasePackageForHandlers(), TLApplicationModule.class)
                 .map(classes -> classes.stream().collect(Collectors.groupingBy(groupingFunction, Collectors.toList())))
                 .doOnError(err -> baseLogger.error("Encountered issues while scanning for modules", err))
@@ -223,7 +253,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
             return Void.class;
         };
         baseLogger.debug("Scanning for handlers");
-        return annotationProcessor.findAnnotatedClasses(moduleContext.getJar(),
+        return annotationProcessor.findAnnotatedClasses(vertx, moduleContext.getJar(),
                 getBasePackageForHandlers(), TLHandler.class)
                 .map(classes -> classes.stream().collect(Collectors.groupingBy(groupingFunction, Collectors.toList())))
                 .doOnError(err -> baseLogger.error("Encountered issues while scanning for handlers", err))
@@ -243,12 +273,21 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         }
     }
 
+
+
     private Completable loadAuthzSecretKeyFromVault() {
-        if (!propertiesUtils.skipVaultInit()) {
-            VaultKeyLoader vaultKeyLoader =
-                    VaultKeyLoader.getInstance().setDefaultContext(legacyDelegate.startupContext);
-            return Completable.fromSingle(vaultKeyLoader.loadSecretFromVault(legacyDelegate.startupContext));
+        if (propertiesUtils.debugVaultInst()) {
+            this.vaultKeyLoader = TestInjector.getVaultKeyLoader();
+            return vaultKeyLoader.loadSecretFromVault()
+                        .ignoreElement();
+        } else if (!propertiesUtils.skipVaultInit()) {
+            vaultKeyLoader = new VaultKeyLoader(vertx, legacyDelegate.startupContext);
+
+            return vaultKeyLoader.initialize()
+                        .flatMap(s -> vaultKeyLoader.loadSecretFromVault())
+                        .ignoreElement();
         } else {
+            vaultKeyLoader = new VaultKeyLoader(vertx, legacyDelegate.startupContext);
             return Completable.complete();
         }
     }
@@ -311,6 +350,21 @@ public class TLApplicationVerticle extends TLBaseVerticle {
             return Single.just(parent.moduleContext);
         }
 
+        Completable initialize(ModuleContext moduleContext) {
+            return Try.of(() -> {
+                initialSettings = new InitialSettings(moduleContext.getConfigMap(), moduleContext);
+                if (Objects.isNull(initialSettings.getInternalHeader())) {
+                    defaultLogger.error("Failed to create internal header, "
+                                            + "missing required configuration settings.  Config={}",
+                                Json.encode(moduleContext.getConfigMap()));
+                    throw new IllegalArgumentException("Failed to create internal header");
+                }
+                return initialSettings;
+            }).onFailure(err -> defaultLogger.error("Error While generating initial settings for module", err))
+            .toSingle()
+            .ignoreElement();
+        }
+
         /**
          * Method to register consumers
          */
@@ -324,30 +378,27 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                     parent.baseLogger.isWarnEnabled(), parent.baseLogger.isTraceEnabled());
 
             return Try.run(() -> {
-                initialSettings = new InitialSettings(moduleContext.getConfigMap(), moduleContext);
-                if (Objects.isNull(initialSettings.getInternalHeader())) {
-                    defaultLogger.error("Failed to create internal header, "
-                                    + "missing required configuration settings.  Config={}",
-                            Json.encode(moduleContext.getConfigMap()));
-                    throw new IllegalArgumentException("Failed to create internal header");
+                if (parent.getBasePackageForEvents().length() == 0
+                            && (moduleContext.getJar() == null
+                            && moduleContext.getDeployedAt() == null)) {
+                    // Local mode doesn't have jar file, so it shouldn't fail
+                    if (!parent.isLocal) {
+                        throw new IllegalStateException("Jar must be configured: jar is null"
+                                    + " and deployedAt is null");
+                    }
                 }
             })
-                    .onFailure(err -> defaultLogger.error("Error While generating initial settings for module", err))
-                    .andThen(() -> {
-                        if (parent.getBasePackageForEvents().length() == 0
-                                && (moduleContext.getJar() == null
-                                && moduleContext.getDeployedAt() == null)) {
-                            // Local mode doesn't have jar file, so it shouldn't fail
-                            if (!parent.isLocal) {
-                                throw new IllegalStateException("Jar must be configured: jar is null"
-                                        + " and deployedAt is null");
-                            }
-                        }
-                    })
-                    .toMaybe()
-                    .ignoreElement()
-                    .andThen(Completable.defer(() ->
-                            registerEventsAndAppModules(moduleContext, handlersClasses, modulesClasses)));
+            .toMaybe()
+            .ignoreElement()
+            .andThen(Completable.defer(() ->
+                        registerEventsAndAppModules(moduleContext, handlersClasses, modulesClasses)));
+        }
+
+        Completable loadAllSchemasToCacheRepo(ModuleContext moduleContext, List<Class> classes,
+                    ContextLogger contextLogger) {
+            return Observable.fromIterable(classes)
+                        .flatMapCompletable(classHandler ->
+                                    loadSchemasToCacheRepo(moduleContext, classHandler, contextLogger));
         }
 
         /**
@@ -361,38 +412,24 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                                                   ContextLogger logger) {
             String appName = moduleContext.getAppName();
             String moduleName = moduleContext.getModuleName();
-            return listTypesRelationshipsAndEvents(classHandler)
-                    .flatMapCompletable(listOfRelationshipsAndEvents ->
-                            Observable.fromIterable(listOfRelationshipsAndEvents)
-                                    .flatMapSingle(filePath ->
-                                            Single.fromCallable(() ->
-                                                    ResourceUtils.loadResource(filePath, classHandler))
-                                                    .map(schema -> {
-                                                        // saving folder name and event name as key
-                                                        // eg events/something.json.v1, types/something.json.v2
-                                                        String[] locationArray = filePath.split("/");
-                                                        int length = locationArray.length;
-                                                        String key = locationArray[length - 2] + "/"
-                                                                + locationArray[length - 1];
-                                                        return Pair.of(key, schema);
-                                                    }))
-                                    .toMap(Pair::getLeft, Pair::getRight)
-                                    .flatMapCompletable(mapOfTypesAndSchema ->
-                                            SchemasRepo.getInstance(parent.vertx, logger)
-                                                    .appendSchemasForApp(appName, mapOfTypesAndSchema)))
-                    //printing schemas that were loaded
-                    .andThen(SchemasRepo.getInstance(parent.vertx, logger)
-                                    .getSchemasForApp(appName)
-                            .doOnSuccess(schemasForApp -> {
-                                logger.info("{} schemas loaded for app:{} from module:{}",
-                                        schemasForApp.size(), appName, moduleName);
-                                logger.info("The schemas are listed below:");
-                                schemasForApp
+            var mapOfTypesAndSchema = listTypesRelationshipsAndEvents(classHandler)
+                    .stream()
+                    .map(filePath -> loadSchemaFile(filePath, classHandler))
+                    .filter(Try::isSuccess)
+                    .map(Try::get)
+                    .collect(Collectors.toMap(Pair::getKey, Pair::getValue));
+
+
+            return SchemasRepo.getInstance(parent.vertx, logger)
+                        .appendSchemasForApp(appName, mapOfTypesAndSchema)
+                        .doOnComplete(() -> {
+                            logger.info("{} schemas loaded for app:{} from module:{}",
+                                        mapOfTypesAndSchema.size(), appName, moduleName);
+                            logger.info("The schemas are listed below:");
+                            mapOfTypesAndSchema
                                         .forEach((eventName, schema) -> logger.info("Schema for: " + eventName));
-                                logger.info("Done listing all schemas");
-                            })
-                    )
-                    .ignoreElement();
+                            logger.info("Done listing all schemas");
+                        });
         }
 
         /**
@@ -401,25 +438,44 @@ public class TLApplicationVerticle extends TLBaseVerticle {
          * @param classHandler module class
          * @return List of String
          */
-        private Single<List<String>> listTypesRelationshipsAndEvents(Class<?> classHandler) {
-            return Observable.fromIterable(SCHEMA_DIRS)
+        private List<String> listTypesRelationshipsAndEvents(Class<?> classHandler) {
+            return SCHEMA_DIRS.stream()
                     // filter out empty and null directory locations
                     .filter(StringUtils::isNotEmpty)
-                    .flatMapIterable(location -> {
-                        InputStream resourceStream = classHandler.getResourceAsStream(location);
-                        List<String> listOfSchemas = Try.of(() ->
-                                IOUtils.readLines(resourceStream, Charset.defaultCharset()))
-                                .orElse(Lists.newArrayList())
+                    .flatMap(location -> Try.of(() -> readSchemaDirectory(classHandler, location))
+                                .getOrElseGet(e -> Lists.newArrayList())
                                 .stream()
-                                .map(str -> location + "/" + str)
-                                .collect(Collectors.toList());
-                        // close resource stream to prevent leak
-                        if (Objects.nonNull(resourceStream)) {
-                            resourceStream.close();
-                        }
-                        return listOfSchemas;
-                    })
-                    .toList();
+                    )
+                    .collect(Collectors.toList());
+        }
+
+        private List<String> readSchemaDirectory(Class<?> classHandler, String location) throws IOException {
+            InputStream resourceStream = classHandler.getResourceAsStream(location);
+            List<String> listOfSchemas = Try.of(() ->
+                        IOUtils.readLines(resourceStream, Charset.defaultCharset()))
+                        .orElse(Lists.newArrayList())
+                        .stream()
+                        .map(str -> location + "/" + str)
+                        .collect(Collectors.toList());
+            // close resource stream to prevent leak
+            if (Objects.nonNull(resourceStream)) {
+                resourceStream.close();
+            }
+            return listOfSchemas;
+        }
+
+        private Try<Pair<String, String>> loadSchemaFile(String filePath, Class<?> classHandler) {
+            return Try.of(() -> ResourceUtils.loadResource(filePath, classHandler))
+                        .map(schema -> {
+                            // saving folder name and event name as key
+                            // eg events/something.json.v1, types/something.json.v2
+                            String[] locationArray = filePath.split("/");
+                            int length = locationArray.length;
+                            String key = locationArray[length - 2] + "/"
+                                        + locationArray[length - 1];
+                            return Pair.of(key, schema);
+                        });
+
         }
     }
 }

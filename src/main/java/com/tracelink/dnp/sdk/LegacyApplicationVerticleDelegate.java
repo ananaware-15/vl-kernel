@@ -265,8 +265,7 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
                 .flatMapCompletable(listClasses -> Observable.fromIterable(listClasses)
                         .flatMapCompletable(appModuleClass ->
                                 convertToAppModule(appModuleClass)
-                                        .flatMapCompletable(ign ->
-                                                loadSchemasToCacheRepo(moduleContext, appModuleClass, defaultLogger))
+                                        .ignoreElement()
                                         // ignore the error if modules fails to register or fail to load schemas,
                                         // move to next
                                         .onErrorComplete()))

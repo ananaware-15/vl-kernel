@@ -190,6 +190,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                                                 .onErrorResumeNext(ex -> Completable.complete())));
 
         var generateInitialSettings = Observable.fromIterable(internalDelegates)
+                    .zipWith(modulesMap.toObservable(), Pair::of)
+                    .flatMapSingle(pair -> loadSchemasForDelegate(pair.getRight(), pair.getLeft()))
                     .flatMapSingle(delegate -> delegate.initialize(moduleContext).toSingleDefault(delegate))
                     .toList();
 
@@ -198,6 +200,13 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                     .doOnSuccess(context -> legacyDelegate.startupContext = context)
                     .flatMapCompletable(context -> loadAuthzSecretKeyFromVault())
                     .andThen(Completable.defer(() -> processHandlersPipe));
+    }
+
+    private Single<InternalDelegate> loadSchemasForDelegate(Map<Class, List<Class>> moduleMap,
+                InternalDelegate delegate) {
+        var moduleClasses = moduleMap.getOrDefault(delegate.getClass(), Lists.newArrayList());
+        return delegate.loadAllSchemasToCacheRepo(moduleContext, moduleClasses, baseLogger)
+                    .toSingleDefault(delegate);
     }
 
 
@@ -277,6 +286,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                         .flatMap(s -> vaultKeyLoader.loadSecretFromVault())
                         .ignoreElement();
         } else {
+            vaultKeyLoader = new VaultKeyLoader(vertx, legacyDelegate.startupContext);
             return Completable.complete();
         }
     }
@@ -381,6 +391,13 @@ public class TLApplicationVerticle extends TLBaseVerticle {
             .ignoreElement()
             .andThen(Completable.defer(() ->
                         registerEventsAndAppModules(moduleContext, handlersClasses, modulesClasses)));
+        }
+
+        Completable loadAllSchemasToCacheRepo(ModuleContext moduleContext, List<Class> classes,
+                    ContextLogger contextLogger) {
+            return Observable.fromIterable(classes)
+                        .flatMapCompletable(classHandler ->
+                                    loadSchemasToCacheRepo(moduleContext, classHandler, contextLogger));
         }
 
         /**

@@ -20,6 +20,7 @@ import com.tracelink.dnp.api.exceptions.OptimisticLockingException;
 import com.tracelink.dnp.api.exceptions.SchemaValidationException;
 import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.api.exceptions.ValidationException;
+import com.tracelink.dnp.sdk.context.SchemaRepoObserver;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.worldview.TLDBQueryConverter;
 import com.tracelink.dnp.sdk.context.worldview.request.WriteBatchImpl;
@@ -49,11 +50,14 @@ import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
+import static com.tracelink.dnp.sdk.TLApplicationVerticle.RELATIONSHIPS_KEY;
+import static com.tracelink.dnp.sdk.TLApplicationVerticle.TYPES_KEY;
 import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveKey;
 import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveKeys;
 
-public class TLDBClientRxImpl implements TLDBClientRx {
+public class TLDBClientRxImpl implements TLDBClientRx, SchemaRepoObserver {
 
     private TLDatabaseRx internalDatabase;
 
@@ -67,6 +71,8 @@ public class TLDBClientRxImpl implements TLDBClientRx {
 
     private Map<String, String> topicToSchemaMap = Maps.newHashMap();
 
+    private ContextLogger defaultLogger;
+
     /**
      * Constructor for TLDBClientRxImpl.
      *
@@ -79,6 +85,7 @@ public class TLDBClientRxImpl implements TLDBClientRx {
         dbName = builder.dbName;
         dataspace = builder.dataspace;
         vertx = builder.vertx;
+        defaultLogger = builder.defaultLogger;
     }
 
     public static Builder builder() {
@@ -134,7 +141,10 @@ public class TLDBClientRxImpl implements TLDBClientRx {
             internalDatabase = worldviewClientRx.createDbRx(dbConfig, writeContext)
                     .subscribeOn(Schedulers.single())
                     .flatMap(db -> loadSchema(db, logger))
-                    .doOnSuccess(item -> logger.info("Completed TLDB client initialization."))
+                    .doOnSuccess(item -> {
+                        SchemasRepo.getInstance(vertx, logger).addListener(this);
+                        logger.info("Completed TLDB client initialization.");
+                    })
                     .blockingGet();
         }
         return this;
@@ -346,6 +356,29 @@ public class TLDBClientRxImpl implements TLDBClientRx {
                 break;
         }
         return dnpException;
+    }
+
+    @Override
+    public void update(SchemasRepo repo, String appName, Map<String, String> newItems) {
+        // Only update if load is for current app
+        if (appName.equalsIgnoreCase(this.appName)) {
+            var schemas = newItems.entrySet().stream()
+                        .filter(entry -> entry.getKey().startsWith(TYPES_KEY)
+                                    || entry.getKey().startsWith(RELATIONSHIPS_KEY))
+                        .map(Map.Entry::getValue)
+                        .collect(Collectors.toList());
+
+            insertSchema(internalDatabase, schemas, defaultLogger)
+                        .subscribe(x -> defaultLogger.info("Loaded {} schemas to TLDB for app {} in dataspace {}",
+                                schemas.size(), appName, dataspace),
+                                e -> defaultLogger.error("error in loading schema for app {} in dataspace {}.",
+                                        appName, dataspace, e));
+        }
+    }
+
+    @Override
+    public void remove(SchemasRepo repo, String appName) {
+        // TODO implement schema clean up sometime, currently no fuction on client
     }
 
     @FunctionalInterface
@@ -575,6 +608,7 @@ public class TLDBClientRxImpl implements TLDBClientRx {
         private String dbName;
         private String dataspace;
         private Vertx vertx;
+        private ContextLogger defaultLogger;
 
         public Builder() {}
 
@@ -595,6 +629,11 @@ public class TLDBClientRxImpl implements TLDBClientRx {
 
         public Builder withVertx(Vertx val) {
             vertx = val;
+            return this;
+        }
+
+        public Builder withContextLogger(ContextLogger logger) {
+            defaultLogger = logger;
             return this;
         }
 

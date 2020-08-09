@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.context;
 
 import com.google.common.cache.Cache;
+import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
@@ -37,11 +38,13 @@ public class SchemasRepo implements TLCache {
     private static SchemasRepo INSTANCE = null;
     private static final Object LOCK = new Object();
     private Vertx vertx;
+    private List<SchemaRepoObserver> observers;
 
     private SchemasRepo(Vertx vertx, ContextLogger contextLogger) {
         schemasCache = new ConcurrentHashMap<>();
         this.contextLogger = contextLogger;
         this.vertx = vertx;
+        observers = Lists.newArrayList();
     }
 
     /**
@@ -182,7 +185,10 @@ public class SchemasRepo implements TLCache {
     public Completable putSchemasForApp(String appName, Map<String, String> schemas) {
         return vertx.rxExecuteBlocking(promise -> {
             Try.run(() -> schemasCache.put(appName, schemas))
-                    .onSuccess((Runnable) promise::complete)
+                    .onSuccess(() -> {
+                        notify(appName, schemas);
+                        promise.complete();
+                    })
                     .onFailure(promise::fail);
         }).ignoreElement();
     }
@@ -198,7 +204,10 @@ public class SchemasRepo implements TLCache {
     public Completable removeSchemasForApp(String appName) {
         return vertx.rxExecuteBlocking(promise -> {
             Try.run(() -> schemasCache.remove(appName))
-                    .onSuccess((Runnable) promise::complete)
+                    .onSuccess(() -> {
+                        notifyRemove(appName);
+                        promise.complete();
+                    })
                     .onFailure(promise::fail);
         }).ignoreElement();
     }
@@ -233,11 +242,30 @@ public class SchemasRepo implements TLCache {
             var schemasForApp = schemasCache.getOrDefault(appName, Maps.newHashMap());
             schemasForApp.putAll(mapOfEventAndSchema);
             Try.run(() -> schemasCache.put(appName, schemasForApp))
-                        .onSuccess((Runnable) promise::complete)
+                        .onSuccess(() -> {
+                            notify(appName, schemasForApp);
+                            promise.complete();
+                        })
                         .onFailure(promise::fail);
         })
         .doOnError(ex -> contextLogger.error("Failed to load schemas in memory", ex))
         .ignoreElement()
         .onErrorComplete();
+    }
+
+    private void notify(String appName, Map<String, String> newItems) {
+        this.observers.forEach(observer -> observer.update(this, appName, newItems));
+    }
+
+    private void notifyRemove(String appName) {
+        this.observers.forEach(observer -> observer.remove(this, appName));
+    }
+
+    public void addListener(SchemaRepoObserver observer) {
+        this.observers.add(observer);
+    }
+
+    public void removeListener(SchemaRepoObserver observer) {
+        this.observers.remove(observer);
     }
 }

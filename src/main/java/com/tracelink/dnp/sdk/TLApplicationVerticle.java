@@ -367,20 +367,20 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                     parent.baseLogger.isWarnEnabled(), parent.baseLogger.isTraceEnabled());
 
             return Try.run(() -> {
-                        if (parent.getBasePackageForEvents().length() == 0
-                                && (moduleContext.getJar() == null
-                                && moduleContext.getDeployedAt() == null)) {
-                            // Local mode doesn't have jar file, so it shouldn't fail
-                            if (!parent.isLocal) {
-                                throw new IllegalStateException("Jar must be configured: jar is null"
-                                        + " and deployedAt is null");
-                            }
-                        }
-                    })
-                    .toMaybe()
-                    .ignoreElement()
-                    .andThen(Completable.defer(() ->
-                            registerEventsAndAppModules(moduleContext, handlersClasses, modulesClasses)));
+                if (parent.getBasePackageForEvents().length() == 0
+                            && (moduleContext.getJar() == null
+                            && moduleContext.getDeployedAt() == null)) {
+                    // Local mode doesn't have jar file, so it shouldn't fail
+                    if (!parent.isLocal) {
+                        throw new IllegalStateException("Jar must be configured: jar is null"
+                                    + " and deployedAt is null");
+                    }
+                }
+            })
+            .toMaybe()
+            .ignoreElement()
+            .andThen(Completable.defer(() ->
+                        registerEventsAndAppModules(moduleContext, handlersClasses, modulesClasses)));
         }
 
         /**

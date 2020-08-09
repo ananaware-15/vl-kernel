@@ -1,9 +1,9 @@
-2.4.3 :: OH NOES! If you see this in a pull request to a RELEASE branch you merged in the wrong direction.
-2.4.3 :: *********************************
-2.4.3 :: *** Cancel this pull request. ***
-2.4.3 :: *** Do not modify this file.  ***
-2.4.3 :: *********************************
-2.4.3 :: This generally indicates you are merging a branch from develop in to a RELEASE branch.
-2.4.3 :: Branches merged in to a RELEASE branch need to be created from the same RELEASE branch.
-2.4.3 :: The version string should not change during a pull request.
-2.4.3 :: https://tracelink.jira.com/wiki/spaces/BRE/pages/521764876/Gitflow
+2.4.4 :: OH NOES! If you see this in a pull request to a RELEASE branch you merged in the wrong direction.
+2.4.4 :: *********************************
+2.4.4 :: *** Cancel this pull request. ***
+2.4.4 :: *** Do not modify this file.  ***
+2.4.4 :: *********************************
+2.4.4 :: This generally indicates you are merging a branch from develop in to a RELEASE branch.
+2.4.4 :: Branches merged in to a RELEASE branch need to be created from the same RELEASE branch.
+2.4.4 :: The version string should not change during a pull request.
+2.4.4 :: https://tracelink.jira.com/wiki/spaces/BRE/pages/521764876/Gitflow

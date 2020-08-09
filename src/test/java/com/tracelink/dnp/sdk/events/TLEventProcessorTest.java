@@ -17,6 +17,7 @@ import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
 import com.tracelink.dnp.sdk.authzclient.TLAuthzClient;
+import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.context.DefaultContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
@@ -98,6 +99,7 @@ public class TLEventProcessorTest {
     private static final long TIMEOUT = 10000;
     private final ExecutorService threadPool = Executors.newFixedThreadPool(20);
     private final ModuleContext moduleContext = ModuleContext.builder().withModuleName("TLEventProcessorTest").build();
+    private VaultKeyLoader vaultKeyLoader;
 
     @Mock
     private ContextLogger contextLogger;
@@ -132,13 +134,15 @@ public class TLEventProcessorTest {
         processEventSuccess = PowerMockito.mock(Counter.class);
         processEventFailed = PowerMockito.mock(Counter.class);
 
+        vaultKeyLoader = mock(VaultKeyLoader.class);
+
         MetricTestUtils metricTestUtils = new MetricTestUtils();
         metricTestUtils.addCounter(processEventSuccess, "success");
         metricTestUtils.addCounter(processEventFailed, "failed");
         metricTestUtils.mockTimers();
 
         TLAuthzClient tlAuthzClient = PowerMockito.mock(TLAuthzClient.class);
-        PowerMockito.when(tlAuthzClient.initialize(anyString(), anyString())).thenReturn(Try.success(tlAuthzClient));
+        PowerMockito.when(tlAuthzClient.initialize(anyString(), anyString())).thenReturn(Maybe.just(tlAuthzClient));
         PowerMockito.whenNew(TLAuthzClient.class).withAnyArguments().thenReturn(tlAuthzClient);
     }
 
@@ -157,6 +161,7 @@ public class TLEventProcessorTest {
                 .withThreadPool(threadPool)
                 .withModuleConfigMap(moduleConfigMap)
                 .withModuleContext(moduleContext)
+                .withVaultKeyLoader(vaultKeyLoader)
                 .build()
                 .blockingGet();
 
@@ -172,6 +177,7 @@ public class TLEventProcessorTest {
                 .withEventHandlerData(createEventHandlerData(badHandler))
                 .withThreadPool(threadPool)
                 .withModuleContext(moduleContext)
+                .withVaultKeyLoader(vaultKeyLoader)
                 .build()
                 .blockingGet();
 
@@ -200,6 +206,7 @@ public class TLEventProcessorTest {
                 .withEventHandlerData(createEventHandlerData(goodHandler))
                 .withThreadPool(threadPool)
                 .withModuleContext(moduleContext)
+                .withVaultKeyLoader(vaultKeyLoader)
                 .build()
                 .blockingGet();
 
@@ -227,6 +234,7 @@ public class TLEventProcessorTest {
                 .withEventHandlerData(createEventHandlerData(goodHandler))
                 .withThreadPool(threadPool)
                 .withModuleContext(moduleContext)
+                .withVaultKeyLoader(vaultKeyLoader)
                 .build()
                 .blockingGet();
 
@@ -292,6 +300,7 @@ public class TLEventProcessorTest {
                 .withEventHandlerData(createEventHandlerData(goodHandler))
                 .withThreadPool(threadPool)
                 .withModuleContext(moduleContext)
+                .withVaultKeyLoader(vaultKeyLoader)
                 .build()
                 .blockingGet();
 
@@ -357,6 +366,7 @@ public class TLEventProcessorTest {
                 .withEventHandlerData(createEventHandlerData(goodHandler))
                 .withThreadPool(threadPool)
                 .withModuleContext(moduleContext)
+                .withVaultKeyLoader(vaultKeyLoader)
                 .build()
                 .blockingGet();
 
@@ -407,6 +417,7 @@ public class TLEventProcessorTest {
                 .withEventHandlerData(createEventHandlerData(goodHandler))
                 .withThreadPool(threadPool)
                 .withModuleContext(moduleContext)
+                .withVaultKeyLoader(vaultKeyLoader)
                 .build()
                 .blockingGet();
 
@@ -466,6 +477,7 @@ public class TLEventProcessorTest {
                 .withEventHandlerData(createEventHandlerData(goodHandler))
                 .withThreadPool(threadPool)
                 .withModuleContext(moduleContext)
+                .withVaultKeyLoader(vaultKeyLoader)
                 .build()
                 .blockingGet();
 
@@ -534,6 +546,7 @@ public class TLEventProcessorTest {
                 .withThreadPool(threadPool)
                 .withModuleConfigMap(configObj.getMap())
                 .withModuleContext(moduleContext)
+                .withVaultKeyLoader(vaultKeyLoader)
                 .build()
                 .blockingGet();
 
@@ -631,6 +644,7 @@ public class TLEventProcessorTest {
                 .withThreadPool(threadPool)
                 .withModuleConfigMap(moduleConfig)
                 .withModuleContext(moduleContext)
+                .withVaultKeyLoader(vaultKeyLoader)
                 .build()
                 .blockingGet();
 
@@ -715,6 +729,7 @@ public class TLEventProcessorTest {
                 .withEventHandlerData(createEventHandlerData(goodHandler))
                 .withThreadPool(threadPool)
                 .withModuleContext(moduleContext)
+                .withVaultKeyLoader(vaultKeyLoader)
                 .build()
                 .blockingGet();
 
@@ -788,6 +803,7 @@ public class TLEventProcessorTest {
                 .withEventHandlerData(createEventHandlerData(goodHandler))
                 .withThreadPool(threadPool)
                 .withModuleContext(moduleContext)
+                .withVaultKeyLoader(vaultKeyLoader)
                 .build()
                 .blockingGet();
 
@@ -876,6 +892,7 @@ public class TLEventProcessorTest {
                 .withEventHandlerData(createEventHandlerData(goodHandler))
                 .withThreadPool(threadPool)
                 .withModuleContext(moduleContext)
+                .withVaultKeyLoader(vaultKeyLoader)
                 .build()
                 .blockingGet();
 
@@ -960,6 +977,7 @@ public class TLEventProcessorTest {
                 .withEventHandlerData(createEventHandlerData(badHandler))
                 .withThreadPool(threadPool)
                 .withModuleContext(moduleContext)
+                .withVaultKeyLoader(vaultKeyLoader)
                 .build()
                 .blockingGet();
 
@@ -1050,6 +1068,7 @@ public class TLEventProcessorTest {
                 .withEventHandlerData(createEventHandlerData(goodHandler))
                 .withThreadPool(threadPool)
                 .withModuleContext(moduleContext)
+                .withVaultKeyLoader(vaultKeyLoader)
                 .build()
                 .blockingGet();
 

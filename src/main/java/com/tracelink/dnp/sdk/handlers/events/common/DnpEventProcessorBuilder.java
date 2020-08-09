@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.handlers.events.common;
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.handlers.events.DnpEventHandler;
 import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
+import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.graal.GraalContextPool;
 import com.tracelink.dnp.sdk.handlers.events.DnpEventProcessor;
@@ -34,6 +35,7 @@ public class DnpEventProcessorBuilder {
     private DnpJsYml.JsHandlerInfo jsHandlerInfo;
     private GraalContextPool jsContextPool;
     private ModuleContext moduleContext;
+    private VaultKeyLoader vaultKeyLoader;
 
     /**
      * Construct a new builder for the given event handler.
@@ -111,6 +113,11 @@ public class DnpEventProcessorBuilder {
         return this;
     }
 
+    public DnpEventProcessorBuilder withVaultKeyLoader(VaultKeyLoader vaultKeyLoader) {
+        this.vaultKeyLoader = vaultKeyLoader;
+        return this;
+    }
+
     public DnpEventProcessorBuilder withModuleContext(ModuleContext moduleContext) {
         this.moduleContext = moduleContext;
         return this;
@@ -169,7 +176,7 @@ public class DnpEventProcessorBuilder {
 
     private Try<Void> preflightCheck() {
         return Try.run(() -> {
-            if (!ObjectUtils.allNotNull(vertx, threadPool, config, licensePlate, moduleContext)
+            if (!ObjectUtils.allNotNull(vertx, threadPool, config, licensePlate, moduleContext, vaultKeyLoader)
                     || (isNull(eventHandler) && isNull(eventHandlerRx) && isNull(jsHandlerInfo))) {
 
                 List<String> missing = Lists.newArrayList();
@@ -187,6 +194,9 @@ public class DnpEventProcessorBuilder {
                 }
                 if (isNull(eventHandler) && isNull(eventHandlerRx) && isNull(jsHandlerInfo)) {
                     missing.add("eventHandler/eventHandlerRx/jsHandlerInfo");
+                }
+                if (isNull(vaultKeyLoader)) {
+                    missing.add("vaultKeyLoader");
                 }
 
                 throw new IllegalArgumentException("Builder missing required components: " + missing);
@@ -223,17 +233,17 @@ public class DnpEventProcessorBuilder {
 
     private Try<DnpEventProcessor> buildProcessor(String prefix) {
         return Try.of(() -> new DnpEventProcessor(vertx, threadPool, config, licensePlate, prefix,
-                moduleContext, eventHandler));
+                moduleContext, vaultKeyLoader, eventHandler));
     }
 
     private Try<DnpEventProcessorRx> buildProcessorRx(String prefix) {
         return Try.of(() -> new DnpEventProcessorRx(vertx, threadPool, config, licensePlate, prefix,
-                moduleContext, eventHandlerRx));
+                moduleContext, vaultKeyLoader, eventHandlerRx));
     }
 
     private Try<DnpEventProcessorJs> buildProcessorJs(String prefix) {
         return Try.of(() -> new DnpEventProcessorJs<JsTLObject, JsTLObject>(
-                vertx, threadPool, config, licensePlate, prefix,
+                vertx, threadPool, config, licensePlate, prefix, vaultKeyLoader,
                 moduleContext, jsHandlerInfo, jsContextPool));
     }
 }

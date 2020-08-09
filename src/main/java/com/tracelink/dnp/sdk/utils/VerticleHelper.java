@@ -62,6 +62,7 @@ public class VerticleHelper {
             defaultLogger.error("appName or dataspace cannot be empty. appName {}, dataspace {}", appName, dataSpace);
             return Maybe.just(WorldviewDatabaseImpl.builder()
                     .withVertx(vertx)
+                    .withLogger(defaultLogger)
                     .withAppName(appName)
                     .build());
         } else {
@@ -77,6 +78,7 @@ public class VerticleHelper {
                         defaultLogger.error(format("failed to get wv client for %s", dbName), error);
                         return WorldviewDatabaseImpl.builder()
                                 .withVertx(vertx)
+                                .withLogger(defaultLogger)
                                 .withAppName(appName)
                                 .build();
                     });

@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.handlers.events;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.context.ContextTestHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.TLDBClientsCache;
@@ -22,6 +23,7 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
+import static org.powermock.api.mockito.PowerMockito.mock;
 
 @SuppressWarnings({"unchecked"})
 @PrepareForTest({ApplicationHealthCheck.class})
@@ -44,6 +46,8 @@ public class ProcessorTestBase extends ContextTestHelper {
     @Mock
     protected EventBus eventBus;
 
+    protected VaultKeyLoader vaultKeyLoader;
+
     @Before
     public void beforeEach() throws Exception {
         super.beforeEach();
@@ -56,13 +60,15 @@ public class ProcessorTestBase extends ContextTestHelper {
         jsonObject.put("buildName", "build1");
         jsonObject.put("appName", APP_NAME);
 
-        contextLogger = PowerMockito.mock(ContextLogger.class);
-        moduleContext = PowerMockito.mock(ModuleContext.class);
+        contextLogger = mock(ContextLogger.class);
+        moduleContext = mock(ModuleContext.class);
         errorHandlingUtils = new ErrorHandlingUtils();
 
-        vertx = PowerMockito.mock(Vertx.class);
-        eventBus = PowerMockito.mock(EventBus.class);
+        vertx = mock(Vertx.class);
+        eventBus = mock(EventBus.class);
         PowerMockito.when(vertx.eventBus()).thenReturn(eventBus);
+
+        vaultKeyLoader = mock(VaultKeyLoader.class);
 
         defaultConfig = new JsonObject();
         defaultConfig.put("initialOwner", "test");
@@ -71,7 +77,7 @@ public class ProcessorTestBase extends ContextTestHelper {
 
         TLDBClientsCache.getInstance().init(vertx);
         TLDBClientsRxCache.getInstance().init(vertx);
-        ProcessorTestHelper.init(vertx, defaultConfig);
+        ProcessorTestHelper.init(vertx, defaultConfig, vaultKeyLoader);
     }
 
     protected Message<String> buildMockEvent(String eventName, String eventBody) {
@@ -97,7 +103,7 @@ public class ProcessorTestBase extends ContextTestHelper {
         MultiMap headerMap = MultiMap.caseInsensitiveMultiMap();
         headerMap.add(headerFieldName, headerStr);
 
-        Message<String> event = PowerMockito.mock(Message.class);
+        Message<String> event = mock(Message.class);
         PowerMockito.when(event.headers()).thenReturn(headerMap);
         PowerMockito.when(event.body()).thenReturn(eventBody);
         return event;

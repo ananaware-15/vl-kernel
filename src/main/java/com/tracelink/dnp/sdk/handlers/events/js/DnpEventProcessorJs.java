@@ -28,7 +28,6 @@ import io.reactivex.Single;
 import io.vertx.core.json.jackson.JacksonCodec;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.StringUtils;
-import org.graalvm.polyglot.Value;
 
 import java.lang.annotation.Annotation;
 import java.util.concurrent.ExecutorService;
@@ -233,7 +232,7 @@ public class DnpEventProcessorJs<T extends TLObject, V extends TLObject>
                     .map(val -> JacksonCodec.decodeValue(val, getResponseType()));
         }
 
-        private Try<Value> ignoreUnsupportedOperationException(Throwable throwable) {
+        private Try<String> ignoreUnsupportedOperationException(Throwable throwable) {
             return throwable instanceof UnsupportedOperationException ? Try.success(null) : Try.failure(throwable);
         }
 

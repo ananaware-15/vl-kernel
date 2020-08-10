@@ -104,6 +104,7 @@ public class TLDBClientRxImpl implements TLDBClientRx, SchemaRepoObserver {
                     logger.warn("schemas is not found for {}. Will skip schema loading.", appName);
                     return Single.just(db);
                 } else {
+                    defaultLogger.info("Schemas to insert {}", schemas.size());
                     return insertSchema(db, schemas, logger)
                             .map(writeResults -> {
                                 logger.info("Loaded {} schemas to TLDB for app {} in dataspace {}",
@@ -371,6 +372,7 @@ public class TLDBClientRxImpl implements TLDBClientRx, SchemaRepoObserver {
                         .map(Map.Entry::getValue)
                         .collect(Collectors.toList());
 
+            defaultLogger.info("Schemas to insert {}", schemas.size());
             insertSchema(internalDatabase, schemas, defaultLogger)
                         .subscribe(x -> defaultLogger.info("Loaded {} schemas to TLDB for app {} in dataspace {}",
                                 schemas.size(), appName, dataspace),

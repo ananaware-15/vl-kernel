@@ -104,6 +104,7 @@ public class WorldviewDatabaseImpl implements Database, SchemaRepoObserver {
                     logger.warn("schemas is not found for {}. Will skip schema loading.", appName);
                     return Single.just(db);
                 } else {
+                    defaultLogger.info("Schemas to insert {}", schemas.size());
                     return insertSchema(db, schemas)
                             // propagate the exception from Try to Single
                             .map(Try::get)
@@ -386,6 +387,7 @@ public class WorldviewDatabaseImpl implements Database, SchemaRepoObserver {
                         .map(Map.Entry::getValue)
                         .collect(Collectors.toList());
 
+            defaultLogger.info("Schemas to insert {}", schemas.size());
             insertSchema(internalDatabase, schemas)
                         .subscribe(x -> defaultLogger.info("Loaded {} schemas to TLDB for app {} in dataspace {}",
                                 schemas.size(), appName, dataspace),

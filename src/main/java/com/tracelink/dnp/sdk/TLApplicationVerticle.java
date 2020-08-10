@@ -179,22 +179,12 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         Single<Map<Class, List<Class>>> handlersMap = findTLHandlerClasses(moduleContext, annotationProcessor);
         Single<Map<Class, List<Class>>> modulesMap = findTLApplicationModuleClasses(moduleContext, annotationProcessor);
 
-        var processHandlersPipe = handlersMap.zipWith(modulesMap, Pair::of)
-                .flatMapCompletable(handlersModulesMapsPair ->
-                        Observable.fromIterable(internalDelegates)
-                                .flatMapCompletable(delegate ->
-                                        delegate.registerConsumers(moduleContext,
-                                                handlersModulesMapsPair.getLeft().getOrDefault(delegate.getClass(),
-                                                        Lists.newArrayList()),
-                                                handlersModulesMapsPair.getRight().getOrDefault(delegate.getClass(),
-                                                        Lists.newArrayList()))
-                                                .onErrorResumeNext(ex -> Completable.complete())));
+        var processHandlersPipe = processHandlers(handlersMap, modulesMap).ignoreElement();
 
-        var generateInitialSettings = Observable.fromIterable(internalDelegates)
-                    .zipWith(modulesMap.toObservable(), Pair::of)
-                    .flatMapSingle(pair -> loadSchemasForDelegate(pair.getRight(), pair.getLeft()))
-                    .flatMapSingle(delegate -> delegate.initialize(moduleContext).toSingleDefault(delegate))
-                    .toList();
+        var generateInitialSettings =
+                modulesMap
+                .flatMap(mmap -> loadSchemasForDelegates(mmap, internalDelegates))
+                .flatMap(this::initializeDelegates);
 
         return generateInitialSettings
                     .flatMap(list -> legacyDelegate.createContext())
@@ -203,11 +193,54 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                     .andThen(Completable.defer(() -> processHandlersPipe));
     }
 
-    private Single<InternalDelegate> loadSchemasForDelegate(Map<Class, List<Class>> moduleMap,
-                InternalDelegate delegate) {
-        var moduleClasses = moduleMap.getOrDefault(delegate.getClass(), Lists.newArrayList());
-        return delegate.loadAllSchemasToCacheRepo(moduleContext, moduleClasses, baseLogger)
+    private Single<List<InternalDelegate>> registerDelegateConsumers(Map<Class, List<Class>> handlersMap,
+            Map<Class, List<Class>> moduleMap) {
+        var registerSingles = internalDelegates.stream()
+                .map(delegate -> {
+                    return delegate.registerConsumers(moduleContext,
+                            handlersMap.getOrDefault(delegate.getClass(), Lists.newArrayList()),
+                            moduleMap.getOrDefault(delegate.getClass(), Lists.newArrayList()))
+                            .onErrorResumeNext(ex -> Completable.complete())
+                            .toSingleDefault(delegate);
+                })
+                .collect(Collectors.toList());
+
+        List<InternalDelegate> output = Lists.newArrayList();
+        return Single.merge(registerSingles)
+                .collect(() -> output, List::add);
+    }
+
+    private Single<List<InternalDelegate>> processHandlers(Single<Map<Class, List<Class>>> handlersMap,
+            Single<Map<Class, List<Class>>> moduleMap) {
+        var processAnnotations = Single.zip(handlersMap, moduleMap, Pair::of);
+
+        return processAnnotations
+                .flatMap(pair -> registerDelegateConsumers(pair.getLeft(), pair.getRight()));
+    }
+
+    private Single<List<InternalDelegate>> initializeDelegates(List<InternalDelegate> delegates) {
+        var singleInit = delegates.stream()
+                .map(delegate -> delegate.initialize(moduleContext).toSingleDefault(delegate))
+                .collect(Collectors.toList());
+
+        List<InternalDelegate> output = Lists.newArrayList();
+        return Single.merge(singleInit)
+                .collect(() -> output, List::add);
+    }
+
+    private Single<List<InternalDelegate>> loadSchemasForDelegates(Map<Class, List<Class>> moduleMap,
+                List<InternalDelegate> delegates) {
+
+        var singleLoads = delegates.stream().map(delegate -> {
+            var moduleClasses = moduleMap.getOrDefault(delegate.getClass(), Lists.newArrayList());
+            return delegate.loadAllSchemasToCacheRepo(moduleContext, moduleClasses, baseLogger)
                     .toSingleDefault(delegate);
+        }).collect(Collectors.toList());
+
+        List<InternalDelegate> output = Lists.newArrayList();
+        return Single.merge(singleLoads)
+                .collect(() -> output, List::add);
+
     }
 
 

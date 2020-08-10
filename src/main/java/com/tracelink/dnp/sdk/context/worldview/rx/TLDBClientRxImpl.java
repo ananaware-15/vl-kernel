@@ -140,11 +140,12 @@ public class TLDBClientRxImpl implements TLDBClientRx, SchemaRepoObserver {
                     new com.tracelink.wv.common.model.context.WriteContext(logger.createChildLogger());
             internalDatabase = worldviewClientRx.createDbRx(dbConfig, writeContext)
                     .subscribeOn(Schedulers.single())
-                    .flatMap(db -> loadSchema(db, logger))
                     .doOnSuccess(item -> {
                         SchemasRepo.getInstance(vertx, logger).addListener(this);
-                        logger.info("Completed TLDB client initialization.");
+                        logger.info("Registered Listener");
                     })
+                    .flatMap(db -> loadSchema(db, logger))
+                    .doOnSuccess(item -> logger.info("Finished registering TLDB client"))
                     .blockingGet();
         }
         return this;
@@ -362,6 +363,7 @@ public class TLDBClientRxImpl implements TLDBClientRx, SchemaRepoObserver {
     public void update(SchemasRepo repo, String appName, Map<String, String> newItems) {
         // Only update if load is for current app
         if (appName.equalsIgnoreCase(this.appName)) {
+            defaultLogger.info("Updating TLDB schema repo {}", newItems.size());
             var schemas = newItems.entrySet().stream()
                         .filter(entry -> entry.getKey().startsWith(TYPES_KEY)
                                     || entry.getKey().startsWith(RELATIONSHIPS_KEY))

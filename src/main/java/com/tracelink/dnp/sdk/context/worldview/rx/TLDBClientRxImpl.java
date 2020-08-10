@@ -138,9 +138,10 @@ public class TLDBClientRxImpl implements TLDBClientRx, SchemaRepoObserver {
             logger.info("Start TLDB client initialization. DB name is {}.", dbName);
             com.tracelink.wv.common.model.context.WriteContext writeContext =
                     new com.tracelink.wv.common.model.context.WriteContext(logger.createChildLogger());
-            internalDatabase = worldviewClientRx.createDbRx(dbConfig, writeContext)
+            worldviewClientRx.createDbRx(dbConfig, writeContext)
                     .subscribeOn(Schedulers.single())
-                    .doOnSuccess(item -> {
+                    .doOnSuccess(db -> {
+                        internalDatabase = db;
                         SchemasRepo.getInstance(vertx, logger).addListener(this);
                         logger.info("Registered Listener");
                     })

@@ -137,9 +137,10 @@ public class WorldviewDatabaseImpl implements Database, SchemaRepoObserver {
                     .setDataspace(dataspace)
                     .build();
             logger.info("Start TLDB client initialization. DB name is {}.", dbName);
-            internalDatabase = worldviewClientRx.createDb(dbConfig, ContextUtils.getChildWriteContext())
+            worldviewClientRx.createDb(dbConfig, ContextUtils.getChildWriteContext())
                     .subscribeOn(Schedulers.single())
-                    .doOnSuccess(item -> {
+                    .doOnSuccess(db -> {
+                        internalDatabase = db;
                         SchemasRepo.getInstance(vertx, logger).addListener(this);
                         logger.info("Registered Listener");
                     })

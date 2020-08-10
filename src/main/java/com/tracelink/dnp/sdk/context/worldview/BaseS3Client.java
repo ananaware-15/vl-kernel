@@ -377,7 +377,7 @@ public abstract class BaseS3Client {
      *
      * @param s3TypeEnum  s3TypeEnum
      * @param keyRelative keyRelative
-     * @return Map<String, String>
+     * @return metadata map
      */
     protected Map<String, String> getObjectMetadataInternal(S3TypeEnum s3TypeEnum, String keyRelative) {
         if (!isEmpty(keyRelative)) {

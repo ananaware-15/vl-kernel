@@ -2,7 +2,6 @@ package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.metric.MetricClient;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
@@ -63,8 +62,6 @@ import static org.apache.commons.lang3.StringUtils.isEmpty;
 @SuppressWarnings({"unused", "WeakerAccess"})
 public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
-    private MetricClient metricClient;
-
     // metrics - doesObjectExist
     private Counter doesObjectExistsCounter;
     private Timer doesObjectExistsTimer;
@@ -76,6 +73,10 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     // metrics - getObjectAsBytes
     private Counter getObjectAsBytesCounter;
     private Timer getObjectAsBytesTimer;
+
+    // metrics - getObjectAsInputStream
+    private Counter getObjectAsInputStreamCounter;
+    private Timer getObjectAsInputStreamTimer;
 
     // metrics - getMetadata
     private Counter getMetadataCounter;
@@ -146,7 +147,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
      * @param s3AsyncClient Aws S3 async client
      * @param contextLogger context logger {@link ContextLogger}
      */
-    protected S3ClientRxImpl(
+    public S3ClientRxImpl(
             EventHeaders headers,
             AwsClientConfiguration clientConfig,
             S3Client s3Client,
@@ -169,6 +170,11 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 .counter(this.getClass(), "getObjectAsBytes", Pair.of("app", headers.appName()));
         getObjectAsBytesTimer = DefaultMetricRegistry.instance()
                 .timer(this.getClass(), "getObjectAsBytes", Pair.of("app", headers.appName()));
+
+        getObjectAsInputStreamCounter = DefaultMetricRegistry.instance()
+                .counter(this.getClass(), "getObjectAsInputStream", Pair.of("app", headers.appName()));
+        getObjectAsInputStreamTimer = DefaultMetricRegistry.instance()
+                .timer(this.getClass(), "getObjectAsInputStream", Pair.of("app", headers.appName()));
 
         getMetadataCounter = DefaultMetricRegistry.instance()
                 .counter(this.getClass(), "getMetadata", Pair.of("app", headers.appName()));
@@ -248,370 +254,404 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
     /**
      * {@inheritDoc}
-     *
-     * @param s3TypeEnum
-     * @param keyRelative
-     * @return
      */
     @Override
     public Single<Boolean> doesObjectExist(S3TypeEnum s3TypeEnum, String keyRelative) {
-        contextLogger.info(String.format("Invoked doesObjectExist on S3ClientRx, s3TypeEnum:%s, keyRelative:%s", s3TypeEnum, keyRelative));
+        contextLogger.info(String.format("Invoked doesObjectExist on S3ClientRx, s3TypeEnum:%s, keyRelative:%s",
+                s3TypeEnum, keyRelative));
         doesObjectExistsCounter.increment();
-        return doesObjectExistsTimer.record(() -> Single.fromCallable(() -> super.doesObjectExistInternal(s3TypeEnum, keyRelative)));
+        return doesObjectExistsTimer
+                .record(() -> Single.fromCallable(() -> super.doesObjectExistInternal(s3TypeEnum, keyRelative)));
     }
 
     /**
      * {@inheritDoc}
-     *
-     * @param s3TypeEnum
-     * @param keyRelative
-     * @return
      */
     @Override
     public Maybe<JsonObject> getObject(S3TypeEnum s3TypeEnum, String keyRelative) {
-        contextLogger.info(String.format("Invoked getObject on S3ClientRx, s3TypeEnum:%s, keyRelative:%s", s3TypeEnum, keyRelative));
+        contextLogger.info(String.format("Invoked getObject on S3ClientRx, s3TypeEnum:%s, keyRelative:%s",
+                s3TypeEnum, keyRelative));
         getObjectCounter.increment();
-        return getObjectTimer.record(() -> Try.of(() -> {
-            // handle empty relativeKey
-            if (isEmpty(keyRelative)) throw keyRelativeEmptyException();
+        return getObjectTimer
+                .record(() ->
+                        Try.of(() -> {
+                            // handle empty relativeKey
+                            if (isEmpty(keyRelative)) {
+                                throw keyRelativeEmptyException();
+                            }
 
-            String bucket = getBucketByType(s3TypeEnum);
-            String fullKey = generateKey(s3TypeEnum, keyRelative);
-            GetObjectRequest request = GetObjectRequest.builder()
-                    .bucket(bucket)
-                    .key(fullKey)
-                    .build();
+                            String bucket = getBucketByType(s3TypeEnum);
+                            String fullKey = generateKey(s3TypeEnum, keyRelative);
+                            GetObjectRequest request = GetObjectRequest.builder()
+                                    .bucket(bucket)
+                                    .key(fullKey)
+                                    .build();
 
-            CompletableFuture<ResponseBytes<GetObjectResponse>> completableFuture =
-                    s3AsyncClient.getObject(request, AsyncResponseTransformer.toBytes());
+                            CompletableFuture<ResponseBytes<GetObjectResponse>> completableFuture =
+                                    s3AsyncClient.getObject(request, AsyncResponseTransformer.toBytes());
 
-            return RxUtils.fromFuture(completableFuture)
-                    .map(getObjectResponse -> {
-                        // construct the json object
-                        JsonObject jsonObject = new JsonObject();
-                        // get metadata
-                        Map<String, String> metadata = getObjectResponse.response().metadata();
-                        metadata.keySet().forEach(key -> {
-                            jsonObject.put(key, metadata.get(key));
-                        });
-                        // get object
-                        JsonObject data = JsonObject.fromJson(getObjectResponse.asUtf8String()).get();
-                        jsonObject.put("data", data);
-                        return jsonObject;
-                    });
-        }).get().toMaybe());
+                            return RxUtils.fromFuture(completableFuture)
+                                    .map(getObjectResponse -> {
+                                        // construct the json object
+                                        JsonObject jsonObject = new JsonObject();
+                                        // get metadata
+                                        Map<String, String> metadata = getObjectResponse.response().metadata();
+                                        metadata.keySet().forEach(key -> {
+                                            jsonObject.put(key, metadata.get(key));
+                                        });
+                                        // get object
+                                        JsonObject data = JsonObject.fromJson(getObjectResponse.asUtf8String()).get();
+                                        jsonObject.put("data", data);
+                                        return jsonObject;
+                                    });
+                        }).get().toMaybe());
     }
 
     /**
      * {@inheritDoc}
-     *
-     * @param s3TypeEnum
-     * @param keyRelative
-     * @return
      */
     @Override
     public Maybe<byte[]> getObjectAsBytes(S3TypeEnum s3TypeEnum, String keyRelative) {
-        contextLogger.info(String.format("Invoked getObjectAsBytes on S3ClientRx, s3TypeEnum:%s, keyRelative:%s", s3TypeEnum, keyRelative));
+        contextLogger.info(String.format("Invoked getObjectAsBytes on S3ClientRx, s3TypeEnum:%s, keyRelative:%s",
+                s3TypeEnum, keyRelative));
         getObjectAsBytesCounter.increment();
-        return getObjectAsBytesTimer.record(() -> Try.of(() -> {
-            // handle empty relativeKey
-            if (isEmpty(keyRelative)) throw keyRelativeEmptyException();
+        return getObjectAsBytesTimer
+                .record(() ->
+                        Try.of(() -> {
+                            // handle empty relativeKey
+                            if (isEmpty(keyRelative)) {
+                                throw keyRelativeEmptyException();
+                            }
 
-            String bucket = getBucketByType(s3TypeEnum);
-            String fullKey = generateKey(s3TypeEnum, keyRelative);
-            GetObjectRequest request = GetObjectRequest.builder()
-                    .bucket(bucket)
-                    .key(fullKey)
-                    .build();
+                            String bucket = getBucketByType(s3TypeEnum);
+                            String fullKey = generateKey(s3TypeEnum, keyRelative);
+                            GetObjectRequest request = GetObjectRequest.builder()
+                                    .bucket(bucket)
+                                    .key(fullKey)
+                                    .build();
 
-            CompletableFuture<ResponseBytes<GetObjectResponse>> completableFuture = s3AsyncClient.getObject(request, AsyncResponseTransformer.toBytes());
-            return RxUtils.fromFuture(completableFuture)
-                    .map(BytesWrapper::asByteArray);
-        }).get().toMaybe());
+                            CompletableFuture<ResponseBytes<GetObjectResponse>> completableFuture =
+                                    s3AsyncClient.getObject(request, AsyncResponseTransformer.toBytes());
+                            return RxUtils.fromFuture(completableFuture)
+                                    .map(BytesWrapper::asByteArray);
+                        }).get().toMaybe());
+    }
+
+    @Override
+    public Maybe<InputStream> getObjectAsInputStream(S3TypeEnum s3TypeEnum, String keyRelative) {
+        contextLogger.info(String.format("Invoked getObjectAsInputStream on S3ClientRx, s3TypeEnum:%s, keyRelative:%s",
+                s3TypeEnum, keyRelative));
+        getObjectAsInputStreamCounter.increment();
+        return getObjectAsInputStreamTimer
+                .record(() ->
+                        Try.of(() -> {
+                            // handle empty relativeKey
+                            if (isEmpty(keyRelative)) {
+                                throw keyRelativeEmptyException();
+                            }
+
+                            String bucket = getBucketByType(s3TypeEnum);
+                            String fullKey = generateKey(s3TypeEnum, keyRelative);
+                            GetObjectRequest request = GetObjectRequest.builder()
+                                    .bucket(bucket)
+                                    .key(fullKey)
+                                    .build();
+
+                            CompletableFuture<ResponseBytes<GetObjectResponse>> completableFuture =
+                                    s3AsyncClient.getObject(request, AsyncResponseTransformer.toBytes());
+                            return RxUtils.fromFuture(completableFuture)
+                                    .map(BytesWrapper::asInputStream);
+                        }).get().toMaybe());
     }
 
     /**
      * {@inheritDoc}
-     *
-     * @param s3TypeEnum
-     * @param keyRelative
-     * @return
      */
     @Override
     public Maybe<Map<String, String>> getMetadata(S3TypeEnum s3TypeEnum, String keyRelative) {
-        contextLogger.info(String.format("Invoked getMetadata on S3ClientRx, s3TypeEnum:%s, keyRelative:%s", s3TypeEnum, keyRelative));
+        contextLogger.info(String.format("Invoked getMetadata on S3ClientRx, s3TypeEnum:%s, keyRelative:%s",
+                s3TypeEnum, keyRelative));
         getMetadataCounter.increment();
-        return getMetadataTimer.record(() -> Try.of(() -> super.getObjectMetadataInternal(s3TypeEnum, keyRelative)).toMaybe());
+        return getMetadataTimer
+                .record(() -> Try.of(() -> super.getObjectMetadataInternal(s3TypeEnum, keyRelative)).toMaybe());
     }
 
     /**
      * {@inheritDoc}
-     *
-     * @param s3TypeEnum
-     * @param keyRelative
-     * @param jsonObject
-     * @param s3Options
-     * @return
      */
     @Override
-    public Single<PutObjectResponse> putObject(S3TypeEnum s3TypeEnum, String keyRelative, JsonObject jsonObject, S3Options s3Options) {
-        contextLogger.info(String.format("Invoked putObject on S3ClientRx, s3TypeEnum:%s, keyRelative:%s", s3TypeEnum, keyRelative));
+    public Single<PutObjectResponse> putObject(
+            S3TypeEnum s3TypeEnum,
+            String keyRelative,
+            JsonObject jsonObject,
+            S3Options s3Options) {
+        contextLogger.info(String.format("Invoked putObject on S3ClientRx, s3TypeEnum:%s, keyRelative:%s",
+                s3TypeEnum, keyRelative));
         putObjectCounter.increment();
-        return putObjectTimer.record(() -> Try.of(() -> {
-                    // handle empty relativeKey
-                    if (isEmpty(keyRelative)) throw keyRelativeEmptyException();
+        return putObjectTimer
+                .record(() ->
+                        Try.of(() -> {
+                            // handle empty relativeKey
+                            if (isEmpty(keyRelative)) {
+                                throw keyRelativeEmptyException();
+                            }
 
-                    // get bytes
-                    byte[] bytes = jsonObject.toString().getBytes();
-                    // prepare metadata
-                    Map<String, String> metadata = new HashMap<>();
-                    s3Options.getMetadata().keySet().forEach(key -> metadata.put(key, s3Options.getMetadata().get(key)));
-                    // TODO: add ownerId to the metadata
-                    return putObjectInternal(s3TypeEnum, keyRelative, bytes, "application/octet-stream", metadata, false);
-                }).get()
-        );
+                            // get bytes
+                            byte[] bytes = jsonObject.toString().getBytes();
+                            // prepare metadata
+                            Map<String, String> metadata = new HashMap<>();
+                            s3Options.getMetadata()
+                                    .keySet().forEach(key -> metadata.put(key, s3Options.getMetadata().get(key)));
+                            // TODO: add ownerId to the metadata
+                            return putObjectInternal(s3TypeEnum, keyRelative, bytes,
+                                    "application/octet-stream", metadata, false);
+                        }).get()
+                );
     }
 
     /**
      * {@inheritDoc}
-     *
-     * @param s3TypeEnum
-     * @param keyRelative
-     * @param bytes
-     * @param s3Options
-     * @return
      */
     @Override
-    public Single<PutObjectResponse> putObjectAsBytes(S3TypeEnum s3TypeEnum, String keyRelative, byte[] bytes, S3Options s3Options) {
-        contextLogger.info(String.format("Invoked putObjectAsBytes on S3ClientRx, s3TypeEnum:%s, keyRelative:%s", s3TypeEnum, keyRelative));
+    public Single<PutObjectResponse> putObjectAsBytes(
+            S3TypeEnum s3TypeEnum,
+            String keyRelative,
+            byte[] bytes,
+            S3Options s3Options) {
+        contextLogger.info(String.format("Invoked putObjectAsBytes on S3ClientRx, s3TypeEnum:%s, keyRelative:%s",
+                s3TypeEnum, keyRelative));
         putObjectAsBytesCounter.increment();
-        return putObjectAsBytesTimer.record(() -> Try.of(() -> {
-                    // handle empty relativeKey
-                    if (isEmpty(keyRelative)) throw keyRelativeEmptyException();
+        return putObjectAsBytesTimer
+                .record(() ->
+                        Try.of(() -> {
+                            // handle empty relativeKey
+                            if (isEmpty(keyRelative)) {
+                                throw keyRelativeEmptyException();
+                            }
 
-                    // prepare metadata
-                    Map<String, String> metadata = new HashMap<>();
-                    s3Options.getMetadata().keySet().forEach(key -> metadata.put(key, s3Options.getMetadata().get(key)));
-                    // TODO: add ownerId to the metadata
-                    return putObjectInternal(s3TypeEnum, keyRelative, bytes, "application/octet-stream", metadata, false);
-                }).get()
-        );
+                            // prepare metadata
+                            Map<String, String> metadata = new HashMap<>();
+                            s3Options.getMetadata()
+                                    .keySet().forEach(key -> metadata.put(key, s3Options.getMetadata().get(key)));
+                            // TODO: add ownerId to the metadata
+                            return putObjectInternal(s3TypeEnum, keyRelative, bytes,
+                                    "application/octet-stream", metadata, false);
+                        }).get()
+                );
     }
 
     /**
      * {@inheritDoc}
-     *
-     * @param s3TypeEnum
-     * @param keyRelative
-     * @param jsonObject
-     * @param s3Options
-     * @return
      */
     @Override
-    public Single<PutObjectResponse> updateObject(S3TypeEnum s3TypeEnum, String keyRelative, JsonObject jsonObject, S3Options s3Options) {
-        contextLogger.info(String.format("Invoked updateObject on S3ClientRx, s3TypeEnum:%s, keyRelative:%s", s3TypeEnum, keyRelative));
+    public Single<PutObjectResponse> updateObject(
+            S3TypeEnum s3TypeEnum,
+            String keyRelative,
+            JsonObject jsonObject,
+            S3Options s3Options) {
+        contextLogger.info(String.format("Invoked updateObject on S3ClientRx, s3TypeEnum:%s, keyRelative:%s",
+                s3TypeEnum, keyRelative));
         updateObjectCounter.increment();
-        return updateObjectTimer.record(() -> Try.of(() -> {
-                    // handle empty relativeKey
-                    if (isEmpty(keyRelative)) throw keyRelativeEmptyException();
+        return updateObjectTimer
+                .record(() ->
+                        Try.of(() -> {
+                            // handle empty relativeKey
+                            if (isEmpty(keyRelative)) {
+                                throw keyRelativeEmptyException();
+                            }
 
-                    // get bytes
-                    byte[] bytes = jsonObject.toString().getBytes();
-                    // prepare metadata
-                    Map<String, String> metadata = new HashMap<>();
-                    s3Options.getMetadata().keySet().forEach(key -> metadata.put(key, s3Options.getMetadata().get(key)));
-                    // TODO: add ownerId to the metadata
-                    return putObjectInternal(s3TypeEnum, keyRelative, bytes, "application/octet-stream", metadata, true);
-                }).get()
-        );
+                            // get bytes
+                            byte[] bytes = jsonObject.toString().getBytes();
+                            // prepare metadata
+                            Map<String, String> metadata = new HashMap<>();
+                            s3Options.getMetadata()
+                                    .keySet().forEach(key -> metadata.put(key, s3Options.getMetadata().get(key)));
+                            // TODO: add ownerId to the metadata
+                            return putObjectInternal(s3TypeEnum, keyRelative, bytes,
+                                    "application/octet-stream", metadata, true);
+                        }).get()
+                );
     }
 
     /**
      * {@inheritDoc}
-     *
-     * @param s3TypeEnum
-     * @param keyRelative
-     * @param bytes
-     * @param s3Options
-     * @return
      */
     @Override
-    public Single<PutObjectResponse> updateObjectAsBytes(S3TypeEnum s3TypeEnum, String keyRelative, byte[] bytes, S3Options s3Options) {
-        contextLogger.info(String.format("Invoked updateObjectAsBytes on S3ClientRx, s3TypeEnum:%s, keyRelative:%s", s3TypeEnum, keyRelative));
+    public Single<PutObjectResponse> updateObjectAsBytes(
+            S3TypeEnum s3TypeEnum,
+            String keyRelative,
+            byte[] bytes,
+            S3Options s3Options) {
+        contextLogger.info(String.format("Invoked updateObjectAsBytes on S3ClientRx, s3TypeEnum:%s, keyRelative:%s",
+                s3TypeEnum, keyRelative));
         updateObjectAsBytesCounter.increment();
-        return updateObjectAsBytesTimer.record(() -> Try.of(() -> {
-                    // handle empty relativeKey
-                    if (isEmpty(keyRelative)) throw keyRelativeEmptyException();
+        return updateObjectAsBytesTimer
+                .record(() ->
+                        Try.of(() -> {
+                            // handle empty relativeKey
+                            if (isEmpty(keyRelative)) {
+                                throw keyRelativeEmptyException();
+                            }
 
-                    // prepare metadata
-                    Map<String, String> metadata = new HashMap<>();
-                    s3Options.getMetadata().keySet().forEach(key -> metadata.put(key, s3Options.getMetadata().get(key)));
-                    // TODO: add ownerId to the metadata
-                    return putObjectInternal(s3TypeEnum, keyRelative, bytes, "application/octet-stream", metadata, true);
-                }).get()
-        );
+                            // prepare metadata
+                            Map<String, String> metadata = new HashMap<>();
+                            s3Options.getMetadata()
+                                    .keySet().forEach(key -> metadata.put(key, s3Options.getMetadata().get(key)));
+                            // TODO: add ownerId to the metadata
+                            return putObjectInternal(s3TypeEnum, keyRelative, bytes,
+                                    "application/octet-stream", metadata, true);
+                        }).get()
+                );
     }
 
     /**
      * {@inheritDoc}
-     *
-     * @param s3TypeEnum
-     * @param keyRelative
-     * @return
      */
     @Override
     public Single<Boolean> deleteObject(S3TypeEnum s3TypeEnum, String keyRelative) {
-        contextLogger.info(String.format("Invoked deleteObject on S3ClientRx, s3TypeEnum:%s, keyRelative:%s", s3TypeEnum, keyRelative));
+        contextLogger.info(String.format("Invoked deleteObject on S3ClientRx, s3TypeEnum:%s, keyRelative:%s",
+                s3TypeEnum, keyRelative));
         deleteObjectCounter.increment();
         return deleteObjectTimer.record(() -> deleteObjectInternal(s3TypeEnum, keyRelative));
     }
 
     /**
      * {@inheritDoc}
-     *
-     * @param s3TypeEnum
-     * @param keyRelatives
-     * @return
      */
     @Override
     public Single<List<String>> deleteObjects(S3TypeEnum s3TypeEnum, List<String> keyRelatives) {
-        contextLogger.info(String.format("Invoked deleteObjects on S3ClientRx, s3TypeEnum:%s, keyRelatives:%s", s3TypeEnum, keyRelatives));
+        contextLogger.info(String.format("Invoked deleteObjects on S3ClientRx, s3TypeEnum:%s, keyRelatives:%s",
+                s3TypeEnum, keyRelatives));
         deleteObjectsCounter.increment();
-        return deleteObjectsTimer.record(() -> {
-            List<String> deletedKeys = new ArrayList<>();
-            return Try.of(() -> {
-                keyRelatives.forEach(keyRelative -> {
-                    boolean deleteStatus = deleteObjectInternal(s3TypeEnum, keyRelative).blockingGet();
-                    if (deleteStatus) {
-                        deletedKeys.add(keyRelative);
-                    }
+        return deleteObjectsTimer
+                .record(() -> {
+                    List<String> deletedKeys = new ArrayList<>();
+                    return Try.of(() -> {
+                        keyRelatives.forEach(keyRelative -> {
+                            boolean deleteStatus = deleteObjectInternal(s3TypeEnum, keyRelative).blockingGet();
+                            if (deleteStatus) {
+                                deletedKeys.add(keyRelative);
+                            }
+                        });
+                        return deletedKeys;
+                    }).toSingle();
                 });
-                return deletedKeys;
-            }).toSingle();
-        });
     }
 
     /**
      * {@inheritDoc}
-     *
-     * @param s3TypeEnum
-     * @param keyRelative
-     * @param s3Options
-     * @return
      */
     @Override
     public Maybe<ListObjectsV2Response> listObjects(S3TypeEnum s3TypeEnum, String keyRelative, S3Options s3Options) {
-        contextLogger.info(String.format("Invoked listObjects on S3ClientRx, s3TypeEnum:%s, keyRelative:%s", s3TypeEnum, keyRelative));
+        contextLogger.info(String.format("Invoked listObjects on S3ClientRx, s3TypeEnum:%s, keyRelative:%s",
+                s3TypeEnum, keyRelative));
         listObjectsCounter.increment();
-        return listObjectsTimer.record(() -> {
-            int maxKeysToList = s3Options.getMaxKeysToList();
-            if (maxKeysToList < 0 || maxKeysToList > 1000) {
-                maxKeysToList = 1000;
-            }
+        return listObjectsTimer
+                .record(() -> {
+                    int maxKeysToList = s3Options.getMaxKeysToList();
+                    if (maxKeysToList < 0 || maxKeysToList > 1000) {
+                        maxKeysToList = 1000;
+                    }
 
-            // handle empty relativeKey
-            if (isEmpty(keyRelative)) return Maybe.error(keyRelativeEmptyException());
+                    // handle empty relativeKey
+                    if (isEmpty(keyRelative)) {
+                        return Maybe.error(keyRelativeEmptyException());
+                    }
 
-            return listObjectsInternal(s3TypeEnum, keyRelative, maxKeysToList, null);
-        });
+                    return listObjectsInternal(s3TypeEnum, keyRelative, maxKeysToList, null);
+                });
     }
 
     /**
      * {@inheritDoc}
-     *
-     * @param s3TypeEnum
-     * @param keyRelative
-     * @param continuationToken
-     * @param s3Options
-     * @return
      */
     @Override
-    public Maybe<ListObjectsV2Response> listNextBatchOfObjects(S3TypeEnum s3TypeEnum, String keyRelative, String continuationToken, S3Options s3Options) {
-        contextLogger.info(String.format("Invoked listNextBatchOfObjects on S3ClientRx, s3TypeEnum:%s, keyRelative:%s", s3TypeEnum, keyRelative));
+    public Maybe<ListObjectsV2Response> listNextBatchOfObjects(
+            S3TypeEnum s3TypeEnum,
+            String keyRelative,
+            String continuationToken,
+            S3Options s3Options) {
+        contextLogger.info(String.format("Invoked listNextBatchOfObjects on S3ClientRx, s3TypeEnum:%s, keyRelative:%s",
+                s3TypeEnum, keyRelative));
         listNextBatchOfObjectsCounter.increment();
-        return listNextBatchOfObjectsTimer.record(() -> {
-            int maxKeysToList = s3Options.getMaxKeysToList();
-            if (maxKeysToList < 0 || maxKeysToList > 1000) {
-                maxKeysToList = 1000;
-            }
+        return listNextBatchOfObjectsTimer
+                .record(() -> {
+                    int maxKeysToList = s3Options.getMaxKeysToList();
+                    if (maxKeysToList < 0 || maxKeysToList > 1000) {
+                        maxKeysToList = 1000;
+                    }
 
-            // handle empty relativeKey
-            if (isEmpty(keyRelative)) return Maybe.error(keyRelativeEmptyException());
-            return Maybe.error(new Exception("keyRelative cannot be empty"));
-        });
+                    // handle empty relativeKey
+                    if (isEmpty(keyRelative)) {
+                        return Maybe.error(keyRelativeEmptyException());
+                    }
+                    return listObjectsInternal(s3TypeEnum, keyRelative, maxKeysToList, continuationToken);
+                });
     }
 
     /**
      * {@inheritDoc}
-     *
-     * @param s3TypeEnum
-     * @param keyRelative
-     * @param signatureDurationInMinutes
-     * @return
      */
     @Override
-    public Single<String> getPresignedUrl(S3TypeEnum s3TypeEnum, String keyRelative, int signatureDurationInMinutes) {
-        contextLogger.info(String.format("Invoked getPresignedUrl on S3ClientRx, s3TypeEnum:%s, keyRelative:%s", s3TypeEnum, keyRelative));
+    public Single<String> getPresignedUrl(
+            S3TypeEnum s3TypeEnum,
+            String keyRelative,
+            int signatureDurationInMinutes) {
+        contextLogger.info(String.format("Invoked getPresignedUrl on S3ClientRx, s3TypeEnum:%s, keyRelative:%s",
+                s3TypeEnum, keyRelative));
         getPresignedUrlCounter.increment();
-        return getPresignedUrlTimer.record(() -> Single.fromCallable(() -> super.getPresignedUrlInternal(s3TypeEnum,
-                keyRelative,
-                signatureDurationInMinutes)));
+        return getPresignedUrlTimer
+                .record(() ->
+                        Single.fromCallable(() -> super.getPresignedUrlInternal(s3TypeEnum,
+                                keyRelative,
+                                signatureDurationInMinutes)));
     }
 
     /**
      * {@inheritDoc}
-     *
-     * @param presignedUrl
-     * @return
      */
     @Override
     public Single<byte[]> getPresignedObjectBytes(String presignedUrl) {
-        contextLogger.info(String.format("Invoked getPresignedObjectBytes on S3ClientRx, presignedUrl:%s", presignedUrl));
+        contextLogger.info(
+                String.format("Invoked getPresignedObjectBytes on S3ClientRx, presignedUrl:%s", presignedUrl));
         getPresignedObjectBytesCounter.increment();
-        return getPresignedObjectBytesTimer.record(() -> Single.fromCallable(() -> {
-            HttpRequest request = HttpRequest.newBuilder()
-                    .uri(new URI(presignedUrl))
-                    .GET()
-                    .build();
+        return getPresignedObjectBytesTimer
+                .record(() ->
+                        Single.fromCallable(() -> {
+                            HttpRequest request = HttpRequest.newBuilder()
+                                    .uri(new URI(presignedUrl))
+                                    .GET()
+                                    .build();
 
-            CompletableFuture<HttpResponse<InputStream>> response = HttpClient.newBuilder()
-                    .build()
-                    .sendAsync(request, HttpResponse.BodyHandlers.ofInputStream());
+                            CompletableFuture<HttpResponse<InputStream>> response = HttpClient.newBuilder()
+                                    .build()
+                                    .sendAsync(request, HttpResponse.BodyHandlers.ofInputStream());
 
-            return IOUtils.toByteArray(response.get().body());
-        }));
+                            return IOUtils.toByteArray(response.get().body());
+                        }));
     }
 
     /**
      * {@inheritDoc}
-     *
-     * @param s3TypeEnum
-     * @param keyRelative
-     * @return
      */
     @Override
     public Single<CreateMultipartUploadResponse> createMultipartUpload(S3TypeEnum s3TypeEnum, String keyRelative) {
-        contextLogger.info(String.format("Invoked createMultipartUpload on S3ClientRx, s3TypeEnum:%s, keyRelative:%s", s3TypeEnum, keyRelative));
+        contextLogger.info(String.format("Invoked createMultipartUpload on S3ClientRx, s3TypeEnum:%s, keyRelative:%s",
+                s3TypeEnum, keyRelative));
         createMultipartUploadCounter.increment();
-        return createMultipartUploadTimer.record(() -> {
-            CompletableFuture<CreateMultipartUploadResponse> response =
-                    s3AsyncClient.createMultipartUpload(CreateMultipartUploadRequest.builder()
-                            .bucket(getBucketByType(s3TypeEnum))
-                            .key(generateKey(s3TypeEnum, keyRelative))
-                            .build());
-            return RxUtils.fromFuture(response);
-        });
+        return createMultipartUploadTimer
+                .record(() -> {
+                    CompletableFuture<CreateMultipartUploadResponse> response =
+                            s3AsyncClient.createMultipartUpload(CreateMultipartUploadRequest.builder()
+                                    .bucket(getBucketByType(s3TypeEnum))
+                                    .key(generateKey(s3TypeEnum, keyRelative))
+                                    .build());
+                    return RxUtils.fromFuture(response);
+                });
     }
 
     /**
      * {@inheritDoc}
-     *
-     * @param s3TypeEnum
-     * @param keyRelative
-     * @param buffer
-     * @param partNumber
-     * @param uploadId
-     * @return
      */
     @Override
     public Single<CompletedPart> uploadPart(S3TypeEnum s3TypeEnum,
@@ -619,79 +659,77 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                             ByteBuffer buffer,
                                             Integer partNumber,
                                             String uploadId) {
-        contextLogger.info(String.format("Invoked uploadPart on S3ClientRx, s3TypeEnum:%s, keyRelative:%s, partNumber:%d, uploadId:%s", s3TypeEnum, keyRelative, partNumber, uploadId));
+        contextLogger.info(String.format(
+                "Invoked uploadPart on S3ClientRx, s3TypeEnum:%s, keyRelative:%s, partNumber:%d, uploadId:%s",
+                s3TypeEnum, keyRelative, partNumber, uploadId));
         uploadPartCounter.increment();
-        return uploadPartTimer.record(() -> {
-            CompletableFuture<CompletedPart> part =
-                    s3AsyncClient.uploadPart(UploadPartRequest.builder()
-                            .bucket(getBucketByType(s3TypeEnum))
-                            .key(generateKey(s3TypeEnum, keyRelative))
-                            .uploadId(uploadId)
-                            .partNumber(partNumber)
-                            .build(), AsyncRequestBody.fromByteBuffer(buffer))
-                            .thenApply(response -> CompletedPart.builder()
+        return uploadPartTimer
+                .record(() -> {
+                    CompletableFuture<CompletedPart> part =
+                            s3AsyncClient.uploadPart(UploadPartRequest.builder()
+                                    .bucket(getBucketByType(s3TypeEnum))
+                                    .key(generateKey(s3TypeEnum, keyRelative))
+                                    .uploadId(uploadId)
                                     .partNumber(partNumber)
-                                    .eTag(response.eTag())
-                                    .build());
-            return RxUtils.fromFuture(part);
-        });
+                                    .build(), AsyncRequestBody.fromByteBuffer(buffer))
+                                    .thenApply(response -> CompletedPart.builder()
+                                            .partNumber(partNumber)
+                                            .eTag(response.eTag())
+                                            .build());
+                    return RxUtils.fromFuture(part);
+                });
     }
 
     /**
      * {@inheritDoc}
-     *
-     * @param s3TypeEnum
-     * @param keyRelative
-     * @param parts
-     * @param uploadId
-     * @return
      */
     @Override
     public Single<CompleteMultipartUploadResponse> completeMultipartUpload(S3TypeEnum s3TypeEnum,
                                                                            String keyRelative,
                                                                            Collection<CompletedPart> parts,
                                                                            String uploadId) {
-        contextLogger.info(String.format("Invoked completeMultipartUpload on S3ClientRx, s3TypeEnum:%s, keyRelative:%s, uploadId:%s", s3TypeEnum, keyRelative, uploadId));
+        contextLogger.info(String.format(
+                "Invoked completeMultipartUpload on S3ClientRx, s3TypeEnum:%s, keyRelative:%s, uploadId:%s",
+                s3TypeEnum, keyRelative, uploadId));
         completeMultipartUploadCounter.increment();
-        return completeMultipartUploadTimer.record(() -> {
-            CompleteMultipartUploadRequest completeMultipartUploadRequest =
-                    CompleteMultipartUploadRequest.builder()
-                            .bucket(getBucketByType(s3TypeEnum))
-                            .key(generateKey(s3TypeEnum, keyRelative))
-                            .uploadId(uploadId)
-                            .multipartUpload(CompletedMultipartUpload.builder().parts(parts).build())
-                            .build();
-            CompletableFuture<CompleteMultipartUploadResponse> response =
-                    s3AsyncClient.completeMultipartUpload(completeMultipartUploadRequest);
-            return RxUtils.fromFuture(response);
-        });
+        return completeMultipartUploadTimer
+                .record(() -> {
+                    CompleteMultipartUploadRequest completeMultipartUploadRequest =
+                            CompleteMultipartUploadRequest.builder()
+                                    .bucket(getBucketByType(s3TypeEnum))
+                                    .key(generateKey(s3TypeEnum, keyRelative))
+                                    .uploadId(uploadId)
+                                    .multipartUpload(CompletedMultipartUpload.builder().parts(parts).build())
+                                    .build();
+                    CompletableFuture<CompleteMultipartUploadResponse> response =
+                            s3AsyncClient.completeMultipartUpload(completeMultipartUploadRequest);
+                    return RxUtils.fromFuture(response);
+                });
     }
 
     /**
      * {@inheritDoc}
-     *
-     * @param s3TypeEnum
-     * @param keyRelative
-     * @param uploadId
-     * @return
      */
     @Override
     public Single<AbortMultipartUploadResponse> abortMultipartUpload(S3TypeEnum s3TypeEnum,
                                                                      String keyRelative,
                                                                      String uploadId) {
-        contextLogger.info(String.format("Invoked abortMultipartUpload on S3ClientRx, s3TypeEnum:%s, keyRelative:%s, uploadId:%s", s3TypeEnum, keyRelative, uploadId));
+        contextLogger.info(String.format(
+                "Invoked abortMultipartUpload on S3ClientRx, s3TypeEnum:%s, keyRelative:%s, uploadId:%s",
+                s3TypeEnum, keyRelative, uploadId));
         abortMultipartUploadCounter.increment();
-        return abortMultipartUploadTimer.record(() -> {
-            AbortMultipartUploadRequest abortMultipartUploadRequest =
-                    AbortMultipartUploadRequest.builder()
-                            .bucket(getBucketByType(s3TypeEnum))
-                            .key(generateKey(s3TypeEnum, keyRelative))
-                            .uploadId(uploadId)
-                            .build();
-            CompletableFuture<AbortMultipartUploadResponse> response =
-                    s3AsyncClient.abortMultipartUpload(abortMultipartUploadRequest);
-            return RxUtils.fromFuture(response);
-        });
+        return abortMultipartUploadTimer
+                .record(() -> {
+                    AbortMultipartUploadRequest abortMultipartUploadRequest =
+                            AbortMultipartUploadRequest.builder()
+                                    .bucket(getBucketByType(s3TypeEnum))
+                                    .key(generateKey(s3TypeEnum, keyRelative))
+                                    .uploadId(uploadId)
+                                    .build();
+                    CompletableFuture<AbortMultipartUploadResponse> response =
+                            s3AsyncClient.abortMultipartUpload(abortMultipartUploadRequest);
+                    return RxUtils.fromFuture(response);
+                });
     }
 
     /**
@@ -706,7 +744,12 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
      * @return {@code Single<PutObjectResponse>}
      */
     private Single<PutObjectResponse> putObjectInternal(
-            S3TypeEnum s3TypeEnum, String keyRelative, byte[] bytes, String contentEncoding, Map<String, String> metadata, Boolean update) {
+            S3TypeEnum s3TypeEnum,
+            String keyRelative,
+            byte[] bytes,
+            String contentEncoding,
+            Map<String, String> metadata,
+            Boolean update) {
         return doesObjectExist(s3TypeEnum, keyRelative)
                 .flatMap(objectExists -> {
                     if (!objectExists || update) {
@@ -730,7 +773,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         PutObjectRequest request = builderRequest.build();
                         RequestBody body = RequestBody.fromBytes(bytes);
 
-                        CompletableFuture<PutObjectResponse> response = s3AsyncClient.putObject(request, AsyncRequestBody.fromBytes(bytes));
+                        CompletableFuture<PutObjectResponse> response =
+                                s3AsyncClient.putObject(request, AsyncRequestBody.fromBytes(bytes));
                         return RxUtils.fromFuture(response);
                     } else {
                         return Single.error(new Exception("key already exists"));
@@ -778,7 +822,11 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
      * @param continuationToken continuationToken (null for listObjects)
      * @return {@code Maybe<ListObjectsV2Response>}
      */
-    private Maybe<ListObjectsV2Response> listObjectsInternal(S3TypeEnum s3TypeEnum, String keyRelative, int maxKeys, String continuationToken) {
+    private Maybe<ListObjectsV2Response> listObjectsInternal(
+            S3TypeEnum s3TypeEnum,
+            String keyRelative,
+            int maxKeys,
+            String continuationToken) {
         ListObjectsV2Request.Builder requestBuilder = ListObjectsV2Request.builder()
                 .bucket(getBucketByType(s3TypeEnum))
                 .prefix(generateKey(s3TypeEnum, keyRelative))
@@ -790,7 +838,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             requestBuilder.continuationToken(continuationToken);
         }
 
-        CompletableFuture<ListObjectsV2Response> completableFuture = s3AsyncClient.listObjectsV2(requestBuilder.build());
+        CompletableFuture<ListObjectsV2Response> completableFuture =
+                s3AsyncClient.listObjectsV2(requestBuilder.build());
         return RxUtils.fromFuture(completableFuture).toMaybe();
     }
 }

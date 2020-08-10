@@ -123,13 +123,12 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     }
 
     @Override
-    public void registerConsumers() {
-        createDelegatesAndRegisterConsumers()
+    public Completable registerConsumers() {
+        return createDelegatesAndRegisterConsumers()
                 .doOnError(err -> baseLogger.error("Failed to register handlers and modules", err))
                 .andThen(Completable.fromAction(() -> new VerticleHelper(legacyDelegate.defaultLogger,
                         legacyDelegate.getVertex(),
-                        legacyDelegate.initialSettings)))
-                .subscribe();
+                        legacyDelegate.initialSettings)));
     }
 
     protected String getBasePackageForEvents() {
@@ -347,7 +346,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                     })
                     .toMaybe()
                     .ignoreElement()
-                    .andThen(this.registerEventsAndAppModules(moduleContext, handlersClasses, modulesClasses));
+                    .andThen(Completable.defer(() ->
+                            registerEventsAndAppModules(moduleContext, handlersClasses, modulesClasses)));
         }
 
         /**
@@ -357,7 +357,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
          * @param classHandler  Class used to load resources
          * @return Completable
          */
-        static Completable loadSchemasToCacheRepo(ModuleContext moduleContext, Class<?> classHandler,
+        Completable loadSchemasToCacheRepo(ModuleContext moduleContext, Class<?> classHandler,
                                                   ContextLogger logger) {
             String appName = moduleContext.getAppName();
             String moduleName = moduleContext.getModuleName();
@@ -378,17 +378,21 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                                                     }))
                                     .toMap(Pair::getLeft, Pair::getRight)
                                     .flatMapCompletable(mapOfTypesAndSchema ->
-                                            SchemasRepo.getInstance(logger)
+                                            SchemasRepo.getInstance(parent.vertx, logger)
                                                     .appendSchemasForApp(appName, mapOfTypesAndSchema)))
                     //printing schemas that were loaded
-                    .doOnComplete(() -> {
-                        Map<String, String> schemasForApp = SchemasRepo.getInstance(logger).getSchemasForApp(appName);
-                        logger.info("{} schemas loaded for app:{} from module:{}",
-                                schemasForApp.size(), appName, moduleName);
-                        logger.info("The schemas are listed below:");
-                        schemasForApp.forEach((eventName, schema) -> logger.info("Schema for: " + eventName));
-                        logger.info("Done listing all schemas");
-                    });
+                    .andThen(SchemasRepo.getInstance(parent.vertx, logger)
+                                    .getSchemasForApp(appName)
+                            .doOnSuccess(schemasForApp -> {
+                                logger.info("{} schemas loaded for app:{} from module:{}",
+                                        schemasForApp.size(), appName, moduleName);
+                                logger.info("The schemas are listed below:");
+                                schemasForApp
+                                        .forEach((eventName, schema) -> logger.info("Schema for: " + eventName));
+                                logger.info("Done listing all schemas");
+                            })
+                    )
+                    .ignoreElement();
         }
 
         /**
@@ -397,7 +401,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
          * @param classHandler module class
          * @return List of String
          */
-        private static Single<List<String>> listTypesRelationshipsAndEvents(Class<?> classHandler) {
+        private Single<List<String>> listTypesRelationshipsAndEvents(Class<?> classHandler) {
             return Observable.fromIterable(SCHEMA_DIRS)
                     // filter out empty and null directory locations
                     .filter(StringUtils::isNotEmpty)

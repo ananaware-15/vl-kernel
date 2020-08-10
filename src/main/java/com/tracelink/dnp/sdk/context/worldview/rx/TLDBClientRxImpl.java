@@ -104,6 +104,7 @@ public class TLDBClientRxImpl implements TLDBClientRx, SchemaRepoObserver {
                     logger.warn("schemas is not found for {}. Will skip schema loading.", appName);
                     return Single.just(db);
                 } else {
+                    defaultLogger.info("Schemas to insert {}", schemas.size());
                     return insertSchema(db, schemas, logger)
                             .map(writeResults -> {
                                 logger.info("Loaded {} schemas to TLDB for app {} in dataspace {}",
@@ -138,13 +139,15 @@ public class TLDBClientRxImpl implements TLDBClientRx, SchemaRepoObserver {
             logger.info("Start TLDB client initialization. DB name is {}.", dbName);
             com.tracelink.wv.common.model.context.WriteContext writeContext =
                     new com.tracelink.wv.common.model.context.WriteContext(logger.createChildLogger());
-            internalDatabase = worldviewClientRx.createDbRx(dbConfig, writeContext)
+            worldviewClientRx.createDbRx(dbConfig, writeContext)
                     .subscribeOn(Schedulers.single())
-                    .flatMap(db -> loadSchema(db, logger))
-                    .doOnSuccess(item -> {
+                    .doOnSuccess(db -> {
+                        internalDatabase = db;
                         SchemasRepo.getInstance(vertx, logger).addListener(this);
-                        logger.info("Completed TLDB client initialization.");
+                        logger.info("Registered Listener");
                     })
+                    .flatMap(db -> loadSchema(db, logger))
+                    .doOnSuccess(item -> logger.info("Finished registering TLDB client"))
                     .blockingGet();
         }
         return this;
@@ -362,12 +365,14 @@ public class TLDBClientRxImpl implements TLDBClientRx, SchemaRepoObserver {
     public void update(SchemasRepo repo, String appName, Map<String, String> newItems) {
         // Only update if load is for current app
         if (appName.equalsIgnoreCase(this.appName)) {
+            defaultLogger.info("Updating TLDB schema repo {}", newItems.size());
             var schemas = newItems.entrySet().stream()
                         .filter(entry -> entry.getKey().startsWith(TYPES_KEY)
                                     || entry.getKey().startsWith(RELATIONSHIPS_KEY))
                         .map(Map.Entry::getValue)
                         .collect(Collectors.toList());
 
+            defaultLogger.info("Schemas to insert {}", schemas.size());
             insertSchema(internalDatabase, schemas, defaultLogger)
                         .subscribe(x -> defaultLogger.info("Loaded {} schemas to TLDB for app {} in dataspace {}",
                                 schemas.size(), appName, dataspace),

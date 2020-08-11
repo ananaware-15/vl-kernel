@@ -6,18 +6,15 @@ import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.sdk.context.worldview.BaseS3Client;
+import com.tracelink.dnp.sdk.context.worldview.common.S3MetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
-import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
-import io.micrometer.core.instrument.Counter;
-import io.micrometer.core.instrument.Timer;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.lang3.tuple.Pair;
 import software.amazon.awssdk.core.BytesWrapper;
 import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.core.async.AsyncRequestBody;
@@ -62,194 +59,28 @@ import static org.apache.commons.lang3.StringUtils.isEmpty;
 @SuppressWarnings({"unused", "WeakerAccess"})
 public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
-    // metrics - doesObjectExist
-    private Counter doesObjectExistsCounter;
-    private Timer doesObjectExistsTimer;
-
-    // metrics - getObject
-    private Counter getObjectCounter;
-    private Timer getObjectTimer;
-
-    // metrics - getObjectAsBytes
-    private Counter getObjectAsBytesCounter;
-    private Timer getObjectAsBytesTimer;
-
-    // metrics - getObjectAsInputStream
-    private Counter getObjectAsInputStreamCounter;
-    private Timer getObjectAsInputStreamTimer;
-
-    // metrics - getMetadata
-    private Counter getMetadataCounter;
-    private Timer getMetadataTimer;
-
-    // metrics - putObject
-    private Counter putObjectCounter;
-    private Timer putObjectTimer;
-
-    // metrics - putObjectAsBytes
-    private Counter putObjectAsBytesCounter;
-    private Timer putObjectAsBytesTimer;
-
-    // metrics - updateObject
-    private Counter updateObjectCounter;
-    private Timer updateObjectTimer;
-
-    // metrics - updateObjectAsBytes
-    private Counter updateObjectAsBytesCounter;
-    private Timer updateObjectAsBytesTimer;
-
-    // metrics - deleteObject
-    private Counter deleteObjectCounter;
-    private Timer deleteObjectTimer;
-
-    // metrics - deleteObjects
-    private Counter deleteObjectsCounter;
-    private Timer deleteObjectsTimer;
-
-    // metrics - listObjects
-    private Counter listObjectsCounter;
-    private Timer listObjectsTimer;
-
-    // metrics - listNextBatchOfObjects
-    private Counter listNextBatchOfObjectsCounter;
-    private Timer listNextBatchOfObjectsTimer;
-
-    // metrics - getPresignedUrl
-    private Counter getPresignedUrlCounter;
-    private Timer getPresignedUrlTimer;
-
-    // metrics - listObjects
-    private Counter getPresignedObjectBytesCounter;
-    private Timer getPresignedObjectBytesTimer;
-
-    // metrics - createMultipartUpload
-    private Counter createMultipartUploadCounter;
-    private Timer createMultipartUploadTimer;
-
-    // metrics - uploadPart
-    private Counter uploadPartCounter;
-    private Timer uploadPartTimer;
-
-    // metrics - completeMultipartUpload
-    private Counter completeMultipartUploadCounter;
-    private Timer completeMultipartUploadTimer;
-
-    // metrics - abortMultipartUpload
-    private Counter abortMultipartUploadCounter;
-    private Timer abortMultipartUploadTimer;
+    // S3 metrics
+    private S3MetricRegistry metricRegistry;
 
     /**
      * Constructor
      *
-     * @param headers       event headers
-     * @param clientConfig  {@link AwsClientConfiguration}
-     * @param s3Client      Aws S3 client
-     * @param s3AsyncClient Aws S3 async client
-     * @param contextLogger context logger {@link ContextLogger}
+     * @param headers        event headers
+     * @param clientConfig   {@link AwsClientConfiguration}
+     * @param s3Client       Aws S3 client
+     * @param s3AsyncClient  Aws S3 async client
+     * @param metricRegistry S3 Metric Registry
+     * @param contextLogger  context logger {@link ContextLogger}
      */
     public S3ClientRxImpl(
             EventHeaders headers,
             AwsClientConfiguration clientConfig,
             S3Client s3Client,
             S3AsyncClient s3AsyncClient,
+            S3MetricRegistry metricRegistry,
             ContextLogger contextLogger) {
         super(headers, clientConfig, s3Client, s3AsyncClient, contextLogger);
-
-        // init metric counters and timers
-        doesObjectExistsCounter = DefaultMetricRegistry.instance()
-                .counter(this.getClass(), "doesObjectExist", Pair.of("app", headers.appName()));
-        doesObjectExistsTimer = DefaultMetricRegistry.instance()
-                .timer(this.getClass(), "doesObjectExist", Pair.of("app", headers.appName()));
-
-        getObjectCounter = DefaultMetricRegistry.instance()
-                .counter(this.getClass(), "getObject", Pair.of("app", headers.appName()));
-        getObjectTimer = DefaultMetricRegistry.instance()
-                .timer(this.getClass(), "getObject", Pair.of("app", headers.appName()));
-
-        getObjectAsBytesCounter = DefaultMetricRegistry.instance()
-                .counter(this.getClass(), "getObjectAsBytes", Pair.of("app", headers.appName()));
-        getObjectAsBytesTimer = DefaultMetricRegistry.instance()
-                .timer(this.getClass(), "getObjectAsBytes", Pair.of("app", headers.appName()));
-
-        getObjectAsInputStreamCounter = DefaultMetricRegistry.instance()
-                .counter(this.getClass(), "getObjectAsInputStream", Pair.of("app", headers.appName()));
-        getObjectAsInputStreamTimer = DefaultMetricRegistry.instance()
-                .timer(this.getClass(), "getObjectAsInputStream", Pair.of("app", headers.appName()));
-
-        getMetadataCounter = DefaultMetricRegistry.instance()
-                .counter(this.getClass(), "getMetadata", Pair.of("app", headers.appName()));
-        getMetadataTimer = DefaultMetricRegistry.instance()
-                .timer(this.getClass(), "getMetadata", Pair.of("app", headers.appName()));
-
-        putObjectCounter = DefaultMetricRegistry.instance()
-                .counter(this.getClass(), "putObject", Pair.of("app", headers.appName()));
-        putObjectTimer = DefaultMetricRegistry.instance()
-                .timer(this.getClass(), "putObject", Pair.of("app", headers.appName()));
-
-        putObjectAsBytesCounter = DefaultMetricRegistry.instance()
-                .counter(this.getClass(), "putObjectAsBytes", Pair.of("app", headers.appName()));
-        putObjectAsBytesTimer = DefaultMetricRegistry.instance()
-                .timer(this.getClass(), "putObjectAsBytes", Pair.of("app", headers.appName()));
-
-        updateObjectCounter = DefaultMetricRegistry.instance()
-                .counter(this.getClass(), "updateObject", Pair.of("app", headers.appName()));
-        updateObjectTimer = DefaultMetricRegistry.instance()
-                .timer(this.getClass(), "updateObject", Pair.of("app", headers.appName()));
-
-        updateObjectAsBytesCounter = DefaultMetricRegistry.instance()
-                .counter(this.getClass(), "updateObjectAsBytes", Pair.of("app", headers.appName()));
-        updateObjectAsBytesTimer = DefaultMetricRegistry.instance()
-                .timer(this.getClass(), "updateObjectAsBytes", Pair.of("app", headers.appName()));
-
-        deleteObjectCounter = DefaultMetricRegistry.instance()
-                .counter(this.getClass(), "deleteObject", Pair.of("app", headers.appName()));
-        deleteObjectTimer = DefaultMetricRegistry.instance()
-                .timer(this.getClass(), "deleteObject", Pair.of("app", headers.appName()));
-
-        deleteObjectsCounter = DefaultMetricRegistry.instance()
-                .counter(this.getClass(), "deleteObjects", Pair.of("app", headers.appName()));
-        deleteObjectsTimer = DefaultMetricRegistry.instance()
-                .timer(this.getClass(), "deleteObjects", Pair.of("app", headers.appName()));
-
-        listObjectsCounter = DefaultMetricRegistry.instance()
-                .counter(this.getClass(), "listObjects", Pair.of("app", headers.appName()));
-        listObjectsTimer = DefaultMetricRegistry.instance()
-                .timer(this.getClass(), "listObjects", Pair.of("app", headers.appName()));
-
-        listNextBatchOfObjectsCounter = DefaultMetricRegistry.instance()
-                .counter(this.getClass(), "listNextBatchOfObjects", Pair.of("app", headers.appName()));
-        listNextBatchOfObjectsTimer = DefaultMetricRegistry.instance()
-                .timer(this.getClass(), "listNextBatchOfObjects", Pair.of("app", headers.appName()));
-
-        getPresignedUrlCounter = DefaultMetricRegistry.instance()
-                .counter(this.getClass(), "getPresignedUrl", Pair.of("app", headers.appName()));
-        getPresignedUrlTimer = DefaultMetricRegistry.instance()
-                .timer(this.getClass(), "getPresignedUrl", Pair.of("app", headers.appName()));
-
-        getPresignedObjectBytesCounter = DefaultMetricRegistry.instance()
-                .counter(this.getClass(), "getPresignedObjectBytes", Pair.of("app", headers.appName()));
-        getPresignedObjectBytesTimer = DefaultMetricRegistry.instance()
-                .timer(this.getClass(), "getPresignedObjectBytes", Pair.of("app", headers.appName()));
-
-        createMultipartUploadCounter = DefaultMetricRegistry.instance()
-                .counter(this.getClass(), "createMultipartUpload", Pair.of("app", headers.appName()));
-        createMultipartUploadTimer = DefaultMetricRegistry.instance()
-                .timer(this.getClass(), "createMultipartUpload", Pair.of("app", headers.appName()));
-
-        uploadPartCounter = DefaultMetricRegistry.instance()
-                .counter(this.getClass(), "uploadPart", Pair.of("app", headers.appName()));
-        uploadPartTimer = DefaultMetricRegistry.instance()
-                .timer(this.getClass(), "uploadPart", Pair.of("app", headers.appName()));
-
-        completeMultipartUploadCounter = DefaultMetricRegistry.instance()
-                .counter(this.getClass(), "completeMultipartUpload", Pair.of("app", headers.appName()));
-        completeMultipartUploadTimer = DefaultMetricRegistry.instance()
-                .timer(this.getClass(), "completeMultipartUpload", Pair.of("app", headers.appName()));
-
-        abortMultipartUploadCounter = DefaultMetricRegistry.instance()
-                .counter(this.getClass(), "abortMultipartUpload", Pair.of("app", headers.appName()));
-        abortMultipartUploadTimer = DefaultMetricRegistry.instance()
-                .timer(this.getClass(), "abortMultipartUpload", Pair.of("app", headers.appName()));
+        this.metricRegistry = metricRegistry;
     }
 
     /**
@@ -259,8 +90,9 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     public Single<Boolean> doesObjectExist(S3TypeEnum s3TypeEnum, String keyRelative) {
         contextLogger.info(String.format("Invoked doesObjectExist on S3ClientRx, s3TypeEnum:%s, keyRelative:%s",
                 s3TypeEnum, keyRelative));
-        doesObjectExistsCounter.increment();
-        return doesObjectExistsTimer
+        metricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.DOES_OBJECT_EXISTS).get()
+                .increment();
+        return metricRegistry.getTimer(S3MetricRegistry.S3MetricsEnum.DOES_OBJECT_EXISTS).get()
                 .record(() -> Single.fromCallable(() -> super.doesObjectExistInternal(s3TypeEnum, keyRelative)));
     }
 
@@ -271,40 +103,40 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     public Maybe<JsonObject> getObject(S3TypeEnum s3TypeEnum, String keyRelative) {
         contextLogger.info(String.format("Invoked getObject on S3ClientRx, s3TypeEnum:%s, keyRelative:%s",
                 s3TypeEnum, keyRelative));
-        getObjectCounter.increment();
-        return getObjectTimer
-                .record(() ->
-                        Try.of(() -> {
-                            // handle empty relativeKey
-                            if (isEmpty(keyRelative)) {
-                                throw keyRelativeEmptyException();
-                            }
+        metricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.GET_OBJECT).get()
+                .increment();
+        return metricRegistry.getTimer(S3MetricRegistry.S3MetricsEnum.GET_OBJECT).get()
+                .record(() -> Try.of(() -> {
+                    // handle empty relativeKey
+                    if (isEmpty(keyRelative)) {
+                        throw keyRelativeEmptyException();
+                    }
 
-                            String bucket = getBucketByType(s3TypeEnum);
-                            String fullKey = generateKey(s3TypeEnum, keyRelative);
-                            GetObjectRequest request = GetObjectRequest.builder()
-                                    .bucket(bucket)
-                                    .key(fullKey)
-                                    .build();
+                    String bucket = getBucketByType(s3TypeEnum);
+                    String fullKey = generateKey(s3TypeEnum, keyRelative);
+                    GetObjectRequest request = GetObjectRequest.builder()
+                            .bucket(bucket)
+                            .key(fullKey)
+                            .build();
 
-                            CompletableFuture<ResponseBytes<GetObjectResponse>> completableFuture =
-                                    s3AsyncClient.getObject(request, AsyncResponseTransformer.toBytes());
+                    CompletableFuture<ResponseBytes<GetObjectResponse>> completableFuture =
+                            s3AsyncClient.getObject(request, AsyncResponseTransformer.toBytes());
 
-                            return RxUtils.fromFuture(completableFuture)
-                                    .map(getObjectResponse -> {
-                                        // construct the json object
-                                        JsonObject jsonObject = new JsonObject();
-                                        // get metadata
-                                        Map<String, String> metadata = getObjectResponse.response().metadata();
-                                        metadata.keySet().forEach(key -> {
-                                            jsonObject.put(key, metadata.get(key));
-                                        });
-                                        // get object
-                                        JsonObject data = JsonObject.fromJson(getObjectResponse.asUtf8String()).get();
-                                        jsonObject.put("data", data);
-                                        return jsonObject;
-                                    });
-                        }).get().toMaybe());
+                    return RxUtils.fromFuture(completableFuture)
+                            .map(getObjectResponse -> {
+                                // construct the json object
+                                JsonObject jsonObject = new JsonObject();
+                                // get metadata
+                                Map<String, String> metadata = getObjectResponse.response().metadata();
+                                metadata.keySet().forEach(key -> {
+                                    jsonObject.put(key, metadata.get(key));
+                                });
+                                // get object
+                                JsonObject data = JsonObject.fromJson(getObjectResponse.asUtf8String()).get();
+                                jsonObject.put("data", data);
+                                return jsonObject;
+                            });
+                }).get().toMaybe());
     }
 
     /**
@@ -314,8 +146,9 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     public Maybe<byte[]> getObjectAsBytes(S3TypeEnum s3TypeEnum, String keyRelative) {
         contextLogger.info(String.format("Invoked getObjectAsBytes on S3ClientRx, s3TypeEnum:%s, keyRelative:%s",
                 s3TypeEnum, keyRelative));
-        getObjectAsBytesCounter.increment();
-        return getObjectAsBytesTimer
+        metricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.GET_OBJECT_AS_BYTES).get()
+                .increment();
+        return metricRegistry.getTimer(S3MetricRegistry.S3MetricsEnum.GET_OBJECT_AS_BYTES).get()
                 .record(() ->
                         Try.of(() -> {
                             // handle empty relativeKey
@@ -337,33 +170,6 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         }).get().toMaybe());
     }
 
-    @Override
-    public Maybe<InputStream> getObjectAsInputStream(S3TypeEnum s3TypeEnum, String keyRelative) {
-        contextLogger.info(String.format("Invoked getObjectAsInputStream on S3ClientRx, s3TypeEnum:%s, keyRelative:%s",
-                s3TypeEnum, keyRelative));
-        getObjectAsInputStreamCounter.increment();
-        return getObjectAsInputStreamTimer
-                .record(() ->
-                        Try.of(() -> {
-                            // handle empty relativeKey
-                            if (isEmpty(keyRelative)) {
-                                throw keyRelativeEmptyException();
-                            }
-
-                            String bucket = getBucketByType(s3TypeEnum);
-                            String fullKey = generateKey(s3TypeEnum, keyRelative);
-                            GetObjectRequest request = GetObjectRequest.builder()
-                                    .bucket(bucket)
-                                    .key(fullKey)
-                                    .build();
-
-                            CompletableFuture<ResponseBytes<GetObjectResponse>> completableFuture =
-                                    s3AsyncClient.getObject(request, AsyncResponseTransformer.toBytes());
-                            return RxUtils.fromFuture(completableFuture)
-                                    .map(BytesWrapper::asInputStream);
-                        }).get().toMaybe());
-    }
-
     /**
      * {@inheritDoc}
      */
@@ -371,9 +177,11 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     public Maybe<Map<String, String>> getMetadata(S3TypeEnum s3TypeEnum, String keyRelative) {
         contextLogger.info(String.format("Invoked getMetadata on S3ClientRx, s3TypeEnum:%s, keyRelative:%s",
                 s3TypeEnum, keyRelative));
-        getMetadataCounter.increment();
-        return getMetadataTimer
-                .record(() -> Try.of(() -> super.getObjectMetadataInternal(s3TypeEnum, keyRelative)).toMaybe());
+        metricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.GET_METADATA).get()
+                .increment();
+        return metricRegistry.getTimer(S3MetricRegistry.S3MetricsEnum.GET_METADATA).get()
+                .record(() -> Try.of(() ->
+                        super.getObjectMetadataInternal(s3TypeEnum, keyRelative)).toMaybe());
     }
 
     /**
@@ -387,8 +195,9 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             S3Options s3Options) {
         contextLogger.info(String.format("Invoked putObject on S3ClientRx, s3TypeEnum:%s, keyRelative:%s",
                 s3TypeEnum, keyRelative));
-        putObjectCounter.increment();
-        return putObjectTimer
+        metricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.PUT_OBJECT).get()
+                .increment();
+        return metricRegistry.getTimer(S3MetricRegistry.S3MetricsEnum.PUT_OBJECT).get()
                 .record(() ->
                         Try.of(() -> {
                             // handle empty relativeKey
@@ -401,7 +210,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                             // prepare metadata
                             Map<String, String> metadata = new HashMap<>();
                             s3Options.getMetadata()
-                                    .keySet().forEach(key -> metadata.put(key, s3Options.getMetadata().get(key)));
+                                    .keySet()
+                                    .forEach(key -> metadata.put(key, s3Options.getMetadata().get(key)));
                             // TODO: add ownerId to the metadata
                             return putObjectInternal(s3TypeEnum, keyRelative, bytes,
                                     "application/octet-stream", metadata, false);
@@ -420,8 +230,9 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             S3Options s3Options) {
         contextLogger.info(String.format("Invoked putObjectAsBytes on S3ClientRx, s3TypeEnum:%s, keyRelative:%s",
                 s3TypeEnum, keyRelative));
-        putObjectAsBytesCounter.increment();
-        return putObjectAsBytesTimer
+        metricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.PUT_OBJECT_AS_BYTES).get()
+                .increment();
+        return metricRegistry.getTimer(S3MetricRegistry.S3MetricsEnum.PUT_OBJECT_AS_BYTES).get()
                 .record(() ->
                         Try.of(() -> {
                             // handle empty relativeKey
@@ -432,7 +243,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                             // prepare metadata
                             Map<String, String> metadata = new HashMap<>();
                             s3Options.getMetadata()
-                                    .keySet().forEach(key -> metadata.put(key, s3Options.getMetadata().get(key)));
+                                    .keySet()
+                                    .forEach(key -> metadata.put(key, s3Options.getMetadata().get(key)));
                             // TODO: add ownerId to the metadata
                             return putObjectInternal(s3TypeEnum, keyRelative, bytes,
                                     "application/octet-stream", metadata, false);
@@ -451,8 +263,9 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             S3Options s3Options) {
         contextLogger.info(String.format("Invoked updateObject on S3ClientRx, s3TypeEnum:%s, keyRelative:%s",
                 s3TypeEnum, keyRelative));
-        updateObjectCounter.increment();
-        return updateObjectTimer
+        metricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.UPDATE_OBJECT).get()
+                .increment();
+        return metricRegistry.getTimer(S3MetricRegistry.S3MetricsEnum.UPDATE_OBJECT).get()
                 .record(() ->
                         Try.of(() -> {
                             // handle empty relativeKey
@@ -465,7 +278,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                             // prepare metadata
                             Map<String, String> metadata = new HashMap<>();
                             s3Options.getMetadata()
-                                    .keySet().forEach(key -> metadata.put(key, s3Options.getMetadata().get(key)));
+                                    .keySet()
+                                    .forEach(key -> metadata.put(key, s3Options.getMetadata().get(key)));
                             // TODO: add ownerId to the metadata
                             return putObjectInternal(s3TypeEnum, keyRelative, bytes,
                                     "application/octet-stream", metadata, true);
@@ -484,8 +298,9 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             S3Options s3Options) {
         contextLogger.info(String.format("Invoked updateObjectAsBytes on S3ClientRx, s3TypeEnum:%s, keyRelative:%s",
                 s3TypeEnum, keyRelative));
-        updateObjectAsBytesCounter.increment();
-        return updateObjectAsBytesTimer
+        metricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.UPDATE_OBJECT_AS_BYTES).get()
+                .increment();
+        return metricRegistry.getTimer(S3MetricRegistry.S3MetricsEnum.UPDATE_OBJECT_AS_BYTES).get()
                 .record(() ->
                         Try.of(() -> {
                             // handle empty relativeKey
@@ -511,8 +326,10 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     public Single<Boolean> deleteObject(S3TypeEnum s3TypeEnum, String keyRelative) {
         contextLogger.info(String.format("Invoked deleteObject on S3ClientRx, s3TypeEnum:%s, keyRelative:%s",
                 s3TypeEnum, keyRelative));
-        deleteObjectCounter.increment();
-        return deleteObjectTimer.record(() -> deleteObjectInternal(s3TypeEnum, keyRelative));
+        metricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.DELETE_OBJECT).get()
+                .increment();
+        return metricRegistry.getTimer(S3MetricRegistry.S3MetricsEnum.DELETE_OBJECT).get()
+                .record(() -> deleteObjectInternal(s3TypeEnum, keyRelative));
     }
 
     /**
@@ -522,8 +339,9 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     public Single<List<String>> deleteObjects(S3TypeEnum s3TypeEnum, List<String> keyRelatives) {
         contextLogger.info(String.format("Invoked deleteObjects on S3ClientRx, s3TypeEnum:%s, keyRelatives:%s",
                 s3TypeEnum, keyRelatives));
-        deleteObjectsCounter.increment();
-        return deleteObjectsTimer
+        metricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.DELETE_OBJECTS).get()
+                .increment();
+        return metricRegistry.getTimer(S3MetricRegistry.S3MetricsEnum.DELETE_OBJECTS).get()
                 .record(() -> {
                     List<String> deletedKeys = new ArrayList<>();
                     return Try.of(() -> {
@@ -545,8 +363,9 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     public Maybe<ListObjectsV2Response> listObjects(S3TypeEnum s3TypeEnum, String keyRelative, S3Options s3Options) {
         contextLogger.info(String.format("Invoked listObjects on S3ClientRx, s3TypeEnum:%s, keyRelative:%s",
                 s3TypeEnum, keyRelative));
-        listObjectsCounter.increment();
-        return listObjectsTimer
+        metricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.LIST_OBJECTS).get()
+                .increment();
+        return metricRegistry.getTimer(S3MetricRegistry.S3MetricsEnum.LIST_OBJECTS).get()
                 .record(() -> {
                     int maxKeysToList = s3Options.getMaxKeysToList();
                     if (maxKeysToList < 0 || maxKeysToList > 1000) {
@@ -573,8 +392,9 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             S3Options s3Options) {
         contextLogger.info(String.format("Invoked listNextBatchOfObjects on S3ClientRx, s3TypeEnum:%s, keyRelative:%s",
                 s3TypeEnum, keyRelative));
-        listNextBatchOfObjectsCounter.increment();
-        return listNextBatchOfObjectsTimer
+        metricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.LIST_NEXT_BATCH_OF_OBJECTS).get()
+                .increment();
+        return metricRegistry.getTimer(S3MetricRegistry.S3MetricsEnum.LIST_NEXT_BATCH_OF_OBJECTS).get()
                 .record(() -> {
                     int maxKeysToList = s3Options.getMaxKeysToList();
                     if (maxKeysToList < 0 || maxKeysToList > 1000) {
@@ -599,8 +419,9 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             int signatureDurationInMinutes) {
         contextLogger.info(String.format("Invoked getPresignedUrl on S3ClientRx, s3TypeEnum:%s, keyRelative:%s",
                 s3TypeEnum, keyRelative));
-        getPresignedUrlCounter.increment();
-        return getPresignedUrlTimer
+        metricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.GET_PRE_SIGNED_URL).get()
+                .increment();
+        return metricRegistry.getTimer(S3MetricRegistry.S3MetricsEnum.GET_PRE_SIGNED_URL).get()
                 .record(() ->
                         Single.fromCallable(() -> super.getPresignedUrlInternal(s3TypeEnum,
                                 keyRelative,
@@ -614,8 +435,9 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     public Single<byte[]> getPresignedObjectBytes(String presignedUrl) {
         contextLogger.info(
                 String.format("Invoked getPresignedObjectBytes on S3ClientRx, presignedUrl:%s", presignedUrl));
-        getPresignedObjectBytesCounter.increment();
-        return getPresignedObjectBytesTimer
+        metricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.GET_PRE_SIGNED_OBJECT_AS_BYTES).get()
+                .increment();
+        return metricRegistry.getTimer(S3MetricRegistry.S3MetricsEnum.GET_PRE_SIGNED_OBJECT_AS_BYTES).get()
                 .record(() ->
                         Single.fromCallable(() -> {
                             HttpRequest request = HttpRequest.newBuilder()
@@ -638,8 +460,9 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     public Single<CreateMultipartUploadResponse> createMultipartUpload(S3TypeEnum s3TypeEnum, String keyRelative) {
         contextLogger.info(String.format("Invoked createMultipartUpload on S3ClientRx, s3TypeEnum:%s, keyRelative:%s",
                 s3TypeEnum, keyRelative));
-        createMultipartUploadCounter.increment();
-        return createMultipartUploadTimer
+        metricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.CREATE_MULTIPART_UPLOAD).get()
+                .increment();
+        return metricRegistry.getTimer(S3MetricRegistry.S3MetricsEnum.CREATE_MULTIPART_UPLOAD).get()
                 .record(() -> {
                     CompletableFuture<CreateMultipartUploadResponse> response =
                             s3AsyncClient.createMultipartUpload(CreateMultipartUploadRequest.builder()
@@ -662,8 +485,9 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         contextLogger.info(String.format(
                 "Invoked uploadPart on S3ClientRx, s3TypeEnum:%s, keyRelative:%s, partNumber:%d, uploadId:%s",
                 s3TypeEnum, keyRelative, partNumber, uploadId));
-        uploadPartCounter.increment();
-        return uploadPartTimer
+        metricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.UPLOAD_PART).get()
+                .increment();
+        return metricRegistry.getTimer(S3MetricRegistry.S3MetricsEnum.UPLOAD_PART).get()
                 .record(() -> {
                     CompletableFuture<CompletedPart> part =
                             s3AsyncClient.uploadPart(UploadPartRequest.builder()
@@ -691,8 +515,9 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         contextLogger.info(String.format(
                 "Invoked completeMultipartUpload on S3ClientRx, s3TypeEnum:%s, keyRelative:%s, uploadId:%s",
                 s3TypeEnum, keyRelative, uploadId));
-        completeMultipartUploadCounter.increment();
-        return completeMultipartUploadTimer
+        metricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.COMPLETE_MULTIPART_UPLOAD).get()
+                .increment();
+        return metricRegistry.getTimer(S3MetricRegistry.S3MetricsEnum.COMPLETE_MULTIPART_UPLOAD).get()
                 .record(() -> {
                     CompleteMultipartUploadRequest completeMultipartUploadRequest =
                             CompleteMultipartUploadRequest.builder()
@@ -717,8 +542,9 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         contextLogger.info(String.format(
                 "Invoked abortMultipartUpload on S3ClientRx, s3TypeEnum:%s, keyRelative:%s, uploadId:%s",
                 s3TypeEnum, keyRelative, uploadId));
-        abortMultipartUploadCounter.increment();
-        return abortMultipartUploadTimer
+        metricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.ABORT_MULTIPART_UPLOAD).get()
+                .increment();
+        return metricRegistry.getTimer(S3MetricRegistry.S3MetricsEnum.ABORT_MULTIPART_UPLOAD).get()
                 .record(() -> {
                     AbortMultipartUploadRequest abortMultipartUploadRequest =
                             AbortMultipartUploadRequest.builder()

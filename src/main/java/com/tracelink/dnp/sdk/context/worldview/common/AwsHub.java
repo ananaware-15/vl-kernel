@@ -98,12 +98,17 @@ public class AwsHub {
                             .region(clientConfig.getRegion())
                             .build();
 
+                    // init s3 metric registry
+                    S3MetricRegistry s3MetricRegistry =
+                            new S3MetricRegistry(S3ClientImpl.class, eventHeaders.appName());
+
                     // create worldview s3 client instance
                     S3Client s3Client = new S3ClientImpl(
                             eventHeaders,
                             clientConfig,
                             awsS3Client,
                             awsS3AsyncClient,
+                            s3MetricRegistry,
                             contextLogger);
 
                     // add the client to the cache
@@ -155,12 +160,17 @@ public class AwsHub {
                             .region(clientConfig.getRegion())
                             .build();
 
+                    // init s3 metric registry
+                    S3MetricRegistry s3MetricRegistry =
+                            new S3MetricRegistry(S3ClientRxImpl.class, eventHeaders.appName());
+
                     // create worldview s3 client rx instance
                     S3ClientRx s3ClientRx = new S3ClientRxImpl(
                             eventHeaders,
                             clientConfig,
                             awsS3Client,
                             awsS3AsyncClient,
+                            s3MetricRegistry,
                             contextLogger);
 
                     // add the client to the cache

@@ -720,9 +720,9 @@ public class TLS3ClientRxImpl implements S3ClientRx {
                 .orElse(null);
 
         if (!isEmpty(archiveBucket)) {
-            contextLogger.info("Archiving is configured to use bucket " + archiveBucket);
+            contextLogger.debug("Archiving is configured to use bucket " + archiveBucket);
         } else {
-            contextLogger.info("S3 archiving is not configured");
+            contextLogger.debug("S3 archiving is not configured");
         }
 
         for (Class<? extends IS3Category> c : s3CategoryClasses) {
@@ -754,8 +754,8 @@ public class TLS3ClientRxImpl implements S3ClientRx {
                 .map(x -> x.getBucketName() + ":" + x.getBucket())
                 .collect(Collectors.toList());
 
-        contextLogger.info("Buckets:[" + join(bucketNameStrings, ", ") + "]");
-        contextLogger.info("Archive Bucket: " + Optional.ofNullable(archiveBucketName).orElse("--"));
+        contextLogger.debug("Buckets:[" + join(bucketNameStrings, ", ") + "]");
+        contextLogger.debug("Archive Bucket: " + Optional.ofNullable(archiveBucketName).orElse("--"));
 
         return Try.success(null);
     }

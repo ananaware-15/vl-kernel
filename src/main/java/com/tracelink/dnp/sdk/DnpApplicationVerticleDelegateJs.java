@@ -7,6 +7,7 @@ import com.tracelink.dnp.sdk.graal.GraalContextPool;
 import com.tracelink.dnp.sdk.graal.GraalEngine;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
+import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.models.js.DnpJsYml;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.module.js.DnpApplicationModuleHolderJs;
@@ -17,11 +18,13 @@ import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import org.apache.commons.lang3.NotImplementedException;
+import org.apache.commons.lang3.StringUtils;
 
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+import static com.tracelink.dnp.sdk.context.SchemasRepo.loadJsSchemasToCacheRepo;
 import static com.tracelink.dnp.sdk.utils.JsUtils.JS_DIRECTORY;
 
 public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticleDelegate {
@@ -30,10 +33,26 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
         super(parent);
     }
 
+    @Override
+    Completable loadSchemasToCacheRepo(ModuleContext moduleContext, List<Class> classes) {
+        return JsUtils.getModulesInfo(JS_DIRECTORY)
+                .map(Map::keySet)
+                .toSingle()
+                .flatMapCompletable(modulesList -> Observable.fromIterable(modulesList)
+                        .flatMapCompletable(moduleName -> loadJsSchemasToCacheRepo(moduleContext,
+                                StringUtils.joinWith("/", JS_DIRECTORY, moduleName),
+                                parent.getRxVertx(),
+                                defaultLogger))
+                        .doOnError(error -> defaultLogger.error("Failed to load JS schemas ", error)))
+                .doOnError(error -> defaultLogger.error("Failed JS schema loading ", error))
+                .doOnComplete(() -> defaultLogger.info("Successfully loaded {} schemas", getType()));
+    }
+
     private GraalContextPool createGraalContextPool() {
-        return new GraalContextPool(
-                new GraalEngine(getVertex(), defaultLogger),
-                parent.moduleContext);
+        return GraalContextPool.builder()
+                .withEngine(new GraalEngine(getVertex(), defaultLogger))
+                .withModuleContext(parent.moduleContext)
+                .build();
     }
 
     @Override
@@ -57,6 +76,20 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
     Single<TLEventProcessor> createProcessor(Class clazz, JsonObject configMapAsJsonObject) {
         throw new NotImplementedException("The " + this.getClass().getName()
                 + " does not implement createProcessor method based on class");
+    }
+
+    /**
+     * The abstract method for reactive and non-reactive DnpApplicationVerticleDelegate
+     * to create different type of message handler processor
+     *
+     * @param clazz                 - message handler class
+     * @param configMapAsJsonObject - module config
+     * @return Single of TLMessageProcessor
+     */
+    @Override
+    Single<TLMessageProcessor> createMessageProcessor(Class clazz, JsonObject configMapAsJsonObject) {
+        throw new NotImplementedException("The " + this.getClass().getName()
+                + " does not implement createMessageProcessor method based on class");
     }
 
     @Override
@@ -124,11 +157,8 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
                                 Single.just(new DnpApplicationModuleHolderJs(moduleName, createGraalContextPool()))
                                         .map(appModuleHolders::add)
                                         .ignoreElement()
-                                        //TODO load schema for JS
-                                        //.andThen(loadSchemasToCacheRepo(moduleContext, moduleName, defaultLogger))
-                                        // ignore the error if modules fails to register or fail to load schemas,
-                                        // move to next
-                                        .onErrorComplete()))
+                                        .doOnError(error ->
+                                                defaultLogger.error("Failed to register JS module ", error))))
                 .doOnComplete(() ->
                         defaultLogger.debug("Total {} Application Modules registered: {}",
                                 getType(), appModuleHolders.size()));

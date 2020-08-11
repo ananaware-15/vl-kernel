@@ -52,8 +52,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
-import static com.tracelink.dnp.sdk.TLApplicationVerticle.RELATIONSHIPS_KEY;
-import static com.tracelink.dnp.sdk.TLApplicationVerticle.TYPES_KEY;
+import static com.tracelink.dnp.sdk.context.SchemasRepo.RELATIONSHIPS_KEY;
+import static com.tracelink.dnp.sdk.context.SchemasRepo.TYPES_KEY;
 import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveKey;
 import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveKeys;
 
@@ -148,9 +148,15 @@ public class TLDBClientRxImpl implements TLDBClientRx, SchemaRepoObserver {
                     })
                     .flatMap(db -> loadSchema(db, logger))
                     .doOnSuccess(item -> logger.info("Finished registering TLDB client"))
+                    .onErrorResumeNext(e -> handleInitDbError(e, logger))
                     .blockingGet();
         }
         return this;
+    }
+
+    private Single<TLDatabaseRx> handleInitDbError(Throwable th, ContextLogger logger) {
+        logger.error("Failed to initialize TLDB client.", th);
+        return toSingleDnpException(th);
     }
 
     private Single<TLDatabaseRx> getDbInstance(ContextLogger logger) {

@@ -1,9 +1,12 @@
 package com.tracelink.dnp.sdk.context.logging.js;
 
+import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.JsTestBase;
-import com.tracelink.dnp.sdk.graal.GraalEventContext;
+import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
+import com.tracelink.dnp.sdk.context.JsTestEntity;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
+import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
@@ -11,6 +14,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
+import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
@@ -18,8 +22,6 @@ import java.util.Arrays;
 import java.util.List;
 
 import static org.hamcrest.Matchers.is;
-import static org.hamcrest.Matchers.not;
-import static org.hamcrest.Matchers.nullValue;
 import static org.junit.Assert.assertThat;
 import static org.junit.Assert.fail;
 
@@ -30,14 +32,17 @@ public class ContextLoggerJsTest extends JsTestBase {
 
     private static final String scriptLocation = "src/test/resources/js/context/logging/contextLogTest.js";
 
+    public ContextLoggerJsTest() {
+        super(scriptLocation);
+    }
+
     @Test
     public void testTrace() {
+        final String funcName = "testTrace";
         PowerMockito.when(contextLogger.isTraceEnabled()).thenReturn(true);
 
-        GraalEventContext graalEventContext = createContext("testTrace");
-        assertThat(graalEventContext, is(not(nullValue())));
-
-        graalEventContext.handleEvent("")
+        JsTestEntity jsEntity = createEntity(funcName);
+        jsEntity.asyncExecute()
                 .doOnSuccess(str -> Json.decodeValue(str, TypeReferences.MAP_STRING_OBJECT)
                         .onSuccess(map -> {
                             assertThat(map.containsKey("enabled"), is(true));
@@ -91,12 +96,11 @@ public class ContextLoggerJsTest extends JsTestBase {
 
     @Test
     public void testDebug() {
+        final String funcName = "testDebug";
         PowerMockito.when(contextLogger.isDebugEnabled()).thenReturn(true);
 
-        GraalEventContext graalEventContext = createContext("testDebug");
-        assertThat(graalEventContext, is(not(nullValue())));
-
-        graalEventContext.handleEvent("")
+        JsTestEntity jsEntity = createEntity(funcName);
+        jsEntity.asyncExecute()
                 .doOnSuccess(str -> Json.decodeValue(str, TypeReferences.MAP_STRING_OBJECT)
                         .onSuccess(map -> {
                             assertThat(map.containsKey("enabled"), is(true));
@@ -151,12 +155,11 @@ public class ContextLoggerJsTest extends JsTestBase {
 
     @Test
     public void testInfo() {
+        final String funcName = "testInfo";
         PowerMockito.when(contextLogger.isInfoEnabled()).thenReturn(true);
 
-        GraalEventContext graalEventContext = createContext("testInfo");
-        assertThat(graalEventContext, is(not(nullValue())));
-
-        graalEventContext.handleEvent("")
+        JsTestEntity jsEntity = createEntity(funcName);
+        jsEntity.asyncExecute()
                 .doOnSuccess(str -> Json.decodeValue(str, TypeReferences.MAP_STRING_OBJECT)
                         .onSuccess(map -> {
                             assertThat(map.containsKey("enabled"), is(true));
@@ -212,12 +215,11 @@ public class ContextLoggerJsTest extends JsTestBase {
 
     @Test
     public void testWarn() {
+        final String funcName = "testWarn";
         PowerMockito.when(contextLogger.isWarnEnabled()).thenReturn(true);
 
-        GraalEventContext graalEventContext = createContext("testWarn");
-        assertThat(graalEventContext, is(not(nullValue())));
-
-        graalEventContext.handleEvent("")
+        JsTestEntity jsEntity = createEntity(funcName);
+        jsEntity.asyncExecute()
                 .doOnSuccess(str -> Json.decodeValue(str, TypeReferences.MAP_STRING_OBJECT)
                         .onSuccess(map -> {
                             assertThat(map.containsKey("enabled"), is(true));
@@ -272,12 +274,11 @@ public class ContextLoggerJsTest extends JsTestBase {
 
     @Test
     public void testError() {
+        final String funcName = "testError";
         PowerMockito.when(contextLogger.isErrorEnabled()).thenReturn(true);
 
-        GraalEventContext graalEventContext = createContext("testError");
-        assertThat(graalEventContext, is(not(nullValue())));
-
-        graalEventContext.handleEvent("")
+        JsTestEntity jsEntity = createEntity(funcName);
+        jsEntity.asyncExecute()
                 .doOnSuccess(str -> Json.decodeValue(str, TypeReferences.MAP_STRING_OBJECT)
                         .onSuccess(map -> {
                             assertThat(map.containsKey("enabled"), is(true));
@@ -330,9 +331,5 @@ public class ContextLoggerJsTest extends JsTestBase {
             assertThat(exCaptor.getAllValues().get(0).getMessage(), is("Bad things for error"));
             assertThat(exCaptor.getAllValues().get(1).getMessage(), is("Console error exception"));
         }
-    }
-
-    private GraalEventContext createContext(String handlerEntryPoint) {
-        return createEventContext(dnpContextJs, scriptLocation, handlerEntryPoint);
     }
 }

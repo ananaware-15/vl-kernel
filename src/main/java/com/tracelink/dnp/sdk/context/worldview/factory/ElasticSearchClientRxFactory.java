@@ -15,10 +15,6 @@ import org.elasticsearch.client.RestClient;
 import org.elasticsearch.client.RestHighLevelClient;
 import software.amazon.awssdk.auth.signer.Aws4Signer;
 import software.amazon.awssdk.auth.signer.params.Aws4PresignerParams;
-import software.amazon.awssdk.services.firehose.FirehoseAsyncClient;
-
-import java.util.HashMap;
-import java.util.Map;
 
 /**
  * Factory class to create rx Elasticsearch client

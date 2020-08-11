@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.context.worldview.utils;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.sdk.models.elasticsearch.ElasticsearchConfiguration;
 import com.tracelink.dnp.sdk.models.s3.S3Configuration;
 import org.apache.commons.lang3.ObjectUtils;
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
@@ -18,6 +19,7 @@ public class AwsClientConfiguration {
     private final ClientOverrideConfiguration clientOverrides;
     private final Region region;
     private S3Configuration s3Configuration;
+    private ElasticsearchConfiguration elasticsearchConfiguration;
     private ContextLogger contextLogger;
 
     /**
@@ -40,6 +42,7 @@ public class AwsClientConfiguration {
         this.clientOverrides = builder.clientOverrides;
         this.region = builder.region;
         this.s3Configuration = builder.s3Configuration;
+        this.elasticsearchConfiguration = builder.elasticsearchConfiguration;
     }
 
     public static AwsClientConfigBuilder builder() {
@@ -62,6 +65,10 @@ public class AwsClientConfiguration {
         return s3Configuration;
     }
 
+    public ElasticsearchConfiguration getElasticsearchConfiguration() {
+        return elasticsearchConfiguration;
+    }
+
     /*
         BUILDER
      */
@@ -79,6 +86,7 @@ public class AwsClientConfiguration {
         private ClientOverrideConfiguration clientOverrides = null;
         private Region region = null;
         private S3Configuration s3Configuration = null;
+        private ElasticsearchConfiguration elasticsearchConfiguration = null;
         private Integer maxErrorRetry = null;
         private Integer connectionTimeout = null;
         private RetryCondition customRetryCondition = null;
@@ -97,8 +105,10 @@ public class AwsClientConfiguration {
          * @throws InternalServerErrorException {@link InternalServerErrorException}
          */
         public final AwsClientConfiguration build() throws InternalServerErrorException {
-            if (s3Configuration == null) {
-                throw new InternalServerErrorException("No S3 Configuration. Can't Build AWS Client");
+            if (s3Configuration == null
+                    && elasticsearchConfiguration == null) {
+                throw new InternalServerErrorException("Either elasticsearch or S3 Configuration need to be present. "
+                        + "Can't Build AWS Client");
             }
             this.awsCredentialsProvider = DEFAULT_CREDENTIALS_PROVIDER;
 
@@ -125,6 +135,7 @@ public class AwsClientConfiguration {
         public AwsClientConfigBuilder withAwsConfig(AwsConfigSchema config) {
             this.region = AwsUtils.getRegion(config.getRegion());
             this.s3Configuration = config.getS3Configuration();
+            this.elasticsearchConfiguration = config.getElasticsearchConfiguration();
             this.maxErrorRetry = config.getMaxErrorRetry();
             this.connectionTimeout = config.getConnectionTimeout();
             this.baseDelay = config.getBaseDelay();
@@ -162,6 +173,12 @@ public class AwsClientConfiguration {
 
         public AwsClientConfigBuilder withS3Configuration(S3Configuration s3Configuration) {
             this.s3Configuration = s3Configuration;
+            return this;
+        }
+
+        public AwsClientConfigBuilder withElasticsearchConfiguration(ElasticsearchConfiguration
+                                                                             elasticsearchConfigurationConfiguration) {
+            this.elasticsearchConfiguration = elasticsearchConfiguration;
             return this;
         }
 

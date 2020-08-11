@@ -12,10 +12,12 @@ import org.elasticsearch.client.RestClient;
 import software.amazon.awssdk.auth.signer.params.Aws4PresignerParams;
 import software.amazon.awssdk.services.firehose.FirehoseClient;
 
+/**
+ * Factory class to create non-rx Elasticsearch client
+ */
 public class ElasticSearchClientFactory extends ClientFactory {
 
-    private String serviceName = "es";
-    private static String aesEndpoint = "https://localhost:9200";
+    private final String SERVICE_NAME = "es";
 
     @Override
     public AwsClient createClient(EventHeaders eventHeaders,
@@ -24,7 +26,7 @@ public class ElasticSearchClientFactory extends ClientFactory {
 
         Aws4PresignerParams params = Aws4PresignerParams.builder()
                 .awsCredentials(clientConfig.getCredentialsProvider().resolveCredentials())
-                .signingName(serviceName)
+                .signingName(SERVICE_NAME)
                 .signingRegion(clientConfig.getRegion())
                 .build();
 
@@ -32,7 +34,8 @@ public class ElasticSearchClientFactory extends ClientFactory {
 
         AWSRequestSigningInterceptor interceptor = new AWSRequestSigningInterceptor(signer, params);
 
-        RestClient esRestClient = RestClient.builder(HttpHost.create(aesEndpoint))
+        RestClient esRestClient = RestClient.builder(
+                HttpHost.create(clientConfig.getElasticsearchConfiguration().getVpcEndpoint()))
                 .setHttpClientConfigCallback(callback -> callback.addInterceptorLast(interceptor))
                 .build();
 

@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.graal;
 
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.graal.pool.StandardContextPool;
 import org.apache.commons.collections4.MapUtils;
 
 import java.util.Map;
@@ -61,6 +62,6 @@ public class GraalContextPoolBuilder {
         }
 
         config = MapUtils.emptyIfNull(config);
-        return new GraalContextPoolImpl(engine, config);
+        return new StandardContextPool(engine, config);
     }
 }

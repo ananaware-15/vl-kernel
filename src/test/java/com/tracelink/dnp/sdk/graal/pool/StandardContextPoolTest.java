@@ -1,8 +1,10 @@
-package com.tracelink.dnp.sdk.graal;
+package com.tracelink.dnp.sdk.graal.pool;
 
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
+import com.tracelink.dnp.sdk.graal.GraalContextPool;
+import com.tracelink.dnp.sdk.graal.GraalEngine;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.reactivex.core.Vertx;
@@ -33,7 +35,7 @@ import static org.junit.Assert.assertThat;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
-public class GraalContextPoolTest {
+public class StandardContextPoolTest {
 
     private static final String scriptLocationBase = "src/test/resources/js/pool/";
 
@@ -55,7 +57,7 @@ public class GraalContextPoolTest {
         configMap.put("jsContextMaxIdle", 1);
         configMap.put("jsContextMaxTotal", 3);
 
-        GraalContextPool pool = new GraalContextPoolImpl(graalEngine, configMap);
+        GraalContextPool pool = new StandardContextPool(graalEngine, configMap);
 
         // Borrow a context
         Try<Context> contextTry = pool.borrowContext();
@@ -83,7 +85,7 @@ public class GraalContextPoolTest {
         configMap.put("jsContextMaxIdle", 1);
         configMap.put("jsContextMaxTotal", maxTotal);
 
-        GraalContextPool pool = new GraalContextPoolImpl(graalEngine, configMap);
+        GraalContextPool pool = new StandardContextPool(graalEngine, configMap);
 
         List<Try<Context>> contextTries =
                 IntStream.range(0, getTotal).mapToObj(i -> pool.borrowContext()).collect(Collectors.toList());
@@ -101,7 +103,7 @@ public class GraalContextPoolTest {
 
     @Test
     public void testReuseContext() throws Throwable {
-        GraalContextPool pool = new GraalContextPoolImpl(graalEngine, configMap);
+        GraalContextPool pool = new StandardContextPool(graalEngine, configMap);
 
         // Borrow a context and run handler-1
         Try<Context> contextTry = pool.borrowContext();
@@ -142,7 +144,7 @@ public class GraalContextPoolTest {
         configMap.put("jsContextMaxIdle", 2);
         configMap.put("jsContextMaxTotal", 4);
 
-        GraalContextPool pool = new GraalContextPoolImpl(graalEngine, configMap);
+        GraalContextPool pool = new StandardContextPool(graalEngine, configMap);
         Map<String, Object> stats = pool.getStats();
         assertThat(stats.containsKey("numActive"), is(true));
         assertThat(stats.containsKey("numIdle"), is(true));

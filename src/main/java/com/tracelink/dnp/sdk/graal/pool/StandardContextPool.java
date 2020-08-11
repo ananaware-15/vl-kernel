@@ -1,7 +1,9 @@
-package com.tracelink.dnp.sdk.graal;
+package com.tracelink.dnp.sdk.graal.pool;
 
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
+import com.tracelink.dnp.sdk.graal.GraalContextPool;
+import com.tracelink.dnp.sdk.graal.GraalEngine;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
@@ -13,11 +15,11 @@ import org.graalvm.polyglot.Context;
 
 import java.util.Map;
 
-public class GraalContextPoolImpl implements GraalContextPool {
+public class StandardContextPool implements GraalContextPool {
 
-    static final int DEFAULT_MIN_IDLE = 1;
-    static final int DEFAULT_MAX_IDLE = 4;
-    static final int DEFAULT_MAX_TOTAL = 20;
+    public static final int DEFAULT_MIN_IDLE = 1;
+    public static final int DEFAULT_MAX_IDLE = 4;
+    public static final int DEFAULT_MAX_TOTAL = 20;
 
     private final GenericObjectPool<Context> contextPool;
     private final Map<String, Object> configMap;
@@ -28,7 +30,7 @@ public class GraalContextPoolImpl implements GraalContextPool {
      * @param engine    - Graal engine
      * @param configMap - Configuration
      */
-    GraalContextPoolImpl(GraalEngine engine, Map<String, Object> configMap) {
+    public StandardContextPool(GraalEngine engine, Map<String, Object> configMap) {
 
         GenericObjectPoolConfig<Context> config = new GenericObjectPoolConfig<>();
         config.setMinIdle(MapUtils.getInteger(configMap, "jsContextMinIdle", DEFAULT_MIN_IDLE));
@@ -89,7 +91,7 @@ public class GraalContextPoolImpl implements GraalContextPool {
         );
     }
 
-    Map<String, Object> getConfig() {
+    public Map<String, Object> getConfig() {
         return configMap;
     }
 }

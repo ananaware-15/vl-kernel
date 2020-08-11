@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.graal;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.graal.pool.StandardContextPool;
 import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.pool2.impl.GenericObjectPoolConfig;
@@ -44,18 +45,18 @@ public class GraalContextPoolBuilderTest {
         assertThat(pool, is(not(nullValue())));
 
         // Make sure config defaults are set
-        var config = ((GraalContextPoolImpl) pool).getConfig();
-        assertThat(config.get("jsContextMinIdle"), is(GraalContextPoolImpl.DEFAULT_MIN_IDLE));
-        assertThat(config.get("jsContextMaxIdle"), is(GraalContextPoolImpl.DEFAULT_MAX_IDLE));
-        assertThat(config.get("jsContextMaxTotal"), is(GraalContextPoolImpl.DEFAULT_MAX_TOTAL));
+        var config = ((StandardContextPool) pool).getConfig();
+        assertThat(config.get("jsContextMinIdle"), is(StandardContextPool.DEFAULT_MIN_IDLE));
+        assertThat(config.get("jsContextMaxIdle"), is(StandardContextPool.DEFAULT_MAX_IDLE));
+        assertThat(config.get("jsContextMaxTotal"), is(StandardContextPool.DEFAULT_MAX_TOTAL));
         assertThat(config.get("jsContextOptions"), is(Collections.emptyMap()));
     }
 
     @Test
     public void buildWithModuleContextSuccess() {
-        int minIdle = GraalContextPoolImpl.DEFAULT_MIN_IDLE + 1;
-        int maxIdle = GraalContextPoolImpl.DEFAULT_MAX_IDLE + 2;
-        int maxTotal = GraalContextPoolImpl.DEFAULT_MAX_TOTAL * 2;
+        int minIdle = StandardContextPool.DEFAULT_MIN_IDLE + 1;
+        int maxIdle = StandardContextPool.DEFAULT_MAX_IDLE + 2;
+        int maxTotal = StandardContextPool.DEFAULT_MAX_TOTAL * 2;
 
         Map<String, Object> configMap = Map.of(
                 "jsContextMinIdle", minIdle,
@@ -70,7 +71,7 @@ public class GraalContextPoolBuilderTest {
         assertThat(pool, is(not(nullValue())));
 
         // Make sure config overrides are set
-        var config = ((GraalContextPoolImpl) pool).getConfig();
+        var config = ((StandardContextPool) pool).getConfig();
         assertThat(config.get("jsContextMinIdle"), is(minIdle));
         assertThat(config.get("jsContextMaxIdle"), is(maxIdle));
         assertThat(config.get("jsContextMaxTotal"), is(maxTotal));
@@ -79,9 +80,9 @@ public class GraalContextPoolBuilderTest {
 
     @Test
     public void buildWithConfigSuccess() {
-        int minIdle = GraalContextPoolImpl.DEFAULT_MIN_IDLE + 1;
-        int maxIdle = GraalContextPoolImpl.DEFAULT_MAX_IDLE + 2;
-        int maxTotal = GraalContextPoolImpl.DEFAULT_MAX_TOTAL * 2;
+        int minIdle = StandardContextPool.DEFAULT_MIN_IDLE + 1;
+        int maxIdle = StandardContextPool.DEFAULT_MAX_IDLE + 2;
+        int maxTotal = StandardContextPool.DEFAULT_MAX_TOTAL * 2;
         Map<String, String> options = Map.of(
                 "inspect", "4242",
                 "inspect.Path", "/path/to/my/thing"
@@ -98,7 +99,7 @@ public class GraalContextPoolBuilderTest {
         assertThat(pool, is(not(nullValue())));
 
         // Make sure config overrides are set
-        var config = ((GraalContextPoolImpl) pool).getConfig();
+        var config = ((StandardContextPool) pool).getConfig();
         assertThat(config.get("jsContextMinIdle"), is(minIdle));
         assertThat(config.get("jsContextMaxIdle"), is(maxIdle));
         assertThat(config.get("jsContextMaxTotal"), is(maxTotal));

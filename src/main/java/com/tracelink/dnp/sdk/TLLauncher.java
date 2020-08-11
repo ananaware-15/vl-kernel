@@ -98,32 +98,32 @@ public class TLLauncher extends Launcher {
     @Override
     public void afterStartingVertx(Vertx vertx) {
         UUID localNodeId = UUID.fromString(clusterManager.getNodeId());
-//        vertx.setPeriodic(2000L, aLong -> {
-//            boolean active = Try.success(true)
-//                    .map(() -> clusterManager.getIgniteInstance().cluster().pingNode(localNodeId))
-//                    .orElse(false);
-//            if (!active) {
-//                System.out.printf("%s with nodeId %s has left the cluster and is not active any more. "
-//                                + "Initiating Vertx shutdown...\n",
-//                        clusterManager.getNodeInfo().toString(), localNodeId);
-//                vertx.close(closeResult -> System.exit(1));
-//            }
-//        });
+        vertx.setPeriodic(2000L, aLong -> {
+            boolean active = Try.success(true)
+                    .map(() -> clusterManager.getIgniteInstance().cluster().pingNode(localNodeId))
+                    .orElse(false);
+            if (!active) {
+                System.out.printf("%s with nodeId %s has left the cluster and is not active any more. "
+                                + "Initiating Vertx shutdown...\n",
+                        clusterManager.getNodeInfo().toString(), localNodeId);
+                vertx.close(closeResult -> System.exit(1));
+            }
+        });
 
-//        vertx.setPeriodic(2000L, aLong -> {
-//            EventBusImpl ebi = ((EventBusImpl) vertx.eventBus());
-//            Try.of(() -> FieldUtils.readField(ebi, "handlerMap", true))
-//                        .mapTry(obj -> ((ConcurrentMap<?, ?>) obj))
-//                        .onSuccess(handlerMap -> {
-//                            StringBuilder builder = new StringBuilder("VertX EventBus Handler Map:").append("\n");
-//                            handlerMap.forEach((key, value) -> {
-//                                ConcurrentCyclicSequence<?> sequence = (ConcurrentCyclicSequence<?>) value;
-//                                builder.append("- ").append(key).append("=").append(sequenceToString(sequence))
-//                                            .append("\n");
-//                            });
-//                            System.out.println(builder.toString());
-//                        });
-//        });
+        vertx.setPeriodic(2000L, aLong -> {
+            EventBusImpl ebi = ((EventBusImpl) vertx.eventBus());
+            Try.of(() -> FieldUtils.readField(ebi, "handlerMap", true))
+                        .mapTry(obj -> ((ConcurrentMap<?, ?>) obj))
+                        .onSuccess(handlerMap -> {
+                            StringBuilder builder = new StringBuilder("VertX EventBus Handler Map:").append("\n");
+                            handlerMap.forEach((key, value) -> {
+                                ConcurrentCyclicSequence<?> sequence = (ConcurrentCyclicSequence<?>) value;
+                                builder.append("- ").append(key).append("=").append(sequenceToString(sequence))
+                                            .append("\n");
+                            });
+                            System.out.println(builder.toString());
+                        });
+        });
     }
 
     private String sequenceToString(ConcurrentCyclicSequence<?> sequence) {

@@ -122,8 +122,8 @@ public class ESClientImplTest {
 
         String payload1 = "{\"employee\":" +
                 " {\"id\": 1," +
-                "\"first_name\" : \"John\"," +
-                "\"last_name\" : \"Smith\"," +
+                "\"first_name\" : \"Carlos\"," +
+                "\"last_name\" : \"Moya\"," +
                 "\"age\" : 25," +
                 "\"about\" : \"I love to go rock climbing\"," +
                 "\"interests\": [ \"sports\", \"music\" ]}}";

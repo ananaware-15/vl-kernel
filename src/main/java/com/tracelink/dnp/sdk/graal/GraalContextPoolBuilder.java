@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.graal;
 
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.graal.pool.BottomlessContextPool;
 import com.tracelink.dnp.sdk.graal.pool.StandardContextPool;
 import org.apache.commons.collections4.MapUtils;
 
@@ -9,6 +10,14 @@ import java.util.Map;
 import java.util.Optional;
 
 public class GraalContextPoolBuilder {
+
+    /**
+     * Pool type to build
+     */
+    public enum PoolType {
+        STANDARD,
+        BOTTOMLESS
+    }
 
     private GraalEngine engine;
     private Map<String, Object> config = Maps.newHashMap();
@@ -57,11 +66,34 @@ public class GraalContextPoolBuilder {
      * @return Newly created context pool
      */
     public GraalContextPool build() {
+        return build(PoolType.STANDARD);
+    }
+
+    /**
+     * Create the context pool.
+     *
+     * @param poolType - Pool type
+     * @return Newly created context pool
+     */
+    public GraalContextPool build(PoolType poolType) {
         if (engine == null) {
             throw new IllegalArgumentException("GraalEngine required");
         }
 
         config = MapUtils.emptyIfNull(config);
-        return new StandardContextPool(engine, config);
+
+        GraalContextPool pool;
+        switch (poolType) {
+            case STANDARD:
+            default:
+                pool = new StandardContextPool(engine, config);
+                break;
+
+            case BOTTOMLESS:
+                pool = new BottomlessContextPool(engine, config);
+                break;
+        }
+
+        return pool;
     }
 }

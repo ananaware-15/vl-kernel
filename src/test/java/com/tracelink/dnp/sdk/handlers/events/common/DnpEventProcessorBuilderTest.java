@@ -4,6 +4,7 @@ import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.handlers.events.DnpEventHandler;
 import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
+import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.events.DnpEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
@@ -39,6 +40,8 @@ import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.Assert.assertThat;
+import static org.powermock.api.mockito.PowerMockito.mock;
+import static org.powermock.api.mockito.PowerMockito.when;
 
 @SuppressWarnings("rawtypes")
 @RunWith(PowerMockRunner.class)
@@ -51,6 +54,7 @@ public class DnpEventProcessorBuilderTest {
     private String prefix;
     private MetricTestUtils metricTestUtils;
     private ModuleContext moduleContext;
+    private VaultKeyLoader vaultKeyLoader;
 
     @Mock
     private Vertx vertx;
@@ -67,9 +71,10 @@ public class DnpEventProcessorBuilderTest {
         moduleContext = ModuleContext.fromConfig(jsonObject);
         prefix = moduleContext.getPrefix();
 
-        vertx = PowerMockito.mock(Vertx.class);
-        EventBus eventBus = PowerMockito.mock(EventBus.class);
-        PowerMockito.when(vertx.eventBus()).thenReturn(eventBus);
+        vertx = mock(Vertx.class);
+        EventBus eventBus = mock(EventBus.class);
+        when(vertx.eventBus()).thenReturn(eventBus);
+        vaultKeyLoader = mock(VaultKeyLoader.class);
 
         metricTestUtils = new MetricTestUtils();
     }
@@ -98,6 +103,7 @@ public class DnpEventProcessorBuilderTest {
                 .withModuleConfig(new JsonObject())
                 .withModuleContext(moduleContext)
                 .withLicensePlate("12345")
+                .withVaultKeyLoader(vaultKeyLoader)
                 .buildNonRx(prefix)
                 .doOnSuccess(processorRef::set)
                 .test()
@@ -118,6 +124,7 @@ public class DnpEventProcessorBuilderTest {
                 .withModuleConfig(new JsonObject())
                 .withModuleContext(moduleContext)
                 .withLicensePlate("12345")
+                .withVaultKeyLoader(vaultKeyLoader)
                 .buildRx(prefix)
                 .doOnSuccess(processorRef::set)
                 .test()
@@ -138,6 +145,7 @@ public class DnpEventProcessorBuilderTest {
                 .withModuleConfig(new JsonObject())
                 .withModuleContext(moduleContext)
                 .withLicensePlate("12345")
+                .withVaultKeyLoader(vaultKeyLoader)
                 .build(prefix)
                 .doOnSuccess(processorRef::set)
                 .test()
@@ -160,6 +168,7 @@ public class DnpEventProcessorBuilderTest {
                 .withModuleConfig(new JsonObject())
                 .withModuleContext(moduleContext)
                 .withLicensePlate("12345")
+                .withVaultKeyLoader(vaultKeyLoader)
                 .build(prefix)
                 .doOnSuccess(processorRef::set)
                 .test()

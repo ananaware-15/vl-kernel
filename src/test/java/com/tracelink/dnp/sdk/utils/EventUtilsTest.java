@@ -23,6 +23,7 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import java.util.Date;
+import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
@@ -32,6 +33,7 @@ import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.Assert.assertThat;
+import static org.junit.Assert.assertTrue;
 
 @SuppressWarnings("unchecked")
 @RunWith(PowerMockRunner.class)
@@ -151,10 +153,12 @@ public class EventUtilsTest {
         Message<String> event = PowerMockito.mock(Message.class);
         PowerMockito.when(event.headers()).thenReturn(headerMap);
 
-        var resultTry = eventUtils.getHeadersFromEB(event);
-        assertThat(resultTry.isSuccess(), is(true));
+        var resultMaybe = eventUtils.getHeadersFromEB(event);
 
-        var result = resultTry.get();
+        var result = resultMaybe
+                .doOnSuccess(item -> assertTrue(Objects.nonNull(item)))
+                .blockingGet();
+
         assertThat(result.getEventName(), is(topic));
         assertThat(result.getContext().getEventId(), is(eventId));
     }
@@ -182,16 +186,22 @@ public class EventUtilsTest {
 
         Message<String> event = PowerMockito.mock(Message.class);
         PowerMockito.when(event.headers()).thenReturn(headerMap);
+        Vertx actualVertx = Vertx.vertx();
 
-        SchemasRepo.getInstance(contextLogger).getSchemasFromResource(getClass())
-                .flatMapCompletable(m -> SchemasRepo.getInstance(contextLogger).putSchemasForApp("foo", m))
+        SchemasRepo.getInstance(actualVertx, contextLogger).getSchemasFromResource(getClass())
+                .flatMapCompletable(m -> SchemasRepo.getInstance(actualVertx, contextLogger).putSchemasForApp("foo", m))
                 .test()
                 .assertNoErrors()
                 .await(5, TimeUnit.SECONDS);
 
         EventUtils eventUtils = new EventUtils(vertx, contextLogger);
-        var resultTry = eventUtils.getHeadersFromEB(event);
-        assertThat(resultTry.isSuccess(), is(false));
-        assertThat(resultTry.getCause().getMessage(), containsString("headerJson missing from Header data"));
+        var resultMaybe = eventUtils.getHeadersFromEB(event);
+
+        try {
+            var result = resultMaybe.doOnError(e -> assertTrue(Objects.nonNull(e))).blockingGet();
+        } catch (Exception e) {
+            assertThat(e.getMessage(), containsString("headerJson missing from Header data"));
+        }
+
     }
 }

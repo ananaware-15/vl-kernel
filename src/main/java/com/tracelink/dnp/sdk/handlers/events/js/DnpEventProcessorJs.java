@@ -7,6 +7,7 @@ import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.ForbiddenException;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
@@ -51,6 +52,7 @@ public class DnpEventProcessorJs<T extends TLObject, V extends TLObject>
      * @param moduleConfig     - Module configuration
      * @param licensePlate     - License plate
      * @param prefix           - Prefix
+     * @param vaultKeyLoader   - The secret vault key loader
      * @param moduleContext    - Module context
      * @param handlerInfo      - Event handlerInfo
      * @param graalContextPool - The common pool where to retrieve the graal context.
@@ -60,10 +62,11 @@ public class DnpEventProcessorJs<T extends TLObject, V extends TLObject>
                                JsonObject moduleConfig,
                                String licensePlate,
                                String prefix,
+                               VaultKeyLoader vaultKeyLoader,
                                ModuleContext moduleContext,
                                DnpJsYml.JsHandlerInfo handlerInfo,
                                GraalContextPool graalContextPool) {
-        super(vertx, threadPool, moduleConfig, licensePlate, prefix, moduleContext);
+        super(vertx, threadPool, moduleConfig, licensePlate, prefix, moduleContext, vaultKeyLoader);
         this.handler = (JsHandler<T, V>) new JsHandler<JsTLObject, JsTLObject>(handlerInfo) {
         };
         this.graalContextPool = graalContextPool;
@@ -123,6 +126,7 @@ public class DnpEventProcessorJs<T extends TLObject, V extends TLObject>
                 .withLogger(logger)
                 .withModuleContext(moduleContext)
                 .withVertx(vertx)
+                .withVaultKeyLoader(vaultKeyLoader)
                 .buildJs();
     }
 
@@ -136,7 +140,7 @@ public class DnpEventProcessorJs<T extends TLObject, V extends TLObject>
                 .flatMap(x -> getContext(input.context()))
                 .flatMap(ctx -> processEventTimer.record(() -> handler.processEvent(ctx, request)))
                 .flatMap(resp -> buildResponse(input.event(), input.context(), resp).toSingle())
-                .onErrorResumeNext(ex -> Single.error(handleException(ex, input.event(), topic)));
+                .onErrorResumeNext(ex -> handleException(input, ex, topic));
     }
 
     private Single<DnpContextJs> getContext(TLContext context) {

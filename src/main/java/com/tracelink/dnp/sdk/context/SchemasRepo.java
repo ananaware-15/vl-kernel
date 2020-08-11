@@ -1,15 +1,16 @@
 package com.tracelink.dnp.sdk.context;
 
-import com.google.common.cache.Cache;
 import com.google.common.collect.Lists;
+import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.exceptions.HandlerErrorCode;
-import com.tracelink.dnp.api.exceptions.HttpCodedException;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.cache.TLCache;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
+import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
+import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
@@ -22,38 +23,47 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
 public class SchemasRepo implements TLCache {
-    private static final String TYPES_KEY = "types";
-    private static final String RELATIONSHIPS_KEY = "relationships";
+    public static final String TYPES_KEY = "types";
+    public static final String RELATIONSHIPS_KEY = "relationships";
     private static final List<String> SCHEMA_DIRS = Collections.unmodifiableList(
             Lists.newArrayList(
                     "/schemas/types",
                     "/schemas/relationships",
                     "/schemas/events"));
-    private static Cache<String, Map<String, String>> schemasCache;
+    private ConcurrentHashMap<String, Map<String, String>> schemasCache;
     private ContextLogger contextLogger;
     private static SchemasRepo INSTANCE = null;
+    private static final Object LOCK = new Object();
+    private Vertx vertx;
+    private List<SchemaRepoObserver> observers;
 
-    private SchemasRepo(ContextLogger contextLogger) {
-        schemasCache = getNoExpireCache();
+    private SchemasRepo(Vertx vertx, ContextLogger contextLogger) {
+        schemasCache = new ConcurrentHashMap<>();
         this.contextLogger = contextLogger;
+        this.vertx = vertx;
+        observers = Lists.newArrayList();
     }
 
     /**
      * Get the singleton instance
      *
+     * @param vertx         - The vertx instance
      * @param contextLogger - The logger to use with the schema repo instance
      * @return schemaRepo
      */
-    public static SchemasRepo getInstance(ContextLogger contextLogger) {
+    public static SchemasRepo getInstance(Vertx vertx, ContextLogger contextLogger) {
         if (INSTANCE == null) {
-            INSTANCE = new SchemasRepo(contextLogger);
+            synchronized (LOCK) {
+                if (INSTANCE == null) {
+                    INSTANCE = new SchemasRepo(vertx, contextLogger);
+                }
+            }
         }
         return INSTANCE;
     }
@@ -128,9 +138,11 @@ public class SchemasRepo implements TLCache {
      * @param appName - appName
      * @return - a set of string
      */
-    public Map<String, String> getSchemasForApp(String appName) {
-        return Try.ofNullable(schemasCache.getIfPresent(appName))
-                .getOrElseGet(error -> new HashMap<>());
+    public Maybe<Map<String, String>> getSchemasForApp(String appName) {
+        return vertx.rxExecuteBlocking(promise -> {
+            var output = schemasCache.getOrDefault(appName, Maps.newHashMap());
+            promise.complete(output);
+        });
     }
 
     /**
@@ -144,16 +156,15 @@ public class SchemasRepo implements TLCache {
      * @param appName app name
      * @return List of Json Schemas as strings
      */
-    public List<String> getListOfTypesAndRelationshipsSchemasForApp(String appName) {
-        List<String> schemas = new ArrayList<>();
-        Try.ofNullable(schemasCache.getIfPresent(appName))
-                .getOrElseGet(error -> new HashMap<>())
-                .forEach((key, value) -> {
-                    if (key.startsWith(TYPES_KEY) || key.startsWith(RELATIONSHIPS_KEY)) {
-                        schemas.add(value);
-                    }
-                });
-        return schemas;
+    public Maybe<List<String>> getListOfTypesAndRelationshipsSchemasForApp(String appName) {
+        return getSchemasForApp(appName)
+                .map(appSchemas -> appSchemas.entrySet().stream()
+                        .filter(entry -> entry.getKey().startsWith(TYPES_KEY)
+                                || entry.getKey().startsWith(RELATIONSHIPS_KEY)
+                        )
+                        .map(Map.Entry::getValue)
+                        .collect(Collectors.toList())
+                );
     }
 
     /**
@@ -176,7 +187,14 @@ public class SchemasRepo implements TLCache {
      * @return - a Try to indicate succeed or not
      */
     public Completable putSchemasForApp(String appName, Map<String, String> schemas) {
-        return Completable.fromAction(() -> schemasCache.put(appName, schemas));
+        return vertx.rxExecuteBlocking(promise -> {
+            Try.run(() -> schemasCache.put(appName, schemas))
+                    .onSuccess(() -> {
+                        notify(appName, schemas);
+                        promise.complete();
+                    })
+                    .onFailure(promise::fail);
+        }).ignoreElement();
     }
 
     /**
@@ -187,8 +205,15 @@ public class SchemasRepo implements TLCache {
      */
     // TODO Revisit this later upon undeploying manifest all the schemas associated with an app is removed
     //  which is wrong, only the schemas associated with module should be removed
-    public Try<Void> removeSchemasForApp(String appName) {
-        return Try.run(() -> schemasCache.invalidate(appName));
+    public Completable removeSchemasForApp(String appName) {
+        return vertx.rxExecuteBlocking(promise -> {
+            Try.run(() -> schemasCache.remove(appName))
+                    .onSuccess(() -> {
+                        notifyRemove(appName);
+                        promise.complete();
+                    })
+                    .onFailure(promise::fail);
+        }).ignoreElement();
     }
 
     /**
@@ -198,16 +223,14 @@ public class SchemasRepo implements TLCache {
      * @param eventName Event name
      * @return Try of String which is schema as string
      */
-    public Try<String> getSchemaForEventAndApp(String appName, String eventName) {
-
-        return Try.ofNullable(schemasCache.getIfPresent(appName))
-                .mapTry(mapOfSchemas -> mapOfSchemas.get(eventName))
-                .orElse(() -> {
+    public Maybe<String> getSchemaForEventAndApp(String appName, String eventName) {
+        return getSchemasForApp(appName)
+                .map(mapOfSchemas -> mapOfSchemas.get(eventName))
+                .onErrorResumeNext(e -> {
                     String msg = String.format("Failed to load schema for event: "
                             + "%s and application: %s", eventName, appName);
                     contextLogger.error(msg);
-                    return Try.failure(
-                            new HttpCodedException(HandlerErrorCode._400_BAD_REQUEST, msg));
+                    return Maybe.<String>error(new BadRequestException(msg));
                 });
     }
 
@@ -219,22 +242,36 @@ public class SchemasRepo implements TLCache {
      * @return - Try of Void
      */
     public Completable appendSchemasForApp(String appName, Map<String, String> mapOfEventAndSchema) {
-
-        return Single.just(Optional.ofNullable(schemasCache.getIfPresent(appName)))
-                .flatMap(op -> {
-                    if (op.isPresent()) {
-                        return Single.just(op.get());
-                    } else {
-                        return Single.just(new HashMap<String, String>());
-                    }
-                })
-                .doOnSuccess(schemasForApp -> {
-                    schemasForApp.putAll(mapOfEventAndSchema);
-                    schemasCache.put(appName, schemasForApp);
-                })
+        return vertx.rxExecuteBlocking(promise -> {
+            var schemasForApp = schemasCache.getOrDefault(appName, Maps.newHashMap());
+            schemasForApp.putAll(mapOfEventAndSchema);
+            Try.run(() -> schemasCache.put(appName, schemasForApp))
+                    .onSuccess(() -> {
+                        notify(appName, schemasForApp);
+                        promise.complete();
+                    })
+                    .onFailure(promise::fail);
+        })
                 .doOnError(ex -> contextLogger.error("Failed to load schemas in memory", ex))
                 .ignoreElement()
                 .onErrorComplete();
+    }
+
+    private void notify(String appName, Map<String, String> newItems) {
+        contextLogger.info("Schemas added notifing observers {}", observers.size());
+        this.observers.forEach(observer -> observer.update(this, appName, newItems));
+    }
+
+    private void notifyRemove(String appName) {
+        this.observers.forEach(observer -> observer.remove(this, appName));
+    }
+
+    public void addListener(SchemaRepoObserver observer) {
+        this.observers.add(observer);
+    }
+
+    public void removeListener(SchemaRepoObserver observer) {
+        this.observers.remove(observer);
     }
 
     /**
@@ -242,12 +279,15 @@ public class SchemasRepo implements TLCache {
      *
      * @param moduleContext ModuleContext used for getting app and module name
      * @param moduleClass   Class used to load resources
+     * @param vertx         the vertx
      * @param logger        logger used to log the loading messages
      * @return Completable
      */
-    public static Completable loadJarSchemasToCacheRepo(ModuleContext moduleContext, Class<?> moduleClass,
+    public static Completable loadJarSchemasToCacheRepo(ModuleContext moduleContext,
+                                                        Class<?> moduleClass,
+                                                        Vertx vertx,
                                                         ContextLogger logger) {
-        return loadSchemasToCacheRepo(moduleContext, new JarInputStreamFetcher(moduleClass), logger);
+        return loadSchemasToCacheRepo(moduleContext, new JarInputStreamFetcher(moduleClass), vertx, logger);
     }
 
     /**
@@ -255,19 +295,23 @@ public class SchemasRepo implements TLCache {
      *
      * @param moduleContext   ModuleContext used for getting app and module name
      * @param moduleDirectory the directory of the JS module
+     * @param vertx           the vertx
      * @param logger          logger used to log the loading messages
      * @return Completable
      */
-    public static Completable loadJsSchemasToCacheRepo(ModuleContext moduleContext, String moduleDirectory,
+    public static Completable loadJsSchemasToCacheRepo(ModuleContext moduleContext,
+                                                       String moduleDirectory,
+                                                       Vertx vertx,
                                                        ContextLogger logger) {
         List<String> schemasDirs = SCHEMA_DIRS.stream()
                 .map(dir -> (moduleDirectory + dir).replace("//", "/"))
                 .collect(Collectors.toList());
-        return loadSchemasToCacheRepo(moduleContext, new JsInputStreamFetcher(schemasDirs), logger);
+        return loadSchemasToCacheRepo(moduleContext, new JsInputStreamFetcher(schemasDirs), vertx, logger);
     }
 
     private static Completable loadSchemasToCacheRepo(ModuleContext moduleContext,
                                                       InputStreamFetcher inputStreamFetcher,
+                                                      Vertx vertx,
                                                       ContextLogger logger) {
         String appName = moduleContext.getAppName();
         String moduleName = moduleContext.getModuleName();
@@ -287,17 +331,20 @@ public class SchemasRepo implements TLCache {
                                                 }))
                                 .toMap(Pair::getLeft, Pair::getRight)
                                 .flatMapCompletable(mapOfTypesAndSchema ->
-                                        SchemasRepo.getInstance(logger)
+                                        SchemasRepo.getInstance(vertx, logger)
                                                 .appendSchemasForApp(appName, mapOfTypesAndSchema)))
                 //printing schemas that were loaded
-                .doOnComplete(() -> {
-                    Map<String, String> schemasForApp = SchemasRepo.getInstance(logger).getSchemasForApp(appName);
-                    logger.info("{} schemas loaded for app:{} from module:{}",
-                            schemasForApp.size(), appName, moduleName);
-                    logger.info("The schemas are listed below:");
-                    schemasForApp.forEach((eventName, schema) -> logger.info("Schema for: " + eventName));
-                    logger.info("Done listing all schemas");
-                });
+                .andThen(SchemasRepo.getInstance(vertx, logger)
+                        .getSchemasForApp(appName)
+                        .doOnSuccess(schemasForApp -> {
+                            logger.info("{} schemas loaded for app:{} from module:{}",
+                                    schemasForApp.size(), appName, moduleName);
+                            logger.info("The schemas are listed below:");
+                            schemasForApp.forEach((eventName, schema) -> logger.info("Schema for: " + eventName));
+                            logger.info("Done listing all schemas");
+                        })
+                )
+                .ignoreElement();
     }
 
     /**

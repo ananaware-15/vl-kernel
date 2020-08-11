@@ -3,24 +3,24 @@ package com.tracelink.dnp.sdk;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.PrefixLookupManager;
-import com.tracelink.dnp.sdk.annotations.ScanResultHelper;
-import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
-import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
-import com.tracelink.dnp.sdk.context.ContextTestHelper;
-import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.js.DnpContextJs;
-import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientsRxCache;
-import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
-import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.SchemaValidationException;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.sdk.annotations.ScanResultHelper;
+import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
+import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
+import com.tracelink.dnp.sdk.context.ContextTestHelper;
+import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.transport.EventClientImplTest;
+import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientsRxCache;
 import com.tracelink.dnp.sdk.handlers.events.js.JsTLObject;
 import com.tracelink.dnp.sdk.healthcheck.ApplicationHealthCheck;
-
+import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
+import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -45,6 +45,7 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
 
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 
@@ -56,8 +57,8 @@ import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.powermock.api.mockito.PowerMockito.mock;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
 
 @RunWith(PowerMockRunner.class)
@@ -70,6 +71,7 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
 
     private io.vertx.core.Vertx vertx;
     ModuleContext moduleContext;
+    TLApplicationVerticle parentVerticle;
     DnpApplicationVerticleDelegateJs jsVerticleDelegate;
 
     @Before
@@ -107,12 +109,13 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
         ).onFailure(ex -> fail(ex.getMessage()));
         moduleContext = createModuleContext();
 
-        TLApplicationVerticle parentVerticle = new TLApplicationVerticle();
+        parentVerticle = new TLApplicationVerticle();
         this.vertx = Vertx.vertx();
         parentVerticle.init(this.vertx, Mockito.mock(Context.class));
         parentVerticle.moduleContext = moduleContext;
         parentVerticle.baseLogger = Utils.createStartUpLogger(TLApplicationVerticle.class, moduleContext);
         parentVerticle.config = new JsonObject().put("threadPoolSize", 1);
+        parentVerticle.vaultKeyLoader = mock(VaultKeyLoader.class);
         Whitebox.invokeMethod(parentVerticle, "setupThreadPool");
 
         jsVerticleDelegate = new DnpApplicationVerticleDelegateJs(parentVerticle);
@@ -121,8 +124,9 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
 
     @After
     public void afterEach() {
-        jsVerticleDelegate.eventProcessors.clear();
-        vertx.close();
+        parentVerticle.rxStop()
+                .test()
+                .awaitDone(10,TimeUnit.SECONDS);
         moduleContext = null;
         jsVerticleDelegate = null;
     }
@@ -143,14 +147,16 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
                     dnpContextJsSpy.set(Mockito.spy((DnpContextJs) jsVerticleDelegate.startupContext));
                     jsVerticleDelegate.startupContext = dnpContextJsSpy.get();
                 }))
-                .blockingGet();
+                .test()
+                .awaitDone(5, TimeUnit.SECONDS);
 
         // the /src/test/resources/js directory has two modules so here we ensure that that is the case
         assertEquals(2, jsVerticleDelegate.appModuleHolders.size());
 
         jsVerticleDelegate.onStartup()
                 .doOnError(err -> fail(err.getMessage()))
-                .blockingGet();
+                .test()
+                .awaitDone(5, TimeUnit.SECONDS);
         // the jsVerticleDelegate.onStartup has to call the onStartup of each module.
         // there are two modules registered for this test (module1.js and module2.js).
         // The onStartup method of the module1 invokes the context.transport() where onStartup method of the module2 does not.
@@ -172,14 +178,16 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
                     dnpContextJsSpy.set(Mockito.spy((DnpContextJs) jsVerticleDelegate.startupContext));
                     jsVerticleDelegate.startupContext = dnpContextJsSpy.get();
                 }))
-                .blockingGet();
+                .test()
+                .awaitDone(5, TimeUnit.SECONDS);
 
         // the /src/test/resources/js directory has module1 that has 2 handlers and module2 that has also 2 handlers
         assertEquals(4, jsVerticleDelegate.eventProcessors.size());
 
         jsVerticleDelegate.rxUnRegisterConsumers()
                 .doOnError(err -> fail(err.getMessage()))
-                .blockingGet();
+                .test()
+                .awaitDone(5, TimeUnit.SECONDS);
         // the jsVerticleDelegate.rxUnRegisterConsumers has to call the preDestroy method of each handler.
         // there are two handlers registered for this test (module1/handlers/handler1.js and module1/handlers/handler2.js).
         // The preDestroy method of handler1 invokes the context.transport() where preDestroy method of the handler2 does not exist.
@@ -218,6 +226,8 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
 
     @Test
     public void invokeProcessOnRegisteredHandlerFailedRequest() {
+        System.out.println("+++++++++++++++invokeProcessOnRegisteredHandlerFailedRequest");
+
         String eventInputName = "demo:hello-world:v1";
         EventClient eventClient = setupForEventProcessingAndGetEventClient(eventInputName);
 
@@ -232,7 +242,9 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
 
         assertTrue(responseTry1.isFailure());
         assertTrue(responseTry1.getCause() instanceof BadRequestException);
-        assertTrue(Stream.of("validation-failed", "object has missing required properties", "\"missing\":[\"message\"]")
+        assertTrue(Stream.of(
+                "validation-failed",
+                "message: is missing but it is required")
                 .allMatch(responseTry1.getCause().getMessage()::contains));
 
         //test malformed request
@@ -250,8 +262,10 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
                 .withEventHandlersMap(Maps.newHashMap())
                 .withModulesMap(Maps.newHashMap())
                 .withMessageHandlersMap(Maps.newHashMap());
-        jsVerticleDelegate.registerHandlersAndAppModules(moduleContext, scannerResultHelper)
-                .blockingGet();
+        jsVerticleDelegate.loadSchemasToCacheRepo(moduleContext, Lists.newArrayList())
+                .andThen(jsVerticleDelegate.registerHandlersAndAppModules(moduleContext, scannerResultHelper))
+                .test()
+                .awaitDone(25, TimeUnit.SECONDS);
 
         PowerMockito.mockStatic(ApplicationHealthCheck.class);
         PowerMockito.when(ApplicationHealthCheck.isHealthy()).thenReturn(true);
@@ -281,8 +295,7 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
         assertTrue(Stream.of(
                 "Bad response",
                 "validation-failed",
-                "object has missing required properties",
-                "\"missing\":[\"message\"]")
+                "message: is missing but it is required")
                 .allMatch(responseTry1.getCause().getMessage()::contains));
     }
 

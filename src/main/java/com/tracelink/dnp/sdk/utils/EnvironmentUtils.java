@@ -8,6 +8,9 @@ public class EnvironmentUtils {
 
     private static final String NAMESPACE = getValue("NAMESPACE", "local");
     private static final boolean WV_ENABLE = getValue("WV_ENABLE", false);
+    private static final int EVENT_RETRIES = getValue("EVENT_RETRIES", 5);
+    private static final int EVENT_PROCESSOR_BUFFER_SIZE = getValue("EVENT_PROCESSOR_BUFFER_SIZE", 256);
+
 
     /**
      * Get the current namespace (aka environment).
@@ -25,6 +28,22 @@ public class EnvironmentUtils {
      */
     public static boolean isWvEnabled() {
         return WV_ENABLE;
+    }
+
+    /**
+     * Gets the number of retries the event bus should use before passing ServiceTempUnavailable up the stack
+     * @return Number of retry
+     */
+    public static int getEventRetries() {
+        return EVENT_RETRIES;
+    }
+
+    /**
+     * Gets the size of the event buffer for the processors
+     * @return Size of buffers
+     */
+    public static int getEventProcessorBufferSize() {
+        return EVENT_PROCESSOR_BUFFER_SIZE;
     }
 
     /**

@@ -44,6 +44,7 @@ final class DnpApplicationVerticleDelegate extends DnpBaseApplicationVerticleDel
                 .withLogger(defaultLogger)
                 .withHeader(createStartupHeaders(moduleContext, configMapAsJsonObject))
                 .withModuleContext(moduleContext)
+                .withVaultKeyLoader(parent.getVaultKeyLoader())
                 .buildNonRx();
     }
 
@@ -61,6 +62,7 @@ final class DnpApplicationVerticleDelegate extends DnpBaseApplicationVerticleDel
                                 .withModuleContext(parent.moduleContext)
                                 .withThreadPool(TLBaseVerticle.threadPool)
                                 .withLicensePlate(defaultLogger.getLicensePlate())
+                                .withVaultKeyLoader(parent.vaultKeyLoader)
                                 .buildNonRx(parent.moduleContext.getPrefix()));
     }
 

@@ -3,8 +3,10 @@ package com.tracelink.dnp.sdk.authzclient.token;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.utils.functional.Try;
+import io.reactivex.Single;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -15,11 +17,15 @@ import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
+import java.util.concurrent.TimeUnit;
+
 import static org.hamcrest.Matchers.emptyOrNullString;
 import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 import static org.junit.Assert.assertThat;
+import static org.powermock.api.mockito.PowerMockito.mock;
+import static org.powermock.api.mockito.PowerMockito.when;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
@@ -34,9 +40,9 @@ public class TLAuthzTokenFactoryTest {
 
     @Before
     public void beforeEach() {
-        logger = PowerMockito.mock(ContextLogger.class);
-        builder = PowerMockito.mock(DnpContextBuilder.class);
-        PowerMockito.when(builder.getLogger()).thenReturn(logger);
+        logger = mock(ContextLogger.class);
+        builder = mock(DnpContextBuilder.class);
+        when(builder.getLogger()).thenReturn(logger);
     }
 
     @Test
@@ -45,13 +51,17 @@ public class TLAuthzTokenFactoryTest {
 
         TLAuthzTokenFactory factory = new TLAuthzTokenFactory();
 
-        Try<TLAuthzTokenClient> clientTry = factory.getTokenClient(builder);
-        assertThat(clientTry.isSuccess(), is(true));
+        Single<TLAuthzTokenClient> clientTry = factory.getTokenClient(builder);
 
-        TLAuthzTokenClient client = clientTry.get();
-        assertThat(client.getUserId(), is(not(emptyOrNullString())));
-        assertThat(client.getUserEmail(), is(not(emptyOrNullString())));
-        assertThat(client.getNetworkNodeId(), is(not(emptyOrNullString())));
+        clientTry
+                    .doOnSuccess(client -> {
+                        assertThat(client.getUserId(), is(not(emptyOrNullString())));
+                        assertThat(client.getUserEmail(), is(not(emptyOrNullString())));
+                        assertThat(client.getNetworkNodeId(), is(not(emptyOrNullString())));
+                    })
+                    .test()
+                    .assertNoErrors()
+                    .awaitDone(10, TimeUnit.SECONDS);
     }
 
     @Test
@@ -63,13 +73,23 @@ public class TLAuthzTokenFactoryTest {
                         new HeaderContextV2()
                                 .withAuthzToken("I'm really a valid token...")
                 );
-        PowerMockito.when(builder.getHeader()).thenReturn(headers);
+        when(builder.getHeader()).thenReturn(headers);
+        var vaultKeyClient = mock(VaultKeyLoader.class);
+        when(builder.getVaultKeyLoader()).thenReturn(vaultKeyClient);
+        when(vaultKeyClient.getPublicKey()).thenReturn(Try.ofNullable(null));
 
         TLAuthzTokenFactory factory = new TLAuthzTokenFactory();
 
-        Try<TLAuthzTokenClient> clientTry = factory.getTokenClient(builder);
-        assertThat(clientTry.isSuccess(), is(false));
-        assertThat(clientTry.getCause(), is(instanceOf(NullPointerException.class)));
+        Single<TLAuthzTokenClient> clientTry = factory.getTokenClient(builder);
+
+        clientTry
+                    .doOnError(err -> {
+                        assertThat(err, is(instanceOf(NullPointerException.class)));
+                    })
+                    .test()
+                    .assertError(NullPointerException.class)
+                    .awaitDone(10, TimeUnit.SECONDS);
+
     }
 
     @Test
@@ -78,16 +98,20 @@ public class TLAuthzTokenFactoryTest {
 
         HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2()
                 .withContext(new HeaderContextV2().withAuthzToken(""));
-        PowerMockito.when(builder.getHeader()).thenReturn(headers);
+        when(builder.getHeader()).thenReturn(headers);
 
         TLAuthzTokenFactory factory = new TLAuthzTokenFactory();
 
-        Try<TLAuthzTokenClient> clientTry = factory.getTokenClient(builder);
-        assertThat(clientTry.isSuccess(), is(true));
+        Single<TLAuthzTokenClient> clientTry = factory.getTokenClient(builder);
 
-        TLAuthzTokenClient client = clientTry.get();
-        assertThat(client.getUserId(), is(""));
-        assertThat(client.getUserEmail(), is(""));
-        assertThat(client.getNetworkNodeId(), is(""));
+        clientTry
+                    .doOnSuccess(client -> {
+                        assertThat(client.getUserId(), is(""));
+                        assertThat(client.getUserEmail(), is(""));
+                        assertThat(client.getNetworkNodeId(), is(""));
+                    })
+                    .test()
+                    .assertNoErrors()
+                    .awaitDone(10, TimeUnit.SECONDS);
     }
 }

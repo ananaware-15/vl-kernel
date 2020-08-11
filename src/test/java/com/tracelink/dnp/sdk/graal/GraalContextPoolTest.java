@@ -69,7 +69,7 @@ public class GraalContextPoolTest {
         // Get it back again
         contextTry = pool.borrowContext();
 
-        // Sould be the same context
+        // Should be the same context
         assertThat(contextTry.isSuccess(), is(true));
         assertThat(contextTry.get().hashCode(), is(context.hashCode()));
     }

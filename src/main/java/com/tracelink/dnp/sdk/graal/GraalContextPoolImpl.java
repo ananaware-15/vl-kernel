@@ -6,6 +6,7 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import org.apache.commons.collections4.MapUtils;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.pool2.impl.GenericObjectPool;
 import org.apache.commons.pool2.impl.GenericObjectPoolConfig;
 import org.graalvm.polyglot.Context;
@@ -35,14 +36,11 @@ public class GraalContextPoolImpl implements GraalContextPool {
         config.setMaxTotal(MapUtils.getInteger(configMap, "jsContextMaxTotal", DEFAULT_MAX_TOTAL));
         config.setBlockWhenExhausted(false);
 
-        Map<String, String> contextOptions;
-        if (configMap.containsKey("jsContextOptions")) {
-            String jsContextOptions = MapUtils.getString(configMap, "jsContextOptions");
-            contextOptions = Json.decodeValue(jsContextOptions, TypeReferences.MAP_STRING_STRING)
-                    .orElse(Maps.newHashMap());
-        } else {
-            contextOptions = Maps.newHashMap();
-        }
+        Map<String, String> contextOptions =
+                Try.ofNullable(MapUtils.getString(configMap, "jsContextOptions"))
+                        .filter(StringUtils::isNotEmpty)
+                        .flatMap(json -> Json.decodeValue(json, TypeReferences.MAP_STRING_STRING))
+                        .getOrElseGet(ex -> Maps.newHashMap());
 
         var factory = new GraalContextFactory(engine, contextOptions);
 
@@ -63,7 +61,7 @@ public class GraalContextPoolImpl implements GraalContextPool {
     @Override
     public Try<Context> borrowContext() {
         return Try.of(() -> contextPool.borrowObject(0))
-                .mapException(ex -> new ServiceTemporaryUnavailableException("Unable to allocate JS context"));
+                .mapException(ex -> new ServiceTemporaryUnavailableException("Unable to allocate JS context", ex));
     }
 
     /**
@@ -86,7 +84,8 @@ public class GraalContextPoolImpl implements GraalContextPool {
     public Map<String, Object> getStats() {
         return Map.of(
                 "numActive", contextPool.getNumActive(),
-                "numIdle", contextPool.getNumIdle()
+                "numIdle", contextPool.getNumIdle(),
+                "maxTotal", configMap.get("jsContextMaxTotal")
         );
     }
 

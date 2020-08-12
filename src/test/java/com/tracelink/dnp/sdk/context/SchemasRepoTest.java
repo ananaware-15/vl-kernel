@@ -4,6 +4,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.annotations.testCases.schema.HelloResponseSchema;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.utils.functional.Try;
+import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.reflect.FieldUtils;
 import org.junit.After;
@@ -22,6 +23,7 @@ import static org.junit.Assert.fail;
 public class SchemasRepoTest {
     private final ContextLogger logger = PowerMockito.mock(ContextLogger.class);
     private final String appName = "test";
+    private final Vertx vertx = Vertx.vertx();
 
     @Before
     public void beforeEach() {
@@ -36,7 +38,7 @@ public class SchemasRepoTest {
     public void loadJarSchemasToCacheRepo() {
         loadJarSchemas();
         //assert the schemas of an existing app
-        Map<String, String> schemasMap = SchemasRepo.getInstance(logger).getSchemasForApp(appName);
+        Map<String, String> schemasMap = SchemasRepo.getInstance(vertx, logger).getSchemasForApp(appName).blockingGet();
         //ensure that only the jar schemas were loaded.
         assertEquals(5, schemasMap.size());
         assertTrue(StringUtils.isNotEmpty(schemasMap.get("events/demo:hello-request:v1.json")));
@@ -47,12 +49,12 @@ public class SchemasRepoTest {
         assertFalse(schemasMap.containsKey("relationships/no-relation.json"));
 
         //assert that there are no schemas of a fake app
-        assertTrue(SchemasRepo.getInstance(logger).getSchemasForApp("fakeApp").isEmpty());
+        assertTrue(SchemasRepo.getInstance(vertx, logger).getSchemasForApp("fakeApp").blockingGet().isEmpty());
     }
 
     private void loadJarSchemas() {
         String moduleName = "jarModule1";
-        SchemasRepo.loadJarSchemasToCacheRepo(createModuleContext(moduleName), HelloResponseSchema.class, logger)
+        SchemasRepo.loadJarSchemasToCacheRepo(createModuleContext(moduleName), HelloResponseSchema.class, vertx, logger)
                 .doOnError(Throwable::printStackTrace)
                 .test()
                 .assertNoErrors();
@@ -62,7 +64,7 @@ public class SchemasRepoTest {
     public void loadJsSchemasToCacheRepo() {
         loadJsSchemas();
         //assert the schemas of an existing app
-        Map<String, String> schemasMap = SchemasRepo.getInstance(logger).getSchemasForApp(appName);
+        Map<String, String> schemasMap = SchemasRepo.getInstance(vertx, logger).getSchemasForApp(appName).blockingGet();
         //ensure that only the JS schemas were loaded.
         assertEquals(3, schemasMap.size());
         assertTrue(StringUtils.isNotEmpty(schemasMap.get("events/demo:hello-world:v1.json")));
@@ -71,7 +73,7 @@ public class SchemasRepoTest {
         assertFalse(schemasMap.containsKey("relationships/no-relation.json"));
 
         //assert that there are no schemas of a fake app
-        assertTrue(SchemasRepo.getInstance(logger).getSchemasForApp("fakeApp").isEmpty());
+        assertTrue(SchemasRepo.getInstance(vertx, logger).getSchemasForApp("fakeApp").blockingGet().isEmpty());
     }
 
     private void loadJsSchemas() {
@@ -84,7 +86,7 @@ public class SchemasRepoTest {
 
         String moduleName = "module1";
         String moduleDirectory = JsUtils.JS_DIRECTORY + "/" + moduleName;
-        SchemasRepo.loadJsSchemasToCacheRepo(createModuleContext(moduleName), moduleDirectory, logger)
+        SchemasRepo.loadJsSchemasToCacheRepo(createModuleContext(moduleName), moduleDirectory, vertx, logger)
                 .doOnError(Throwable::printStackTrace)
                 .test()
                 .assertNoErrors();
@@ -96,7 +98,7 @@ public class SchemasRepoTest {
         loadJsSchemas();
 
         //assert the schemas of an existing app
-        Map<String, String> schemasMap = SchemasRepo.getInstance(logger).getSchemasForApp(appName);
+        Map<String, String> schemasMap = SchemasRepo.getInstance(vertx, logger).getSchemasForApp(appName).blockingGet();
         assertEquals(8, schemasMap.size());
 
         //ensure that the JS schemas were loaded.
@@ -113,7 +115,7 @@ public class SchemasRepoTest {
         assertFalse(schemasMap.containsKey("relationships/no-relation.json"));
 
         //assert that there are no schemas of a fake app
-        assertTrue(SchemasRepo.getInstance(logger).getSchemasForApp("fakeApp").isEmpty());
+        assertTrue(SchemasRepo.getInstance(vertx, logger).getSchemasForApp("fakeApp").blockingGet().isEmpty());
     }
 
     private ModuleContext createModuleContext(String moduleName) {

@@ -2,7 +2,6 @@ package com.tracelink.dnp.sdk.handlers.events.rx;
 
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.annotation.TLHandler;
-import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
@@ -29,9 +28,9 @@ import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.dnp.utils.parser.TypeReferences;
+import io.reactivex.Completable;
+import io.reactivex.Flowable;
 import io.reactivex.Maybe;
-import io.reactivex.Observable;
-import io.reactivex.Observer;
 import io.reactivex.Single;
 import io.reactivex.disposables.Disposable;
 import io.reactivex.observers.TestObserver;
@@ -57,6 +56,7 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
+import org.reactivestreams.Subscriber;
 
 import java.util.List;
 import java.util.Map;
@@ -110,13 +110,15 @@ public class DnpEventProcessorRxTest extends ProcessorTestBase {
     @Test
     public void testRegister() {
         MessageConsumer consumer = PowerMockito.mock(MessageConsumer.class);
-        PowerMockito.when(consumer.toObservable()).thenReturn(new Observable() {
+        PowerMockito.when(consumer.toFlowable()).thenReturn(new Flowable() {
             @Override
-            protected void subscribeActual(Observer observer) {
+            protected void subscribeActual(Subscriber s) {
 
             }
         });
         PowerMockito.when(eventBus.consumer(anyString())).thenReturn(consumer);
+        PowerMockito.when(consumer.pause()).thenReturn(null);
+        PowerMockito.when(consumer.resume()).thenReturn(null);
 
         TLEventHandlerRxGood handler = new TLEventHandlerRxGood();
         DnpEventProcessorRx processor = buildProcessor(handler);
@@ -137,6 +139,7 @@ public class DnpEventProcessorRxTest extends ProcessorTestBase {
         Whitebox.setInternalState(processor, consumerDisposable, DnpBaseEventProcessor.class);
 
         MessageConsumer messageConsumer = PowerMockito.mock(MessageConsumer.class);
+        PowerMockito.when(messageConsumer.rxUnregister()).thenReturn(Completable.complete());
         Whitebox.setInternalState(processor, messageConsumer, DnpBaseEventProcessor.class);
 
         DnpContextRx context = PowerMockito.mock(DnpContextRx.class);
@@ -412,6 +415,7 @@ public class DnpEventProcessorRxTest extends ProcessorTestBase {
                 .withLogger(contextLogger)
                 .withModuleContext(moduleContext)
                 .withVertx(vertx)
+                .withVaultKeyLoader(vaultKeyLoader)
                 .buildRx()
                 .map(DnpContextRx.class::cast)
                 .blockingGet();
@@ -426,8 +430,8 @@ public class DnpEventProcessorRxTest extends ProcessorTestBase {
         DeliveryOptions options = new DeliveryOptions();
         options.setHeaders(headerMap.getDelegate());
 
-        SchemasRepo.getInstance(contextLogger).getSchemasFromResource(getClass())
-                .flatMapCompletable(m -> SchemasRepo.getInstance(contextLogger).putSchemasForApp("foo", m))
+        SchemasRepo.getInstance(vertx, contextLogger).getSchemasFromResource(getClass())
+                .flatMapCompletable(m -> SchemasRepo.getInstance(vertx, contextLogger).putSchemasForApp("foo", m))
                 .test()
                 .assertNoErrors()
                 .await(5, TimeUnit.SECONDS);

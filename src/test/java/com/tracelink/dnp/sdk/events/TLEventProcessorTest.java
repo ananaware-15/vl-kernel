@@ -17,6 +17,7 @@ import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
 import com.tracelink.dnp.sdk.authzclient.TLAuthzClient;
+import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.context.DefaultContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
@@ -42,7 +43,6 @@ import io.vertx.core.eventbus.DeliveryOptions;
 import io.vertx.core.json.Json;
 import io.vertx.core.json.JsonObject;
 import io.vertx.micrometer.backends.BackendRegistries;
-import io.vertx.reactivex.RxHelper;
 import io.vertx.reactivex.core.MultiMap;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.Message;
@@ -99,6 +99,7 @@ public class TLEventProcessorTest {
     private static final long TIMEOUT = 10000;
     private final ExecutorService threadPool = Executors.newFixedThreadPool(20);
     private final ModuleContext moduleContext = ModuleContext.builder().withModuleName("TLEventProcessorTest").build();
+    private VaultKeyLoader vaultKeyLoader;
 
     @Mock
     private ContextLogger contextLogger;
@@ -133,13 +134,15 @@ public class TLEventProcessorTest {
         processEventSuccess = PowerMockito.mock(Counter.class);
         processEventFailed = PowerMockito.mock(Counter.class);
 
+        vaultKeyLoader = mock(VaultKeyLoader.class);
+
         MetricTestUtils metricTestUtils = new MetricTestUtils();
         metricTestUtils.addCounter(processEventSuccess, "success");
         metricTestUtils.addCounter(processEventFailed, "failed");
         metricTestUtils.mockTimers();
 
         TLAuthzClient tlAuthzClient = PowerMockito.mock(TLAuthzClient.class);
-        PowerMockito.when(tlAuthzClient.initialize(anyString(), anyString())).thenReturn(Try.success(tlAuthzClient));
+        PowerMockito.when(tlAuthzClient.initialize(anyString(), anyString())).thenReturn(Maybe.just(tlAuthzClient));
         PowerMockito.whenNew(TLAuthzClient.class).withAnyArguments().thenReturn(tlAuthzClient);
     }
 
@@ -158,6 +161,7 @@ public class TLEventProcessorTest {
                 .withThreadPool(threadPool)
                 .withModuleConfigMap(moduleConfigMap)
                 .withModuleContext(moduleContext)
+                .withVaultKeyLoader(vaultKeyLoader)
                 .build()
                 .blockingGet();
 
@@ -173,6 +177,7 @@ public class TLEventProcessorTest {
                 .withEventHandlerData(createEventHandlerData(badHandler))
                 .withThreadPool(threadPool)
                 .withModuleContext(moduleContext)
+                .withVaultKeyLoader(vaultKeyLoader)
                 .build()
                 .blockingGet();
 
@@ -201,6 +206,7 @@ public class TLEventProcessorTest {
                 .withEventHandlerData(createEventHandlerData(goodHandler))
                 .withThreadPool(threadPool)
                 .withModuleContext(moduleContext)
+                .withVaultKeyLoader(vaultKeyLoader)
                 .build()
                 .blockingGet();
 
@@ -228,6 +234,7 @@ public class TLEventProcessorTest {
                 .withEventHandlerData(createEventHandlerData(goodHandler))
                 .withThreadPool(threadPool)
                 .withModuleContext(moduleContext)
+                .withVaultKeyLoader(vaultKeyLoader)
                 .build()
                 .blockingGet();
 
@@ -257,8 +264,8 @@ public class TLEventProcessorTest {
         when(event.headers()).thenReturn(headerMap);
         when(event.body()).thenReturn("DEMO PAYLOAD");
 
-        SchemasRepo.getInstance(contextLogger).getSchemasFromResource(TLEventProcessorTest.class)
-                .flatMapCompletable(m -> SchemasRepo.getInstance(contextLogger).putSchemasForApp("foo", m))
+        SchemasRepo.getInstance(vertx, contextLogger).getSchemasFromResource(TLEventProcessorTest.class)
+                .flatMapCompletable(m -> SchemasRepo.getInstance(vertx, contextLogger).putSchemasForApp("foo", m))
                 .test()
                 .assertNoErrors()
                 .await(5, TimeUnit.SECONDS);
@@ -293,6 +300,7 @@ public class TLEventProcessorTest {
                 .withEventHandlerData(createEventHandlerData(goodHandler))
                 .withThreadPool(threadPool)
                 .withModuleContext(moduleContext)
+                .withVaultKeyLoader(vaultKeyLoader)
                 .build()
                 .blockingGet();
 
@@ -323,8 +331,8 @@ public class TLEventProcessorTest {
         when(event.headers()).thenReturn(headerMap);
         when(event.body()).thenReturn("DEMO PAYLOAD");
 
-        SchemasRepo.getInstance(contextLogger).getSchemasFromResource(TLEventProcessorTest.class)
-                .flatMapCompletable(m -> SchemasRepo.getInstance(contextLogger).putSchemasForApp("foo", m))
+        SchemasRepo.getInstance(vertx, contextLogger).getSchemasFromResource(TLEventProcessorTest.class)
+                .flatMapCompletable(m -> SchemasRepo.getInstance(vertx, contextLogger).putSchemasForApp("foo", m))
                 .test()
                 .assertNoErrors()
                 .await(5, TimeUnit.SECONDS);
@@ -358,6 +366,7 @@ public class TLEventProcessorTest {
                 .withEventHandlerData(createEventHandlerData(goodHandler))
                 .withThreadPool(threadPool)
                 .withModuleContext(moduleContext)
+                .withVaultKeyLoader(vaultKeyLoader)
                 .build()
                 .blockingGet();
 
@@ -408,6 +417,7 @@ public class TLEventProcessorTest {
                 .withEventHandlerData(createEventHandlerData(goodHandler))
                 .withThreadPool(threadPool)
                 .withModuleContext(moduleContext)
+                .withVaultKeyLoader(vaultKeyLoader)
                 .build()
                 .blockingGet();
 
@@ -467,6 +477,7 @@ public class TLEventProcessorTest {
                 .withEventHandlerData(createEventHandlerData(goodHandler))
                 .withThreadPool(threadPool)
                 .withModuleContext(moduleContext)
+                .withVaultKeyLoader(vaultKeyLoader)
                 .build()
                 .blockingGet();
 
@@ -535,6 +546,7 @@ public class TLEventProcessorTest {
                 .withThreadPool(threadPool)
                 .withModuleConfigMap(configObj.getMap())
                 .withModuleContext(moduleContext)
+                .withVaultKeyLoader(vaultKeyLoader)
                 .build()
                 .blockingGet();
 
@@ -632,6 +644,7 @@ public class TLEventProcessorTest {
                 .withThreadPool(threadPool)
                 .withModuleConfigMap(moduleConfig)
                 .withModuleContext(moduleContext)
+                .withVaultKeyLoader(vaultKeyLoader)
                 .build()
                 .blockingGet();
 
@@ -673,8 +686,8 @@ public class TLEventProcessorTest {
                         .build()
                 ).orElseThrow(RuntimeException::new);
 
-        SchemasRepo.getInstance(contextLogger).getSchemasFromResource(TLEventProcessorTest.class)
-                .flatMapCompletable(m -> SchemasRepo.getInstance(contextLogger).putSchemasForApp("foo", m))
+        SchemasRepo.getInstance(vertx, contextLogger).getSchemasFromResource(TLEventProcessorTest.class)
+                .flatMapCompletable(m -> SchemasRepo.getInstance(vertx, contextLogger).putSchemasForApp("foo", m))
                 .test()
                 .assertNoErrors()
                 .await(5, TimeUnit.SECONDS);
@@ -716,6 +729,7 @@ public class TLEventProcessorTest {
                 .withEventHandlerData(createEventHandlerData(goodHandler))
                 .withThreadPool(threadPool)
                 .withModuleContext(moduleContext)
+                .withVaultKeyLoader(vaultKeyLoader)
                 .build()
                 .blockingGet();
 
@@ -789,6 +803,7 @@ public class TLEventProcessorTest {
                 .withEventHandlerData(createEventHandlerData(goodHandler))
                 .withThreadPool(threadPool)
                 .withModuleContext(moduleContext)
+                .withVaultKeyLoader(vaultKeyLoader)
                 .build()
                 .blockingGet();
 
@@ -877,6 +892,7 @@ public class TLEventProcessorTest {
                 .withEventHandlerData(createEventHandlerData(goodHandler))
                 .withThreadPool(threadPool)
                 .withModuleContext(moduleContext)
+                .withVaultKeyLoader(vaultKeyLoader)
                 .build()
                 .blockingGet();
 
@@ -910,8 +926,8 @@ public class TLEventProcessorTest {
 
         assertNotNull("Processor must have been created.", processor);
 
-        SchemasRepo.getInstance(contextLogger).getSchemasFromResource(TLEventProcessorTest.class)
-                .flatMapCompletable(m -> SchemasRepo.getInstance(contextLogger).putSchemasForApp("foo", m))
+        SchemasRepo.getInstance(vertx, contextLogger).getSchemasFromResource(TLEventProcessorTest.class)
+                .flatMapCompletable(m -> SchemasRepo.getInstance(vertx, contextLogger).putSchemasForApp("foo", m))
                 .test()
                 .assertNoErrors()
                 .await(5, TimeUnit.SECONDS);
@@ -961,6 +977,7 @@ public class TLEventProcessorTest {
                 .withEventHandlerData(createEventHandlerData(badHandler))
                 .withThreadPool(threadPool)
                 .withModuleContext(moduleContext)
+                .withVaultKeyLoader(vaultKeyLoader)
                 .build()
                 .blockingGet();
 
@@ -994,7 +1011,7 @@ public class TLEventProcessorTest {
 
         assertNotNull("Processor must have been created.", processor);
 
-        SchemasRepo.getInstance(contextLogger).getSchemasFromResource(TLEventProcessorTest.class)
+        SchemasRepo.getInstance(vertx, contextLogger).getSchemasFromResource(TLEventProcessorTest.class)
                 .test()
                 .assertNoErrors()
                 .await(5, TimeUnit.SECONDS);
@@ -1037,6 +1054,7 @@ public class TLEventProcessorTest {
         assertEquals("Exception Name must match", BadRequestException.class.getSimpleName(),
                 tryResponseHdrs.get().getExceptionName());
         Assert.assertTrue(tryResponseHdrs.get().getErrMsg().contains("DEMO"));
+        processor.unregister().test().awaitCount(1000).assertNoErrors().assertComplete();
     }
 
     @Test
@@ -1050,6 +1068,7 @@ public class TLEventProcessorTest {
                 .withEventHandlerData(createEventHandlerData(goodHandler))
                 .withThreadPool(threadPool)
                 .withModuleContext(moduleContext)
+                .withVaultKeyLoader(vaultKeyLoader)
                 .build()
                 .blockingGet();
 
@@ -1081,12 +1100,21 @@ public class TLEventProcessorTest {
         DeliveryOptions options = new DeliveryOptions();
         options.setHeaders(headerMap.getDelegate());
 
+        processor.unregister().test().awaitCount(1000).assertNoErrors().assertComplete();
+
         assertNotNull("Processor must have been created.", processor);
 
-        SchemasRepo.getInstance(contextLogger).getSchemasFromResource(TLEventProcessorTest.class)
+        SchemasRepo.getInstance(vertx, contextLogger).getSchemasFromResource(TLEventProcessorTest.class)
                 .test()
                 .assertNoErrors()
                 .await(5, TimeUnit.SECONDS);
+
+        vertx.eventBus()
+                .rxRequest(processor.getPrefix() + header.getEventName(), Json.encode(request), options)
+                .test()
+                .assertNotComplete();
+
+        processor.register();
 
         TestObserver<Message<Object>> observer = vertx.eventBus()
                 .rxRequest(processor.getPrefix() + header.getEventName(), Json.encode(request), options)
@@ -1126,6 +1154,8 @@ public class TLEventProcessorTest {
         assertEquals("Exception Name must match", ServiceTemporaryUnavailableException.class.getSimpleName(),
                 tryResponseHdrs.get().getExceptionName());
         Assert.assertTrue(tryResponseHdrs.get().getErrMsg().contains("unavailable"));
+
+        processor.unregister().test().awaitCount(1000).assertNoErrors().assertComplete();
     }
 
     private EventHandlerData<HelloRequest, HelloResponse> createEventHandlerData(

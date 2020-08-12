@@ -76,7 +76,7 @@ import static org.junit.Assert.fail;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
 @PrepareForTest({BackendRegistries.class})
-public class TLApplicationVerticleTest extends MPFTestBaseHelper {
+public class TLApplicationVerticleTest {
 
     @BeforeClass
     public static void before() {
@@ -96,10 +96,10 @@ public class TLApplicationVerticleTest extends MPFTestBaseHelper {
 
     @Before
     public void init() {
-        super.init();
         MeterRegistry registry = PowerMockito.mock(MeterRegistry.class);
         PowerMockito.mockStatic(BackendRegistries.class);
         PowerMockito.when(BackendRegistries.getDefaultNow()).thenReturn(registry);
+        MPFTestBaseHelper.mockTlMessagePipelineManagerStart();
     }
 
     @Test(timeout = 10000)

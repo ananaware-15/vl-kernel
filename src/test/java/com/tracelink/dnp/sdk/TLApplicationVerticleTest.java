@@ -52,6 +52,7 @@ import org.junit.AfterClass;
 import org.junit.Assert;
 import org.junit.Before;
 import org.junit.BeforeClass;
+import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
@@ -103,6 +104,7 @@ public class TLApplicationVerticleTest {
     }
 
     @Test(timeout = 10000)
+    @Ignore
     public void testRegisterHandlers() throws Exception {
         TLApplicationVerticle vertical = new TLApplicationVerticle();
         Vertx vertx = Vertx.vertx();

@@ -5,8 +5,10 @@ import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientTestBase;
+import com.tracelink.dnp.sdk.context.worldview.common.S3MetricRegistry;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
@@ -52,7 +54,10 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         Mockito.when(eventHeadersMock.appName()).thenReturn(appName);
         Mockito.when(eventHeadersMock.dataSpace()).thenReturn(dataspace);
 
-        s3ClientUnderTest = new S3ClientRxImpl(eventHeadersMock, awsClientConfiguration, awsS3Client, awsAsyncS3Client, contextLogger);
+        // init s3 metric registry
+        S3MetricRegistry s3MetricRegistry =
+                new S3MetricRegistry(S3ClientImpl.class, appName);
+        s3ClientUnderTest = new S3ClientRxImpl(eventHeadersMock, awsClientConfiguration, awsS3Client, awsAsyncS3Client, s3MetricRegistry, contextLogger);
     }
 
     public JsonObject createObjectForTesting() {
@@ -406,7 +411,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
 
         Single<byte[]> bytes = s3ClientUnderTest.getPresignedObjectBytes(string[0]);
-        Assert.assertTrue(string[0].startsWith("https://devkubvir-devtest03-dnp-dynamic.s3.amazonaws.com/dynamic/default/s3ClientApp-Tester/testGetPresignedUrl?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Date="));
+        Assert.assertTrue(string[0].startsWith("https://devkubvir-devtest03-dnp-dynamic.s3.amazonaws.com/dynamic/default/s3ClientAppRx-Tester/testGetPresignedUrl?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Date="));
         Assert.assertTrue(string[0].contains("X-Amz-Credential="));
         Assert.assertTrue(string[0].contains("X-Amz-Signature="));
     }

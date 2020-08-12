@@ -3,8 +3,10 @@ package com.tracelink.dnp.sdk.context.worldview;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
+import com.tracelink.dnp.sdk.context.worldview.common.S3MetricRegistry;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.backends.BackendRegistries;
@@ -42,13 +44,15 @@ public class S3ClientImplTest extends S3ClientTestBase {
         registry = Mockito.mock(MeterRegistry.class);
         MicrometerMetricsOptions options = new MicrometerMetricsOptions(); //(MicrometerMetricsOptions.class);
         BackendRegistries.setupBackend(options);
-        //Mockito.when(BackendRegistries.getDefaultNow()).thenReturn(registry);
 
         EventHeaders eventHeadersMock = Mockito.mock(EventHeaders.class);
         Mockito.when(eventHeadersMock.appName()).thenReturn(appName);
         Mockito.when(eventHeadersMock.dataSpace()).thenReturn(dataspace);
 
-        s3ClientUnderTest = new S3ClientImpl(eventHeadersMock, awsClientConfiguration, awsS3Client, awsAsyncS3Client, contextLogger);
+        // init s3 metric registry
+        S3MetricRegistry s3MetricRegistry =
+                new S3MetricRegistry(S3ClientImpl.class, appName);
+        s3ClientUnderTest = new S3ClientImpl(eventHeadersMock, awsClientConfiguration, awsS3Client, awsAsyncS3Client, s3MetricRegistry, contextLogger);
     }
 
     @Test

@@ -8,7 +8,6 @@
 
 package com.tracelink.dnp.sdk;
 
-import com.google.common.cache.CacheBuilder;
 import com.tracelink.dnp.api.TLEventHandler;
 import com.tracelink.dnp.api.TLEventHandlerReactive;
 import com.tracelink.dnp.api.TLObject;
@@ -31,7 +30,6 @@ import com.tracelink.dnp.api.messages.TLActivityMessageReturn;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturn;
 import com.tracelink.dnp.api.messages.TLNotificationMessageReturn;
 import com.tracelink.dnp.sdk.events.TLEventProcessor;
-import com.tracelink.dnp.sdk.handlers.events.DnpEventProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.DnpActivityProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.DnpDeciderProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.DnpNotificationProcessor;
@@ -41,23 +39,21 @@ import com.tracelink.dnp.sdk.handlers.messages.rx.DnpDeciderProcessorRx;
 import com.tracelink.dnp.sdk.handlers.messages.rx.DnpNotificationProcessorRx;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
-import com.tracelink.dnp.sdk.utils.TLThreadHelper;
+import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.lang3.reflect.FieldUtils;
 import org.junit.AfterClass;
 import org.junit.Assert;
 import org.junit.Before;
 import org.junit.BeforeClass;
-import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
-import org.mockito.Mockito;
-import org.mockito.internal.matchers.Any;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
@@ -66,10 +62,11 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
 
 import java.util.List;
-import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 import static java.lang.String.format;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.fail;
 
 /**
  * The test class for TLApplicationVerticle
@@ -87,6 +84,7 @@ public class TLApplicationVerticleTest {
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
     }
+
     @AfterClass
     public static void after() {
         System.out.println("*************************************************************");
@@ -103,7 +101,6 @@ public class TLApplicationVerticleTest {
         PowerMockito.when(BackendRegistries.getDefaultNow()).thenReturn(registry);
     }
 
-    @Ignore
     @Test
     public void testRegisterHandlers() throws Exception {
         TLApplicationVerticle vertical = new TLApplicationVerticle();
@@ -116,7 +113,14 @@ public class TLApplicationVerticleTest {
         vertical = PowerMockito.spy(vertical);
         PowerMockito.doReturn(Completable.complete()).when(vertical, "onStartup");
 
-        vertical.rxStart().blockingAwait();
+        Try.run(() -> FieldUtils.writeDeclaredStaticField(
+                JsUtils.class,
+                "JS_DIRECTORY",
+                JsUtils.getJarResourceFullPath("js"),
+                true)
+        ).onFailure(ex -> fail(ex.getMessage()));
+
+        vertical.rxStart().test().awaitDone(10, TimeUnit.SECONDS);
         verifyTestRegisterHandlers(vertical);
     }
 
@@ -215,22 +219,25 @@ public class TLApplicationVerticleTest {
                         Assert.fail("invalid message handler processor");
                     }
                 }
+            } else if (internalDelegate instanceof DnpApplicationVerticleDelegateJs) {
+                List<com.tracelink.dnp.sdk.handlers.events.TLEventProcessor> processorList = Whitebox.getInternalState(internalDelegate, "eventProcessors");
+                assertEquals(4, processorList.size());
             } else {
                 Assert.fail("invalid internalDelegate");
             }
         }
 
         // Make sure all different types of handlers are successfully registered
-        Assert.assertEquals(1, legencyEventHandler);
-        Assert.assertEquals(1, legencyEventHandlerRx);
-        Assert.assertEquals(1, dnpEventHandler);
-        Assert.assertEquals(1, dnpEventHandlerRx);
-        Assert.assertEquals(1, decider);
-        Assert.assertEquals(1, deciderRx);
-        Assert.assertEquals(1, activity);
-        Assert.assertEquals(1, activityRx);
-        Assert.assertEquals(1, notification);
-        Assert.assertEquals(1, notificationRx);
+        assertEquals(1, legencyEventHandler);
+        assertEquals(1, legencyEventHandlerRx);
+        assertEquals(1, dnpEventHandler);
+        assertEquals(1, dnpEventHandlerRx);
+        assertEquals(1, decider);
+        assertEquals(1, deciderRx);
+        assertEquals(1, activity);
+        assertEquals(1, activityRx);
+        assertEquals(1, notification);
+        assertEquals(1, notificationRx);
 
     }
 

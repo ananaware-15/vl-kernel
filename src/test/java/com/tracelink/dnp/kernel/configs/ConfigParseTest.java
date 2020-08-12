@@ -18,6 +18,7 @@ import java.util.Map;
 import static org.hamcrest.CoreMatchers.is;
 import static org.hamcrest.CoreMatchers.not;
 import static org.hamcrest.CoreMatchers.nullValue;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThat;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
@@ -399,9 +400,8 @@ public class ConfigParseTest {
         DeploymentConfig deploymentConfig = DeployConfigUtil.parseConfig(config);
         ApplicationConfig applicationConfig = deploymentConfig.getAppsConfig().getApps().get(0);
         ModuleConfig moduleConfig = applicationConfig.getModules().get(0);
-        moduleConfig = DeployConfigUtil.getArtifactForModule(moduleConfig);
         assertTrue(DeployConfigUtil.moduleConfigCheckNull(moduleConfig));
-        assertEquals(moduleConfig.getJarfile(), "module1-build1.jar");
+        assertEquals(moduleConfig.getJarfile(), "");
     }
 
     @Test
@@ -416,9 +416,8 @@ public class ConfigParseTest {
         DeploymentConfig deploymentConfig = DeployConfigUtil.parseConfig(config);
         ApplicationConfig applicationConfig = deploymentConfig.getAppsConfig().getApps().get(0);
         ModuleConfig moduleConfig = applicationConfig.getModules().get(0);
-        moduleConfig = DeployConfigUtil.getArtifactForModule(moduleConfig);
         assertTrue(DeployConfigUtil.moduleConfigCheckNull(moduleConfig));
-        assertEquals(moduleConfig.getJsFile(), "module1-build1.zip");
+        assertEquals(moduleConfig.getJsFile(), "");
     }
 
     @Test

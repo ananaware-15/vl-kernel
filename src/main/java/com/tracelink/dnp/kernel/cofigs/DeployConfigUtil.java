@@ -1,11 +1,11 @@
 package com.tracelink.dnp.kernel.cofigs;
 
-import com.google.common.base.Strings;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.utils.Yaml;
 import io.vertx.core.json.JsonObject;
 import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
+import org.apache.commons.lang3.StringUtils;
 
 import java.util.List;
 import java.util.stream.Collectors;
@@ -30,7 +30,7 @@ public class DeployConfigUtil {
         deploymentConfig.setDeploymentName(deploymentName);
         deploymentConfig.setDeploymentTag(deploymentTag);
 
-        if (!Strings.isNullOrEmpty(apps)) {
+        if (!StringUtils.isEmpty(apps)) {
             AppsConfig appsConfig = Yaml.decodeValue(apps, AppsConfig.class);
             deploymentConfig.setAppsConfig(appsConfig);
         }
@@ -49,8 +49,8 @@ public class DeployConfigUtil {
      */
     public static boolean deploymentConfigCheckNull(DeploymentConfig deploymentConfig) {
 
-        boolean notNull = !Strings.isNullOrEmpty(deploymentConfig.getDeploymentName())
-                && !Strings.isNullOrEmpty(deploymentConfig.getDeploymentTag())
+        boolean notNull = !StringUtils.isEmpty(deploymentConfig.getDeploymentName())
+                && !StringUtils.isEmpty(deploymentConfig.getDeploymentTag())
                 && deploymentConfig.getAppsConfig() != null
                 && deploymentConfig.getAppsConfig().getApps() != null;
         if (!notNull) {
@@ -67,7 +67,7 @@ public class DeployConfigUtil {
      */
     public static boolean appConfigCheckNull(ApplicationConfig applicationConfig) {
 
-        boolean notNull = !Strings.isNullOrEmpty(applicationConfig.getName())
+        boolean notNull = !StringUtils.isEmpty(applicationConfig.getName())
                 && applicationConfig.getModules() != null
                 && applicationConfig.getModules().size() != 0;
         if (!notNull) {
@@ -85,36 +85,15 @@ public class DeployConfigUtil {
      */
     public static boolean moduleConfigCheckNull(ModuleConfig moduleConfig) {
 
-        boolean notNull = !Strings.isNullOrEmpty(moduleConfig.getName())
-                && !Strings.isNullOrEmpty(moduleConfig.getBuildName())
-                && !Strings.isNullOrEmpty(moduleConfig.getProvider());
+        boolean notNull = !StringUtils.isEmpty(moduleConfig.getName())
+                && !StringUtils.isEmpty(moduleConfig.getBuildName())
+                && !StringUtils.isEmpty(moduleConfig.getProvider());
 
         if (!notNull) {
             LOGGER.warn(String.format("invalid ModuleConfig: %s", moduleConfig.toString()));
         }
 
         return notNull;
-    }
-
-    /**
-     * Make up Jar file based on context(if jar file is not given)
-     *
-     * @param moduleConfig - ModuleConfig
-     * @return ModuleConfig that contains jar file name
-     */
-    public static ModuleConfig getArtifactForModule(ModuleConfig moduleConfig) {
-        String moduleName = moduleConfig.getName();
-        String buildName = moduleConfig.getBuildName();
-
-        if (Strings.isNullOrEmpty(moduleConfig.getJarfile())) {
-            String jarFile = String.format("%s-%s.jar", moduleName, buildName);
-            moduleConfig.setJarfile(jarFile);
-        }
-        if (Strings.isNullOrEmpty(moduleConfig.getJsFile())) {
-            String jsFile = String.format("%s-%s.zip", moduleName, buildName);
-            moduleConfig.setJsFile(jsFile);
-        }
-        return moduleConfig;
     }
 
     /**
@@ -130,7 +109,6 @@ public class DeployConfigUtil {
                         .getModules()
                         .stream()
                         .filter(DeployConfigUtil::moduleConfigCheckNull)
-                        .map(DeployConfigUtil::getArtifactForModule)
                         .map(moduleConfig -> ModuleContext.builder()
                                 .withAppName(applicationConfig.getName())
                                 .withApplicationId(applicationConfig.getApplicationId())

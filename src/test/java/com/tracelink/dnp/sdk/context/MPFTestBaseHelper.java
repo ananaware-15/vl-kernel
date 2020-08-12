@@ -87,7 +87,7 @@ public class MPFTestBaseHelper {
         when(msgPipelineManagerRegistry.getTlMessagePipelineManager()).thenReturn(messagePipelineManager);
         when(MPFMessagePipelineManagerRegistry.getInstance()).thenReturn(msgPipelineManagerRegistry);
 
-        Whitebox.setInternalState(MPFConfigRetrieverRegistry.class, "initialized", true);
+        Whitebox.setInternalState(mpfConfigRetrieverRegistry, "initialized", true);
         Whitebox.setInternalState(producerRegistry, "initialized", true);
         Whitebox.setInternalState(messagePipelineManager, "started", true);
     }

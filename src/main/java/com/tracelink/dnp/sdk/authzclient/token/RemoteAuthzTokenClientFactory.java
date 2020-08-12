@@ -3,6 +3,8 @@ package com.tracelink.dnp.sdk.authzclient.token;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.utils.functional.Try;
+import io.reactivex.Single;
+import org.apache.commons.lang3.tuple.Pair;
 
 import java.security.PublicKey;
 
@@ -16,18 +18,20 @@ class RemoteAuthzTokenClientFactory implements AuthzTokenClientFactory {
      *
      * @param logger     - Context logger
      * @param authzToken - AuthZ token
+     * @param vaultKeyLoader - the secret key loader
      * @return An initialized TLAuthzTokenClient instance
      */
-    public Try<TLAuthzTokenClient> getInstance(ContextLogger logger, String authzToken) {
-        return new TLAuthzTokenClient(this::getCachedKeyFactory, this::getRefreshKeyFactory, logger)
+    public Single<TLAuthzTokenClient> getInstance(ContextLogger logger, String authzToken,
+                VaultKeyLoader vaultKeyLoader) {
+        return new TLAuthzTokenClient(this::getCachedKeyFactory, this::getRefreshKeyFactory, vaultKeyLoader, logger)
                 .initialize(authzToken);
     }
 
-    private Try<PublicKey> getCachedKeyFactory() {
-        return VaultKeyLoader.getInstance().getPublicKey();
+    private Single<PublicKey> getCachedKeyFactory(VaultKeyLoader vaultKeyLoader) {
+        return vaultKeyLoader.getPublicKey().toSingle();
     }
 
-    private Try<PublicKey> getRefreshKeyFactory() {
-        return VaultKeyLoader.getInstance().loadSecretFromVault();
+    private Single<PublicKey> getRefreshKeyFactory(VaultKeyLoader vaultKeyLoader) {
+        return vaultKeyLoader.loadSecretFromVault();
     }
 }

@@ -207,7 +207,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
             String bucket, String fullKey, InputStream inputStream, String contentEncoding) {
         if (!isEmpty(fullKey)) {
             if (doesObjectExist(bucket, fullKey)) {
-                Try.of(() -> putObject(bucket, fullKey, inputStream, contentEncoding, true));
+                return putObject(bucket, fullKey, inputStream, contentEncoding, true);
             }
             return Try.failure(createNotFoundException(bucket, fullKey));
         }

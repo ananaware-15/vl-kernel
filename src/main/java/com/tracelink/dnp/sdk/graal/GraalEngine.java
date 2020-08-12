@@ -147,7 +147,6 @@ public class GraalEngine {
                 "io.vertx.core.json.JsonObject");
 
         final Context.Builder builder = Context.newBuilder("js")
-                .engine(engine)
                 .allowCreateProcess(false)
                 .allowCreateThread(false)
                 .allowIO(true)
@@ -158,6 +157,17 @@ public class GraalEngine {
                 .allowHostClassLoading(false)
                 .allowHostClassLookup(allowedClasses::contains)
                 .option("js.intl-402", "true");
+
+        // When the "inspect" option is used Graal requires the Context to be on its own dedicated Engine
+        String keyword = "inspect";
+        String prefix = keyword + ".";
+        boolean attachToEngine = Optional.ofNullable(buildOptions)
+                .map(bo -> bo.keySet().stream().noneMatch(key -> key.equals(keyword) || key.startsWith(prefix)))
+                .orElse(true);
+
+        if (attachToEngine) {
+            builder.engine(engine);
+        }
 
         // allow specifying the custom ecma version
         builder.option("js.ecmascript-version", System.getProperty("js.ecmascript-version", "2019"));

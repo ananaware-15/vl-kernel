@@ -4,6 +4,7 @@ import com.google.common.cache.LoadingCache;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.TLDBClient;
 import com.tracelink.dnp.sdk.cache.TLCache;
+import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.common.model.tcp.DbConfig;
@@ -21,9 +22,10 @@ public class TLDBClientsCache implements TLCache {
     /**
      * The pair has dbName as left part, appName as right part.
      */
-    private static LoadingCache<DbConfig, TLDBClient> tldbClients;
+    private static LoadingCache<DbConfig, TLDBClientImpl> tldbClients;
     private static volatile boolean initialized = false;
     private static TLDBClientsCache INSTANCE;
+    private Vertx vertx;
 
 
     private TLDBClientsCache() {}
@@ -42,6 +44,7 @@ public class TLDBClientsCache implements TLCache {
      */
     public synchronized void init(Vertx vertx) {
         if (!initialized) {
+            this.vertx = vertx;
             tldbClients = getLoadingCache(100,
                     30,
                     TimeUnit.DAYS,
@@ -50,6 +53,7 @@ public class TLDBClientsCache implements TLCache {
                             .withDbName(dbConfig.getDbName())
                             .withAppName(dbConfig.getAppName())
                             .withDataspace(dbConfig.getDataspace())
+                            .withContextLogger(LOG)
                             .build()
                             .initDbInstance(LOG)
             );
@@ -80,6 +84,8 @@ public class TLDBClientsCache implements TLCache {
             Set<DbConfig> keys = tldbClients.asMap().keySet();
             for (DbConfig key : keys) {
                 if (key != null && key.getAppName() != null && key.getAppName().equals(appName)) {
+                    var client = tldbClients.get(key);
+                    SchemasRepo.getInstance(vertx, LOG).removeListener(client);
                     tldbClients.invalidate(key);
                 }
             }
@@ -96,6 +102,8 @@ public class TLDBClientsCache implements TLCache {
             Set<DbConfig> keys = tldbClients.asMap().keySet();
             for (DbConfig key : keys) {
                 if (key != null && key.getDataspace() != null && key.getDataspace().equals(dataspace)) {
+                    var client = tldbClients.get(key);
+                    SchemasRepo.getInstance(vertx, LOG).removeListener(client);
                     tldbClients.invalidate(key);
                 }
             }

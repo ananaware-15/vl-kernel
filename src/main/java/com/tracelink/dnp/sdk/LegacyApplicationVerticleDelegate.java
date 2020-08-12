@@ -59,7 +59,11 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
     Completable loadSchemasToCacheRepo(ModuleContext moduleContext, List<Class> appModuleClasses) {
         return Observable.fromIterable(appModuleClasses)
                 .flatMapCompletable(appModuleClass ->
-                        loadJarSchemasToCacheRepo(moduleContext, appModuleClass, parent.getRxVertx(), defaultLogger));
+                        loadJarSchemasToCacheRepo(moduleContext, appModuleClass, parent.getRxVertx(), defaultLogger)
+                                .doOnError(error ->
+                                        defaultLogger.error("Failed to load Legacy schemas ", error)))
+                .doOnError(error -> defaultLogger.error("Failed Legacy schema loading ", error))
+                .doOnComplete(() -> defaultLogger.info("Successfully loaded Legacy schemas"));
     }
 
     /**

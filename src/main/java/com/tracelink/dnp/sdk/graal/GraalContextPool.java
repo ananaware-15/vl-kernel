@@ -30,6 +30,13 @@ public interface GraalContextPool {
     Map<String, Object> getStats();
 
     /**
+     * Get a copy of the configuration used to create the pool.
+     *
+     * @return Pool configuration
+     */
+    Map<String, Object> getConfig();
+
+    /**
      * Create a new pool builder.
      *
      * @return New context pool builder.

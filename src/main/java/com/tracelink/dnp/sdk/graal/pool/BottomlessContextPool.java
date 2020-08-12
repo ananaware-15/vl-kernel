@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.graal.pool;
 
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.sdk.graal.GraalContextPool;
 import com.tracelink.dnp.sdk.graal.GraalEngine;
 import com.tracelink.dnp.utils.functional.Try;
@@ -11,11 +12,15 @@ import org.apache.commons.lang3.StringUtils;
 import org.graalvm.polyglot.Context;
 
 import java.util.Map;
+import java.util.NoSuchElementException;
 import java.util.concurrent.atomic.AtomicLong;
 
 public class BottomlessContextPool implements GraalContextPool {
 
+    private static final int DEFAULT_MAX_TOTAL = 2000;
+
     private final GraalEngine engine;
+    private final long maxTotal;
     private final Map<String, String> contextOptions;
     private final Map<String, Object> configMap;
     private final AtomicLong borrowCount = new AtomicLong();
@@ -30,6 +35,7 @@ public class BottomlessContextPool implements GraalContextPool {
     public BottomlessContextPool(GraalEngine engine, Map<String, Object> configMap) {
 
         this.engine = engine;
+        this.maxTotal = MapUtils.getInteger(configMap, "jsContextMaxTotal", DEFAULT_MAX_TOTAL);
         this.contextOptions = Try.ofNullable(MapUtils.getString(configMap, "jsContextOptions"))
                 .filter(StringUtils::isNotEmpty)
                 .flatMap(json -> Json.decodeValue(json, TypeReferences.MAP_STRING_STRING))
@@ -38,23 +44,42 @@ public class BottomlessContextPool implements GraalContextPool {
         this.configMap = Map.of(
                 "jsContextMinIdle", 0,
                 "jsContextMaxIdle", 0,
-                "jsContextMaxTotal", Integer.MAX_VALUE,
+                "jsContextMaxTotal", maxTotal,
                 "jsContextOptions", contextOptions
         );
     }
 
+    /**
+     * Borrow a context from the pool.
+     *
+     * @return Pooled context
+     */
     @Override
     public Try<Context> borrowContext() {
-        return Try.of(() -> engine.newContext(contextOptions))
-                .onSuccess(borrowCount::incrementAndGet);
+        return Try.success(borrowCount.get())
+                .filter(cnt -> cnt < maxTotal)
+                .map(cnt -> engine.newContext(contextOptions))
+                .onSuccess(borrowCount::incrementAndGet)
+                .mapException(this::mapException);
     }
 
+    /**
+     * Return a context to the pool.
+     *
+     * @param context - Context which was retrieved using {@code borrowContext}
+     * @return Void on success, Exception on error
+     */
     @Override
     public Try<Void> returnContext(Context context) {
         return Try.run(context::close)
                 .onSuccess(borrowCount::decrementAndGet);
     }
 
+    /**
+     * Get a snapshot of the current pool stats.
+     *
+     * @return Pool stats
+     */
     @Override
     public Map<String, Object> getStats() {
         return Map.of(
@@ -64,7 +89,20 @@ public class BottomlessContextPool implements GraalContextPool {
         );
     }
 
-    Map<String, Object> getConfig() {
+    /**
+     * Get a copy of the configuration used to create the pool.
+     *
+     * @return Pool configuration
+     */
+    @Override
+    public Map<String, Object> getConfig() {
         return configMap;
+    }
+
+    private ServiceTemporaryUnavailableException mapException(Throwable ex) {
+        final String msg = "Unable to allocate JS context";
+        return ex instanceof NoSuchElementException
+                ? new ServiceTemporaryUnavailableException(msg + ": Too many allocated")
+                : new ServiceTemporaryUnavailableException(msg, ex);
     }
 }

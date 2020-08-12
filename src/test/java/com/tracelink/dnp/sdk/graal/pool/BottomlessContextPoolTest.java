@@ -66,13 +66,14 @@ public class BottomlessContextPoolTest {
 
     @Test
     public void configTest() {
+        long maxTotal = 99;
         Map<String, String> jsContextOptions = Map.of(
                 "js.strict", "true"
         );
 
         configMap.put("jsContextMinIdle", 10);
         configMap.put("jsContextMaxIdle", 11);
-        configMap.put("jsContextMaxTotal", 30);
+        configMap.put("jsContextMaxTotal", maxTotal);
         configMap.put("jsContextOptions", Json.encode(jsContextOptions));
 
         BottomlessContextPool pool = new BottomlessContextPool(graalEngine, configMap);
@@ -80,12 +81,12 @@ public class BottomlessContextPoolTest {
         Map<String, Object> cfg = pool.getConfig();
         assertThat(cfg, is(not(nullValue())));
 
-        // min/max/total config values are ignored
+        // min/max config values are ignored
         assertThat(cfg.get("jsContextMinIdle"), is(0));
         assertThat(cfg.get("jsContextMaxIdle"), is(0));
-        assertThat(cfg.get("jsContextMaxTotal"), is(Integer.MAX_VALUE));
 
-        // context config options should be the same as configured
+        // total/options config values should be the same as configured
+        assertThat(cfg.get("jsContextMaxTotal"), is(maxTotal));
         assertThat(cfg.get("jsContextOptions"), is(jsContextOptions));
     }
 }

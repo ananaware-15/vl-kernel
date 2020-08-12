@@ -13,14 +13,17 @@ import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
+import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
 import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
+import org.apache.commons.lang3.reflect.FieldUtils;
 import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
+import org.mockito.Mockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.reflect.Whitebox;
@@ -58,14 +61,7 @@ public class MPFTestBaseHelper {
         initMocks();
     }
 
-    /**
-     * Note that in order to use this method the class that uses it should prepare the following classes:
-     *
-     * @PrepareForTest({ BackendRegistries.class, MPFConfigRetrieverRegistry.class, ProducerRegistry.class,
-     *         KafkaProducer.class, MPFMessagePipelineManagerRegistry.class
-     *         })
-     */
-    public static void initMocks() {
+    static void initMocks() {
 
         MPFConfigRetriever mpfConfigRetriever = mock(MPFConfigRetriever.class);
         MPFConfigRetrieverRegistry mpfConfigRetrieverRegistry = mock(MPFConfigRetrieverRegistry.class);
@@ -94,6 +90,18 @@ public class MPFTestBaseHelper {
         Whitebox.setInternalState(MPFConfigRetrieverRegistry.class, "initialized", true);
         Whitebox.setInternalState(producerRegistry, "initialized", true);
         Whitebox.setInternalState(messagePipelineManager, "started", true);
+    }
+
+    public static void mockTlMessagePipelineManagerStart() {
+        final TLMessagePipelineManager tlMessagePipelineManager = Mockito.mock(TLMessagePipelineManager.class);
+        Mockito.when(tlMessagePipelineManager.hasStarted()).thenReturn(true);
+        Mockito.when(tlMessagePipelineManager.start()).thenReturn(Completable.complete());
+        Try.run(() -> FieldUtils.writeDeclaredField(MPFMessagePipelineManagerRegistry.getInstance(),
+                "initialized", true, true))
+                .onFailure(Throwable::printStackTrace);
+        Try.run(() -> FieldUtils.writeDeclaredField(MPFMessagePipelineManagerRegistry.getInstance(),
+                "tlMessagePipelineManager", tlMessagePipelineManager, true))
+                .onFailure(Throwable::printStackTrace);
     }
 
     @After

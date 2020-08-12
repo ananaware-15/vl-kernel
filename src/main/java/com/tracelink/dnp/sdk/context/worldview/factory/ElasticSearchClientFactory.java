@@ -18,8 +18,6 @@ import software.amazon.awssdk.services.firehose.FirehoseClient;
  */
 public class ElasticSearchClientFactory extends ClientFactory {
 
-    private final String SERVICE_NAME = "es";
-
     @Override
     public AwsClient createClient(EventHeaders eventHeaders,
                                   AwsClientConfiguration clientConfig,
@@ -28,7 +26,7 @@ public class ElasticSearchClientFactory extends ClientFactory {
 
         Aws4PresignerParams params = Aws4PresignerParams.builder()
                 .awsCredentials(clientConfig.getCredentialsProvider().resolveCredentials())
-                .signingName(SERVICE_NAME)
+                .signingName(ClientFactory.ES_SERVICE_NAME)
                 .signingRegion(clientConfig.getRegion())
                 .build();
 

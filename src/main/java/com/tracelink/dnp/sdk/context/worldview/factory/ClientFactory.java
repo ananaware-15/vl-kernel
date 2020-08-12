@@ -12,6 +12,7 @@ import com.tracelink.wv.utils.schema.SchemaValidator;
  */
 public abstract class ClientFactory {
 
+    protected static final String ES_SERVICE_NAME = "es";
     Class<?> clientClass;
 
     /**

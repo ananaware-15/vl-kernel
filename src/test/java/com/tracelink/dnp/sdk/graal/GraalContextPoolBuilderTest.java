@@ -45,7 +45,7 @@ public class GraalContextPoolBuilderTest {
         assertThat(pool, is(not(nullValue())));
 
         // Make sure config defaults are set
-        var config = ((StandardContextPool) pool).getConfig();
+        var config = pool.getConfig();
         assertThat(config.get("jsContextMinIdle"), is(StandardContextPool.DEFAULT_MIN_IDLE));
         assertThat(config.get("jsContextMaxIdle"), is(StandardContextPool.DEFAULT_MAX_IDLE));
         assertThat(config.get("jsContextMaxTotal"), is(StandardContextPool.DEFAULT_MAX_TOTAL));
@@ -71,7 +71,7 @@ public class GraalContextPoolBuilderTest {
         assertThat(pool, is(not(nullValue())));
 
         // Make sure config overrides are set
-        var config = ((StandardContextPool) pool).getConfig();
+        var config = pool.getConfig();
         assertThat(config.get("jsContextMinIdle"), is(minIdle));
         assertThat(config.get("jsContextMaxIdle"), is(maxIdle));
         assertThat(config.get("jsContextMaxTotal"), is(maxTotal));
@@ -99,7 +99,7 @@ public class GraalContextPoolBuilderTest {
         assertThat(pool, is(not(nullValue())));
 
         // Make sure config overrides are set
-        var config = ((StandardContextPool) pool).getConfig();
+        var config = pool.getConfig();
         assertThat(config.get("jsContextMinIdle"), is(minIdle));
         assertThat(config.get("jsContextMaxIdle"), is(maxIdle));
         assertThat(config.get("jsContextMaxTotal"), is(maxTotal));

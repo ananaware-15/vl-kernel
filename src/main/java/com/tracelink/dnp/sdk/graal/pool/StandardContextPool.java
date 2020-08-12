@@ -91,6 +91,12 @@ public class StandardContextPool implements GraalContextPool {
         );
     }
 
+    /**
+     * Get a copy of the configuration used to create the pool.
+     *
+     * @return Pool configuration
+     */
+    @Override
     public Map<String, Object> getConfig() {
         return configMap;
     }

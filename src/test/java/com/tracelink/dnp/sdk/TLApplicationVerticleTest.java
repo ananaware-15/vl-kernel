@@ -29,6 +29,7 @@ import com.tracelink.dnp.api.handlers.messages.rx.TLNotificationMessageHandlerRx
 import com.tracelink.dnp.api.messages.TLActivityMessageReturn;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturn;
 import com.tracelink.dnp.api.messages.TLNotificationMessageReturn;
+import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.DnpActivityProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.DnpDeciderProcessor;
@@ -75,7 +76,7 @@ import static org.junit.Assert.fail;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
 @PrepareForTest({BackendRegistries.class})
-public class TLApplicationVerticleTest {
+public class TLApplicationVerticleTest extends MPFTestBaseHelper {
 
     @BeforeClass
     public static void before() {
@@ -95,13 +96,13 @@ public class TLApplicationVerticleTest {
 
     @Before
     public void init() {
-
+        super.init();
         MeterRegistry registry = PowerMockito.mock(MeterRegistry.class);
         PowerMockito.mockStatic(BackendRegistries.class);
         PowerMockito.when(BackendRegistries.getDefaultNow()).thenReturn(registry);
     }
 
-    @Test
+    @Test(timeout = 10000)
     public void testRegisterHandlers() throws Exception {
         TLApplicationVerticle vertical = new TLApplicationVerticle();
         Vertx vertx = Vertx.vertx();

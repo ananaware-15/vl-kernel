@@ -16,29 +16,37 @@ import io.vertx.reactivex.core.Vertx;
  */
 public class MPFConfigRetrieverRegistry {
 
-    private static MPFConfigRetriever tlMpfConfigRetriever;
-    private static volatile boolean initialized = false;
+    private MPFConfigRetriever tlMpfConfigRetriever;
+    private volatile boolean initialized = false;
 
-    private MPFConfigRetrieverRegistry() {}
+    private MPFConfigRetrieverRegistry() {
+    }
 
     /**
-     * The method to get MPFConfigRetriever
-     * @return  MPFConfigRetriever
+     * Get registry instance.
+     *
+     * @return Global registry instance
      */
-    public static MPFConfigRetriever getTlMpfConfigRetriever() {
+    public static MPFConfigRetrieverRegistry getInstance() {
+        return MPFConfigRetrieverRegistryInner.INSTANCE;
+    }
+
+    /**
+     * The method to get MPFConfigRetriever.
+     *
+     * @return MPFConfigRetriever
+     */
+    public MPFConfigRetriever getTlMpfConfigRetriever() {
         if (!initialized) {
             throw new IllegalStateException("MPFConfigRetrieverRegistry not initialized");
         }
         return tlMpfConfigRetriever;
     }
 
-    public static MPFConfigRetrieverRegistry getInstance() {
-        return MPFConfigRetrieverRegistryInner.INSTANCE;
-    }
-
     /**
      * The method to initialize MPFConfigRetrieverRegistry
-     * @param vertx     - vertx
+     *
+     * @param vertx - vertx
      */
     public synchronized void init(Vertx vertx) {
         if (!initialized) {
@@ -50,6 +58,6 @@ public class MPFConfigRetrieverRegistry {
     }
 
     private static class MPFConfigRetrieverRegistryInner {
-        private static MPFConfigRetrieverRegistry INSTANCE = new MPFConfigRetrieverRegistry();
+        private static final MPFConfigRetrieverRegistry INSTANCE = new MPFConfigRetrieverRegistry();
     }
 }

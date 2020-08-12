@@ -85,11 +85,11 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
 
         PrefixLookupRegistry.setPrefixLookupManager(prefixLookupManager);
 
-        MPFConfigRetrieverRegistry mpfConfigRetrieverRegistry = mock(MPFConfigRetrieverRegistry.class);
         MPFConfigRetriever mpfConfigRetriever = mock(MPFConfigRetriever.class);
+        MPFConfigRetrieverRegistry mpfConfigRetrieverRegistry = mock(MPFConfigRetrieverRegistry.class);
+        when(mpfConfigRetrieverRegistry.getTlMpfConfigRetriever()).thenReturn(mpfConfigRetriever);
 
         mockStatic(MPFConfigRetrieverRegistry.class);
-        when(MPFConfigRetrieverRegistry.getTlMpfConfigRetriever()).thenReturn(mpfConfigRetriever);
         when(MPFConfigRetrieverRegistry.getInstance()).thenReturn(mpfConfigRetrieverRegistry);
 
         KafkaProducer kafkaProducer = mock(KafkaProducer.class);

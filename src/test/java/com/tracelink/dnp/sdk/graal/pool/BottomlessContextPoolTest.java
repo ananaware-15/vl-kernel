@@ -77,6 +77,7 @@ public class BottomlessContextPoolTest {
         configMap.put("jsContextOptions", Json.encode(jsContextOptions));
 
         BottomlessContextPool pool = new BottomlessContextPool(graalEngine, configMap);
+        assertThat(pool.borrowContext().isSuccess(), is(true));
 
         Map<String, Object> cfg = pool.getConfig();
         assertThat(cfg, is(not(nullValue())));

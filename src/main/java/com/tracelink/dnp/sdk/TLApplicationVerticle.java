@@ -14,6 +14,7 @@ import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.InitialSettings;
 import com.tracelink.dnp.sdk.utils.JsUtils;
+import com.tracelink.dnp.sdk.utils.TestInjector;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.sdk.utils.VerticleHelper;
 import com.tracelink.dnp.utils.functional.Try;
@@ -21,25 +22,31 @@ import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
+import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.lang3.tuple.Pair;
 
 import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 
 @SuppressWarnings("rawtypes")
 public class TLApplicationVerticle extends TLBaseVerticle {
     private LegacyApplicationVerticleDelegate legacyDelegate;
-    private List<InternalDelegate> internalDelegates;
+    private final List<InternalDelegate> internalDelegates = Lists.newArrayList();
+    protected VaultKeyLoader vaultKeyLoader;
 
     @Override
     protected String getVerticleName() {
         return this.getClass().getName();
+    }
+
+    protected Vertx getRxVertx() {
+        return vertx;
+    }
+
+    public VaultKeyLoader getVaultKeyLoader() {
+        return vaultKeyLoader;
     }
 
     /**
@@ -99,13 +106,12 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     }
 
     @Override
-    public void registerConsumers() {
-        createDelegatesAndRegisterConsumers()
+    public Completable registerConsumers() {
+        return createDelegatesAndRegisterConsumers()
                 .doOnError(err -> baseLogger.error("Failed to register handlers and modules", err))
                 .andThen(Completable.fromAction(() -> new VerticleHelper(legacyDelegate.defaultLogger,
                         legacyDelegate.getVertex(),
-                        legacyDelegate.initialSettings)))
-                .subscribe();
+                        legacyDelegate.initialSettings)));
     }
 
     protected String getBasePackageForEvents() {
@@ -128,10 +134,9 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         }
 
         legacyDelegate = new LegacyApplicationVerticleDelegate(this);
-        this.internalDelegates = Lists.newArrayList(
-                legacyDelegate,
-                new DnpApplicationVerticleDelegate(this),
-                new DnpApplicationVerticleDelegateRx(this));
+        this.internalDelegates.add(legacyDelegate);
+        this.internalDelegates.add(new DnpApplicationVerticleDelegate(this));
+        this.internalDelegates.add(new DnpApplicationVerticleDelegateRx(this));
 
         if (Files.exists(Paths.get(JsUtils.JS_DIRECTORY))) {
             this.internalDelegates.add(new DnpApplicationVerticleDelegateJs(this));
@@ -145,18 +150,22 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         annotationProcessor.setDeployedAt(moduleContext.getDeployedAt());
         ScanUtils scanUtils = new ScanUtils(getBasePackageForHandlers(), baseLogger);
         Single<ScanResultHelper> scanResultHelperSingle =
-                scanUtils.scanForAnnotations(moduleContext, annotationProcessor);
+                scanUtils.scanForAnnotations(vertx, moduleContext, annotationProcessor);
 
         return scanResultHelperSingle
-                .flatMapCompletable(scanResultHelper ->
+                .flatMapCompletable(scanResult ->
                         Observable.fromIterable(internalDelegates)
+                                .flatMapSingle(delegate -> delegate.initialize(moduleContext))
+                                .flatMapSingle(delegate -> delegate.loadSchemasToCacheRepo(moduleContext, scanResult))
+                                .flatMapSingle(delegate -> loadAuthzSecretKeyFromVault().toSingleDefault(delegate))
                                 .flatMapCompletable(delegate ->
-                                        delegate.registerConsumers(moduleContext, scanResultHelper)
+                                        delegate.registerConsumers(moduleContext, scanResult)
                                                 .onErrorResumeNext(ex -> {
                                                     baseLogger.error("failed to register consumers", ex);
                                                     return Completable.complete();
                                                 })
-                                        .andThen(delegate.startMessagePipelineManager(moduleContext, scanResultHelper))
+                                                .andThen(
+                                                        delegate.startMessagePipelineManager(moduleContext, scanResult))
                                 ));
     }
 
@@ -174,12 +183,20 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     }
 
     private Completable loadAuthzSecretKeyFromVault() {
-        if (!propertiesUtils.skipVaultInit()) {
-            VaultKeyLoader vaultKeyLoader =
-                    VaultKeyLoader.getInstance().setDefaultContext(legacyDelegate.startupContext);
-            return Completable.fromSingle(vaultKeyLoader.loadSecretFromVault(legacyDelegate.startupContext));
+        if (propertiesUtils.debugVaultInst()) {
+            this.vaultKeyLoader = TestInjector.getVaultKeyLoader();
+            return vaultKeyLoader.loadSecretFromVault()
+                    .ignoreElement();
+        } else if (!propertiesUtils.skipVaultInit()) {
+            return legacyDelegate.createContext()
+                    .map(context -> vaultKeyLoader = new VaultKeyLoader(vertx, context))
+                    .flatMap(VaultKeyLoader::initialize)
+                    .flatMap(s -> vaultKeyLoader.loadSecretFromVault())
+                    .ignoreElement();
         } else {
-            return Completable.complete();
+            return legacyDelegate.createContext()
+                    .map(context -> vaultKeyLoader = new VaultKeyLoader(vertx, context))
+                    .ignoreElement();
         }
     }
 
@@ -204,6 +221,32 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                     Utils.STARTUP_DATASPACE, Utils.STARTUP_EVENTNAME, Utils.STARTUP_OWNERID,
                     this.getClass(), logLicensePlate.generateChildLicensePlate(), parent.moduleContext);
         }
+
+        private Single<InternalDelegate> initialize(ModuleContext moduleContext) {
+            return Try.of(() -> {
+                initialSettings = new InitialSettings(moduleContext.getConfigMap(), moduleContext);
+                if (Objects.isNull(initialSettings.getInternalHeader())) {
+                    defaultLogger.error("Failed to create internal header, "
+                                    + "missing required configuration settings.  Config={}",
+                            Json.encode(moduleContext.getConfigMap()));
+                    throw new IllegalArgumentException("Failed to create internal header");
+                }
+                return initialSettings;
+            }).onFailure(err -> defaultLogger.error("Error While generating initial settings for module", err))
+                    .map(x -> this)
+                    .toSingle();
+        }
+
+        private Single<InternalDelegate> loadSchemasToCacheRepo(ModuleContext moduleContext,
+                                                                ScanResultHelper scanResultHelper) {
+            var moduleClasses = scanResultHelper.getModulesMap().getOrDefault(this.getClass(), Lists.newArrayList());
+            return Observable.fromIterable(moduleClasses)
+                    .flatMapCompletable(classHandler ->
+                            loadSchemasToCacheRepo(moduleContext, moduleClasses))
+                    .toSingleDefault(this);
+        }
+
+        abstract Completable loadSchemasToCacheRepo(ModuleContext moduleContext, List<Class> classes);
 
         abstract Completable registerHandlersAndAppModules(ModuleContext moduleContext,
                                                            ScanResultHelper scanResultHelper);
@@ -254,29 +297,20 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                     parent.baseLogger.isWarnEnabled(), parent.baseLogger.isTraceEnabled());
 
             return Try.run(() -> {
-                initialSettings = new InitialSettings(moduleContext.getConfigMap(), moduleContext);
-                if (Objects.isNull(initialSettings.getInternalHeader())) {
-                    defaultLogger.error("Failed to create internal header, "
-                                    + "missing required configuration settings.  Config={}",
-                            Json.encode(moduleContext.getConfigMap()));
-                    throw new IllegalArgumentException("Failed to create internal header");
+                if (parent.getBasePackageForEvents().length() == 0
+                        && (moduleContext.getJar() == null
+                        && moduleContext.getDeployedAt() == null)) {
+                    // Local mode doesn't have jar file, so it shouldn't fail
+                    if (!parent.isLocal) {
+                        throw new IllegalStateException("Jar must be configured: jar is null"
+                                + " and deployedAt is null");
+                    }
                 }
             })
-                    .onFailure(err -> defaultLogger.error("Error While generating initial settings for module", err))
-                    .andThen(() -> {
-                        if (parent.getBasePackageForEvents().length() == 0
-                                && (moduleContext.getJar() == null
-                                && moduleContext.getDeployedAt() == null)) {
-                            // Local mode doesn't have jar file, so it shouldn't fail
-                            if (!parent.isLocal) {
-                                throw new IllegalStateException("Jar must be configured: jar is null"
-                                        + " and deployedAt is null");
-                            }
-                        }
-                    })
                     .toMaybe()
                     .ignoreElement()
-                    .andThen(this.registerHandlersAndAppModules(moduleContext, scanResultHelper));
+                    .andThen(Completable.defer(() ->
+                            registerHandlersAndAppModules(moduleContext, scanResultHelper)));
         }
     }
 }

@@ -6,6 +6,7 @@ import com.tracelink.dnp.sdk.graal.JsEntity;
 import com.tracelink.dnp.sdk.graal.GraalContextPool;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.utils.functional.Try;
+import io.reactivex.Completable;
 import org.apache.commons.lang3.StringUtils;
 
 import static com.tracelink.dnp.sdk.utils.JsUtils.JS_DIRECTORY;
@@ -50,17 +51,13 @@ public class DnpApplicationModuleHolderJs implements TLApplicationModuleHolder {
     }
 
     @Override
-    public void onStart(TLContext context) {
-        getContext(context)
-                .andThen(this.jsModule::onStart)
-                .get();
+    public Completable onStart(TLContext context) {
+        return getContext(context).andThen(jsModule::onStart).toMaybe().ignoreElement();
     }
 
     @Override
-    public void onFinish(TLContext context) {
-        getContext(context)
-                .andThen(this.jsModule::onFinish)
-                .get();
+    public Completable onFinish(TLContext context) {
+        return getContext(context).andThen(jsModule::onFinish).toMaybe().ignoreElement();
     }
 
     @Override

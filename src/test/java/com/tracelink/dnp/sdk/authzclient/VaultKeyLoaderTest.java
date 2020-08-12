@@ -1,10 +1,12 @@
 package com.tracelink.dnp.sdk.authzclient;
 
+import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sm.VaultClient;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
+import io.vertx.reactivex.core.Vertx;
 import org.bouncycastle.jce.provider.BouncyCastleProvider;
 import org.bouncycastle.openssl.jcajce.JcaPEMWriter;
 import org.junit.Before;
@@ -27,6 +29,8 @@ import java.security.KeyPairGenerator;
 import java.security.NoSuchAlgorithmException;
 import java.security.PublicKey;
 import java.security.spec.ECGenParameterSpec;
+import java.util.Map;
+import java.util.concurrent.TimeUnit;
 
 import static org.hamcrest.Matchers.emptyOrNullString;
 import static org.hamcrest.Matchers.is;
@@ -34,6 +38,9 @@ import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.Assert.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.powermock.api.mockito.PowerMockito.mock;
+import static org.powermock.api.mockito.PowerMockito.spy;
+import static org.powermock.api.mockito.PowerMockito.when;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
@@ -44,19 +51,22 @@ public class VaultKeyLoaderTest {
     @Mock
     private VaultClient vaultClient;
 
+    private static Context context;
+
     @BeforeClass
     public static void beforeAll() {
-        Context context = PowerMockito.mock(Context.class);
+        context = mock(Context.class);
 
-        ContextLogger logger = PowerMockito.mock(ContextLogger.class);
-        PowerMockito.when(context.log()).thenReturn(logger);
-
-        VaultKeyLoader.getInstance().setDefaultContext(context);
+        ContextLogger logger = mock(ContextLogger.class);
+        when(context.log()).thenReturn(logger);
+        Map<String, Object> config = Maps.newHashMap();
+        config.put("appName", "test");
+        when(context.configuration()).thenReturn(config);
     }
 
     @Before
     public void beforeEach() throws Exception {
-        vaultClient = PowerMockito.mock(VaultClient.class);
+        vaultClient = mock(VaultClient.class);
         PowerMockito.whenNew(VaultClient.class).withAnyArguments().thenReturn(vaultClient);
     }
 
@@ -64,11 +74,16 @@ public class VaultKeyLoaderTest {
     public void testLoadSecretFromVault() throws Exception {
         KeyPair pair = createECDSAKeyPair();
         String pemKey = createPEM(pair);
-        PowerMockito.when(vaultClient.getGlobalSecret(anyString(), anyString())).thenReturn(Single.just(pemKey));
+        when(vaultClient.getGlobalSecret(anyString(), anyString())).thenReturn(Single.just(pemKey));
+        VaultKeyLoader vaultKeyLoader = new VaultKeyLoader(vaultClient, context.log());
 
-        Try<PublicKey> publicKeyTry = VaultKeyLoader.getInstance().loadSecretFromVault();
-        assertThat(publicKeyTry.isSuccess(), is(true));
-        assertThat(publicKeyTry.get().getAlgorithm(), is(not(emptyOrNullString())));
+        vaultKeyLoader.loadSecretFromVault()
+                    .doOnSuccess(publicKey -> {
+                        assertThat(publicKey.getAlgorithm(), is(not(emptyOrNullString())));
+                    })
+                    .test()
+                    .assertNoErrors()
+                    .awaitDone(10, TimeUnit.SECONDS);
     }
 
     private KeyPair createECDSAKeyPair() throws InvalidAlgorithmParameterException, NoSuchAlgorithmException {

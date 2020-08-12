@@ -76,12 +76,12 @@ import static org.junit.Assert.fail;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
 @PrepareForTest({BackendRegistries.class})
-public class TLApplicationVerticleTestHelper extends MPFTestBaseHelper {
+public class TLApplicationVerticleTest extends MPFTestBaseHelper {
 
     @BeforeClass
     public static void before() {
         System.out.println("*************************************************************");
-        System.out.println(format("**** Begin Test %s", TLApplicationVerticleTestHelper.class.getSimpleName()));
+        System.out.println(format("**** Begin Test %s", TLApplicationVerticleTest.class.getSimpleName()));
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
     }
@@ -89,8 +89,8 @@ public class TLApplicationVerticleTestHelper extends MPFTestBaseHelper {
     @AfterClass
     public static void after() {
         System.out.println("*************************************************************");
-        System.out.println("TLApplicationVerticleTestHelper");
-        System.out.println(format("**** End Test %s", TLApplicationVerticleTestHelper.class.getSimpleName()));
+        System.out.println("TLApplicationVerticleTest");
+        System.out.println(format("**** End Test %s", TLApplicationVerticleTest.class.getSimpleName()));
         System.out.println("*************************************************************");
     }
 

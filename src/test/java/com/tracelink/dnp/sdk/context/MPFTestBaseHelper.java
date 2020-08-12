@@ -67,10 +67,10 @@ public class MPFTestBaseHelper {
      */
     public static void initMocks() {
 
-        MPFConfigRetrieverRegistry mpfConfigRetrieverRegistry = mock(MPFConfigRetrieverRegistry.class);
         MPFConfigRetriever mpfConfigRetriever = mock(MPFConfigRetriever.class);
+        MPFConfigRetrieverRegistry mpfConfigRetrieverRegistry = mock(MPFConfigRetrieverRegistry.class);
+        when(mpfConfigRetrieverRegistry.getTlMpfConfigRetriever()).thenReturn(mpfConfigRetriever);
         mockStatic(MPFConfigRetrieverRegistry.class);
-        when(MPFConfigRetrieverRegistry.getTlMpfConfigRetriever()).thenReturn(mpfConfigRetriever);
         when(MPFConfigRetrieverRegistry.getInstance()).thenReturn(mpfConfigRetrieverRegistry);
 
         KafkaProducer kafkaProducer = mock(KafkaProducer.class);
@@ -88,8 +88,8 @@ public class MPFTestBaseHelper {
 
         mockStatic(MPFMessagePipelineManagerRegistry.class);
         MPFMessagePipelineManagerRegistry msgPipelineManagerRegistry = mock(MPFMessagePipelineManagerRegistry.class);
+        when(msgPipelineManagerRegistry.getTlMessagePipelineManager()).thenReturn(messagePipelineManager);
         when(MPFMessagePipelineManagerRegistry.getInstance()).thenReturn(msgPipelineManagerRegistry);
-        when(MPFMessagePipelineManagerRegistry.getTlMessagePipelineManager()).thenReturn(messagePipelineManager);
 
         Whitebox.setInternalState(MPFConfigRetrieverRegistry.class, "initialized", true);
         Whitebox.setInternalState(producerRegistry, "initialized", true);

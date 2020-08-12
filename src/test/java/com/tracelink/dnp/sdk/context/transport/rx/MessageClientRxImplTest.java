@@ -128,8 +128,10 @@ public class MessageClientRxImplTest extends MPFBaseTest {
         when(mpfConfigRetriever.getConfigForMessageType(anyString())).thenReturn(Single.just(getMockMessageType()));
         when(mpfConfigRetriever.getConfigForMessageService(anyString())).thenReturn(Single.just(getMockMessageService()));
 
+        MPFConfigRetrieverRegistry mpfConfigRetrieverRegistry = mock(MPFConfigRetrieverRegistry.class);
+        when(mpfConfigRetrieverRegistry.getTlMpfConfigRetriever()).thenReturn(mpfConfigRetriever);
         mockStatic(MPFConfigRetrieverRegistry.class);
-        when(MPFConfigRetrieverRegistry.getTlMpfConfigRetriever()).thenReturn(mpfConfigRetriever);
+        when(MPFConfigRetrieverRegistry.getInstance()).thenReturn(mpfConfigRetrieverRegistry);
 
         messageClientRx = new MessageClientRxImpl(contextLogger, createMockHeadersInternalRequestHeaderV2(), moduleContext);
         spiedMessageClientRx = spy(messageClientRx);

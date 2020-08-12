@@ -366,9 +366,9 @@ public class MPFConsumerTest extends MPFBaseTest {
         when(mpfConfigRetriever.getConfigForMessageService(anyString())).thenReturn(Single.just(getMockMessageService()));
 
         mpfConfigRetrieverRegistry = mock(MPFConfigRetrieverRegistry.class);
+        when(mpfConfigRetrieverRegistry.getTlMpfConfigRetriever()).thenReturn(mpfConfigRetriever);
 
         mockStatic(MPFConfigRetrieverRegistry.class);
-        when(MPFConfigRetrieverRegistry.getTlMpfConfigRetriever()).thenReturn(mpfConfigRetriever);
         when(MPFConfigRetrieverRegistry.getInstance()).thenReturn(mpfConfigRetrieverRegistry);
 
         Set<String> topicsToPoll = new HashSet<>(Collections.singletonList(TOPIC));

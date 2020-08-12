@@ -112,11 +112,11 @@ public class JsTestBase extends ContextTestHelper {
         TLDBClientsCache.getInstance().init(vertx);
         TLDBClientsRxCache.getInstance().init(vertx);
 
-        MPFConfigRetrieverRegistry mpfConfigRetrieverRegistry = mock(MPFConfigRetrieverRegistry.class);
         MPFConfigRetriever mpfConfigRetriever = mock(MPFConfigRetriever.class);
+        MPFConfigRetrieverRegistry mpfConfigRetrieverRegistry = mock(MPFConfigRetrieverRegistry.class);
+        when(mpfConfigRetrieverRegistry.getTlMpfConfigRetriever()).thenReturn(mpfConfigRetriever);
 
         mockStatic(MPFConfigRetrieverRegistry.class);
-        when(MPFConfigRetrieverRegistry.getTlMpfConfigRetriever()).thenReturn(mpfConfigRetriever);
         when(MPFConfigRetrieverRegistry.getInstance()).thenReturn(mpfConfigRetrieverRegistry);
 
         KafkaProducer kafkaProducer = mock(KafkaProducer.class);

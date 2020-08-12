@@ -51,7 +51,7 @@ import java.util.stream.Collectors;
 public class MessageUtils {
 
     public static Single<String> getPayloadSchemaNameForMessageType(String messageType) {
-        return MPFConfigRetrieverRegistry.getTlMpfConfigRetriever().getConfigForMessageType(messageType)
+        return MPFConfigRetrieverRegistry.getInstance().getTlMpfConfigRetriever().getConfigForMessageType(messageType)
                 .map(MessageType::getPayloadSchemaName);
     }
 
@@ -65,7 +65,7 @@ public class MessageUtils {
             kafkaMessageInternal) {
         MPFHeaderInternal mpfHeaderInternal = kafkaMessageInternal.getMpfHeaderInternal();
         if (mpfHeaderInternal.getMessageClass().equals(MPFMessageClass.FACT)) {
-            return MPFConfigRetrieverRegistry.getTlMpfConfigRetriever()
+            return MPFConfigRetrieverRegistry.getInstance().getTlMpfConfigRetriever()
                     .getConfigForMessageType(mpfHeaderInternal.getInputMessageType())
                     .map(MessageType::getDefaultTopicFqn)
                     .map(TLMPFKafkaUtils::convertMPFTopicFQNToKafkaTopic)
@@ -73,7 +73,7 @@ public class MessageUtils {
                             .create(topic, Json.encode(kafkaMessageInternal)
                                     .orElseThrow(IllegalStateException::new)));
         } else {
-            return MPFConfigRetrieverRegistry.getTlMpfConfigRetriever()
+            return MPFConfigRetrieverRegistry.getInstance().getTlMpfConfigRetriever()
                     .getConfigForMessageService(mpfHeaderInternal.getDestinationMessageService())
                     .map(MessageService::getDefaultTopicFqn)
                     .map(TLMPFKafkaUtils::convertMPFTopicFQNToKafkaTopic)

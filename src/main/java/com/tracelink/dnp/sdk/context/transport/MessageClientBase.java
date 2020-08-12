@@ -45,7 +45,7 @@ public class MessageClientBase {
     public MessageClientBase(ContextLogger logger, HeadersInternalRequestHeaderV2 header,
                              ModuleContext moduleContext) {
         this.logger = logger;
-        this.mpfConfigRetriever = MPFConfigRetrieverRegistry.getTlMpfConfigRetriever();
+        this.mpfConfigRetriever = MPFConfigRetrieverRegistry.getInstance().getTlMpfConfigRetriever();
         this.header = header;
         this.kafkaProducer = ProducerRegistry.getInstance().getKafkaProducer();
         this.mpfs3Helper = new MPFS3HelperImpl(logger, moduleContext);

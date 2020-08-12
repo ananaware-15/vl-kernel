@@ -29,6 +29,9 @@ import com.tracelink.dnp.api.handlers.messages.rx.TLNotificationMessageHandlerRx
 import com.tracelink.dnp.api.messages.TLActivityMessageReturn;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturn;
 import com.tracelink.dnp.api.messages.TLNotificationMessageReturn;
+import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
+import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
+import com.tracelink.dnp.sdk.context.MPFTestBase;
 import com.tracelink.dnp.sdk.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.DnpActivityProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.DnpDeciderProcessor;
@@ -39,6 +42,8 @@ import com.tracelink.dnp.sdk.handlers.messages.rx.DnpDeciderProcessorRx;
 import com.tracelink.dnp.sdk.handlers.messages.rx.DnpNotificationProcessorRx;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
+import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
+import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -46,6 +51,7 @@ import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
+import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
 import org.apache.commons.lang3.reflect.FieldUtils;
 import org.junit.AfterClass;
 import org.junit.Assert;
@@ -67,6 +73,11 @@ import java.util.concurrent.TimeUnit;
 import static java.lang.String.format;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.fail;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+import static org.powermock.api.mockito.PowerMockito.mockStatic;
 
 /**
  * The test class for TLApplicationVerticle
@@ -75,7 +86,7 @@ import static org.junit.Assert.fail;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
 @PrepareForTest({BackendRegistries.class})
-public class TLApplicationVerticleTest {
+public class TLApplicationVerticleTest extends MPFTestBase {
 
     @BeforeClass
     public static void before() {
@@ -95,7 +106,7 @@ public class TLApplicationVerticleTest {
 
     @Before
     public void init() {
-
+        super.init();
         MeterRegistry registry = PowerMockito.mock(MeterRegistry.class);
         PowerMockito.mockStatic(BackendRegistries.class);
         PowerMockito.when(BackendRegistries.getDefaultNow()).thenReturn(registry);

@@ -29,9 +29,7 @@ import com.tracelink.dnp.api.handlers.messages.rx.TLNotificationMessageHandlerRx
 import com.tracelink.dnp.api.messages.TLActivityMessageReturn;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturn;
 import com.tracelink.dnp.api.messages.TLNotificationMessageReturn;
-import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
-import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
-import com.tracelink.dnp.sdk.context.MPFTestBase;
+import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.DnpActivityProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.DnpDeciderProcessor;
@@ -42,8 +40,6 @@ import com.tracelink.dnp.sdk.handlers.messages.rx.DnpDeciderProcessorRx;
 import com.tracelink.dnp.sdk.handlers.messages.rx.DnpNotificationProcessorRx;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
-import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
-import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -51,7 +47,6 @@ import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
-import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
 import org.apache.commons.lang3.reflect.FieldUtils;
 import org.junit.AfterClass;
 import org.junit.Assert;
@@ -73,11 +68,6 @@ import java.util.concurrent.TimeUnit;
 import static java.lang.String.format;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.fail;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyMap;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
-import static org.powermock.api.mockito.PowerMockito.mockStatic;
 
 /**
  * The test class for TLApplicationVerticle
@@ -86,12 +76,12 @@ import static org.powermock.api.mockito.PowerMockito.mockStatic;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
 @PrepareForTest({BackendRegistries.class})
-public class TLApplicationVerticleTest extends MPFTestBase {
+public class TLApplicationVerticleTestHelper extends MPFTestBaseHelper {
 
     @BeforeClass
     public static void before() {
         System.out.println("*************************************************************");
-        System.out.println(format("**** Begin Test %s", TLApplicationVerticleTest.class.getSimpleName()));
+        System.out.println(format("**** Begin Test %s", TLApplicationVerticleTestHelper.class.getSimpleName()));
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
     }
@@ -99,8 +89,8 @@ public class TLApplicationVerticleTest extends MPFTestBase {
     @AfterClass
     public static void after() {
         System.out.println("*************************************************************");
-        System.out.println("TLApplicationVerticleTest");
-        System.out.println(format("**** End Test %s", TLApplicationVerticleTest.class.getSimpleName()));
+        System.out.println("TLApplicationVerticleTestHelper");
+        System.out.println(format("**** End Test %s", TLApplicationVerticleTestHelper.class.getSimpleName()));
         System.out.println("*************************************************************");
     }
 
@@ -112,7 +102,7 @@ public class TLApplicationVerticleTest extends MPFTestBase {
         PowerMockito.when(BackendRegistries.getDefaultNow()).thenReturn(registry);
     }
 
-    @Test
+    @Test(timeout = 10000)
     public void testRegisterHandlers() throws Exception {
         TLApplicationVerticle vertical = new TLApplicationVerticle();
         Vertx vertx = Vertx.vertx();

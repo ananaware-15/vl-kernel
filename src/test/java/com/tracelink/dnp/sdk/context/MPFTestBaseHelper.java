@@ -21,12 +21,8 @@ import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
-import org.junit.runner.RunWith;
-import org.junit.runners.BlockJUnit4ClassRunner;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
-import org.powermock.modules.junit4.PowerMockRunner;
-import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
 
 import static org.mockito.ArgumentMatchers.any;
@@ -35,31 +31,41 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
 
-@RunWith(PowerMockRunner.class)
-@PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
 @PrepareForTest({
         BackendRegistries.class, MPFConfigRetrieverRegistry.class, ProducerRegistry.class,
         KafkaProducer.class, MPFMessagePipelineManagerRegistry.class
 })
-public class MPFTestBase {
+public class MPFTestBaseHelper {
 
     @BeforeClass
     public static void before() {
         System.out.println("*************************************************************");
-        System.out.println(String.format("**** Begin Test %s", MPFTestBase.class));
+        System.out.println(String.format("**** Begin Test %s", MPFTestBaseHelper.class));
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
     }
+
     @AfterClass
     public static void after() {
         System.out.println("*************************************************************");
-        System.out.println(String.format("**** End Test %s", MPFTestBase.class));
+        System.out.println(String.format("**** End Test %s", MPFTestBaseHelper.class));
         System.out.println("*************************************************************");
     }
 
     @Before
     public void init() {
+        initMocks();
+    }
+
+    /**
+     * Note that in order to use this method the class that uses it should prepare the following classes:
+     *
+     * @PrepareForTest({ BackendRegistries.class, MPFConfigRetrieverRegistry.class, ProducerRegistry.class,
+     *         KafkaProducer.class, MPFMessagePipelineManagerRegistry.class
+     *         })
+     */
+    public static void initMocks() {
 
         MPFConfigRetrieverRegistry mpfConfigRetrieverRegistry = mock(MPFConfigRetrieverRegistry.class);
         MPFConfigRetriever mpfConfigRetriever = mock(MPFConfigRetriever.class);

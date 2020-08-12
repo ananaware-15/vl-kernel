@@ -30,7 +30,7 @@ public class DeployConfigUtil {
         deploymentConfig.setDeploymentName(deploymentName);
         deploymentConfig.setDeploymentTag(deploymentTag);
 
-        if (!StringUtils.isEmpty(apps)) {
+        if (StringUtils.isNotEmpty(apps)) {
             AppsConfig appsConfig = Yaml.decodeValue(apps, AppsConfig.class);
             deploymentConfig.setAppsConfig(appsConfig);
         }
@@ -49,8 +49,8 @@ public class DeployConfigUtil {
      */
     public static boolean deploymentConfigCheckNull(DeploymentConfig deploymentConfig) {
 
-        boolean notNull = !StringUtils.isEmpty(deploymentConfig.getDeploymentName())
-                && !StringUtils.isEmpty(deploymentConfig.getDeploymentTag())
+        boolean notNull = StringUtils.isNotEmpty(deploymentConfig.getDeploymentName())
+                && StringUtils.isNotEmpty(deploymentConfig.getDeploymentTag())
                 && deploymentConfig.getAppsConfig() != null
                 && deploymentConfig.getAppsConfig().getApps() != null;
         if (!notNull) {
@@ -67,7 +67,7 @@ public class DeployConfigUtil {
      */
     public static boolean appConfigCheckNull(ApplicationConfig applicationConfig) {
 
-        boolean notNull = !StringUtils.isEmpty(applicationConfig.getName())
+        boolean notNull = StringUtils.isNotEmpty(applicationConfig.getName())
                 && applicationConfig.getModules() != null
                 && applicationConfig.getModules().size() != 0;
         if (!notNull) {
@@ -85,9 +85,9 @@ public class DeployConfigUtil {
      */
     public static boolean moduleConfigCheckNull(ModuleConfig moduleConfig) {
 
-        boolean notNull = !StringUtils.isEmpty(moduleConfig.getName())
-                && !StringUtils.isEmpty(moduleConfig.getBuildName())
-                && !StringUtils.isEmpty(moduleConfig.getProvider());
+        boolean notNull = StringUtils.isNotEmpty(moduleConfig.getName())
+                && StringUtils.isNotEmpty(moduleConfig.getBuildName())
+                && StringUtils.isNotEmpty(moduleConfig.getProvider());
 
         if (!notNull) {
             LOGGER.warn(String.format("invalid ModuleConfig: %s", moduleConfig.toString()));

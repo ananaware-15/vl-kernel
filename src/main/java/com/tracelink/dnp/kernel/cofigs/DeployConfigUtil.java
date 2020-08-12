@@ -102,13 +102,17 @@ public class DeployConfigUtil {
      * @param moduleConfig - ModuleConfig
      * @return ModuleConfig that contains jar file name
      */
-    public static ModuleConfig getJarForModule(ModuleConfig moduleConfig) {
+    public static ModuleConfig getArtifactForModule(ModuleConfig moduleConfig) {
         String moduleName = moduleConfig.getName();
         String buildName = moduleConfig.getBuildName();
 
         if (Strings.isNullOrEmpty(moduleConfig.getJarfile())) {
             String jarFile = String.format("%s-%s.jar", moduleName, buildName);
             moduleConfig.setJarfile(jarFile);
+        }
+        if (Strings.isNullOrEmpty(moduleConfig.getJsFile())) {
+            String jsFile = String.format("%s-%s.zip", moduleName, buildName);
+            moduleConfig.setJsFile(jsFile);
         }
         return moduleConfig;
     }
@@ -126,15 +130,17 @@ public class DeployConfigUtil {
                         .getModules()
                         .stream()
                         .filter(DeployConfigUtil::moduleConfigCheckNull)
-                        .map(DeployConfigUtil::getJarForModule)
+                        .map(DeployConfigUtil::getArtifactForModule)
                         .map(moduleConfig -> ModuleContext.builder()
                                 .withAppName(applicationConfig.getName())
                                 .withApplicationId(applicationConfig.getApplicationId())
                                 .withManifestIds(applicationConfig.getManifestIds())
                                 .withAppversionIds(applicationConfig.getAppversionIds())
                                 .withModuleName(moduleConfig.getName())
+                                .withModuleType(moduleConfig.getModuleType())
                                 .withBuildName(moduleConfig.getBuildName())
                                 .withJar(moduleConfig.getJarfile())
+                                .withJsFile(moduleConfig.getJsFile())
                                 .withProvider(moduleConfig.getProvider())
                                 .withAws(moduleConfig.getAws())
                                 .withConfigs(moduleConfig.getConfigs())

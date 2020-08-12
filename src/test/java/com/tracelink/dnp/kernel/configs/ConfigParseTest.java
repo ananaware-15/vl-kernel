@@ -54,6 +54,37 @@ public class ConfigParseTest {
     }
 
     @Test
+    public void oneAppOneJSModuleTest() {
+        String deploymentConfigStr = "{\n" +
+                "\t\"deploymentName\": \"dep1\",\n" +
+                "\t\"deploymentTag\": \"tag1\",\n" +
+                "\t\"appsYaml\": \"apps:\\n- name: app1\\n  modules:\\n    - name: module1\\n      moduleType: js\\n      buildName: build1\\n      provider: tl\\n      jsFile: \\\"js1.zip\\\"\"\n" +
+                "}";
+
+        JsonObject config = new JsonObject(deploymentConfigStr);
+        DeploymentConfig deploymentConfig = DeployConfigUtil.parseConfig(config);
+        AppsConfig appsConfig = deploymentConfig.getAppsConfig();
+
+
+        assertEquals(deploymentConfig.getDeploymentName(), "dep1");
+        assertEquals(deploymentConfig.getDeploymentTag(), "tag1");
+        assertEquals(appsConfig.getApps().size(), 1);
+
+        ApplicationConfig applicationConfig = appsConfig.getApps().get(0);
+        assertEquals(applicationConfig.getName(), "app1");
+        assertEquals(applicationConfig.getModules().size(), 1);
+
+        ModuleConfig moduleConfig = applicationConfig.getModules().get(0);
+        assertEquals(moduleConfig.getName(), "module1");
+        assertEquals(moduleConfig.getModuleType(), "js");
+        assertEquals(moduleConfig.getBuildName(), "build1");
+        assertEquals(moduleConfig.getJsFile(), "js1.zip");
+        assertEquals(moduleConfig.getProvider(), "tl");
+
+    }
+
+
+    @Test
     public void oneAppMultipleModulesTest() {
         String deploymentConfigStr = "{\n" +
                 "\t\"deploymentName\": \"dep1\",\n" +
@@ -88,6 +119,84 @@ public class ConfigParseTest {
     }
 
     @Test
+    public void oneAppMultipleModuleTypeTest() {
+        String deploymentConfigStr = "{\n" +
+                "\t\"deploymentName\": \"dep1\",\n" +
+                "\t\"deploymentTag\": \"tag1\",\n" +
+                "\t\"appsYaml\": \"apps:\\n- name: app1\\n  modules:\\n    - name: module1\\n      moduleType: js\\n " +
+                "     buildName: build1\\n      provider: tl\\n      jsFile: \\\"js1.zip\\\"\\n    - name: module2\\n" +
+                "      moduleType: java\\n      buildName: build2\\n      provider: tl\\n      jarfile: " +
+                "\\\"jar1\\\"\"\n" +
+                "}";
+
+        JsonObject config = new JsonObject(deploymentConfigStr);
+        DeploymentConfig deploymentConfig = DeployConfigUtil.parseConfig(config);
+        AppsConfig appsConfig = deploymentConfig.getAppsConfig();
+
+
+        assertEquals(deploymentConfig.getDeploymentName(), "dep1");
+        assertEquals(deploymentConfig.getDeploymentTag(), "tag1");
+        assertEquals(appsConfig.getApps().size(), 1);
+
+        ApplicationConfig applicationConfig = appsConfig.getApps().get(0);
+        assertEquals(applicationConfig.getName(), "app1");
+        assertEquals(applicationConfig.getModules().size(), 2);
+
+        ModuleConfig moduleConfig1 = applicationConfig.getModules().get(0);
+        assertEquals(moduleConfig1.getName(), "module1");
+        assertEquals(moduleConfig1.getModuleType(), "js");
+        assertEquals(moduleConfig1.getBuildName(), "build1");
+        assertEquals(moduleConfig1.getJsFile(), "js1.zip");
+        assertEquals(moduleConfig1.getProvider(), "tl");
+
+        ModuleConfig moduleConfig2 = applicationConfig.getModules().get(1);
+        assertEquals(moduleConfig2.getModuleType(), "java");
+        assertEquals(moduleConfig2.getName(), "module2");
+        assertEquals(moduleConfig2.getBuildName(), "build2");
+        assertEquals(moduleConfig2.getJarfile(), "jar1");
+        assertEquals(moduleConfig2.getProvider(), "tl");
+    }
+
+    @Test
+    public void oneAppMultipleJsModulesTest() {
+        String deploymentConfigStr = "{\n" +
+                "\t\"deploymentName\": \"dep1\",\n" +
+                "\t\"deploymentTag\": \"tag1\",\n" +
+                "\t\"appsYaml\": \"apps:\\n- name: app1\\n  modules:\\n    - name: module1\\n      moduleType: js\\n " +
+                "     buildName: build1\\n      provider: tl\\n      jsFile: \\\"js1.zip\\\"\\n    - name: module2\\n" +
+                "      moduleType: java\\n      buildName: build2\\n      provider: tl\\n      jsFile: " +
+                "\\\"js2.zip\\\"\"\n" +
+                "}";
+
+        JsonObject config = new JsonObject(deploymentConfigStr);
+        DeploymentConfig deploymentConfig = DeployConfigUtil.parseConfig(config);
+        AppsConfig appsConfig = deploymentConfig.getAppsConfig();
+
+
+        assertEquals(deploymentConfig.getDeploymentName(), "dep1");
+        assertEquals(deploymentConfig.getDeploymentTag(), "tag1");
+        assertEquals(appsConfig.getApps().size(), 1);
+
+        ApplicationConfig applicationConfig = appsConfig.getApps().get(0);
+        assertEquals(applicationConfig.getName(), "app1");
+        assertEquals(applicationConfig.getModules().size(), 2);
+
+        ModuleConfig moduleConfig1 = applicationConfig.getModules().get(0);
+        assertEquals(moduleConfig1.getName(), "module1");
+        assertEquals(moduleConfig1.getModuleType(), "js");
+        assertEquals(moduleConfig1.getBuildName(), "build1");
+        assertEquals(moduleConfig1.getJsFile(), "js1.zip");
+        assertEquals(moduleConfig1.getProvider(), "tl");
+
+        ModuleConfig moduleConfig2 = applicationConfig.getModules().get(1);
+        assertEquals(moduleConfig1.getModuleType(), "js");
+        assertEquals(moduleConfig2.getName(), "module2");
+        assertEquals(moduleConfig2.getBuildName(), "build2");
+        assertEquals(moduleConfig2.getJsFile(), "js2.zip");
+        assertEquals(moduleConfig2.getProvider(), "tl");
+    }
+
+    @Test
     public void multipleAppMultipleModulesTest() {
         String deploymentConfigStr = "{\n" +
                 "\t\"deploymentName\": \"dep1\",\n" +
@@ -113,6 +222,55 @@ public class ConfigParseTest {
         assertEquals(moduleConfig1.getName(), "module1");
         assertEquals(moduleConfig1.getBuildName(), "build1");
         assertEquals(moduleConfig1.getJarfile(), "jar1");
+        assertEquals(moduleConfig1.getProvider(), "tl");
+
+        ModuleConfig moduleConfig2 = applicationConfig1.getModules().get(1);
+        assertEquals(moduleConfig2.getName(), "module2");
+        assertEquals(moduleConfig2.getBuildName(), "build2");
+        assertEquals(moduleConfig2.getJarfile(), "jar2");
+        assertEquals(moduleConfig2.getProvider(), "tl");
+
+        ApplicationConfig applicationConfig2 = appsConfig.getApps().get(1);
+        assertEquals(applicationConfig2.getName(), "app2");
+        assertEquals(applicationConfig2.getModules().size(), 1);
+
+        ModuleConfig moduleConfig3 = applicationConfig2.getModules().get(0);
+        assertEquals(moduleConfig3.getName(), "module3");
+        assertEquals(moduleConfig3.getBuildName(), "build3");
+        assertEquals(moduleConfig3.getJarfile(), "jar3");
+        assertEquals(moduleConfig3.getProvider(), "pfizer");
+
+    }
+
+    @Test
+    public void multipleAppMultipleModuleTypesTest() {
+        String deploymentConfigStr = "{\n" +
+                "\t\"deploymentName\": \"dep1\",\n" +
+                "\t\"deploymentTag\": \"tag1\",\n" +
+                "\t\"appsYaml\": \"apps:\\n- name: app1\\n  modules:\\n    - name: module1\\n      " +
+                "moduleType: js\\n      buildName: build1\\n      provider: tl\\n      jsFile: \\\"js1.zip\\\"\\n    - name: " +
+                "module2\\n      buildName: build2\\n      provider: tl\\n      jarfile: \\\"jar2\\\"\\n- name: app2\\n  modules:\\n    - name: module3\\n      buildName: build3\\n      provider: pfizer\\n      jarfile: \\\"jar3\\\"\"\n" +
+                "}";
+
+
+        JsonObject config = new JsonObject(deploymentConfigStr);
+        DeploymentConfig deploymentConfig = DeployConfigUtil.parseConfig(config);
+        AppsConfig appsConfig = deploymentConfig.getAppsConfig();
+
+
+        assertEquals(deploymentConfig.getDeploymentName(), "dep1");
+        assertEquals(deploymentConfig.getDeploymentTag(), "tag1");
+        assertEquals(appsConfig.getApps().size(), 2);
+
+        ApplicationConfig applicationConfig1 = appsConfig.getApps().get(0);
+        assertEquals(applicationConfig1.getName(), "app1");
+        assertEquals(applicationConfig1.getModules().size(), 2);
+
+        ModuleConfig moduleConfig1 = applicationConfig1.getModules().get(0);
+        assertEquals(moduleConfig1.getName(), "module1");
+        assertEquals(moduleConfig1.getModuleType(), "js");
+        assertEquals(moduleConfig1.getBuildName(), "build1");
+        assertEquals(moduleConfig1.getJsFile(), "js1.zip");
         assertEquals(moduleConfig1.getProvider(), "tl");
 
         ModuleConfig moduleConfig2 = applicationConfig1.getModules().get(1);
@@ -241,13 +399,30 @@ public class ConfigParseTest {
         DeploymentConfig deploymentConfig = DeployConfigUtil.parseConfig(config);
         ApplicationConfig applicationConfig = deploymentConfig.getAppsConfig().getApps().get(0);
         ModuleConfig moduleConfig = applicationConfig.getModules().get(0);
-        moduleConfig = DeployConfigUtil.getJarForModule(moduleConfig);
+        moduleConfig = DeployConfigUtil.getArtifactForModule(moduleConfig);
         assertTrue(DeployConfigUtil.moduleConfigCheckNull(moduleConfig));
         assertEquals(moduleConfig.getJarfile(), "module1-build1.jar");
     }
 
     @Test
-    public void createModuleContextsTest() {
+    public void getJsFileForModuleTest() {
+        String depolymentConfigStr = "{\n" +
+                "\t\"deploymentName\": \"dep1\",\n" +
+                "\t\"deploymentTag\": \"tag1\",\n" +
+                "\t\"appsYaml\": \"apps:\\n- name: app1\\n  modules:\\n    - name: module1\\n      " +
+                "moduleType: js\\n      buildName: build1\\n      provider: tl\\n      jsFile: \\\"\\\"\"\n" +
+                "}";
+        JsonObject config = new JsonObject(depolymentConfigStr);
+        DeploymentConfig deploymentConfig = DeployConfigUtil.parseConfig(config);
+        ApplicationConfig applicationConfig = deploymentConfig.getAppsConfig().getApps().get(0);
+        ModuleConfig moduleConfig = applicationConfig.getModules().get(0);
+        moduleConfig = DeployConfigUtil.getArtifactForModule(moduleConfig);
+        assertTrue(DeployConfigUtil.moduleConfigCheckNull(moduleConfig));
+        assertEquals(moduleConfig.getJsFile(), "module1-build1.zip");
+    }
+
+    @Test
+    public void createJavaModuleTypeModuleContextsTest() {
         String depolymentConfigStr = "{\n" +
                 "\t\"deploymentName\": \"dep1\",\n" +
                 "\t\"deploymentTag\": \"tag1\",\n" +
@@ -265,6 +440,29 @@ public class ConfigParseTest {
         assertEquals(moduleContext.getModuleName(), "module1");
         assertEquals(moduleContext.getProvider(), "tl");
         assertEquals(moduleContext.getJar(), "jar1");
+
+    }
+
+    @Test
+    public void createJsModuleTypeModuleContextsTest() {
+        String deploymentConfigStr = "{\n" +
+                "\t\"deploymentName\": \"dep1\",\n" +
+                "\t\"deploymentTag\": \"tag1\",\n" +
+                "\t\"appsYaml\": \"apps:\\n- name: app1\\n  modules:\\n    - name: module1\\n      moduleType: js\\n      buildName: build1\\n      provider: tl\\n      jsFile: \\\"js1.zip\\\"\"\n" +
+                "}";
+        JsonObject config = new JsonObject(deploymentConfigStr);
+        DeploymentConfig deploymentConfig = DeployConfigUtil.parseConfig(config);
+        ApplicationConfig applicationConfig = deploymentConfig.getAppsConfig().getApps().get(0);
+
+        List<ModuleContext> moduleContexts = DeployConfigUtil.createModuleContexts(applicationConfig);
+        ModuleContext moduleContext = moduleContexts.get(0);
+
+        assertEquals(moduleContext.getAppName(), "app1");
+        assertEquals(moduleContext.getBuildName(), "build1");
+        assertEquals(moduleContext.getModuleName(), "module1");
+        assertEquals(moduleContext.getModuleType(), "js");
+        assertEquals(moduleContext.getProvider(), "tl");
+        assertEquals(moduleContext.getJsFile(), "js1.zip");
 
     }
 

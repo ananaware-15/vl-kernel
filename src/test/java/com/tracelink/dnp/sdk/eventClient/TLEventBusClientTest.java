@@ -5,6 +5,7 @@ import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.database.Database;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.HttpCodedException;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
@@ -21,12 +22,16 @@ import com.tracelink.dnp.sdk.database.worldview.WorldviewDatabaseImpl;
 import com.tracelink.dnp.sdk.eventClient.testClasses.BootVerticle;
 import com.tracelink.dnp.sdk.events.client.TLEventClient;
 import com.tracelink.dnp.sdk.healthcheck.ApplicationHealthCheck;
+import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
+import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
+import com.tracelink.dnp.sdk.utils.TestInjector;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import io.jsonwebtoken.SignatureAlgorithm;
 import io.jsonwebtoken.security.Keys;
+import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.core.DeploymentOptions;
 import io.vertx.core.VertxOptions;
@@ -46,6 +51,8 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.Mockito;
+import org.powermock.api.mockito.PowerMockito;
+import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.reflect.Whitebox;
 
 import java.io.IOException;
@@ -73,11 +80,11 @@ import static org.mockito.ArgumentMatchers.any;
 @RunWith(VertxUnitRunner.class)
 public class TLEventBusClientTest {
 
-    private static final List<String> SYSTEM_PROPERTIES = Arrays.asList("local", "disableRouting", "skipVaultInit");
-    private Vertx vertx;
+    private static final List<String> SYSTEM_PROPERTIES = Arrays.asList("local", "disableRouting", "skipVaultInit", "debugVaultInst");
+    private static Vertx vertx;
     private PrefixLookupManager prefixLookupManager;
     private ContextLogger contextLogger;
-    private String deploymentId;
+    private static String deploymentId;
     private static TestingServer zkServer;
 
     @BeforeClass
@@ -101,6 +108,8 @@ public class TLEventBusClientTest {
         if (Objects.nonNull(zkServer)) {
             zkServer.stop();
         }
+        vertx.undeploy(deploymentId);
+        vertx.close();
     }
 
     @SuppressWarnings("ResultOfMethodCallIgnored")
@@ -156,8 +165,8 @@ public class TLEventBusClientTest {
         VaultKeyLoader vaultKeyLoader = Mockito.mock(VaultKeyLoader.class);
         KeyPair keyPair = Keys.keyPairFor(SignatureAlgorithm.RS256);
         Mockito.when(vaultKeyLoader.getPublicKey()).thenReturn(Try.success(keyPair.getPublic()));
-        Mockito.when(vaultKeyLoader.loadSecretFromVault()).thenReturn(Try.success(keyPair.getPublic()));
-        Try.run(() -> FieldUtils.writeDeclaredStaticField(VaultKeyLoader.class, "INSTANCE", vaultKeyLoader, true));
+        Mockito.when(vaultKeyLoader.loadSecretFromVault()).thenReturn(Single.just(keyPair.getPublic()));
+        TestInjector.setVaultKeyLoader(vaultKeyLoader);
 
         Path currentRelativePath = Paths.get("");
         String targetClasses = currentRelativePath.toAbsolutePath().toString() + "/target/classes/";
@@ -175,13 +184,13 @@ public class TLEventBusClientTest {
                 .doOnSuccess(id -> deploymentId = id)
                 .flatMap(id -> {
                     Path resourcesPath = Path.of(currentRelativePath.toAbsolutePath().toString() + "/src/test/resources");
-                    return SchemasRepo.getInstance(contextLogger).getSchemasFromDirPath(resourcesPath);
+                    return SchemasRepo.getInstance(vertx, contextLogger).getSchemasFromDirPath(resourcesPath);
                 })
                 .map(map -> map.entrySet().stream()
                         .filter(entry -> entry.getKey().startsWith("events/demo:"))
                         .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue)))
-                .flatMapCompletable(map -> SchemasRepo.getInstance(contextLogger).appendSchemasForApp("demo", map))
-                .blockingGet();
+                .flatMapCompletable(map -> SchemasRepo.getInstance(vertx, contextLogger).appendSchemasForApp("demo", map))
+                .test().awaitDone(10,TimeUnit.SECONDS);
     }
 
     // prepare all db will be use ahead.
@@ -207,8 +216,7 @@ public class TLEventBusClientTest {
 
     @After
     public void afterEach() {
-        vertx.undeploy(deploymentId);
-        vertx.close();
+
     }
 
     private HeadersInternalRequestHeaderV2 getHeaders(String eventName) {
@@ -286,7 +294,7 @@ public class TLEventBusClientTest {
                 .doOnSuccess(resp -> assertThat(resp.getMessage(), is("Hello: " + req.getMessage())))
                 .doOnError(Throwable::printStackTrace)
                 .test()
-                .awaitDone(5, TimeUnit.SECONDS)
+                .awaitDone(15, TimeUnit.SECONDS)
                 .assertComplete()
                 .assertNoErrors()
                 .assertNoTimeout();
@@ -307,7 +315,7 @@ public class TLEventBusClientTest {
                 .doOnError(Throwable::printStackTrace)
                 .test()
                 .awaitDone(5, TimeUnit.SECONDS)
-                .assertError(HttpCodedException.class)
+                .assertError(BadRequestException.class)
                 .assertNoTimeout();
     }
 }

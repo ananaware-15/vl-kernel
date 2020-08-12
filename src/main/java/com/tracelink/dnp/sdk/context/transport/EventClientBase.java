@@ -3,26 +3,37 @@ package com.tracelink.dnp.sdk.context.transport;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.DnpException;
+import com.tracelink.dnp.api.exceptions.GatewayTimeoutException;
+import com.tracelink.dnp.api.exceptions.HttpCodedException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
+import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
 import com.tracelink.dnp.sdk.events.client.models.HeaderInfo;
 import com.tracelink.dnp.sdk.events.client.models.TopicAndDeliveryOptions;
 import com.tracelink.dnp.sdk.events.client.models.VertxEvent;
+import com.tracelink.dnp.sdk.exceptions.TooManyRetriesException;
+import com.tracelink.dnp.sdk.metrics.EventBusMetrics;
+import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.ErrorHandlingUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
+import io.reactivex.Flowable;
 import io.reactivex.Single;
+import io.reactivex.functions.BiFunction;
 import io.vertx.core.eventbus.DeliveryOptions;
+import io.vertx.core.eventbus.ReplyException;
 import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.Message;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.Optional;
 
@@ -69,21 +80,19 @@ public class EventClientBase {
                                                                         Class<V> clazz) {
         return createEvent(eventName, appName, data)
                 .flatMap(this::sendMsg)
-                .flatMap(msg -> getBodyFromMessage(msg, clazz))
+                .flatMap(response -> Json.decodeValue(response, clazz).toSingle())
                 .onErrorResumeNext(ex -> Single.error(mapException(ex, eventName, appName)));
     }
 
     protected Single<String> sendRx(String eventName, String appName, TLObject data) {
         return createEvent(eventName, appName, data)
                 .flatMap(this::sendMsg)
-                .flatMap(this::getBodyFromMessage)
                 .onErrorResumeNext(ex -> Single.error(mapException(ex, eventName, appName)));
     }
 
     protected Single<String> sendRx(String eventName, String appName, String data) {
         return createEvent(eventName, appName, data)
                 .flatMap(this::sendMsg)
-                .flatMap(this::getBodyFromMessage)
                 .onErrorResumeNext(ex -> Single.error(mapException(ex, eventName, appName)));
     }
 
@@ -107,7 +116,7 @@ public class EventClientBase {
                 .doOnError(ex -> logger.error("Failed to create event: " + ex.getMessage()));
     }
 
-    private Single<Message<Object>> sendMsg(VertxEvent event) {
+    private Single<String> sendMsg(VertxEvent event) {
         String address;
         if (propertiesUtils.disableRouting()) {
             address = event.topic();
@@ -118,24 +127,51 @@ public class EventClientBase {
         }
 
         JsonObject payload = Optional.ofNullable(event.payload()).orElse(new JsonObject());
+
+        BiFunction<Throwable, Integer, Pair<Throwable, Integer>> zip = (ex, retryCount) -> {
+            logger.error("Failure response count:{} ex:{}", retryCount, ex.getClass().getSimpleName());
+            if (retryCount >= EnvironmentUtils.getEventRetries()) {
+                throw new TooManyRetriesException(ex);
+            }
+            return Pair.of(ex, retryCount);
+        };
+
+        return sendEvent(address, payload, event)
+                .retryWhen(errors ->
+                        errors
+                                .zipWith(Flowable.range(1, EnvironmentUtils.getEventRetries()), zip)
+                                .flatMap(pair -> {
+                                    if (pair.getLeft() instanceof ServiceTemporaryUnavailableException) {
+                                        String metricAppName;
+                                        if (propertiesUtils.disableRouting()) {
+                                            metricAppName = event.topic().split(":")[0];
+                                        } else {
+                                            metricAppName = event.prefix().replace(":", ".");
+                                        }
+                                        metricAppName.replace("-", "");
+
+                                        EventBusMetrics.getInstance().countRetry(metricAppName, pair.getRight());
+                                        return Flowable.just("");
+                                    } else {
+                                        return Flowable.<String>error(pair.getLeft());
+                                    }
+                                })
+
+                );
+    }
+
+    private Single<String> sendEvent(String eventTopic, JsonObject payload, VertxEvent event) {
         return vertx.eventBus()
-                .rxRequest(address, io.vertx.core.json.Json.encode(payload), event.deliveryOptions())
+                .rxRequest(eventTopic, io.vertx.core.json.Json.encode(payload), event.deliveryOptions())
+                .flatMap(this::getBodyFromMessage)
                 .doOnSuccess(ign -> logger.trace("Successfully handled event: {}", event.topic()))
-                .doOnError(e -> logger.error("Failed to handle event: {}", event.topic(), e));
+                .doOnError(e -> logger.trace("Failed to handle event: {}", event.topic(), e));
     }
 
     private Try<HeadersInternalResponseHeaderV2> transformExceptionOnError(HeadersInternalResponseHeaderV2 headers) {
         return Try.ofNullable(headers)
                 .filter(h -> !h.getIsErr())
                 .mapException(e -> errorUtils.convertHeaderToException(headers, logger));
-    }
-
-    private <T extends TLObject> Single<T> getBodyFromMessage(Message<Object> msg, Class<T> clazz) {
-        return Json.decodeValue(msg.headers().get("headerJson"), HeadersInternalResponseHeaderV2.class)
-                .flatMap(this::transformExceptionOnError)
-                .flatMap(h -> Json.decodeValue(msg.body().toString(), clazz))
-                .map(Single::just)
-                .getOrElseGet(Single::error);
     }
 
     private Single<String> getBodyFromMessage(Message<Object> msg) {
@@ -149,6 +185,25 @@ public class EventClientBase {
     private DnpException mapException(Throwable ex, String eventName, String appName) {
         if (ex instanceof DnpException) {
             return (DnpException) ex;
+        } else if (ex instanceof ReplyException) {
+            var replyException = (ReplyException) ex;
+            switch (replyException.failureType()) {
+                case TIMEOUT: {
+                    var splitMsg = replyException.getMessage().split("\\. ");
+                    var details = splitMsg[1].split(", repliedAddress: ");
+                    var msg = String.format("[%s] %s", details[1], splitMsg[0]);
+                    return new GatewayTimeoutException(msg);
+                }
+                case NO_HANDLERS: {
+                    return new NotFoundException(replyException.getMessage());
+
+                }
+                case RECIPIENT_FAILURE:
+                default:
+                    return new BadRequestException(ex.getMessage(), ex);
+            }
+        } else if (ex instanceof TooManyRetriesException) {
+            return new ServiceTemporaryUnavailableException(ex.getMessage(), ex);
         } else {
             String msg = "Failed to send event [" + eventName + "]";
             if (StringUtils.isNotEmpty(appName)) {

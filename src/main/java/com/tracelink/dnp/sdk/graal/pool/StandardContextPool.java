@@ -1,22 +1,25 @@
-package com.tracelink.dnp.sdk.graal;
+package com.tracelink.dnp.sdk.graal.pool;
 
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
+import com.tracelink.dnp.sdk.graal.GraalContextPool;
+import com.tracelink.dnp.sdk.graal.GraalEngine;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import org.apache.commons.collections4.MapUtils;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.pool2.impl.GenericObjectPool;
 import org.apache.commons.pool2.impl.GenericObjectPoolConfig;
 import org.graalvm.polyglot.Context;
 
 import java.util.Map;
 
-public class GraalContextPoolImpl implements GraalContextPool {
+public class StandardContextPool implements GraalContextPool {
 
-    static final int DEFAULT_MIN_IDLE = 1;
-    static final int DEFAULT_MAX_IDLE = 4;
-    static final int DEFAULT_MAX_TOTAL = 20;
+    public static final int DEFAULT_MIN_IDLE = 1;
+    public static final int DEFAULT_MAX_IDLE = 4;
+    public static final int DEFAULT_MAX_TOTAL = 20;
 
     private final GenericObjectPool<Context> contextPool;
     private final Map<String, Object> configMap;
@@ -27,7 +30,7 @@ public class GraalContextPoolImpl implements GraalContextPool {
      * @param engine    - Graal engine
      * @param configMap - Configuration
      */
-    GraalContextPoolImpl(GraalEngine engine, Map<String, Object> configMap) {
+    public StandardContextPool(GraalEngine engine, Map<String, Object> configMap) {
 
         GenericObjectPoolConfig<Context> config = new GenericObjectPoolConfig<>();
         config.setMinIdle(MapUtils.getInteger(configMap, "jsContextMinIdle", DEFAULT_MIN_IDLE));
@@ -35,14 +38,11 @@ public class GraalContextPoolImpl implements GraalContextPool {
         config.setMaxTotal(MapUtils.getInteger(configMap, "jsContextMaxTotal", DEFAULT_MAX_TOTAL));
         config.setBlockWhenExhausted(false);
 
-        Map<String, String> contextOptions;
-        if (configMap.containsKey("jsContextOptions")) {
-            String jsContextOptions = MapUtils.getString(configMap, "jsContextOptions");
-            contextOptions = Json.decodeValue(jsContextOptions, TypeReferences.MAP_STRING_STRING)
-                    .orElse(Maps.newHashMap());
-        } else {
-            contextOptions = Maps.newHashMap();
-        }
+        Map<String, String> contextOptions =
+                Try.ofNullable(MapUtils.getString(configMap, "jsContextOptions"))
+                        .filter(StringUtils::isNotEmpty)
+                        .flatMap(json -> Json.decodeValue(json, TypeReferences.MAP_STRING_STRING))
+                        .getOrElseGet(ex -> Maps.newHashMap());
 
         var factory = new GraalContextFactory(engine, contextOptions);
 
@@ -63,7 +63,7 @@ public class GraalContextPoolImpl implements GraalContextPool {
     @Override
     public Try<Context> borrowContext() {
         return Try.of(() -> contextPool.borrowObject(0))
-                .mapException(ex -> new ServiceTemporaryUnavailableException("Unable to allocate JS context"));
+                .mapException(ex -> new ServiceTemporaryUnavailableException("Unable to allocate JS context", ex));
     }
 
     /**
@@ -86,11 +86,12 @@ public class GraalContextPoolImpl implements GraalContextPool {
     public Map<String, Object> getStats() {
         return Map.of(
                 "numActive", contextPool.getNumActive(),
-                "numIdle", contextPool.getNumIdle()
+                "numIdle", contextPool.getNumIdle(),
+                "maxTotal", configMap.get("jsContextMaxTotal")
         );
     }
 
-    Map<String, Object> getConfig() {
+    public Map<String, Object> getConfig() {
         return configMap;
     }
 }

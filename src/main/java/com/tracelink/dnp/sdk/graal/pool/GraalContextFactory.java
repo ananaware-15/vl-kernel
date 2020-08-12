@@ -1,5 +1,6 @@
-package com.tracelink.dnp.sdk.graal;
+package com.tracelink.dnp.sdk.graal.pool;
 
+import com.tracelink.dnp.sdk.graal.GraalEngine;
 import com.tracelink.dnp.utils.functional.Try;
 import org.apache.commons.pool2.PooledObject;
 import org.apache.commons.pool2.PooledObjectFactory;

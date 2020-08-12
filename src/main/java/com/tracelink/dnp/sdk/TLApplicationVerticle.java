@@ -159,13 +159,15 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                                 .flatMapSingle(delegate -> delegate.loadSchemasToCacheRepo(moduleContext, scanResult))
                                 .flatMapSingle(delegate -> loadAuthzSecretKeyFromVault().toSingleDefault(delegate))
                                 .flatMapCompletable(delegate ->
-                                        delegate.registerConsumers(moduleContext, scanResult)
-                                                .onErrorResumeNext(ex -> {
-                                                    baseLogger.error("failed to register consumers", ex);
-                                                    return Completable.complete();
-                                                })
-                                                .andThen(
-                                                        delegate.startMessagePipelineManager(moduleContext, scanResult))
+                                        Completable.defer(() ->
+                                                delegate.registerConsumers(moduleContext, scanResult)
+                                                        .onErrorResumeNext(ex -> {
+                                                            baseLogger.error("failed to register consumers", ex);
+                                                            return Completable.complete();
+                                                        })
+                                                        .andThen(delegate.startMessagePipelineManager(moduleContext,
+                                                                scanResult))
+                                        )
                                 ));
     }
 
@@ -224,6 +226,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
         private Single<InternalDelegate> initialize(ModuleContext moduleContext) {
             return Try.of(() -> {
+                defaultLogger.info("Initializing delegate " + this.getClass().getName());
                 initialSettings = new InitialSettings(moduleContext.getConfigMap(), moduleContext);
                 if (Objects.isNull(initialSettings.getInternalHeader())) {
                     defaultLogger.error("Failed to create internal header, "
@@ -239,10 +242,11 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
         private Single<InternalDelegate> loadSchemasToCacheRepo(ModuleContext moduleContext,
                                                                 ScanResultHelper scanResultHelper) {
-            var moduleClasses = scanResultHelper.getModulesMap().getOrDefault(this.getClass(), Lists.newArrayList());
-            return Observable.fromIterable(moduleClasses)
-                    .flatMapCompletable(classHandler ->
-                            loadSchemasToCacheRepo(moduleContext, moduleClasses))
+            return Completable.fromAction(() ->
+                    defaultLogger.info("Loading schemas for " + this.getClass().getName()))
+                    .toSingleDefault(scanResultHelper.getModulesMap()
+                            .getOrDefault(this.getClass(), Lists.newArrayList()))
+                    .flatMapCompletable(moduleClasses -> loadSchemasToCacheRepo(moduleContext, moduleClasses))
                     .toSingleDefault(this);
         }
 

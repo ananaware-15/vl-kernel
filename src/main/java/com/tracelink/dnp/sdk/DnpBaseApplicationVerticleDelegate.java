@@ -58,7 +58,11 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     Completable loadSchemasToCacheRepo(ModuleContext moduleContext, List<Class> appModuleClasses) {
         return Observable.fromIterable(appModuleClasses)
                 .flatMapCompletable(appModuleClass ->
-                        loadJarSchemasToCacheRepo(moduleContext, appModuleClass, parent.getRxVertx(), defaultLogger));
+                        loadJarSchemasToCacheRepo(moduleContext, appModuleClass, parent.getRxVertx(), defaultLogger)
+                                .doOnError(error ->
+                                        defaultLogger.error("Failed to load " + getType() + " schemas ", error)))
+                .doOnError(error -> defaultLogger.error("Failed " + getType() + " schema loading ", error))
+                .doOnComplete(() -> defaultLogger.info("Successfully loaded {} schemas", getType()));
     }
 
     protected abstract Type getType();
@@ -117,7 +121,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                                 createAndRegisterProcessor(classHandler, configMapAsJsonObject)
                                         // ignore the error if handlers fail to register
                                         .onErrorComplete()))
-                .doOnComplete(() -> defaultLogger.debug("Total {} Event Handlers registered: {}",
+                .doOnComplete(() -> defaultLogger.info("Total {} Event Handlers registered: {}",
                         getType(), eventProcessors.size()));
     }
 

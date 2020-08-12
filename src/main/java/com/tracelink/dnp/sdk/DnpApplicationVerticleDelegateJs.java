@@ -43,8 +43,8 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
                                 StringUtils.joinWith("/", JS_DIRECTORY, moduleName),
                                 parent.getRxVertx(),
                                 defaultLogger))
-                        .doOnError(error -> defaultLogger.error("Failed to load JS schemas ", error)))
-                .doOnError(error -> defaultLogger.error("Failed JS schema loading ", error))
+                        .doOnError(error -> defaultLogger.error("Failed to load " + getType() + " schemas ", error)))
+                .doOnError(error -> defaultLogger.error("Failed " + getType() + " schema loading ", error))
                 .doOnComplete(() -> defaultLogger.info("Successfully loaded {} schemas", getType()));
     }
 
@@ -113,7 +113,7 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
                                 createAndRegisterProcessor(handlerInfo, configMapAsJsonObject)
                                         // ignore the error if handlers fail to register
                                         .onErrorComplete()))
-                .doOnComplete(() -> defaultLogger.debug("Total {} Event Handlers registered: {}",
+                .doOnComplete(() -> defaultLogger.info("Total {} Event Handlers registered: {}",
                         getType(), eventProcessors.size()));
     }
 

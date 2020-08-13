@@ -7,7 +7,6 @@ import com.tracelink.dnp.sdk.utils.TlLogHandler;
 import io.netty.buffer.Unpooled;
 import io.vertx.core.buffer.Buffer;
 import io.vertx.reactivex.core.Vertx;
-import org.apache.commons.lang3.tuple.Pair;
 import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.Engine;
 import org.graalvm.polyglot.EnvironmentAccess;
@@ -21,6 +20,7 @@ import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -138,18 +138,7 @@ public class GraalEngine {
      * @param buildOptions - Additional options for the context builder
      * @return New Graal Context
      */
-    @SafeVarargs
-    public final Context newContext(Pair<String, String>... buildOptions) {
-        return newContext(Arrays.asList(buildOptions));
-    }
-
-    /**
-     * Create a new Context.
-     *
-     * @param buildOptions - Additional options for the context builder
-     * @return New Graal Context
-     */
-    public Context newContext(List<Pair<String, String>> buildOptions) {
+    public Context newContext(Map<String, String> buildOptions) {
         final List<String> allowedClasses = Arrays.asList(
                 "java.lang.System",
                 "java.time.Instant",
@@ -158,7 +147,6 @@ public class GraalEngine {
                 "io.vertx.core.json.JsonObject");
 
         final Context.Builder builder = Context.newBuilder("js")
-                .engine(engine)
                 .allowCreateProcess(false)
                 .allowCreateThread(false)
                 .allowIO(true)
@@ -170,11 +158,23 @@ public class GraalEngine {
                 .allowHostClassLookup(allowedClasses::contains)
                 .option("js.intl-402", "true");
 
+        // When the "inspect" option is used Graal requires the Context to be on its own dedicated Engine
+        String keyword = "inspect";
+        String prefix = keyword + ".";
+        boolean attachToEngine = Optional.ofNullable(buildOptions)
+                .map(bo -> bo.keySet().stream().noneMatch(key -> key.equals(keyword) || key.startsWith(prefix)))
+                .orElse(true);
+
+        if (attachToEngine) {
+            builder.engine(engine);
+        }
+
         // allow specifying the custom ecma version
         builder.option("js.ecmascript-version", System.getProperty("js.ecmascript-version", "2019"));
 
         // Set any custom options
-        buildOptions.forEach(pair -> builder.option(pair.getLeft(), pair.getRight()));
+        Optional.ofNullable(buildOptions)
+                .ifPresent(bo -> bo.forEach(builder::option));
 
         Context context = builder.build();
 

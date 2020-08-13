@@ -1,22 +1,27 @@
-package com.tracelink.dnp.sdk.graal;
+package com.tracelink.dnp.sdk.graal.pool;
 
+import com.tracelink.dnp.sdk.graal.GraalEngine;
 import com.tracelink.dnp.utils.functional.Try;
 import org.apache.commons.pool2.PooledObject;
 import org.apache.commons.pool2.PooledObjectFactory;
 import org.apache.commons.pool2.impl.DefaultPooledObject;
 import org.graalvm.polyglot.Context;
 
+import java.util.Map;
+
 class GraalContextFactory implements PooledObjectFactory<Context> {
 
     private final GraalEngine engine;
+    private final Map<String, String> contextOptions;
 
-    public GraalContextFactory(GraalEngine engine) {
+    public GraalContextFactory(GraalEngine engine, Map<String, String> contextOptions) {
         this.engine = engine;
+        this.contextOptions = contextOptions;
     }
 
     @Override
     public PooledObject<Context> makeObject() {
-        return new DefaultPooledObject<>(engine.newContext());
+        return new DefaultPooledObject<>(engine.newContext(contextOptions));
     }
 
     @Override

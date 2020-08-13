@@ -13,6 +13,7 @@ import com.tracelink.dnp.api.context.transport.TransportClient;
 import com.tracelink.dnp.api.context.worldview.S3Client;
 import com.tracelink.dnp.api.context.worldview.TLDBClient;
 import com.tracelink.dnp.api.context.worldview.WorldviewClient;
+import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
 import com.tracelink.dnp.sdk.context.configuration.ConfigurationClientImpl;
 import com.tracelink.dnp.sdk.context.headers.HeadersImpl;
@@ -79,11 +80,11 @@ public class DnpContextImpl implements DnpContext {
             return getTldb(vertx, headers)
                     .map(tldb -> WorldviewClientImpl.builder()
                             .withTLDB(tldb)
-                            .withS3(getS3(headers.event(), logger, moduleContext))
+                            .withS3(getS3(vertx, headers.event(), logger, moduleContext))
                             .build());
         } else {
             return Maybe.fromCallable(() -> WorldviewClientImpl.builder()
-                    .withS3(getS3(headers.event(), logger, moduleContext))
+                    .withS3(getS3(vertx, headers.event(), logger, moduleContext))
                     .build());
         }
 
@@ -100,8 +101,13 @@ public class DnpContextImpl implements DnpContext {
                 .build());
     }
 
-    private static S3Client getS3(EventHeaders eventHeaders, ContextLogger logger, ModuleContext moduleContext) {
-        return AwsHub.getInstance(logger, moduleContext).getS3Client(eventHeaders);
+    private static S3Client getS3(
+            Vertx vertx,
+            EventHeaders eventHeaders,
+            ContextLogger logger,
+            ModuleContext moduleContext)
+            throws InternalServerErrorException {
+        return AwsHub.getInstance(vertx, logger, moduleContext).getS3Client(eventHeaders);
     }
 
     @Override

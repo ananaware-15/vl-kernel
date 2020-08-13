@@ -40,6 +40,7 @@ public class AwsHub {
     /**
      * AwsHub Constructor
      *
+     * @param vertx         Vertx instance
      * @param contextLogger Shared Logger {@link ContextLogger}
      * @param moduleContext Module context
      */
@@ -54,6 +55,7 @@ public class AwsHub {
     /**
      * Static Factory for AwsHub.
      *
+     * @param vertx         Vertx instance
      * @param contextLogger Shared Logger {@link ContextLogger}
      * @param moduleContext Module context
      * @return AwsHub. This is just a control container to manage AWS clients.
@@ -72,6 +74,7 @@ public class AwsHub {
      *
      * @param eventHeaders eventHeaders
      * @return S3Client instance
+     * @throws InternalServerErrorException if schemas for the app is not found
      */
     public S3Client getS3Client(EventHeaders eventHeaders) throws InternalServerErrorException {
         // try to get from cache
@@ -114,8 +117,8 @@ public class AwsHub {
                         appSchemas = getSchemasForApp(eventHeaders.appName());
                     } catch (Exception e) {
                         contextLogger.error(
-                                String.format("Unable to fetch schemas for app: %s, " +
-                                        "hence cannot initialize S3Client", eventHeaders.appName()));
+                                String.format("Unable to fetch schemas for app: %s, "
+                                        + "hence cannot initialize S3Client", eventHeaders.appName()));
                         throw e;
                     }
 
@@ -145,6 +148,7 @@ public class AwsHub {
      *
      * @param eventHeaders eventHeaders
      * @return S3ClientRx instance
+     * @throws InternalServerErrorException if schemas for the app is not found
      */
     public S3ClientRx getS3ClientRx(EventHeaders eventHeaders) throws InternalServerErrorException {
         // try to get from cache
@@ -188,8 +192,8 @@ public class AwsHub {
                         appSchemas = getSchemasForApp(eventHeaders.appName());
                     } catch (Exception e) {
                         contextLogger.error(
-                                String.format("Unable to fetch schemas for app: %s, " +
-                                        "hence cannot initialize S3Client", eventHeaders.appName()));
+                                String.format("Unable to fetch schemas for app: %s, "
+                                        + "hence cannot initialize S3Client", eventHeaders.appName()));
                         throw e;
                     }
 

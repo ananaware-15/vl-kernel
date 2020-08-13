@@ -57,7 +57,11 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         // init s3 metric registry
         S3MetricRegistry s3MetricRegistry =
                 new S3MetricRegistry(S3ClientImpl.class, appName);
-        s3ClientUnderTest = new S3ClientRxImpl(eventHeadersMock, awsClientConfiguration, awsS3Client, awsAsyncS3Client, s3MetricRegistry, contextLogger);
+
+        // init schemas for app
+        Map<String, String> appSchemas = new HashMap<>();
+
+        s3ClientUnderTest = new S3ClientRxImpl(eventHeadersMock, awsClientConfiguration, awsS3Client, awsAsyncS3Client, appSchemas, s3MetricRegistry, contextLogger);
     }
 
     public JsonObject createObjectForTesting() {
@@ -65,19 +69,21 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         jsonObject.put("my-test", "my-value");
         return jsonObject;
     }
+
     public PutObjectResponse putObjectForTesting(JsonObject jsonObject, S3Options s3Options, String keySuffix) {
         final PutObjectResponse[] out = {null};
         final Throwable[] err = {null};
-        Single<PutObjectResponse> single = s3ClientUnderTest.putObject(S3TypeEnum.DYNAMIC, testName.getMethodName()+keySuffix, jsonObject, s3Options);
+        Single<PutObjectResponse> single = s3ClientUnderTest.putObject(S3TypeEnum.DYNAMIC, testName.getMethodName() + keySuffix, jsonObject, s3Options);
         single.doOnSuccess(jo -> out[0] = jo)
                 .doOnError(t -> err[0] = t)
                 .test().awaitCount(1);
         Assert.assertTrue(err[0] == null);
-        Assert.assertTrue(out[0].sdkHttpResponse().statusCode()==200);
+        Assert.assertTrue(out[0].sdkHttpResponse().statusCode() == 200);
         return out[0];
     }
+
     public PutObjectResponse putObjectForTesting(JsonObject jsonObject, S3Options s3Options) {
-        return putObjectForTesting(jsonObject,s3Options,"");
+        return putObjectForTesting(jsonObject, s3Options, "");
     }
 
     @Test
@@ -92,7 +98,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         result.doOnSuccess(o -> obj[0] = o.getJsonObject("data"))
                 .doOnError(t -> err[0] = t)
                 .test().awaitCount(1);
-        Assert.assertTrue( err[0] == null);
+        Assert.assertTrue(err[0] == null);
         Assert.assertTrue("returned json object is null and shouldn't be", obj[0] != null);
         Assert.assertTrue(jsonObject.equals(obj[0]));
     }
@@ -102,22 +108,22 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         JsonObject jsonObject = createObjectForTesting();
 
         S3Options.Builder builder = S3Options.builder();
-        HashMap<String,String> map = new HashMap();
-        map.put("option1","option1_value");
+        HashMap<String, String> map = new HashMap();
+        map.put("option1", "option1_value");
         S3Options options = builder.withMetadata(map).build();
         putObjectForTesting(jsonObject, options);
 
         Object[] out = {null};
         Object[] err = {null};
-        Maybe<Map<String,String>> result = s3ClientUnderTest.getMetadata(S3TypeEnum.DYNAMIC, testName.getMethodName());
+        Maybe<Map<String, String>> result = s3ClientUnderTest.getMetadata(S3TypeEnum.DYNAMIC, testName.getMethodName());
         result.doOnSuccess(m -> out[0] = m)
                 .doOnError(t -> err[0] = t)
                 .test().awaitCount(1);
-        Assert.assertTrue( err[0] == null);
+        Assert.assertTrue(err[0] == null);
         Assert.assertTrue("returned map object is null and shouldn't be", out[0] != null);
 
-        Map<String,String> resultMap = (Map<String,String>) out[0];
-        Assert.assertEquals(resultMap.get("option1"),"option1_value");
+        Map<String, String> resultMap = (Map<String, String>) out[0];
+        Assert.assertEquals(resultMap.get("option1"), "option1_value");
     }
 
     @Test
@@ -153,22 +159,22 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
     @Test
     public void testDeleteListOfObjects() throws Exception {
         JsonObject jsonObject = createObjectForTesting();
-        putObjectForTesting(jsonObject, s3OptionsMock,"1");
-        putObjectForTesting(jsonObject, s3OptionsMock,"2");
-        putObjectForTesting(jsonObject, s3OptionsMock,"3");
+        putObjectForTesting(jsonObject, s3OptionsMock, "1");
+        putObjectForTesting(jsonObject, s3OptionsMock, "2");
+        putObjectForTesting(jsonObject, s3OptionsMock, "3");
 
         List<String> listOfCreatedKeys = new ArrayList<>();
         //create the objects
-        for(int i=1; i<4; i++) {
+        for (int i = 1; i < 4; i++) {
             Boolean[] bool = {null};
             Throwable[] err = {null};
-            Single<Boolean> single = s3ClientUnderTest.doesObjectExist(S3TypeEnum.DYNAMIC, testName.getMethodName()+String.valueOf(i));
+            Single<Boolean> single = s3ClientUnderTest.doesObjectExist(S3TypeEnum.DYNAMIC, testName.getMethodName() + String.valueOf(i));
             single.doOnSuccess(b -> bool[0] = b)
                     .doOnError(t -> err[0] = t)
                     .test().awaitCount(1);
             Assert.assertNotNull(bool[0]);
             Assert.assertTrue("doesObjectExist returned false", bool[0]);
-            listOfCreatedKeys.add(testName.getMethodName()+String.valueOf(i));
+            listOfCreatedKeys.add(testName.getMethodName() + String.valueOf(i));
         }
 
         //use the listOfCreatedKeys to delete them
@@ -179,10 +185,10 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 .doOnError(t -> err[0] = t)
                 .test().awaitCount(1);
         Assert.assertNull(err[0]);
-        Assert.assertTrue(deletionResult.get(0).size()==3);
+        Assert.assertTrue(deletionResult.get(0).size() == 3);
 
         //make sure they no longer exist
-        for(String key: listOfCreatedKeys) {
+        for (String key : listOfCreatedKeys) {
             Boolean[] bool = {null};
             Single<Boolean> found = s3ClientUnderTest.doesObjectExist(S3TypeEnum.DYNAMIC, key);
             found.doOnSuccess(b -> bool[0] = b)
@@ -205,7 +211,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         result.doOnSuccess(m -> out[0] = m)
                 .doOnError(t -> err[0] = t)
                 .test().awaitCount(1);
-        Assert.assertTrue( err[0] == null);
+        Assert.assertTrue(err[0] == null);
         Assert.assertArrayEquals(bytes, out[0]);
     }
 
@@ -225,7 +231,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 .test().awaitCount(1);
         Assert.assertNull(err[0]);
         Assert.assertNotNull(resp[0]);
-        Assert.assertTrue(resp[0].sdkHttpResponse().statusCode()==200);
+        Assert.assertTrue(resp[0].sdkHttpResponse().statusCode() == 200);
 
         JsonObject[] out = {null};
         err[0] = null;
@@ -255,15 +261,15 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         result.doOnSuccess(m -> out[0] = m)
                 .doOnError(t -> err[0] = t)
                 .test().awaitCount(1);
-        Assert.assertTrue(out[0].keyCount()==0);
+        Assert.assertTrue(out[0].keyCount() == 0);
         Assert.assertNull(err[0]);
     }
 
     @Test
     public void testListObjectsInPopulatedBucket() throws Exception {
         JsonObject jsonObject = createObjectForTesting();
-        putObjectForTesting(jsonObject, s3OptionsMock,"1");
-        putObjectForTesting(jsonObject, s3OptionsMock,"2");
+        putObjectForTesting(jsonObject, s3OptionsMock, "1");
+        putObjectForTesting(jsonObject, s3OptionsMock, "2");
 
         ListObjectsV2Response[] out = {null};
         Throwable[] err = {null};
@@ -271,7 +277,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         result.doOnSuccess(m -> out[0] = m)
                 .doOnError(t -> err[0] = t)
                 .test().awaitCount(1);
-        Assert.assertTrue(out[0].keyCount()==2);
+        Assert.assertTrue(out[0].keyCount() == 2);
         Assert.assertNull(err[0]);
     }
 
@@ -279,8 +285,8 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
     public void testListNextBatchOfObjects() throws Exception {
         JsonObject jsonObject = createObjectForTesting();
         List<String> objectList = new ArrayList<>();
-        for(int i=0; i<10; i++) {
-            putObjectForTesting(jsonObject, s3OptionsMock,"_" + String.valueOf(i));
+        for (int i = 0; i < 10; i++) {
+            putObjectForTesting(jsonObject, s3OptionsMock, "_" + String.valueOf(i));
             objectList.add(testName.getMethodName() + "_" + i);
         }
 
@@ -289,41 +295,41 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         //now get first batch of items
         S3Options.Builder builder = S3Options.builder().withMaxKeysToList(4);
         S3Options options = builder.build();
-        Maybe<ListObjectsV2Response> listResponse = s3ClientUnderTest.listObjects(S3TypeEnum.DYNAMIC, testName.getMethodName(),options);
+        Maybe<ListObjectsV2Response> listResponse = s3ClientUnderTest.listObjects(S3TypeEnum.DYNAMIC, testName.getMethodName(), options);
         listResponse.doOnSuccess(m -> out[0] = m)
                 .doOnError(t -> err[0] = t)
                 .test().awaitCount(1);
-        Assert.assertTrue(out[0].keyCount()==4);
+        Assert.assertTrue(out[0].keyCount() == 4);
         Assert.assertNull(err[0]);
 
         //and 2nd batch of items...
-        listResponse = s3ClientUnderTest.listNextBatchOfObjects(S3TypeEnum.DYNAMIC, testName.getMethodName(),out[0].nextContinuationToken(),options);
+        listResponse = s3ClientUnderTest.listNextBatchOfObjects(S3TypeEnum.DYNAMIC, testName.getMethodName(), out[0].nextContinuationToken(), options);
         listResponse.doOnSuccess(m -> out[0] = m)
                 .doOnError(t -> err[0] = t)
                 .test().awaitCount(1);
-        Assert.assertTrue(out[0].keyCount()==4);
+        Assert.assertTrue(out[0].keyCount() == 4);
         Assert.assertNull(err[0]);
 
         //and the last 2 items
-        listResponse = s3ClientUnderTest.listNextBatchOfObjects(S3TypeEnum.DYNAMIC, testName.getMethodName(),out[0].nextContinuationToken(),options);
+        listResponse = s3ClientUnderTest.listNextBatchOfObjects(S3TypeEnum.DYNAMIC, testName.getMethodName(), out[0].nextContinuationToken(), options);
         listResponse.doOnSuccess(m -> out[0] = m)
                 .doOnError(t -> err[0] = t)
                 .test().awaitCount(1);
-        Assert.assertTrue(out[0].keyCount()==2);
+        Assert.assertTrue(out[0].keyCount() == 2);
         Assert.assertNull(err[0]);
     }
 
     @Test
     public void testMultipartUpload() throws Exception {
         //to do a multi-part upload at least 1 part must be >= 5MB
-        byte[] bytesPart1 = new byte[1024*1024*5];
+        byte[] bytesPart1 = new byte[1024 * 1024 * 5];
         new Random().nextBytes(bytesPart1);
         byte[] bytesPart2 = new byte[4000];
         new Random().nextBytes(bytesPart2);
 
         CreateMultipartUploadResponse[] out = {null};
         Throwable[] err = {null};
-        Single<CreateMultipartUploadResponse> start = s3ClientUnderTest.createMultipartUpload(S3TypeEnum.DYNAMIC,testName.getMethodName());
+        Single<CreateMultipartUploadResponse> start = s3ClientUnderTest.createMultipartUpload(S3TypeEnum.DYNAMIC, testName.getMethodName());
         start.doOnSuccess(m -> out[0] = m)
                 .doOnError(t -> err[0] = t)
                 .test().awaitCount(1);
@@ -351,7 +357,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
         //mark completion
         CompleteMultipartUploadResponse[] completeMultipartUploadResponse = {null};
-        Single<CompleteMultipartUploadResponse> lastStep = s3ClientUnderTest.completeMultipartUpload(S3TypeEnum.DYNAMIC,testName.getMethodName(),completedParts,uploadId);
+        Single<CompleteMultipartUploadResponse> lastStep = s3ClientUnderTest.completeMultipartUpload(S3TypeEnum.DYNAMIC, testName.getMethodName(), completedParts, uploadId);
         lastStep.doOnSuccess(m -> completeMultipartUploadResponse[0] = m)
                 .doOnError(t -> err[0] = t)
                 .test().awaitCount(1);
@@ -361,14 +367,14 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
     @Test
     public void testAbortMultipartUpload() throws Exception {
         //to do a multi-part upload at least 1 part must be >= 5MB
-        byte[] bytesPart1 = new byte[1024*1024*5];
+        byte[] bytesPart1 = new byte[1024 * 1024 * 5];
         new Random().nextBytes(bytesPart1);
         byte[] bytesPart2 = new byte[4000];
         new Random().nextBytes(bytesPart2);
 
         CreateMultipartUploadResponse[] out = {null};
         Throwable[] err = {null};
-        Single<CreateMultipartUploadResponse> start = s3ClientUnderTest.createMultipartUpload(S3TypeEnum.DYNAMIC,testName.getMethodName());
+        Single<CreateMultipartUploadResponse> start = s3ClientUnderTest.createMultipartUpload(S3TypeEnum.DYNAMIC, testName.getMethodName());
         start.doOnSuccess(m -> out[0] = m)
                 .doOnError(t -> err[0] = t)
                 .test().awaitCount(1);
@@ -392,7 +398,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         single.doOnSuccess(m -> abortMultipartUploadResponse[0] = m)
                 .doOnError(t -> err[0] = t)
                 .test().awaitCount(1);
-        Assert.assertTrue(abortMultipartUploadResponse[0].sdkHttpResponse().statusCode()==204);
+        Assert.assertTrue(abortMultipartUploadResponse[0].sdkHttpResponse().statusCode() == 204);
     }
 
 
@@ -403,11 +409,11 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
         String[] string = {null};
         Throwable[] err = {null};
-        Single<String> single = s3ClientUnderTest.getPresignedUrl(S3TypeEnum.DYNAMIC,testName.getMethodName(),10);
+        Single<String> single = s3ClientUnderTest.getPresignedUrl(S3TypeEnum.DYNAMIC, testName.getMethodName(), 10);
         single.doOnSuccess(m -> string[0] = m)
                 .doOnError(t -> err[0] = t)
                 .test().awaitCount(1);
-        Assert.assertTrue(string[0]!=null);
+        Assert.assertTrue(string[0] != null);
 
 
         Single<byte[]> bytes = s3ClientUnderTest.getPresignedObjectBytes(string[0]);

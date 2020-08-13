@@ -37,6 +37,7 @@ import io.vertx.reactivex.ext.healthchecks.HealthChecks;
 import io.vertx.reactivex.ext.web.Router;
 import io.vertx.reactivex.ext.web.RoutingContext;
 import io.vertx.reactivex.micrometer.PrometheusScrapingHandler;
+import org.apache.commons.io.FileUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
@@ -64,26 +65,50 @@ import static java.lang.String.format;
 public class TLKernelVerticle extends TLBaseVerticle {
 
     private static String bucket_name = "";
+    private static final String JS_MODULE = "js";
+    private static final String JS_PATH = "build/output/js";
     private final String currentDir = System.getProperty("user.dir");
     private final Map<String, Pair<String, String>> deploymentIds = Maps.newHashMap();
     private static DeploymentConfig deploymentConfig;
-    private ContextLogger kernelLogger;
+    private static ContextLogger kernelLogger;
     final ConfigChange configChangeItem = new ConfigChange();
     private Router router;
     private PublishSubject<ConfigChange> configChangePublisher;
 
 
-    private static Maybe<DeploymentData> expandJarToTmpDir(Vertx vertx, DeploymentData dd) {
+    private static Maybe<DeploymentData> expandJarToTmpDir(Vertx vertx, DeploymentData dd, String moduleType) {
         return vertx.rxExecuteBlocking(promise -> {
             ResourceUtils.expandJarToTempDirectory(dd.jarPath())
-                        .map(dd::setExpandedPath)
-                        .onSuccess((Consumer<DeploymentData>) promise::complete)
-                        .onFailure(promise::fail);
+                    .map(tempDirPath -> moveTempDirIfJs(tempDirPath, moduleType))
+                    .map(dd::setExpandedPath)
+                    .onSuccess((Consumer<DeploymentData>) promise::complete)
+                    .onFailure(promise::fail);
         });
     }
 
+    /**
+     * Using moveDirectoryToDirectory- it moves the temp directory within build/output/js. Reason since we don't have
+     * unique module Names we can't rely of keeping the folder name same as module name, thus keeping the modules
+     * under tmp directory but within build/output/js. Use case -> 3 manifest for one app
+     * Ex1 manifest1 -> build/output/js/temp_dnp1032424001880085475/mod1
+     *     manifest2 -> build/output/js/temp_dnp10655936865892420217/mod1
+     *     manifest3 -> build/output/js/temp_dnp10655936865896134689/mod1
+     * @param tempDirPath expanded path location
+     * @param moduleType moduleTYpe
+     * @return path based on moduleType
+     */
+    private static Path moveTempDirIfJs(Path tempDirPath, String moduleType) {
+        if (!StringUtils.equalsIgnoreCase(moduleType, JS_MODULE)) {
+            return tempDirPath;
+        }
+        Try.run(() -> FileUtils.moveDirectoryToDirectory(tempDirPath.toFile(), new File(JS_PATH), true))
+                .onFailure(err -> kernelLogger.error("Error While moving tmp directory to js location", err));
+        var finalModuleLocation = StringUtils.join(JS_PATH, "/", tempDirPath.getFileName());
+        return Path.of(finalModuleLocation);
+    }
+
     private static Maybe<DeploymentData> createTemplateVerticle(DeploymentData dd) {
-        return ResourceUtils.createTemplateVerticle(dd.expandJarToTempDirectory())
+        return ResourceUtils.createTemplateVerticle(dd.expandArtifactToTempDirectory())
                     .map(dd::setTemplateVerticle)
                     .toMaybe();
     }
@@ -364,17 +389,16 @@ public class TLKernelVerticle extends TLBaseVerticle {
         storeDeploymentId(jarName, result);
     }
 
-    private Single<Pair<String, String>> invokeDeploy(ModuleContext moduleContext) {
+    private Single<Pair<String, String>> invokeDeploy(ModuleContext moduleContext, String artifact) {
         final String isoGroup = UUID.randomUUID().toString();
-        String jarName = moduleContext.getJar();
-        kernelLogger.info(format("Starting deployment [%s]", jarName));
+        kernelLogger.info(format("Starting deployment [%s]", artifact));
 
         return Try.of(DeploymentData::new)
                 .map((dd) -> dd.setModuleContext(moduleContext))
-                .map((dd) -> dd.setJarLocation(currentDir + "/" + jarName))
-                .map((dd) -> dd.setJarFile(new File(dd.jarLocation())))
+                .map((dd) -> dd.setArtifactLocation(currentDir + "/" + artifact))
+                .map((dd) -> dd.setArtifact(new File(dd.artifactLocation())))
                 .toMaybe()
-                .flatMap(dd -> expandJarToTmpDir(vertx, dd))
+                .flatMap(dd -> expandJarToTmpDir(vertx, dd, moduleContext.getModuleType()))
                 .flatMap(TLKernelVerticle::createTemplateVerticle)
                 .map((dd) -> createDeploymentOptions(isoGroup, dd))
                 .flatMapSingle(this::vertxDeployVerticle)
@@ -384,7 +408,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
     }
 
     private DeploymentData createDeploymentOptions(String isoGroup, DeploymentData deploymentData) {
-        Path paths = deploymentData.expandJarToTempDirectory();
+        Path paths = deploymentData.expandArtifactToTempDirectory();
         JsonObject jsonDepOptions = new JsonObject();
         jsonDepOptions.put("isolationGroup", isoGroup);
         jsonDepOptions.put("extraClasspath", Collections.singletonList(paths.toString()));
@@ -395,8 +419,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
     private JsonObject createDeploymentOptionsConfig(DeploymentData deploymentData) {
 
-        String jarLocation = deploymentData.jarLocation();
-        Path paths = deploymentData.expandJarToTempDirectory();
+        String jarLocation = deploymentData.artifactLocation();
+        Path paths = deploymentData.expandArtifactToTempDirectory();
         ModuleContext moduleContext = deploymentData.moduleContext();
         Map<String, Object> moduleConfigMap = getModuleConfigMap(moduleContext);
 
@@ -436,10 +460,11 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
     private Single<Pair<String, String>> deployVerticle(ModuleContext moduleContext) {
 
-        String jarName = moduleContext.getJar();
-        return downloadJarFromBucket(jarName)
-                .flatMap(jarSingle -> invokeDeploy(moduleContext))
-                .doOnSuccess(res -> processDeploymentResult(jarName, res))
+        var artifact = StringUtils.equals(moduleContext.getModuleType(), JS_MODULE) ? moduleContext.getJsFile() :
+                moduleContext.getJar();
+        return downloadArtifactFromBucket(artifact, moduleContext.getModuleType())
+                .flatMap(pathToArtifact -> invokeDeploy(moduleContext, pathToArtifact))
+                .doOnSuccess(res -> processDeploymentResult(artifact, res))
                 .doOnError(e -> kernelLogger.error("Error in deploying verticle", e));
     }
 
@@ -452,13 +477,13 @@ public class TLKernelVerticle extends TLBaseVerticle {
      * <p>This method download jar from a given bucket.
      * </p>
      *
-     * @param jarName download jar from bucket
+     * @param artifact download jar from bucket
+     * @param moduleType indicates js or java moduleType
      * @return Returns completable object
      * @since 1.0
      */
-    private Single<String> downloadJarFromBucket(String jarName) {
-
-        kernelLogger.info(format("Downloading jarfile [%s]", jarName));
+    private Single<String> downloadArtifactFromBucket(String artifact, String moduleType) {
+        kernelLogger.info("Downloading {} artifact [{}]", moduleType, artifact);
 
         var cred = DefaultCredentialsProvider.builder()
                 .build();
@@ -466,17 +491,17 @@ public class TLKernelVerticle extends TLBaseVerticle {
         final S3AsyncClient s3 = S3AsyncClient.builder()
                 .credentialsProvider(cred).region(Region.US_EAST_1).build();
 
-        File outputFile = new File(currentDir + "/" + jarName);
+        File outputFile = new File(currentDir + "/" + artifact);
 
         if (outputFile.exists()) {
             kernelLogger.info("File exists");
-            return Single.just(jarName);
+            return Single.just(artifact);
         } else {
             outputFile.getParentFile().mkdirs();
-            return vertx.rxExecuteBlocking(promise -> getFile(promise, s3, jarName, outputFile))
-                    .doOnSuccess(item -> kernelLogger.info("Downloaded Jar file " + jarName))
-                    .doOnError(e -> kernelLogger.error("Failed to download Jar file " + jarName))
-                    .map(item -> jarName)
+            return vertx.rxExecuteBlocking(promise -> getFile(promise, s3, artifact, outputFile))
+                    .doOnSuccess(item -> kernelLogger.info("Downloaded Jar file " + artifact))
+                    .doOnError(e -> kernelLogger.error("Failed to download Jar file " + artifact))
+                    .map(item -> artifact)
                     .toSingle();
         }
 
@@ -498,10 +523,10 @@ public class TLKernelVerticle extends TLBaseVerticle {
     static class DeploymentData {
 
         private DeploymentOptions deploymentOptions;
-        private File jarFile;
-        private Path expandJarToTempDirectory;
+        private File artifact;
+        private Path expandArtifactToTempDirectory;
         private String templateVerticle;
-        private String jarLocation;
+        private String artifactLocation;
         private ModuleContext moduleContext;
 
         public ModuleContext moduleContext() {
@@ -523,22 +548,22 @@ public class TLKernelVerticle extends TLBaseVerticle {
             return deploymentOptions;
         }
 
-        public DeploymentData setJarFile(File jarFile) {
-            this.jarFile = jarFile;
+        public DeploymentData setArtifact(File artifact) {
+            this.artifact = artifact;
             return this;
         }
 
         public String jarPath() {
-            return jarFile.getPath();
+            return artifact.getPath();
         }
 
-        public DeploymentData setExpandedPath(Path expandJarToTempDirectory) {
-            this.expandJarToTempDirectory = expandJarToTempDirectory;
+        public DeploymentData setExpandedPath(Path expandArtifactToTempDirectory) {
+            this.expandArtifactToTempDirectory = expandArtifactToTempDirectory;
             return this;
         }
 
-        public Path expandJarToTempDirectory() {
-            return expandJarToTempDirectory;
+        public Path expandArtifactToTempDirectory() {
+            return expandArtifactToTempDirectory;
         }
 
         public DeploymentData setTemplateVerticle(String templateVerticle) {
@@ -550,13 +575,13 @@ public class TLKernelVerticle extends TLBaseVerticle {
             return templateVerticle;
         }
 
-        public DeploymentData setJarLocation(String jarLocation) {
-            this.jarLocation = jarLocation;
+        public DeploymentData setArtifactLocation(String artifactLocation) {
+            this.artifactLocation = artifactLocation;
             return this;
         }
 
-        public String jarLocation() {
-            return jarLocation;
+        public String artifactLocation() {
+            return artifactLocation;
         }
 
         public String javaDeploymentName() {

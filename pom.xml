@@ -79,8 +79,14 @@
 
         <dependency>
             <groupId>com.tracelink</groupId>
-            <artifactId>vertx-core</artifactId>
-            <version>4.0.0-milestone5-tl</version>
+            <artifactId>lib-admin-utils</artifactId>
+            <version>1.0.4</version>
+            <exclusions>
+                <exclusion>
+                    <groupId>com.fasterxml.jackson.core</groupId>
+                    <artifactId>jackson-databind</artifactId>
+                </exclusion>
+            </exclusions>
         </dependency>
 
         <dependency>
@@ -320,23 +326,18 @@
             <artifactId>ignite-zookeeper</artifactId>
             <version>${ignite.version}</version>
         </dependency>
-        <dependency>
-            <groupId>com.tracelink</groupId>
-            <artifactId>lib-admin-utils</artifactId>
-            <version>1.0.2</version>
-            <exclusions>
-                <exclusion>
-                    <groupId>com.fasterxml.jackson.core</groupId>
-                    <artifactId>jackson-databind</artifactId>
-                </exclusion>
-            </exclusions>
-        </dependency>
 
         <!-- Test dependencies -->
         <dependency>
             <groupId>io.vertx</groupId>
             <artifactId>vertx-unit</artifactId>
             <scope>test</scope>
+            <exclusions>
+                <exclusion>
+                    <groupId>io.vertx</groupId>
+                    <artifactId>vertx-core</artifactId>
+                </exclusion>
+            </exclusions>
         </dependency>
         <dependency>
             <groupId>junit</groupId>
@@ -418,11 +419,13 @@
             <groupId>org.testcontainers</groupId>
             <artifactId>localstack</artifactId>
             <version>1.14.3</version>
+            <scope>test</scope>
         </dependency>
         <dependency>
             <groupId>cloud.localstack</groupId>
             <artifactId>localstack-utils</artifactId>
             <version>0.2.1</version>
+            <scope>test</scope>
         </dependency>
 
 
@@ -536,18 +539,18 @@
                         </configuration>
                     </execution>
                     <!--<execution>-->
-                        <!--<id>add-generated-resources-to-test</id>-->
-                        <!--<phase>generate-test-resources</phase>-->
-                        <!--<goals>-->
-                            <!--<goal>add-test-resource</goal>-->
-                        <!--</goals>-->
-                        <!--<configuration>-->
-                            <!--<resources>-->
-                                <!--<resource>-->
-                                    <!--<directory>${basedir}/target/generated-resources</directory>-->
-                                <!--</resource>-->
-                            <!--</resources>-->
-                        <!--</configuration>-->
+                    <!--<id>add-generated-resources-to-test</id>-->
+                    <!--<phase>generate-test-resources</phase>-->
+                    <!--<goals>-->
+                    <!--<goal>add-test-resource</goal>-->
+                    <!--</goals>-->
+                    <!--<configuration>-->
+                    <!--<resources>-->
+                    <!--<resource>-->
+                    <!--<directory>${basedir}/target/generated-resources</directory>-->
+                    <!--</resource>-->
+                    <!--</resources>-->
+                    <!--</configuration>-->
                     <!--</execution>-->
                 </executions>
             </plugin>

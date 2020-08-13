@@ -17,29 +17,36 @@ import io.vertx.reactivex.core.Vertx;
  * one application can only have one TLMessagePipelineManager
  */
 public class MPFMessagePipelineManagerRegistry {
-    private static TLMessagePipelineManager tlMessagePipelineManager;
-    private static volatile boolean initialized = false;
+    private TLMessagePipelineManager tlMessagePipelineManager;
+    private volatile boolean initialized = false;
 
     /**
-     * To get the message pipeline manager
-     * @return  message pipeline manager
+     * Get registry instance.
+     *
+     * @return Global registry instance
      */
-    public static TLMessagePipelineManager getTlMessagePipelineManager() {
+    public static MPFMessagePipelineManagerRegistry getInstance() {
+        return MPFMessagePipelineManagerRegistryInner.INSTANCE;
+    }
+
+    /**
+     * To get the message pipeline manager.
+     *
+     * @return message pipeline manager
+     */
+    public TLMessagePipelineManager getTlMessagePipelineManager() {
         if (!initialized) {
             throw new IllegalStateException("MPFConfigRetrieverRegistry not initialized");
         }
         return tlMessagePipelineManager;
     }
 
-    public static MPFMessagePipelineManagerRegistry getInstance() {
-        return MPFMessagePipelineManagerRegistryInner.INSTANCE;
-    }
-
     /**
-     * Method to initialize MPFMessagePipelineManagerRegistry
-     * @param moduleContext     - moduleContext
-     * @param contextLogger     - logger
-     * @param vertx             - vertx
+     * Method to initialize MPFMessagePipelineManagerRegistry.
+     *
+     * @param moduleContext - moduleContext
+     * @param contextLogger - logger
+     * @param vertx         - vertx
      */
     public synchronized void init(ModuleContext moduleContext, ContextLogger contextLogger, Vertx vertx) {
         if (!initialized) {
@@ -49,6 +56,6 @@ public class MPFMessagePipelineManagerRegistry {
     }
 
     private static class MPFMessagePipelineManagerRegistryInner {
-        private static MPFMessagePipelineManagerRegistry INSTANCE = new MPFMessagePipelineManagerRegistry();
+        private static final MPFMessagePipelineManagerRegistry INSTANCE = new MPFMessagePipelineManagerRegistry();
     }
 }

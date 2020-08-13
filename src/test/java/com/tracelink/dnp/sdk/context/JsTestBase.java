@@ -50,11 +50,9 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
 
-@RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 @PrepareForTest({MPFConfigRetrieverRegistry.class, ProducerRegistry.class, KafkaProducer.class})
-@Ignore
 public class JsTestBase extends ContextTestHelper {
     protected static final long TIMEOUT = 10000;
 
@@ -72,7 +70,7 @@ public class JsTestBase extends ContextTestHelper {
 
     private final String sourceCodeLocation;
 
-    protected JsTestBase() {
+    public JsTestBase() {
         this("");
     }
 
@@ -114,11 +112,11 @@ public class JsTestBase extends ContextTestHelper {
         TLDBClientsCache.getInstance().init(vertx);
         TLDBClientsRxCache.getInstance().init(vertx);
 
-        MPFConfigRetrieverRegistry mpfConfigRetrieverRegistry = mock(MPFConfigRetrieverRegistry.class);
         MPFConfigRetriever mpfConfigRetriever = mock(MPFConfigRetriever.class);
+        MPFConfigRetrieverRegistry mpfConfigRetrieverRegistry = mock(MPFConfigRetrieverRegistry.class);
+        when(mpfConfigRetrieverRegistry.getTlMpfConfigRetriever()).thenReturn(mpfConfigRetriever);
 
         mockStatic(MPFConfigRetrieverRegistry.class);
-        when(MPFConfigRetrieverRegistry.getTlMpfConfigRetriever()).thenReturn(mpfConfigRetriever);
         when(MPFConfigRetrieverRegistry.getInstance()).thenReturn(mpfConfigRetrieverRegistry);
 
         KafkaProducer kafkaProducer = mock(KafkaProducer.class);

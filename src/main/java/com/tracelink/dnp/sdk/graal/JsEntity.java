@@ -26,6 +26,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
+import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -64,32 +65,16 @@ public class JsEntity {
      *                         from graalContextPool.
      * @param funcName         the java script function name to be executed.
      * @param funcArgs         the java script args of the function to be executed.
-     * @return returns a Try with graal Value of the execution result.
+     * @return returns a Try with JSON String value of the execution result.
      */
-    public Try<Value> execute(GraalContextPool graalContextPool,
-                              DnpContextJs dnpContextJs,
-                              String funcName,
-                              Object... funcArgs) {
-        return graalContextPool.borrowContext()
-                .map(dnpContextJs::init)
-                .flatMap(jsctx -> execute(jsctx, funcName, funcArgs))
-                .andFinally(() -> graalContextPool.returnContext(dnpContextJs.getContext()));
-    }
-
-    /**
-     * Executes a java script function of the source code of this entity synchronously.
-     *
-     * @param dnpContextJs the DnpContextJs that will be used to evaluate java script function and its arguments.
-     *                     This method expects that the DnpContextJs is already initialized with a graal context.
-     * @param funcName     the java script function name to be executed.
-     * @param funcArgs     the java script args of the function to be executed.
-     * @return returns a Try with graal Value of the execution result.
-     */
-    private Try<Value> execute(DnpContextJs dnpContextJs,
+    public Try<String> execute(GraalContextPool graalContextPool,
+                               DnpContextJs dnpContextJs,
                                String funcName,
                                Object... funcArgs) {
-        return Try.ofNullable(dnpContextJs.getContext())
-                .flatMap(gctx -> execute(gctx, funcName, funcArgs));
+        return Try.of(() -> asyncExecute(graalContextPool, dnpContextJs, funcName, funcArgs).blockingGet())
+                .mapException(ex -> (ex instanceof UnsupportedOperationException || Objects.isNull(ex.getCause()))
+                        ? ex
+                        : ex.getCause());
     }
 
     /**
@@ -163,25 +148,8 @@ public class JsEntity {
         return graalContextPool.borrowContext()
                 .map(dnpContextJs::init)
                 .toSingle()
-                .flatMap(jsctx -> asyncExecute(jsctx, funcName, funcArgs))
+                .flatMap(jsctx -> asyncExecute(jsctx.getContext(), funcName, funcArgs))
                 .doFinally(() -> graalContextPool.returnContext(dnpContextJs.getContext()));
-    }
-
-    /**
-     * Executes a java script function of the source code of this entity asynchronously.
-     * Note that the function must be asynchronous and return a Promise.
-     *
-     * @param dnpContextJs the DnpContextJs that will be used to evaluate java script function and its arguments.
-     *                     This method expects that the DnpContextJs is already initialized with a graal context.
-     * @param funcName     the java script function name to be executed.
-     * @param funcArgs     the java script args of the function to be executed.
-     * @return returns a Single with graal Value as a String of the execution result.
-     */
-    private Single<String> asyncExecute(DnpContextJs dnpContextJs,
-                                        String funcName,
-                                        Object... funcArgs) {
-        return Single.just(dnpContextJs.getContext())
-                .flatMap(gctx -> asyncExecute(gctx, funcName, funcArgs));
     }
 
     /**
@@ -226,7 +194,13 @@ public class JsEntity {
         };
 
         execute(context, funcName, funcArgs)
-                .andThen(promise -> promise.invokeMember("then", onResolve, onReject))
+                .andThen(value -> {
+                    if (value.hasMember("then")) {
+                        value.invokeMember("then", onResolve, onReject);
+                    } else {
+                        onResolve.execute(value);
+                    }
+                })
                 .onFailure(future::completeExceptionally);
         return future;
     }
@@ -240,11 +214,19 @@ public class JsEntity {
     private Try<String> getReturnValue(Value arg) {
         return Try.ofNullable(arg)
                 .filter(x -> !x.isNull())
+                .filter(Value::isString)
+                .map(Value::asString)
+                .recoverWith(ex -> getReturnValueMap(arg));
+    }
+
+    private Try<String> getReturnValueMap(Value arg) {
+        return Try.ofNullable(arg)
+                .filter(x -> !x.isNull())
                 .map(x -> x.as(Map.class))
                 .filter(MapUtils::isNotEmpty)
                 .flatMap(Json::encode)
                 .recoverWith(ex -> ex instanceof NoSuchElementException
-                        ? Try.failure(genError("No data returned"))
+                        ? Try.failure(new UnsupportedOperationException("No data returned"))
                         : Try.failure(ex));
     }
 

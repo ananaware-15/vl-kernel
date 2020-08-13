@@ -6,11 +6,14 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.AwsClient;
 import com.tracelink.dnp.api.context.worldview.S3Client;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
+import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
+import io.vertx.reactivex.core.Vertx;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
 
@@ -22,6 +25,8 @@ import java.util.concurrent.TimeUnit;
 public class AwsHub {
 
     private static final Map<String, AwsHub> CONCURRENT_HUBMAP = Maps.newConcurrentMap();
+
+    private final Vertx vertx;
     private final AwsClientConfiguration clientConfig;
     private final ContextLogger contextLogger;
     private final AwsClientsCache clientsCache;
@@ -38,7 +43,8 @@ public class AwsHub {
      * @param contextLogger Shared Logger {@link ContextLogger}
      * @param moduleContext Module context
      */
-    private AwsHub(ContextLogger contextLogger, ModuleContext moduleContext) {
+    private AwsHub(Vertx vertx, ContextLogger contextLogger, ModuleContext moduleContext) {
+        this.vertx = vertx;
         this.clientConfig = AwsClientConfigRegistry.getConfig(contextLogger, moduleContext);
         this.contextLogger = contextLogger;
         // (cache size: 50, time to live: 60 minutes)
@@ -52,10 +58,10 @@ public class AwsHub {
      * @param moduleContext Module context
      * @return AwsHub. This is just a control container to manage AWS clients.
      */
-    public static AwsHub getInstance(ContextLogger contextLogger, ModuleContext moduleContext) {
+    public static AwsHub getInstance(Vertx vertx, ContextLogger contextLogger, ModuleContext moduleContext) {
         String module = moduleContext.getModuleName();
         if (!CONCURRENT_HUBMAP.containsKey(module)) {
-            CONCURRENT_HUBMAP.put(module, new AwsHub(contextLogger, moduleContext));
+            CONCURRENT_HUBMAP.put(module, new AwsHub(vertx, contextLogger, moduleContext));
         }
         return CONCURRENT_HUBMAP.get(module);
     }
@@ -67,7 +73,7 @@ public class AwsHub {
      * @param eventHeaders eventHeaders
      * @return S3Client instance
      */
-    public S3Client getS3Client(EventHeaders eventHeaders) {
+    public S3Client getS3Client(EventHeaders eventHeaders) throws InternalServerErrorException {
         // try to get from cache
         AwsClient s3ClientFromCache = getClient(clientConfig.getRegion(), eventHeaders.dataSpace(), S3Client.class);
         if (s3ClientFromCache != null && s3ClientFromCache instanceof S3Client) {
@@ -102,12 +108,24 @@ public class AwsHub {
                     S3MetricRegistry s3MetricRegistry =
                             new S3MetricRegistry(S3ClientImpl.class, eventHeaders.appName());
 
+                    // get schemas
+                    Map<String, String> appSchemas;
+                    try {
+                        appSchemas = getSchemasForApp(eventHeaders.appName());
+                    } catch (Exception e) {
+                        contextLogger.error(
+                                String.format("Unable to fetch schemas for app: %s, " +
+                                        "hence cannot initialize S3Client", eventHeaders.appName()));
+                        throw e;
+                    }
+
                     // create worldview s3 client instance
                     S3Client s3Client = new S3ClientImpl(
                             eventHeaders,
                             clientConfig,
                             awsS3Client,
                             awsS3AsyncClient,
+                            appSchemas,
                             s3MetricRegistry,
                             contextLogger);
 
@@ -128,7 +146,7 @@ public class AwsHub {
      * @param eventHeaders eventHeaders
      * @return S3ClientRx instance
      */
-    public S3ClientRx getS3ClientRx(EventHeaders eventHeaders) {
+    public S3ClientRx getS3ClientRx(EventHeaders eventHeaders) throws InternalServerErrorException {
         // try to get from cache
         AwsClient s3ClientRxFromCache =
                 getClient(clientConfig.getRegion(), eventHeaders.dataSpace(), S3ClientRx.class);
@@ -164,12 +182,24 @@ public class AwsHub {
                     S3MetricRegistry s3MetricRegistry =
                             new S3MetricRegistry(S3ClientRxImpl.class, eventHeaders.appName());
 
+                    // get schemas
+                    Map<String, String> appSchemas;
+                    try {
+                        appSchemas = getSchemasForApp(eventHeaders.appName());
+                    } catch (Exception e) {
+                        contextLogger.error(
+                                String.format("Unable to fetch schemas for app: %s, " +
+                                        "hence cannot initialize S3Client", eventHeaders.appName()));
+                        throw e;
+                    }
+
                     // create worldview s3 client rx instance
                     S3ClientRx s3ClientRx = new S3ClientRxImpl(
                             eventHeaders,
                             clientConfig,
                             awsS3Client,
                             awsS3AsyncClient,
+                            appSchemas,
                             s3MetricRegistry,
                             contextLogger);
 
@@ -209,5 +239,23 @@ public class AwsHub {
             }
         }
         return null;
+    }
+
+    /**
+     * @param appName Application name
+     * @return Schemas
+     * @throws InternalServerErrorException If unable to fetch schemas for the app
+     */
+    private Map<String, String> getSchemasForApp(String appName) throws InternalServerErrorException {
+        // try to get schemas from SchemasRepo
+        try {
+            return SchemasRepo
+                    .getInstance(this.vertx, contextLogger)
+                    .getSchemasForApp(appName).blockingGet();
+        } catch (Exception e) {
+            contextLogger.info(String.format("Unable to fetch schemas for application: %s", appName));
+            throw new InternalServerErrorException(
+                    String.format("Unable to fetch schemas for application: %s", appName), e);
+        }
     }
 }

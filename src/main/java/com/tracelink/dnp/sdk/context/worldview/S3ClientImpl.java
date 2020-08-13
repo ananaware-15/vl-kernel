@@ -62,6 +62,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
      * @param clientConfig   {@link AwsClientConfiguration}
      * @param s3Client       Aws S3 client
      * @param s3AsyncClient  Aws S3 async client
+     * @param appSchemas     Application schemas (required for validating modeled JSON objects)
      * @param metricRegistry S3 Metric Registry
      * @param contextLogger  context logger {@link ContextLogger}
      */
@@ -70,6 +71,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
             AwsClientConfiguration clientConfig,
             software.amazon.awssdk.services.s3.S3Client s3Client,
             S3AsyncClient s3AsyncClient,
+            Map<String, String> appSchemas,
             S3MetricRegistry metricRegistry,
             ContextLogger contextLogger) {
         super(headers, clientConfig, s3Client, s3AsyncClient, contextLogger);

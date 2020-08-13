@@ -1,7 +1,6 @@
 package com.tracelink.dnp.sdk.context.worldview;
 
 import com.tracelink.dnp.api.context.DnpContext;
-import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.TLDBClient;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
@@ -21,17 +20,17 @@ import io.reactivex.Single;
 
 import java.util.List;
 
-public class TLDBClientDelegator extends TLDBClientDelegatorBase implements TLDBClient {
+public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
 
     private final TLDBClientRx dbRx;
-    private DnpContext context;
+    private DnpContext dnpContext;
 
-    public TLDBClientDelegator(TLDBClientRx dbRx) {
+    public TLDBClientImpl(TLDBClientRx dbRx) {
         this.dbRx = dbRx;
     }
 
-    public TLDBClientDelegator setContext(DnpContext context) {
-        this.context = context;
+    public TLDBClientImpl setContext(DnpContext dnpContext) {
+        this.dnpContext = dnpContext;
         return this;
     }
 
@@ -65,13 +64,13 @@ public class TLDBClientDelegator extends TLDBClientDelegatorBase implements TLDB
     }
 
     @Override
-    public Try<WriteResult> insertOne(String json, WriteContext context) {
-        return blockingTry(dbRx.insertOne(json, context));
+    public Try<WriteResult> insertOne(String json, WriteContext writeContext) {
+        return blockingTry(dbRx.insertOne(json, writeContext));
     }
 
     @Override
-    public Try<ReadResult> getOne(String key, ReadContext context) {
-        return blockingTry(dbRx.getOne(key, context));
+    public Try<ReadResult> getOne(String key, ReadContext readContext) {
+        return blockingTry(dbRx.getOne(key, readContext));
     }
 
     @Override
@@ -80,43 +79,43 @@ public class TLDBClientDelegator extends TLDBClientDelegatorBase implements TLDB
     }
 
     @Override
-    public Try<ReadResult> getOneLatest(String key, ReadContext context) {
-        return blockingTry(dbRx.getOneLatest(key, context));
+    public Try<ReadResult> getOneLatest(String key, ReadContext readContext) {
+        return blockingTry(dbRx.getOneLatest(key, readContext));
     }
 
     @Override
-    public Try<WriteResult> saveOne(String json, WriteContext context) {
-        return blockingTry(dbRx.saveOne(json, context));
+    public Try<WriteResult> saveOne(String json, WriteContext writeContext) {
+        return blockingTry(dbRx.saveOne(json, writeContext));
     }
 
     @Override
-    public Try<DeleteResult> deleteOne(String key, WriteContext context) {
-        return blockingTry(dbRx.deleteOne(key, context));
+    public Try<DeleteResult> deleteOne(String key, WriteContext writeContext) {
+        return blockingTry(dbRx.deleteOne(key, writeContext));
     }
 
     @Override
-    public Try<WriteResult> insertMany(List<String> jsons, WriteContext context) {
-        return blockingTry(dbRx.insertMany(jsons, context));
+    public Try<WriteResult> insertMany(List<String> jsons, WriteContext writeContext) {
+        return blockingTry(dbRx.insertMany(jsons, writeContext));
     }
 
     @Override
-    public Try<WriteResult> saveMany(List<String> jsons, WriteContext context) {
-        return blockingTry(dbRx.saveMany(jsons, context));
+    public Try<WriteResult> saveMany(List<String> jsons, WriteContext writeContext) {
+        return blockingTry(dbRx.saveMany(jsons, writeContext));
     }
 
     @Override
-    public Try<DeleteResult> deleteMany(List<String> keys, WriteContext context) {
-        return blockingTry(dbRx.deleteMany(keys, context));
+    public Try<DeleteResult> deleteMany(List<String> keys, WriteContext writeContext) {
+        return blockingTry(dbRx.deleteMany(keys, writeContext));
     }
 
     @Override
-    public Try<BatchWriteResult> batchWrite(WriteBatch batch, WriteContext context) {
-        return blockingTry(dbRx.batchWrite(batch, context));
+    public Try<BatchWriteResult> batchWrite(WriteBatch batch, WriteContext writeContext) {
+        return blockingTry(dbRx.batchWrite(batch, writeContext));
     }
 
     @Override
-    public Try<ReadResult> getMany(List<String> keys, ReadContext context) {
-        return blockingTry(dbRx.getMany(keys, context));
+    public Try<ReadResult> getMany(List<String> keys, ReadContext readContext) {
+        return blockingTry(dbRx.getMany(keys, readContext));
     }
 
     @Override
@@ -125,13 +124,13 @@ public class TLDBClientDelegator extends TLDBClientDelegatorBase implements TLDB
     }
 
     @Override
-    public Try<ReadResult> getManyLatest(List<String> keys, ReadContext context) {
-        return blockingTry(dbRx.getManyLatest(keys, context));
+    public Try<ReadResult> getManyLatest(List<String> keys, ReadContext readContext) {
+        return blockingTry(dbRx.getManyLatest(keys, readContext));
     }
 
     @Override
-    public Try<ReadResult> scan(String lastScanKey, int pageSize, ReadContext context) {
-        return blockingTry(dbRx.scan(lastScanKey, pageSize, context));
+    public Try<ReadResult> scan(String lastScanKey, int pageSize, ReadContext readContext) {
+        return blockingTry(dbRx.scan(lastScanKey, pageSize, readContext));
     }
 
     @Override
@@ -140,13 +139,13 @@ public class TLDBClientDelegator extends TLDBClientDelegatorBase implements TLDB
     }
 
     @Override
-    public Try<ReadResult> scanLatest(String lastScanKey, int pageSize, ReadContext context) {
-        return blockingTry(dbRx.scanLatest(lastScanKey, pageSize, context));
+    public Try<ReadResult> scanLatest(String lastScanKey, int pageSize, ReadContext readContext) {
+        return blockingTry(dbRx.scanLatest(lastScanKey, pageSize, readContext));
     }
 
     @Override
-    public Try<ReadResult> query(Query query, ReadContext context) {
-        return blockingTry(dbRx.query(query, context));
+    public Try<ReadResult> query(Query query, ReadContext readContext) {
+        return blockingTry(dbRx.query(query, readContext));
     }
 
     @Override
@@ -155,8 +154,8 @@ public class TLDBClientDelegator extends TLDBClientDelegatorBase implements TLDB
     }
 
     @Override
-    public Try<ReadResult> queryLatest(Query query, ReadContext context) {
-        return blockingTry(dbRx.queryLatest(query, context));
+    public Try<ReadResult> queryLatest(Query query, ReadContext readContext) {
+        return blockingTry(dbRx.queryLatest(query, readContext));
     }
 
     @Override

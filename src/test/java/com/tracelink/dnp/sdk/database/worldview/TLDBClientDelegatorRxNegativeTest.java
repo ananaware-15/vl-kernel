@@ -5,8 +5,8 @@ import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
-import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientDelegatorRx;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
+import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxNegativeTestImp;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.wv.client.api.TLDatabaseRx;
@@ -53,7 +53,7 @@ public class TLDBClientDelegatorRxNegativeTest {
                 .setDbName(DB_NAME)
                 .build();
 
-        TLDBClientRxImpl clientRxImpl = TLDBClientRxImpl.builder()
+        TLDBDelegator clientRxImpl = TLDBDelegator.builder()
                 .withVertx(vertx)
                 .withDbName(dbConfig.getDbName())
                 .withAppName(dbConfig.getAppName())
@@ -62,7 +62,7 @@ public class TLDBClientDelegatorRxNegativeTest {
                 .build();
         Whitebox.setInternalState(clientRxImpl, "internalDatabase", internalTLDB);
 
-        clientRx = new TLDBClientDelegatorRx(clientRxImpl);
+        clientRx = new TLDBClientRxImpl(clientRxImpl);
     }
 
     @After

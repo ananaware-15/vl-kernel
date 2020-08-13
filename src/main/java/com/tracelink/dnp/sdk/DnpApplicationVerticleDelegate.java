@@ -6,7 +6,7 @@ import com.tracelink.dnp.api.module.DnpApplicationModule;
 import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientsRxCache;
+import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
@@ -24,7 +24,7 @@ final class DnpApplicationVerticleDelegate extends DnpBaseApplicationVerticleDel
         super(parent);
         //All singletons, caches specific to this type are initialized here
         // and uninitialized in rxUnRegisterConsumers method
-        TLDBClientsRxCache.getInstance().init(getVertex());
+        TLDBDelegatorsCache.getInstance().init(getVertex());
         TLOpaClient.getInstance().init(getVertex());
     }
 
@@ -100,7 +100,7 @@ final class DnpApplicationVerticleDelegate extends DnpBaseApplicationVerticleDel
         return getModuleContext()
                 //removing tldb client from cache
                 .doOnSuccess(mdCtx ->
-                        TLDBClientsRxCache.getInstance().removeClientsForApp(mdCtx.getAppName()))
+                        TLDBDelegatorsCache.getInstance().removeClientsForApp(mdCtx.getAppName()))
                 .doOnSuccess(mdCtx ->
                         defaultLogger.info("Application {} successfully removed tldb client from cache ... ",
                                 mdCtx.getAppName()))

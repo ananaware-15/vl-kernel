@@ -9,7 +9,6 @@ import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalR
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
-import com.tracelink.dnp.sdk.context.worldview.TLDBClientsCache;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientsRxCache;
 import com.tracelink.dnp.sdk.graal.GraalContextPool;
 import com.tracelink.dnp.sdk.graal.GraalEngine;
@@ -111,7 +110,6 @@ public class JsTestBase extends ContextTestHelper {
 
         PrefixLookupRegistry.setPrefixLookupManager(prefixLookupManager);
 
-        TLDBClientsCache.getInstance().init(vertx);
         TLDBClientsRxCache.getInstance().init(vertx);
 
         MPFConfigRetrieverRegistry mpfConfigRetrieverRegistry = mock(MPFConfigRetrieverRegistry.class);

@@ -1,8 +1,9 @@
 package com.tracelink.dnp.sdk.context.worldview;
 
-import com.google.common.collect.Maps;
+import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.TLDBClient;
+import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
@@ -14,46 +15,23 @@ import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
-import com.tracelink.dnp.sdk.context.SchemaRepoObserver;
-import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.worldview.request.WriteBatchImpl;
-import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
-import io.vertx.reactivex.core.Vertx;
 
 import java.util.List;
-import java.util.Map;
 
-public class TLDBClientImpl implements TLDBClient, SchemaRepoObserver {
+public class TLDBClientDelegator extends TLDBClientDelegatorBase implements TLDBClient {
 
-    private TLDBClientRxImpl dbRx;
+    private final TLDBClientRx dbRx;
+    private DnpContext context;
 
-    private Map<String, String> topicToSchemaMap = Maps.newHashMap();
-
-    /**
-     * Constructor for TLDBClientImpl.
-     *
-     * keep it public for testing purpose
-     *
-     * @param dbRx TLDBClientRxImpl will be used by TLDBClientImpl
-     */
-    public TLDBClientImpl(TLDBClientRxImpl dbRx) {
+    public TLDBClientDelegator(TLDBClientRx dbRx) {
         this.dbRx = dbRx;
     }
 
-    public static Builder builder() {
-        return new Builder();
-    }
-
-    /**
-     * Initialize the db instance. It will create db if not exist and insert schemas.
-     *
-     * @param logger logger
-     * @return initiated db instance
-     */
-    public TLDBClientImpl initDbInstance(ContextLogger logger) {
-        dbRx.initDbInstance(logger);
+    public TLDBClientDelegator setContext(DnpContext context) {
+        this.context = context;
         return this;
     }
 
@@ -64,10 +42,10 @@ public class TLDBClientImpl implements TLDBClient, SchemaRepoObserver {
      * @param <T> result type
      * @return Try for the blocking get result
      */
-    private static <T> Try<T> blockingTry(Single<T> single) {
+    private <T> Try<T> blockingTry(Single<T> single) {
         return Try.ofNullable(single)
                 .map(Single::blockingGet)
-                .mapException(TLDBClientImpl::handleException);
+                .mapException(this::handleException);
     }
 
     /**
@@ -77,26 +55,13 @@ public class TLDBClientImpl implements TLDBClient, SchemaRepoObserver {
      * @param th exception
      * @return DnpException
      */
-    private static DnpException handleException(Throwable th) {
+    private DnpException handleException(Throwable th) {
         Throwable cause = th.getCause();
         if (cause instanceof DnpException) {
             return (DnpException) cause;
         } else {
             return new InternalServerErrorException("unexpected error.", cause);
         }
-    }
-
-    /**
-     * Insert Schemas with worldview api.
-     *
-     * "Admin" method, not used by users.
-     *
-     * @param schemas to be inserted
-     * @param logger logger received
-     * @return WriteResult from insertSchema
-     */
-    public Try<WriteResult> insertSchema(List<String> schemas, ContextLogger logger) {
-        return blockingTry(dbRx.insertSchema(schemas, logger));
     }
 
     @Override
@@ -197,57 +162,5 @@ public class TLDBClientImpl implements TLDBClient, SchemaRepoObserver {
     @Override
     public WriteBatch createWriteBatch() {
         return new WriteBatchImpl();
-    }
-
-    @Override
-    public void update(SchemasRepo repo, String appName, Map<String, String> newItems) {
-        dbRx.update(repo, appName, newItems);
-    }
-
-    @Override
-    public void remove(SchemasRepo repo, String appName) {
-        dbRx.remove(repo, appName);
-    }
-
-    public static class Builder {
-
-        private TLDBClientRxImpl.Builder builder = TLDBClientRxImpl.builder();
-
-        public Builder() {}
-
-        public Builder withAppName(String val) {
-            builder.withAppName(val);
-            return this;
-        }
-
-        public Builder withDbName(String val) {
-            builder.withDbName(val);
-            return this;
-        }
-
-        public Builder withDataspace(String val) {
-            builder.withDataspace(val);
-            return this;
-        }
-
-        public Builder withVertx(Vertx val) {
-            builder.withVertx(val);
-            return this;
-        }
-
-        public Builder withContextLogger(ContextLogger val) {
-            builder.withContextLogger(val);
-            return this;
-        }
-
-        /**
-         * Build the tldb client
-         *
-         * @return tldb client
-         */
-        public TLDBClientImpl build() {
-            TLDBClientRxImpl dbRx = builder.build();
-            return new TLDBClientImpl(dbRx);
-        }
     }
 }

@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.database.worldview;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.TLDBClient;
+import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
@@ -11,7 +12,8 @@ import com.tracelink.dnp.api.context.worldview.tldb.result.DeleteResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
 import com.tracelink.dnp.api.exceptions.DnpException;
-import com.tracelink.dnp.sdk.context.worldview.TLDBClientImpl;
+import com.tracelink.dnp.sdk.context.worldview.TLDBClientDelegator;
+import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.wv.client.api.TLDatabaseRx;
@@ -40,7 +42,7 @@ import static org.junit.Assert.fail;
 /**
  * This class includes all positive unit tests for TLDBClientImpl.java
  */
-public class TLDBClientImplPositiveTest {
+public class TLDBClientDelegatorPositiveTest {
 
     private ContextLogger logger = DnpLoggerFactory.builder().createLogger("TLDBclientImplTest");
 
@@ -63,16 +65,16 @@ public class TLDBClientImplPositiveTest {
                 .setDbName(DB_NAME)
                 .build();
 
-        client = TLDBClientImpl.builder()
+        TLDBClientRx clientRxImpl = TLDBClientRxImpl.builder()
                 .withVertx(vertx)
                 .withDbName(dbConfig.getDbName())
                 .withAppName(dbConfig.getAppName())
                 .withDataspace(dbConfig.getDataspace())
                 .withContextLogger(logger)
                 .build();
+        Whitebox.setInternalState(clientRxImpl, "internalDatabase", internalTLDB);
 
-        Whitebox.setInternalState(Whitebox.getInternalState(client, "dbRx"),
-                "internalDatabase", internalTLDB);
+        client = new TLDBClientDelegator(clientRxImpl);
     }
 
     @After

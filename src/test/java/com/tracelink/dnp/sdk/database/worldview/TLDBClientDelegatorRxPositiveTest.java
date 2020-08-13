@@ -11,6 +11,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.result.DeleteResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
 import com.tracelink.dnp.api.exceptions.DnpException;
+import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientDelegatorRx;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
@@ -40,7 +41,7 @@ import static org.junit.Assert.fail;
 /**
  * This class includes all positive unit tests for TLDBClientRxImpl.java
  */
-public class TLDBClientRxImplPositiveTest {
+public class TLDBClientDelegatorRxPositiveTest {
 
     private ContextLogger logger = DnpLoggerFactory.builder().createLogger("TLDBClientRxImplTest");
 
@@ -63,15 +64,16 @@ public class TLDBClientRxImplPositiveTest {
                 .setDbName(DB_NAME)
                 .build();
 
-        clientRx = TLDBClientRxImpl.builder()
+        TLDBClientRxImpl clientRxImpl = TLDBClientRxImpl.builder()
                 .withVertx(vertx)
                 .withDbName(dbConfig.getDbName())
                 .withAppName(dbConfig.getAppName())
                 .withDataspace(dbConfig.getDataspace())
                 .withContextLogger(logger)
                 .build();
+        Whitebox.setInternalState(clientRxImpl, "internalDatabase", internalTLDB);
 
-        Whitebox.setInternalState(clientRx, "internalDatabase", internalTLDB);
+        clientRx = new TLDBClientDelegatorRx(clientRxImpl);
     }
 
     @After

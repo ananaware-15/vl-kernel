@@ -41,7 +41,7 @@ public class DnpContextJs implements TLContext {
         this.logger = new ContextLoggerJs(delegate.log());
         this.policyClient = new PolicyClientJs(delegate.policy(), this::createPromise);
         this.transportClient = new TransportClientJs(delegate.transport(), this::createPromise);
-        this.worldviewClient = new WorldviewClientJs(delegate.worldview(), delegate.log());
+        this.worldviewClient = new WorldviewClientJs(delegate.worldview(), this::createPromise, delegate);
     }
 
     /**

@@ -84,9 +84,8 @@ public class DnpContextBuilderTest extends ContextTestHelper {
         eventBus = mock(EventBus.class);
         vaultKeyLoader = mock(VaultKeyLoader.class);
         PowerMockito.when(vertx.eventBus()).thenReturn(eventBus);
-        Whitebox.setInternalState(MPFConfigRetrieverRegistry.class, "initialized", true);
-        ProducerRegistry producerRegistry = ProducerRegistry.getInstance();
-        Whitebox.setInternalState(producerRegistry, "initialized", true);
+        Whitebox.setInternalState(MPFConfigRetrieverRegistry.getInstance(), "initialized", true);
+        Whitebox.setInternalState(ProducerRegistry.getInstance(), "initialized", true);
 
         defaultConfig = new JsonObject();
         defaultConfig.put("initialOwner", "test");

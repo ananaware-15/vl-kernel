@@ -181,10 +181,10 @@ public class TLDBTestUtils {
     }
 
     public static void mockTLDBClientRxInit() {
-        TLDBDelegator client = PowerMockito.mock(TLDBDelegator.class);
-        PowerMockito.when(client.initDbInstance(ArgumentMatchers.any(ContextLogger.class))).thenReturn(client);
+        TLDBDelegator delegator = PowerMockito.mock(TLDBDelegator.class);
+        PowerMockito.when(delegator.initDbInstance(ArgumentMatchers.any(ContextLogger.class))).thenReturn(delegator);
         TLDBDelegator.Builder builder = PowerMockito.spy(TLDBDelegator.builder());
-        PowerMockito.when(builder.build()).thenReturn(client);
+        PowerMockito.when(builder.build()).thenReturn(delegator);
         PowerMockito.mockStatic(TLDBDelegator.class);
         PowerMockito.when(TLDBDelegator.builder()).thenReturn(builder);
     }

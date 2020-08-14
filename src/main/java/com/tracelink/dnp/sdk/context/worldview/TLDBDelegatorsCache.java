@@ -2,7 +2,6 @@ package com.tracelink.dnp.sdk.context.worldview;
 
 import com.google.common.cache.LoadingCache;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.sdk.cache.TLCache;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
@@ -67,9 +66,9 @@ public class TLDBDelegatorsCache implements TLCache {
      * @param dbConfig contains information such as dbName, dsName, and appName
      * @return Try of the client
      */
-    public Maybe<TLDBClientRx> getClient(Vertx vertx, DbConfig dbConfig) {
+    public Maybe<TLDBDelegator> getClient(Vertx vertx, DbConfig dbConfig) {
         return vertx.rxExecuteBlocking(promise -> Try.of(() -> tldbClients.get(dbConfig))
-                .onSuccess((Consumer<TLDBClientRx>) promise::complete)
+                .onSuccess((Consumer<TLDBDelegator>) promise::complete)
                 .onFailure(promise::fail)
         );
     }

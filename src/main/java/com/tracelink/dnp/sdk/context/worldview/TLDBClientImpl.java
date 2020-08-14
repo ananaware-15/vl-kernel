@@ -1,8 +1,8 @@
 package com.tracelink.dnp.sdk.context.worldview;
 
 import com.tracelink.dnp.api.context.DnpContext;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.TLDBClient;
-import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
@@ -11,10 +11,10 @@ import com.tracelink.dnp.api.context.worldview.tldb.result.BatchWriteResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.DeleteResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
-import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.sdk.context.worldview.request.WriteBatchImpl;
+import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
 
@@ -22,17 +22,15 @@ import java.util.List;
 
 /**
  * TLDB non-rx client. This client will be created for each event.
- *
- * FIXME:
- * In order to be compatible with Workflow changes, this client will inject dnpContext into each write/read context.
- * Remove the injection after refactoring Workflow to dependent on the dnpContext directly in this client.
  */
 public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
 
-    private final TLDBClientRx dbRx;
+    private static final ContextLogger DEFAULT_LOGGER = DnpLoggerFactory.builder().createLogger(TLDBClientImpl.class);
+
+    private final TLDBDelegator dbRx;
     private DnpContext dnpContext;
 
-    public TLDBClientImpl(TLDBClientRx dbRx) {
+    public TLDBClientImpl(TLDBDelegator dbRx) {
         this.dbRx = dbRx;
     }
 
@@ -72,97 +70,97 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
 
     @Override
     public Try<WriteResult> insertOne(String json, WriteContext writeContext) {
-        return blockingTry(dbRx.insertOne(json, addDnpContext(writeContext)));
+        return blockingTry(dbRx.insertOne(json, packContext(writeContext)));
     }
 
     @Override
     public Try<ReadResult> getOne(String key, ReadContext readContext) {
-        return blockingTry(dbRx.getOne(key, addDnpContext(readContext)));
+        return blockingTry(dbRx.getOne(key, packContext(readContext)));
     }
 
     @Override
     public Try<ReadResult> getOneAfterTransaction(String key, long dbTxId, ReadContext readContext) {
-        return blockingTry(dbRx.getOneAfterTransaction(key, dbTxId, addDnpContext(readContext)));
+        return blockingTry(dbRx.getOneAfterTransaction(key, dbTxId, packContext(readContext)));
     }
 
     @Override
     public Try<ReadResult> getOneLatest(String key, ReadContext readContext) {
-        return blockingTry(dbRx.getOneLatest(key, addDnpContext(readContext)));
+        return blockingTry(dbRx.getOneLatest(key, packContext(readContext)));
     }
 
     @Override
     public Try<WriteResult> saveOne(String json, WriteContext writeContext) {
-        return blockingTry(dbRx.saveOne(json, addDnpContext(writeContext)));
+        return blockingTry(dbRx.saveOne(json, packContext(writeContext)));
     }
 
     @Override
     public Try<DeleteResult> deleteOne(String key, WriteContext writeContext) {
-        return blockingTry(dbRx.deleteOne(key, addDnpContext(writeContext)));
+        return blockingTry(dbRx.deleteOne(key, packContext(writeContext)));
     }
 
     @Override
     public Try<WriteResult> insertMany(List<String> jsons, WriteContext writeContext) {
-        return blockingTry(dbRx.insertMany(jsons, addDnpContext(writeContext)));
+        return blockingTry(dbRx.insertMany(jsons, packContext(writeContext)));
     }
 
     @Override
     public Try<WriteResult> saveMany(List<String> jsons, WriteContext writeContext) {
-        return blockingTry(dbRx.saveMany(jsons, addDnpContext(writeContext)));
+        return blockingTry(dbRx.saveMany(jsons, packContext(writeContext)));
     }
 
     @Override
     public Try<DeleteResult> deleteMany(List<String> keys, WriteContext writeContext) {
-        return blockingTry(dbRx.deleteMany(keys, addDnpContext(writeContext)));
+        return blockingTry(dbRx.deleteMany(keys, packContext(writeContext)));
     }
 
     @Override
     public Try<BatchWriteResult> batchWrite(WriteBatch batch, WriteContext writeContext) {
-        return blockingTry(dbRx.batchWrite(batch, addDnpContext(writeContext)));
+        return blockingTry(dbRx.batchWrite(batch, packContext(writeContext)));
     }
 
     @Override
     public Try<ReadResult> getMany(List<String> keys, ReadContext readContext) {
-        return blockingTry(dbRx.getMany(keys, addDnpContext(readContext)));
+        return blockingTry(dbRx.getMany(keys, packContext(readContext)));
     }
 
     @Override
     public Try<ReadResult> getManyAfterTransaction(List<String> keys, long dbTxId, ReadContext readContext) {
-        return blockingTry(dbRx.getManyAfterTransaction(keys, dbTxId, addDnpContext(readContext)));
+        return blockingTry(dbRx.getManyAfterTransaction(keys, dbTxId, packContext(readContext)));
     }
 
     @Override
     public Try<ReadResult> getManyLatest(List<String> keys, ReadContext readContext) {
-        return blockingTry(dbRx.getManyLatest(keys, addDnpContext(readContext)));
+        return blockingTry(dbRx.getManyLatest(keys, packContext(readContext)));
     }
 
     @Override
     public Try<ReadResult> scan(String lastScanKey, int pageSize, ReadContext readContext) {
-        return blockingTry(dbRx.scan(lastScanKey, pageSize, addDnpContext(readContext)));
+        return blockingTry(dbRx.scan(lastScanKey, pageSize, packContext(readContext)));
     }
 
     @Override
     public Try<ReadResult> scanAfterTransaction(String lastScanKey, int pageSize, int dbTxId, ReadContext readContext) {
-        return blockingTry(dbRx.scanAfterTransaction(lastScanKey, pageSize, dbTxId, addDnpContext(readContext)));
+        return blockingTry(dbRx.scanAfterTransaction(lastScanKey, pageSize, dbTxId, packContext(readContext)));
     }
 
     @Override
     public Try<ReadResult> scanLatest(String lastScanKey, int pageSize, ReadContext readContext) {
-        return blockingTry(dbRx.scanLatest(lastScanKey, pageSize, addDnpContext(readContext)));
+        return blockingTry(dbRx.scanLatest(lastScanKey, pageSize, packContext(readContext)));
     }
 
     @Override
     public Try<ReadResult> query(Query query, ReadContext readContext) {
-        return blockingTry(dbRx.query(query, addDnpContext(readContext)));
+        return blockingTry(dbRx.query(query, packContext(readContext)));
     }
 
     @Override
     public Try<ReadResult> queryAfterTransaction(Query query, long dbTxId, ReadContext readContext) {
-        return blockingTry(dbRx.queryAfterTransaction(query, dbTxId, addDnpContext(readContext)));
+        return blockingTry(dbRx.queryAfterTransaction(query, dbTxId, packContext(readContext)));
     }
 
     @Override
     public Try<ReadResult> queryLatest(Query query, ReadContext readContext) {
-        return blockingTry(dbRx.queryLatest(query, addDnpContext(readContext)));
+        return blockingTry(dbRx.queryLatest(query, packContext(readContext)));
     }
 
     @Override
@@ -170,12 +168,19 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
         return new WriteBatchImpl();
     }
 
-    private WriteContext addDnpContext(WriteContext writeContext) {
+    @Override
+    protected ContextLogger getContextLogger() {
+        return dnpContext != null ? dnpContext.log() : DEFAULT_LOGGER;
+    }
+
+    @Override
+    protected WriteContext addDnpContext(WriteContext writeContext) {
         return dnpContext != null
                 ? copyWriteContext(WriteContext.builder(dnpContext), writeContext).build() : writeContext;
     }
 
-    private ReadContext addDnpContext(ReadContext readContext) {
+    @Override
+    protected ReadContext addDnpContext(ReadContext readContext) {
         return dnpContext != null
                 ? copyReadContext(ReadContext.builder(dnpContext), readContext).build() : readContext;
     }

@@ -54,7 +54,7 @@ public class TLDBClientDelegatorNegativeTest {
                 .setDbName(DB_NAME)
                 .build();
 
-        TLDBClientRx clientRxImpl = TLDBDelegator.builder()
+        TLDBDelegator clientRxImpl = TLDBDelegator.builder()
                 .withVertx(vertx)
                 .withDbName(dbConfig.getDbName())
                 .withAppName(dbConfig.getAppName())

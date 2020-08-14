@@ -34,6 +34,7 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.context.timer.rx.TimerClientRxImpl;
 import com.tracelink.dnp.sdk.context.transport.rx.TransportClientRxImpl;
+import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.rx.AwsHubRx;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
@@ -145,8 +146,8 @@ public class MPFConsumerTest extends MPFBaseTest {
     private static TLDecidersRepo decidersRepo;
     private static WorldviewClientRxImpl worldviewClientRxImpl;
     private static WorldviewClientRxImpl.WALRxClientBuilder walRxClientBuilder;
-    private static TLDBDelegatorsCache tldbClientsRxCache;
-    private static TLDBClientRx tldbClientRx;
+    private static TLDBDelegatorsCache tldbDelegatorCache;
+    private static TLDBDelegator tldbDelegator;
     private static S3ClientRx s3ClientRx;
     private static AwsHubRx awsHubRx;
     private static TLAuthzTokenFactory tlAuthzTokenFactory;
@@ -298,12 +299,12 @@ public class MPFConsumerTest extends MPFBaseTest {
         mockStatic(WorldviewClientRxImpl.class);
         when(WorldviewClientRxImpl.builder()).thenReturn(walRxClientBuilder);
 
-        tldbClientRx = mock(TLDBClientRx.class);
-        tldbClientsRxCache = mock(TLDBDelegatorsCache.class);
-        when(tldbClientsRxCache.getClient(any(Vertx.class), any(DbConfig.class))).thenReturn(Maybe.just(tldbClientRx));
+        tldbDelegator = mock(TLDBDelegator.class);
+        tldbDelegatorCache = mock(TLDBDelegatorsCache.class);
+        when(tldbDelegatorCache.getClient(any(Vertx.class), any(DbConfig.class))).thenReturn(Maybe.just(tldbDelegator));
 
         mockStatic(TLDBDelegatorsCache.class);
-        when(TLDBDelegatorsCache.getInstance()).thenReturn(tldbClientsRxCache);
+        when(TLDBDelegatorsCache.getInstance()).thenReturn(tldbDelegatorCache);
 
         s3ClientRx = mock(S3ClientRxImpl.class);
 

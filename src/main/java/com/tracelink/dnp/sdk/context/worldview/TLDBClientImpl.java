@@ -20,6 +20,13 @@ import io.reactivex.Single;
 
 import java.util.List;
 
+/**
+ * TLDB non-rx client. This client will be created for each event.
+ *
+ * FIXME:
+ * In order to be compatible with Workflow changes, this client will inject dnpContext into each write/read context.
+ * Remove the injection after refactoring Workflow to dependent on the dnpContext directly in this client.
+ */
 public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
 
     private final TLDBClientRx dbRx;
@@ -65,101 +72,111 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
 
     @Override
     public Try<WriteResult> insertOne(String json, WriteContext writeContext) {
-        return blockingTry(dbRx.insertOne(json, writeContext));
+        return blockingTry(dbRx.insertOne(json, addDnpContext(writeContext)));
     }
 
     @Override
     public Try<ReadResult> getOne(String key, ReadContext readContext) {
-        return blockingTry(dbRx.getOne(key, readContext));
+        return blockingTry(dbRx.getOne(key, addDnpContext(readContext)));
     }
 
     @Override
     public Try<ReadResult> getOneAfterTransaction(String key, long dbTxId, ReadContext readContext) {
-        return Try.failure(new BadRequestException("getOneAfterTransaction is unsupported."));
+        return blockingTry(dbRx.getOneAfterTransaction(key, dbTxId, addDnpContext(readContext)));
     }
 
     @Override
     public Try<ReadResult> getOneLatest(String key, ReadContext readContext) {
-        return blockingTry(dbRx.getOneLatest(key, readContext));
+        return blockingTry(dbRx.getOneLatest(key, addDnpContext(readContext)));
     }
 
     @Override
     public Try<WriteResult> saveOne(String json, WriteContext writeContext) {
-        return blockingTry(dbRx.saveOne(json, writeContext));
+        return blockingTry(dbRx.saveOne(json, addDnpContext(writeContext)));
     }
 
     @Override
     public Try<DeleteResult> deleteOne(String key, WriteContext writeContext) {
-        return blockingTry(dbRx.deleteOne(key, writeContext));
+        return blockingTry(dbRx.deleteOne(key, addDnpContext(writeContext)));
     }
 
     @Override
     public Try<WriteResult> insertMany(List<String> jsons, WriteContext writeContext) {
-        return blockingTry(dbRx.insertMany(jsons, writeContext));
+        return blockingTry(dbRx.insertMany(jsons, addDnpContext(writeContext)));
     }
 
     @Override
     public Try<WriteResult> saveMany(List<String> jsons, WriteContext writeContext) {
-        return blockingTry(dbRx.saveMany(jsons, writeContext));
+        return blockingTry(dbRx.saveMany(jsons, addDnpContext(writeContext)));
     }
 
     @Override
     public Try<DeleteResult> deleteMany(List<String> keys, WriteContext writeContext) {
-        return blockingTry(dbRx.deleteMany(keys, writeContext));
+        return blockingTry(dbRx.deleteMany(keys, addDnpContext(writeContext)));
     }
 
     @Override
     public Try<BatchWriteResult> batchWrite(WriteBatch batch, WriteContext writeContext) {
-        return blockingTry(dbRx.batchWrite(batch, writeContext));
+        return blockingTry(dbRx.batchWrite(batch, addDnpContext(writeContext)));
     }
 
     @Override
     public Try<ReadResult> getMany(List<String> keys, ReadContext readContext) {
-        return blockingTry(dbRx.getMany(keys, readContext));
+        return blockingTry(dbRx.getMany(keys, addDnpContext(readContext)));
     }
 
     @Override
     public Try<ReadResult> getManyAfterTransaction(List<String> keys, long dbTxId, ReadContext readContext) {
-        return Try.failure(new BadRequestException("getManyAfterTransaction is unsupported."));
+        return blockingTry(dbRx.getManyAfterTransaction(keys, dbTxId, addDnpContext(readContext)));
     }
 
     @Override
     public Try<ReadResult> getManyLatest(List<String> keys, ReadContext readContext) {
-        return blockingTry(dbRx.getManyLatest(keys, readContext));
+        return blockingTry(dbRx.getManyLatest(keys, addDnpContext(readContext)));
     }
 
     @Override
     public Try<ReadResult> scan(String lastScanKey, int pageSize, ReadContext readContext) {
-        return blockingTry(dbRx.scan(lastScanKey, pageSize, readContext));
+        return blockingTry(dbRx.scan(lastScanKey, pageSize, addDnpContext(readContext)));
     }
 
     @Override
     public Try<ReadResult> scanAfterTransaction(String lastScanKey, int pageSize, int dbTxId, ReadContext readContext) {
-        return Try.failure(new BadRequestException("scanAfterTransaction is unsupported."));
+        return blockingTry(dbRx.scanAfterTransaction(lastScanKey, pageSize, dbTxId, addDnpContext(readContext)));
     }
 
     @Override
     public Try<ReadResult> scanLatest(String lastScanKey, int pageSize, ReadContext readContext) {
-        return blockingTry(dbRx.scanLatest(lastScanKey, pageSize, readContext));
+        return blockingTry(dbRx.scanLatest(lastScanKey, pageSize, addDnpContext(readContext)));
     }
 
     @Override
     public Try<ReadResult> query(Query query, ReadContext readContext) {
-        return blockingTry(dbRx.query(query, readContext));
+        return blockingTry(dbRx.query(query, addDnpContext(readContext)));
     }
 
     @Override
     public Try<ReadResult> queryAfterTransaction(Query query, long dbTxId, ReadContext readContext) {
-        return Try.failure(new BadRequestException("queryAfterTransaction is unsupported."));
+        return blockingTry(dbRx.queryAfterTransaction(query, dbTxId, addDnpContext(readContext)));
     }
 
     @Override
     public Try<ReadResult> queryLatest(Query query, ReadContext readContext) {
-        return blockingTry(dbRx.queryLatest(query, readContext));
+        return blockingTry(dbRx.queryLatest(query, addDnpContext(readContext)));
     }
 
     @Override
     public WriteBatch createWriteBatch() {
         return new WriteBatchImpl();
+    }
+
+    private WriteContext addDnpContext(WriteContext writeContext) {
+        return dnpContext != null
+                ? copyWriteContext(WriteContext.builder(dnpContext), writeContext).build() : writeContext;
+    }
+
+    private ReadContext addDnpContext(ReadContext readContext) {
+        return dnpContext != null
+                ? copyReadContext(ReadContext.builder(dnpContext), readContext).build() : readContext;
     }
 }

@@ -51,16 +51,4 @@ public class JavaScriptClientRxImpl implements JavaScriptClientRx {
                     functionArguments);
         }
     }
-
-//    @Override
-//    public Single<String> execute(String sourceCode,
-//                                  DnpContextJs dnpContextJs,
-//                                  String functionName,
-//                                  Object... functionArgs) {
-//        return JsExecutor.asyncExecute(JsUtils.toUncachedSource(sourceCode),
-//                this.graalContextPool,
-//                dnpContextJs,
-//                functionName,
-//                functionArgs);
-//    }
 }

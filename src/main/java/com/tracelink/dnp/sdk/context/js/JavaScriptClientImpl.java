@@ -50,18 +50,4 @@ public class JavaScriptClientImpl implements JavaScriptClient {
                     functionArguments);
         }
     }
-
-//    @Override
-//    public Try<String> execute(String sourceCode,
-//                               DnpContextJs dnpContextJs,
-//                               String functionName,
-//                               Object... functionArgs) {
-//        return JsExecutor.execute(JsUtils.toUncachedSource(sourceCode),
-//                this.graalContextPool,
-//                dnpContextJs,
-//                functionName,
-//                functionArgs);
-//    }
-
-
 }

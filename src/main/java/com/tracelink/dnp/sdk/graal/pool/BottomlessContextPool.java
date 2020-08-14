@@ -35,7 +35,7 @@ public class BottomlessContextPool implements GraalContextPool {
     public BottomlessContextPool(GraalEngine engine, Map<String, Object> configMap) {
 
         this.engine = engine;
-        this.maxTotal = DEFAULT_MAX_TOTAL;
+        this.maxTotal = MapUtils.getInteger(configMap, "jsContextMaxTotal", DEFAULT_MAX_TOTAL);
         this.contextOptions = Try.ofNullable(MapUtils.getString(configMap, "jsContextOptions"))
                 .filter(StringUtils::isNotEmpty)
                 .flatMap(json -> Json.decodeValue(json, TypeReferences.MAP_STRING_STRING))

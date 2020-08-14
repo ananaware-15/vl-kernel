@@ -5,7 +5,7 @@ import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.graal.GraalContextPool;
 import com.tracelink.dnp.sdk.graal.GraalContextPoolBuilder;
-import com.tracelink.dnp.sdk.graal.GraalEngine;
+import com.tracelink.dnp.sdk.graal.GraalContextPoolHub;
 import com.tracelink.dnp.sdk.graal.JsExecutor;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import io.reactivex.Single;
@@ -19,10 +19,10 @@ public class JavaScriptClientRxImpl implements JavaScriptClientRx {
      * @param builder the DnpContextBuilder.
      */
     public JavaScriptClientRxImpl(DnpContextBuilder builder) {
-        graalContextPool = GraalContextPool.builder()
-                .withEngine(new GraalEngine(builder.getVertx(), builder.getLogger()))
-                .withModuleContext(builder.getModuleContext())
-                .build(GraalContextPoolBuilder.PoolType.BOTTOMLESS);
+        graalContextPool = GraalContextPoolHub.getDefault(builder.getVertx(),
+                builder.getLogger(),
+                builder.getModuleContext(),
+                GraalContextPoolBuilder.PoolType.BOTTOMLESS);
     }
 
     /**

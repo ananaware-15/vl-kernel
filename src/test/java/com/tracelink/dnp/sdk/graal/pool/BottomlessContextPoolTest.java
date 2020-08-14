@@ -66,7 +66,7 @@ public class BottomlessContextPoolTest {
 
     @Test
     public void configTest() {
-        long maxTotal = 2000;
+        long maxTotal = 99;
         Map<String, String> jsContextOptions = Map.of(
                 "js.strict", "true"
         );

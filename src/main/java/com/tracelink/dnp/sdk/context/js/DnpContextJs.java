@@ -39,9 +39,10 @@ public class DnpContextJs implements TLContext {
     public DnpContextJs(DnpContextRx delegate) {
         this.headers = delegate.headers();
         this.logger = new ContextLoggerJs(delegate.log());
+        JsPromisify jsPromisify = new JsPromisify(this::createPromise);
         this.policyClient = new PolicyClientJs(delegate.policy(), this::createPromise);
         this.transportClient = new TransportClientJs(delegate.transport(), this::createPromise);
-        this.worldviewClient = new WorldviewClientJs(delegate.worldview(), this::createPromise, delegate);
+        this.worldviewClient = new WorldviewClientJs(delegate.worldview(), jsPromisify, delegate);
     }
 
     /**
@@ -88,6 +89,7 @@ public class DnpContextJs implements TLContext {
         return worldviewClient;
     }
 
+    // TODO: Move to JsPromisify
     private Value createPromise(JsPromise jsPromise) {
         return createPromiseFunction.execute(jsPromise);
     }

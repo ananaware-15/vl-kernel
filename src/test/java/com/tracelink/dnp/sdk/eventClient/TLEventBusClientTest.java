@@ -23,6 +23,7 @@ import com.tracelink.dnp.sdk.eventClient.testClasses.BootVerticle;
 import com.tracelink.dnp.sdk.events.client.TLEventClient;
 import com.tracelink.dnp.sdk.healthcheck.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
+import com.tracelink.dnp.sdk.utils.TestInjector;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.common.model.tcp.DbConfig;
@@ -74,7 +75,7 @@ import static org.mockito.ArgumentMatchers.any;
 @RunWith(VertxUnitRunner.class)
 public class TLEventBusClientTest {
 
-    private static final List<String> SYSTEM_PROPERTIES = Arrays.asList("local", "disableRouting", "skipVaultInit");
+    private static final List<String> SYSTEM_PROPERTIES = Arrays.asList("local", "disableRouting", "skipVaultInit", "debugVaultInst");
     private static Vertx vertx;
     private PrefixLookupManager prefixLookupManager;
     private ContextLogger contextLogger;
@@ -160,8 +161,8 @@ public class TLEventBusClientTest {
         VaultKeyLoader vaultKeyLoader = Mockito.mock(VaultKeyLoader.class);
         KeyPair keyPair = Keys.keyPairFor(SignatureAlgorithm.RS256);
         Mockito.when(vaultKeyLoader.getPublicKey()).thenReturn(Try.success(keyPair.getPublic()));
-        Mockito.when(vaultKeyLoader.loadSecretFromVault()).thenReturn(Try.success(keyPair.getPublic()));
-        Try.run(() -> FieldUtils.writeDeclaredStaticField(VaultKeyLoader.class, "INSTANCE", vaultKeyLoader, true));
+        Mockito.when(vaultKeyLoader.loadSecretFromVault()).thenReturn(Single.just(keyPair.getPublic()));
+        TestInjector.setVaultKeyLoader(vaultKeyLoader);
 
         Path currentRelativePath = Paths.get("");
         String targetClasses = currentRelativePath.toAbsolutePath().toString() + "/target/classes/";

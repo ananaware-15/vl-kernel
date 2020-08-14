@@ -1,10 +1,12 @@
 package com.tracelink.dnp.sdk.authzclient.token;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.utils.functional.Try;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.SignatureAlgorithm;
 import io.jsonwebtoken.security.Keys;
+import io.reactivex.Single;
 import org.apache.commons.lang3.RandomStringUtils;
 import org.joda.time.DateTime;
 
@@ -35,19 +37,21 @@ class LocalAuthzTokenClientFactory implements AuthzTokenClientFactory {
      *
      * @param logger     - Context logger
      * @param authzToken - AuthZ token
+     * @param vaultKeyLoader - The vaultKey loader
      * @return An initialized TLAuthzTokenClient instance
      */
-    public Try<TLAuthzTokenClient> getInstance(ContextLogger logger, String authzToken) {
-        return new TLAuthzTokenClient(this::getCachedKeyFactory, this::getRefreshKeyFactory, logger)
+    public Single<TLAuthzTokenClient> getInstance(ContextLogger logger, String authzToken,
+                VaultKeyLoader vaultKeyLoader) {
+        return new TLAuthzTokenClient(this::getCachedKeyFactory, this::getRefreshKeyFactory, vaultKeyLoader, logger)
                 .initialize(generatedAuthToken);
     }
 
-    private Try<PublicKey> getCachedKeyFactory() {
-        return Try.ofNullable(keyPair.getPublic());
+    private Single<PublicKey> getCachedKeyFactory(VaultKeyLoader vaultKeyLoader) {
+        return Single.just(keyPair.getPublic());
     }
 
-    private Try<PublicKey> getRefreshKeyFactory() {
-        return Try.ofNullable(keyPair.getPublic());
+    private Single<PublicKey> getRefreshKeyFactory(VaultKeyLoader vaultKeyLoader) {
+        return Single.just(keyPair.getPublic());
     }
 
     private String generateToken(PrivateKey privateKey, SignatureAlgorithm signatureAlgorithm) {

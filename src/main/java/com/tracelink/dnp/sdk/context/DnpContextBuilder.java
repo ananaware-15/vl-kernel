@@ -5,6 +5,7 @@ import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.exceptions.DnpContextInitializationException;
@@ -25,6 +26,7 @@ public class DnpContextBuilder {
     private HeadersInternalRequestHeaderV2 header;
     private ContextLogger logger;
     private ModuleContext moduleContext;
+    private VaultKeyLoader vaultKeyLoader;
     private Vertx vertx;
 
     public enum BuilderType {
@@ -89,6 +91,7 @@ public class DnpContextBuilder {
                 .withConfig(getConfig())
                 .withHeader(getHeader())
                 .withLogger(getLogger())
+                .withVaultKeyLoader(getVaultKeyLoader())
                 .withVertx(getVertx());
     }
 
@@ -134,6 +137,15 @@ public class DnpContextBuilder {
 
     public DnpContextBuilder withVertx(Vertx vertx) {
         this.vertx = vertx;
+        return this;
+    }
+
+    public VaultKeyLoader getVaultKeyLoader() {
+        return vaultKeyLoader;
+    }
+
+    public DnpContextBuilder withVaultKeyLoader(VaultKeyLoader vaultKeyLoader) {
+        this.vaultKeyLoader = vaultKeyLoader;
         return this;
     }
 

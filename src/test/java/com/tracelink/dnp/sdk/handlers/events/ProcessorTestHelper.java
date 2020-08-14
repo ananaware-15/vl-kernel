@@ -6,6 +6,7 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.handlers.events.DnpEventHandler;
 import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
+import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
 import com.tracelink.dnp.sdk.handlers.events.rx.DnpEventProcessorRx;
@@ -28,10 +29,12 @@ public class ProcessorTestHelper {
     private static final ExecutorService threadPool = Executors.newFixedThreadPool(20);
     private static Vertx defaultVertx;
     private static JsonObject defaultConfig;
+    private static VaultKeyLoader vaultKeyLoader;
 
-    static void init(Vertx vertx, JsonObject config) {
+    static void init(Vertx vertx, JsonObject config, VaultKeyLoader vaultKeyLoader) {
         defaultConfig = config;
         defaultVertx = vertx;
+        ProcessorTestHelper.vaultKeyLoader = vaultKeyLoader;
     }
 
     public static DnpEventProcessor buildProcessor(DnpEventHandler<HelloRequest, HelloResponse> handler) {
@@ -58,6 +61,7 @@ public class ProcessorTestHelper {
                 .withModuleContext(buildModuleContext())
                 .withLicensePlate("12345")
                 .withEventHandler(handler)
+                .withVaultKeyLoader(vaultKeyLoader)
                 .buildNonRx("test")
                 .blockingGet();
     }
@@ -86,6 +90,7 @@ public class ProcessorTestHelper {
                 .withModuleContext(buildModuleContext())
                 .withLicensePlate("12345")
                 .withEventHandler(handler)
+                .withVaultKeyLoader(vaultKeyLoader)
                 .buildRx("test")
                 .blockingGet();
     }

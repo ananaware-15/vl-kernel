@@ -37,6 +37,14 @@ public class PropertiesUtils {
         return isLocal() || getBooleanProperty("skipVaultInit", "false");
     }
 
+    /**
+     * Check if debug vault key loader instance is provided
+     * @return debugVaultInst
+     */
+    public boolean debugVaultInst() {
+        return isLocal() && getBooleanProperty("debugVaultInst", "false");
+    }
+
     @SuppressWarnings("SameParameterValue")
     private static boolean getBooleanProperty(String key, String def) {
         return BooleanUtils.toBoolean(System.getProperty(key, def));

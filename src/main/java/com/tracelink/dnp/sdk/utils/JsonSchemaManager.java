@@ -142,8 +142,9 @@ public class JsonSchemaManager {
                             "Validation failed for jsonInput. Invalid input arguments."));
         } else {
             return retrieveSchema(vertx, appName, topic, contextLogger)
-                    .flatMap(schema -> validate(schema, jsonInput).toMaybe())
-                    .ignoreElement();
+                    .flatMapCompletable(schema -> validate(schema, jsonInput)
+                                .map(Completable::complete)
+                                .getOrElseGet(Completable::error));
         }
 
 

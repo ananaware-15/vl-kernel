@@ -95,8 +95,6 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                                 createModule(appModuleClass)
                                         .map(appModuleHolders::add)
                                         .ignoreElement()
-                                        //createModule(classHandler)
-                                        .andThen(loadSchemasToCacheRepo(moduleContext, appModuleClass, defaultLogger))
                                         // ignore the error if modules fails to register or fail to load schemas,
                                         // move to next
                                         .onErrorComplete()))

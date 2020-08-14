@@ -24,6 +24,7 @@ public class BottomlessContextPool implements GraalContextPool {
     private final Map<String, String> contextOptions;
     private final Map<String, Object> configMap;
     private final AtomicLong borrowCount = new AtomicLong();
+    private final String moduleName;
 
     /**
      * Construct a GraalContextPool that creates a new Context every time.
@@ -31,8 +32,9 @@ public class BottomlessContextPool implements GraalContextPool {
      *
      * @param engine    - Graal engine used to create contexts
      * @param configMap - Configuration
+     * @param moduleName - Name of the module
      */
-    public BottomlessContextPool(GraalEngine engine, Map<String, Object> configMap) {
+    public BottomlessContextPool(GraalEngine engine, Map<String, Object> configMap, String moduleName) {
 
         this.engine = engine;
         this.maxTotal = MapUtils.getInteger(configMap, "jsContextMaxTotal", DEFAULT_MAX_TOTAL);
@@ -40,6 +42,7 @@ public class BottomlessContextPool implements GraalContextPool {
                 .filter(StringUtils::isNotEmpty)
                 .flatMap(json -> Json.decodeValue(json, TypeReferences.MAP_STRING_STRING))
                 .getOrElseGet(ex -> Maps.newHashMap());
+        this.moduleName = moduleName;
 
         this.configMap = Map.of(
                 "jsContextMinIdle", 0,
@@ -58,7 +61,7 @@ public class BottomlessContextPool implements GraalContextPool {
     public Try<Context> borrowContext() {
         return Try.success(borrowCount.get())
                 .filter(cnt -> cnt < maxTotal)
-                .map(cnt -> engine.newContext(contextOptions))
+                .map(cnt -> engine.newContext(contextOptions, moduleName))
                 .onSuccess(borrowCount::incrementAndGet)
                 .mapException(this::mapException);
     }

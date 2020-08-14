@@ -2,6 +2,8 @@ package com.tracelink.dnp.sdk.graal;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.logging.js.ContextLoggerJs;
+import com.tracelink.dnp.sdk.graal.module.FilesystemFolder;
+import com.tracelink.dnp.sdk.graal.module.Require;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.sdk.utils.TlLogHandler;
 import io.netty.buffer.Unpooled;
@@ -25,6 +27,7 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import static com.tracelink.dnp.sdk.utils.JsUtils.JS_DIRECTORY;
 import static com.tracelink.dnp.utils.ResourceUtils.loadResource;
 
 public class GraalEngine {
@@ -136,9 +139,10 @@ public class GraalEngine {
      * Create a new Context.
      *
      * @param buildOptions - Additional options for the context builder
+     * @param moduleName - Name of module to define root folder directory
      * @return New Graal Context
      */
-    public Context newContext(Map<String, String> buildOptions) {
+    public Context newContext(Map<String, String> buildOptions, String moduleName) {
         final List<String> allowedClasses = Arrays.asList(
                 "java.lang.System",
                 "java.time.Instant",
@@ -183,6 +187,9 @@ public class GraalEngine {
         context.getBindings(JsUtils.LANG).putMember("log", loggerJs);
         polyfillScripts.forEach(context::eval);
         context.getBindings(JsUtils.LANG).removeMember("vertx");
+
+        var fileSystemFolder = FilesystemFolder.create(JS_DIRECTORY + "/" + moduleName);
+        Require.enable(context, fileSystemFolder);
 
         return context;
     }

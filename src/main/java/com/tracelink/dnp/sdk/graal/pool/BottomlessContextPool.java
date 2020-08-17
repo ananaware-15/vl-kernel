@@ -102,7 +102,7 @@ public class BottomlessContextPool implements GraalContextPool {
     private ServiceTemporaryUnavailableException mapException(Throwable ex) {
         final String msg = "Unable to allocate JS context";
         return ex instanceof NoSuchElementException
-                ? new ServiceTemporaryUnavailableException(msg + ": Too many allocated")
-                : new ServiceTemporaryUnavailableException(msg, ex);
+               ? new ServiceTemporaryUnavailableException(msg + ": Too many allocated")
+               : new ServiceTemporaryUnavailableException(msg, ex);
     }
 }

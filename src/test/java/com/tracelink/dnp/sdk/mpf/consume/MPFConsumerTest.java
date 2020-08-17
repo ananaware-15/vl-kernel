@@ -357,7 +357,7 @@ public class MPFConsumerTest extends MPFBaseTest {
         when(KafkaProducer.create(any(Vertx.class), anyMap())).thenReturn(kafkaProducer);
 
         producerRegistry = mock(ProducerRegistry.class);
-        when(producerRegistry.getKafkaProducer()).thenReturn(kafkaProducer);
+        when(producerRegistry.getKafkaProducer()).thenReturn(Single.just(kafkaProducer));
         mockStatic(ProducerRegistry.class);
         when(ProducerRegistry.getInstance()).thenReturn(producerRegistry);
 

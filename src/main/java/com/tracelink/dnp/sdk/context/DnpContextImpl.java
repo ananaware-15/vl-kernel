@@ -4,6 +4,7 @@ import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
+import com.tracelink.dnp.api.context.js.JavaScriptClient;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.metric.MetricClient;
 import com.tracelink.dnp.api.context.policy.PolicyClient;
@@ -16,6 +17,7 @@ import com.tracelink.dnp.api.context.worldview.WorldviewClient;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
 import com.tracelink.dnp.sdk.context.configuration.ConfigurationClientImpl;
 import com.tracelink.dnp.sdk.context.headers.HeadersImpl;
+import com.tracelink.dnp.sdk.context.js.JavaScriptClientImpl;
 import com.tracelink.dnp.sdk.context.policy.DnpPolicyClientImpl;
 import com.tracelink.dnp.sdk.context.timer.TimerClientImpl;
 import com.tracelink.dnp.sdk.context.transport.TransportClientImpl;
@@ -40,6 +42,7 @@ public class DnpContextImpl implements DnpContext {
     private final TransportClient transportClient;
     private WorldviewClient worldviewClient;
     private final MetricClient metricClient;
+    private final JavaScriptClient javaScriptClient;
 
     /**
      * Construct new DnpContextImpl.
@@ -53,6 +56,7 @@ public class DnpContextImpl implements DnpContext {
         this.transportClient = new TransportClientImpl(builder);
         this.secretClient = null;       // TODO
         this.metricClient = DefaultMetricRegistry.instance();
+        this.javaScriptClient = new JavaScriptClientImpl(builder);
     }
 
     /**
@@ -151,6 +155,11 @@ public class DnpContextImpl implements DnpContext {
     @Override
     public MetricClient metric() {
         return metricClient;
+    }
+
+    @Override
+    public JavaScriptClient javaScript() {
+        return javaScriptClient;
     }
 
     public static DnpContextBuilder builder() {

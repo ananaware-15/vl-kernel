@@ -1,6 +1,5 @@
 package com.tracelink.dnp.sdk.context.worldview.js.tldb;
 
-import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.exceptions.DnpException;
@@ -13,22 +12,18 @@ import org.graalvm.polyglot.HostAccess;
  */
 public class TLDBClientJs {
     private TLDBClientRx tldbClient;
-    private final DnpContextRx delegate;
     private final JsPromisify jsPromisify;
 
     /**
      * Initializes the TLDB javascript client.
      * @param tldbClientRx - The Rx TLDB client.
      * @param jsPromisify - The javascript promise transformer.
-     * @param delegate - The DNP Rx context delegate.
      */
     public TLDBClientJs(
             TLDBClientRx tldbClientRx,
-            JsPromisify jsPromisify,
-            DnpContextRx delegate) {
+            JsPromisify jsPromisify) {
         this.tldbClient = tldbClientRx;
         this.jsPromisify = jsPromisify;
-        this.delegate = delegate;
     }
 
     @HostAccess.Export
@@ -44,7 +39,7 @@ public class TLDBClientJs {
 
     private ReadContext toReadContext(TLDBReadContext tldbContext) throws DnpException {
         // Converts external TLDB Context to internal
-        return ReadContext.builder(delegate)
+        return ReadContext.builder()
                 .setKeyOnly(tldbContext.isKeyOnly())
                 .setResultFields(tldbContext.getResultFields())
                 .build();

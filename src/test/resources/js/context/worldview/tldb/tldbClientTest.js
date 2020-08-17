@@ -8,9 +8,13 @@ function handleEvent(context, event) {
     const readContext = context.worldview().tldb().createReadContext();
     readContext.setKeyOnly(false);
 
-    const resultFields = new Set();
-    resultFields.add('test');
-    readContext.setResultFields(resultFields);
+    // TODO: https://tracelink.jira.com/browse/TLNK-19718
+    // const Set = Java.type('java.util.Set');
+    // const resultFields = new Set();
+    // const ArrayList = Java.type('java.util.ArrayList');
+    // const resultFields = new ArrayList();
+    // resultFields.add('test');
+    // readContext.setResultFields(resultFields);
 
     return context.worldview().tldb().getOne(event.message, readContext)
         .then(function (result) {

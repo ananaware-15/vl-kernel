@@ -1,10 +1,4 @@
-/**
- * Handle incoming event.
- *
- * @param {*} context - DNP context
- * @param {*} event - Event data
- */
-function handleEvent(context, event) {
+async function getOne(context, event) {
     const readContext = context.worldview().tldb().createReadContext();
     readContext.setKeyOnly(false);
 
@@ -16,13 +10,28 @@ function handleEvent(context, event) {
     // resultFields.add('test');
     // readContext.setResultFields(resultFields);
 
-    return context.worldview().tldb().getOne(event.message, readContext)
-        .then(function (result) {
-            console.log('TLDB Result: ' + result);
-            return result;
-        })
-        .catch(function (err) {
-            console.log('Got error: ' + err.name + ' : ' + err.message);
-            throw err;
-        });
+    try {
+        const getOneResult =  await context.worldview().tldb().getOne(event.message, readContext);
+        console.log('TLDB Result: ' + getOneResult);
+        return getOneResult;
+    }
+    catch(err) {
+        console.log('Got error: ' + err.name + ' : ' + err.message);
+        throw err;
+    }
+}
+
+/**
+ * Handle incoming event.
+ *
+ * @param {*} context - DNP context
+ * @param {*} event - Event data
+ */
+async function handleEvent(context, event) {
+    switch(event.message) {
+        case 'getOne':
+            return await getOne(context, event);
+        default:
+            throw new Error('Invalid message: ' + event.message);
+    }
 }

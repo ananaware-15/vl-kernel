@@ -4,6 +4,7 @@ import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
@@ -15,6 +16,7 @@ import com.tracelink.dnp.sdk.models.s3.IS3Category;
 import com.tracelink.dnp.sdk.models.s3.S3BucketConfiguration;
 import com.tracelink.dnp.sdk.models.s3.S3Configuration;
 import com.tracelink.dnp.sdk.models.s3.StaticS3;
+import com.tracelink.dnp.sdk.utils.CaseUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Maybe;
 import org.apache.commons.lang3.StringUtils;
@@ -30,6 +32,7 @@ import software.amazon.awssdk.services.s3.presigner.model.PresignedGetObjectRequ
 
 import java.net.URISyntaxException;
 import java.time.Duration;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -53,8 +56,9 @@ public abstract class BaseS3Client {
     protected final S3Presigner presigner;
     protected final String dataspace;
     protected final String application;
-    protected final ContextLogger contextLogger;
+    protected final String ownerId;
 
+    protected final ContextLogger contextLogger;
     protected final S3Configuration s3Configuration;
     protected final S3Client s3Client;
     protected final S3AsyncClient s3AsyncClient;
@@ -80,9 +84,10 @@ public abstract class BaseS3Client {
 
         this.dataspace = eventHeaders.dataSpace();
         this.application = eventHeaders.appName();
+        this.ownerId = eventHeaders.ownerId();
+
         this.contextLogger = contextLogger;
         this.s3Configuration = clientConfig.getS3Configuration();
-
         this.s3Client = s3Client;
         this.s3AsyncClient = s3AsyncClient;
 
@@ -389,7 +394,10 @@ public abstract class BaseS3Client {
                     .build();
             try {
                 HeadObjectResponse response = s3Client.headObject(request);
-                return response.metadata();
+                Map<String, String> metadata = new HashMap<>();
+                response.metadata().keySet()
+                        .forEach(key -> metadata.put(CaseUtils.snakeCaseToCamelCase(key), response.metadata().get(key)));
+                return metadata;
             } catch (NoSuchKeyException e) {
                 contextLogger.info(
                         String.format("Trying to get metadata for object, which does not exists (bucket=%s, key=%s)",
@@ -397,6 +405,78 @@ public abstract class BaseS3Client {
             }
         }
         return null;
+    }
+
+    /**
+     * Prepare metadata for S3 Object
+     *
+     * @param s3Options S3Options
+     * @return Map<String, String>
+     */
+    protected Map<String, String> prepareMetadata(S3Options s3Options) {
+        Map<String, String> metadata = new HashMap<>();
+
+        // add attributes in options
+        if (s3Options != null && s3Options.getMetadata() != null) {
+            s3Options.getMetadata()
+                    .keySet()
+                    .forEach(key -> metadata.put(CaseUtils.camelCaseToSnakeCase(key),
+                            s3Options.getMetadata().get(key)));
+        }
+
+        // add ownerId
+        metadata.put(CaseUtils.camelCaseToSnakeCase("ownerId"), ownerId);
+        return metadata;
+    }
+
+    /**
+     * Get schemaId from metadata
+     *
+     * @param metadata metadata
+     * @return schemaId
+     * @throws BadRequestException if schemaId is not found
+     */
+    protected String getSchemaIdFromMetadata(Map<String, String> metadata) throws BadRequestException {
+        // check if null
+        if (metadata == null) {
+            throw new BadRequestException("metadata is null");
+        }
+
+        // check if metadata contains schemaId and is not empty
+        if (metadata.containsKey("schemaId") && !StringUtils.isEmpty(metadata.get("schemaId"))) {
+            return metadata.get("schemaId");
+        } else {
+            throw new BadRequestException("metadata does not contain schemaId or is empty");
+        }
+    }
+
+    /**
+     * Get schemaVersion in metadata
+     *
+     * @param metadata metadata
+     * @return schemaVersion
+     * @throws BadRequestException if schemaVersion is not found
+     */
+    protected int getSchemaVersionFromMetadata(Map<String, String> metadata) throws BadRequestException {
+        // check if null
+        if (metadata == null) {
+            throw new BadRequestException("metadata is null");
+        }
+
+        // check if metadata contains schemaId and is not empty
+        if (metadata.containsKey("schemaVersion") && !StringUtils.isEmpty(metadata.get("schemaVersion"))) {
+            try {
+                return Integer.parseInt(metadata.get("schemaVersion"));
+            } catch (Exception e) {
+                throw new BadRequestException("schemaVersion in metadata must be an integer");
+            }
+        } else {
+            throw new BadRequestException("metadata does not contain schemaId or is empty");
+        }
+    }
+
+    protected boolean hasOwnerAccess(Map<String, String> metadata) {
+        return (metadata != null && metadata.get("ownerId") != null && metadata.get("ownerId").equals(this.ownerId));
     }
 
     /*

@@ -7,8 +7,12 @@ import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.sdk.context.worldview.common.S3MetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
+import com.tracelink.dnp.sdk.utils.CaseUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.utils.schema.Schema;
+import com.tracelink.wv.utils.schema.SchemaValidator;
+import com.tracelink.wv.utils.util.json.JsonUtils;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import software.amazon.awssdk.core.ResponseBytes;
@@ -42,7 +46,6 @@ import java.net.http.HttpResponse;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -52,8 +55,17 @@ import static org.apache.commons.lang3.StringUtils.isEmpty;
 @SuppressWarnings({"unused", "WeakerAccess"})
 public class S3ClientImpl extends BaseS3Client implements S3Client {
 
+    // event headers
+    EventHeaders headers;
+
     // S3 metrics
     S3MetricRegistry metricRegistry;
+
+    // app schemas
+    List<String> appSchemas;
+
+    // schema validator
+    SchemaValidator schemaValidator;
 
     /**
      * Non-Rx Concrete S3Client Constructor
@@ -71,11 +83,21 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
             AwsClientConfiguration clientConfig,
             software.amazon.awssdk.services.s3.S3Client s3Client,
             S3AsyncClient s3AsyncClient,
-            Map<String, String> appSchemas,
+            List<String> appSchemas,
             S3MetricRegistry metricRegistry,
-            ContextLogger contextLogger) {
+            ContextLogger contextLogger) throws Exception {
         super(headers, clientConfig, s3Client, s3AsyncClient, contextLogger);
+        this.headers = headers;
         this.metricRegistry = metricRegistry;
+        this.appSchemas = appSchemas;
+        this.schemaValidator = new SchemaValidator();
+
+        try {
+            this.schemaValidator.loadSchemas(appSchemas);
+        } catch (Exception e) {
+            contextLogger.error("Unable to load schemas to Schema Validator", e);
+            throw e;
+        }
     }
 
     /**
@@ -117,14 +139,20 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
 
                             ResponseBytes<GetObjectResponse> getObjectResponse =
                                     s3Client.getObject(request, ResponseTransformer.toBytes());
-                            // construct the metadata
+
+                            // construct the object
                             JsonObject jsonObject = new JsonObject();
-                            // get metadata
+
+                            // metadata section
                             Map<String, String> metadata = getObjectResponse.response().metadata();
                             metadata.keySet().forEach(key -> {
-                                jsonObject.put(key, metadata.get(key));
+                                jsonObject.put(CaseUtils.camelCaseToSnakeCase(key), metadata.get(key));
                             });
-                            // get object
+
+                            // access control
+
+
+                            // construct the data section
                             JsonObject data = JsonObject.fromJson(getObjectResponse.asUtf8String()).get();
                             jsonObject.put("data", data);
                             return jsonObject;
@@ -197,15 +225,17 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                                 throw keyRelativeEmptyException();
                             }
 
-                            // get bytes
+                            // fetch schema and validate data against it
+                            // if schemaId, schemaVersion or data is invalid, an exception in thrown
+                            String schemaId = getSchemaIdFromMetadata(s3Options.getMetadata());
+                            int schemaVersion = getSchemaVersionFromMetadata(s3Options.getMetadata());
+                            Schema schema = schemaValidator.getSchema(schemaId, schemaVersion);
+                            schemaValidator.validateData(schema, JsonUtils.fromString(jsonObject.toString()));
+
+                            // prepare to add to s3
                             byte[] bytes = jsonObject.toString().getBytes();
-                            // prepare metadata
-                            Map<String, String> metadata = new HashMap<>();
-                            s3Options
-                                    .getMetadata()
-                                    .keySet()
-                                    .forEach(key -> metadata.put(key, s3Options.getMetadata().get(key)));
-                            // TODO: add ownerId to the metadata
+                            Map<String, String> metadata = prepareMetadata(s3Options);
+
                             return putObjectInternal(s3TypeEnum, keyRelative, bytes,
                                     "application/octet-stream", metadata, false);
                         }).get()
@@ -233,12 +263,9 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                                 throw keyRelativeEmptyException();
                             }
 
-                            // prepare metadata
-                            Map<String, String> metadata = new HashMap<>();
-                            s3Options.getMetadata()
-                                    .keySet()
-                                    .forEach(key -> metadata.put(key, s3Options.getMetadata().get(key)));
-                            // TODO: add ownerId to the metadata
+                            // prepare to add to s3
+                            Map<String, String> metadata = prepareMetadata(s3Options);
+
                             return putObjectInternal(s3TypeEnum, keyRelative, bytes,
                                     "application/octet-stream", metadata, false);
                         }).get()
@@ -266,13 +293,17 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                                 throw keyRelativeEmptyException();
                             }
 
-                            // get bytes
+                            // fetch schema and validate data against it
+                            // if schemaId, schemaVersion or data is invalid, an exception in thrown
+                            String schemaId = getSchemaIdFromMetadata(s3Options.getMetadata());
+                            int schemaVersion = getSchemaVersionFromMetadata(s3Options.getMetadata());
+                            Schema schema = schemaValidator.getSchema(schemaId, schemaVersion);
+                            schemaValidator.validateData(schema, JsonUtils.fromString(jsonObject.toString()));
+
+                            // prepare to add to s3
                             byte[] bytes = jsonObject.toString().getBytes();
-                            // prepare metadata
-                            Map<String, String> metadata = new HashMap<>();
-                            s3Options.getMetadata()
-                                    .keySet().forEach(key -> metadata.put(key, s3Options.getMetadata().get(key)));
-                            // TODO: add ownerId to the metadata
+                            Map<String, String> metadata = prepareMetadata(s3Options);
+
                             return putObjectInternal(s3TypeEnum, keyRelative, bytes,
                                     "application/octet-stream", metadata, true);
                         }).get()
@@ -300,11 +331,9 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                                 throw keyRelativeEmptyException();
                             }
 
-                            // prepare metadata
-                            Map<String, String> metadata = new HashMap<>();
-                            s3Options.getMetadata()
-                                    .keySet().forEach(key -> metadata.put(key, s3Options.getMetadata().get(key)));
-                            // TODO: add ownerId to the metadata
+                            // prepare to add to s3
+                            Map<String, String> metadata = prepareMetadata(s3Options);
+
                             return putObjectInternal(s3TypeEnum, keyRelative, bytes,
                                     "application/octet-stream", metadata, true);
                         }).get()

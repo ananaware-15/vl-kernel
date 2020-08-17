@@ -3,24 +3,34 @@ package com.tracelink.dnp.sdk.context.worldview;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
+import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.worldview.common.S3MetricRegistry;
+import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
-import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.backends.BackendRegistries;
+import io.vertx.reactivex.core.Vertx;
 import org.junit.Assert;
-import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
-import org.mockito.Mock;
 import org.mockito.Mockito;
-import software.amazon.awssdk.services.s3.model.*;
+import software.amazon.awssdk.services.s3.model.AbortMultipartUploadResponse;
+import software.amazon.awssdk.services.s3.model.CompleteMultipartUploadResponse;
+import software.amazon.awssdk.services.s3.model.CompletedPart;
+import software.amazon.awssdk.services.s3.model.CreateMultipartUploadResponse;
+import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
+import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
 
 import static org.junit.Assert.assertTrue;
 
@@ -33,8 +43,9 @@ public class S3ClientImplTest extends S3ClientTestBase {
     static String dataspace = "default";
 
     private static MeterRegistry registry;
-    @Mock
-    private S3Options s3OptionsMock = Mockito.mock(S3Options.class);
+    private static S3Options s3Options;
+
+    private final String TEST_APP_NAME = "testApp";
 
     /**
      * Create the s3Client to be tested
@@ -53,22 +64,55 @@ public class S3ClientImplTest extends S3ClientTestBase {
         S3MetricRegistry s3MetricRegistry =
                 new S3MetricRegistry(S3ClientImpl.class, appName);
 
-        // init schemas for app
-        Map<String, String> appSchemas = new HashMap<>();
 
-        s3ClientUnderTest = new S3ClientImpl(eventHeadersMock, awsClientConfiguration, awsS3Client, awsAsyncS3Client, appSchemas, s3MetricRegistry, contextLogger);
+        Map<String, String> schemasMap = SchemasRepo.getInstance(Vertx.vertx(), contextLogger)
+                .getSchemasForApp("testApp").blockingGet();
+
+        String userSchemaStr = ResourceUtils.loadResource("s3/schemas/user-schema.json");
+        List<String> appSchemas = new ArrayList<>();
+        appSchemas.add(userSchemaStr);
+
+
+        // init metadata
+        Map<String, String> metadata = new HashMap<>();
+        metadata.put("schemaId", "user-schema.json");
+        metadata.put("schemaVersion", "1");
+        metadata.put("customMetadata1", "helloWorld1");
+
+        // init s3options
+        s3Options = S3Options.builder().withMetadata(metadata).build();
+
+        try {
+            s3ClientUnderTest = new S3ClientImpl(
+                    eventHeadersMock,
+                    awsClientConfiguration,
+                    awsS3Client,
+                    awsAsyncS3Client,
+                    appSchemas,
+                    s3MetricRegistry,
+                    contextLogger);
+            System.out.println("initialized s3ClientUnderTest");
+        } catch (Exception e) {
+            System.out.println("Unable to initialize s3ClientUnderTest, error = " + e.getMessage());
+        }
     }
 
     @Test
     public void testPutAndGetJsonObject() throws Exception {
-        JsonObject jsonObject = new JsonObject();
-        jsonObject.put("my-test", "my-value");
-        Try<PutObjectResponse> response = s3ClientUnderTest.putObject(S3TypeEnum.DYNAMIC, testName.getMethodName(), jsonObject, s3OptionsMock);
-        Assert.assertTrue("putObject failed with a non-true response", response.isSuccess());
+        try {
+            JsonObject jsonObject = getUserData();
 
-        Try<JsonObject> result = s3ClientUnderTest.getObject(S3TypeEnum.DYNAMIC, testName.getMethodName());
-        JsonObject resultingJsonObject = result.get().getJsonObject("data");
-        Assert.assertTrue(jsonObject.equals(resultingJsonObject));
+            PutObjectResponse putObjectResponse = s3ClientUnderTest.putObject(S3TypeEnum.DYNAMIC, testName.getMethodName(), jsonObject, s3Options).get();
+            JsonObject result = s3ClientUnderTest.getObject(S3TypeEnum.DYNAMIC, testName.getMethodName()).get();
+
+            System.out.println("result = " + result);
+
+            JsonObject resultingJsonObject = result.getJsonObject("data");
+            Assert.assertEquals(jsonObject, resultingJsonObject);
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+
     }
 
     @Test
@@ -93,7 +137,7 @@ public class S3ClientImplTest extends S3ClientTestBase {
     public void testDoesObjectExist() throws Exception {
         JsonObject jsonObject = new JsonObject();
         jsonObject.put("my-test", "my-value");
-        Try<PutObjectResponse> response = s3ClientUnderTest.putObject(S3TypeEnum.DYNAMIC, testName.getMethodName(), jsonObject, s3OptionsMock);
+        Try<PutObjectResponse> response = s3ClientUnderTest.putObject(S3TypeEnum.DYNAMIC, testName.getMethodName(), jsonObject, s3Options);
         Assert.assertTrue("putObject failed with a non-true response", response.isSuccess());
 
         Assert.assertTrue("doesObjectExist returned false", s3ClientUnderTest.doesObjectExist(S3TypeEnum.DYNAMIC, testName.getMethodName()));
@@ -103,7 +147,7 @@ public class S3ClientImplTest extends S3ClientTestBase {
     public void testDeleteObject() throws Exception {
         JsonObject jsonObject = new JsonObject();
         jsonObject.put("my-test", "my-value");
-        Try<PutObjectResponse> response = s3ClientUnderTest.putObject(S3TypeEnum.DYNAMIC, testName.getMethodName(), jsonObject, s3OptionsMock);
+        Try<PutObjectResponse> response = s3ClientUnderTest.putObject(S3TypeEnum.DYNAMIC, testName.getMethodName(), jsonObject, s3Options);
         Assert.assertTrue("putObject failed with a non-true response", response.isSuccess());
 
         Try<Boolean> result = s3ClientUnderTest.deleteObject(S3TypeEnum.DYNAMIC, testName.getMethodName());
@@ -117,13 +161,13 @@ public class S3ClientImplTest extends S3ClientTestBase {
         //put 1st object
         JsonObject jsonObject = new JsonObject();
         jsonObject.put("my-test", "my-value");
-        Try<PutObjectResponse> response = s3ClientUnderTest.putObject(S3TypeEnum.DYNAMIC, objectName1, jsonObject, s3OptionsMock);
+        Try<PutObjectResponse> response = s3ClientUnderTest.putObject(S3TypeEnum.DYNAMIC, objectName1, jsonObject, s3Options);
         Assert.assertTrue("putObject failed with a non-true response", response.isSuccess());
 
         //put 2nd object
         JsonObject jsonObject2 = new JsonObject();
         jsonObject.put("my-test2", "my-value2");
-        Try<PutObjectResponse> response2 = s3ClientUnderTest.putObject(S3TypeEnum.DYNAMIC, objectName2, jsonObject2, s3OptionsMock);
+        Try<PutObjectResponse> response2 = s3ClientUnderTest.putObject(S3TypeEnum.DYNAMIC, objectName2, jsonObject2, s3Options);
         Assert.assertTrue("putObject failed with a non-true response", response.isSuccess());
 
         //make sure the objects exist
@@ -143,7 +187,7 @@ public class S3ClientImplTest extends S3ClientTestBase {
         JsonObject jsonObject = new JsonObject();
         jsonObject.put("my-test", "my-value");
         byte[] bytes = jsonObject.toString().getBytes(StandardCharsets.UTF_8);
-        Try<PutObjectResponse> response = s3ClientUnderTest.putObjectAsBytes(S3TypeEnum.DYNAMIC, testName.getMethodName(), bytes, s3OptionsMock);
+        Try<PutObjectResponse> response = s3ClientUnderTest.putObjectAsBytes(S3TypeEnum.DYNAMIC, testName.getMethodName(), bytes, s3Options);
         Assert.assertTrue("putObject failed with a non-true response", response.isSuccess());
 
         Try<byte[]> result = s3ClientUnderTest.getObjectAsBytes(S3TypeEnum.DYNAMIC, testName.getMethodName());
@@ -155,7 +199,7 @@ public class S3ClientImplTest extends S3ClientTestBase {
     public void testGetObjectAsBytes() throws Exception {
         JsonObject jsonObject = new JsonObject();
         jsonObject.put("my-test", "my-value");
-        Try<PutObjectResponse> response = s3ClientUnderTest.putObject(S3TypeEnum.DYNAMIC, testName.getMethodName(), jsonObject, s3OptionsMock);
+        Try<PutObjectResponse> response = s3ClientUnderTest.putObject(S3TypeEnum.DYNAMIC, testName.getMethodName(), jsonObject, s3Options);
         Assert.assertTrue("putObject failed with a non-true response", response.isSuccess());
 
         Try<byte[]> result = s3ClientUnderTest.getObjectAsBytes(S3TypeEnum.DYNAMIC, testName.getMethodName());
@@ -167,14 +211,14 @@ public class S3ClientImplTest extends S3ClientTestBase {
     public void testUpdateObject() throws Exception {
         JsonObject jsonObject = new JsonObject();
         jsonObject.put("my-test", "my-value");
-        Try<PutObjectResponse> response = s3ClientUnderTest.putObject(S3TypeEnum.DYNAMIC, testName.getMethodName(), jsonObject, s3OptionsMock);
+        Try<PutObjectResponse> response = s3ClientUnderTest.putObject(S3TypeEnum.DYNAMIC, testName.getMethodName(), jsonObject, s3Options);
         Assert.assertTrue("putObject failed with a non-true response", response.isSuccess());
         Assert.assertTrue("doesObjectExist returned false", s3ClientUnderTest.doesObjectExist(S3TypeEnum.DYNAMIC, testName.getMethodName()));
 
         //update the object
         JsonObject jsonUpdatedObject = new JsonObject();
         jsonUpdatedObject.put("my-test", "updated!");
-        s3ClientUnderTest.updateObject(S3TypeEnum.DYNAMIC, testName.getMethodName(), jsonUpdatedObject, s3OptionsMock);
+        s3ClientUnderTest.updateObject(S3TypeEnum.DYNAMIC, testName.getMethodName(), jsonUpdatedObject, s3Options);
 
         Try<JsonObject> updateResult = s3ClientUnderTest.getObject(S3TypeEnum.DYNAMIC, testName.getMethodName());
         Assert.assertTrue("putObject failed by returning different value from the updated value",
@@ -184,11 +228,11 @@ public class S3ClientImplTest extends S3ClientTestBase {
     @Test
     public void testListObjectsInEmptyBucket() throws Exception {
         //verify empty key
-        Try<ListObjectsV2Response> response = s3ClientUnderTest.listObjects(S3TypeEnum.DYNAMIC, "", s3OptionsMock);
+        Try<ListObjectsV2Response> response = s3ClientUnderTest.listObjects(S3TypeEnum.DYNAMIC, "", s3Options);
         Assert.assertTrue(response.isFailure());
 
         //verify good key but no objects
-        response = s3ClientUnderTest.listObjects(S3TypeEnum.DYNAMIC, testName.getMethodName(), s3OptionsMock);
+        response = s3ClientUnderTest.listObjects(S3TypeEnum.DYNAMIC, testName.getMethodName(), s3Options);
         Assert.assertTrue(response.isSuccess());
         Assert.assertEquals(response.get().keyCount(), Integer.valueOf(0));
     }
@@ -200,13 +244,13 @@ public class S3ClientImplTest extends S3ClientTestBase {
         //put 1st object
         JsonObject jsonObject = new JsonObject();
         jsonObject.put("my-test", "my-value");
-        Try<PutObjectResponse> response = s3ClientUnderTest.putObject(S3TypeEnum.DYNAMIC, objectName1, jsonObject, s3OptionsMock);
+        Try<PutObjectResponse> response = s3ClientUnderTest.putObject(S3TypeEnum.DYNAMIC, objectName1, jsonObject, s3Options);
         Assert.assertTrue("putObject failed with a non-true response", response.isSuccess());
 
         //put 2nd object
         JsonObject jsonObject2 = new JsonObject();
         jsonObject.put("my-test2", "my-value2");
-        Try<PutObjectResponse> response2 = s3ClientUnderTest.putObject(S3TypeEnum.DYNAMIC, objectName2, jsonObject2, s3OptionsMock);
+        Try<PutObjectResponse> response2 = s3ClientUnderTest.putObject(S3TypeEnum.DYNAMIC, objectName2, jsonObject2, s3Options);
         Assert.assertTrue("putObject failed with a non-true response", response.isSuccess());
 
         //make sure the objects exist
@@ -214,7 +258,7 @@ public class S3ClientImplTest extends S3ClientTestBase {
         Assert.assertTrue("doesObjectExist returned false", s3ClientUnderTest.doesObjectExist(S3TypeEnum.DYNAMIC, objectName2));
 
         //now make sure we can list them
-        Try<ListObjectsV2Response> listResponse = s3ClientUnderTest.listObjects(S3TypeEnum.DYNAMIC, testName.getMethodName(), s3OptionsMock);
+        Try<ListObjectsV2Response> listResponse = s3ClientUnderTest.listObjects(S3TypeEnum.DYNAMIC, testName.getMethodName(), s3Options);
         Assert.assertTrue(listResponse.isSuccess());
         Assert.assertEquals(Integer.valueOf(listResponse.get().keyCount()), Integer.valueOf(2));
     }
@@ -226,7 +270,7 @@ public class S3ClientImplTest extends S3ClientTestBase {
             objectList.add(testName.getMethodName() + "_" + i);
             JsonObject jsonObject = new JsonObject();
             jsonObject.put("my-test", objectList.get(i));
-            Try<PutObjectResponse> response = s3ClientUnderTest.putObject(S3TypeEnum.DYNAMIC, objectList.get(i), jsonObject, s3OptionsMock);
+            Try<PutObjectResponse> response = s3ClientUnderTest.putObject(S3TypeEnum.DYNAMIC, objectList.get(i), jsonObject, s3Options);
             Assert.assertTrue("putObject failed with a non-true response", response.isSuccess());
         }
 
@@ -313,7 +357,7 @@ public class S3ClientImplTest extends S3ClientTestBase {
     public void testGetPresignedUrl() throws Exception {
         JsonObject jsonObject = new JsonObject();
         jsonObject.put("my-test", "my-value");
-        Try<PutObjectResponse> response = s3ClientUnderTest.putObject(S3TypeEnum.DYNAMIC, testName.getMethodName(), jsonObject, s3OptionsMock);
+        Try<PutObjectResponse> response = s3ClientUnderTest.putObject(S3TypeEnum.DYNAMIC, testName.getMethodName(), jsonObject, s3Options);
         Assert.assertTrue("putObject failed with a non-true response", response.isSuccess());
 
         Try<String> presignedUrl = s3ClientUnderTest.getPresignedUrl(S3TypeEnum.DYNAMIC, testName.getMethodName(), 10);
@@ -324,6 +368,20 @@ public class S3ClientImplTest extends S3ClientTestBase {
         Assert.assertTrue(url.startsWith("https://devkubvir-devtest03-dnp-dynamic.s3.amazonaws.com/dynamic/default/s3ClientApp-Tester/testGetPresignedUrl?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Date="));
         Assert.assertTrue(url.contains("X-Amz-Credential="));
         Assert.assertTrue(url.contains("X-Amz-Signature="));
+    }
+
+    public JsonObject getUserData() {
+        return new JsonObject()
+                .put("firstName", "Jane")
+                .put("lastName", "Jane")
+                .put("address", new JsonObject()
+                        .put("addressLine1", "Jane")
+                        .put("addressLine2", "Jane")
+                        .put("city", "Jane")
+                        .put("state", "Jane")
+                        .put("country", "Jane")
+                        .put("zip", 12345)
+                );
     }
 
 }

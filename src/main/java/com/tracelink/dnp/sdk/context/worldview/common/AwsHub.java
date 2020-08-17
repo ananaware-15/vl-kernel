@@ -17,6 +17,7 @@ import io.vertx.reactivex.core.Vertx;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -76,7 +77,7 @@ public class AwsHub {
      * @return S3Client instance
      * @throws InternalServerErrorException if schemas for the app is not found
      */
-    public S3Client getS3Client(EventHeaders eventHeaders) throws InternalServerErrorException {
+    public S3Client getS3Client(EventHeaders eventHeaders) throws Exception {
         // try to get from cache
         AwsClient s3ClientFromCache = getClient(clientConfig.getRegion(), eventHeaders.dataSpace(), S3Client.class);
         if (s3ClientFromCache != null && s3ClientFromCache instanceof S3Client) {
@@ -112,9 +113,9 @@ public class AwsHub {
                             new S3MetricRegistry(S3ClientImpl.class, eventHeaders.appName());
 
                     // get schemas
-                    Map<String, String> appSchemas;
+                    List<String> appSchemas;
                     try {
-                        appSchemas = getSchemasForApp(eventHeaders.appName());
+                        appSchemas = new ArrayList<>(getSchemasForApp(eventHeaders.appName()).values());
                     } catch (Exception e) {
                         contextLogger.error(
                                 String.format("Unable to fetch schemas for app: %s, "
@@ -123,14 +124,23 @@ public class AwsHub {
                     }
 
                     // create worldview s3 client instance
-                    S3Client s3Client = new S3ClientImpl(
-                            eventHeaders,
-                            clientConfig,
-                            awsS3Client,
-                            awsS3AsyncClient,
-                            appSchemas,
-                            s3MetricRegistry,
-                            contextLogger);
+                    S3Client s3Client;
+                    try {
+                        s3Client = new S3ClientImpl(
+                                eventHeaders,
+                                clientConfig,
+                                awsS3Client,
+                                awsS3AsyncClient,
+                                appSchemas,
+                                s3MetricRegistry,
+                                contextLogger);
+                    } catch (Exception e) {
+                        contextLogger.error(
+                                String.format("Unable to create s3Client instance for app: %s, ",
+                                        eventHeaders.appName()));
+                        throw e;
+                    }
+
 
                     // add the client to the cache
                     clientsCache.putClient(clientConfig.getRegion(), eventHeaders.dataSpace(),

@@ -106,7 +106,7 @@ public class DnpContextImpl implements DnpContext {
             EventHeaders eventHeaders,
             ContextLogger logger,
             ModuleContext moduleContext)
-            throws InternalServerErrorException {
+            throws Exception {
         return AwsHub.getInstance(vertx, logger, moduleContext).getS3Client(eventHeaders);
     }
 

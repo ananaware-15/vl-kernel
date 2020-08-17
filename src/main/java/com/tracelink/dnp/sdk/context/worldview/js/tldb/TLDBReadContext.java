@@ -3,7 +3,6 @@ package com.tracelink.dnp.sdk.context.worldview.js.tldb;
 import org.graalvm.polyglot.HostAccess;
 
 import java.util.Set;
-// TODO: Move to API
 
 /**
  * The TLDB read context.

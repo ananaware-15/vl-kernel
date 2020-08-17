@@ -25,12 +25,19 @@ public class GraalContextPoolHub {
                                               ModuleContext moduleContext,
                                               GraalContextPoolBuilder.PoolType poolType) {
 
-        String key = StringUtils.joinWith(":", poolType.name(), moduleContext.getModuleName());
+        String key = StringUtils.joinWith(":",
+                moduleContext.getModuleName(),
+                moduleContext.getBuildName(),
+                poolType.name());
         if (!DEFAULT_POOLS_MAP.containsKey(key)) {
-            DEFAULT_POOLS_MAP.put(key, GraalContextPool.builder()
-                    .withEngine(new GraalEngine(vertx, contextLogger))
-                    .withModuleContext(moduleContext)
-                    .build(poolType));
+            synchronized (DEFAULT_POOLS_MAP) {
+                if (!DEFAULT_POOLS_MAP.containsKey(key)) {
+                    DEFAULT_POOLS_MAP.put(key, GraalContextPool.builder()
+                            .withEngine(new GraalEngine(vertx, contextLogger))
+                            .withModuleContext(moduleContext)
+                            .build(poolType));
+                }
+            }
         }
         return DEFAULT_POOLS_MAP.get(key);
     }

@@ -1,3 +1,4 @@
+/** TLDB getOne example **/
 async function getOne(context, event) {
     const readContext = context.worldview().tldb().createReadContext();
     readContext.setKeyOnly(false);
@@ -21,9 +22,17 @@ async function getOne(context, event) {
     }
 }
 
+/** TLDB insertOne example **/
 async function insertOne(context, event) {
     const writeContext = context.worldview().tldb().createWriteContext();
     const result =  await context.worldview().tldb().insertOne(event.message, writeContext);
+    return result;
+}
+
+/** TLDB saveOne example **/
+async function saveOne(context, event) {
+    const writeContext = context.worldview().tldb().createWriteContext();
+    const result =  await context.worldview().tldb().saveOne(event.message, writeContext);
     return result;
 }
 
@@ -39,6 +48,8 @@ async function handleEvent(context, event) {
             return await getOne(context, event);
         case 'insertOne':
             return await insertOne(context, event);
+        case 'saveOne':
+            return await saveOne(context, event);
         default:
             throw new Error('Invalid message: ' + event.message);
     }

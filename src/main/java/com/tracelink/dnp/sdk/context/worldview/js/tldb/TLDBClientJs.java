@@ -48,6 +48,12 @@ public class TLDBClientJs {
         return jsPromisify.toPromiseJson(result);
     }
 
+    @HostAccess.Export
+    public Value saveOne(String value, TLDBWriteContext writeContext) {
+        var result = this.tldbClient.saveOne(value, toWriteContext(writeContext));
+        return jsPromisify.toPromiseJson(result);
+    }
+
     // TODO: Expose tldb methods
 
     private ReadContext toReadContext(TLDBReadContext tldbContext) {

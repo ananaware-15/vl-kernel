@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.graal;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.graal.pool.BottomlessContextPool;
+import com.tracelink.dnp.sdk.graal.pool.SingletonContextPool;
 import com.tracelink.dnp.sdk.graal.pool.StandardContextPool;
 import org.apache.commons.collections4.MapUtils;
 
@@ -16,7 +17,8 @@ public class GraalContextPoolBuilder {
      */
     public enum PoolType {
         STANDARD,
-        BOTTOMLESS
+        BOTTOMLESS,
+        SINGLETON
     }
 
     private GraalEngine engine;
@@ -91,6 +93,10 @@ public class GraalContextPoolBuilder {
 
             case BOTTOMLESS:
                 pool = new BottomlessContextPool(engine, config);
+                break;
+
+            case SINGLETON:
+                pool = new SingletonContextPool(engine, config);
                 break;
         }
 

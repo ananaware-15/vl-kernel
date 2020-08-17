@@ -7,6 +7,7 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.sdk.context.logging.js.ContextLoggerJs;
 import com.tracelink.dnp.sdk.context.policy.js.PolicyClientJs;
 import com.tracelink.dnp.sdk.context.transport.js.TransportClientJs;
+import com.tracelink.dnp.sdk.context.worldview.js.WorldviewClientJs;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.HostAccess;
@@ -26,6 +27,7 @@ public class DnpContextJs implements TLContext {
     private final ContextLogger logger;
     private final PolicyClientJs policyClient;
     private final TransportClientJs transportClient;
+    private WorldviewClientJs worldviewClient;
     private Value createPromiseFunction;
     private Context context;
 
@@ -37,8 +39,10 @@ public class DnpContextJs implements TLContext {
     public DnpContextJs(DnpContextRx delegate) {
         this.headers = delegate.headers();
         this.logger = new ContextLoggerJs(delegate.log());
+        JsPromisify jsPromisify = new JsPromisify(this::createPromise);
         this.policyClient = new PolicyClientJs(delegate.policy(), this::createPromise);
         this.transportClient = new TransportClientJs(delegate.transport(), this::createPromise);
+        this.worldviewClient = new WorldviewClientJs(delegate.worldview(), jsPromisify, delegate);
     }
 
     /**
@@ -80,6 +84,12 @@ public class DnpContextJs implements TLContext {
         return transportClient;
     }
 
+    @HostAccess.Export
+    public WorldviewClientJs worldview() {
+        return worldviewClient;
+    }
+
+    // TODO: Move to JsPromisify
     private Value createPromise(JsPromise jsPromise) {
         return createPromiseFunction.execute(jsPromise);
     }

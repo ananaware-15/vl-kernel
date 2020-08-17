@@ -1,11 +1,13 @@
 package com.tracelink.dnp.sdk.database.worldview;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.worldview.TLDBClient;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
-import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
+import com.tracelink.dnp.sdk.context.worldview.TLDBClientImpl;
+import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxNegativeTestImp;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.wv.client.api.TLDatabaseRx;
@@ -26,22 +28,22 @@ import static org.junit.Assert.fail;
 // TODO: add test case for scanAfterTransaction() after it got implemented
 // TODO: add test case for queryAfterTransaction() after it got implemented
 /**
- * This class includes all negative unit tests for TLDBClientRxImpl.java
+ * This class includes all negative unit tests for TLDBClientImpl.java
  */
-public class TLDBClientRxImpNegativeTest {
+public class TLDBClientDelegatorNegativeTest {
 
-    private ContextLogger logger = DnpLoggerFactory.builder().createLogger("TLDBClientRxImplTest");
+    private ContextLogger logger = DnpLoggerFactory.builder().createLogger("TLDBclientImplTest");
 
     private Vertx vertx = Vertx.vertx();
 
-    private final String APP_NAME = "TLDBClientRxImplTest";
+    private final String APP_NAME = "TLDBclientImplTest";
     private final String DATASPACE = "default";
     private final String DB_NAME = String.format("%s-%s-db", APP_NAME, DATASPACE);
     private final String FAILURE_MESSAGE = "Test failed. Expected to throw a mocked exception.";
 
 
     private DbConfig dbConfig;
-    private TLDBClientRx clientRx;
+    private TLDBClient client;
     private TLDatabaseRx internalTLDB = new TLDatabaseRxNegativeTestImp();
 
     @Before
@@ -52,15 +54,16 @@ public class TLDBClientRxImpNegativeTest {
                 .setDbName(DB_NAME)
                 .build();
 
-        clientRx = TLDBClientRxImpl.builder()
+        TLDBDelegator clientRxImpl = TLDBDelegator.builder()
                 .withVertx(vertx)
                 .withDbName(dbConfig.getDbName())
                 .withAppName(dbConfig.getAppName())
                 .withDataspace(dbConfig.getDataspace())
                 .withContextLogger(logger)
                 .build();
+        Whitebox.setInternalState(clientRxImpl, "internalDatabase", internalTLDB);
 
-        Whitebox.setInternalState(clientRx, "internalDatabase", internalTLDB);
+        client = new TLDBClientImpl(clientRxImpl);
     }
 
     @After
@@ -85,7 +88,7 @@ public class TLDBClientRxImpNegativeTest {
     @Test
     public void insertOneNegativeTest() {
         try {
-            clientRx.insertOne(randomDnpUser(), mockWriteContext()).blockingGet();
+            client.insertOne(randomDnpUser(), mockWriteContext()).get();
             fail(FAILURE_MESSAGE);
         } catch (Exception e) {
             assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.INSERT_ONE_ERROR_MSG));
@@ -95,7 +98,7 @@ public class TLDBClientRxImpNegativeTest {
     @Test
     public void saveOneNegativeTest() {
         try {
-            clientRx.saveOne(randomDnpUser(), mockWriteContext()).blockingGet();
+            client.saveOne(randomDnpUser(), mockWriteContext()).get();
             fail(FAILURE_MESSAGE);
         } catch (Exception e) {
             assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.SAVE_ONE_ERROR_MSG));
@@ -105,7 +108,7 @@ public class TLDBClientRxImpNegativeTest {
     @Test
     public void deleteOneNegativeTest() {
         try {
-            clientRx.deleteOne(randomDnpUser(), mockWriteContext()).blockingGet();
+            client.deleteOne(randomDnpUser(), mockWriteContext()).get();
             fail(FAILURE_MESSAGE);
         } catch (Exception e) {
             assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.DELETE_ONE_ERROR_MSG));
@@ -115,7 +118,7 @@ public class TLDBClientRxImpNegativeTest {
     @Test
     public void getOneNegativeTest() {
         try {
-            clientRx.getOne(randomDnpUser(), mockReadContext()).blockingGet();
+            client.getOne(randomDnpUser(), mockReadContext()).get();
             fail(FAILURE_MESSAGE);
         } catch (Exception e) {
             assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.GET_ONE_ERROR_MSG));
@@ -125,7 +128,7 @@ public class TLDBClientRxImpNegativeTest {
     @Test
     public void getOneLatestNegativeTest() {
         try {
-            clientRx.getOne(randomDnpUser(), mockReadContext()).blockingGet();
+            client.getOne(randomDnpUser(), mockReadContext()).get();
             fail(FAILURE_MESSAGE);
         } catch (Exception e) {
             assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.GET_ONE_ERROR_MSG));
@@ -135,7 +138,7 @@ public class TLDBClientRxImpNegativeTest {
     @Test
     public void insertManyNegativeTest() {
         try {
-            clientRx.insertMany(generateRandomDnpUsers(3), mockWriteContext()).blockingGet();
+            client.insertMany(generateRandomDnpUsers(3), mockWriteContext()).get();
             fail(FAILURE_MESSAGE);
         } catch (Exception e) {
             assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.INSERT_MANY_ERROR_MSG));
@@ -145,7 +148,7 @@ public class TLDBClientRxImpNegativeTest {
     @Test
     public void saveManyNegativeTest() {
         try {
-            clientRx.saveMany(generateRandomDnpUsers(3), mockWriteContext()).blockingGet();
+            client.saveMany(generateRandomDnpUsers(3), mockWriteContext()).get();
             fail(FAILURE_MESSAGE);
         } catch (Exception e) {
             assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.SAVE_MANY_ERROR_MSG));
@@ -155,7 +158,7 @@ public class TLDBClientRxImpNegativeTest {
     @Test
     public void deleteManyNegativeTest() {
         try {
-            clientRx.deleteMany(generateRandomDnpUsers(3), mockWriteContext()).blockingGet();
+            client.deleteMany(generateRandomDnpUsers(3), mockWriteContext()).get();
             fail(FAILURE_MESSAGE);
         } catch (Exception e) {
             assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.SAVE_MANY_ERROR_MSG));
@@ -165,7 +168,7 @@ public class TLDBClientRxImpNegativeTest {
     @Test
     public void getManyNegativeTest() {
         try {
-            clientRx.getMany(generateRandomDnpUsers(3), mockReadContext()).blockingGet();
+            client.getMany(generateRandomDnpUsers(3), mockReadContext()).get();
             fail(FAILURE_MESSAGE);
         } catch (Exception e) {
             assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.GET_MANY_ERROR_MSG));
@@ -175,7 +178,7 @@ public class TLDBClientRxImpNegativeTest {
     @Test
     public void getManyLatestNegativeTest() {
         try {
-            clientRx.getManyLatest(generateRandomDnpUsers(3), mockReadContext()).blockingGet();
+            client.getManyLatest(generateRandomDnpUsers(3), mockReadContext()).get();
             fail(FAILURE_MESSAGE);
         } catch (Exception e) {
             assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.GET_MANY_ERROR_MSG));
@@ -185,7 +188,7 @@ public class TLDBClientRxImpNegativeTest {
     @Test
     public void scanNegativeTest() {
         try {
-            clientRx.scan("", 0, mockReadContext()).blockingGet();
+            client.scan("", 0, mockReadContext()).get();
             fail(FAILURE_MESSAGE);
         } catch (Exception e) {
             assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.SCAN_ERROR_MSG));
@@ -195,7 +198,7 @@ public class TLDBClientRxImpNegativeTest {
     @Test
     public void scanLatestNegativeTest() {
         try {
-            clientRx.scanLatest("", 0, mockReadContext()).blockingGet();
+            client.scanLatest("", 0, mockReadContext()).get();
             fail(FAILURE_MESSAGE);
         } catch (Exception e) {
             assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.SCAN_ERROR_MSG));
@@ -205,7 +208,7 @@ public class TLDBClientRxImpNegativeTest {
     @Test
     public void queryNegativeTest() {
         try {
-            clientRx.query(Query.builder().build(), mockReadContext()).blockingGet();
+            client.query(Query.builder().build(), mockReadContext()).get();
             fail(FAILURE_MESSAGE);
         } catch (Exception e) {
             assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.QUERY_ERROR_MSG));
@@ -215,7 +218,7 @@ public class TLDBClientRxImpNegativeTest {
     @Test
     public void queryLatestNegativeTest() {
         try {
-            clientRx.queryLatest(Query.builder().build(), mockReadContext()).blockingGet();
+            client.queryLatest(Query.builder().build(), mockReadContext()).get();
             fail(FAILURE_MESSAGE);
         } catch (Exception e) {
             assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.QUERY_ERROR_MSG));
@@ -225,7 +228,7 @@ public class TLDBClientRxImpNegativeTest {
     @Test
     public void batchWriteNegativeTest() {
         try {
-            clientRx.batchWrite(clientRx.createWriteBatch(), mockWriteContext()).blockingGet();
+            client.batchWrite(client.createWriteBatch(), mockWriteContext()).get();
             fail(FAILURE_MESSAGE);
         } catch (Exception e) {
             assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.SAVE_MANY_ERROR_MSG));

@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.utils;
 
+import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.models.js.DnpJsYml;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
@@ -7,6 +8,7 @@ import com.tracelink.dnp.utils.parser.TypeReferences;
 import com.tracelink.dnp.utils.parser.Yaml;
 import org.apache.commons.io.FileUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.graalvm.polyglot.Source;
 import org.graalvm.polyglot.Value;
 import org.graalvm.polyglot.proxy.ProxyObject;
 
@@ -16,6 +18,7 @@ import java.nio.charset.Charset;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.Arrays;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
@@ -26,6 +29,7 @@ public class JsUtils {
 
     public static final String LANG = "js";
     public static String JS_DIRECTORY = "./build/output/js";
+    private static final String CODE_NAME = "TL_JS_SOURCE_CODE";
 
     /**
      * Wrap a native Java object for access in JavaScript.
@@ -92,5 +96,27 @@ public class JsUtils {
 
     public static String getJarResourceFullPath(String jarResourceRelativePath) {
         return Objects.requireNonNull(JsUtils.class.getClassLoader().getResource(jarResourceRelativePath)).getPath();
+    }
+
+    /**
+     * @param sourceCode the javascript source code
+     * @return a Source object containing the javascript code.
+     */
+    public static Source toUncachedSource(String sourceCode) {
+        return Source.newBuilder(JsUtils.LANG, sourceCode, CODE_NAME)
+                .cached(false)
+                .buildLiteral();
+    }
+
+    /**
+     * @param functionArgs an array of function arguments.
+     * @return a DnpContextJs if present in the functionArgs array. Otherwise null.
+     */
+    public static DnpContextJs extractDnpContextJs(Object... functionArgs) {
+        return Arrays.stream(functionArgs)
+                .filter(arg -> arg instanceof DnpContextJs)
+                .findFirst()
+                .map(DnpContextJs.class::cast)
+                .orElse(null);
     }
 }

@@ -5,24 +5,39 @@ import org.graalvm.polyglot.PolyglotException;
 import org.graalvm.polyglot.Value;
 
 public class Require {
+
     // This overload registers the require function globally in the engine scope
-    public static Module enable(Context context, Folder folder) throws PolyglotException {
+
+    /**
+     * Registers the require function globally in the engine scope.
+     *
+     * @param context - Graal context
+     * @param folder  - Source file folder
+     * @return New Module instance
+     */
+    public static Module enable(Context context, Folder folder) {
         Value global = context.getBindings("js");
         return enable(context, folder, global);
     }
 
-    // This overload registers the require function in a specific Binding. It is useful when re-using
-    // the
-    // same script engine across multiple threads (each thread should have his own global scope
-    // defined
-    // through the binding that is passed as an argument).
-    public static Module enable(Context context, Folder folder, Value bindings)
-            throws PolyglotException {
+    /**
+     * Register the require function in a specific Binding.  It is useful when reusing the same script engine across
+     * multiple threads (each thread should have his own global scope defined through the binding that
+     * is passed as an argument).
+     *
+     * @param context  - Graal context
+     * @param folder   - Source file folder
+     * @param bindings - Bindings
+     * @return New Module instance
+     */
+    public static Module enable(Context context, Folder folder, Value bindings) {
+
         Value module = context.eval("js", "({})");
         Value exports = context.eval("js", "({})");
 
-        Module created =
-                new Module(context, folder, new ModuleCache(), "<main>", module, exports, null, null);
+        Module created = new Module(context, folder, new ModuleCache(), "<main>",
+                module, exports, null, null);
+
         created.setLoaded();
 
         bindings.putMember("require", created);

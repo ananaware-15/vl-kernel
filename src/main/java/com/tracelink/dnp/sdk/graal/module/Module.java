@@ -21,30 +21,43 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 public class Module implements RequireFunction {
-    private Context context;
-    private Value jsonConstructor;
+    @HostAccess.Export
+    public Value main;
 
-    private Folder folder;
-    private ModuleCache cache;
+    private final Context context;
+    private final Value jsonConstructor;
 
-    private Module mainModule;
-    @HostAccess.Export public Value main;
-    private Value module;
-    private List<Value> children = new ArrayList<>();
+    private final Folder folder;
+    private final ModuleCache cache;
+
+    private final Module mainModule;
+
+    private final Value module;
+    private final List<Value> children = new ArrayList<>();
     private Value exports;
     private static ThreadLocal<Map<String, Value>> refCache = new ThreadLocal<>();
-    private List<Pattern> allowedHostAccessClassFilters;
+    private final List<Pattern> allowedHostAccessClassFilters;
 
-    public Module(
-            Context context,
-            Folder folder,
-            ModuleCache cache,
-            String filename,
-            Value module,
-            Value exports,
-            Module parent,
-            Module root)
-            throws PolyglotException {
+    /**
+     * Construct a new Module.
+     *
+     * @param context  - Graal context
+     * @param folder   - Source folder
+     * @param cache    - Module cache
+     * @param filename - Source filename
+     * @param module   - Module
+     * @param exports  - Exports
+     * @param parent   - Parent module
+     * @param root     - Root module
+     */
+    public Module(Context context,
+                  Folder folder,
+                  ModuleCache cache,
+                  String filename,
+                  Value module,
+                  Value exports,
+                  Module parent,
+                  Module root) {
 
         this.context = context;
 
@@ -118,14 +131,11 @@ public class Module implements RequireFunction {
                 throwModuleNotFoundException(module);
             }
 
-            assert found != null;
             children.add(found.module);
-
             return found.exports;
 
-        } catch (InternalServerErrorException e) {
-            e.printStackTrace();
-            return found.exports;
+        } catch (InternalServerErrorException ex) {
+            throw new RuntimeException(ex);
         } finally {
             // Finally, we remove the successful resolved module from the refCache
             if (requestedFullPath != null) {
@@ -472,8 +482,8 @@ public class Module implements RequireFunction {
         }
 
         return Pattern.compile(
-                (negate ? "^(?!" : "") +
-                        regex
+                (negate ? "^(?!" : "")
+                        + regex
                                 // replace dots
                                 .replace(".", "(\\.|/)")
                                 // replace stars
@@ -481,8 +491,8 @@ public class Module implements RequireFunction {
                                 // replace double stars
                                 .replace("[^\\.]+[^\\.]+", ".*")
                                 // replace ?
-                                .replace("?", "\\w") +
-                        (negate ? "$).*$" : "")
+                                .replace("?", "\\w")
+                        + (negate ? "$).*$" : "")
         );
     }
 }

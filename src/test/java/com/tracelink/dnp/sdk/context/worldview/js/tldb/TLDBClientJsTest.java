@@ -18,13 +18,13 @@ import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
-import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -32,6 +32,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import static org.hamcrest.Matchers.emptyOrNullString;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -67,9 +68,10 @@ public class TLDBClientJsTest extends JsTestBase  {
     }
 
     @Test
-    public void testHandleEventSuccess() {
-        final String message = "my-message";
-        final MockTLDBReadResult result = new MockTLDBReadResult();
+    public void testTLDBGetOne() {
+        final String message = "getOne";
+        MockTLDBReadResult result = new MockTLDBReadResult();
+        result.dbTxId = 100;
 
         PowerMockito.when(tldbClient.getOne(anyString(), any())).thenAnswer(inv -> {
             String value = inv.getArgument(0);
@@ -85,17 +87,14 @@ public class TLDBClientJsTest extends JsTestBase  {
                     assertThat(data, is(not(emptyOrNullString())));
 
                     Map<String, Object> response = Json.decodeValue(data, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
-                    // TODO: Fix broken assertion on comparing Map with Object assertThat(response.get("data"), is(result));
+
+                    long dbTxId = Long.parseLong(response.get("dbTxId").toString());
+                    assertEquals(result.dbTxId, dbTxId);
                     complete.set(true);
                 })
                 .test()
                 .assertNoErrors();
         assertThat(complete.get(), is(true));
-
-        ArgumentCaptor<String> msgCaptor = ArgumentCaptor.forClass(String.class);
-        Mockito.verify(contextLogger, Mockito.times(2)).info(msgCaptor.capture());
-        assertThat(msgCaptor.getAllValues().get(0), is("Hello from handleEvent: " + message));
-        assertThat(msgCaptor.getAllValues().get(1), is("TLDB Result: " + result));
     }
 
     private Single<String> asyncExecute(HelloRequest request) {
@@ -104,14 +103,18 @@ public class TLDBClientJsTest extends JsTestBase  {
     }
 
     class MockTLDBReadResult implements ReadResult {
+        List<ReadResultEntry> documents = new ArrayList<>();
+        List<Facet> facets = new ArrayList<>();
+        long dbTxId;
+
         @Override
         public List<ReadResultEntry> documents() {
-            return null;
+            return documents;
         }
 
         @Override
         public List<Facet> facets() {
-            return null;
+            return facets;
         }
 
         @Override
@@ -121,7 +124,7 @@ public class TLDBClientJsTest extends JsTestBase  {
 
         @Override
         public long getDbTxId() {
-            return 0;
+            return dbTxId;
         }
     }
 }

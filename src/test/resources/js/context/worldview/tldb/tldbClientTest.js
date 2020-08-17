@@ -21,6 +21,12 @@ async function getOne(context, event) {
     }
 }
 
+async function insertOne(context, event) {
+    const writeContext = context.worldview().tldb().createWriteContext();
+    const result =  await context.worldview().tldb().insertOne(event.message, writeContext);
+    return result;
+}
+
 /**
  * Handle incoming event.
  *
@@ -31,6 +37,8 @@ async function handleEvent(context, event) {
     switch(event.message) {
         case 'getOne':
             return await getOne(context, event);
+        case 'insertOne':
+            return await insertOne(context, event);
         default:
             throw new Error('Invalid message: ' + event.message);
     }

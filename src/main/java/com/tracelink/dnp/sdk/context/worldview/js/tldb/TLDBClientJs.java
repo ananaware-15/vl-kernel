@@ -2,7 +2,7 @@ package com.tracelink.dnp.sdk.context.worldview.js.tldb;
 
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
-import com.tracelink.dnp.api.exceptions.DnpException;
+import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
 import com.tracelink.dnp.sdk.context.js.JsPromisify;
 import org.graalvm.polyglot.Value;
 import org.graalvm.polyglot.HostAccess;
@@ -32,19 +32,36 @@ public class TLDBClientJs {
     }
 
     @HostAccess.Export
-    public Value getOne(String value, TLDBReadContext readContext) throws DnpException {
+    public Value createWriteContext() {
+        return Value.asValue(new TLDBWriteContext());
+    }
+
+    @HostAccess.Export
+    public Value getOne(String value, TLDBReadContext readContext) {
         var result = this.tldbClient.getOne(value, toReadContext(readContext));
         return jsPromisify.toPromiseJson(result);
     }
 
-    private ReadContext toReadContext(TLDBReadContext tldbContext) throws DnpException {
-        // Converts external TLDB Context to internal
+    @HostAccess.Export
+    public Value insertOne(String value, TLDBWriteContext writeContext) {
+        var result = this.tldbClient.insertOne(value, toWriteContext(writeContext));
+        return jsPromisify.toPromiseJson(result);
+    }
+
+    // TODO: Expose tldb methods
+
+    private ReadContext toReadContext(TLDBReadContext tldbContext) {
+        // Converts external TLDB Read Context to internal
         return ReadContext.builder()
                 .setKeyOnly(tldbContext.isKeyOnly())
                 .setResultFields(tldbContext.getResultFields())
                 .build();
     }
 
-    // TODO: Expose tldb methods
-    // TODO: TLDBWriteContext to WriteContext
+    private WriteContext toWriteContext(TLDBWriteContext tldbContext) {
+        // Converts external TLDB Write Context to internal
+        return WriteContext.builder()
+                .setSkipVerChk(tldbContext.isSkipVerChk())
+                .build();
+    }
 }

@@ -14,8 +14,11 @@ import java.util.Map;
 
 public class SingletonContextPool implements GraalContextPool {
 
-    private final Try<Context> context;
+    private final GraalEngine engine;
+    private final Map<String, String> contextOptions;
     private final Map<String, Object> configMap;
+    private final Object lock = new Object();
+    private Try<Context> context = null;
 
     /**
      * Construct a GraalContextPool that creates a single Context that is never closed.
@@ -26,12 +29,12 @@ public class SingletonContextPool implements GraalContextPool {
      */
     public SingletonContextPool(GraalEngine engine, Map<String, Object> configMap) {
 
-        Map<String, String> contextOptions = Try.ofNullable(MapUtils.getString(configMap, "jsContextOptions"))
+        this.engine = engine;
+        this.contextOptions = Try.ofNullable(MapUtils.getString(configMap, "jsContextOptions"))
                 .filter(StringUtils::isNotEmpty)
                 .flatMap(json -> Json.decodeValue(json, TypeReferences.MAP_STRING_STRING))
                 .getOrElseGet(ex -> Maps.newHashMap());
 
-        this.context = Try.of(() -> engine.newContext(contextOptions));
         this.configMap = Map.of(
                 "jsContextMinIdle", 0,
                 "jsContextMaxIdle", 1,
@@ -47,6 +50,13 @@ public class SingletonContextPool implements GraalContextPool {
      */
     @Override
     public Try<Context> borrowContext() {
+        if (context == null) {
+            synchronized (lock) {
+                if (context == null) {
+                    context = Try.of(() -> engine.newContext(contextOptions));
+                }
+            }
+        }
         return context;
     }
 

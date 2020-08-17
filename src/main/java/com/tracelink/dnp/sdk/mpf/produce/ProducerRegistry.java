@@ -103,8 +103,18 @@ public class ProducerRegistry {
     /**
      * Closes the kafka producer and sets initialized flag to false.
      */
-    protected void deInit() {
-        kafkaProducer.close();
-        initialized = false;
+    protected synchronized void deInit() {
+        if (initialized) {
+            if (kafkaProducer != null) {
+                kafkaProducer.close();
+            }
+            if (vertx != null) {
+                vertx = null;
+            }
+            if (bootstrapServerAddress != null) {
+                bootstrapServerAddress = null;
+            }
+            initialized = false;
+        }
     }
 }

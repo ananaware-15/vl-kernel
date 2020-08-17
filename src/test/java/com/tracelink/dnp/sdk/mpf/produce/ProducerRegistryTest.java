@@ -89,7 +89,6 @@ public class ProducerRegistryTest {
 
         ProducerRegistry.getInstance().init(Vertx.vertx());
 
-        PowerMockito.verifyStatic(KafkaProducer.class, times(1));
         KafkaProducer.create(any(Vertx.class), anyMap());
         assertTrue(ProducerRegistry.getInstance().isInitialized());
 

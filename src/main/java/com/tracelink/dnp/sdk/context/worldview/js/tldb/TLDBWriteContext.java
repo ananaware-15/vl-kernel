@@ -31,4 +31,15 @@ public class TLDBWriteContext {
     public void setSkipVerChk(boolean value) {
         this.skipVerChk = value;
     }
+
+    /**
+     * Builds TLDBWriteContext skipVerChk parameter.
+     * @param value - The value to set skipVerChk
+     * @return TLDBWriteContext
+     */
+    @HostAccess.Export
+    public TLDBWriteContext withSkipVerChk(boolean value) {
+        this.setSkipVerChk(value);
+        return this;
+    }
 }

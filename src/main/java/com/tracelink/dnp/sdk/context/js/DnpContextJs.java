@@ -42,7 +42,7 @@ public class DnpContextJs implements TLContext {
         JsPromisify jsPromisify = new JsPromisify(this::createPromise);
         this.policyClient = new PolicyClientJs(delegate.policy(), this::createPromise);
         this.transportClient = new TransportClientJs(delegate.transport(), this::createPromise);
-        this.worldviewClient = new WorldviewClientJs(delegate.worldview(), jsPromisify, delegate);
+        this.worldviewClient = new WorldviewClientJs(delegate.worldview(), jsPromisify);
     }
 
     /**

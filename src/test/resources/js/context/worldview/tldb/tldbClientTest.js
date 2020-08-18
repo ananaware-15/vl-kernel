@@ -1,10 +1,5 @@
-/**
- * Handle incoming event.
- *
- * @param {*} context - DNP context
- * @param {*} event - Event data
- */
-function handleEvent(context, event) {
+/** TLDB getOne example **/
+async function getOne(context, event) {
     const readContext = context.worldview().tldb().createReadContext();
     readContext.setKeyOnly(false);
 
@@ -16,13 +11,46 @@ function handleEvent(context, event) {
     // resultFields.add('test');
     // readContext.setResultFields(resultFields);
 
-    return context.worldview().tldb().getOne(event.message, readContext)
-        .then(function (result) {
-            console.log('TLDB Result: ' + result);
-            return result;
-        })
-        .catch(function (err) {
-            console.log('Got error: ' + err.name + ' : ' + err.message);
-            throw err;
-        });
+    try {
+        const getOneResult =  await context.worldview().tldb().getOne(event.message, readContext);
+        console.log('TLDB Result: ' + getOneResult);
+        return getOneResult;
+    }
+    catch(err) {
+        console.log('Got error: ' + err.name + ' : ' + err.message);
+        throw err;
+    }
+}
+
+/** TLDB insertOne example **/
+async function insertOne(context, event) {
+    const writeContext = context.worldview().tldb().createWriteContext();
+    const result =  await context.worldview().tldb().insertOne(event.message, writeContext);
+    return result;
+}
+
+/** TLDB saveOne example **/
+async function saveOne(context, event) {
+    const writeContext = context.worldview().tldb().createWriteContext();
+    const result =  await context.worldview().tldb().saveOne(event.message, writeContext);
+    return result;
+}
+
+/**
+ * Handle incoming event.
+ *
+ * @param {*} context - DNP context
+ * @param {*} event - Event data
+ */
+async function handleEvent(context, event) {
+    switch(event.message) {
+        case 'getOne':
+            return await getOne(context, event);
+        case 'insertOne':
+            return await insertOne(context, event);
+        case 'saveOne':
+            return await saveOne(context, event);
+        default:
+            throw new Error('Invalid message: ' + event.message);
+    }
 }

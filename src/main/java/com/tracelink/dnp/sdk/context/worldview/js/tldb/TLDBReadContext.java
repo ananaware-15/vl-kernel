@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.worldview.js.tldb;
 
+import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import org.graalvm.polyglot.HostAccess;
 
 import java.util.Set;
@@ -73,5 +74,16 @@ public class TLDBReadContext {
     public TLDBReadContext withResultFields(Set<String> resultFields) {
         this.setResultFields(resultFields);
         return this;
+    }
+
+    /**
+     * Converts external TLDB Read Context to internal.
+     * @return ReadContext
+     */
+    public ReadContext toInternal() {
+        return ReadContext.builder()
+                .setKeyOnly(this.isKeyOnly())
+                .setResultFields(this.getResultFields())
+                .build();
     }
 }

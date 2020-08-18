@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.worldview.js.tldb;
 
+import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
 import org.graalvm.polyglot.HostAccess;
 
 /**
@@ -41,5 +42,15 @@ public class TLDBWriteContext {
     public TLDBWriteContext withSkipVerChk(boolean value) {
         this.setSkipVerChk(value);
         return this;
+    }
+
+    /**
+     * Converts external TLDB Write Context to internal.
+     * @return WriteContext
+     */
+    public WriteContext toInternal() {
+        return WriteContext.builder()
+                .setSkipVerChk(this.isSkipVerChk())
+                .build();
     }
 }

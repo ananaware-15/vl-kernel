@@ -1,8 +1,6 @@
 package com.tracelink.dnp.sdk.context.worldview.js.tldb;
 
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
-import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
-import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
 import com.tracelink.dnp.sdk.context.js.JsPromisify;
 import org.graalvm.polyglot.Value;
 import org.graalvm.polyglot.HostAccess;
@@ -37,44 +35,61 @@ public class TLDBClientJs {
     }
 
     @HostAccess.Export
+    public Value createQuery() {
+        return Value.asValue(new TLDBQuery());
+    }
+
+    @HostAccess.Export
     public Value getOne(String value, TLDBReadContext readContext) {
-        var result = this.tldbClient.getOne(value, toReadContext(readContext));
+        var result = this.tldbClient.getOne(value, readContext.toInternal());
         return jsPromisify.toPromiseJson(result);
     }
 
     @HostAccess.Export
     public Value insertOne(String value, TLDBWriteContext writeContext) {
-        var result = this.tldbClient.insertOne(value, toWriteContext(writeContext));
+        var result = this.tldbClient.insertOne(value, writeContext.toInternal());
         return jsPromisify.toPromiseJson(result);
     }
 
     @HostAccess.Export
     public Value saveOne(String value, TLDBWriteContext writeContext) {
-        var result = this.tldbClient.saveOne(value, toWriteContext(writeContext));
+        var result = this.tldbClient.saveOne(value, writeContext.toInternal());
         return jsPromisify.toPromiseJson(result);
     }
 
     @HostAccess.Export
     public Value deleteOne(String value, TLDBWriteContext writeContext) {
-        var result = this.tldbClient.deleteOne(value, toWriteContext(writeContext));
+        var result = this.tldbClient.deleteOne(value, writeContext.toInternal());
         return jsPromisify.toPromiseJson(result);
     }
 
     @HostAccess.Export
     public Value getOneLatest(String value, TLDBReadContext readContext) {
-        var result = this.tldbClient.getOneLatest(value, toReadContext(readContext));
+        var result = this.tldbClient.getOneLatest(value, readContext.toInternal());
         return jsPromisify.toPromiseJson(result);
     }
 
     @HostAccess.Export
     public Value scan(String value, int count, TLDBReadContext readContext) {
-        var result = this.tldbClient.scan(value, count, toReadContext(readContext));
+        var result = this.tldbClient.scan(value, count, readContext.toInternal());
         return jsPromisify.toPromiseJson(result);
     }
 
     @HostAccess.Export
     public Value scanLatest(String value, int count, TLDBReadContext readContext) {
-        var result = this.tldbClient.scanLatest(value, count, toReadContext(readContext));
+        var result = this.tldbClient.scanLatest(value, count, readContext.toInternal());
+        return jsPromisify.toPromiseJson(result);
+    }
+
+    @HostAccess.Export
+    public Value query(TLDBQuery query, TLDBReadContext readContext) {
+        var result = this.tldbClient.query(query.toInternal(), readContext.toInternal());
+        return jsPromisify.toPromiseJson(result);
+    }
+
+    @HostAccess.Export
+    public Value queryLatest(TLDBQuery query, TLDBReadContext readContext) {
+        var result = this.tldbClient.queryLatest(query.toInternal(), readContext.toInternal());
         return jsPromisify.toPromiseJson(result);
     }
 
@@ -91,23 +106,6 @@ public class TLDBClientJs {
 //    Single<ReadResult> getMany(List<String> var1, ReadContext var2);
 //
 //    Single<ReadResult> getManyLatest(List<String> var1, ReadContext var2);
-//
-//    Single<ReadResult> query(Query var1, ReadContext var2);
-//
-//    Single<ReadResult> queryLatest(Query var1, ReadContext var2);
 
-    private ReadContext toReadContext(TLDBReadContext tldbContext) {
-        // Converts external TLDB Read Context to internal
-        return ReadContext.builder()
-                .setKeyOnly(tldbContext.isKeyOnly())
-                .setResultFields(tldbContext.getResultFields())
-                .build();
-    }
 
-    private WriteContext toWriteContext(TLDBWriteContext tldbContext) {
-        // Converts external TLDB Write Context to internal
-        return WriteContext.builder()
-                .setSkipVerChk(tldbContext.isSkipVerChk())
-                .build();
-    }
 }

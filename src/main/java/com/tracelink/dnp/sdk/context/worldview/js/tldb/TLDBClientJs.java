@@ -66,7 +66,35 @@ public class TLDBClientJs {
         return jsPromisify.toPromiseJson(result);
     }
 
+    @HostAccess.Export
+    public Value scan(String value, int count, TLDBReadContext readContext) {
+        var result = this.tldbClient.scan(value, count, toReadContext(readContext));
+        return jsPromisify.toPromiseJson(result);
+    }
+
+    @HostAccess.Export
+    public Value scanLatest(String value, int count, TLDBReadContext readContext) {
+        var result = this.tldbClient.scanLatest(value, count, toReadContext(readContext));
+        return jsPromisify.toPromiseJson(result);
+    }
+
     // TODO: Expose tldb methods
+
+//    Single<WriteResult> insertMany(List<String> var1, WriteContext var2);
+//
+//    Single<WriteResult> saveMany(List<String> var1, WriteContext var2);
+//
+//    Single<DeleteResult> deleteMany(List<String> var1, WriteContext var2);
+//
+//    Single<BatchWriteResult> batchWrite(WriteBatch var1, WriteContext var2);
+//
+//    Single<ReadResult> getMany(List<String> var1, ReadContext var2);
+//
+//    Single<ReadResult> getManyLatest(List<String> var1, ReadContext var2);
+//
+//    Single<ReadResult> query(Query var1, ReadContext var2);
+//
+//    Single<ReadResult> queryLatest(Query var1, ReadContext var2);
 
     private ReadContext toReadContext(TLDBReadContext tldbContext) {
         // Converts external TLDB Read Context to internal

@@ -1,8 +1,8 @@
 handlers:
   - input: 'demo:hello-world:v1'
     output: 'demo:hello-world-response:v1'
-    handler: /handlers/handler1
+    handler: /handlers/handler1.js
 
   - input: 'demo:bye-world:v1'
     output: 'demo:bye-world-response:v1'
-    handler: /handlers/handler2
+    handler: /handlers/handler2.js

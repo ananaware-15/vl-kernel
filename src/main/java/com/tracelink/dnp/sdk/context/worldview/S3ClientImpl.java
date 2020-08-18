@@ -174,8 +174,8 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
 
         if (doesObjectExist(bucket, fullKey)) {
             return getObject(bucket, fullKey)
-                        .map(BytesWrapper::asInputStream)
-                        .mapTry(is -> IOUtils.toString(is, Charset.defaultCharset()));
+                    .map(BytesWrapper::asInputStream)
+                    .mapTry(is -> IOUtils.toString(is, Charset.defaultCharset()));
         }
 
         return Try.failure(createNotFoundException(bucket, fullKey));

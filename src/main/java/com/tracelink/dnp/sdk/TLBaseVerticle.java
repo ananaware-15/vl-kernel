@@ -36,6 +36,8 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
     public static final String LOCAL_CONFIG_NAME = "localConfig.json";
 
     protected static ExecutorService threadPool;
+    // A thread pool to handle non-reactive message handlers
+    protected static ExecutorService messageHandlersThreadPool;
     protected String namespace;
     protected JsonObject config;
     protected boolean isLocal;
@@ -84,7 +86,10 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         loadLocalConfig();
         setupThreadPool();
 
-        moduleContext = ModuleContext.fromConfig(config);
+        ModuleContext moduleContextFromConfig = ModuleContext.fromConfig(config);
+        moduleContext = ModuleContext.builder(moduleContextFromConfig)
+                .withModuleClassLoader(this.getClass().getClassLoader())
+                .build();
         if (config.size() > 0) {
             ApplicationContext.init(moduleContext);
         }
@@ -123,6 +128,19 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
             var vertxEventLoopScheduler = RxHelper.scheduler(vertx.getDelegate());
             RxJavaPlugins.setComputationSchedulerHandler(scheduler -> vertxEventLoopScheduler);
             RxJavaPlugins.setIoSchedulerHandler(scheduler -> TLThreadHelper.getThreadPoolScheduler());
+        }
+        setupMessageThreadPoolIfNecessary();
+    }
+
+    private synchronized void setupMessageThreadPoolIfNecessary() {
+        // Get configuration for message handlers threads pool
+        int msgThreadPoolSize = Integer.parseInt(config.getString("msgThreadPoolSize", "0"));
+        // Use a separate thread pool if configured, otherwise use the default thread pool
+        if (msgThreadPoolSize > 0) {
+            messageHandlersThreadPool = Executors.newFixedThreadPool(msgThreadPoolSize);
+        } else {
+            // Use the event handler thread pool by default
+            messageHandlersThreadPool = threadPool;
         }
     }
 
@@ -278,7 +296,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
 
     /**
      * Method to register consumers
-     * 
+     *
      * @return Completable of the consumer registration progress
      */
     public abstract Completable registerConsumers();

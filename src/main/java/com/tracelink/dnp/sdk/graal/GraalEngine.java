@@ -1,11 +1,9 @@
 package com.tracelink.dnp.sdk.graal;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.logging.js.ContextLoggerJs;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.sdk.utils.TlLogHandler;
-import com.tracelink.dnp.utils.functional.Try;
 import io.netty.buffer.Unpooled;
 import io.vertx.core.buffer.Buffer;
 import io.vertx.reactivex.core.Vertx;
@@ -18,13 +16,11 @@ import org.graalvm.polyglot.Source;
 import org.graalvm.polyglot.Value;
 
 import java.nio.ByteBuffer;
-import java.nio.file.Files;
-import java.nio.file.Paths;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.NoSuchElementException;
+import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -139,9 +135,10 @@ public class GraalEngine {
     /**
      * Create a new Context.
      *
+     * @param buildOptions - Additional options for the context builder
      * @return New Graal Context
      */
-    public Context newContext() {
+    public Context newContext(Map<String, String> buildOptions) {
         final List<String> allowedClasses = Arrays.asList(
                 "java.lang.System",
                 "java.time.Instant",
@@ -150,7 +147,6 @@ public class GraalEngine {
                 "io.vertx.core.json.JsonObject");
 
         final Context.Builder builder = Context.newBuilder("js")
-                .engine(engine)
                 .allowCreateProcess(false)
                 .allowCreateThread(false)
                 .allowIO(true)
@@ -162,8 +158,23 @@ public class GraalEngine {
                 .allowHostClassLookup(allowedClasses::contains)
                 .option("js.intl-402", "true");
 
+        // When the "inspect" option is used Graal requires the Context to be on its own dedicated Engine
+        String keyword = "inspect";
+        String prefix = keyword + ".";
+        boolean attachToEngine = Optional.ofNullable(buildOptions)
+                .map(bo -> bo.keySet().stream().noneMatch(key -> key.equals(keyword) || key.startsWith(prefix)))
+                .orElse(true);
+
+        if (attachToEngine) {
+            builder.engine(engine);
+        }
+
         // allow specifying the custom ecma version
         builder.option("js.ecmascript-version", System.getProperty("js.ecmascript-version", "2019"));
+
+        // Set any custom options
+        Optional.ofNullable(buildOptions)
+                .ifPresent(bo -> bo.forEach(builder::option));
 
         Context context = builder.build();
 
@@ -174,42 +185,6 @@ public class GraalEngine {
         context.getBindings(JsUtils.LANG).removeMember("vertx");
 
         return context;
-    }
-
-    /**
-     * Construct a new Graal Context that wraps a JavaScript event handler.
-     *
-     * @param dnpContextJs   - DNP Context JS
-     * @param scriptLocation - Script location
-     * @return GraalEventContext
-     */
-    public Try<GraalEventContext> newEventContext(DnpContextJs dnpContextJs, String scriptLocation) {
-        return newEventContext(dnpContextJs, scriptLocation, GraalEventContext.EVENT_HANDLER_NAME);
-    }
-
-    /**
-     * Construct a new Graal Context that wraps a JavaScript event handler.
-     *
-     * @param dnpContextJs      - DNP Context JS
-     * @param scriptLocation    - Script location
-     * @param handlerEntryPoint - Name of the function that is the handler's entry point
-     * @return GraalEventContext
-     */
-    public Try<GraalEventContext> newEventContext(DnpContextJs dnpContextJs,
-                                                  String scriptLocation,
-                                                  String handlerEntryPoint) {
-        Context context = newContext();
-
-        // Load event script into the context and return
-        return Try.of(() -> Files.readString(Paths.get(scriptLocation)))
-                .map(source -> context.eval(Source.create(JsUtils.LANG, source)))
-                .filter(x -> context.getBindings(JsUtils.LANG).hasMember(handlerEntryPoint))
-                .map(x -> new GraalEventContext(dnpContextJs, context, handlerEntryPoint))
-                .recoverWith(ex -> ex instanceof NoSuchElementException
-                        ? Try.failure(new IllegalArgumentException(
-                        String.format("JS file '%s' missing event handler function '%s'",
-                                scriptLocation, GraalEventContext.EVENT_HANDLER_NAME)))
-                        : Try.failure(ex));
     }
 
     /**

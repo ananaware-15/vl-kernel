@@ -3,6 +3,9 @@ package com.tracelink.dnp.sdk.module.js;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.utils.JsUtils;
+import org.graalvm.polyglot.Context;
+import org.junit.After;
+import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
@@ -20,16 +23,32 @@ public class DnpApplicationModuleHolderJsTest extends JsTestBase {
             JsUtils.getJarResourceFullPath("js/module1/module.js"),
             createGraalContextPool());
 
+    private Context context;
+
+    @Before
+    public void beforeEach() throws Exception {
+        super.beforeEach();
+        context = createContext();
+    }
+
+    @After
+    public void afterEach() {
+        if (context != null) {
+            returnContext(context);
+            context = null;
+        }
+    }
+
     @Test
     public void onStart() {
-        DnpContextJs dnpContextJs = Mockito.spy(new DnpContextJs(dnpContext).init(createContext()));
+        DnpContextJs dnpContextJs = Mockito.spy(new DnpContextJs(dnpContext).init(context));
         jsModule.onStart(dnpContextJs).test().assertNoErrors();
         Mockito.verify(dnpContextJs, Mockito.times(1)).transport();
     }
 
     @Test
     public void onFinish() {
-        DnpContextJs dnpContextJs = Mockito.spy(new DnpContextJs(dnpContext).init(createContext()));
+        DnpContextJs dnpContextJs = Mockito.spy(new DnpContextJs(dnpContext).init(context));
         jsModule.onFinish(dnpContextJs).test().assertNoErrors();
         Mockito.verify(dnpContextJs, Mockito.times(1)).headers();
     }

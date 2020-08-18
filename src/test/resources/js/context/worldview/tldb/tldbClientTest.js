@@ -22,6 +22,13 @@ async function getOne(context, event) {
     }
 }
 
+/** TLDB getOneLatest example **/
+async function getOneLatest(context, event) {
+    const readContext = context.worldview().tldb().createReadContext();
+    const getOneResult =  await context.worldview().tldb().getOneLatest(event.message, readContext);
+    return getOneResult;
+}
+
 /** TLDB insertOne example **/
 async function insertOne(context, event) {
     const writeContext = context.worldview().tldb().createWriteContext();
@@ -53,6 +60,8 @@ async function handleEvent(context, event) {
     switch(event.message) {
         case 'getOne':
             return await getOne(context, event);
+        case 'getOneLatest':
+            return await getOneLatest(context, event);
         case 'insertOne':
             return await insertOne(context, event);
         case 'saveOne':

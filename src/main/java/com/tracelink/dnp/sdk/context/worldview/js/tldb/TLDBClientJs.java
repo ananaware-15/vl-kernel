@@ -60,6 +60,12 @@ public class TLDBClientJs {
         return jsPromisify.toPromiseJson(result);
     }
 
+    @HostAccess.Export
+    public Value getOneLatest(String value, TLDBReadContext readContext) {
+        var result = this.tldbClient.getOneLatest(value, toReadContext(readContext));
+        return jsPromisify.toPromiseJson(result);
+    }
+
     // TODO: Expose tldb methods
 
     private ReadContext toReadContext(TLDBReadContext tldbContext) {

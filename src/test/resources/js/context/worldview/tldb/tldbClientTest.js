@@ -36,6 +36,13 @@ async function saveOne(context, event) {
     return result;
 }
 
+/** TLDB deleteOne example **/
+async function deleteOne(context, event) {
+    const writeContext = context.worldview().tldb().createWriteContext();
+    const result =  await context.worldview().tldb().deleteOne(event.message, writeContext);
+    return result;
+}
+
 /**
  * Handle incoming event.
  *
@@ -50,6 +57,8 @@ async function handleEvent(context, event) {
             return await insertOne(context, event);
         case 'saveOne':
             return await saveOne(context, event);
+        case 'deleteOne':
+            return await deleteOne(context, event);
         default:
             throw new Error('Invalid message: ' + event.message);
     }

@@ -2,10 +2,12 @@ package com.tracelink.dnp.sdk.database.worldview;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.TLDBClient;
+import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
 import com.tracelink.dnp.sdk.context.worldview.TLDBClientImpl;
+import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxNegativeTestImp;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.wv.client.api.TLDatabaseRx;
@@ -28,7 +30,7 @@ import static org.junit.Assert.fail;
 /**
  * This class includes all negative unit tests for TLDBClientImpl.java
  */
-public class TLDBClientImpNegativeTest {
+public class TLDBClientNegativeTest {
 
     private ContextLogger logger = DnpLoggerFactory.builder().createLogger("TLDBclientImplTest");
 
@@ -41,6 +43,7 @@ public class TLDBClientImpNegativeTest {
 
 
     private DbConfig dbConfig;
+    private TLDBDelegator delegator;
     private TLDBClient client;
     private TLDatabaseRx internalTLDB = new TLDatabaseRxNegativeTestImp();
 
@@ -52,16 +55,16 @@ public class TLDBClientImpNegativeTest {
                 .setDbName(DB_NAME)
                 .build();
 
-        client = TLDBClientImpl.builder()
+        delegator = TLDBDelegator.builder()
                 .withVertx(vertx)
                 .withDbName(dbConfig.getDbName())
                 .withAppName(dbConfig.getAppName())
                 .withDataspace(dbConfig.getDataspace())
                 .withContextLogger(logger)
                 .build();
+        Whitebox.setInternalState(delegator, "internalDatabase", internalTLDB);
 
-        Whitebox.setInternalState(Whitebox.getInternalState(client, "dbRx"), 
-                "internalDatabase", internalTLDB);
+        client = new TLDBClientImpl(delegator);
     }
 
     @After

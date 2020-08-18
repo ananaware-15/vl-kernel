@@ -6,6 +6,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
+import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxNegativeTestImp;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.wv.client.api.TLDatabaseRx;
@@ -28,7 +29,7 @@ import static org.junit.Assert.fail;
 /**
  * This class includes all negative unit tests for TLDBClientRxImpl.java
  */
-public class TLDBClientRxImpNegativeTest {
+public class TLDBClientRxNegativeTest {
 
     private ContextLogger logger = DnpLoggerFactory.builder().createLogger("TLDBClientRxImplTest");
 
@@ -41,6 +42,7 @@ public class TLDBClientRxImpNegativeTest {
 
 
     private DbConfig dbConfig;
+    private TLDBDelegator delegator;
     private TLDBClientRx clientRx;
     private TLDatabaseRx internalTLDB = new TLDatabaseRxNegativeTestImp();
 
@@ -52,15 +54,16 @@ public class TLDBClientRxImpNegativeTest {
                 .setDbName(DB_NAME)
                 .build();
 
-        clientRx = TLDBClientRxImpl.builder()
+        delegator = TLDBDelegator.builder()
                 .withVertx(vertx)
                 .withDbName(dbConfig.getDbName())
                 .withAppName(dbConfig.getAppName())
                 .withDataspace(dbConfig.getDataspace())
                 .withContextLogger(logger)
                 .build();
+        Whitebox.setInternalState(delegator, "internalDatabase", internalTLDB);
 
-        Whitebox.setInternalState(clientRx, "internalDatabase", internalTLDB);
+        clientRx = new TLDBClientRxImpl(delegator);
     }
 
     @After

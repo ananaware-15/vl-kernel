@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.database.worldview;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
@@ -11,8 +12,11 @@ import com.tracelink.dnp.api.context.worldview.tldb.result.DeleteResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
 import com.tracelink.dnp.api.exceptions.DnpException;
+import com.tracelink.dnp.sdk.context.DnpContextBuilder;
+import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
+import com.tracelink.dnp.sdk.database.worldview.util.MockDnpContextRx;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.wv.client.api.TLDatabaseRx;
@@ -35,13 +39,15 @@ import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositive
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.assertTargetWriteResult;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.randomKey;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.randomKeys;
+import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 /**
  * This class includes all positive unit tests for TLDBClientRxImpl.java
  */
-public class TLDBClientDelegatorRxPositiveTest {
+public class TLDBClientRxPositiveTest {
 
     private ContextLogger logger = DnpLoggerFactory.builder().createLogger("TLDBClientRxImplTest");
 
@@ -52,6 +58,7 @@ public class TLDBClientDelegatorRxPositiveTest {
     private final String DB_NAME = String.format("%s-%s-db", APP_NAME, DATASPACE);
 
     private DbConfig dbConfig;
+    private TLDBDelegator delegator;
     private TLDBClientRx clientRx;
     private TLDatabaseRx internalTLDB = new TLDatabaseRxPositiveTestImp();
 
@@ -64,16 +71,16 @@ public class TLDBClientDelegatorRxPositiveTest {
                 .setDbName(DB_NAME)
                 .build();
 
-        TLDBDelegator clientRxImpl = TLDBDelegator.builder()
+        delegator = TLDBDelegator.builder()
                 .withVertx(vertx)
                 .withDbName(dbConfig.getDbName())
                 .withAppName(dbConfig.getAppName())
                 .withDataspace(dbConfig.getDataspace())
                 .withContextLogger(logger)
                 .build();
-        Whitebox.setInternalState(clientRxImpl, "internalDatabase", internalTLDB);
+        Whitebox.setInternalState(delegator, "internalDatabase", internalTLDB);
 
-        clientRx = new TLDBClientRxImpl(clientRxImpl);
+        clientRx = new TLDBClientRxImpl(delegator);
     }
 
     @After
@@ -239,5 +246,20 @@ public class TLDBClientDelegatorRxPositiveTest {
         batch.create(generateRandomDnpUsers(10));
         BatchWriteResult result = clientRx.batchWrite(batch, mockWriteContext()).blockingGet();
         assertTargetWriteResult(result, TLDatabaseRxPositiveTestImp.MOCKING_BATCH_WRITE_RESULT);
+    }
+
+    @Test
+    public void dnpContextTest() {
+        TLDBClientRxImpl client1 = new TLDBClientRxImpl(delegator);
+        client1.setContext(new MockDnpContextRx());
+        DnpContextRx context1 = Whitebox.getInternalState(client1, "dnpContext");
+        assertNotNull(context1);
+
+        TLDBClientRxImpl client2 = new TLDBClientRxImpl(delegator);
+        client2.setContext(new MockDnpContextRx());
+        DnpContextRx context2 = Whitebox.getInternalState(client2, "dnpContext");
+        assertNotNull(context2);
+
+        assertNotEquals(context1, context2);
     }
 }

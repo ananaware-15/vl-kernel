@@ -52,7 +52,7 @@ import static org.powermock.api.mockito.PowerMockito.mockStatic;
 public class JsTestBase extends ContextTestHelper {
     protected static final long TIMEOUT = 10000;
 
-    private static Vertx vertx;
+    protected static Vertx vertx;
     protected static GraalContextPool contextPool;
 
     @Mock

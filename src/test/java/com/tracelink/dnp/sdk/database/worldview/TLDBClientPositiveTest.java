@@ -1,6 +1,8 @@
 package com.tracelink.dnp.sdk.database.worldview;
 
+import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.TLDBClient;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
@@ -14,6 +16,9 @@ import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.sdk.context.worldview.TLDBClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
+import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
+import com.tracelink.dnp.sdk.database.worldview.util.MockDnpContext;
+import com.tracelink.dnp.sdk.database.worldview.util.MockDnpContextRx;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.wv.client.api.TLDatabaseRx;
@@ -36,13 +41,15 @@ import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositive
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.assertTargetWriteResult;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.randomKey;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.randomKeys;
+import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 /**
  * This class includes all positive unit tests for TLDBClientImpl.java
  */
-public class TLDBClientDelegatorPositiveTest {
+public class TLDBClientPositiveTest {
 
     private ContextLogger logger = DnpLoggerFactory.builder().createLogger("TLDBclientImplTest");
 
@@ -53,6 +60,7 @@ public class TLDBClientDelegatorPositiveTest {
     private final String DB_NAME = String.format("%s-%s-db", APP_NAME, DATASPACE);
 
     private DbConfig dbConfig;
+    private TLDBDelegator delegator;
     private TLDBClient client;
     private TLDatabaseRx internalTLDB = new TLDatabaseRxPositiveTestImp();
 
@@ -65,16 +73,16 @@ public class TLDBClientDelegatorPositiveTest {
                 .setDbName(DB_NAME)
                 .build();
 
-        TLDBDelegator clientRxImpl = TLDBDelegator.builder()
+        delegator = TLDBDelegator.builder()
                 .withVertx(vertx)
                 .withDbName(dbConfig.getDbName())
                 .withAppName(dbConfig.getAppName())
                 .withDataspace(dbConfig.getDataspace())
                 .withContextLogger(logger)
                 .build();
-        Whitebox.setInternalState(clientRxImpl, "internalDatabase", internalTLDB);
+        Whitebox.setInternalState(delegator, "internalDatabase", internalTLDB);
 
-        client = new TLDBClientImpl(clientRxImpl);
+        client = new TLDBClientImpl(delegator);
     }
 
     @After
@@ -240,5 +248,20 @@ public class TLDBClientDelegatorPositiveTest {
         batch.create(generateRandomDnpUsers(10));
         BatchWriteResult result = client.batchWrite(batch, mockWriteContext()).get();
         assertTargetWriteResult(result, TLDatabaseRxPositiveTestImp.MOCKING_BATCH_WRITE_RESULT);
+    }
+
+    @Test
+    public void dnpContextTest() {
+        TLDBClientImpl client1 = new TLDBClientImpl(delegator);
+        client1.setContext(new MockDnpContext());
+        DnpContext context1 = Whitebox.getInternalState(client1, "dnpContext");
+        assertNotNull(context1);
+
+        TLDBClientImpl client2 = new TLDBClientImpl(delegator);
+        client2.setContext(new MockDnpContext());
+        DnpContext context2 = Whitebox.getInternalState(client2, "dnpContext");
+        assertNotNull(context2);
+
+        assertNotEquals(context1, context2);
     }
 }

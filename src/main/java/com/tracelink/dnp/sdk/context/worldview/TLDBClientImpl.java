@@ -19,6 +19,7 @@ import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
 
 import java.util.List;
+import java.util.Set;
 
 /**
  * TLDB non-rx client. This client will be created for each event.
@@ -86,6 +87,24 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
     @Override
     public Try<ReadResult> getOneLatest(String key, ReadContext readContext) {
         return blockingTry(dbRx.getOneLatest(key, packContext(readContext)));
+    }
+
+    @Override
+    public Try<ReadResult> getById(String id, Set<String> schemaIds, ReadContext context) {
+        return blockingTry(dbRx.getById(id, schemaIds, packContext(context)));
+    }
+
+    @Override
+    public Try<ReadResult> getByIdAfterTransaction(String id,
+                                                   Set<String> schemaIds,
+                                                   long dbTxId,
+                                                   ReadContext context) {
+        return blockingTry(dbRx.getByIdAfterTransaction(id, schemaIds, dbTxId, packContext(context)));
+    }
+
+    @Override
+    public Try<ReadResult> getByIdLatest(String id, Set<String> schemaIds, ReadContext context) {
+        return blockingTry(dbRx.getByIdLatest(id, schemaIds, packContext(context)));
     }
 
     @Override

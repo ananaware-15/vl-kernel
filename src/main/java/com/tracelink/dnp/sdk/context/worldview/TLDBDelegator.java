@@ -41,6 +41,7 @@ import com.tracelink.wv.client.exception.WvWriteException;
 import com.tracelink.wv.common.internal.communication.CommunicationChannelFactory;
 import com.tracelink.wv.common.model.misc.ConsistencyMode;
 import com.tracelink.wv.common.model.tcp.DbConfig;
+import com.tracelink.wv.common.util.WorldviewDatabaseUtils;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
@@ -48,12 +49,14 @@ import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.context.SchemasRepo.RELATIONSHIPS_KEY;
 import static com.tracelink.dnp.sdk.context.SchemasRepo.TYPES_KEY;
 import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveKey;
 import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveKeys;
+import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveSchemaId;
 
 public class TLDBDelegator implements SchemaRepoObserver {
 
@@ -190,6 +193,19 @@ public class TLDBDelegator implements SchemaRepoObserver {
     private Single<ReadResult> getOneWithDb(
             TLDatabaseRx db, Pair<String, com.tracelink.wv.common.model.context.ReadContext> params) {
         return db.getOne(toEffectiveKey(params.getLeft()), ContextUtils.getChildReadContext(params.getRight()))
+                .map(WorldviewReadResultImpl::new)
+                .map(res -> (ReadResult) res)
+                .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
+    }
+
+    private Single<ReadResult> getByIdWithDb(
+            TLDatabaseRx db,
+            Pair<Pair<String, Set<String>>, com.tracelink.wv.common.model.context.ReadContext> params) {
+        String id = params.getLeft().getLeft();
+        Set<String> effectiveSchemaIds = params.getLeft().getRight().stream()
+                .map(WorldviewDatabaseUtils::toEffectiveSchemaId)
+                .collect(Collectors.toSet());
+        return db.getById(id, effectiveSchemaIds, ContextUtils.getChildReadContext(params.getRight()))
                 .map(WorldviewReadResultImpl::new)
                 .map(res -> (ReadResult) res)
                 .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
@@ -467,6 +483,37 @@ public class TLDBDelegator implements SchemaRepoObserver {
         Pair<String, com.tracelink.wv.common.model.context.ReadContext> params = Pair.of(key, readContext);
         return getDbInstance(readContext.getLogger())
                 .flatMap(TLDatabaseRx -> chainAsync(TLDatabaseRx, params, this::getOneWithDb));
+    }
+
+    public Single<ReadResult> getById(String id, Set<String> schemaIds, ReadContextPack contextPack) {
+        com.tracelink.wv.common.model.context.ReadContext readContext =
+                new com.tracelink.wv.common.model.context.ReadContext(contextPack.getContextLogger());
+        readContext.setKeyOnly(contextPack.getReadContext().isKeyOnly());
+        readContext.setConsistencyMode(ConsistencyMode.EVENTUAL);
+
+        Pair<Pair<String, Set<String>>, com.tracelink.wv.common.model.context.ReadContext> params
+                = Pair.of(Pair.of(id, schemaIds), readContext);
+        return getDbInstance(readContext.getLogger())
+                .flatMap(TLDatabaseRx -> chainAsync(TLDatabaseRx, params, this::getByIdWithDb));
+    }
+
+    public Single<ReadResult> getByIdAfterTransaction(String id,
+                                                      Set<String> schemaIds,
+                                                      long dbTxId,
+                                                      ReadContextPack contextPack) {
+        return Single.error(new BadRequestException("getByIdAfterTransaction is unsupported."));
+    }
+
+    public Single<ReadResult> getByIdLatest(String id, Set<String> schemaIds, ReadContextPack contextPack) {
+        com.tracelink.wv.common.model.context.ReadContext readContext =
+                new com.tracelink.wv.common.model.context.ReadContext(contextPack.getContextLogger());
+        readContext.setKeyOnly(contextPack.getReadContext().isKeyOnly());
+        readContext.setConsistencyMode(ConsistencyMode.LATEST);
+
+        Pair<Pair<String, Set<String>>, com.tracelink.wv.common.model.context.ReadContext> params
+                = Pair.of(Pair.of(id, schemaIds), readContext);
+        return getDbInstance(readContext.getLogger())
+                .flatMap(TLDatabaseRx -> chainAsync(TLDatabaseRx, params, this::getByIdWithDb));
     }
 
     /**

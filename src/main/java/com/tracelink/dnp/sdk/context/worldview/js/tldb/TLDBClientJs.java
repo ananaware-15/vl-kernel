@@ -54,6 +54,18 @@ public class TLDBClientJs {
         return jsPromisify.toPromiseJson(result);
     }
 
+    @HostAccess.Export
+    public Value deleteOne(String value, TLDBWriteContext writeContext) {
+        var result = this.tldbClient.deleteOne(value, toWriteContext(writeContext));
+        return jsPromisify.toPromiseJson(result);
+    }
+
+    @HostAccess.Export
+    public Value getOneLatest(String value, TLDBReadContext readContext) {
+        var result = this.tldbClient.getOneLatest(value, toReadContext(readContext));
+        return jsPromisify.toPromiseJson(result);
+    }
+
     // TODO: Expose tldb methods
 
     private ReadContext toReadContext(TLDBReadContext tldbContext) {

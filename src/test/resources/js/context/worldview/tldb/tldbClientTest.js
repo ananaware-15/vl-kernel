@@ -22,6 +22,13 @@ async function getOne(context, event) {
     }
 }
 
+/** TLDB getOneLatest example **/
+async function getOneLatest(context, event) {
+    const readContext = context.worldview().tldb().createReadContext();
+    const getOneResult =  await context.worldview().tldb().getOneLatest(event.message, readContext);
+    return getOneResult;
+}
+
 /** TLDB insertOne example **/
 async function insertOne(context, event) {
     const writeContext = context.worldview().tldb().createWriteContext();
@@ -36,6 +43,13 @@ async function saveOne(context, event) {
     return result;
 }
 
+/** TLDB deleteOne example **/
+async function deleteOne(context, event) {
+    const writeContext = context.worldview().tldb().createWriteContext();
+    const result =  await context.worldview().tldb().deleteOne(event.message, writeContext);
+    return result;
+}
+
 /**
  * Handle incoming event.
  *
@@ -46,10 +60,14 @@ async function handleEvent(context, event) {
     switch(event.message) {
         case 'getOne':
             return await getOne(context, event);
+        case 'getOneLatest':
+            return await getOneLatest(context, event);
         case 'insertOne':
             return await insertOne(context, event);
         case 'saveOne':
             return await saveOne(context, event);
+        case 'deleteOne':
+            return await deleteOne(context, event);
         default:
             throw new Error('Invalid message: ' + event.message);
     }

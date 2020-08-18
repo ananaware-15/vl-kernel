@@ -148,10 +148,9 @@ public class DnpEventProcessorJs<T extends TLObject, V extends TLObject>
     }
 
     private Single<Boolean> verifyPolicy(DnpIntermediateRequest<String> input, T request) {
-        boolean handlerEnforcement = moduleConfig.getBoolean("enableHandlerEnforcement", false);
         JsonObject payload = JsonObject.mapFrom(request).orElse(new JsonObject());
         if (handlerEnforcement) {
-            String policyName = input.context().headers().event().appName().replace("-", ".");
+            String policyName = getPolicyName(input);
             return getContext(input.context())
                     .flatMap(ctx -> ctx.policy().nativeClient().verify(policyName, payload))
                     .doOnError(ex ->

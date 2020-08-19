@@ -46,6 +46,7 @@ import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.tuple.Pair;
+import org.apache.commons.lang3.tuple.Triple;
 
 import java.util.List;
 import java.util.Map;
@@ -200,9 +201,9 @@ public class TLDBDelegator implements SchemaRepoObserver {
 
     private Single<ReadResult> getByIdWithDb(
             TLDatabaseRx db,
-            Pair<Pair<String, Set<String>>, com.tracelink.wv.common.model.context.ReadContext> params) {
-        String id = params.getLeft().getLeft();
-        Set<String> effectiveSchemaIds = params.getLeft().getRight().stream()
+            Triple<String, Set<String>, com.tracelink.wv.common.model.context.ReadContext> params) {
+        String id = params.getLeft();
+        Set<String> effectiveSchemaIds = params.getMiddle().stream()
                 .map(WorldviewDatabaseUtils::toEffectiveSchemaId)
                 .collect(Collectors.toSet());
         return db.getById(id, effectiveSchemaIds, ContextUtils.getChildReadContext(params.getRight()))
@@ -501,8 +502,8 @@ public class TLDBDelegator implements SchemaRepoObserver {
         readContext.setKeyOnly(contextPack.getReadContext().isKeyOnly());
         readContext.setConsistencyMode(ConsistencyMode.EVENTUAL);
 
-        Pair<Pair<String, Set<String>>, com.tracelink.wv.common.model.context.ReadContext> params
-                = Pair.of(Pair.of(id, schemaIds), readContext);
+        Triple<String, Set<String>, com.tracelink.wv.common.model.context.ReadContext> params
+                = Triple.of(id, schemaIds, readContext);
         return getDbInstance(readContext.getLogger())
                 .flatMap(TLDatabaseRx -> chainAsync(TLDatabaseRx, params, this::getByIdWithDb));
     }
@@ -542,8 +543,8 @@ public class TLDBDelegator implements SchemaRepoObserver {
         readContext.setKeyOnly(contextPack.getReadContext().isKeyOnly());
         readContext.setConsistencyMode(ConsistencyMode.LATEST);
 
-        Pair<Pair<String, Set<String>>, com.tracelink.wv.common.model.context.ReadContext> params
-                = Pair.of(Pair.of(id, schemaIds), readContext);
+        Triple<String, Set<String>, com.tracelink.wv.common.model.context.ReadContext> params
+                = Triple.of(id, schemaIds, readContext);
         return getDbInstance(readContext.getLogger())
                 .flatMap(TLDatabaseRx -> chainAsync(TLDatabaseRx, params, this::getByIdWithDb));
     }

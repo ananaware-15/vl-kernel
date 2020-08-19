@@ -7,6 +7,7 @@ import com.tracelink.dnp.utils.parser.TypeReferences;
 import com.tracelink.dnp.utils.parser.Yaml;
 import org.apache.commons.io.FileUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.graalvm.polyglot.Source;
 import org.graalvm.polyglot.Value;
 import org.graalvm.polyglot.proxy.ProxyObject;
 
@@ -26,6 +27,7 @@ public class JsUtils {
 
     public static final String LANG = "js";
     public static String JS_DIRECTORY = "./build/output/js";
+    private static final String CODE_NAME = "TL_JS_SOURCE_CODE";
 
     /**
      * Wrap a native Java object for access in JavaScript.
@@ -56,6 +58,20 @@ public class JsUtils {
         return Try.ofNullable(map)
                 .map(ProxyObject::fromMap)
                 .map(Value::asValue);
+    }
+
+    /**
+     * Wrap a native Java object for access in JavaScript.
+     *
+     * @param object - Java object to access
+     * @return Value for JavaScript
+     */
+    public static Value wrapAnyObjectForJavaScript(Object object) {
+        if (object instanceof String) {
+            return wrapObjectForJavaScript((String) object);
+        }
+
+        return wrapObjectForJavaScript(object);
     }
 
     /**
@@ -92,5 +108,15 @@ public class JsUtils {
 
     public static String getJarResourceFullPath(String jarResourceRelativePath) {
         return Objects.requireNonNull(JsUtils.class.getClassLoader().getResource(jarResourceRelativePath)).getPath();
+    }
+
+    /**
+     * @param sourceCode the javascript source code
+     * @return a Source object containing the javascript code.
+     */
+    public static Source toUncachedSource(String sourceCode) {
+        return Source.newBuilder(JsUtils.LANG, sourceCode, CODE_NAME)
+                .cached(false)
+                .buildLiteral();
     }
 }

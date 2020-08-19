@@ -596,7 +596,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     }
 
     private void logResponse(ContextLogger logger, String topic, Throwable ex) {
-        logger.info("handleEvent exit [{}] error [{}]", topic, ex.getLocalizedMessage());
+        logger.error("handleEvent exit [" + topic + "] error", ex);
         clearBusinessContextLog(logger);
     }
 

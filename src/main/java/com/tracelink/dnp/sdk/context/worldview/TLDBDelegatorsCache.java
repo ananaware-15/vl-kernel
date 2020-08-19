@@ -1,9 +1,7 @@
-package com.tracelink.dnp.sdk.context.worldview.rx;
+package com.tracelink.dnp.sdk.context.worldview;
 
 import com.google.common.cache.LoadingCache;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.worldview.TLDBClient;
-import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.sdk.cache.TLCache;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
@@ -16,26 +14,26 @@ import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
-public class TLDBClientsRxCache implements TLCache {
+public class TLDBDelegatorsCache implements TLCache {
 
-    private static final ContextLogger LOG = DnpLoggerFactory.builder().createLogger(TLDBClientsRxCache.class);
+    private static final ContextLogger LOG = DnpLoggerFactory.builder().createLogger(TLDBDelegatorsCache.class);
 
     /**
      * The pair has dbName as left part, appName as right part.
      */
-    private static LoadingCache<DbConfig, TLDBClientRxImpl> tldbClients;
+    private static LoadingCache<DbConfig, TLDBDelegator> tldbClients;
     private static volatile boolean initialized = false;
-    private static TLDBClientsRxCache INSTANCE;
+    private static TLDBDelegatorsCache INSTANCE;
     private Vertx vertx;
 
 
-    private TLDBClientsRxCache() {}
+    private TLDBDelegatorsCache() {}
 
     private static class TLDBClientsRxCacheContainer {
-        public static final TLDBClientsRxCache INSTANCE = new TLDBClientsRxCache();
+        public static final TLDBDelegatorsCache INSTANCE = new TLDBDelegatorsCache();
     }
 
-    public static TLDBClientsRxCache getInstance() {
+    public static TLDBDelegatorsCache getInstance() {
         return TLDBClientsRxCacheContainer.INSTANCE;
     }
 
@@ -49,7 +47,7 @@ public class TLDBClientsRxCache implements TLCache {
             tldbClients = getLoadingCache(100,
                     30,
                     TimeUnit.DAYS,
-                    dbConfig -> TLDBClientRxImpl.builder()
+                    dbConfig -> TLDBDelegator.builder()
                             .withVertx(vertx)
                             .withDbName(dbConfig.getDbName())
                             .withAppName(dbConfig.getAppName())
@@ -68,9 +66,9 @@ public class TLDBClientsRxCache implements TLCache {
      * @param dbConfig contains information such as dbName, dsName, and appName
      * @return Try of the client
      */
-    public Maybe<TLDBClientRx> getClient(Vertx vertx, DbConfig dbConfig) {
+    public Maybe<TLDBDelegator> getClient(Vertx vertx, DbConfig dbConfig) {
         return vertx.rxExecuteBlocking(promise -> Try.of(() -> tldbClients.get(dbConfig))
-                .onSuccess((Consumer<TLDBClientRx>) promise::complete)
+                .onSuccess((Consumer<TLDBDelegator>) promise::complete)
                 .onFailure(promise::fail)
         );
     }

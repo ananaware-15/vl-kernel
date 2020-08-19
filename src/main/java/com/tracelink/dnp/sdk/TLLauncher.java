@@ -42,7 +42,13 @@ public class TLLauncher extends Launcher {
         final String clusterIgnitePath = "/usr/src/app/config/ignite.xml";
         final String localIgnitePath = "/ignite.xml";
         URL url;
-        options.setEventLoopPoolSize(10);
+        //DEBUG STATEMENT, By default vertx sets the eventLoopSIze to  2 * Runtime.getRuntime().availableProcessors();
+        // Checking out that value
+        // TODO REMOVE THIS
+        var availableProcessors = 2 * Runtime.getRuntime().availableProcessors();
+        System.out.println(" available processors: " + availableProcessors);
+        // TODO REMOVE THIS
+        options.setEventLoopPoolSize(50);
         super.beforeStartingVertx(options);
 
         /*

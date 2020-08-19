@@ -7,6 +7,7 @@ import com.tracelink.dnp.sdk.context.worldview.BaseS3Client;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import org.apache.commons.io.IOUtils;
@@ -52,16 +53,25 @@ import static org.apache.commons.lang3.StringUtils.isEmpty;
 @SuppressWarnings({"unused", "WeakerAccess"})
 public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
+    private SchemaValidator schemaValidator;
+
     /**
      * Rx Concrete S3Client Constructor
      * @param dataspace DNP dataspace
      * @param application DNP Application
      * @param clientConfig {@link AwsClientConfiguration}
      * @param contextLogger Shared Logger {@link ContextLogger}
+     * @param schemaValidator SchemaValidator instance to validate modeled objects against the provided schema
      */
     public S3ClientRxImpl(
-            String dataspace, String application, AwsClientConfiguration clientConfig, ContextLogger contextLogger) {
+            String dataspace,
+            String application,
+            AwsClientConfiguration clientConfig,
+            ContextLogger contextLogger,
+            SchemaValidator schemaValidator
+    ) {
         super(dataspace, application, clientConfig, contextLogger);
+        this.schemaValidator = schemaValidator;
     }
 
     /**

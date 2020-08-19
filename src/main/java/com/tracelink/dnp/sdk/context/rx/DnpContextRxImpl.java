@@ -81,16 +81,16 @@ public class DnpContextRxImpl implements DnpContextRx {
             return getTldb(vertx, headers)
                     .map(tldb -> WorldviewClientRxImpl.builder()
                             .withTLDB(tldb)
-                            .withS3(getS3(headers.event(), logger, moduleContext))
+                            .withS3(getS3(vertx, headers.event(), logger, moduleContext))
                             .build());
         } else {
             return Maybe.fromCallable(() -> WorldviewClientRxImpl.builder()
-                    .withS3(getS3(headers.event(), logger, moduleContext))
+                    .withS3(getS3(vertx, headers.event(), logger, moduleContext))
                     .build());
         }
 
     }
-    
+
     private Maybe<TLDBClientRx> getTldb(Vertx vertx, Headers headers) {
         String appName = headers.event().appName();
         String dataspace = headers.event().dataSpace();
@@ -103,8 +103,12 @@ public class DnpContextRxImpl implements DnpContextRx {
     }
 
 
-    private static S3ClientRx getS3(EventHeaders eventHeaders, ContextLogger logger, ModuleContext moduleContext) {
-        return AwsHub.getInstance(logger, moduleContext).getS3ClientRx(eventHeaders);
+    private static S3ClientRx getS3(
+            Vertx vertx,
+            EventHeaders eventHeaders,
+            ContextLogger logger,
+            ModuleContext moduleContext) throws Exception {
+        return AwsHub.getInstance(vertx, logger, moduleContext).getS3ClientRx(eventHeaders);
     }
 
     @Override

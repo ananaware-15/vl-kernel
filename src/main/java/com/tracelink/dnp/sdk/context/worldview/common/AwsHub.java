@@ -7,12 +7,17 @@ import com.tracelink.dnp.api.context.worldview.AwsClient;
 import com.tracelink.dnp.api.context.worldview.S3Client;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
+import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.wv.utils.schema.SchemaValidator;
+import io.vertx.reactivex.core.Vertx;
 import software.amazon.awssdk.regions.Region;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -24,6 +29,7 @@ public class AwsHub {
     private final AwsClientConfiguration clientConfig;
     private final ContextLogger contextLogger;
     private final AwsClientsCache clientsCache;
+    private SchemaValidator schemaValidator;
 
     // supported client classes
     private static final List<Class<?>> SUPPORTED_CLASSES = Arrays.asList(
@@ -34,27 +40,47 @@ public class AwsHub {
     /**
      * AwsHub Constructor
      *
+     * @param vertx         Vertx vertx
+     * @param moduleContext Module context
      * @param contextLogger Shared Logger {@link ContextLogger}
      * @param moduleContext Module context
      */
-    private AwsHub(ContextLogger contextLogger, ModuleContext moduleContext) {
+    private AwsHub(Vertx vertx, ContextLogger contextLogger, ModuleContext moduleContext) throws Exception {
         this.clientConfig = AwsClientConfigRegistry.getConfig(contextLogger, moduleContext);
         this.contextLogger = contextLogger;
         // (cache size: 50, time to live: 60 minutes)
         this.clientsCache = new AwsClientsCache(50, 60, TimeUnit.MINUTES, SUPPORTED_CLASSES);
+
+        // init schema validator
+        Try.run(() -> {
+            SchemasRepo schemasRepo = SchemasRepo.getInstance(vertx, contextLogger);
+            this.schemaValidator = new SchemaValidator();
+
+            // fetch the app schemas
+            List<String> schemas = new ArrayList<>(schemasRepo.getSchemasForApp(moduleContext.getAppName())
+                    .blockingGet()
+                    .values());
+            // load the schemas to schema validator
+            this.schemaValidator.loadSchemas(schemas);
+        })
+                .onFailure(throwable -> contextLogger.error("Failed to initialize SchemaValidator", throwable))
+                .orElseThrow(throwable -> new Exception("Failed to initialize SchemaValidator", throwable));
     }
 
     /**
      * Static Factory for AwsHub.
      *
+     * @param vertx         Vertx instance
      * @param contextLogger Shared Logger {@link ContextLogger}
      * @param moduleContext Module context
      * @return AwsHub. This is just a control container to manage AWS clients.
+     * @throws Exception throws in case of exception while initializing AwsHub
      */
-    public static AwsHub getInstance(ContextLogger contextLogger, ModuleContext moduleContext) {
+    public static AwsHub getInstance(Vertx vertx, ContextLogger contextLogger, ModuleContext moduleContext)
+            throws Exception {
         String module = moduleContext.getModuleName();
         if (!CONCURRENT_HUBMAP.containsKey(module)) {
-            CONCURRENT_HUBMAP.put(module, new AwsHub(contextLogger, moduleContext));
+            CONCURRENT_HUBMAP.put(module, new AwsHub(vertx, contextLogger, moduleContext));
         }
         return CONCURRENT_HUBMAP.get(module);
     }
@@ -85,7 +111,8 @@ public class AwsHub {
                             eventHeaders.dataSpace(),
                             eventHeaders.appName(),
                             clientConfig,
-                            contextLogger);
+                            contextLogger,
+                            schemaValidator);
                     clientsCache.putClient(clientConfig.getRegion(), eventHeaders.dataSpace(),
                             S3Client.class, s3Client);
                     return s3Client;
@@ -121,7 +148,8 @@ public class AwsHub {
                             eventHeaders.dataSpace(),
                             eventHeaders.appName(),
                             clientConfig,
-                            contextLogger);
+                            contextLogger,
+                            schemaValidator);
                     clientsCache.putClient(clientConfig.getRegion(), eventHeaders.dataSpace(),
                             S3ClientRx.class, s3ClientRx);
                     return s3ClientRx;

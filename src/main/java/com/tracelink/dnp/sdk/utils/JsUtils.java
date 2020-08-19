@@ -1,6 +1,5 @@
 package com.tracelink.dnp.sdk.utils;
 
-import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.models.js.DnpJsYml;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
@@ -18,7 +17,6 @@ import java.nio.charset.Charset;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.util.Arrays;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
@@ -120,17 +118,5 @@ public class JsUtils {
         return Source.newBuilder(JsUtils.LANG, sourceCode, CODE_NAME)
                 .cached(false)
                 .buildLiteral();
-    }
-
-    /**
-     * @param functionArgs an array of function arguments.
-     * @return a DnpContextJs if present in the functionArgs array. Otherwise null.
-     */
-    public static DnpContextJs extractDnpContextJs(Object... functionArgs) {
-        return Arrays.stream(functionArgs)
-                .filter(arg -> arg instanceof DnpContextJs)
-                .findFirst()
-                .map(DnpContextJs.class::cast)
-                .orElse(null);
     }
 }

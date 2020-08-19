@@ -3,7 +3,6 @@ package com.tracelink.dnp.sdk.database.worldview.util;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.headers.Headers;
-import com.tracelink.dnp.api.context.js.JavaScriptClient;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.metric.MetricClient;
 import com.tracelink.dnp.api.context.policy.PolicyClient;
@@ -46,11 +45,6 @@ public class MockDnpContext implements DnpContext {
 
     @Override
     public MetricClient metric() {
-        return null;
-    }
-
-    @Override
-    public JavaScriptClient javaScript() {
         return null;
     }
 

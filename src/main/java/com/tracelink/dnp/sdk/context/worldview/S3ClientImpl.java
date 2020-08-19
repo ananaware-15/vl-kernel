@@ -77,6 +77,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
      * @param appSchemas     Application schemas (required for validating modeled JSON objects)
      * @param metricRegistry S3 Metric Registry
      * @param contextLogger  context logger {@link ContextLogger}
+     * @throws Exception in case of unable to load schemas
      */
     public S3ClientImpl(
             EventHeaders headers,
@@ -140,17 +141,17 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                             ResponseBytes<GetObjectResponse> getObjectResponse =
                                     s3Client.getObject(request, ResponseTransformer.toBytes());
 
+                            // access control
+                            Map<String, String> metadata = getObjectResponse.response().metadata();
+                            if (!(hasOwnerAccess(metadata) || hasPartnerAccess(metadata))) {
+                                return null;
+                            }
+
                             // construct the object
                             JsonObject jsonObject = new JsonObject();
-
-                            // metadata section
-                            Map<String, String> metadata = getObjectResponse.response().metadata();
                             metadata.keySet().forEach(key -> {
                                 jsonObject.put(CaseUtils.camelCaseToSnakeCase(key), metadata.get(key));
                             });
-
-                            // access control
-
 
                             // construct the data section
                             JsonObject data = JsonObject.fromJson(getObjectResponse.asUtf8String()).get();
@@ -186,6 +187,13 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
 
                             ResponseBytes<GetObjectResponse> getObjectResponse =
                                     s3Client.getObject(request, ResponseTransformer.toBytes());
+
+                            // access control
+                            Map<String, String> metadata = getObjectResponse.response().metadata();
+                            if (!(hasOwnerAccess(metadata) || hasPartnerAccess(metadata))) {
+                                return null;
+                            }
+
                             return getObjectResponse.asByteArray();
                         })
                 );
@@ -201,7 +209,16 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
         metricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.GET_METADATA).get()
                 .increment();
         return metricRegistry.getTimer(S3MetricRegistry.S3MetricsEnum.GET_METADATA).get()
-                .record(() -> Try.of(() -> super.getObjectMetadataInternal(s3TypeEnum, keyRelative)));
+                .record(() -> Try.of(() -> {
+
+                    // access control
+                    Map<String, String> metadata = super.getObjectMetadataInternal(s3TypeEnum, keyRelative);
+                    if (!(hasOwnerAccess(metadata) || hasPartnerAccess(metadata))) {
+                        return null;
+                    }
+
+                    return metadata;
+                }));
     }
 
     /**
@@ -232,9 +249,14 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                             Schema schema = schemaValidator.getSchema(schemaId, schemaVersion);
                             schemaValidator.validateData(schema, JsonUtils.fromString(jsonObject.toString()));
 
+                            // access control
+                            Map<String, String> metadata = prepareMetadata(s3Options);
+                            if (!(hasOwnerAccess(metadata) || hasPartnerAccess(metadata))) {
+                                return null;
+                            }
+
                             // prepare to add to s3
                             byte[] bytes = jsonObject.toString().getBytes();
-                            Map<String, String> metadata = prepareMetadata(s3Options);
 
                             return putObjectInternal(s3TypeEnum, keyRelative, bytes,
                                     "application/octet-stream", metadata, false);
@@ -350,7 +372,14 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
         metricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.DELETE_OBJECT).get()
                 .increment();
         return metricRegistry.getTimer(S3MetricRegistry.S3MetricsEnum.DELETE_OBJECT).get()
-                .record(() -> deleteObjectInternal(s3TypeEnum, keyRelative));
+                .record(() -> Try.of(() -> {
+                    // access control
+                    Map<String, String> metadata = super.getObjectMetadataInternal(s3TypeEnum, keyRelative);
+                    if (!hasOwnerAccess(metadata)) {
+                        throw throwAccessDeniedException(new Exception("Requires owner access"));
+                    }
+                    return deleteObjectInternal(s3TypeEnum, keyRelative);
+                }).get());
     }
 
     /**
@@ -367,9 +396,19 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                     List<String> deletedKeys = new ArrayList<>();
                     return Try.of(() -> {
                         keyRelatives.forEach(keyRelative -> {
-                            boolean deleteStatus = deleteObjectInternal(s3TypeEnum, keyRelative).get();
-                            if (deleteStatus) {
-                                deletedKeys.add(keyRelative);
+                            // access control
+                            Map<String, String> metadata = super.getObjectMetadataInternal(s3TypeEnum, keyRelative);
+                            if (!hasOwnerAccess(metadata)) {
+                                contextLogger.info(String.format("Access denied for user to delete a key in S3 "
+                                        + "while using deleteObjects (delete many). Key:%s", keyRelative));
+                            } else {
+                                boolean deleteStatus = deleteObjectInternal(s3TypeEnum, keyRelative).get();
+                                if (deleteStatus) {
+                                    deletedKeys.add(keyRelative);
+                                } else {
+                                    contextLogger.info(String.format("Failed to delete a key in S3 "
+                                            + "while using deleteObjects (delete many). Key:%s", keyRelative));
+                                }
                             }
                         });
                         return deletedKeys;

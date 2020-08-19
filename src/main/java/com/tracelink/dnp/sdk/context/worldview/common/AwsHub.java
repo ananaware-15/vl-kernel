@@ -75,7 +75,7 @@ public class AwsHub {
      *
      * @param eventHeaders eventHeaders
      * @return S3Client instance
-     * @throws InternalServerErrorException if schemas for the app is not found
+     * @throws Exception if schemas for the app is not found
      */
     public S3Client getS3Client(EventHeaders eventHeaders) throws Exception {
         // try to get from cache

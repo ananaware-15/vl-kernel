@@ -6,6 +6,7 @@ import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
+import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
@@ -396,7 +397,8 @@ public abstract class BaseS3Client {
                 HeadObjectResponse response = s3Client.headObject(request);
                 Map<String, String> metadata = new HashMap<>();
                 response.metadata().keySet()
-                        .forEach(key -> metadata.put(CaseUtils.snakeCaseToCamelCase(key), response.metadata().get(key)));
+                        .forEach(key -> metadata.put(CaseUtils.snakeCaseToCamelCase(key),
+                                response.metadata().get(key)));
                 return metadata;
             } catch (NoSuchKeyException e) {
                 contextLogger.info(
@@ -408,10 +410,10 @@ public abstract class BaseS3Client {
     }
 
     /**
-     * Prepare metadata for S3 Object
+     * Prepares Metadata
      *
      * @param s3Options S3Options
-     * @return Map<String, String>
+     * @return Metadata Map
      */
     protected Map<String, String> prepareMetadata(S3Options s3Options) {
         Map<String, String> metadata = new HashMap<>();
@@ -475,8 +477,26 @@ public abstract class BaseS3Client {
         }
     }
 
+    /**
+     * Check if the user has access to an object as owner
+     *
+     * @param metadata S3 metadata
+     * @return boolean
+     */
     protected boolean hasOwnerAccess(Map<String, String> metadata) {
-        return (metadata != null && metadata.get("ownerId") != null && metadata.get("ownerId").equals(this.ownerId));
+        // TODO: need to implement logic to check for owner access
+        return true;
+    }
+
+    /**
+     * Check if the user has access to an object as partner
+     *
+     * @param metadata S3 metadata
+     * @return boolean
+     */
+    protected boolean hasPartnerAccess(Map<String, String> metadata) {
+        // TODO: need to implement logic to check for partner access
+        return true;
     }
 
     /*
@@ -494,5 +514,9 @@ public abstract class BaseS3Client {
 
     protected BadRequestException keyRelativeEmptyException() {
         return new BadRequestException("keyRelative cannot be empty");
+    }
+
+    protected AccessDeniedException throwAccessDeniedException(Throwable throwable) {
+        return new AccessDeniedException("Access Denied", throwable);
     }
 }

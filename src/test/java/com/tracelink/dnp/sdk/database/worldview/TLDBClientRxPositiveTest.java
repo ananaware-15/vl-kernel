@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.database.worldview;
 
+import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
@@ -21,6 +22,7 @@ import com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.wv.client.api.TLDatabaseRx;
 import com.tracelink.wv.common.model.tcp.DbConfig;
+import com.tracelink.wv.common.util.Guid;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.After;
 import org.junit.Before;
@@ -145,6 +147,27 @@ public class TLDBClientRxPositiveTest {
     public void getOneLatestPositiveTest() {
         ReadResult readLatestResult = clientRx.getOneLatest(randomKey(), mockReadContext()).blockingGet();
         assertTargetReadResult(readLatestResult, TLDatabaseRxPositiveTestImp.MOCKING_READ_RESULT);
+    }
+
+    @Test
+    public void getByIdPositiveTest() {
+        clientRx.getById(randomKey(), Sets.newHashSet(Guid.type1()), mockReadContext())
+                .test()
+                .assertValue(res -> assertTargetReadResult(res, TLDatabaseRxPositiveTestImp.MOCKING_READ_RESULT));
+    }
+
+    @Test
+    public void getByIdAfterTransactionPositiveTest() {
+        clientRx.getByIdAfterTransaction(randomKey(), Sets.newHashSet(Guid.type1()), 1, mockReadContext())
+                .test()
+                .assertError(e -> e.getMessage().contains("getByIdAfterTransaction is unsupported"));
+    }
+
+    @Test
+    public void getByIdLatestPositiveTest() {
+        clientRx.getByIdLatest(randomKey(), Sets.newHashSet(Guid.type1()), mockReadContext())
+                .test()
+                .assertValue(res -> assertTargetReadResult(res, TLDatabaseRxPositiveTestImp.MOCKING_READ_RESULT));
     }
 
     @Test

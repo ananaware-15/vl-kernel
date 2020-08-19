@@ -63,6 +63,20 @@ public class JsUtils {
     }
 
     /**
+     * Wrap a native Java object for access in JavaScript.
+     *
+     * @param object - Java object to access
+     * @return Value for JavaScript
+     */
+    public static Value wrapAnyObjectForJavaScript(Object object) {
+        if (object instanceof String) {
+            return wrapObjectForJavaScript((String) object);
+        }
+
+        return wrapObjectForJavaScript(object);
+    }
+
+    /**
      * @param fromJsDirectory the directory where the java script module can be found.
      * @return the java script module info.
      */

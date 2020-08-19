@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.database.worldview;
 
+import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
@@ -23,6 +24,7 @@ import com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.wv.client.api.TLDatabaseRx;
 import com.tracelink.wv.common.model.tcp.DbConfig;
+import com.tracelink.wv.common.util.Guid;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.After;
 import org.junit.Before;
@@ -147,6 +149,29 @@ public class TLDBClientPositiveTest {
     public void getOneLatestPositiveTest() {
         ReadResult readLatestResult = client.getOneLatest(randomKey(), mockReadContext()).get();
         assertTargetReadResult(readLatestResult, TLDatabaseRxPositiveTestImp.MOCKING_READ_RESULT);
+    }
+
+
+    @Test
+    public void getByIdPositiveTest() {
+        ReadResult res = client.getById(randomKey(), Sets.newHashSet(Guid.type1()), mockReadContext()).get();
+        assertTargetReadResult(res, TLDatabaseRxPositiveTestImp.MOCKING_READ_RESULT);
+    }
+
+    @Test
+    public void getByIdAfterTransactionPositiveTest() {
+        try {
+            client.getByIdAfterTransaction(randomKey(), Sets.newHashSet(Guid.type1()), 1, mockReadContext()).get();
+            fail("getByIdAfterTransaction test failed. Should throw BadRequestException.");
+        } catch (Exception e) {
+            assertTrue(e.getMessage().contains("getByIdAfterTransaction is unsupported"));
+        }
+    }
+
+    @Test
+    public void getByIdLatestPositiveTest() {
+        ReadResult res = client.getByIdLatest(randomKey(), Sets.newHashSet(Guid.type1()), mockReadContext()).get();
+        assertTargetReadResult(res, TLDatabaseRxPositiveTestImp.MOCKING_READ_RESULT);
     }
 
     @Test

@@ -4,6 +4,7 @@ import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.graal.GraalContextPool;
+import com.tracelink.dnp.sdk.graal.GraalContextPoolBuilder;
 import com.tracelink.dnp.sdk.graal.GraalEngine;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
@@ -52,7 +53,7 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
         return GraalContextPool.builder()
                 .withEngine(new GraalEngine(getVertex(), defaultLogger))
                 .withModuleContext(parent.moduleContext)
-                .build();
+                .build(GraalContextPoolBuilder.PoolType.BOTTOMLESS );
     }
 
     @Override

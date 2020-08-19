@@ -23,6 +23,7 @@ import java.util.stream.Collectors;
 public class Module implements RequireFunction {
     @HostAccess.Export
     public Value main;
+    private final boolean isMain;
 
     private final Context context;
     private final Value jsonConstructor;
@@ -37,6 +38,7 @@ public class Module implements RequireFunction {
     private Value exports;
     private static ThreadLocal<Map<String, Value>> refCache = new ThreadLocal<>();
     private final List<Pattern> allowedHostAccessClassFilters;
+    private final ESModuleIO io;
 
     /**
      * Construct a new Module.
@@ -69,9 +71,16 @@ public class Module implements RequireFunction {
 
         this.folder = folder;
         this.cache = cache;
-        this.mainModule = root != null ? root : this;
+        if (root != null) {
+            this.mainModule = root;
+            this.isMain = false;
+        } else {
+            this.mainModule = this;
+            this.isMain = true;
+        }
         this.module = module;
         this.exports = exports;
+        this.io = new ESModuleIO();
 
         this.main = this.mainModule.module;
 
@@ -223,8 +232,16 @@ public class Module implements RequireFunction {
 
             String code = parent.getFile(tentativeFilename);
             if (code != null) {
+                String content = code;
+                if (isMain) {
+                    content = io.stripShebang(content);
+                    content = io.adapt(content);
+                } else {
+                    content = io.stripBOM(content);
+                    content = io.adapt(content);
+                }
                 String fullPath = parent.getPath() + tentativeFilename;
-                return compileModuleAndPutInCache(parent, fullPath, code);
+                return compileModuleAndPutInCache(parent, fullPath, content);
             }
         }
 
@@ -293,7 +310,16 @@ public class Module implements RequireFunction {
             return null;
         }
 
-        return compileModuleAndPutInCache(parent, parent.getPath() + "index.js", code);
+        String content = code;
+        if (isMain) {
+            content = io.stripShebang(content);
+            content = io.adapt(content);
+        } else {
+            content = io.stripBOM(content);
+            content = io.adapt(content);
+        }
+
+        return compileModuleAndPutInCache(parent, parent.getPath() + "index.js", content);
     }
 
     private Module loadModuleThroughIndexJson(Folder parent) throws PolyglotException {

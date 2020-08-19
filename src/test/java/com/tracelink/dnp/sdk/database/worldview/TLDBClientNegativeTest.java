@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.database.worldview;
 
+import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.TLDBClient;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
@@ -12,6 +13,7 @@ import com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxNegativeTestImp
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.wv.client.api.TLDatabaseRx;
 import com.tracelink.wv.common.model.tcp.DbConfig;
+import com.tracelink.wv.common.util.Guid;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.After;
 import org.junit.Before;
@@ -27,6 +29,7 @@ import static org.junit.Assert.fail;
 // TODO: add test case for getManyAfterTransaction() after it got implemented
 // TODO: add test case for scanAfterTransaction() after it got implemented
 // TODO: add test case for queryAfterTransaction() after it got implemented
+// TODO: add test case for getByIdAfterTransaction() after it got implemented
 /**
  * This class includes all negative unit tests for TLDBClientImpl.java
  */
@@ -133,6 +136,26 @@ public class TLDBClientNegativeTest {
             fail(FAILURE_MESSAGE);
         } catch (Exception e) {
             assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.GET_ONE_ERROR_MSG));
+        }
+    }
+
+    @Test
+    public void getByIdNegativeTest() {
+        try {
+            client.getById(randomDnpUser(), Sets.newHashSet(Guid.type1()), mockReadContext()).get();
+            fail(FAILURE_MESSAGE);
+        } catch (Exception e) {
+            assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.GET_BY_ID_ERROR_MSG));
+        }
+    }
+
+    @Test
+    public void getByIdLatestNegativeTest() {
+        try {
+            client.getByIdLatest(randomDnpUser(), Sets.newHashSet(Guid.type1()), mockReadContext()).get();
+            fail(FAILURE_MESSAGE);
+        } catch (Exception e) {
+            assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.GET_BY_ID_ERROR_MSG));
         }
     }
 

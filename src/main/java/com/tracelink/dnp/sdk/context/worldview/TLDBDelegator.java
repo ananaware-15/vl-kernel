@@ -41,19 +41,23 @@ import com.tracelink.wv.client.exception.WvWriteException;
 import com.tracelink.wv.common.internal.communication.CommunicationChannelFactory;
 import com.tracelink.wv.common.model.misc.ConsistencyMode;
 import com.tracelink.wv.common.model.tcp.DbConfig;
+import com.tracelink.wv.common.util.WorldviewDatabaseUtils;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.tuple.Pair;
+import org.apache.commons.lang3.tuple.Triple;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.context.SchemasRepo.RELATIONSHIPS_KEY;
 import static com.tracelink.dnp.sdk.context.SchemasRepo.TYPES_KEY;
 import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveKey;
 import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveKeys;
+import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveSchemaId;
 
 public class TLDBDelegator implements SchemaRepoObserver {
 
@@ -190,6 +194,19 @@ public class TLDBDelegator implements SchemaRepoObserver {
     private Single<ReadResult> getOneWithDb(
             TLDatabaseRx db, Pair<String, com.tracelink.wv.common.model.context.ReadContext> params) {
         return db.getOne(toEffectiveKey(params.getLeft()), ContextUtils.getChildReadContext(params.getRight()))
+                .map(WorldviewReadResultImpl::new)
+                .map(res -> (ReadResult) res)
+                .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
+    }
+
+    private Single<ReadResult> getByIdWithDb(
+            TLDatabaseRx db,
+            Triple<String, Set<String>, com.tracelink.wv.common.model.context.ReadContext> params) {
+        String id = params.getLeft();
+        Set<String> effectiveSchemaIds = params.getMiddle().stream()
+                .map(WorldviewDatabaseUtils::toEffectiveSchemaId)
+                .collect(Collectors.toSet());
+        return db.getById(id, effectiveSchemaIds, ContextUtils.getChildReadContext(params.getRight()))
                 .map(WorldviewReadResultImpl::new)
                 .map(res -> (ReadResult) res)
                 .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
@@ -467,6 +484,69 @@ public class TLDBDelegator implements SchemaRepoObserver {
         Pair<String, com.tracelink.wv.common.model.context.ReadContext> params = Pair.of(key, readContext);
         return getDbInstance(readContext.getLogger())
                 .flatMap(TLDatabaseRx -> chainAsync(TLDatabaseRx, params, this::getOneWithDb));
+    }
+
+    /**
+     * Get records with the id and schema ids from LogicalDB.
+     * The records may or may not be in DB.
+     * If it does not exist, a null record will be returned.
+     *
+     * @param id id of the records that will be got.
+     * @param schemaIds schema ids of the documents.
+     * @param contextPack read request context
+     * @return An observable that displays result of getting records.
+     */
+    public Single<ReadResult> getById(String id, Set<String> schemaIds, ReadContextPack contextPack) {
+        com.tracelink.wv.common.model.context.ReadContext readContext =
+                new com.tracelink.wv.common.model.context.ReadContext(contextPack.getContextLogger());
+        readContext.setKeyOnly(contextPack.getReadContext().isKeyOnly());
+        readContext.setConsistencyMode(ConsistencyMode.EVENTUAL);
+
+        Triple<String, Set<String>, com.tracelink.wv.common.model.context.ReadContext> params
+                = Triple.of(id, schemaIds, readContext);
+        return getDbInstance(readContext.getLogger())
+                .flatMap(TLDatabaseRx -> chainAsync(TLDatabaseRx, params, this::getByIdWithDb));
+    }
+
+    /**
+     * Get records with id and schema ids after the provided database transaction id from LogicalDB.
+     * The records may or may not be in DB.
+     * If it does not exist, a null record will be returned.
+     *
+     * @param id id of the records that will be got.
+     * @param schemaIds schema ids of the documents.
+     * @param dbTxId database transaction id
+     * @param contextPack read request context
+     * @return An observable that displays result of getting records.
+     */
+    public Single<ReadResult> getByIdAfterTransaction(String id,
+                                                      Set<String> schemaIds,
+                                                      long dbTxId,
+                                                      ReadContextPack contextPack) {
+        return Single.error(new BadRequestException("getByIdAfterTransaction is unsupported."));
+    }
+
+    /**
+     * Get the records with id and schema ids from the latest LogicalDB view; the view is created since the time
+     * this request is issued.
+     * The records may or may not be in DB.
+     * If it does not exist, a null record will be returned.
+     *
+     * @param id id of the records that will be got.
+     * @param schemaIds schema ids of the documents.
+     * @param contextPack read request context
+     * @return An observable that displays result of getting records.
+     */
+    public Single<ReadResult> getByIdLatest(String id, Set<String> schemaIds, ReadContextPack contextPack) {
+        com.tracelink.wv.common.model.context.ReadContext readContext =
+                new com.tracelink.wv.common.model.context.ReadContext(contextPack.getContextLogger());
+        readContext.setKeyOnly(contextPack.getReadContext().isKeyOnly());
+        readContext.setConsistencyMode(ConsistencyMode.LATEST);
+
+        Triple<String, Set<String>, com.tracelink.wv.common.model.context.ReadContext> params
+                = Triple.of(id, schemaIds, readContext);
+        return getDbInstance(readContext.getLogger())
+                .flatMap(TLDatabaseRx -> chainAsync(TLDatabaseRx, params, this::getByIdWithDb));
     }
 
     /**

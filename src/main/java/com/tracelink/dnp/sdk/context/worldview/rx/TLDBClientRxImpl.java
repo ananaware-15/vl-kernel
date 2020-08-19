@@ -18,6 +18,7 @@ import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import io.reactivex.Single;
 
 import java.util.List;
+import java.util.Set;
 
 /**
  * TLDB rx client. This client will be created for each event.
@@ -56,6 +57,24 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     @Override
     public Single<ReadResult> getOneLatest(String key, ReadContext readContext) {
         return dbRx.getOneLatest(key, packContext(readContext));
+    }
+
+    @Override
+    public Single<ReadResult> getById(String id, Set<String> schemaIds, ReadContext context) {
+        return dbRx.getById(id, schemaIds, packContext(context));
+    }
+
+    @Override
+    public Single<ReadResult> getByIdAfterTransaction(String id,
+                                                      Set<String> schemaIds,
+                                                      long dbTxId,
+                                                      ReadContext context) {
+        return dbRx.getByIdAfterTransaction(id, schemaIds, dbTxId, packContext(context));
+    }
+
+    @Override
+    public Single<ReadResult> getByIdLatest(String id, Set<String> schemaIds, ReadContext context) {
+        return dbRx.getByIdLatest(id, schemaIds, packContext(context));
     }
 
     @Override

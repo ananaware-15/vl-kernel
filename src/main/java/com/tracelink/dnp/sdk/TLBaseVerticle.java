@@ -1,6 +1,5 @@
 package com.tracelink.dnp.sdk;
 
-import com.google.common.base.Strings;
 import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -13,7 +12,6 @@ import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.TLThreadHelper;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
-import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.redisclient.utils.RedisEnvironment;
@@ -24,11 +22,14 @@ import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.RxHelper;
 import io.vertx.reactivex.core.AbstractVerticle;
 import io.vertx.reactivex.core.Context;
+import org.apache.commons.lang3.StringUtils;
 
 import java.util.Map;
+import java.util.NoSuchElementException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
 
 
 public abstract class TLBaseVerticle extends AbstractVerticle {
@@ -171,25 +172,30 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
     private void loadLocalConfig() {
         if (isLocal) {
             Try.of(() -> ResourceUtils.loadResource(LOCAL_CONFIG_NAME))
-                    .filter(cfg -> !Strings.isNullOrEmpty(cfg))
-                    .onSuccess(this::parseLocalConfig);
+                    .filter(StringUtils::isNotEmpty)
+                    .flatMap(this::parseLocalConfig)
+                    .mapException(ex -> ex instanceof NoSuchElementException
+                            ? new IllegalArgumentException("File missing or empty")
+                            : ex)
+                    .onFailure(ex -> {
+                        String msg = "Failed to load config file '" + LOCAL_CONFIG_NAME + "'";
+                        if (baseLogger != null) {
+                            baseLogger.error(msg, ex);
+                        } else {
+                            System.err.println("ERROR: " + msg);
+                            ex.printStackTrace(System.err);
+                        }
+                    });
         }
     }
 
     private Try<com.tracelink.dnp.utils.parser.JsonObject> parseLocalConfig(String cfgStr) {
-        return Try.ofNullable(cfgStr)
-                .flatMap(cfg -> {
-                    if (cfg.isEmpty()) {
-                        return Try.failure(new NullPointerException("Got empty config"));
-                    } else {
-                        return Json.decodeValue(cfg, Map.class);
-                    }
-                })
-                .map(s -> new com.tracelink.dnp.utils.parser.JsonObject(s))
-                .onSuccess(configJson -> configJson.getMap()
-                        .entrySet()
-                        .forEach(entry -> config.put(entry.getKey(), entry.getValue()))
-                );
+        return Try.success(cfgStr)
+                .flatMap(cfg -> Json.decodeValue(cfg, Map.class))
+                .map((Function<Map, com.tracelink.dnp.utils.parser.JsonObject>)
+                        com.tracelink.dnp.utils.parser.JsonObject::new)
+                .onSuccess(configJson ->
+                        configJson.getMap().forEach((key, value) -> config.put(key, value)));
     }
 
     @Override

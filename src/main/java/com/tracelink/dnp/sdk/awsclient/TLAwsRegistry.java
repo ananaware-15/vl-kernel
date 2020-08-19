@@ -28,7 +28,7 @@ public class TLAwsRegistry {
         }
 
         return Try.of(() -> TLAwsClient.builder().withAwsConfig(awsConfig).withContextLogger(contextLogger).build())
-                .onSuccess(tlAwsClient -> contextLogger.info("Instantiated TLAwsClient"))
+                .onSuccess(tlAwsClient -> contextLogger.debug("Instantiated TLAwsClient"))
                 .onFailure(throwable -> contextLogger.error("Failed to instantiate TLAwsClient"));
     }
 

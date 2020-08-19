@@ -26,9 +26,14 @@ public class JsEntity {
      * @throws IOException if the sourceCodeLocation file cannot be found or read.
      */
     public final void reloadSourceFile() throws IOException {
+        String contentType = sourceCodeLocation.endsWith(".mjs")
+                ? "application/javascript+module"
+                : "application/javascript";
+
         this.sourceCode = Source.newBuilder(JsUtils.LANG,
                 Files.readString(Paths.get(this.sourceCodeLocation)),
                 this.sourceCodeLocation)
+                .mimeType(contentType)
                 .build();
     }
 

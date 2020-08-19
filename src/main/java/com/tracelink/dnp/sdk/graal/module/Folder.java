@@ -1,11 +1,11 @@
 package com.tracelink.dnp.sdk.graal.module;
 
 public interface Folder {
-    public Folder getParent();
+    Folder getParent();
 
-    public String getPath();
+    String getPath();
 
-    public String getFile(String name);
+    String getFile(String name);
 
-    public Folder getFolder(String name);
+    Folder getFolder(String name);
 }

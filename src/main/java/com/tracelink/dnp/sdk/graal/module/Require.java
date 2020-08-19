@@ -1,12 +1,10 @@
 package com.tracelink.dnp.sdk.graal.module;
 
+import com.tracelink.dnp.sdk.utils.JsUtils;
 import org.graalvm.polyglot.Context;
-import org.graalvm.polyglot.PolyglotException;
 import org.graalvm.polyglot.Value;
 
 public class Require {
-
-    // This overload registers the require function globally in the engine scope
 
     /**
      * Registers the require function globally in the engine scope.
@@ -16,7 +14,7 @@ public class Require {
      * @return New Module instance
      */
     public static Module enable(Context context, Folder folder) {
-        Value global = context.getBindings("js");
+        Value global = context.getBindings(JsUtils.LANG);
         return enable(context, folder, global);
     }
 
@@ -32,8 +30,8 @@ public class Require {
      */
     public static Module enable(Context context, Folder folder, Value bindings) {
 
-        Value module = context.eval("js", "({})");
-        Value exports = context.eval("js", "({})");
+        Value module = context.eval(JsUtils.LANG, "({})");
+        Value exports = context.eval(JsUtils.LANG, "({})");
 
         Module created = new Module(context, folder, new ModuleCache(), "<main>",
                 module, exports, null, null);

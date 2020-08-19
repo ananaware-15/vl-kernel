@@ -386,7 +386,6 @@ public class Module implements RequireFunction {
         for (String name : folders) {
             switch (name) {
                 case "":
-                    throw new IllegalArgumentException();
                 case ".":
                     continue;
                 case "..":
@@ -415,7 +414,7 @@ public class Module implements RequireFunction {
     }
 
     private static String[] getFilenamesToAttempt(String filename) {
-        return new String[] {filename, filename + ".js", filename + ".json"};
+        return new String[] {filename, filename + ".js", filename + ".mjs", filename + ".json"};
     }
 
     static class WrappedList implements ProxyArray {

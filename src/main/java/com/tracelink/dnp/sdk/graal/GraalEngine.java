@@ -9,6 +9,7 @@ import com.tracelink.dnp.sdk.utils.TlLogHandler;
 import io.netty.buffer.Unpooled;
 import io.vertx.core.buffer.Buffer;
 import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.lang3.StringUtils;
 import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.Engine;
 import org.graalvm.polyglot.EnvironmentAccess;
@@ -17,6 +18,12 @@ import org.graalvm.polyglot.PolyglotAccess;
 import org.graalvm.polyglot.Source;
 import org.graalvm.polyglot.Value;
 
+import java.io.File;
+import java.io.IOException;
+import java.net.MalformedURLException;
+import java.net.URI;
+import java.net.URISyntaxException;
+import java.net.URL;
 import java.nio.ByteBuffer;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -24,6 +31,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -139,7 +147,7 @@ public class GraalEngine {
      * Create a new Context.
      *
      * @param buildOptions - Additional options for the context builder
-     * @param moduleName - Name of module to define root folder directory
+     * @param moduleName   - Name of module to define root folder directory
      * @return New Graal Context
      */
     public Context newContext(Map<String, String> buildOptions, String moduleName) {
@@ -150,7 +158,7 @@ public class GraalEngine {
                 "io.vertx.core.json.JsonArray",
                 "io.vertx.core.json.JsonObject");
 
-        final Context.Builder builder = Context.newBuilder("js")
+        final Context.Builder builder = Context.newBuilder(JsUtils.LANG)
                 .allowCreateProcess(false)
                 .allowCreateThread(false)
                 .allowIO(true)
@@ -181,15 +189,80 @@ public class GraalEngine {
                 .ifPresent(bo -> bo.forEach(builder::option));
 
         Context context = builder.build();
+        var bindings = context.getBindings(JsUtils.LANG);
 
-        // Load default scripts into the context
-        context.getBindings(JsUtils.LANG).putMember("vertx", vertx);
-        context.getBindings(JsUtils.LANG).putMember("log", loggerJs);
-        polyfillScripts.forEach(context::eval);
-        context.getBindings(JsUtils.LANG).removeMember("vertx");
+        // Remove specific features that we don't want to expose
+        for (String identifier : Arrays.asList("exit", "quit", "Packages", "java", "javafx", "javax", "org", "edu")) {
+            bindings.removeMember(identifier);
+        }
 
+        // Configure Require function
+        // The resulting folder is rooted at the path you specified, and JavaScript code won't be able to "escape"
+        // that root by using ../../...
+        // In other words, it behaves as is the root folder was the root of the filesystem.
         var fileSystemFolder = FilesystemFolder.create(JS_DIRECTORY + "/" + moduleName);
         Require.enable(context, fileSystemFolder);
+
+        // Override the default load function to allow proper mapping of file for debugging
+        bindings.putMember("load", new Function<Object, Value>() {
+            @Override
+            public Value apply(Object value) {
+
+                try {
+                    final Source source;
+
+                    if (value instanceof String) {
+                        // a path or url in string format
+                        try {
+                            // try to parse as URL
+                            return apply(new URL((String) value));
+                        } catch (MalformedURLException murle) {
+                            // on failure fallback to file
+                            return apply(new File((String) value));
+                        }
+                    } else if (value instanceof URL) {
+                        // a url
+                        source = Source.newBuilder("js", (URL) value).build();
+                    } else if (value instanceof File) {
+                        // a local file
+                        source = Source.newBuilder("js", (File) value).build();
+                    } else if (value instanceof Map) {
+                        // a json document
+                        final CharSequence script = (CharSequence) ((Map) value).get("script");
+                        // might be optional
+                        final CharSequence name = (CharSequence) ((Map) value).get("name");
+
+                        if (name != null && name.length() > 0) {
+                            String path = fileSystemFolder.getFile(name.toString());
+                            if (StringUtils.isNotEmpty(path)) {
+                                final URI uri = new URI(path);
+                                source = Source.newBuilder("js", script, uri.getPath()).uri(uri).build();
+                            } else {
+                                source = null;
+                            }
+                        } else {
+                            source = Source.newBuilder("js", script, "<module-wrapper>").cached(false).build();
+                        }
+                    } else {
+                        source = null;
+                    }
+
+                    if (source == null) {
+                        throw new RuntimeException("TypeError: cannot load [" + value.getClass() + "]");
+                    }
+
+                    return context.eval(source);
+                } catch (IOException | URISyntaxException e) {
+                    throw new RuntimeException(e);
+                }
+            }
+        });
+
+        // Load default scripts into the context
+        bindings.putMember("vertx", vertx);
+        bindings.putMember("log", loggerJs);
+        polyfillScripts.forEach(context::eval);
+        bindings.removeMember("vertx");
 
         return context;
     }

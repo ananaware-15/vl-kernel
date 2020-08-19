@@ -5,6 +5,7 @@ import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.AwsClient;
 import com.tracelink.dnp.api.context.worldview.S3Client;
+import com.tracelink.dnp.api.context.worldview.rx.ElasticSearchClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.factory.ClientFactory;
@@ -27,7 +28,8 @@ public class AwsHub {
     // supported client classes
     private static final List<Class<?>> SUPPORTED_CLASSES = Arrays.asList(
             S3Client.class,
-            S3ClientRx.class
+            S3ClientRx.class,
+            ElasticSearchClientRx.class
     );
 
     /**

@@ -10,6 +10,7 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.secret.rx.SecretClientRx;
 import com.tracelink.dnp.api.context.timer.rx.TimerClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
+import com.tracelink.dnp.api.context.worldview.rx.ElasticSearchClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
@@ -22,6 +23,7 @@ import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
 import com.tracelink.dnp.sdk.context.timer.rx.TimerClientRxImpl;
 import com.tracelink.dnp.sdk.context.transport.rx.TransportClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
+import com.tracelink.dnp.sdk.context.worldview.factory.ElasticSearchClientRxFactory;
 import com.tracelink.dnp.sdk.context.worldview.factory.S3ClientRxFactory;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientsRxCache;
 import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewClientRxImpl;
@@ -83,10 +85,14 @@ public class DnpContextRxImpl implements DnpContextRx {
                     .map(tldb -> WorldviewClientRxImpl.builder()
                             .withTLDB(tldb)
                             .withS3(getS3(headers.event(), logger, moduleContext))
+                            .withElasticsearch(getElasticSearchClient(headers.event(), logger, moduleContext))
                             .build());
         } else {
+            //TODO: inject vertx into worldviewClientRx builder here?
+            // so we can use it to get Schemas...?
             return Maybe.fromCallable(() -> WorldviewClientRxImpl.builder()
                     .withS3(getS3(headers.event(), logger, moduleContext))
+                    .withElasticsearch(getElasticSearchClient(headers.event(), logger, moduleContext))
                     .build());
         }
 
@@ -106,6 +112,10 @@ public class DnpContextRxImpl implements DnpContextRx {
 
     private static S3ClientRx getS3(EventHeaders eventHeaders, ContextLogger logger, ModuleContext moduleContext) {
         return (S3ClientRx) AwsHub.getInstance(logger, moduleContext).getClient(eventHeaders, new S3ClientRxFactory());
+    }
+
+    private static ElasticSearchClientRx getElasticSearchClient(EventHeaders eventHeaders, ContextLogger logger, ModuleContext moduleContext) {
+        return (ElasticSearchClientRx) AwsHub.getInstance(logger, moduleContext).getClient(eventHeaders, new ElasticSearchClientRxFactory());
     }
 
     @Override

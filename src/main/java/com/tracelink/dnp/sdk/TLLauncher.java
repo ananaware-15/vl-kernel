@@ -46,7 +46,7 @@ public class TLLauncher extends Launcher {
         // Checking out that value
         // TODO REMOVE THIS
         var availableProcessors = 2 * Runtime.getRuntime().availableProcessors();
-        System.out.println(" DEFAULT_EVENT_LOOP_POOL_SIZE: " + availableProcessors);
+        System.out.println(" available processors: " + availableProcessors);
         // TODO REMOVE THIS
         options.setEventLoopPoolSize(50);
         super.beforeStartingVertx(options);

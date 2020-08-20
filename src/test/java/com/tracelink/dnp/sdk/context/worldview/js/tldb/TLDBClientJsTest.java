@@ -232,7 +232,10 @@ public class TLDBClientJsTest extends JsTestBase  {
             assertNotNull(term.getFtsInfo());
             assertEquals(1, term.getFtsInfo().getPageIndex());
             assertEquals("value", term.getFtsInfo().getValue());
-            // TODO: ftsInfo sortFields
+            assertEquals(1, term.getFtsInfo().getSortFieldMap().size());
+
+            assertTrue(term.getFtsInfo().getSortFieldMap().containsKey("sortField"));
+            assertTrue(term.getFtsInfo().getSortFieldMap().get("sortField"));
 
             return Single.just(result);
         });

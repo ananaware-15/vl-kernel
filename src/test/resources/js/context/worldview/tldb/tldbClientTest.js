@@ -55,8 +55,8 @@ async function query(context, event) {
 
     const tldbFtsInfo = tldbTerm.createTLDBFtsInfo()
         .withValue('value')
-        .withPageIndex(1);
-        // TODO: withSortFields
+        .withPageIndex(1)
+        .withSortFields({ 'sortField': 'ASCENDING'});
 
     tldbTerm.setFtsInfo(tldbFtsInfo);
 

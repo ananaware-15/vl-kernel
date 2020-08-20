@@ -236,7 +236,7 @@ public class TLDBTerm implements Clause {
         public void setSortFields(Map<String, String> fields) {
             var invalidFields = fields.entrySet().stream().filter(order ->
                     !StringUtils.equals(SortField.SortFieldOrder.ASCENDING.name(), order.getValue())
-                            || !StringUtils.equals(SortField.SortFieldOrder.DESCENDING.name(), order.getValue()))
+                            && !StringUtils.equals(SortField.SortFieldOrder.DESCENDING.name(), order.getValue()))
                     .collect(Collectors.toList());
 
             if (invalidFields.size() > 0) {

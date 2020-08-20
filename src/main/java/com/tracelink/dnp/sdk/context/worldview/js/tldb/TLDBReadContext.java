@@ -9,7 +9,7 @@ import java.util.Set;
  */
 public class TLDBReadContext {
     private Set<String> resultFields;
-    private boolean keyOnly;
+    private boolean keyOnly = false;
 
     /**
      * Read context constructor.

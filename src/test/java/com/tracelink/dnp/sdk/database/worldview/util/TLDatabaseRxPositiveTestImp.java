@@ -18,8 +18,10 @@ import io.reactivex.Single;
 import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.fail;
 
 /**
  * A test class for positive TLDB client unit tests.
@@ -79,6 +81,11 @@ public class TLDatabaseRxPositiveTestImp implements TLDatabaseRx {
 
     @Override
     public Single<ReadResult> getOne(String s, ReadContext readContext) {
+        return Single.just(MOCKING_READ_RESULT);
+    }
+
+    @Override
+    public Single<ReadResult> getById(String s, Set<String> set, ReadContext readContext) {
         return Single.just(MOCKING_READ_RESULT);
     }
 
@@ -221,7 +228,7 @@ public class TLDatabaseRxPositiveTestImp implements TLDatabaseRx {
      * @param readResult1
      * @param readResult2
      */
-    public static void assertTargetReadResult(
+    public static boolean assertTargetReadResult(
             com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult readResult1,
             com.tracelink.wv.client.result.ReadResult readResult2) {
         assertEquals(readResult1.documents().size(), readResult2.getDocuments().size());
@@ -229,6 +236,8 @@ public class TLDatabaseRxPositiveTestImp implements TLDatabaseRx {
             assertEquals(readResult2.getDocuments().get(i).primaryKey().get(),
                     readResult1.documents().get(i).primaryKey().get());
         }
+        // exception will be thrown if it's invalid
+        return true;
     }
 
     /**

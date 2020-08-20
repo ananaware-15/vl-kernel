@@ -4,6 +4,10 @@ import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
+import com.tracelink.dnp.api.context.worldview.tldb.query.ComparisonOperator;
+import com.tracelink.dnp.api.context.worldview.tldb.query.LogicalOperator;
+import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
+import com.tracelink.dnp.api.context.worldview.tldb.query.Term;
 import com.tracelink.dnp.api.context.worldview.tldb.result.Facet;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResultEntry;
@@ -37,6 +41,7 @@ import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThat;
+import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -170,6 +175,57 @@ public class TLDBClientJsTest extends JsTestBase  {
         PowerMockito.when(tldbClient.scanLatest(anyString(), anyInt(), any())).thenAnswer(inv -> {
             String value = inv.getArgument(0);
             assertThat(value, is(message));
+            return Single.just(result);
+        });
+
+        HelloRequest request = new HelloRequest(message);
+        AtomicBoolean complete = new AtomicBoolean(false);
+
+        asyncExecute(request)
+                .doOnSuccess(data -> {
+                    assertThat(data, is(not(emptyOrNullString())));
+
+                    Map<String, Object> response = Json.decodeValue(data, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
+
+                    long dbTxId = Long.parseLong(response.get("dbTxId").toString());
+                    assertEquals(result.dbTxId, dbTxId);
+                    complete.set(true);
+                })
+                .test()
+                .assertNoErrors();
+        assertThat(complete.get(), is(true));
+    }
+
+    @Test
+    public void testTLDBQuery() {
+        final String message = "query";
+        MockTLDBReadResult result = new MockTLDBReadResult();
+        result.dbTxId = 100;
+
+        PowerMockito.when(tldbClient.query(any(), any())).thenAnswer(inv -> {
+            Query tldbQuery = inv.getArgument(0);
+            assertEquals(50, tldbQuery.getMaximumResults());
+            assertEquals(Query.KeyFormat.PRIMARY_KEY, tldbQuery.getKeyFormat());
+            assertEquals("pagingInfo", tldbQuery.getPagingInfo());
+
+            // Assert Predicate
+            var predicates = tldbQuery.getPredicates();
+            assertEquals(1, predicates.size());
+            var predicate = predicates.get(0);
+            assertEquals(LogicalOperator.AND, predicate.getLogicalOperator());
+
+            // Assert Clauses
+            var clauses = predicate.getClauses();
+            assertEquals(1, clauses.size());
+            var clause = clauses.get(0);
+            assertTrue(clause instanceof Term);
+            var term = (Term)clause;
+            assertEquals(ComparisonOperator.EQ, term.getComparisonOperator());
+            assertEquals("schemaId", term.getSchemaId());
+            assertEquals("attributeName", term.getAttributeName());
+
+            // TODO: constants and ftsInfo
+
             return Single.just(result);
         });
 

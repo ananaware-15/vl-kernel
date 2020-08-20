@@ -43,6 +43,28 @@ async function scanLatest(context, event) {
     return await context.worldview().tldb().scanLatest(event.message, count, readContext);
 }
 
+/** TLDB query example **/
+async function query(context, event) {
+    const readContext = context.worldview().tldb().createReadContext();
+
+    const tldbTerm = context.worldview().tldb().createQueryTerm()
+        .withComparisonOperator('EQ')
+        .withSchemaId('schemaId')
+        .withAttributeName('attributeName');
+
+    const tldbPredicate = context.worldview().tldb().createQueryPredicate()
+        .withLogicalOperator('AND')
+        .withClauses([tldbTerm]);
+
+    const tldbQuery = context.worldview().tldb().createQuery()
+        .withMaximumResults(50)
+        .withKeyFormat('PRIMARY_KEY')
+        .withPagingInfo('pagingInfo')
+        .withPredicates([tldbPredicate]);
+
+    return await context.worldview().tldb().query(tldbQuery, readContext);
+}
+
 /** TLDB insertOne example **/
 async function insertOne(context, event) {
     const writeContext = context.worldview().tldb().createWriteContext();
@@ -71,6 +93,8 @@ async function deleteOne(context, event) {
  * @param {*} event - Event data
  */
 async function handleEvent(context, event) {
+    // TODO: use TLDB results (e.g. ReadResult) in javascript!
+    // TODO: test queryLatest
     switch(event.message) {
         case 'getOne':
             return await getOne(context, event);
@@ -80,6 +104,8 @@ async function handleEvent(context, event) {
             return await scan(context, event);
         case 'scanLatest':
             return await scanLatest(context, event);
+        case 'query':
+            return await query(context, event);
         case 'insertOne':
             return await insertOne(context, event);
         case 'saveOne':

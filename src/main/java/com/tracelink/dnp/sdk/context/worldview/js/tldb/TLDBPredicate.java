@@ -12,9 +12,9 @@ import java.util.stream.Collectors;
 /**
  * The TLDB Predicate
  */
-public class TLDBPredicate {
+public class TLDBPredicate implements Clause {
     private LogicalOperator logicalOperator;
-    private List<TLDBPredicate> clauses = new ArrayList();
+    private List<Clause> clauses = new ArrayList();
 
     /**
      * Gets the logical operator.
@@ -50,7 +50,7 @@ public class TLDBPredicate {
      * @return collection of TLDBPredicate
      */
     @HostAccess.Export
-    public List<TLDBPredicate> getClauses() {
+    public List<Clause> getClauses() {
         return this.clauses;
     }
 
@@ -59,7 +59,7 @@ public class TLDBPredicate {
      * @param clauses - The clauses to set.
      */
     @HostAccess.Export
-    public void setClauses(List<TLDBPredicate> clauses) {
+    public void setClauses(List<Clause> clauses) {
         this.clauses = clauses;
     }
 
@@ -69,7 +69,7 @@ public class TLDBPredicate {
      * @return TLDBPredicate
      */
     @HostAccess.Export
-    public TLDBPredicate withClauses(List<TLDBPredicate> clauses) {
+    public TLDBPredicate withClauses(List<Clause> clauses) {
         this.setClauses(clauses);
         return this;
     }
@@ -79,7 +79,7 @@ public class TLDBPredicate {
      * @param clause - The clause.
      */
     @HostAccess.Export
-    public void addClause(TLDBPredicate clause) {
+    public void addClause(Clause clause) {
         this.clauses.add(clause);
     }
 
@@ -89,7 +89,7 @@ public class TLDBPredicate {
      * @return TLDBPredicate
      */
     @HostAccess.Export
-    public TLDBPredicate withClause(TLDBPredicate clause) {
+    public TLDBPredicate withClause(Clause clause) {
         this.addClause(clause);
         return this;
     }
@@ -100,7 +100,17 @@ public class TLDBPredicate {
      */
     public Predicate toInternal() {
         List<Clause> tldbClauses = this.clauses.stream()
-                .map(c -> c.toInternal())
+                .map(c -> {
+                    if (c instanceof TLDBPredicate) {
+                        return ((TLDBPredicate) c).toInternal();
+                    }
+
+                    if (c instanceof TLDBTerm) {
+                        return ((TLDBTerm) c).toInternal();
+                    }
+
+                    throw new IllegalArgumentException("Invalid clause. Must be instance of TLDBPredicate or TLDBTerm");
+                })
                 .collect(Collectors.toList());
 
         return Predicate.builder()

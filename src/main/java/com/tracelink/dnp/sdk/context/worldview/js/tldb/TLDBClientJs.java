@@ -40,6 +40,16 @@ public class TLDBClientJs {
     }
 
     @HostAccess.Export
+    public Value createQueryPredicate() {
+        return Value.asValue(new TLDBPredicate());
+    }
+
+    @HostAccess.Export
+    public Value createQueryTerm() {
+        return Value.asValue(new TLDBTerm());
+    }
+
+    @HostAccess.Export
     public Value getOne(String value, TLDBReadContext readContext) {
         var result = this.tldbClient.getOne(value, readContext.toInternal());
         return jsPromisify.toPromiseJson(result);

@@ -129,7 +129,7 @@ public class TLDBTestUtils {
      * NOTE: This method is getting the version with fixed digits. Make sure the digits of version is correct
      * if test fails.
      * @param payload from WriteResult
-     * @param digits of the version    
+     * @param digits of the version
      * @return the version that is extracted from payload
      */
     public static int getVersionFromReadResultPayload(String payload, int digits) {
@@ -194,7 +194,7 @@ public class TLDBTestUtils {
         result.getDocuments().set(0, entry);
         return result;
     }
-    
+
     public static void mockTLDBClientRxInit() {
         TLDBClientRxImpl client = PowerMockito.mock(TLDBClientRxImpl.class);
         PowerMockito.when(client.initDbInstance(ArgumentMatchers.any(ContextLogger.class))).thenReturn(client);

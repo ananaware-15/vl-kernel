@@ -4,7 +4,6 @@ import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
@@ -19,6 +18,7 @@ import com.tracelink.dnp.sdk.models.s3.S3Configuration;
 import com.tracelink.dnp.sdk.models.s3.StaticS3;
 import com.tracelink.dnp.sdk.utils.CaseUtils;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Maybe;
 import org.apache.commons.lang3.StringUtils;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
@@ -26,13 +26,17 @@ import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
+import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
+import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
+import software.amazon.awssdk.services.s3.model.S3Object;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PresignedGetObjectRequest;
 
 import java.net.URISyntaxException;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -198,15 +202,8 @@ public abstract class BaseS3Client {
         if (!s3Configuration.getS3Category2BucketMap().isEmpty()) {
             return s3Configuration.getS3Category2BucketMap();
         } else {
-            //    val mapping = s3Category2BucketMappings.map(m => {
-            //      val clazz: Class[_ <: IS3Category] =
-            //      S3.s3CategoryClasses.find(_.getSimpleName == m.s3Category).getOrElse(
-            //        throw new InternalException(s"s3Category class not found ${m.s3Category}"))
-            //      (clazz, m.bucketList.toList)
-            //    }).toMap
-
             // TODO: Would like to convert to remove the mutable hashmap, but need to figure out
-            //  how to get hte above to compile
+            //  how to get the above to compile
             Map<Class<? extends IS3Category>, List<String>> mapping = Maps.newHashMap();
 
             s3Configuration.getS3Category2BucketMappings().forEach(m -> {
@@ -395,11 +392,7 @@ public abstract class BaseS3Client {
                     .build();
             try {
                 HeadObjectResponse response = s3Client.headObject(request);
-                Map<String, String> metadata = new HashMap<>();
-                response.metadata().keySet()
-                        .forEach(key -> metadata.put(CaseUtils.snakeCaseToCamelCase(key),
-                                response.metadata().get(key)));
-                return metadata;
+                return response.metadata();
             } catch (NoSuchKeyException e) {
                 contextLogger.info(
                         String.format("Trying to get metadata for object, which does not exists (bucket=%s, key=%s)",
@@ -410,25 +403,86 @@ public abstract class BaseS3Client {
     }
 
     /**
-     * Prepares Metadata
+     * Internal implementation to get the object's metadata with fullKey
      *
-     * @param s3Options S3Options
-     * @return Metadata Map
+     * @param s3TypeEnum s3TypeEnum
+     * @param fullKey    fullKey
+     * @return metadata map
      */
-    protected Map<String, String> prepareMetadata(S3Options s3Options) {
-        Map<String, String> metadata = new HashMap<>();
+    protected Map<String, String> getObjectMetadataInternalWithFullKey(S3TypeEnum s3TypeEnum, String fullKey) {
+        if (!isEmpty(fullKey)) {
+            String bucket = getBucketByType(s3TypeEnum);
+            HeadObjectRequest request = HeadObjectRequest.builder()
+                    .bucket(bucket)
+                    .key(fullKey)
+                    .build();
+            try {
+                HeadObjectResponse response = s3Client.headObject(request);
+                return response.metadata();
+            } catch (NoSuchKeyException e) {
+                contextLogger.info(
+                        String.format("Trying to get metadata for object, which does not exists (bucket=%s, key=%s)",
+                                bucket, fullKey));
+            }
+        }
+        return null;
+    }
 
-        // add attributes in options
-        if (s3Options != null && s3Options.getMetadata() != null) {
-            s3Options.getMetadata()
-                    .keySet()
-                    .forEach(key -> metadata.put(CaseUtils.camelCaseToSnakeCase(key),
-                            s3Options.getMetadata().get(key)));
+
+    /**
+     * internal implementation of listObjects (should be used for internal calls)
+     *
+     * @param s3TypeEnum        s3TypeEnum
+     * @param keyRelative       keyRelative
+     * @param maxKeys           maxKeys
+     * @param continuationToken continuationToken (null for listObjects)
+     * @return {@code ListObjectsV2Response}
+     */
+    protected ListObjectsV2Response listObjectsInternal(
+            S3TypeEnum s3TypeEnum,
+            String keyRelative,
+            int maxKeys,
+            String continuationToken) {
+
+        ListObjectsV2Request.Builder requestBuilder = ListObjectsV2Request.builder()
+                .bucket(getBucketByType(s3TypeEnum))
+                .prefix(generateKey(s3TypeEnum, keyRelative))
+                .delimiter(null)
+                .maxKeys(maxKeys);
+
+        // handling listNextBatchOfObjects case
+        if (continuationToken != null) {
+            requestBuilder.continuationToken(continuationToken);
         }
 
-        // add ownerId
-        metadata.put(CaseUtils.camelCaseToSnakeCase("ownerId"), ownerId);
-        return metadata;
+        // response from s3
+        ListObjectsV2Response responseFromS3 = s3Client.listObjectsV2(requestBuilder.build());
+
+        // access control
+        List<S3Object> filteredObjects = new ArrayList<>();
+        responseFromS3.contents().forEach(s3Object -> {
+            Map<String, String> metadata =
+                    constructMetadataFromS3Internal(getObjectMetadataInternalWithFullKey(s3TypeEnum, s3Object.key()));
+
+            // add to list only if the user has access
+            if (hasOwnerAccess(metadata) || hasPartnerAccess(metadata)) {
+                filteredObjects.add(s3Object);
+            }
+        });
+
+        return ListObjectsV2Response.builder()
+                .isTruncated(responseFromS3.isTruncated())
+                .contents(filteredObjects) // adding only filtered objects
+                .name(responseFromS3.name())
+                .prefix(responseFromS3.prefix())
+                .delimiter(responseFromS3.delimiter())
+                .maxKeys(responseFromS3.maxKeys())
+                .commonPrefixes(responseFromS3.commonPrefixes())
+                .encodingType(responseFromS3.encodingType())
+                .keyCount(responseFromS3.keyCount())
+                .continuationToken(responseFromS3.continuationToken())
+                .nextContinuationToken(responseFromS3.nextContinuationToken())
+                .startAfter(responseFromS3.startAfter()).build();
     }
 
     /**
@@ -484,7 +538,9 @@ public abstract class BaseS3Client {
      * @return boolean
      */
     protected boolean hasOwnerAccess(Map<String, String> metadata) {
-        // TODO: need to implement logic to check for owner access
+        // TODO: Implement logic to check for owner access
+        // Note: If using metadata directly fetched from S3, the keys will be in lowercase (AWS-design)
+        // need to use "ownerid" instead of "ownerId"
         return true;
     }
 
@@ -495,8 +551,65 @@ public abstract class BaseS3Client {
      * @return boolean
      */
     protected boolean hasPartnerAccess(Map<String, String> metadata) {
-        // TODO: need to implement logic to check for partner access
+        // TODO: Implement logic to check for partner access
+        // Note: If using metadata directly fetched from S3, the keys will be in lowercase (AWS-design)
+        // need to use "partnerid" instead of "partnerId"
         return true;
+    }
+
+    /**
+     * Construct metadata to add it to jsonObject from AWS returned metadata
+     * (keys are in snake_case, needs to be converted to camelCase)
+     *
+     * @param metadataFromS3 metadataFromS3 (keys are in snake_case)
+     * @return metadata with keys in camelCase
+     */
+    protected Map<String, String> constructMetadataFromS3Internal(Map<String, String> metadataFromS3) {
+        Map<String, String> metadata = new HashMap<>();
+        metadataFromS3.keySet().forEach(key ->
+                metadata.put(CaseUtils.snakeCaseToCamelCase(key), metadataFromS3.get(key)));
+        return metadata;
+    }
+
+    /**
+     * Construct metadata to add it to AWS metadata
+     * (keys are in camelCase, needs to be converted to snake_case)
+     *
+     * @param metadata metadataToS3 (keys are in camelCase)
+     * @return metadata with keys in snake_case
+     */
+    protected Map<String, String> constructMetadataToS3Internal(Map<String, String> metadata) {
+        Map<String, String> metadataToS3 = new HashMap<>();
+        metadata.keySet().forEach(key ->
+                metadataToS3.put(CaseUtils.camelCaseToSnakeCase(key), metadata.get(key)));
+        return metadataToS3;
+    }
+
+    /**
+     * Construct jsonObject from metadata map and data json string
+     *
+     * @param metadata    metadata
+     * @param dataJsonStr data as json string
+     * @return a json object
+     */
+    protected JsonObject constructJsonObjectInternal(Map<String, String> metadata, String dataJsonStr) {
+        // construct the json object
+        JsonObject jsonObject = new JsonObject();
+
+        // add metadata
+        metadata.keySet().forEach(key -> {
+            // add only schema-defined attributes
+            // schema-defined attributes will have "schema" prefix
+            if (key.startsWith("schema")) {
+                String keyWithoutPrefix = key.split("schema")[1];
+                jsonObject.put(keyWithoutPrefix, metadata.get(key));
+            }
+        });
+
+        // add data
+        JsonObject data = JsonObject.fromJson(dataJsonStr).get();
+        jsonObject.put("data", data);
+        return jsonObject;
     }
 
     /*

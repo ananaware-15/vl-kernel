@@ -312,6 +312,10 @@ public class JsExecutor {
                 jsError = getJsError(name, message, stack).getOrElseGet(th -> null);
             }
 
+            if (arg.isException()) {
+                return arg.asHostObject();
+            }
+
             if (jsError == null) {
                 jsError = Try.of(arg::asString)
                         .map(JsExecutor::genJsError)

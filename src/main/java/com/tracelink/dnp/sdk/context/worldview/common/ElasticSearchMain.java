@@ -82,7 +82,7 @@ public class ElasticSearchMain {
         docs.add(document2);
 
         Map<String,String> schemas = new HashMap<>();
-        ElasticSearchClientRxImpl elasticSearchClientRx = new ElasticSearchClientRxImpl(null,restHighLevelClient);
+        ElasticSearchClientRxImpl elasticSearchClientRx = new ElasticSearchClientRxImpl(null,null,restHighLevelClient);
         Single<BulkResponse> single = elasticSearchClientRx.index(ESIndexEnumType.MUTABLE, null, null);
 
         single.doOnSuccess(br -> Arrays.stream(br.getItems()).forEach(r -> System.out.println(r)))

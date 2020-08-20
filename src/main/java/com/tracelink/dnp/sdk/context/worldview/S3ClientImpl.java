@@ -5,6 +5,7 @@ import com.tracelink.dnp.api.context.worldview.S3Client;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.wv.utils.schema.SchemaValidator;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import software.amazon.awssdk.core.BytesWrapper;
@@ -46,6 +47,8 @@ import static org.apache.commons.lang3.StringUtils.isEmpty;
 @SuppressWarnings({"unused", "WeakerAccess"})
 public class S3ClientImpl extends BaseS3Client implements S3Client {
 
+    private SchemaValidator schemaValidator;
+
     /**
      * Non-Rx Concrete S3Client Constructor
      * @param dataspace DNP dataspace
@@ -54,6 +57,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
      * @param s3AsyncClient AWS S3AsyncClient
      * @param clientConfig {@link AwsClientConfiguration}
      * @param contextLogger Shared Logger {@link ContextLogger}
+     * @param schemaValidator SchemaValidator instance to validate modeled objects against the provided schema
      */
     public S3ClientImpl(
             String dataspace,
@@ -61,8 +65,10 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
             software.amazon.awssdk.services.s3.S3Client s3Client,
             S3AsyncClient s3AsyncClient,
             AwsClientConfiguration clientConfig,
-            ContextLogger contextLogger) {
+            ContextLogger contextLogger,
+            SchemaValidator schemaValidator) {
         super(dataspace, application, s3Client, s3AsyncClient, clientConfig, contextLogger);
+        this.schemaValidator = schemaValidator;
     }
 
     /**

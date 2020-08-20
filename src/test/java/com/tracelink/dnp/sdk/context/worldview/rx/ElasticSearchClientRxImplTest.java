@@ -79,7 +79,9 @@ public class ElasticSearchClientRxImplTest  {
         Mockito.when(awsClientConfigurationMock.getElasticsearchConfiguration()).thenReturn(elasticsearchConfigurationMock);
         Mockito.when(awsClientConfigurationMock.getRegion()).thenReturn(Region.US_EAST_1);
 
-        clientUnderTest = (ElasticSearchClientRxImpl) (new ElasticSearchClientRxFactory()).createClient(eventHeadersMock, awsClientConfigurationMock,contextLogger);
+        SchemaValidator schemaValidator = loadSchemaValidator();
+        clientUnderTest = (ElasticSearchClientRxImpl) (new ElasticSearchClientRxFactory()).createClient(eventHeadersMock,
+                awsClientConfigurationMock, schemaValidator, contextLogger);
     }
 
     @Rule
@@ -119,6 +121,21 @@ public class ElasticSearchClientRxImplTest  {
 
     }
 
+    public static SchemaValidator loadSchemaValidator() throws Exception {
+        // initialize the schema validator
+        SchemaValidator schemaValidator = new SchemaValidator();
+        List<String> schemas = new ArrayList<>();
+
+        // load the schemas for these tests
+        String userSchemaStr = ResourceUtils.loadResource("/schemas/user-schema.json");
+        String citySchemaStr = ResourceUtils.loadResource("/schemas/city-schema.json");
+        schemas.add(userSchemaStr);
+        schemas.add(citySchemaStr);
+
+        schemaValidator.loadSchemas(schemas);
+        return schemaValidator;
+    }
+
     /**
      * returns the name of the currently executing test method
      * @return
@@ -129,15 +146,6 @@ public class ElasticSearchClientRxImplTest  {
 
     @Test
     public void testValidateWithValidDocuments() throws Exception {
-        // initialize the schema validator
-        SchemaValidator schemaValidator = new SchemaValidator();
-        List<String> schemas = new ArrayList<>();
-
-        // load the schema
-        String userSchemaStr = ResourceUtils.loadResource("/schemas/user-schema.json");
-        schemas.add(userSchemaStr);
-        schemaValidator.loadSchemas(schemas);
-
         // load a user object from a local json file
         String userDataStr = ResourceUtils.loadResource("/data/user.json");
         JsonNode userData = Json.decodeValue(userDataStr, JsonNode.class).get();
@@ -147,7 +155,6 @@ public class ElasticSearchClientRxImplTest  {
         docs.add(userData);
 
         try {
-            clientUnderTest.setSchemaValidator(schemaValidator);
             List<WorldviewValidationResult> failures = clientUnderTest.validateDocs(docs);
             Assert.assertTrue(failures.size() == 0);
         } catch (Throwable t) {
@@ -157,15 +164,6 @@ public class ElasticSearchClientRxImplTest  {
 
     @Test
     public void testValidateWithValidCity() throws Exception {
-        // initialize the schema validator
-        SchemaValidator schemaValidator = new SchemaValidator();
-        List<String> schemas = new ArrayList<>();
-
-        // load the schema
-        String userSchemaStr = ResourceUtils.loadResource("/schemas/city-schema.json");
-        schemas.add(userSchemaStr);
-        schemaValidator.loadSchemas(schemas);
-
         // load a user object from a local json file
         String userDataStr = ResourceUtils.loadResource("/data/city.json");
         JsonNode userData = Json.decodeValue(userDataStr, JsonNode.class).get();
@@ -175,7 +173,6 @@ public class ElasticSearchClientRxImplTest  {
         docs.add(userData);
 
         try {
-            clientUnderTest.setSchemaValidator(schemaValidator);
             List<WorldviewValidationResult> failures = clientUnderTest.validateDocs(docs);
             Assert.assertTrue(failures.size() == 0);
         } catch (Throwable t) {
@@ -185,15 +182,6 @@ public class ElasticSearchClientRxImplTest  {
 
     @Test
     public void testIndexWithValidCity() throws Exception {
-        // initialize the schema validator
-        SchemaValidator schemaValidator = new SchemaValidator();
-        List<String> schemas = new ArrayList<>();
-
-        // load the schema
-        String userSchemaStr = ResourceUtils.loadResource("/schemas/city-schema.json");
-        schemas.add(userSchemaStr);
-        schemaValidator.loadSchemas(schemas);
-
         // load a user object from a local json file
         String userDataStr = ResourceUtils.loadResource("/data/city.json");
         JsonNode userData = Json.decodeValue(userDataStr, JsonNode.class).get();
@@ -203,7 +191,6 @@ public class ElasticSearchClientRxImplTest  {
         docs.add(userData);
 
         try {
-            clientUnderTest.setSchemaValidator(schemaValidator);
             List<WorldviewValidationResult> failures = clientUnderTest.validateDocs(docs);
             Assert.assertTrue(failures.size() == 0);
         } catch (Throwable t) {
@@ -213,15 +200,6 @@ public class ElasticSearchClientRxImplTest  {
 
     @Test
     public void testValidateWithInvalidDocuments() throws Exception {
-        // initialize the schema validator
-        SchemaValidator schemaValidator = new SchemaValidator();
-        List<String> schemas = new ArrayList<>();
-
-        // load the schema
-        String userSchemaStr = ResourceUtils.loadResource("/schemas/user-schema.json");
-        schemas.add(userSchemaStr);
-        schemaValidator.loadSchemas(schemas);
-
         // load a user object from a local json file
         String userDataStr = ResourceUtils.loadResource("/data/bad-user.json");
         JsonNode userData = Json.decodeValue(userDataStr, JsonNode.class).get();
@@ -230,7 +208,6 @@ public class ElasticSearchClientRxImplTest  {
         List<JsonNode> docs = new ArrayList<>();
         docs.add(userData);
 
-        clientUnderTest.setSchemaValidator(schemaValidator);
         List<WorldviewValidationResult> failures = clientUnderTest.validateDocs(docs);
         Assert.assertTrue(failures.size() > 0);
         Assert.assertTrue( failures.get(0).getResult().toString().contains("error: object has missing required properties ([\"state\"])"));
@@ -239,19 +216,9 @@ public class ElasticSearchClientRxImplTest  {
     //disabling since it requires a local CSV file containing a list of US cities.
     //@Test
     public void testIndexCityData() throws Exception {
-        // initialize the schema validator
-        SchemaValidator schemaValidator = new SchemaValidator();
-        List<String> schemas = new ArrayList<>();
-
-        // load the schema
-        String userSchemaStr = ResourceUtils.loadResource("/schemas/city-schema.json");
-        schemas.add(userSchemaStr);
-        schemaValidator.loadSchemas(schemas);
-
         int num_to_index = 10;
         List<JsonNode> docs = readCSV(num_to_index,"/Users/jarbo/Downloads/us_cities.csv");
 
-        clientUnderTest.setSchemaValidator(schemaValidator);
         Single<BulkResponse> single = clientUnderTest.index(ESIndexEnumType.MUTABLE, docs, contextLogger);
         final BulkResponse[] bulkResponse = {null};
         final Throwable[] errs = {null};

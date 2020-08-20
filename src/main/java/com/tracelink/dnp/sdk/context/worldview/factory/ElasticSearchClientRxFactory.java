@@ -8,6 +8,7 @@ import com.tracelink.dnp.sdk.context.worldview.ElasticSearchClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.ElasticSearchClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.utils.AWSRequestSigningInterceptor;
+import com.tracelink.wv.utils.schema.SchemaValidator;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.http.HttpHost;
 import org.elasticsearch.client.RestClient;
@@ -30,6 +31,7 @@ public class ElasticSearchClientRxFactory extends ClientFactory {
     @Override
     public ElasticSearchClient createClient(EventHeaders eventHeaders,
                                             AwsClientConfiguration clientConfig,
+                                            SchemaValidator schemaValidator,
                                             ContextLogger contextLogger) {
 
         Aws4PresignerParams params = Aws4PresignerParams.builder()
@@ -52,7 +54,7 @@ public class ElasticSearchClientRxFactory extends ClientFactory {
                 .setHttpClientConfigCallback(callback -> callback.addInterceptorLast(interceptor)));
 
         //TODO: determine method to inject schemaValidator into the client.
-        return new ElasticSearchClientRxImpl(eventHeaders, esRestHighLevelClient);
+        return new ElasticSearchClientRxImpl(eventHeaders, schemaValidator, esRestHighLevelClient);
     }
 
     @Override

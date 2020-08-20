@@ -6,6 +6,7 @@ import com.tracelink.dnp.api.context.worldview.AwsClient;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
+import com.tracelink.wv.utils.schema.SchemaValidator;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.S3Client;
 
@@ -19,6 +20,7 @@ public class S3ClientRxFactory extends ClientFactory {
     @Override
     public AwsClient createClient(EventHeaders eventHeaders,
                                   AwsClientConfiguration clientConfig,
+                                  SchemaValidator schemaValidator,
                                   ContextLogger contextLogger) {
 
         S3Client awsS3Client = S3Client.builder()
@@ -39,7 +41,8 @@ public class S3ClientRxFactory extends ClientFactory {
                 awsS3Client,
                 awsS3AsyncClient,
                 clientConfig,
-                contextLogger);
+                contextLogger,
+                schemaValidator);
 
         return s3ClientRx;
     }

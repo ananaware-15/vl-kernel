@@ -23,6 +23,7 @@ import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
 import com.tracelink.dnp.sdk.context.timer.rx.TimerClientRxImpl;
 import com.tracelink.dnp.sdk.context.transport.rx.TransportClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
+import com.tracelink.dnp.sdk.context.worldview.factory.ClientFactory;
 import com.tracelink.dnp.sdk.context.worldview.factory.ElasticSearchClientRxFactory;
 import com.tracelink.dnp.sdk.context.worldview.factory.S3ClientRxFactory;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientsRxCache;
@@ -84,20 +85,20 @@ public class DnpContextRxImpl implements DnpContextRx {
             return getTldb(vertx, headers)
                     .map(tldb -> WorldviewClientRxImpl.builder()
                             .withTLDB(tldb)
-                            .withS3(getS3(headers.event(), logger, moduleContext))
-                            .withElasticsearch(getElasticSearchClient(headers.event(), logger, moduleContext))
+                            .withS3(getS3(vertx, headers.event(), logger, moduleContext))
+                            .withElasticsearch(getElasticSearchClient(vertx, headers.event(), logger, moduleContext))
                             .build());
         } else {
             //TODO: inject vertx into worldviewClientRx builder here?
             // so we can use it to get Schemas...?
             return Maybe.fromCallable(() -> WorldviewClientRxImpl.builder()
-                    .withS3(getS3(headers.event(), logger, moduleContext))
-                    .withElasticsearch(getElasticSearchClient(headers.event(), logger, moduleContext))
+                    .withS3(getS3(vertx, headers.event(), logger, moduleContext))
+                    .withElasticsearch(getElasticSearchClient(vertx, headers.event(), logger, moduleContext))
                     .build());
         }
 
     }
-    
+
     private Maybe<TLDBClientRx> getTldb(Vertx vertx, Headers headers) {
         String appName = headers.event().appName();
         String dataspace = headers.event().dataSpace();
@@ -110,15 +111,23 @@ public class DnpContextRxImpl implements DnpContextRx {
     }
 
 
-    private static S3ClientRx getS3(EventHeaders eventHeaders, ContextLogger logger, ModuleContext moduleContext) {
-        return (S3ClientRx) AwsHub.getInstance(logger, moduleContext).getClient(eventHeaders, new S3ClientRxFactory());
+    private static S3ClientRx getS3(
+            Vertx vertx,
+            EventHeaders eventHeaders,
+            ContextLogger logger,
+            ModuleContext moduleContext) throws Exception {
+        return (S3ClientRx) AwsHub.getInstance(vertx, logger, moduleContext).getClient(eventHeaders,new S3ClientRxFactory());
     }
 
-    private static ElasticSearchClientRx getElasticSearchClient(EventHeaders eventHeaders, ContextLogger logger, ModuleContext moduleContext) {
-        return (ElasticSearchClientRx) AwsHub.getInstance(logger, moduleContext).getClient(eventHeaders, new ElasticSearchClientRxFactory());
+    private static ElasticSearchClientRx getElasticSearchClient(
+            Vertx vertx,
+            EventHeaders eventHeaders,
+            ContextLogger logger,
+            ModuleContext moduleContext) throws Exception {
+        return (ElasticSearchClientRx) AwsHub.getInstance(vertx, logger, moduleContext).getClient(eventHeaders, new ElasticSearchClientRxFactory());
     }
 
-    @Override
+        @Override
     public ConfigurationClient configuration() {
         return configurationClient;
     }

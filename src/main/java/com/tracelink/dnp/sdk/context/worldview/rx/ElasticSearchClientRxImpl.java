@@ -50,8 +50,9 @@ public class ElasticSearchClientRxImpl implements ElasticSearchClient {
      * Constructor with ES high level client
      * @param restHighLevelClient the client to use for interacting w/ elasticsearch
      */
-    public ElasticSearchClientRxImpl(EventHeaders eventHeaders, RestHighLevelClient restHighLevelClient) {
+    public ElasticSearchClientRxImpl(EventHeaders eventHeaders, SchemaValidator schemaValidator, RestHighLevelClient restHighLevelClient) {
         this.eventHeaders = eventHeaders;
+        this.schemaValidator = schemaValidator;
         this.restHighLevelClient = restHighLevelClient;
     }
 
@@ -63,6 +64,7 @@ public class ElasticSearchClientRxImpl implements ElasticSearchClient {
     void setSchemaValidator(SchemaValidator schemaValidator) {
         this.schemaValidator = schemaValidator;
     }
+
     /**
      * This method attempts to validate and then index each JsonNode in the supplied payload.
      * First, all JsonNode(s) in the payload are passed through schema validation. The validation

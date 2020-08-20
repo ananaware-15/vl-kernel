@@ -4,6 +4,7 @@ import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.AwsClient;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
+import com.tracelink.wv.utils.schema.SchemaValidator;
 
 /**
  * Abstract class that specifies common method to create different
@@ -18,11 +19,13 @@ public abstract class ClientFactory {
      *
      * @param eventHeaders eventHeaders
      * @param clientConfiguration AWS client configuration
+     * @param schemaValidator the schema validator
      * @param contextLogger Shared Logger {@link ContextLogger}
      * @return {@link AwsClient}
      */
     public abstract AwsClient createClient(EventHeaders eventHeaders,
                                            AwsClientConfiguration clientConfiguration,
+                                           SchemaValidator schemaValidator,
                                            ContextLogger contextLogger);
 
     /**

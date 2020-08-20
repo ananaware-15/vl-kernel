@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.context.worldview.factory;
 
 import com.tracelink.dnp.sdk.utils.AWSRequestSigningInterceptor;
+import com.tracelink.wv.utils.schema.SchemaValidator;
 import software.amazon.awssdk.auth.signer.Aws4Signer;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -22,6 +23,7 @@ public class ElasticSearchClientFactory extends ClientFactory {
     @Override
     public AwsClient createClient(EventHeaders eventHeaders,
                                   AwsClientConfiguration clientConfig,
+                                  SchemaValidator schemaValidator,
                                   ContextLogger contextLogger) {
 
         Aws4PresignerParams params = Aws4PresignerParams.builder()

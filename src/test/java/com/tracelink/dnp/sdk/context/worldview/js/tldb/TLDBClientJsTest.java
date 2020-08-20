@@ -224,7 +224,9 @@ public class TLDBClientJsTest extends JsTestBase  {
             assertEquals("schemaId", term.getSchemaId());
             assertEquals("attributeName", term.getAttributeName());
 
-            // TODO: constants and ftsInfo
+            assertEquals(1, term.getConstants().length);
+            assertEquals("constant", term.getConstants()[0]);
+            // TODO: ftsInfo
 
             return Single.just(result);
         });

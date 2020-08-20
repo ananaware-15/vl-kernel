@@ -50,7 +50,8 @@ async function query(context, event) {
     const tldbTerm = context.worldview().tldb().createQueryTerm()
         .withComparisonOperator('EQ')
         .withSchemaId('schemaId')
-        .withAttributeName('attributeName');
+        .withAttributeName('attributeName')
+        .withConstants(['constant']);
 
     const tldbPredicate = context.worldview().tldb().createQueryPredicate()
         .withLogicalOperator('AND')

@@ -12,8 +12,6 @@ public class TLDBTerm implements Clause {
     private ComparisonOperator comparisonOperator;
     private String schemaId;
     private String attributeName;
-    // TODO: verify if constants java object[] plays nice with js object[]
-    // Need a TLDB use case
     private Object[] constants;
     // TODO: private Term.FtsInfo ftsInfo;
 

@@ -5,9 +5,6 @@
   "baseDelay": 100,
   "throttledBaseDelay": 500,
   "maxBackoff": 20000,
-  "elasticsearchConfiguration": {
-    "vpcEndpoint": "search-jra-6exnyp7qqlhrm7gthkfjfhovjy.us-east-1.es.amazonaws.com"
-  },
   "s3Configuration": {
     "s3Category2BucketMappings": [
       {

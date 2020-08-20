@@ -1,27 +1,19 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
 
-import com.fasterxml.jackson.core.*;
-import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.SerializerProvider;
-import com.fasterxml.jackson.databind.jsontype.TypeSerializer;
-import com.fasterxml.jackson.databind.node.JsonNodeType;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.tldb.ESIndexEnumType;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.worldview.EsSchemaValidationException;
 import com.tracelink.dnp.sdk.context.worldview.factory.ElasticSearchClientRxFactory;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewValidationResult;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.models.elasticsearch.ElasticsearchConfiguration;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
-import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
-import com.tracelink.wv.utils.schema.Schema;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.reactivex.Single;
 import org.elasticsearch.action.bulk.BulkItemResponse;
@@ -30,7 +22,6 @@ import org.junit.*;
 import org.junit.rules.TestName;
 import org.mockito.Mockito;
 import org.testcontainers.containers.localstack.LocalStackContainer;
-import org.testcontainers.shaded.com.fasterxml.jackson.core.JsonProcessingException;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider;
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
@@ -39,8 +30,6 @@ import software.amazon.awssdk.regions.Region;
 
 import java.io.BufferedReader;
 import java.io.FileReader;
-import java.io.IOException;
-import java.time.LocalDateTime;
 import java.util.*;
 import java.util.regex.Pattern;
 
@@ -76,7 +65,6 @@ public class ElasticSearchClientRxImplTest  {
 
         //create the module context
         moduleContext = Mockito.mock(ModuleContext.class); //ModuleContext.fromConfig(vertxJsonObject);
-        //create ContextLogger
         contextLogger = Utils.createStartUpLogger(ElasticSearchClientRxImpl.class, moduleContext);
 
         EventHeaders eventHeadersMock = Mockito.mock(EventHeaders.class);
@@ -248,6 +236,7 @@ public class ElasticSearchClientRxImplTest  {
         Assert.assertTrue( failures.get(0).getResult().toString().contains("error: object has missing required properties ([\"state\"])"));
     }
 
+    //disabling since it requires a local CSV file containing a list of US cities.
     //@Test
     public void testIndexCityData() throws Exception {
         // initialize the schema validator

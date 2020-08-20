@@ -55,6 +55,10 @@ public class ElasticSearchClientRxImpl implements ElasticSearchClient {
         this.restHighLevelClient = restHighLevelClient;
     }
 
+    public boolean isEnableSchemaValidation() {
+        return ENABLE_SCHEMA_VALIDATION;
+    }
+
     //package private - remove once we solidify how SchemaValidator should be supplied to this api.
     void setSchemaValidator(SchemaValidator schemaValidator) {
         this.schemaValidator = schemaValidator;

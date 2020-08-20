@@ -1,52 +1,35 @@
 package com.tracelink.dnp.sdk.graal.module;
 
-import io.vertx.core.logging.Logger;
-import io.vertx.core.logging.LoggerFactory;
-import io.vertx.reactivex.core.Vertx;
-import io.vertx.reactivex.core.buffer.Buffer;
-import io.vertx.reactivex.core.file.FileSystem;
-
-import java.io.IOException;
-import java.net.URI;
-import java.net.URISyntaxException;
 import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public class ESModuleIO {
 
-    private static final Logger LOGGER = LoggerFactory.getLogger(ESModuleIO.class);
+    private static final Pattern IMPORT_PATTERN =
+            Pattern.compile("import (\\* as [a-zA-Z_$][0-9a-zA-Z_$]*|\\{.+?}) from ['\"]([0-9a-zA-Z_$@./\\- ]+)['\"];?",
+                    Pattern.DOTALL);
 
-    private static final Pattern importDef = Pattern.compile("import (\\* as [a-zA-Z_$][0-9a-zA-Z_$]*|\\{.+?}) from ['\"]([0-9a-zA-Z_$@./\\- ]+)['\"];?", Pattern.DOTALL);
-    private static final Pattern exportDef = Pattern.compile("\\{(.+?)}", Pattern.DOTALL);
-    private static final Pattern aliasDef = Pattern.compile("(\\*|[a-zA-Z_$][0-9a-zA-Z_$]*) as ([a-zA-Z_$][0-9a-zA-Z_$]*)", Pattern.DOTALL);
+    private static final Pattern EXPORT_PATTERN =
+            Pattern.compile("\\{(.+?)}", Pattern.DOTALL);
 
-    private String replace(String source, Pattern pattern, Function<Matcher, String> fn) {
-        final Matcher m = pattern.matcher(source);
-        boolean result = m.find();
-        if (result) {
-            StringBuilder sb = new StringBuilder(source.length());
-            int p = 0;
-            do {
-                sb.append(source, p, m.start());
-                sb.append(fn.apply(m));
-                p = m.end();
-            } while (m.find());
-            sb.append(source, p, source.length());
-            return sb.toString();
-        }
-        return source;
-    }
+    private static final Pattern ALIAS_PATTERN =
+            Pattern.compile("(\\*|[a-zA-Z_$][0-9a-zA-Z_$]*) as ([a-zA-Z_$][0-9a-zA-Z_$]*)", Pattern.DOTALL);
 
+
+    /**
+     * Parse the given JavaScript statement and convert.
+     *
+     * @param statement - JS statement
+     * @return Adapted JavaScript
+     */
     public String adapt(String statement) {
-        return replace(statement, importDef, importMatcher -> {
-
-            LOGGER.debug(importMatcher.group(0));
+        return replace(statement, IMPORT_PATTERN, importMatcher -> {
 
             final String exports = importMatcher.group(1);
             final String module = importMatcher.group(2);
             // is it single or multiple
-            final Matcher exportMatcher = exportDef.matcher(exports);
+            final Matcher exportMatcher = EXPORT_PATTERN.matcher(exports);
             final StringBuilder sb = new StringBuilder();
 
             if (exportMatcher.find()) {
@@ -68,8 +51,76 @@ public class ESModuleIO {
         });
     }
 
+    /**
+     * Find end of shebang line and slice it off.
+     *
+     * @param content - JavaScript context
+     * @return Stripped JavaScript
+     */
+    public String stripShebang(String content) {
+        // Remove shebang
+        int contLen = content.length();
+        if (contLen >= 2) {
+            if (content.charAt(0) == '#' && content.charAt(1) == '!') {
+                if (contLen == 2) {
+                    // Exact match
+                    content = "";
+                } else {
+                    // Find end of shebang line and slice it off
+                    int idx = 2;
+                    for (; idx < contLen; ++idx) {
+                        char code = content.charAt(idx);
+                        if (code == '\n' || code == '\r') {
+                            break;
+                        }
+                    }
+                    if (idx == contLen) {
+                        content = "";
+                    } else {
+                        // Note that this actually includes the newline character(s) in the
+                        // new output.
+                        content = content.substring(idx);
+                    }
+                }
+            }
+        }
+        return content;
+    }
+
+    /**
+     * Remove byte order marker. This catches EF BB BF (the UTF-8 BOM)
+     * because the buffer-to-string conversion in `fs.readFileSync()`
+     * translates it to FEFF, the UTF-16 BOM.
+     *
+     * @param content - JavaScript context to strip
+     * @return Stripped JavaScript
+     */
+    public String stripBOM(String content) {
+        if (content.charAt(0) == 0xFEFF) {
+            content = content.substring(1);
+        }
+        return content;
+    }
+
+    private String replace(String source, Pattern pattern, Function<Matcher, String> fn) {
+        final Matcher m = pattern.matcher(source);
+        boolean result = m.find();
+        if (result) {
+            StringBuilder sb = new StringBuilder(source.length());
+            int idx = 0;
+            do {
+                sb.append(source, idx, m.start());
+                sb.append(fn.apply(m));
+                idx = m.end();
+            } while (m.find());
+            sb.append(source, idx, source.length());
+            return sb.toString();
+        }
+        return source;
+    }
+
     private String adaptImport(final String exports, final String module) {
-        final Matcher aliasMatcher = aliasDef.matcher(exports);
+        final Matcher aliasMatcher = ALIAS_PATTERN.matcher(exports);
         if (aliasMatcher.find()) {
             final String base = aliasMatcher.group(1).trim();
             final String alias = aliasMatcher.group(2).trim();
@@ -82,69 +133,5 @@ public class ESModuleIO {
         } else {
             return "const " + exports + " = require('" + module + "')." + exports + ";";
         }
-    }
-
-    public String getParent(String uri) throws URISyntaxException {
-        switch (uri) {
-            case "jar:":
-            case "file:":
-                throw new RuntimeException("Cannot get parent of root.");
-            default:
-                return getParent(new URI(uri));
-        }
-    }
-
-    public String getParent(URI uri) {
-        final String path = uri.getPath();
-        int last = path.lastIndexOf('/');
-        if (path.length() > last) {
-            return uri.getScheme() + ':' + path.substring(0, last);
-        }
-        throw new RuntimeException("Cannot get parent of root.");
-    }
-
-    /**
-     * Find end of shebang line and slice it off
-     */
-    public String stripShebang(String content) {
-        // Remove shebang
-        int contLen = content.length();
-        if (contLen >= 2) {
-            if (content.charAt(0) == '#' && content.charAt(1) == '!') {
-                if (contLen == 2) {
-                    // Exact match
-                    content = "";
-                } else {
-                    // Find end of shebang line and slice it off
-                    int i = 2;
-                    for (; i < contLen; ++i) {
-                        char code = content.charAt(i);
-                        if (code == '\n' || code == '\r') {
-                            break;
-                        }
-                    }
-                    if (i == contLen) {
-                        content = "";
-                    } else {
-                        // Note that this actually includes the newline character(s) in the
-                        // new output.
-                        content = content.substring(i);
-                    }
-                }
-            }
-        }
-        return content;
-    }
-
-    /**
-     * Remove byte order marker. This catches EF BB BF (the UTF-8 BOM)
-     * because the buffer-to-string conversion in `fs.readFileSync()`
-     * translates it to FEFF, the UTF-16 BOM.
-     */
-    public String stripBOM(String content) {
-        if (content.charAt(0) == 0xFEFF) {
-            content = content.substring(1);
-        }
-        return content;
     }
 }

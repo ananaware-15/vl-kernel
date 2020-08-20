@@ -53,6 +53,13 @@ async function query(context, event) {
         .withAttributeName('attributeName')
         .withConstants(['constant']);
 
+    const tldbFtsInfo = tldbTerm.createTLDBFtsInfo()
+        .withValue('value')
+        .withPageIndex(1);
+        // TODO: withSortFields
+
+    tldbTerm.setFtsInfo(tldbFtsInfo);
+
     const tldbPredicate = context.worldview().tldb().createQueryPredicate()
         .withLogicalOperator('AND')
         .withClauses([tldbTerm]);

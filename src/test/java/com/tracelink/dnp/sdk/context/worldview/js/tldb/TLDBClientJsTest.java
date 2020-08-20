@@ -40,6 +40,7 @@ import static org.hamcrest.Matchers.emptyOrNullString;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertThat;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -226,7 +227,12 @@ public class TLDBClientJsTest extends JsTestBase  {
 
             assertEquals(1, term.getConstants().length);
             assertEquals("constant", term.getConstants()[0]);
-            // TODO: ftsInfo
+
+            // Assert FtsInfo
+            assertNotNull(term.getFtsInfo());
+            assertEquals(1, term.getFtsInfo().getPageIndex());
+            assertEquals("value", term.getFtsInfo().getValue());
+            // TODO: ftsInfo sortFields
 
             return Single.just(result);
         });

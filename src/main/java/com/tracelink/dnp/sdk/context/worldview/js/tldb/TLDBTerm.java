@@ -2,8 +2,15 @@ package com.tracelink.dnp.sdk.context.worldview.js.tldb;
 
 import com.tracelink.dnp.api.context.worldview.tldb.query.Clause;
 import com.tracelink.dnp.api.context.worldview.tldb.query.ComparisonOperator;
+import com.tracelink.dnp.api.context.worldview.tldb.query.SortField;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Term;
+import org.apache.commons.codec.binary.StringUtils;
 import org.graalvm.polyglot.HostAccess;
+import org.graalvm.polyglot.Value;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 /**
  * The TLDB Term.
@@ -13,7 +20,7 @@ public class TLDBTerm implements Clause {
     private String schemaId;
     private String attributeName;
     private Object[] constants;
-    // TODO: private Term.FtsInfo ftsInfo;
+    private TLDBFtsInfo ftsInfo;
 
     /**
      * Gets the comparison operator.
@@ -131,11 +138,39 @@ public class TLDBTerm implements Clause {
         return this;
     }
 
-    // TODO:
-//    @HostAccess.Export
-//    public Term.FtsInfo getFtsInfo() {
-//        return this.ftsInfo;
-//    }
+    @HostAccess.Export
+    public Value createTLDBFtsInfo() {
+        return Value.asValue(new TLDBFtsInfo());
+    }
+
+    /**
+     * Gets TLDB ftsInfo.
+     * @return ftsInfo
+     */
+    @HostAccess.Export
+    public TLDBFtsInfo getFtsInfo() {
+        return this.ftsInfo;
+    }
+
+    /**
+     * Sets ftsInfo
+     * @param value - the value.
+     */
+    @HostAccess.Export
+    public void setFtsInfo(TLDBFtsInfo value) {
+        this.ftsInfo = value;
+    }
+
+    /**
+     * Builds TLDBTerm with ftsInfo
+     * @param value - the value
+     * @return TLDBTerm
+     */
+    @HostAccess.Export
+    public TLDBTerm withFtsInfo(TLDBFtsInfo value) {
+        this.setFtsInfo(value);
+        return this;
+    }
 
     /**
      * Converts external TLDB Term to internal.
@@ -147,7 +182,97 @@ public class TLDBTerm implements Clause {
                 .setComparisonOperator(this.comparisonOperator)
                 .setConstants(this.constants)
                 .setSchemaId(this.schemaId)
-                // TODO: .setFtsInfo()
+                .setFtsInfo(this.ftsInfo.toInternal())
                 .build();
+    }
+
+    public class TLDBFtsInfo {
+        private String value;
+        private Map<String, String> sortFields;
+        private int pageIndex;
+
+        @HostAccess.Export
+        public String getValue() {
+            return this.value;
+        }
+
+        @HostAccess.Export
+        public void setValue(String value) {
+            this.value = value;
+        }
+
+        @HostAccess.Export
+        public TLDBFtsInfo withValue(String value) {
+            this.setValue(value);
+            return this;
+        }
+
+        @HostAccess.Export
+        public int getPageIndex() {
+            return this.pageIndex;
+        }
+
+        @HostAccess.Export
+        public void setPageIndex(int value) {
+            this.pageIndex = value;
+        }
+
+        @HostAccess.Export
+        public TLDBFtsInfo withPageIndex(int value) {
+            this.setPageIndex(value);
+            return this;
+        }
+
+        @HostAccess.Export
+        public Map<String, String> getSortFields() {
+            return this.sortFields;
+        }
+
+        /**
+         * Sets the sortable fields.
+         * @param fields - The fields.
+         */
+        @HostAccess.Export
+        public void setSortFields(Map<String, String> fields) {
+            var invalidFields = fields.entrySet().stream().filter(order ->
+                    !StringUtils.equals(SortField.SortFieldOrder.ASCENDING.name(), order.getValue())
+                            || !StringUtils.equals(SortField.SortFieldOrder.DESCENDING.name(), order.getValue()))
+                    .collect(Collectors.toList());
+
+            if (invalidFields.size() > 0) {
+                throw new IllegalArgumentException("SortField direction must be ASCENDING or DESCENDING but found: "
+                        + fields.keySet().stream()
+                        .map(key -> key + "=" + fields.get(key))
+                        .collect(Collectors.joining(", ", "{", "}")));
+            }
+
+            this.sortFields = fields;
+        }
+
+        @HostAccess.Export
+        public TLDBFtsInfo withSortFields(Map<String, String> fields) {
+            this.setSortFields(fields);
+            return this;
+        }
+
+        /**
+         * Converts FtsInfo to internal
+         * @return Term.FtsInfo
+         */
+        public Term.FtsInfo toInternal() {
+            if (this.sortFields == null) {
+                return new Term.FtsInfo(this.value, null, this.pageIndex);
+            }
+            LinkedHashMap<String, SortField.SortFieldOrder> sortFieldMap = this.sortFields
+                    .entrySet()
+                    .stream()
+                    .collect(Collectors.toMap(entry -> entry.getKey(),
+                            value -> SortField.SortFieldOrder.valueOf(value.getValue()),
+                            (e1, e2) -> e1,
+                            LinkedHashMap::new));
+            var sortField = new SortField(sortFieldMap);
+
+            return new Term.FtsInfo(this.value, sortField, this.pageIndex);
+        }
     }
 }

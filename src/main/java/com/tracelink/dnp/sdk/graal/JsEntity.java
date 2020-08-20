@@ -7,7 +7,6 @@ import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
 import org.graalvm.polyglot.Source;
 
-import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Paths;
 
@@ -17,28 +16,34 @@ public class JsEntity {
     private final ESModuleIO io;
 
     /**
+     * Construct new JsEntity.
+     *
      * @param sourceCodeLocation the location of java script source code.
      */
     public JsEntity(String sourceCodeLocation) {
         this.io = new ESModuleIO();
         this.sourceCodeLocation = sourceCodeLocation;
-        Try.run(this::reloadSourceFile).orElseThrow(RuntimeException::new);
+
+        FileMonitor.getInstance().notifyOnUpdate(sourceCodeLocation, this::reloadSourceFile);
+        reloadSourceFile();
     }
 
     /**
-     * @throws IOException if the sourceCodeLocation file cannot be found or read.
+     * Reload JavaScript source file from disk.
      */
-    public final void reloadSourceFile() throws IOException {
-        String contentType = sourceCodeLocation.endsWith(".mjs")
-                ? "application/javascript+module"
-                : "application/javascript";
-        var code = Files.readString(Paths.get(this.sourceCodeLocation));
-        var content = io.adapt(code);
-        this.sourceCode = Source.newBuilder(JsUtils.LANG,
-                content,
-                this.sourceCodeLocation)
-                .mimeType(contentType)
-                .build();
+    public final void reloadSourceFile() {
+        Try.run(() -> {
+            String contentType = sourceCodeLocation.endsWith(".mjs")
+                    ? "application/javascript+module"
+                    : "application/javascript";
+            var code = Files.readString(Paths.get(this.sourceCodeLocation));
+            var content = io.adapt(code);
+            this.sourceCode = Source.newBuilder(JsUtils.LANG,
+                    content,
+                    this.sourceCodeLocation)
+                    .mimeType(contentType)
+                    .build();
+        }).orElseThrow(RuntimeException::new);
     }
 
     /**

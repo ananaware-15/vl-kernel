@@ -18,6 +18,7 @@ import io.reactivex.Single;
 import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 import static org.junit.Assert.assertEquals;
 
@@ -129,6 +130,11 @@ public class TLDatabaseRxPositiveTestImp implements TLDatabaseRx {
 
     @Override
     public Single<String> getSchema(String s, int i) {
+        return null;
+    }
+
+    @Override
+    public Single<ReadResult> getById(String id, Set<String> schemaIds, ReadContext context) {
         return null;
     }
 

@@ -14,6 +14,7 @@ import io.reactivex.Single;
 
 import javax.annotation.Nullable;
 import java.util.List;
+import java.util.Set;
 
 /**
  * A test class for negative TLDB client unit tests.
@@ -91,6 +92,11 @@ public class TLDatabaseRxNegativeTestImp implements TLDatabaseRx {
 
     @Override
     public Single<String> getSchema(String s, int i) {
+        return null;
+    }
+
+    @Override
+    public Single<ReadResult> getById(String id, Set<String> schemaIds, ReadContext context) {
         return null;
     }
 }

@@ -59,7 +59,7 @@ public class TLDBClientImpNegativeTest {
                 .withDataspace(dbConfig.getDataspace())
                 .build();
 
-        Whitebox.setInternalState(Whitebox.getInternalState(client, "dbRx"), 
+        Whitebox.setInternalState(Whitebox.getInternalState(client, "dbRx"),
                 "internalDatabase", internalTLDB);
     }
 

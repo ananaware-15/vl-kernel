@@ -1,40 +1,28 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.ElasticSearchClient;
 import com.tracelink.dnp.api.context.worldview.tldb.ESIndexEnumType;
-import com.tracelink.dnp.sdk.context.worldview.EsSchemaValidationException;
-import com.tracelink.dnp.sdk.context.worldview.result.WorldviewValidationResult;
+import com.tracelink.dnp.sdk.context.worldview.ElasticSearchValidationException;
+import com.tracelink.dnp.sdk.context.worldview.result.ElasticSearchValidationResult;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
-import com.tracelink.wv.utils.schema.Schema;
 import com.tracelink.wv.utils.schema.SchemaValidator;
-import com.tracelink.wv.utils.util.json.JsonUtils;
 import io.reactivex.Single;
-import io.reactivex.SingleEmitter;
-import io.reactivex.SingleOnSubscribe;
-import org.apache.commons.lang3.tuple.Pair;
 import org.elasticsearch.action.DocWriteRequest;
 import org.elasticsearch.action.bulk.BulkRequest;
 import org.elasticsearch.action.bulk.BulkResponse;
 import org.elasticsearch.action.index.IndexRequest;
-import org.elasticsearch.action.index.IndexResponse;
 import org.elasticsearch.client.Request;
 import org.elasticsearch.client.RequestOptions;
 import org.elasticsearch.client.Response;
 import org.elasticsearch.client.RestHighLevelClient;
 
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 import java.util.stream.Collectors;
-
-import static java.util.stream.Collectors.toList;
 
 /**
  * An Elasticsearch client reactive based api.
@@ -44,7 +32,7 @@ public class ElasticSearchClientRxImpl implements ElasticSearchClient {
     private final RestHighLevelClient restHighLevelClient;
     private final EventHeaders eventHeaders;
     private final ObjectMapper objectMapper = new ObjectMapper();
-    private SchemaValidator schemaValidator = new SchemaValidator();
+    private final SchemaValidator schemaValidator;
 
     /**
      * Constructor with ES high level client
@@ -60,36 +48,45 @@ public class ElasticSearchClientRxImpl implements ElasticSearchClient {
         return ENABLE_SCHEMA_VALIDATION;
     }
 
-    //package private - remove once we solidify how SchemaValidator should be supplied to this api.
-    void setSchemaValidator(SchemaValidator schemaValidator) {
-        this.schemaValidator = schemaValidator;
-    }
-
     /**
-     * This method attempts to validate and then index each JsonNode in the supplied payload.
-     * First, all JsonNode(s) in the payload are passed through schema validation. The validation
-     * is performed against each document in the payload. Note that validation is an "all or nothing" process.
-     * If 1 or more document(s) fail validation, an onError event will be triggered and none of the
-     * documents will be sent to Elasticsearch. The Exception will contain a list of the documents
-     * that failed validation as well as the reason for failure.
+     * This method validates (phase 1) and then indexes(phase 2) each document in the supplied payload.
+     * <p/>
+     * <b>Validation</b>
+     * <p/>
+     * Validation is an "all or nothing" process. If 1 or more document(s) fail validation, an onError event will
+     * be triggered and none of the documents will move to the indexing phase. The thrown Exception will contain a
+     * list of the documents that failed validation as well as the reason for failure.
+     * Validation consists of the following parts:
+     * Part 1: Ensure all document(s) in the payload can be converted to JsonObject(s).
+     * Part 2: Ensure each document in the payload has a schemaId and that the schema is loaded.
+     * Part 3: Ensure that each document passes schema validation.
+     * <p/>
+     * Assuming all documents pass validation, the entire payload is sent to elasticsearch in a BulkRequest.
+     * If this BulkRequest is successfully transmitted, the returned Single is an elasticsearch BulkResponse.
+     * Any exception that occurs while converting this payload to a BulkRequest or while sending the BulkRequest
+     * will trigger an OnError.
      *
      * @param indexType type of ES index to write to
-     * @param payload   list of json documents, as JsonNode, to be indexed
+     * @param payload   list of json documents (each as String), to be indexed
      * @return A Single {@link BulkResponse} object containing the information
      *     returned by Amazon elasticsearch for the index request.
      */
-    public Single<BulkResponse> index(ESIndexEnumType indexType, List<JsonNode> payload, ContextLogger logger) {
+    public Single<BulkResponse> index(ESIndexEnumType indexType, List<String> payload, ContextLogger logger) {
         BulkRequest request = new BulkRequest();
 
         return Single.create( emitter -> {
             try {
-                if (ENABLE_SCHEMA_VALIDATION) {
-                    List<WorldviewValidationResult> failures = validateDocs(payload);
-                    if (failures.size() > 0) {
-                        throw new EsSchemaValidationException("1 or more documents failed schema validation", failures);
-                    }
+                Map<Boolean, List<ElasticSearchValidationResult>> toJson = payload.stream().map(s -> { return this.validateDoc(s); } )
+                        .collect(Collectors.partitioningBy(vr -> vr.getResult().isSuccess()));
+
+                List<ElasticSearchValidationResult> successes = toJson.getOrDefault(Boolean.TRUE, Collections.emptyList());
+                List<ElasticSearchValidationResult> failures = toJson.getOrDefault(Boolean.FALSE, Collections.emptyList());
+
+                if (failures.size()>0) {
+                    throw new ElasticSearchValidationException("unable to validate 1 or more supplied docs", failures);
                 }
-                payload.stream().map( item -> objectMapper.convertValue(item, new TypeReference<Map<String, Object>>(){}) )
+
+                successes.stream().map( s -> s.getResult().get().getMap() )
                         .map( mitem -> toIndexRequest(getIndexByType(indexType), mitem) )
                         .forEachOrdered(request::add);
                 BulkResponse bulkResponse = restHighLevelClient.bulk(request, RequestOptions.DEFAULT);
@@ -123,37 +120,33 @@ public class ElasticSearchClientRxImpl implements ElasticSearchClient {
         }
     }
 
-    /**
-     * validates a single JsonNode using the schemaId specified in the node itself.
-     */
-    private WorldviewValidationResult validateDoc(JsonNode doc) {
+    private ElasticSearchValidationResult validateDoc(String doc) {
         try {
-            if (!doc.has("schemaId")) {
-                throw new NoSuchFieldException("schemaId not found in the document");
+            Try<JsonObject> jsonObject = JsonObject.fromJson(doc);
+            if (jsonObject.isFailure()) {
+                return new ElasticSearchValidationResult(doc, jsonObject);
             }
-            schemaValidator.validateData(doc.get("schemaId").asText(), doc.toString());
-            return new WorldviewValidationResult(doc, Try.success(doc));
+            if (!jsonObject.get().containsKey("schemaId")) {
+                throw new NoSuchFieldException("field schemaId not found");
+            }
+            schemaValidator.validateData(jsonObject.get().getString("schemaId"), doc);
+            return new ElasticSearchValidationResult(doc, jsonObject);
         } catch (Throwable t) {
-            return new WorldviewValidationResult(doc, Try.failure(t));
+            return new ElasticSearchValidationResult(doc, Try.failure(t));
         }
     }
-
     /**
-     * Performs schema validation against the supplied list of JsonNode.
-     * Each JsonNode is expected to contain a "schemaId" field.
+     * Performs schema validation against the supplied list of json Strings
+     * Each string is expected to contain a "schemaId" field.
      * This field will be used to lookup the schema against which to validate.
      *
-     * @param documentList The list of JsonNode to index
-     * @return a list of validationResults for those documents that failed validation. An empty list indicates
-     * no items failed validation.
+     * @param documentList The list of documents to validate
+     * @return a list of validationResults.
      */
-    public final List<WorldviewValidationResult> validateDocs(List<JsonNode> documentList) {
-        List<WorldviewValidationResult> failures =
-                documentList.stream()
+    public final List<ElasticSearchValidationResult> validateDocs(List<String> documentList) {
+        return documentList.stream()
                         .map(this::validateDoc)
-                        .filter(vr -> vr.getResult().isFailure())
                         .collect(Collectors.toList());
-        return failures;
     }
 
     /**

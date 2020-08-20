@@ -8,7 +8,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.tldb.ESIndexEnumType;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.factory.ElasticSearchClientRxFactory;
-import com.tracelink.dnp.sdk.context.worldview.result.WorldviewValidationResult;
+import com.tracelink.dnp.sdk.context.worldview.result.ElasticSearchValidationResult;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.models.elasticsearch.ElasticsearchConfiguration;
 import com.tracelink.dnp.sdk.utils.Utils;
@@ -30,8 +30,11 @@ import software.amazon.awssdk.regions.Region;
 
 import java.io.BufferedReader;
 import java.io.FileReader;
+import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.util.*;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
  * Tests for the S3ClientRxImpl class
@@ -87,13 +90,14 @@ public class ElasticSearchClientRxImplTest  {
     @Rule
     public TestName testName = new TestName();
 
-    public static List<JsonNode> readCSV(int max, String filePathAndName) throws Exception {
+    public static List<JsonNode> readCSV(int max, InputStream csvStream) throws Exception {
         int limit = (max<1?999999:max);
         Pattern pattern = Pattern.compile("\",\"");
         List<JsonNode> docs = new ArrayList<>();
 
        // "9073508","Fair Haven","Fair Haven,Vermont,United States","21179","US","City",Active
-        try (BufferedReader in = new BufferedReader(new FileReader(filePathAndName));)
+      //  try (BufferedReader in = new BufferedReader(new FileReader(filePathAndName));)
+        try (BufferedReader in = new BufferedReader(new InputStreamReader(csvStream));)
         {
             in.lines().skip(1).limit(limit).map(line -> {
                 String[] x = pattern.split(line);
@@ -118,7 +122,6 @@ public class ElasticSearchClientRxImplTest  {
             });
             return docs;
         }
-
     }
 
     public static SchemaValidator loadSchemaValidator() throws Exception {
@@ -151,12 +154,13 @@ public class ElasticSearchClientRxImplTest  {
         JsonNode userData = Json.decodeValue(userDataStr, JsonNode.class).get();
 
         //add it to our list of documents to be validated
-        List<JsonNode> docs = new ArrayList<>();
-        docs.add(userData);
+        List<String> docs = new ArrayList<>();
+        docs.add(userData.toString());
 
         try {
-            List<WorldviewValidationResult> failures = clientUnderTest.validateDocs(docs);
-            Assert.assertTrue(failures.size() == 0);
+            Map<Boolean, List<ElasticSearchValidationResult>> results = clientUnderTest.validateDocs(docs)
+                    .stream().collect(Collectors.partitioningBy(r -> r.getResult().isSuccess()));
+            Assert.assertTrue(results.get(Boolean.TRUE).size() == 1);
         } catch (Throwable t) {
             Assert.fail("Unexpected Exception thrown: " + t.toString());
         }
@@ -169,12 +173,13 @@ public class ElasticSearchClientRxImplTest  {
         JsonNode userData = Json.decodeValue(userDataStr, JsonNode.class).get();
 
         //add it to our list of documents to be validated
-        List<JsonNode> docs = new ArrayList<>();
-        docs.add(userData);
+        List<String> docs = new ArrayList<>();
+        docs.add(userData.toString());
 
         try {
-            List<WorldviewValidationResult> failures = clientUnderTest.validateDocs(docs);
-            Assert.assertTrue(failures.size() == 0);
+            Map<Boolean, List<ElasticSearchValidationResult>> results = clientUnderTest.validateDocs(docs)
+                    .stream().collect(Collectors.partitioningBy(r -> r.getResult().isSuccess()));
+            Assert.assertTrue(results.get(Boolean.TRUE).size() == 1);
         } catch (Throwable t) {
             Assert.fail("Unexpected Exception thrown: " + t.toString());
         }
@@ -187,15 +192,35 @@ public class ElasticSearchClientRxImplTest  {
         JsonNode userData = Json.decodeValue(userDataStr, JsonNode.class).get();
 
         //add it to our list of documents to be validated
-        List<JsonNode> docs = new ArrayList<>();
-        docs.add(userData);
+        List<String> docs = new ArrayList<>();
+        docs.add(userData.toString());
 
-        try {
-            List<WorldviewValidationResult> failures = clientUnderTest.validateDocs(docs);
-            Assert.assertTrue(failures.size() == 0);
-        } catch (Throwable t) {
-            Assert.fail("Unexpected Exception thrown: " + t.toString());
-        }
+        Map<Boolean, List<ElasticSearchValidationResult>> results = clientUnderTest.validateDocs(docs)
+                .stream().collect(Collectors.partitioningBy(r -> r.getResult().isSuccess()));
+
+        Assert.assertTrue(results.get(Boolean.TRUE).size() == 1);
+        Assert.assertTrue(results.get(Boolean.FALSE).size() == 0);
+    }
+
+    @Test
+    public void testValidateWithBothGoodAndBad() throws Exception {
+        // load a user object from a local json file
+        String badDataStr = ResourceUtils.loadResource("/data/bad-user.json");
+       // JsonNode badData = Json.decodeValue(userDataStr, JsonNode.class).get();
+
+        String goodDataStr = ResourceUtils.loadResource("/data/user.json");
+       // JsonNode goodData = Json.decodeValue(userDataStr, JsonNode.class).get();
+
+        //add it to our list of documents to be validated
+        List<String> docs = new ArrayList<>();
+        docs.add(goodDataStr);
+        docs.add(badDataStr);
+
+        Map<Boolean, List<ElasticSearchValidationResult>> results = clientUnderTest.validateDocs(docs)
+                .stream().collect(Collectors.partitioningBy(r -> r.getResult().isSuccess()));
+
+        Assert.assertTrue(results.get(Boolean.TRUE).size() == 1);
+        Assert.assertTrue(results.get(Boolean.FALSE).size() == 1);
     }
 
     @Test
@@ -205,19 +230,24 @@ public class ElasticSearchClientRxImplTest  {
         JsonNode userData = Json.decodeValue(userDataStr, JsonNode.class).get();
 
         //add it to our list of documents to be validated
-        List<JsonNode> docs = new ArrayList<>();
-        docs.add(userData);
+        List<String> docs = new ArrayList<>();
+        docs.add(userData.toString());
 
-        List<WorldviewValidationResult> failures = clientUnderTest.validateDocs(docs);
-        Assert.assertTrue(failures.size() > 0);
-        Assert.assertTrue( failures.get(0).getResult().toString().contains("error: object has missing required properties ([\"state\"])"));
+        Map<Boolean, List<ElasticSearchValidationResult>> results = clientUnderTest.validateDocs(docs)
+                .stream().collect(Collectors.partitioningBy(r -> r.getResult().isSuccess()));
+        Assert.assertTrue(results.get(Boolean.TRUE).size() == 0);
+        Assert.assertTrue(results.get(Boolean.FALSE).size() == 1);
     }
 
     //disabling since it requires a local CSV file containing a list of US cities.
-    //@Test
+    @Test
     public void testIndexCityData() throws Exception {
         int num_to_index = 10;
-        List<JsonNode> docs = readCSV(num_to_index,"/Users/jarbo/Downloads/us_cities.csv");
+        InputStream in = this.getClass().getClassLoader()
+                .getResourceAsStream("data/tldb/ma_cities.csv");
+        List<JsonNode> docx = readCSV(num_to_index,in);
+        List<String> docs = docx.stream().map(i -> i.toString()).collect(Collectors.toList());
+
 
         Single<BulkResponse> single = clientUnderTest.index(ESIndexEnumType.MUTABLE, docs, contextLogger);
         final BulkResponse[] bulkResponse = {null};

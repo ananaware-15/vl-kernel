@@ -27,8 +27,8 @@ public class StandardContextPool implements GraalContextPool {
     /**
      * Construct a Graal Context pool.
      *
-     * @param engine    - Graal engine
-     * @param configMap - Configuration
+     * @param engine     - Graal engine
+     * @param configMap  - Configuration
      * @param moduleName - The name of the module
      */
     public StandardContextPool(GraalEngine engine, Map<String, Object> configMap, String moduleName) {

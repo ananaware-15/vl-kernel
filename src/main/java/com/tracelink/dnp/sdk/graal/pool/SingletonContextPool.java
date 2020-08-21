@@ -18,22 +18,25 @@ public class SingletonContextPool implements GraalContextPool {
     private final Map<String, String> contextOptions;
     private final Map<String, Object> configMap;
     private final Object lock = new Object();
+    private final String moduleName;
     private Try<Context> context = null;
 
     /**
      * Construct a GraalContextPool that creates a single Context that is never closed.
      * (Technically not a pool.)
      *
-     * @param engine    - Graal engine used to create context
-     * @param configMap - Configuration
+     * @param engine     - Graal engine used to create context
+     * @param configMap  - Configuration
+     * @param moduleName - Name of the module
      */
-    public SingletonContextPool(GraalEngine engine, Map<String, Object> configMap) {
+    public SingletonContextPool(GraalEngine engine, Map<String, Object> configMap, String moduleName) {
 
         this.engine = engine;
         this.contextOptions = Try.ofNullable(MapUtils.getString(configMap, "jsContextOptions"))
                 .filter(StringUtils::isNotEmpty)
                 .flatMap(json -> Json.decodeValue(json, TypeReferences.MAP_STRING_STRING))
                 .getOrElseGet(ex -> Maps.newHashMap());
+        this.moduleName = moduleName;
 
         this.configMap = Map.of(
                 "jsContextMinIdle", 0,
@@ -53,7 +56,7 @@ public class SingletonContextPool implements GraalContextPool {
         if (context == null) {
             synchronized (lock) {
                 if (context == null) {
-                    context = Try.of(() -> engine.newContext(contextOptions));
+                    context = Try.of(() -> engine.newContext(contextOptions, moduleName));
                 }
             }
         }

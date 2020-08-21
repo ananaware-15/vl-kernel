@@ -30,8 +30,8 @@ public class BottomlessContextPool implements GraalContextPool {
      * Construct a GraalContextPool that creates a new Context every time.
      * (Technically not a pool.)
      *
-     * @param engine    - Graal engine used to create contexts
-     * @param configMap - Configuration
+     * @param engine     - Graal engine used to create contexts
+     * @param configMap  - Configuration
      * @param moduleName - Name of the module
      */
     public BottomlessContextPool(GraalEngine engine, Map<String, Object> configMap, String moduleName) {

@@ -30,6 +30,6 @@ function handleEvent(context, event) {
 }
 
 function preRegister(context) {
-     context.log().info('***** Pre-Registering handler1 log with context log ')
-     console.log('***** Pre-Registering handler1 with console');
+     context.log().info('***** Pre-Registering handler3 log with context log ')
+     console.log('***** Pre-Registering handler3 with console');
 }

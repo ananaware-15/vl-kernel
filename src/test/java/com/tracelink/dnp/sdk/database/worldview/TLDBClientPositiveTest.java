@@ -2,10 +2,10 @@ package com.tracelink.dnp.sdk.database.worldview;
 
 import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.context.DnpContext;
+import com.tracelink.dnp.api.context.headers.EventHeaders;
+import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.TLDBClient;
-import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
@@ -17,9 +17,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.sdk.context.worldview.TLDBClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
-import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
 import com.tracelink.dnp.sdk.database.worldview.util.MockDnpContext;
-import com.tracelink.dnp.sdk.database.worldview.util.MockDnpContextRx;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.wv.client.api.TLDatabaseRx;
@@ -43,10 +41,14 @@ import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositive
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.assertTargetWriteResult;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.randomKey;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.randomKeys;
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /**
  * This class includes all positive unit tests for TLDBClientImpl.java
@@ -288,5 +290,25 @@ public class TLDBClientPositiveTest {
         assertNotNull(context2);
 
         assertNotEquals(context1, context2);
+    }
+
+    @Test
+    public void dnpContextOwnerIdTest() throws Exception {
+        // client without dnp context
+        TLDBClientImpl client1 = new TLDBClientImpl(delegator);
+        assertNull(Whitebox.invokeMethod(client1, "getOwnerId"));
+
+        // mock owner id
+        String ownerId = Guid.type1();
+        EventHeaders eventHeaders = mock(EventHeaders.class);
+        when(eventHeaders.ownerId()).thenReturn(ownerId);
+        Headers headers = mock(Headers.class);
+        when(headers.event()).thenReturn(eventHeaders);
+        DnpContext dnpContextRx = mock(DnpContext.class);
+        when(dnpContextRx.headers()).thenReturn(headers);
+        // client with dnp context
+        TLDBClientImpl client2 = new TLDBClientImpl(delegator);
+        client2.setContext(dnpContextRx);
+        assertEquals(ownerId, Whitebox.invokeMethod(client2, "getOwnerId"));
     }
 }

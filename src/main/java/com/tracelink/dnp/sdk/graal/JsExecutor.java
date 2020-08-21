@@ -291,6 +291,11 @@ public class JsExecutor {
      */
     private static Try<Throwable> getJavaScriptError(Value arg) {
         return Try.of(() -> {
+            // Map host exceptions to js error
+            if (arg.isException()) {
+                return arg.asHostObject();
+            }
+
             JsError jsError = null;
 
             // See if it is a JavaScript Error
@@ -310,10 +315,6 @@ public class JsExecutor {
 
                 // If "name" is a JSErrorType then this is a JavaScript error
                 jsError = getJsError(name, message, stack).getOrElseGet(th -> null);
-            }
-
-            if (arg.isException()) {
-                return arg.asHostObject();
             }
 
             if (jsError == null) {

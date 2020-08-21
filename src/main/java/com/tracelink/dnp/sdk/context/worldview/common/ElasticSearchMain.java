@@ -3,7 +3,7 @@ package com.tracelink.dnp.sdk.context.worldview.common;
 import com.amazonaws.auth.AWS4Signer;
 import com.amazonaws.auth.AWSCredentialsProvider;
 import com.amazonaws.auth.DefaultAWSCredentialsProviderChain;
-import com.tracelink.dnp.api.context.worldview.tldb.ESIndexEnumType;
+import com.tracelink.dnp.api.context.worldview.tldb.ESTypeEnum;
 import com.tracelink.dnp.sdk.context.worldview.rx.ElasticSearchClientRxImpl;
 import com.tracelink.dnp.sdk.utils.AWSRequestSigningInterceptor;
 import com.tracelink.dnp.utils.functional.Try;
@@ -34,6 +34,7 @@ public class ElasticSearchMain {
     public static String methodThatCanThrow() {
         throw new RuntimeException("oops");
     }
+
     static <T> void fromArrayToCollection(T[] a, Collection<T> c) {
         for (T o : a) {
             c.add(o); // Correct
@@ -81,9 +82,9 @@ public class ElasticSearchMain {
         docs.add(document);
         docs.add(document2);
 
-        Map<String,String> schemas = new HashMap<>();
-        ElasticSearchClientRxImpl elasticSearchClientRx = new ElasticSearchClientRxImpl(null,null,restHighLevelClient);
-        Single<BulkResponse> single = elasticSearchClientRx.index(ESIndexEnumType.MUTABLE, null, null);
+        Map<String, String> schemas = new HashMap<>();
+        ElasticSearchClientRxImpl elasticSearchClientRx = new ElasticSearchClientRxImpl(null, null, restHighLevelClient);
+        Single<BulkResponse> single = elasticSearchClientRx.index(ESTypeEnum.MUTABLE, null, null);
 
         single.doOnSuccess(br -> Arrays.stream(br.getItems()).forEach(r -> System.out.println(r)))
                 .doOnError(e -> e.printStackTrace())

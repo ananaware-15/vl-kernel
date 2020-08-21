@@ -1,11 +1,11 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
-import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.worldview.ElasticSearchClient;
-import com.tracelink.dnp.api.context.worldview.tldb.ESIndexEnumType;
+import com.tracelink.dnp.api.context.worldview.rx.ElasticSearchClientRx;
+import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
+import com.tracelink.dnp.api.context.worldview.tldb.ESTypeEnum;
 import com.tracelink.dnp.sdk.context.worldview.ElasticSearchValidationException;
 import com.tracelink.dnp.sdk.context.worldview.result.ElasticSearchValidationResult;
 import com.tracelink.dnp.utils.functional.Try;
@@ -21,13 +21,15 @@ import org.elasticsearch.client.RequestOptions;
 import org.elasticsearch.client.Response;
 import org.elasticsearch.client.RestHighLevelClient;
 
-import java.util.*;
+import java.util.Map;
+import java.util.List;
+import java.util.Collections;
 import java.util.stream.Collectors;
 
 /**
  * An Elasticsearch client reactive based api.
  */
-public class ElasticSearchClientRxImpl implements ElasticSearchClient {
+public class ElasticSearchClientRxImpl implements ElasticSearchClientRx {
     private final static boolean ENABLE_SCHEMA_VALIDATION = false;
     private final RestHighLevelClient restHighLevelClient;
     private final EventHeaders eventHeaders;
@@ -36,6 +38,7 @@ public class ElasticSearchClientRxImpl implements ElasticSearchClient {
 
     /**
      * Constructor with ES high level client
+     *
      * @param restHighLevelClient the client to use for interacting w/ elasticsearch
      */
     public ElasticSearchClientRxImpl(EventHeaders eventHeaders, SchemaValidator schemaValidator, RestHighLevelClient restHighLevelClient) {
@@ -69,32 +72,28 @@ public class ElasticSearchClientRxImpl implements ElasticSearchClient {
      * @param indexType type of ES index to write to
      * @param payload   list of json documents (each as String), to be indexed
      * @return A Single {@link BulkResponse} object containing the information
-     *     returned by Amazon elasticsearch for the index request.
+     * returned by Amazon elasticsearch for the index request.
      */
-    public Single<BulkResponse> index(ESIndexEnumType indexType, List<String> payload, ContextLogger logger) {
-        BulkRequest request = new BulkRequest();
+    public Single<BulkResponse> index(ESTypeEnum indexType, List<String> payload, ContextLogger logger) {
+        return Try.of(() -> {
+            BulkRequest request = new BulkRequest();
+            Map<Boolean, List<ElasticSearchValidationResult>> toJson = payload.stream().map(s -> {
+                return this.validateDoc(s);
+            })
+                    .collect(Collectors.partitioningBy(vr -> vr.getResult().isSuccess()));
 
-        return Single.create( emitter -> {
-            try {
-                Map<Boolean, List<ElasticSearchValidationResult>> toJson = payload.stream().map(s -> { return this.validateDoc(s); } )
-                        .collect(Collectors.partitioningBy(vr -> vr.getResult().isSuccess()));
+            List<ElasticSearchValidationResult> successes = toJson.getOrDefault(Boolean.TRUE, Collections.emptyList());
+            List<ElasticSearchValidationResult> failures = toJson.getOrDefault(Boolean.FALSE, Collections.emptyList());
 
-                List<ElasticSearchValidationResult> successes = toJson.getOrDefault(Boolean.TRUE, Collections.emptyList());
-                List<ElasticSearchValidationResult> failures = toJson.getOrDefault(Boolean.FALSE, Collections.emptyList());
-
-                if (failures.size()>0) {
-                    throw new ElasticSearchValidationException("unable to validate 1 or more supplied docs", failures);
-                }
-
-                successes.stream().map( s -> s.getResult().get().getMap() )
-                        .map( mitem -> toIndexRequest(getIndexByType(indexType), mitem) )
-                        .forEachOrdered(request::add);
-                BulkResponse bulkResponse = restHighLevelClient.bulk(request, RequestOptions.DEFAULT);
-                emitter.onSuccess(bulkResponse);
-            } catch (Throwable t) {
-                emitter.onError(t);
+            if (failures.size() > 0) {
+                throw new ElasticSearchValidationException("unable to validate 1 or more supplied docs", failures);
             }
-        } );
+
+            successes.stream().map(s -> s.getResult().get().getMap())
+                    .map(mitem -> toIndexRequest(getIndexByType(indexType), mitem))
+                    .forEachOrdered(request::add);
+            return restHighLevelClient.bulk(request, RequestOptions.DEFAULT);
+        }).toSingle();
     }
 
     /**
@@ -107,14 +106,17 @@ public class ElasticSearchClientRxImpl implements ElasticSearchClient {
      * @return the IndexRequest
      */
     private IndexRequest toIndexRequest(String indexName, Map<String, Object> doc) {
+        String indexType = "_doc";
         if (doc.containsKey("id")) {
-            return new IndexRequest(indexName)
+            // TODO: Remove indexType once we upgrade localstack to use ElasticSearch 7.x
+            return new IndexRequest(indexName, indexType)
                     .source(doc)
                     .id((String) doc.get("id"))
                     .opType(DocWriteRequest.OpType.INDEX);
         } else {
             //without an id, every doc is added as a new record - eg. no updates
-            return new IndexRequest(indexName)
+            // TODO: Remove indexType once we upgrade localstack to use ElasticSearch 7.x
+            return new IndexRequest(indexName, indexType)
                     .source(doc)
                     .opType(DocWriteRequest.OpType.INDEX);
         }
@@ -135,6 +137,7 @@ public class ElasticSearchClientRxImpl implements ElasticSearchClient {
             return new ElasticSearchValidationResult(doc, Try.failure(t));
         }
     }
+
     /**
      * Performs schema validation against the supplied list of json Strings
      * Each string is expected to contain a "schemaId" field.
@@ -145,17 +148,32 @@ public class ElasticSearchClientRxImpl implements ElasticSearchClient {
      */
     public final List<ElasticSearchValidationResult> validateDocs(List<String> documentList) {
         return documentList.stream()
-                        .map(this::validateDoc)
-                        .collect(Collectors.toList());
+                .map(this::validateDoc)
+                .collect(Collectors.toList());
+    }
+
+    @Override
+    public Single<Response> index(ESTypeEnum indexType, List<String> payload) {
+        return null;
+    }
+
+    @Override
+    public Single<Response> update(ESTypeEnum indexType, List<String> payload) {
+        return null;
+    }
+
+    @Override
+    public Single<Response> upsert(ESTypeEnum indexType, List<String> payload) {
+        return null;
     }
 
     /**
      * @param indexType type of ES index to write to
      * @param keys      document id to be retrieved
      * @return A Try {@link Response} object containing the information
-     *     returned by Elasticsearch.
+     * returned by Elasticsearch.
      */
-    public Single<Response> get(ESIndexEnumType indexType, List<String> keys) {
+    public Single<Response> get(ESTypeEnum indexType, List<String> keys) {
 
         return Try.of(() -> {
             String schemaName = "employee";
@@ -178,9 +196,9 @@ public class ElasticSearchClientRxImpl implements ElasticSearchClient {
      * @param indexType type of ES index to write to
      * @param keys      document id to be retrieved
      * @return A Try {@link Response} object containing the information
-     *     returned by Elasticsearch.
+     * returned by Elasticsearch.
      */
-    public Try<Response> delete(ESIndexEnumType indexType, List<String> keys) {
+    public Single<Response> delete(ESTypeEnum indexType, List<String> keys) {
         return Try.of(() -> {
             String schemaName = "employee";
             JsonObject query = JsonObject.of(
@@ -194,10 +212,28 @@ public class ElasticSearchClientRxImpl implements ElasticSearchClient {
                     String.format("/%s/_delete_by_query", getIndexByType(indexType)));
             request.setJsonEntity(requestBody);
             return restHighLevelClient.getLowLevelClient().performRequest(request);
-        });
+        }).toSingle();
     }
 
-    private String getIndexByType(ESIndexEnumType indexType) {
+    @Override
+    public Single<Response> search(ESTypeEnum indexType, QueryObject queryObject) {
+        return Try.of(() -> {
+            JsonObject query = JsonObject.of(
+                    Map.of("query",  "data.\\*:(" + queryObject.getQueryString() + ") AND "
+                            + "schemaId:\"" + queryObject.getSchemaId() + "\""
+                    ));
+            JsonObject queryString = JsonObject.of(Map.of("query_string", query));
+            String requestBody = JsonObject.of(Map.of("query", queryString)).toString();
+
+            Request request = new Request(
+                    "GET",
+                    String.format("/%s/_search", getIndexByType(indexType)));
+            request.setJsonEntity(requestBody);
+            return restHighLevelClient.getLowLevelClient().performRequest(request);
+        }).toSingle();
+    }
+
+    private String getIndexByType(ESTypeEnum indexType) {
         switch (indexType) {
             case MUTABLE:
                 return "mutable";

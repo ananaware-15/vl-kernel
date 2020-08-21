@@ -2,9 +2,7 @@ package com.tracelink.dnp.sdk.context.worldview.factory;
 
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.worldview.AwsClient;
-import com.tracelink.dnp.api.context.worldview.ElasticSearchClient;
-import com.tracelink.dnp.sdk.context.worldview.ElasticSearchClientImpl;
+import com.tracelink.dnp.api.context.worldview.rx.ElasticSearchClientRx;
 import com.tracelink.dnp.sdk.context.worldview.rx.ElasticSearchClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.utils.AWSRequestSigningInterceptor;
@@ -25,10 +23,10 @@ public class ElasticSearchClientRxFactory extends ClientFactory {
     private static final String DEFAULT_ES_ENDPOINT = "https://general-worldview-es/";
 
     @Override
-    public ElasticSearchClient createClient(EventHeaders eventHeaders,
-                                            AwsClientConfiguration clientConfig,
-                                            SchemaValidator schemaValidator,
-                                            ContextLogger contextLogger) {
+    public ElasticSearchClientRx createClient(EventHeaders eventHeaders,
+                                              AwsClientConfiguration clientConfig,
+                                              SchemaValidator schemaValidator,
+                                              ContextLogger contextLogger) {
 
         Aws4PresignerParams params = Aws4PresignerParams.builder()
                 .awsCredentials(clientConfig.getCredentialsProvider().resolveCredentials())
@@ -42,7 +40,8 @@ public class ElasticSearchClientRxFactory extends ClientFactory {
         String esEndpoint = DEFAULT_ES_ENDPOINT;
         if (clientConfig.getElasticsearchConfiguration() != null &&
                 StringUtils.isNotEmpty(clientConfig.getElasticsearchConfiguration().getVpcEndpoint())) {
-            contextLogger.info(String.format("es endpoint configured to %s", clientConfig.getElasticsearchConfiguration().getVpcEndpoint()));
+            contextLogger.info(String.format("es endpoint configured to %s",
+                    clientConfig.getElasticsearchConfiguration().getVpcEndpoint()));
             esEndpoint = clientConfig.getElasticsearchConfiguration().getVpcEndpoint();
         }
         RestHighLevelClient esRestHighLevelClient = new RestHighLevelClient(RestClient.builder(

@@ -115,7 +115,8 @@ public class DnpContextRxImpl implements DnpContextRx {
             EventHeaders eventHeaders,
             ContextLogger logger,
             ModuleContext moduleContext) throws Exception {
-        return (S3ClientRx) AwsHub.getInstance(vertx, logger, moduleContext).getClient(eventHeaders,new S3ClientRxFactory());
+        return (S3ClientRx) AwsHub.getInstance(vertx, logger, moduleContext)
+                .getClient(eventHeaders,new S3ClientRxFactory());
     }
 
     private static ElasticSearchClientRx getElasticSearchClient(
@@ -123,7 +124,8 @@ public class DnpContextRxImpl implements DnpContextRx {
             EventHeaders eventHeaders,
             ContextLogger logger,
             ModuleContext moduleContext) throws Exception {
-        return (ElasticSearchClientRx) AwsHub.getInstance(vertx, logger, moduleContext).getClient(eventHeaders, new ElasticSearchClientRxFactory());
+        return (ElasticSearchClientRx) AwsHub.getInstance(vertx, logger, moduleContext)
+                .getClient(eventHeaders, new ElasticSearchClientRxFactory());
     }
 
     @Override

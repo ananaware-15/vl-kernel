@@ -1,21 +1,30 @@
 package com.tracelink.dnp.sdk.context.worldview;
 
 import com.tracelink.dnp.api.context.headers.EventHeaders;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryStringParamKey;
 import com.tracelink.dnp.api.context.worldview.tldb.ESTypeEnum;
-import com.tracelink.dnp.sdk.context.headers.EventHeadersImpl;
+import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.worldview.rx.ElasticSearchClientRxImpl;
+import com.tracelink.dnp.sdk.context.worldview.rx.ElasticSearchClientRxImplTest;
+import com.tracelink.dnp.sdk.utils.Utils;
+import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.utils.schema.SchemaValidator;
 import org.apache.commons.io.IOUtils;
 import org.apache.http.HttpHost;
+import org.elasticsearch.action.bulk.BulkResponse;
 import org.elasticsearch.client.Request;
 import org.elasticsearch.client.Response;
 import org.elasticsearch.client.RestClient;
+import org.elasticsearch.client.RestHighLevelClient;
 import org.junit.BeforeClass;
 import org.junit.ClassRule;
 import org.junit.Ignore;
 import org.junit.Test;
+import org.mockito.Mockito;
 import org.testcontainers.containers.localstack.LocalStackContainer;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
@@ -29,6 +38,7 @@ import software.amazon.awssdk.services.iam.model.CreateRoleResponse;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -36,8 +46,8 @@ import java.util.Map;
 import static org.junit.Assert.assertEquals;
 import static org.testcontainers.containers.localstack.LocalStackContainer.Service.*;
 
-
-public class ESClientImplTest {
+@Ignore
+public class ElasticSearchClientImplTest {
 
     /**
      * Elasticsearch default username, when secured with a license > basic
@@ -49,38 +59,23 @@ public class ESClientImplTest {
      */
     private static final String ELASTICSEARCH_PASSWORD = "changeme";
 
-    private static RestClient restClient = null;
-
-    private static FirehoseClient firehoseClient = null;
-
+    private static RestHighLevelClient restHighLevelClient = null;
     private static ElasticsearchClient esClient = null;
-
-    private static IamClient iamClient = null;
-
     private static ElasticSearchClientImpl elasticsearchClient = null;
+
+    public static ContextLogger contextLogger;
+    public static ModuleContext moduleContext;
+
+    static String appName = "ESClientAppRx-Tester";
+    static String dataspace = "default";
+
 
     @ClassRule
     public static LocalStackContainer localstack = new LocalStackContainer()
-            .withServices(FIREHOSE, IAM, ELASTICSEARCH_SERVICE, ELASTICSEARCH);
+            .withServices(ELASTICSEARCH_SERVICE, ELASTICSEARCH);
 
     @BeforeClass
-    public static void startContainers() throws InterruptedException {
-        firehoseClient = FirehoseClient.builder()
-                .endpointOverride(localstack.getEndpointOverride(FIREHOSE))
-                .credentialsProvider(StaticCredentialsProvider.create(AwsBasicCredentials.create(
-                        localstack.getAccessKey(), localstack.getSecretKey()
-                )))
-                .region(Region.of(localstack.getRegion()))
-                .build();
-
-        iamClient = IamClient.builder()
-                .endpointOverride(localstack.getEndpointOverride(IAM))
-                .credentialsProvider(StaticCredentialsProvider.create(AwsBasicCredentials.create(
-                        localstack.getAccessKey(), localstack.getSecretKey()
-                )))
-                .region(Region.of(localstack.getRegion()))
-                .build();
-
+    public static void startContainers() throws Exception {
         esClient = ElasticsearchClient.builder()
                 .endpointOverride(localstack.getEndpointOverride(ELASTICSEARCH_SERVICE))
                 .credentialsProvider(StaticCredentialsProvider.create(AwsBasicCredentials.create(
@@ -92,91 +87,95 @@ public class ESClientImplTest {
         CreateElasticsearchDomainResponse esCreateDomainResponse =
                 esClient.createElasticsearchDomain(build -> build.domainName("es1").build());
 
-        restClient = RestClient.builder(HttpHost.create(localstack.getEndpointOverride(ELASTICSEARCH).toString()))
-                .build();
+        restHighLevelClient = new RestHighLevelClient(RestClient.builder(
+                HttpHost.create(localstack.getEndpointOverride(ELASTICSEARCH).toString())));
 
-        CreateRoleResponse createRoleResponse = iamClient.createRole(builder -> builder
-                .roleName("super-role")
-                .assumeRolePolicyDocument("{\n" +
-                        "  \"Version\": \"2012-10-17\",\n" +
-                        "  \"Statement\": [\n" +
-                        "    {\n" +
-                        "      \"Sid\": \"Stmt1572416334166\",\n" +
-                        "      \"Action\": \"*\",\n" +
-                        "      \"Effect\": \"Allow\",\n" +
-                        "      \"Resource\": \"*\"\n" +
-                        "    }\n" +
-                        "  ]\n" +
-                        "}")
-                .build());
 
-        CreateDeliveryStreamResponse createDeliveryStreamResponse = firehoseClient.createDeliveryStream(builder -> builder
-                .elasticsearchDestinationConfiguration(esDestBuilder -> esDestBuilder
-                        .roleARN(createRoleResponse.role().arn())
-                        .clusterEndpoint(localstack.getEndpointOverride(ELASTICSEARCH).toString())
-                        .indexName("mutable")
-                        .typeName("employee")
-                        .build())
-                .deliveryStreamType("DirectPut")
-                .deliveryStreamName("mutable").build());
-        assertEquals(createDeliveryStreamResponse.sdkHttpResponse().statusCode(), 200);
+        //create the module context
+        moduleContext = Mockito.mock(ModuleContext.class); //ModuleContext.fromConfig(vertxJsonObject);
+        contextLogger = Utils.createStartUpLogger(ElasticSearchClientRxImpl.class, moduleContext);
 
-        elasticsearchClient = new ElasticSearchClientImpl(restClient, firehoseClient, null);
+        EventHeaders eventHeadersMock = Mockito.mock(EventHeaders.class);
+        Mockito.when(eventHeadersMock.appName()).thenReturn(appName);
+        Mockito.when(eventHeadersMock.dataSpace()).thenReturn(dataspace);
+
+        SchemaValidator schemaValidator = ElasticSearchClientRxImplTest.loadSchemaValidator();
+
+        elasticsearchClient = new ElasticSearchClientImpl(eventHeadersMock, schemaValidator, restHighLevelClient);
 
         String payload1 = "{" +
-                "\"appName\": \"myESApp\"," +
-                "\"dataspace\": \"default\"," +
-                "\"ownerId\": \"123456\"," +
-                "\"id\": \"4e21bceb-7944-4570-95c1-4f5fa931b197\"," +
-                "\"schemaId\": \"player-manager:player:v1.json\"," +
+                //"\"appName\": \"myESApp\"," +
+                //"\"dataspace\": \"default\"," +
+                //"\"ownerId\": \"123456\"," +
+                "\"id\": \"00001\"," +
+                "\"schemaId\": \"user-schema.json\"," +
                 "\"schemaVersion\": 1," +
                 "\"dataVersion\": 1," +
-                "\"objectType\": \"player-manager:player:v1\"," +
+                //"\"objectType\": \"user-schema\"," +
                 "\"lastUpdatedDateTime\": 1588702416919," +
                 "\"data\":" +
-                "{\"first_name\" : \"Carlos\"," +
-                "\"last_name\" : \"Moya\"," +
-                "\"age\" : 25," +
-                "\"about\" : \"I love to go rock climbing\"," +
-                "\"interests\": [ \"sports\", \"music\" ]}}";
+                "{\"firstName\": \"Carlos\"," +
+                "    \"lastName\": \"Moya\"," +
+                "    \"phone\": \"1234567890\"," +
+                "    \"address\": {" +
+                "      \"addressLine1\": \"100 new street\"," +
+                "      \"addressLine2\": \"\"," +
+                "      \"city\": \"Boston\"," +
+                "      \"state\": \"MA\"," +
+                "      \"country\": \"US\"," +
+                "      \"zip\": 12345" +
+                "    }}}";
+
 
         String payload2 = "{" +
-                "\"appName\": \"myESApp\"," +
-                "\"dataspace\": \"default\"," +
-                "\"ownerId\": \"123456\"," +
-                "\"id\": \"4e21bceb-7944-4570-95c1-4f5fa931b198\"," +
-                "\"schemaId\": \"player-manager:player:v1.json\"," +
+                //"\"appName\": \"myESApp\"," +
+                //"\"dataspace\": \"default\"," +
+                //"\"ownerId\": \"123456\"," +
+                "\"id\": \"00002\"," +
+                "\"schemaId\": \"user-schema.json\"," +
                 "\"schemaVersion\": 1," +
                 "\"dataVersion\": 1," +
-                "\"objectType\": \"player-manager:player:v1\"," +
+                //"\"objectType\": \"user-schema\"," +
                 "\"lastUpdatedDateTime\": 1588702416919," +
-                "\"data\" :{" +
-                "\"first_name\" : \"Andy\"," +
-                "\"last_name\" : \"Roddick\"," +
-                "\"age\" : 35," +
-                "\"about\" : \"I love to go surfing\"," +
-                "\"interests\": [ \"sports\", \"music\" ]}}";
+                "\"data\":" +
+                "{\"firstName\": \"Andy\"," +
+                "    \"lastName\": \"Roddick\"," +
+                "    \"phone\": \"1234567890\"," +
+                "    \"address\": {" +
+                "      \"addressLine1\": \"100 new street\"," +
+                "      \"addressLine2\": \"\"," +
+                "      \"city\": \"Somerville\"," +
+                "      \"state\": \"MA\"," +
+                "      \"country\": \"US\"," +
+                "      \"zip\": 12345" +
+                "    }}}";
 
         String payload3 = "{" +
-                "\"id\": \"4e21bceb-7944-4570-95c1-4f5fa931b199\"," +
-                "\"appName\": \"myESApp\"," +
-                "\"dataspace\": \"default\"," +
-                "\"ownerId\": \"123456\"," +
-                "\"schemaId\": \"player-manager:player:v1.json\"," +
+                //"\"appName\": \"myESApp\"," +
+                //"\"dataspace\": \"default\"," +
+                //"\"ownerId\": \"123456\"," +
+                "\"id\": \"00003\"," +
+                "\"schemaId\": \"user-schema.json\"," +
                 "\"schemaVersion\": 1," +
                 "\"dataVersion\": 1," +
-                "\"objectType\": \"player-manager:player:v1\"," +
+                //"\"objectType\": \"user-schema\"," +
                 "\"lastUpdatedDateTime\": 1588702416919," +
-                "\"data\": {" +
-                "\"first_name\" : \"Lleyton\"," +
-                "\"last_name\" : \"Hewitt\"," +
-                "\"age\" : 45," +
-                "\"about\" : \"I love to go fishing\"," +
-                "\"interests\": [ \"sports\", \"videogame\" ]}}";
+                "\"data\":" +
+                "{\"firstName\": \"Llyton\"," +
+                "    \"lastName\": \"Hewitt\"," +
+                "    \"phone\": \"1234567890\"," +
+                "    \"address\": {" +
+                "      \"addressLine1\": \"100 new street\"," +
+                "      \"addressLine2\": \"\"," +
+                "      \"city\": \"Cambridge\"," +
+                "      \"state\": \"MA\"," +
+                "      \"country\": \"US\"," +
+                "      \"zip\": 12345" +
+                "    }}}";
 
         List<String> payload = Arrays.asList(payload1, payload2, payload3);
-        Try<Response> response = elasticsearchClient.index(ESTypeEnum.MUTABLE, payload);
-        assertEquals(200, response.get().getStatusLine().getStatusCode());
+        Try<BulkResponse> response = elasticsearchClient.index(ESTypeEnum.MUTABLE, payload, contextLogger);
+        assertEquals(200, response.get().status().getStatus());
         //Sleep for 1 sec to ensure that the indexing is done
         Thread.sleep(1000);
     }
@@ -184,8 +183,8 @@ public class ESClientImplTest {
     @Test
     public void testSearch() throws IOException {
         QueryObject queryObject = QueryObject.builder(
-                "player-manager:player:v1.json",
-                "Hewitt OR surfing")
+                "user-schema.json",
+                "Hewitt OR Somerville")
                 .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
                 .build();
         Try<Response> searchResponse = elasticsearchClient.search(
@@ -238,7 +237,7 @@ public class ESClientImplTest {
                 "POST",
                 String.format("/%s/_doc/_bulk", "mutable"));
         request.setJsonEntity(requestBody);
-        Response response = restClient.performRequest(request);
+        Response response = restHighLevelClient.getLowLevelClient().performRequest(request);
         System.out.println(IOUtils.toString(response.getEntity().getContent(), StandardCharsets.UTF_8));
 
 

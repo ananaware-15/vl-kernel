@@ -18,7 +18,7 @@ public class S3ClientRxFactory extends ClientFactory {
     Class<?> clientClass = S3ClientRx.class;
 
     @Override
-    public AwsClient createClient(EventHeaders eventHeaders,
+    public S3ClientRx createClient(EventHeaders eventHeaders,
                                   AwsClientConfiguration clientConfig,
                                   SchemaValidator schemaValidator,
                                   ContextLogger contextLogger) {

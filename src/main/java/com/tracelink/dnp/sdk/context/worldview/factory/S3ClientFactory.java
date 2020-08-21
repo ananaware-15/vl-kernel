@@ -17,7 +17,7 @@ public class S3ClientFactory extends ClientFactory {
      * {@inheritDoc}
      */
     @Override
-    public AwsClient createClient(EventHeaders eventHeaders,
+    public S3Client createClient(EventHeaders eventHeaders,
                                   AwsClientConfiguration clientConfig,
                                   SchemaValidator schemaValidator,
                                   ContextLogger contextLogger) {

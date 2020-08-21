@@ -45,7 +45,7 @@ public class ElasticSearchClientFactory extends ClientFactory {
                 .region(clientConfig.getRegion())
                 .build();
 
-        return new ElasticSearchClientImpl(esRestClient, firehoseClient);
+        return new ElasticSearchClientImpl(esRestClient, firehoseClient, eventHeaders);
     }
 
     @Override

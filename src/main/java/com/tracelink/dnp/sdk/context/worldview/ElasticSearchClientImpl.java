@@ -1,17 +1,16 @@
 package com.tracelink.dnp.sdk.context.worldview;
 
+import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.worldview.ElasticSearchClient;
-import com.tracelink.dnp.api.context.worldview.tldb.ESIndexEnumType;
+import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
+import com.tracelink.dnp.api.context.worldview.tldb.ESTypeEnum;
 import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.dnp.utils.parser.JsonArray;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import org.elasticsearch.client.Request;
 import org.elasticsearch.client.Response;
 import org.elasticsearch.client.RestClient;
-import software.amazon.awssdk.core.SdkBytes;
 import software.amazon.awssdk.services.firehose.FirehoseClient;
 import software.amazon.awssdk.services.firehose.model.PutRecordBatchResponse;
-import software.amazon.awssdk.services.firehose.model.Record;
 
 import java.util.List;
 import java.util.Map;
@@ -21,43 +20,67 @@ public class ElasticSearchClientImpl implements ElasticSearchClient {
 
     private final RestClient elasticsearchRestClient;
     private final FirehoseClient firehoseClient;
+    private final EventHeaders eventHeaders;
 
-    public ElasticSearchClientImpl(RestClient elasticsearchRestClient, FirehoseClient firehoseClient) {
+    /**
+     *
+     * @param elasticsearchRestClient elasticSearchRestClient
+     * @param firehoseClient firehoseClient
+     * @param eventHeaders eventHeaders
+     */
+    public ElasticSearchClientImpl(RestClient elasticsearchRestClient,
+                                   FirehoseClient firehoseClient,
+                                   EventHeaders eventHeaders) {
         this.elasticsearchRestClient = elasticsearchRestClient;
         this.firehoseClient = firehoseClient;
+        this.eventHeaders = eventHeaders;
     }
 
     /**
-     * @param indexType type of ES index to write to
-     * @param payload   document content to be indexed
-     * @return A Try {@link PutRecordBatchResponse} object containing the information
-     *     returned by Amazon S3 for the newly created object.
+     * {@inheritDoc}
      */
-    public Try<PutRecordBatchResponse> index(ESIndexEnumType indexType, List<String> payload) {
+    public Try<Response> index(ESTypeEnum indexType, List<String> payload) {
+
         return Try.of(() -> {
-            List<Record> records =
-                    payload.stream().map(
-                            jsonDoc -> Record
-                                    .builder()
-                                    .data(SdkBytes.fromUtf8String(jsonDoc))
-                                    .build()).collect(Collectors.toList());
+            String requestBody = payload.stream().map(doc -> {
+                JsonObject indexLine = JsonObject.of(
+                        Map.of("index", JsonObject.of(
+                                Map.of("_index", getIndexByType(indexType),
+                                        "_type", "_doc"
+                                ))));
 
+                return indexLine.toString() + "\n" + doc;
+            }).collect(Collectors.joining("\n"));
 
-            return firehoseClient.putRecordBatch(builder -> builder
-                    .deliveryStreamName(getIndexByType(indexType))
-                    .records(records)
-                    .build());
-
+            Request request = new Request(
+                    "POST",
+                    String.format("/_bulk"));
+            request.setJsonEntity(requestBody + "\n");
+            return elasticsearchRestClient.performRequest(request);
         });
     }
 
     /**
-     * @param indexType type of ES index to write to
-     * @param keys      document id to be retrieved
-     * @return A Try {@link Response} object containing the information
-     *     returned by Elasticsearch.
+     * {@inheritDoc}
      */
-    public Try<Response> get(ESIndexEnumType indexType, List<String> keys) {
+    @Override
+    public Try<Response> update(ESTypeEnum esTypeEnum, List<String> list) {
+        return null;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public Try<Response> upsert(ESTypeEnum esTypeEnum, List<String> list) {
+        return null;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public Try<Response> get(ESTypeEnum indexType, List<String> keys) {
         return Try.of(() -> {
             String schemaName = "employee";
             JsonObject query = JsonObject.of(
@@ -76,12 +99,9 @@ public class ElasticSearchClientImpl implements ElasticSearchClient {
     }
 
     /**
-     * @param indexType type of ES index to write to
-     * @param keys      document id to be retrieved
-     * @return A Try {@link Response} object containing the information
-     *     returned by Elasticsearch.
+     * {@inheritDoc}
      */
-    public Try<Response> delete(ESIndexEnumType indexType, List<String> keys) {
+    public Try<Response> delete(ESTypeEnum indexType, List<String> keys) {
         return Try.of(() -> {
             String schemaName = "employee";
             JsonObject query = JsonObject.of(
@@ -99,16 +119,15 @@ public class ElasticSearchClientImpl implements ElasticSearchClient {
     }
 
     /**
-     * @param indexType type of ES index to write to
-     * @param queryTerms search terms
-     * @return A Try {@link Response} object containing the information
-     *     returned by Elasticsearch.
+     * {@inheritDoc}
      */
-    public Try<Response> search(ESIndexEnumType indexType, List<String> queryTerms) {
+    public Try<Response> search(ESTypeEnum indexType,
+                                QueryObject queryObject) {
         return Try.of(() -> {
-            String schemaName = "employee";
+
             JsonObject query = JsonObject.of(
-                    Map.of("query", schemaName + ".\\*:(" + String.join(" OR ", queryTerms) + ")"
+                    Map.of("query",  "data.\\*:(" + queryObject.getQueryString() + ") AND "
+                            + "schemaId:\"" + queryObject.getSchemaId() + "\""
                     ));
             JsonObject queryString = JsonObject.of(Map.of("query_string", query));
             String requestBody = JsonObject.of(Map.of("query", queryString)).toString();
@@ -121,7 +140,7 @@ public class ElasticSearchClientImpl implements ElasticSearchClient {
         });
     }
 
-    private String getIndexByType(ESIndexEnumType indexType) {
+    private String getIndexByType(ESTypeEnum indexType) {
         switch (indexType) {
             case MUTABLE:
                 return "mutable";

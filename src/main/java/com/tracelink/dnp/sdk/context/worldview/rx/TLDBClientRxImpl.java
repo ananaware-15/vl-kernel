@@ -1,5 +1,7 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
+import com.tracelink.dnp.api.context.headers.EventHeaders;
+import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
@@ -18,6 +20,7 @@ import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import io.reactivex.Single;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -161,6 +164,15 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     @Override
     protected ContextLogger getContextLogger() {
         return dnpContext != null ? dnpContext.log() : DEFAULT_LOGGER;
+    }
+
+    @Override
+    protected String getOwnerId() {
+        return Optional.ofNullable(dnpContext)
+                .map(DnpContextRx::headers)
+                .map(Headers::event)
+                .map(EventHeaders::ownerId)
+                .orElse(null);
     }
 
     @Override

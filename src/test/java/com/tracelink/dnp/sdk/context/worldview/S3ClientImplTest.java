@@ -1,42 +1,41 @@
 package com.tracelink.dnp.sdk.context.worldview;
 
 import com.tracelink.dnp.api.context.headers.EventHeaders;
+import com.tracelink.dnp.api.context.worldview.s3.ListS3ObjectsResponse;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
-import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.worldview.common.S3MetricRegistry;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.backends.BackendRegistries;
-import io.vertx.reactivex.core.Vertx;
 import org.junit.Assert;
 import org.junit.BeforeClass;
+import org.junit.Ignore;
 import org.junit.Test;
 import org.mockito.Mockito;
 import software.amazon.awssdk.services.s3.model.AbortMultipartUploadResponse;
 import software.amazon.awssdk.services.s3.model.CompleteMultipartUploadResponse;
 import software.amazon.awssdk.services.s3.model.CompletedPart;
 import software.amazon.awssdk.services.s3.model.CreateMultipartUploadResponse;
-import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 
 import java.nio.ByteBuffer;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
 
-import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.assertNotNull;
 
 /**
  * Tests for the S3ClientImpl class
  */
+@Ignore
 public class S3ClientImplTest extends S3ClientTestBase {
     static S3ClientImpl s3ClientUnderTest;
     static String appName = "s3ClientApp-Tester";
@@ -64,232 +63,553 @@ public class S3ClientImplTest extends S3ClientTestBase {
         S3MetricRegistry s3MetricRegistry =
                 new S3MetricRegistry(S3ClientImpl.class, appName);
 
-
-        Map<String, String> schemasMap = SchemasRepo.getInstance(Vertx.vertx(), contextLogger)
-                .getSchemasForApp("testApp").blockingGet();
-
+        // load schemas
+        List<String> schemas = new ArrayList<>();
         String userSchemaStr = ResourceUtils.loadResource("s3/schemas/user-schema.json");
-        List<String> appSchemas = new ArrayList<>();
-        appSchemas.add(userSchemaStr);
+        schemas.add(userSchemaStr);
 
+        SchemaValidator schemaValidator = new SchemaValidator();
+        Try.run(() -> {
+            // init schema validator
+            schemaValidator.loadSchemas(schemas);
+        }).onFailure(throwable -> {
+            System.out.println("Failed to initialize SchemaValidator");
+        });
 
-        // init metadata
-        Map<String, String> metadata = new HashMap<>();
-        metadata.put("schemaId", "user-schema.json");
-        metadata.put("schemaVersion", "1");
-        metadata.put("customMetadata1", "helloWorld1");
+        s3ClientUnderTest = new S3ClientImpl(
+                eventHeadersMock,
+                awsClientConfiguration,
+                awsS3Client,
+                awsAsyncS3Client,
+                s3MetricRegistry,
+                schemaValidator,
+                contextLogger);
 
-        // init s3options
-        s3Options = S3Options.builder().withMetadata(metadata).build();
+        // add a test modeled json object
+        String testKey1 = "test-json-object";
+        JsonObject jsonObject = new JsonObject()
+                .put("schemaId", "user-schema.json")
+                .put("schemaVersion", 1)
+                .put("data", new JsonObject()
+                        .put("firstName", "Mickey")
+                        .put("lastName", "Mouse")
+                        .put("phone", "1234567890")
+                        .put("address", new JsonObject()
+                                .put("addressLine1", "123 New Street")
+                                .put("addressLine2", "Suite 100")
+                                .put("city", "Boston")
+                                .put("state", "Massachusetts")
+                                .put("country", "USA")
+                                .put("zip", 12345)
+                        )
+                );
 
         try {
-            s3ClientUnderTest = new S3ClientImpl(
-                    eventHeadersMock,
-                    awsClientConfiguration,
-                    awsS3Client,
-                    awsAsyncS3Client,
-                    appSchemas,
-                    s3MetricRegistry,
-                    contextLogger);
-            System.out.println("initialized s3ClientUnderTest");
+            Try<PutObjectResponse> response =
+                    s3ClientUnderTest.putModeledObject(S3TypeEnum.DYNAMIC, testKey1, jsonObject, S3Options.builder().build());
+            assertNotNull(response.get().eTag());
         } catch (Exception e) {
-            System.out.println("Unable to initialize s3ClientUnderTest, error = " + e.getMessage());
+            Assert.fail();
+        }
+
+        // add a test unmodeled object
+        String testKey2 = "test-bytes";
+        byte[] testByteArray = new String("Hello World!").getBytes();
+
+        try {
+            Try<PutObjectResponse> response =
+                    s3ClientUnderTest.putUnmodeledObjectAsBytes(S3TypeEnum.DYNAMIC, testKey2, testByteArray, S3Options.builder().build());
+            assertNotNull(response.get().eTag());
+        } catch (Exception e) {
+            Assert.fail();
         }
     }
 
     @Test
-    public void testPutAndGetJsonObject() throws Exception {
+    public void testDoesObjectExist() {
+        System.out.println("-- testDoesObjectExist --");
+        String testKey = "test-json-object";
         try {
-            JsonObject jsonObject = getUserData();
-
-            PutObjectResponse putObjectResponse = s3ClientUnderTest.putObject(S3TypeEnum.DYNAMIC, testName.getMethodName(), jsonObject, s3Options).get();
-            JsonObject result = s3ClientUnderTest.getObject(S3TypeEnum.DYNAMIC, testName.getMethodName()).get();
-
-            System.out.println("result = " + result);
-
-            JsonObject resultingJsonObject = result.getJsonObject("data");
-            Assert.assertEquals(jsonObject, resultingJsonObject);
+            boolean doesExist = s3ClientUnderTest.doesObjectExist(S3TypeEnum.DYNAMIC, testKey);
+            Assert.assertTrue(doesExist);
         } catch (Exception e) {
-            e.printStackTrace();
+            Assert.fail();
         }
+    }
 
+    @Test
+    public void testDoesObjectExist_False() {
+        System.out.println("-- testDoesObjectExist_False --");
+        String testKey = "testDoesObjectExist_False";
+        try {
+            boolean doesExist = s3ClientUnderTest.doesObjectExist(S3TypeEnum.DYNAMIC, testKey);
+            Assert.assertFalse(doesExist);
+        } catch (Exception e) {
+            Assert.fail();
+        }
+    }
+
+    @Test
+    public void testDoesObjectExist_EmptyKey() {
+        System.out.println("-- testDoesObjectExist_EmptyKey --");
+        String testKey = "";
+        try {
+            boolean doesExist = s3ClientUnderTest.doesObjectExist(S3TypeEnum.DYNAMIC, testKey);
+            Assert.assertFalse(doesExist);
+        } catch (Exception e) {
+            Assert.fail();
+        }
+    }
+
+    @Test
+    public void testDoesObjectExist_NullKey() {
+        System.out.println("-- testDoesObjectExist_NullKey --");
+        String testKey = null;
+        try {
+            boolean doesExist = s3ClientUnderTest.doesObjectExist(S3TypeEnum.DYNAMIC, testKey);
+            Assert.assertFalse(doesExist);
+        } catch (Exception e) {
+            Assert.fail();
+        }
+    }
+
+    @Test
+    public void testGetModeledObject() {
+        System.out.println("-- testGetModeledObject --");
+        String testKey = "test-json-object";
+
+        try {
+            JsonObject result = s3ClientUnderTest.getModeledObject(S3TypeEnum.DYNAMIC, testKey).get();
+            Assert.assertNotNull(result);
+            Assert.assertNotNull(result.getMap());
+        } catch (Exception e) {
+            Assert.fail();
+        }
+    }
+
+    @Test
+    public void testGetModeledObject_InvalidKey() {
+        System.out.println("-- testGetModeledObject_InvalidKey --");
+        String testKey = "testGetModeledObject_InvalidKey";
+
+        try {
+            JsonObject result = s3ClientUnderTest.getModeledObject(S3TypeEnum.DYNAMIC, testKey).get();
+            Assert.fail();
+        } catch (Exception e) {
+            System.out.println("Expected to fail!, error " + e.getMessage());
+        }
+    }
+
+    @Test
+    public void testGetUnmodeledObjectAsBytes() {
+        System.out.println("-- testGetUnmodeledObjectAsBytes --");
+        String testKey = "test-bytes";
+
+        try {
+            byte[] result = s3ClientUnderTest.getUnmodeledObjectAsBytes(S3TypeEnum.DYNAMIC, testKey).get();
+            Assert.assertNotNull(result);
+        } catch (Exception e) {
+            Assert.fail();
+        }
+    }
+
+    @Test
+    public void testGetUnmodeledObjectAsBytes_InvalidKey() {
+        System.out.println("-- testGetUnmodeledObjectAsBytes_InvalidKey --");
+        String testKey = "testGetUnmodeledObjectAsBytes_InvalidKey";
+
+        try {
+            byte[] result = s3ClientUnderTest.getUnmodeledObjectAsBytes(S3TypeEnum.DYNAMIC, testKey).get();
+            Assert.fail();
+        } catch (Exception e) {
+            System.out.println("Expected to fail!, error " + e.getMessage());
+        }
     }
 
     @Test
     public void testGetMetadata() throws Exception {
-        JsonObject jsonObject = new JsonObject();
-        jsonObject.put("my-test", "my-value");
-        S3Options.Builder builder = S3Options.builder();
-        HashMap<String, String> map = new HashMap();
-        map.put("option1", "option1_value");
-        S3Options options = builder.withMetadata(map).build();
-        Try<PutObjectResponse> response = s3ClientUnderTest.putObject(S3TypeEnum.DYNAMIC, testName.getMethodName(), jsonObject, options);
-        Assert.assertTrue("putObject failed with a non-true response", response.isSuccess());
+        System.out.println("-- testGetUnmodeledObjectAsBytes_InvalidKey --");
+        String testKey = "test-json-object";
 
-        Try<Map<String, String>> result = s3ClientUnderTest.getMetadata(S3TypeEnum.DYNAMIC, testName.getMethodName());
-        Assert.assertTrue("getMetadata failed with a non-true response", result.isSuccess());
-
-        Map<String, String> resultMap = result.get();
-        Assert.assertEquals(resultMap.get("option1"), "option1_value");
+        try {
+            Map<String, String> result = s3ClientUnderTest.getMetadata(S3TypeEnum.DYNAMIC, testKey).get();
+            Assert.assertNotNull(result);
+        } catch (Exception e) {
+            Assert.fail();
+        }
     }
 
     @Test
-    public void testDoesObjectExist() throws Exception {
-        JsonObject jsonObject = new JsonObject();
-        jsonObject.put("my-test", "my-value");
-        Try<PutObjectResponse> response = s3ClientUnderTest.putObject(S3TypeEnum.DYNAMIC, testName.getMethodName(), jsonObject, s3Options);
-        Assert.assertTrue("putObject failed with a non-true response", response.isSuccess());
+    public void testGetMetadata_InvalidKey() {
+        System.out.println("-- testGetMetadata_InvalidKey --");
+        String testKey = "testGetMetadata_InvalidKey";
 
-        Assert.assertTrue("doesObjectExist returned false", s3ClientUnderTest.doesObjectExist(S3TypeEnum.DYNAMIC, testName.getMethodName()));
+        try {
+            Map<String, String> result = s3ClientUnderTest.getMetadata(S3TypeEnum.DYNAMIC, testKey).get();
+            Assert.fail();
+        } catch (Exception e) {
+            System.out.println("Expected to fail!, error " + e.getMessage());
+        }
     }
 
     @Test
-    public void testDeleteObject() throws Exception {
-        JsonObject jsonObject = new JsonObject();
-        jsonObject.put("my-test", "my-value");
-        Try<PutObjectResponse> response = s3ClientUnderTest.putObject(S3TypeEnum.DYNAMIC, testName.getMethodName(), jsonObject, s3Options);
-        Assert.assertTrue("putObject failed with a non-true response", response.isSuccess());
+    public void testPutAndGetModeledData() {
+        System.out.println("-- testPutAndGetModeledData --");
+        String testKey = "testPutAndGetModeledData";
+        JsonObject jsonObject = new JsonObject()
+                .put("schemaId", "user-schema.json")
+                .put("schemaVersion", 1)
+                .put("data", new JsonObject()
+                        .put("firstName", "Donald")
+                        .put("lastName", "Duck")
+                        .put("phone", "1234567890")
+                        .put("address", new JsonObject()
+                                .put("addressLine1", "123 New Street")
+                                .put("addressLine2", "Suite 100")
+                                .put("city", "Boston")
+                                .put("state", "Massachusetts")
+                                .put("country", "USA")
+                                .put("zip", 12345)
+                        )
+                );
 
-        Try<Boolean> result = s3ClientUnderTest.deleteObject(S3TypeEnum.DYNAMIC, testName.getMethodName());
-        assertTrue("deleteObject returned false", result.get().booleanValue());
-    }
-
-    @Test
-    public void testDeleteListOfObjects() throws Exception {
-        String objectName1 = testName.getMethodName() + "_1";
-        String objectName2 = testName.getMethodName() + "_2";
-        //put 1st object
-        JsonObject jsonObject = new JsonObject();
-        jsonObject.put("my-test", "my-value");
-        Try<PutObjectResponse> response = s3ClientUnderTest.putObject(S3TypeEnum.DYNAMIC, objectName1, jsonObject, s3Options);
-        Assert.assertTrue("putObject failed with a non-true response", response.isSuccess());
-
-        //put 2nd object
-        JsonObject jsonObject2 = new JsonObject();
-        jsonObject.put("my-test2", "my-value2");
-        Try<PutObjectResponse> response2 = s3ClientUnderTest.putObject(S3TypeEnum.DYNAMIC, objectName2, jsonObject2, s3Options);
-        Assert.assertTrue("putObject failed with a non-true response", response.isSuccess());
-
-        //make sure the objects exist
-        Assert.assertTrue("doesObjectExist returned false", s3ClientUnderTest.doesObjectExist(S3TypeEnum.DYNAMIC, objectName1));
-        Assert.assertTrue("doesObjectExist returned false", s3ClientUnderTest.doesObjectExist(S3TypeEnum.DYNAMIC, objectName2));
-
-        Try<List<String>> result = s3ClientUnderTest.deleteObjects(S3TypeEnum.DYNAMIC, Arrays.asList(new String[]{objectName1, objectName2}));
-        Assert.assertTrue(result.isSuccess());
-
-        //make sure the objects DON'T exist
-        Assert.assertFalse("doesObjectExist returned true", s3ClientUnderTest.doesObjectExist(S3TypeEnum.DYNAMIC, objectName1));
-        Assert.assertFalse("doesObjectExist returned true", s3ClientUnderTest.doesObjectExist(S3TypeEnum.DYNAMIC, objectName2));
-    }
-
-    @Test
-    public void testPutAndGetObjectAsBytes() throws Exception {
-        JsonObject jsonObject = new JsonObject();
-        jsonObject.put("my-test", "my-value");
-        byte[] bytes = jsonObject.toString().getBytes(StandardCharsets.UTF_8);
-        Try<PutObjectResponse> response = s3ClientUnderTest.putObjectAsBytes(S3TypeEnum.DYNAMIC, testName.getMethodName(), bytes, s3Options);
-        Assert.assertTrue("putObject failed with a non-true response", response.isSuccess());
-
-        Try<byte[]> result = s3ClientUnderTest.getObjectAsBytes(S3TypeEnum.DYNAMIC, testName.getMethodName());
-        String string = new String(result.get(), StandardCharsets.UTF_8);
-        Assert.assertTrue(jsonObject.toString().equals(string));
-    }
-
-    @Test
-    public void testGetObjectAsBytes() throws Exception {
-        JsonObject jsonObject = new JsonObject();
-        jsonObject.put("my-test", "my-value");
-        Try<PutObjectResponse> response = s3ClientUnderTest.putObject(S3TypeEnum.DYNAMIC, testName.getMethodName(), jsonObject, s3Options);
-        Assert.assertTrue("putObject failed with a non-true response", response.isSuccess());
-
-        Try<byte[]> result = s3ClientUnderTest.getObjectAsBytes(S3TypeEnum.DYNAMIC, testName.getMethodName());
-        String string = new String(result.get(), StandardCharsets.UTF_8);
-        Assert.assertTrue(jsonObject.toString().equals(string));
-    }
-
-    @Test
-    public void testUpdateObject() throws Exception {
-        JsonObject jsonObject = new JsonObject();
-        jsonObject.put("my-test", "my-value");
-        Try<PutObjectResponse> response = s3ClientUnderTest.putObject(S3TypeEnum.DYNAMIC, testName.getMethodName(), jsonObject, s3Options);
-        Assert.assertTrue("putObject failed with a non-true response", response.isSuccess());
-        Assert.assertTrue("doesObjectExist returned false", s3ClientUnderTest.doesObjectExist(S3TypeEnum.DYNAMIC, testName.getMethodName()));
-
-        //update the object
-        JsonObject jsonUpdatedObject = new JsonObject();
-        jsonUpdatedObject.put("my-test", "updated!");
-        s3ClientUnderTest.updateObject(S3TypeEnum.DYNAMIC, testName.getMethodName(), jsonUpdatedObject, s3Options);
-
-        Try<JsonObject> updateResult = s3ClientUnderTest.getObject(S3TypeEnum.DYNAMIC, testName.getMethodName());
-        Assert.assertTrue("putObject failed by returning different value from the updated value",
-                updateResult.get().getJsonObject("data").equals(jsonUpdatedObject));
-    }
-
-    @Test
-    public void testListObjectsInEmptyBucket() throws Exception {
-        //verify empty key
-        Try<ListObjectsV2Response> response = s3ClientUnderTest.listObjects(S3TypeEnum.DYNAMIC, "", s3Options);
-        Assert.assertTrue(response.isFailure());
-
-        //verify good key but no objects
-        response = s3ClientUnderTest.listObjects(S3TypeEnum.DYNAMIC, testName.getMethodName(), s3Options);
-        Assert.assertTrue(response.isSuccess());
-        Assert.assertEquals(response.get().keyCount(), Integer.valueOf(0));
-    }
-
-    @Test
-    public void testListObjectsInPopulatedBucket() throws Exception {
-        String objectName1 = testName.getMethodName() + "_1";
-        String objectName2 = testName.getMethodName() + "_2";
-        //put 1st object
-        JsonObject jsonObject = new JsonObject();
-        jsonObject.put("my-test", "my-value");
-        Try<PutObjectResponse> response = s3ClientUnderTest.putObject(S3TypeEnum.DYNAMIC, objectName1, jsonObject, s3Options);
-        Assert.assertTrue("putObject failed with a non-true response", response.isSuccess());
-
-        //put 2nd object
-        JsonObject jsonObject2 = new JsonObject();
-        jsonObject.put("my-test2", "my-value2");
-        Try<PutObjectResponse> response2 = s3ClientUnderTest.putObject(S3TypeEnum.DYNAMIC, objectName2, jsonObject2, s3Options);
-        Assert.assertTrue("putObject failed with a non-true response", response.isSuccess());
-
-        //make sure the objects exist
-        Assert.assertTrue("doesObjectExist returned false", s3ClientUnderTest.doesObjectExist(S3TypeEnum.DYNAMIC, objectName1));
-        Assert.assertTrue("doesObjectExist returned false", s3ClientUnderTest.doesObjectExist(S3TypeEnum.DYNAMIC, objectName2));
-
-        //now make sure we can list them
-        Try<ListObjectsV2Response> listResponse = s3ClientUnderTest.listObjects(S3TypeEnum.DYNAMIC, testName.getMethodName(), s3Options);
-        Assert.assertTrue(listResponse.isSuccess());
-        Assert.assertEquals(Integer.valueOf(listResponse.get().keyCount()), Integer.valueOf(2));
-    }
-
-    @Test
-    public void testListNextBatchOfObjects() throws Exception {
-        List<String> objectList = new ArrayList<>();
-        for (int i = 0; i < 10; i++) {
-            objectList.add(testName.getMethodName() + "_" + i);
-            JsonObject jsonObject = new JsonObject();
-            jsonObject.put("my-test", objectList.get(i));
-            Try<PutObjectResponse> response = s3ClientUnderTest.putObject(S3TypeEnum.DYNAMIC, objectList.get(i), jsonObject, s3Options);
-            Assert.assertTrue("putObject failed with a non-true response", response.isSuccess());
+        try {
+            Try<PutObjectResponse> response =
+                    s3ClientUnderTest.putModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject, S3Options.builder().build());
+            assertNotNull(response.get().eTag());
+        } catch (Exception e) {
+            Assert.fail();
         }
 
-        //now get first batch of items
-        S3Options.Builder builder = S3Options.builder().withMaxKeysToList(4);
-        S3Options options = builder.build();
-        Try<ListObjectsV2Response> listResponse = s3ClientUnderTest.listObjects(S3TypeEnum.DYNAMIC, testName.getMethodName(), options);
-        Assert.assertTrue(listResponse.isSuccess());
-        Assert.assertEquals(Integer.valueOf(listResponse.get().keyCount()), Integer.valueOf(4));
+        try {
+            JsonObject result = s3ClientUnderTest.getModeledObject(S3TypeEnum.DYNAMIC, testKey).get();
+            Assert.assertNotNull(result);
+            Assert.assertNotNull(result.getMap());
+        } catch (Exception e) {
+            Assert.fail();
+        }
+    }
 
-        //and 2nd batch of items...
-        listResponse = s3ClientUnderTest.listNextBatchOfObjects(S3TypeEnum.DYNAMIC, testName.getMethodName(), listResponse.get().nextContinuationToken(), options);
-        Assert.assertTrue(listResponse.isSuccess());
-        Assert.assertEquals(Integer.valueOf(listResponse.get().keyCount()), Integer.valueOf(4));
+    @Test
+    public void testPutModeledData_InvalidJsonData() {
+        System.out.println("-- testPutModeledData_InvalidJsonData --");
+        String testKey = "testPutModeledData_InvalidJsonData";
+        JsonObject jsonObject = new JsonObject()
+                .put("schemaId", "user-schema.json")
+                .put("schemaVersion", 1)
+                .put("data", new JsonObject()
+                        .put("firstName", "Donald")
+                        .put("lastName", "Duck")
+                        .put("phone", "1234567890")
+                        .put("address", new JsonObject()
+                                .put("addressLine1", "123 New Street")
+                                .put("addressLine2", "Suite 100")
+                                .put("city", "Boston")
+                        )
+                );
 
-        //and the last 2 items
-        listResponse = s3ClientUnderTest.listNextBatchOfObjects(S3TypeEnum.DYNAMIC, testName.getMethodName(), listResponse.get().nextContinuationToken(), options);
-        Assert.assertTrue(listResponse.isSuccess());
-        Assert.assertEquals(Integer.valueOf(listResponse.get().keyCount()), Integer.valueOf(2));
+        try {
+            PutObjectResponse response =
+                    s3ClientUnderTest.putModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject, S3Options.builder().build()).get();
+            Assert.fail();
+        } catch (Exception e) {
+            System.out.println("Expected to fail!, error = " + e.getMessage());
+        }
+    }
+
+    @Test
+    public void testPutModeledData_InvalidSchemaId() {
+        System.out.println("-- testPutModeledData_InvalidSchemaId --");
+        String testKey = "testPutModeledData_InvalidSchemaId";
+        JsonObject jsonObject = new JsonObject()
+                .put("schemaId", "invalid-user-schema.json")
+                .put("schemaVersion", 1)
+                .put("data", new JsonObject()
+                        .put("firstName", "Donald")
+                        .put("lastName", "Duck")
+                        .put("phone", "1234567890")
+                        .put("address", new JsonObject()
+                                .put("addressLine1", "123 New Street")
+                                .put("addressLine2", "Suite 100")
+                                .put("city", "Boston")
+                                .put("state", "Massachusetts")
+                                .put("country", "USA")
+                                .put("zip", 12345)
+                        )
+                );
+
+        try {
+            PutObjectResponse response =
+                    s3ClientUnderTest.putModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject, S3Options.builder().build()).get();
+            Assert.fail();
+        } catch (Exception e) {
+            System.out.println("Expected to fail!, error = " + e.getMessage());
+        }
+    }
+
+    @Test
+    public void testPutModeledData_InvalidSchemaVersion() {
+        System.out.println("-- testPutModeledData_InvalidSchemaVersion --");
+        String testKey = "testPutModeledData_InvalidSchemaVersion";
+        JsonObject jsonObject = new JsonObject()
+                .put("schemaId", "user-schema.json")
+                .put("schemaVersion", 10)
+                .put("data", new JsonObject()
+                        .put("firstName", "Donald")
+                        .put("lastName", "Duck")
+                        .put("phone", "1234567890")
+                        .put("address", new JsonObject()
+                                .put("addressLine1", "123 New Street")
+                                .put("addressLine2", "Suite 100")
+                                .put("city", "Boston")
+                                .put("state", "Massachusetts")
+                                .put("country", "USA")
+                                .put("zip", 12345)
+                        )
+                );
+
+        try {
+            PutObjectResponse response =
+                    s3ClientUnderTest.putModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject, S3Options.builder().build()).get();
+            Assert.fail();
+        } catch (Exception e) {
+            System.out.println("Expected to fail!, error = " + e.getMessage());
+        }
+    }
+
+    @Test
+    public void testPutAndGetUnmodeledData() {
+        System.out.println("-- testPutUnmodeledData --");
+        String testKey = "testPutAndGetUnmodeledData";
+        byte[] bytes = "test data".getBytes();
+
+        Map<String, String> metadata = new HashMap<>();
+        metadata.put("myCustomAttribute", "myCustomValue");
+        S3Options s3Options = S3Options.builder().withMetadataForUnmodeledObject(metadata).build();
+
+        try {
+            PutObjectResponse response =
+                    s3ClientUnderTest.putUnmodeledObjectAsBytes(S3TypeEnum.DYNAMIC, testKey, bytes, S3Options.builder().build()).get();
+            Assert.assertNotNull(response);
+        } catch (Exception e) {
+            Assert.fail();
+        }
+
+        try {
+            byte[] result = s3ClientUnderTest.getUnmodeledObjectAsBytes(S3TypeEnum.DYNAMIC, testKey).get();
+            Assert.assertNotNull(result);
+        } catch (Exception e) {
+            Assert.fail();
+        }
+    }
+
+    @Test
+    public void testUpdateAndGetModeledData() {
+        System.out.println("-- testUpdateAndGetModeledData --");
+        String testKey = "test-json-object";
+        JsonObject jsonObject = new JsonObject()
+                .put("schemaId", "user-schema.json")
+                .put("schemaVersion", 1)
+                .put("data", new JsonObject()
+                        .put("firstName", "New Mickey")
+                        .put("lastName", "Mouse")
+                        .put("phone", "1234567890")
+                        .put("address", new JsonObject()
+                                .put("addressLine1", "123 New Street")
+                                .put("addressLine2", "Suite 100")
+                                .put("city", "Boston")
+                                .put("state", "Massachusetts")
+                                .put("country", "USA")
+                                .put("zip", 12345)
+                        )
+                );
+
+        try {
+            PutObjectResponse response =
+                    s3ClientUnderTest.updateModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject, S3Options.builder().build()).get();
+            Assert.assertNotNull(response);
+        } catch (Exception e) {
+            Assert.fail();
+        }
+
+        try {
+            JsonObject result = s3ClientUnderTest.getModeledObject(S3TypeEnum.DYNAMIC, testKey).get();
+            Assert.assertNotNull(result);
+        } catch (Exception e) {
+            Assert.fail();
+        }
+    }
+
+    @Test
+    public void testUpdateAndGetUnmodeledData() {
+        System.out.println("-- testUpdateAndGetUnmodeledData --");
+        String testKey = "test-bytes";
+        byte[] bytes = new String("updated test data").getBytes();
+
+        Map<String, String> metadata = new HashMap<>();
+        metadata.put("myCustomAttribute", "myCustomValue");
+        S3Options s3Options = S3Options.builder().withMetadataForUnmodeledObject(metadata).build();
+
+        try {
+            PutObjectResponse response =
+                    s3ClientUnderTest.updateUnmodeledObjectAsBytes(S3TypeEnum.DYNAMIC, testKey, bytes, S3Options.builder().build()).get();
+            Assert.assertNotNull(response);
+        } catch (Exception e) {
+            Assert.fail();
+        }
+
+        try {
+            byte[] result = s3ClientUnderTest.getUnmodeledObjectAsBytes(S3TypeEnum.DYNAMIC, testKey).get();
+            Assert.assertNotNull(result);
+        } catch (Exception e) {
+            Assert.fail();
+        }
+    }
+
+    @Test
+    public void testDeleteObject() {
+        System.out.println("-- testDeleteObject --");
+        String testKey = "testDeleteObject";
+
+        // put object
+        try {
+            s3ClientUnderTest.putUnmodeledObjectAsBytes(S3TypeEnum.DYNAMIC, testKey, testKey.getBytes(), S3Options.builder().build()).get();
+        } catch (Exception e) {
+            Assert.fail();
+        }
+
+        // delete object
+        try {
+            boolean isDeleted = s3ClientUnderTest.deleteObject(S3TypeEnum.DYNAMIC, testKey).get();
+            Assert.assertTrue(isDeleted);
+        } catch (Exception e) {
+            Assert.fail();
+        }
+
+        // try to get the deleted object
+        try {
+            byte[] result = s3ClientUnderTest.getUnmodeledObjectAsBytes(S3TypeEnum.DYNAMIC, testKey).get();
+            Assert.fail();
+        } catch (Exception e) {
+            System.out.println("Expected to fail!, e = " + e.getMessage());
+        }
+    }
+
+    @Test
+    public void testDeleteObjects() {
+        System.out.println("-- testDeleteObjects --");
+        List<String> testKeys = new ArrayList<>();
+
+        // put objects
+        try {
+            for (int i = 0; i < 10; i++) {
+                String key = "my-test-key-" + i;
+                testKeys.add(key);
+                s3ClientUnderTest.putUnmodeledObjectAsBytes(S3TypeEnum.DYNAMIC, key, key.getBytes(), S3Options.builder().build()).get();
+            }
+        } catch (Exception e) {
+            Assert.fail();
+        }
+
+        // delete object
+        try {
+            List<String> deletedKeys = s3ClientUnderTest.deleteObjects(S3TypeEnum.DYNAMIC, testKeys).get();
+            Assert.assertEquals(deletedKeys.size(), testKeys.size());
+        } catch (Exception e) {
+            Assert.fail();
+        }
+
+        // try to get the deleted object
+        try {
+            byte[] result = s3ClientUnderTest.getUnmodeledObjectAsBytes(S3TypeEnum.DYNAMIC, testKeys.get(0)).get();
+            Assert.fail();
+        } catch (Exception e) {
+            System.out.println("Expected to fail!, e = " + e.getMessage());
+        }
+    }
+
+    @Test
+    public void testListObjects() {
+        System.out.println("-- testListObjects --");
+        List<String> testKeys = new ArrayList<>();
+
+        S3Options s3Options = S3Options.builder().withMaxKeysToList(10).build();
+
+        // put objects
+        try {
+            for (int i = 0; i < 10; i++) {
+                String key = "my-test-key-to-list/" + i;
+                testKeys.add(key);
+                s3ClientUnderTest.putUnmodeledObjectAsBytes(S3TypeEnum.DYNAMIC, key, key.getBytes(), S3Options.builder().build()).get();
+            }
+        } catch (Exception e) {
+            Assert.fail();
+        }
+
+        // list objects
+        try {
+            ListS3ObjectsResponse response =
+                    s3ClientUnderTest.listObjects(S3TypeEnum.DYNAMIC, "my-test-key-to-list", s3Options).get();
+            Assert.assertNotNull(response);
+            Assert.assertEquals(response.getS3Objects().size(), 10);
+        } catch (Exception e) {
+            Assert.fail();
+        }
+    }
+
+    @Test
+    public void testListObjectsInBatches() {
+        System.out.println("-- testListObjects --");
+        List<String> testKeys = new ArrayList<>();
+
+        S3Options s3Options = S3Options.builder().withMaxKeysToList(5).build();
+
+        // put objects
+        try {
+            for (int i = 0; i < 12; i++) {
+                String key = "my-test-key-to-list-in-batches/" + i;
+                testKeys.add(key);
+                s3ClientUnderTest.putUnmodeledObjectAsBytes(S3TypeEnum.DYNAMIC, key, key.getBytes(), S3Options.builder().build()).get();
+            }
+        } catch (Exception e) {
+            Assert.fail();
+        }
+
+        // list objects - batch 1
+        String continuationToken = null;
+        try {
+            ListS3ObjectsResponse response =
+                    s3ClientUnderTest.listObjects(S3TypeEnum.DYNAMIC, "my-test-key-to-list-in-batches", s3Options).get();
+            Assert.assertNotNull(response);
+            Assert.assertEquals(response.getS3Objects().size(), 5);
+            Assert.assertNotNull(response.getContinuationToken());
+            continuationToken = response.getContinuationToken();
+        } catch (Exception e) {
+            Assert.fail();
+        }
+
+        // list objects - batch 2
+        try {
+            ListS3ObjectsResponse response =
+                    s3ClientUnderTest.listNextBatchOfObjects(S3TypeEnum.DYNAMIC, "my-test-key-to-list-in-batches", continuationToken, s3Options).get();
+            Assert.assertNotNull(response);
+            Assert.assertEquals(response.getS3Objects().size(), 5);
+            Assert.assertNotNull(response.getContinuationToken());
+            continuationToken = response.getContinuationToken();
+        } catch (Exception e) {
+            Assert.fail();
+        }
+
+        // list objects - batch 3
+        try {
+            ListS3ObjectsResponse response =
+                    s3ClientUnderTest.listNextBatchOfObjects(S3TypeEnum.DYNAMIC, "my-test-key-to-list-in-batches", continuationToken, s3Options).get();
+            Assert.assertNotNull(response);
+            Assert.assertEquals(response.getS3Objects().size(), 2);
+            Assert.assertNull(response.getContinuationToken());
+        } catch (Exception e) {
+            Assert.fail();
+        }
     }
 
     @Test
@@ -303,7 +623,7 @@ public class S3ClientImplTest extends S3ClientTestBase {
         Try<CreateMultipartUploadResponse> start = s3ClientUnderTest.createMultipartUpload(S3TypeEnum.DYNAMIC, testName.getMethodName());
         Assert.assertTrue(start.isSuccess());
         String uploadId = start.get().uploadId();
-        Assert.assertTrue(uploadId != null);
+        Assert.assertNotNull(uploadId);
 
         List<CompletedPart> completedParts = new ArrayList<>();
 
@@ -336,7 +656,7 @@ public class S3ClientImplTest extends S3ClientTestBase {
         Try<CreateMultipartUploadResponse> start = s3ClientUnderTest.createMultipartUpload(S3TypeEnum.DYNAMIC, testName.getMethodName());
         Assert.assertTrue(start.isSuccess());
         String uploadId = start.get().uploadId();
-        Assert.assertTrue(uploadId != null);
+        Assert.assertNotNull(uploadId);
 
         List<CompletedPart> completedParts = new ArrayList<>();
 
@@ -349,39 +669,30 @@ public class S3ClientImplTest extends S3ClientTestBase {
         //now abort the upload
         Try<AbortMultipartUploadResponse> abortMultipartUploadResponse = s3ClientUnderTest.abortMultipartUpload(S3TypeEnum.DYNAMIC, testName.getMethodName(), uploadId);
         Assert.assertTrue(abortMultipartUploadResponse.isSuccess());
-        Assert.assertTrue(abortMultipartUploadResponse.get().sdkHttpResponse().statusCode() == 204);
+        Assert.assertEquals(204, abortMultipartUploadResponse.get().sdkHttpResponse().statusCode());
     }
 
 
     @Test
     public void testGetPresignedUrl() throws Exception {
-        JsonObject jsonObject = new JsonObject();
-        jsonObject.put("my-test", "my-value");
-        Try<PutObjectResponse> response = s3ClientUnderTest.putObject(S3TypeEnum.DYNAMIC, testName.getMethodName(), jsonObject, s3Options);
-        Assert.assertTrue("putObject failed with a non-true response", response.isSuccess());
+        String testKey = "testGetPresignedUrl";
+        byte[] testBytes = "Hello World".getBytes();
 
-        Try<String> presignedUrl = s3ClientUnderTest.getPresignedUrl(S3TypeEnum.DYNAMIC, testName.getMethodName(), 10);
-        Assert.assertTrue(presignedUrl.get() != null);
+        try {
+            PutObjectResponse response = s3ClientUnderTest.putUnmodeledObjectAsBytes(S3TypeEnum.DYNAMIC, testKey, testBytes, S3Options.builder().build()).get();
+            Assert.assertNotNull(response);
 
-        String url = presignedUrl.get();
-        Try<byte[]> bytes = s3ClientUnderTest.getPresignedObjectBytes(url);
-        Assert.assertTrue(url.startsWith("https://devkubvir-devtest03-dnp-dynamic.s3.amazonaws.com/dynamic/default/s3ClientApp-Tester/testGetPresignedUrl?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Date="));
-        Assert.assertTrue(url.contains("X-Amz-Credential="));
-        Assert.assertTrue(url.contains("X-Amz-Signature="));
-    }
+            String presignedUrl = s3ClientUnderTest.getPresignedUrl(S3TypeEnum.DYNAMIC, testKey, 10).get();
+            Assert.assertNotNull(presignedUrl);
 
-    public JsonObject getUserData() {
-        return new JsonObject()
-                .put("firstName", "Jane")
-                .put("lastName", "Jane")
-                .put("address", new JsonObject()
-                        .put("addressLine1", "Jane")
-                        .put("addressLine2", "Jane")
-                        .put("city", "Jane")
-                        .put("state", "Jane")
-                        .put("country", "Jane")
-                        .put("zip", 12345)
-                );
+            byte[] bytes = s3ClientUnderTest.getPresignedObjectBytes(presignedUrl).get();
+            Assert.assertTrue(presignedUrl.startsWith("https://devkubvir-devtest03-dnp-dynamic.s3.amazonaws.com/dynamic/default/s3ClientApp-Tester/testGetPresignedUrl?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Date="));
+            Assert.assertTrue(presignedUrl.contains("X-Amz-Credential="));
+            Assert.assertTrue(presignedUrl.contains("X-Amz-Signature="));
+        } catch (Exception e) {
+            System.out.println("Error, e = " + e.getMessage());
+            Assert.fail();
+        }
     }
 
 }

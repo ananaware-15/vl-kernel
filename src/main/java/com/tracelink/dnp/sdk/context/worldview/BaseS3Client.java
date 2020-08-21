@@ -4,10 +4,10 @@ import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.worldview.s3.ListS3ObjectsResponse;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
-import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.models.s3.DynamicS3;
@@ -194,6 +194,7 @@ public abstract class BaseS3Client {
         bucketMap = s3Configuration.getConfiguredBuckets().stream()
                 .collect(Collectors.toMap(S3BucketConfiguration::getBucketName, Function.identity()));
         s3TypeToBucketMap = getBucketNamesForS3TypeMap();
+
         // Potentially local vars
         Boolean failOnClassNotMapped = s3Configuration.getFailOnClassNotMapped();
     }
@@ -383,23 +384,25 @@ public abstract class BaseS3Client {
      * @return metadata map
      */
     protected Map<String, String> getObjectMetadataInternal(S3TypeEnum s3TypeEnum, String keyRelative) {
-        if (!isEmpty(keyRelative)) {
-            String bucket = getBucketByType(s3TypeEnum);
-            String fullKey = generateKey(s3TypeEnum, keyRelative);
-            HeadObjectRequest request = HeadObjectRequest.builder()
-                    .bucket(bucket)
-                    .key(fullKey)
-                    .build();
-            try {
-                HeadObjectResponse response = s3Client.headObject(request);
-                return response.metadata();
-            } catch (NoSuchKeyException e) {
-                contextLogger.info(
-                        String.format("Trying to get metadata for object, which does not exists (bucket=%s, key=%s)",
-                                bucket, fullKey));
-            }
+        if (isEmpty(keyRelative)) {
+            return null;
         }
-        return null;
+
+        String bucket = getBucketByType(s3TypeEnum);
+        String fullKey = generateKey(s3TypeEnum, keyRelative);
+        HeadObjectRequest request = HeadObjectRequest.builder()
+                .bucket(bucket)
+                .key(fullKey)
+                .build();
+        try {
+            HeadObjectResponse response = s3Client.headObject(request);
+            return response.metadata();
+        } catch (NoSuchKeyException e) {
+            contextLogger.info(
+                    String.format("Trying to get metadata for object, which does not exists (bucket=%s, key=%s)",
+                            bucket, fullKey));
+            return null;
+        }
     }
 
     /**
@@ -436,9 +439,9 @@ public abstract class BaseS3Client {
      * @param keyRelative       keyRelative
      * @param maxKeys           maxKeys
      * @param continuationToken continuationToken (null for listObjects)
-     * @return {@code ListObjectsV2Response}
+     * @return {@code ListS3ObjectsResponse}
      */
-    protected ListObjectsV2Response listObjectsInternal(
+    protected ListS3ObjectsResponse listObjectsInternal(
             S3TypeEnum s3TypeEnum,
             String keyRelative,
             int maxKeys,
@@ -470,64 +473,51 @@ public abstract class BaseS3Client {
             }
         });
 
-        return ListObjectsV2Response.builder()
-                .isTruncated(responseFromS3.isTruncated())
-                .contents(filteredObjects) // adding only filtered objects
-                .name(responseFromS3.name())
-                .prefix(responseFromS3.prefix())
-                .delimiter(responseFromS3.delimiter())
-                .maxKeys(responseFromS3.maxKeys())
-                .commonPrefixes(responseFromS3.commonPrefixes())
-                .encodingType(responseFromS3.encodingType())
-                .keyCount(responseFromS3.keyCount())
-                .continuationToken(responseFromS3.continuationToken())
-                .nextContinuationToken(responseFromS3.nextContinuationToken())
-                .startAfter(responseFromS3.startAfter()).build();
+        return ListS3ObjectsResponse.builder()
+                .withContinuationToken(responseFromS3.nextContinuationToken())
+                .withS3Objects(filteredObjects) // adding only filtered objects
+                .build();
     }
 
     /**
-     * Get schemaId from metadata
+     * Get schemaId from jsonObject
      *
-     * @param metadata metadata
+     * @param jsonObject jsonObject
      * @return schemaId
      * @throws BadRequestException if schemaId is not found
      */
-    protected String getSchemaIdFromMetadata(Map<String, String> metadata) throws BadRequestException {
+    protected String getSchemaIdFromJsonObject(JsonObject jsonObject) throws BadRequestException {
         // check if null
-        if (metadata == null) {
-            throw new BadRequestException("metadata is null");
+        if (jsonObject == null || !jsonObject.containsKey("schemaId")) {
+            throw new BadRequestException("jsonObject or schemaId in jsonObject is null");
         }
 
-        // check if metadata contains schemaId and is not empty
-        if (metadata.containsKey("schemaId") && !StringUtils.isEmpty(metadata.get("schemaId"))) {
-            return metadata.get("schemaId");
+        // check if schemaId and is blank
+        if (!StringUtils.isBlank(jsonObject.getMap().get("schemaId").toString())) {
+            return jsonObject.getMap().get("schemaId").toString();
         } else {
-            throw new BadRequestException("metadata does not contain schemaId or is empty");
+            throw new BadRequestException("schemaId is blank");
         }
     }
 
     /**
-     * Get schemaVersion in metadata
+     * Get schemaVersion in jsonObject
      *
-     * @param metadata metadata
+     * @param jsonObject jsonObject
      * @return schemaVersion
      * @throws BadRequestException if schemaVersion is not found
      */
-    protected int getSchemaVersionFromMetadata(Map<String, String> metadata) throws BadRequestException {
+    protected int getSchemaVersionFromJsonObject(JsonObject jsonObject) throws BadRequestException {
         // check if null
-        if (metadata == null) {
-            throw new BadRequestException("metadata is null");
+        if (jsonObject == null || !jsonObject.containsKey("schemaVersion")) {
+            throw new BadRequestException("jsonObject or schemaVersion in jsonObject is null");
         }
 
-        // check if metadata contains schemaId and is not empty
-        if (metadata.containsKey("schemaVersion") && !StringUtils.isEmpty(metadata.get("schemaVersion"))) {
-            try {
-                return Integer.parseInt(metadata.get("schemaVersion"));
-            } catch (Exception e) {
-                throw new BadRequestException("schemaVersion in metadata must be an integer");
-            }
+        // check if schemaVersion and is blank
+        if (!StringUtils.isBlank(jsonObject.getMap().get("schemaVersion").toString())) {
+            return Integer.parseInt(jsonObject.getMap().get("schemaVersion").toString());
         } else {
-            throw new BadRequestException("metadata does not contain schemaId or is empty");
+            throw new BadRequestException("schemaVersion is blank");
         }
     }
 
@@ -600,8 +590,8 @@ public abstract class BaseS3Client {
         metadata.keySet().forEach(key -> {
             // add only schema-defined attributes
             // schema-defined attributes will have "schema" prefix
-            if (key.startsWith("schema")) {
-                String keyWithoutPrefix = key.split("schema")[1];
+            if (key.startsWith("schema-")) {
+                String keyWithoutPrefix = key.split("schema-")[1];
                 jsonObject.put(keyWithoutPrefix, metadata.get(key));
             }
         });
@@ -615,21 +605,25 @@ public abstract class BaseS3Client {
     /*
         Exceptions
      */
-    protected InternalServerErrorException throwInternalServerError(Throwable throwable) {
-        return new InternalServerErrorException("IntervalServerError [500]", throwable);
-    }
 
-    protected NotFoundException createNotFoundException(String bucket, String fullKey) {
-        return new NotFoundException(String.format("S3 object in bucket %s with fullKey %s does not exist",
-                bucket,
-                fullKey));
-    }
-
-    protected BadRequestException keyRelativeEmptyException() {
+    protected BadRequestException emptyKeyRelativeException() {
         return new BadRequestException("keyRelative cannot be empty");
     }
 
-    protected AccessDeniedException throwAccessDeniedException(Throwable throwable) {
-        return new AccessDeniedException("Access Denied", throwable);
+    protected BadRequestException keyRelativeNotFoundException(String keyRelative) {
+        return new BadRequestException(String.format("keyRelative %s not found", keyRelative));
+    }
+
+    protected BadRequestException keyAlreadyExistsException(String keyRelative) {
+        return new BadRequestException(String.format("keyRelative %s already exists", keyRelative));
+    }
+
+    protected BadRequestException schemaNotFoundException(String schemaId, int schemaVersion) {
+        return new BadRequestException(String.format("Schema not found, schemaId:%s, schemaVersion:%d",
+                schemaId, schemaVersion));
+    }
+
+    protected AccessDeniedException accessDeniedException() {
+        return new AccessDeniedException("Access Denied");
     }
 }

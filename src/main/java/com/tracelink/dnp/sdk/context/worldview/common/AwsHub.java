@@ -13,6 +13,8 @@ import com.tracelink.dnp.sdk.context.worldview.S3ClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
+import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.vertx.reactivex.core.Vertx;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
@@ -26,11 +28,10 @@ import java.util.concurrent.TimeUnit;
 public class AwsHub {
 
     private static final Map<String, AwsHub> CONCURRENT_HUBMAP = Maps.newConcurrentMap();
-
-    private final Vertx vertx;
     private final AwsClientConfiguration clientConfig;
     private final ContextLogger contextLogger;
     private final AwsClientsCache clientsCache;
+    private SchemaValidator schemaValidator;
 
     // supported client classes
     private static final List<Class<?>> SUPPORTED_CLASSES = Arrays.asList(
@@ -44,13 +45,32 @@ public class AwsHub {
      * @param vertx         Vertx instance
      * @param contextLogger Shared Logger {@link ContextLogger}
      * @param moduleContext Module context
+     * @throws Exception in case of not able to initialize schema validator
      */
-    private AwsHub(Vertx vertx, ContextLogger contextLogger, ModuleContext moduleContext) {
-        this.vertx = vertx;
+    private AwsHub(Vertx vertx, ContextLogger contextLogger, ModuleContext moduleContext) throws Exception {
         this.clientConfig = AwsClientConfigRegistry.getConfig(contextLogger, moduleContext);
         this.contextLogger = contextLogger;
         // (cache size: 50, time to live: 60 minutes)
         this.clientsCache = new AwsClientsCache(50, 60, TimeUnit.MINUTES, SUPPORTED_CLASSES);
+
+        SchemasRepo schemasRepo = SchemasRepo.getInstance(vertx, contextLogger);
+        this.schemaValidator = new SchemaValidator();
+
+        // fetch the app schemas and init schema validator
+        String appName = moduleContext.getAppName();
+        Try.run(() -> {
+            schemasRepo.getSchemasForApp(appName)
+                    .doOnSuccess(schemas -> {
+                        List<String> schemasList = new ArrayList<>(schemas.values());
+                        schemaValidator.loadSchemas(schemasList);
+                        contextLogger.info(String.format("Successfully loaded schemas for app:%s", appName));
+                    })
+                    .doOnError(throwable -> {
+                        contextLogger.error(String.format("Unable to fetch schemas for app:%s", appName));
+                    });
+        })
+                .onFailure(throwable -> contextLogger.error("Failed to initialize SchemaValidator", throwable))
+                .orElseThrow(throwable -> new Exception("Failed to initialize SchemaValidator", throwable));
     }
 
     /**
@@ -60,8 +80,10 @@ public class AwsHub {
      * @param contextLogger Shared Logger {@link ContextLogger}
      * @param moduleContext Module context
      * @return AwsHub. This is just a control container to manage AWS clients.
+     * @throws Exception in case of not able to initialize schema validator
      */
-    public static AwsHub getInstance(Vertx vertx, ContextLogger contextLogger, ModuleContext moduleContext) {
+    public static AwsHub getInstance(Vertx vertx, ContextLogger contextLogger, ModuleContext moduleContext)
+            throws Exception {
         String module = moduleContext.getModuleName();
         if (!CONCURRENT_HUBMAP.containsKey(module)) {
             CONCURRENT_HUBMAP.put(module, new AwsHub(vertx, contextLogger, moduleContext));
@@ -112,17 +134,6 @@ public class AwsHub {
                     S3MetricRegistry s3MetricRegistry =
                             new S3MetricRegistry(S3ClientImpl.class, eventHeaders.appName());
 
-                    // get schemas
-                    List<String> appSchemas;
-                    try {
-                        appSchemas = new ArrayList<>(getSchemasForApp(eventHeaders.appName()).values());
-                    } catch (Exception e) {
-                        contextLogger.error(
-                                String.format("Unable to fetch schemas for app: %s, "
-                                        + "hence cannot initialize S3Client", eventHeaders.appName()));
-                        throw e;
-                    }
-
                     // create worldview s3 client instance
                     S3Client s3Client;
                     try {
@@ -131,8 +142,8 @@ public class AwsHub {
                                 clientConfig,
                                 awsS3Client,
                                 awsS3AsyncClient,
-                                appSchemas,
                                 s3MetricRegistry,
+                                schemaValidator,
                                 contextLogger);
                     } catch (Exception e) {
                         contextLogger.error(
@@ -196,25 +207,14 @@ public class AwsHub {
                     S3MetricRegistry s3MetricRegistry =
                             new S3MetricRegistry(S3ClientRxImpl.class, eventHeaders.appName());
 
-                    // get schemas
-                    Map<String, String> appSchemas;
-                    try {
-                        appSchemas = getSchemasForApp(eventHeaders.appName());
-                    } catch (Exception e) {
-                        contextLogger.error(
-                                String.format("Unable to fetch schemas for app: %s, "
-                                        + "hence cannot initialize S3Client", eventHeaders.appName()));
-                        throw e;
-                    }
-
                     // create worldview s3 client rx instance
                     S3ClientRx s3ClientRx = new S3ClientRxImpl(
                             eventHeaders,
                             clientConfig,
                             awsS3Client,
                             awsS3AsyncClient,
-                            appSchemas,
                             s3MetricRegistry,
+                            schemaValidator,
                             contextLogger);
 
                     // add the client to the cache
@@ -253,23 +253,5 @@ public class AwsHub {
             }
         }
         return null;
-    }
-
-    /**
-     * @param appName Application name
-     * @return Schemas
-     * @throws InternalServerErrorException If unable to fetch schemas for the app
-     */
-    private Map<String, String> getSchemasForApp(String appName) throws InternalServerErrorException {
-        // try to get schemas from SchemasRepo
-        try {
-            return SchemasRepo
-                    .getInstance(this.vertx, contextLogger)
-                    .getSchemasForApp(appName).blockingGet();
-        } catch (Exception e) {
-            contextLogger.info(String.format("Unable to fetch schemas for application: %s", appName));
-            throw new InternalServerErrorException(
-                    String.format("Unable to fetch schemas for application: %s", appName), e);
-        }
     }
 }

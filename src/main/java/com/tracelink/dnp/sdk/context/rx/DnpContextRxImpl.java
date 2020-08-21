@@ -109,7 +109,7 @@ public class DnpContextRxImpl implements DnpContextRx {
             EventHeaders eventHeaders,
             ContextLogger logger,
             ModuleContext moduleContext)
-            throws InternalServerErrorException {
+            throws Exception {
         return AwsHub.getInstance(vertx, logger, moduleContext).getS3ClientRx(eventHeaders);
     }
 

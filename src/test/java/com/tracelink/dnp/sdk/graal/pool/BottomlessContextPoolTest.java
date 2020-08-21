@@ -42,7 +42,7 @@ public class BottomlessContextPoolTest {
 
     @Test
     public void borrowReturnContextTest() {
-        GraalContextPool pool = new BottomlessContextPool(graalEngine, Maps.newHashMap());
+        GraalContextPool pool = new BottomlessContextPool(graalEngine, Maps.newHashMap(), "test");
 
         // Borrow a context
         Try<Context> contextTry = pool.borrowContext();
@@ -76,7 +76,7 @@ public class BottomlessContextPoolTest {
         configMap.put("jsContextMaxTotal", maxTotal);
         configMap.put("jsContextOptions", Json.encode(jsContextOptions));
 
-        BottomlessContextPool pool = new BottomlessContextPool(graalEngine, configMap);
+        BottomlessContextPool pool = new BottomlessContextPool(graalEngine, configMap, "test");
         assertThat(pool.borrowContext().isSuccess(), is(true));
 
         Map<String, Object> cfg = pool.getConfig();

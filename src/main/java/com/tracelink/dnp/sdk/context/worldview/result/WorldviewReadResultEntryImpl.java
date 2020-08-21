@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.context.worldview.result;
 
 import com.tracelink.dnp.api.context.worldview.tldb.result.Metadata;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResultEntry;
+import org.graalvm.polyglot.HostAccess;
 
 import java.util.Optional;
 
@@ -26,16 +27,19 @@ public class WorldviewReadResultEntryImpl implements ReadResultEntry {
         }
     }
 
+    @HostAccess.Export
     @Override
     public Optional<String> primaryKey() {
         return Optional.ofNullable(primaryKey);
     }
 
+    @HostAccess.Export
     @Override
     public Optional<String> payload() {
         return Optional.ofNullable(payload);
     }
 
+    @HostAccess.Export
     @Override
     public Optional<Metadata> metadata() {
         return Optional.ofNullable(metadata);

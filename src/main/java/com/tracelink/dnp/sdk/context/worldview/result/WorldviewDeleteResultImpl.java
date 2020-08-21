@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.context.worldview.result;
 
 
 import com.tracelink.dnp.api.context.worldview.tldb.result.DeleteResult;
+import org.graalvm.polyglot.HostAccess;
 
 import java.util.List;
 
@@ -35,11 +36,13 @@ public class WorldviewDeleteResultImpl implements DeleteResult {
         this.dbTxId = batchWriteResult.getDbTxId();
     }
 
+    @HostAccess.Export
     @Override
     public long getDbTxId() {
         return dbTxId;
     }
 
+    @HostAccess.Export
     @Override
     public List<String> keys() {
         return keys;

@@ -23,31 +23,29 @@ import org.elasticsearch.client.Response;
 import org.elasticsearch.client.RestHighLevelClient;
 
 import java.time.LocalDateTime;
-import java.util.*;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 /**
  * An Elasticsearch client reactive based api.
  */
 public class ElasticSearchClientRxImpl implements ElasticSearchClient {
-    private final static boolean ENABLE_SCHEMA_VALIDATION = false;
     private final RestHighLevelClient restHighLevelClient;
-    private final EventHeaders eventHeaders;
-    private final ObjectMapper objectMapper = new ObjectMapper();
     private final SchemaValidator schemaValidator;
 
     /**
-     * Constructor with ES high level client
-     * @param restHighLevelClient the client to use for interacting w/ elasticsearch
+     * Constructor
+     * @param eventHeaders the eventHeaders
+     * @param schemaValidator the schemaValidator to use
+     * @param restHighLevelClient the RestHighLevelClient instance to use
      */
-    public ElasticSearchClientRxImpl(EventHeaders eventHeaders, SchemaValidator schemaValidator, RestHighLevelClient restHighLevelClient) {
-        this.eventHeaders = eventHeaders;
+    public ElasticSearchClientRxImpl(EventHeaders eventHeaders,
+                                     SchemaValidator schemaValidator,
+                                     RestHighLevelClient restHighLevelClient) {
         this.schemaValidator = schemaValidator;
         this.restHighLevelClient = restHighLevelClient;
-    }
-
-    public boolean isEnableSchemaValidation() {
-        return ENABLE_SCHEMA_VALIDATION;
     }
 
     /**
@@ -70,29 +68,32 @@ public class ElasticSearchClientRxImpl implements ElasticSearchClient {
      *
      * @param indexType type of ES index to write to
      * @param payload   list of json documents (each as String), to be indexed
+     * @param logger    an instance of ContextLogger to use for logging
      * @return A Single {@link BulkResponse} object containing the information
      *     returned by Amazon elasticsearch for the index request.
      */
     public Single<BulkResponse> index(ESIndexEnumType indexType, List<String> payload, ContextLogger logger) {
         BulkRequest request = new BulkRequest();
-
+        logger.debug("received index request for {} with payload size {}",indexType,payload.size());
         Try<BulkResponse> bulkResponseTry = Try.of(() -> {
-                Map<Boolean, List<ElasticSearchValidationResult>> toJson = payload.stream()
-                        .map(s -> { return this.validateDoc(s); } )
-                        .collect(Collectors.partitioningBy(vr -> vr.getResult().isSuccess()));
+            Map<Boolean, List<ElasticSearchValidationResult>> toJson = payload.stream()
+                    .map(this::validateDoc)
+                    .collect(Collectors.partitioningBy(vr -> vr.getResult().isSuccess()));
 
-                List<ElasticSearchValidationResult> successes = toJson.getOrDefault(Boolean.TRUE, Collections.emptyList());
-                List<ElasticSearchValidationResult> failures = toJson.getOrDefault(Boolean.FALSE, Collections.emptyList());
+            List<ElasticSearchValidationResult> successes = toJson.getOrDefault(Boolean.TRUE, Collections.emptyList());
+            List<ElasticSearchValidationResult> failures = toJson.getOrDefault(Boolean.FALSE, Collections.emptyList());
 
-                if (failures.size()>0) {
-                    throw new ElasticSearchValidationException("unable to validate 1 or more supplied docs", failures);
-                }
+            if ( failures.size() > 0 ) {
+                throw new ElasticSearchValidationException("unable to validate 1 or more supplied docs", failures);
+            }
 
-                successes.stream().map( s -> s.getResult().get().getMap() )
-                        .map( mitem -> toIndexRequest(getIndexByType(indexType), mitem) )
-                        .forEachOrdered(request::add);
-                BulkResponse bulkResponse = restHighLevelClient.bulk(request, RequestOptions.DEFAULT);
-                return bulkResponse;
+            successes.stream().map( s -> s.getResult().get().getMap() )
+                    .map( mitem -> toIndexRequest(getIndexByType(indexType), mitem) )
+                    .forEachOrdered(request::add);
+            logger.debug("sending bulkrequest to ES");
+            BulkResponse bulkResponse = restHighLevelClient.bulk(request, RequestOptions.DEFAULT);
+            logger.debug("bulkrequest response received from ES");
+            return bulkResponse;
         });
         return bulkResponseTry.toSingle();
     }
@@ -101,10 +102,6 @@ public class ElasticSearchClientRxImpl implements ElasticSearchClient {
      * Converts the supplied Map document into an Elasticsearch IndexRequest object.
      * If exists, the id in the document will be used as part of the Elasticsearch unique identifier (eg. the _id)
      * TODO: determine what other pieces of data are used to construct this id
-     *
-     * @param indexName
-     * @param doc
-     * @return the IndexRequest
      */
     private IndexRequest toIndexRequest(String indexName, Map<String, Object> doc) {
         if (doc.containsKey("id")) {

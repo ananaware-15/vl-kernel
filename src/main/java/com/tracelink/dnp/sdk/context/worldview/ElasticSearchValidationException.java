@@ -17,12 +17,12 @@ public class ElasticSearchValidationException extends com.tracelink.dnp.api.exce
         this.failedItems = failedItems;
     }
 
-    public ElasticSearchValidationException(String msg, Throwable e) {
-        super(msg, e);
+    public ElasticSearchValidationException(String msg, Throwable throwable) {
+        super(msg, throwable);
     }
 
-    public ElasticSearchValidationException(String msg, Throwable e, List<ElasticSearchValidationResult> failedItems) {
-        super(msg, e);
+    public ElasticSearchValidationException(String msg, Throwable throwable, List<ElasticSearchValidationResult> failedItems) {
+        super(msg, throwable);
         this.failedItems = failedItems;
     }
 

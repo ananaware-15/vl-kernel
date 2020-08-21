@@ -40,13 +40,11 @@ public class ElasticSearchClientImpl implements ElasticSearchClient {
         this.restHighLevelClient = restHighLevelClient;
         this.schemaValidator = schemaValidator;
     }
-    @Override
-    public Try<Response> index(ESTypeEnum indexType, List<String> payload) {
-        return null;
-    }
+
     /**
      * {@inheritDoc}
      */
+    @Override
     public Try<BulkResponse> index(ESTypeEnum indexType, List<String> payload, ContextLogger logger) {
         return Try.of(() -> {
             BulkRequest request = new BulkRequest();
@@ -116,7 +114,7 @@ public class ElasticSearchClientImpl implements ElasticSearchClient {
      * {@inheritDoc}
      */
     @Override
-    public Try<Response> update(ESTypeEnum esTypeEnum, List<String> list) {
+    public Try<BulkResponse> update(ESTypeEnum esTypeEnum, List<String> list, ContextLogger contextLogger) {
         return null;
     }
 
@@ -124,7 +122,7 @@ public class ElasticSearchClientImpl implements ElasticSearchClient {
      * {@inheritDoc}
      */
     @Override
-    public Try<Response> upsert(ESTypeEnum esTypeEnum, List<String> list) {
+    public Try<BulkResponse> upsert(ESTypeEnum esTypeEnum, List<String> list, ContextLogger contextLogger) {
         return null;
     }
 
@@ -132,7 +130,7 @@ public class ElasticSearchClientImpl implements ElasticSearchClient {
      * {@inheritDoc}
      */
     @Override
-    public Try<Response> get(ESTypeEnum indexType, List<String> keys) {
+    public Try<Response> get(ESTypeEnum indexType, List<String> keys, ContextLogger contextLogger) {
         return Try.of(() -> {
             String schemaName = "employee";
             JsonObject query = JsonObject.of(
@@ -153,7 +151,8 @@ public class ElasticSearchClientImpl implements ElasticSearchClient {
     /**
      * {@inheritDoc}
      */
-    public Try<Response> delete(ESTypeEnum indexType, List<String> keys) {
+    @Override
+    public Try<Response> delete(ESTypeEnum indexType, List<String> keys, ContextLogger contextLogger) {
         return Try.of(() -> {
             String schemaName = "employee";
             JsonObject query = JsonObject.of(
@@ -173,8 +172,10 @@ public class ElasticSearchClientImpl implements ElasticSearchClient {
     /**
      * {@inheritDoc}
      */
+    @Override
     public Try<Response> search(ESTypeEnum indexType,
-                                QueryObject queryObject) {
+                                QueryObject queryObject,
+                                ContextLogger contextLogger) {
         return Try.of(() -> {
 
             JsonObject query = JsonObject.of(

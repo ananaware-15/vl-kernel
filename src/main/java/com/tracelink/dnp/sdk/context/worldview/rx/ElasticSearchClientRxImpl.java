@@ -12,7 +12,6 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.reactivex.Single;
-import io.reactivex.schedulers.Schedulers;
 import org.elasticsearch.action.DocWriteRequest;
 import org.elasticsearch.action.bulk.BulkRequest;
 import org.elasticsearch.action.bulk.BulkResponse;
@@ -154,17 +153,12 @@ public class ElasticSearchClientRxImpl implements ElasticSearchClientRx {
     }
 
     @Override
-    public Single<Response> index(ESTypeEnum indexType, List<String> payload) {
+    public Single<BulkResponse> update(ESTypeEnum indexType, List<String> payload, ContextLogger contextLogger) {
         return null;
     }
 
     @Override
-    public Single<Response> update(ESTypeEnum indexType, List<String> payload) {
-        return null;
-    }
-
-    @Override
-    public Single<Response> upsert(ESTypeEnum indexType, List<String> payload) {
+    public Single<BulkResponse> upsert(ESTypeEnum indexType, List<String> payload, ContextLogger contextLogger) {
         return null;
     }
 
@@ -174,7 +168,7 @@ public class ElasticSearchClientRxImpl implements ElasticSearchClientRx {
      * @return A Try {@link Response} object containing the information
      * returned by Elasticsearch.
      */
-    public Single<Response> get(ESTypeEnum indexType, List<String> keys) {
+    public Single<Response> get(ESTypeEnum indexType, List<String> keys, ContextLogger contextLogger) {
 
         return Try.of(() -> {
             String schemaName = "employee";
@@ -199,7 +193,7 @@ public class ElasticSearchClientRxImpl implements ElasticSearchClientRx {
      * @return A Try {@link Response} object containing the information
      * returned by Elasticsearch.
      */
-    public Single<Response> delete(ESTypeEnum indexType, List<String> keys) {
+    public Single<Response> delete(ESTypeEnum indexType, List<String> keys, ContextLogger contextLogger) {
         return Try.of(() -> {
             String schemaName = "employee";
             JsonObject query = JsonObject.of(
@@ -217,7 +211,7 @@ public class ElasticSearchClientRxImpl implements ElasticSearchClientRx {
     }
 
     @Override
-    public Single<Response> search(ESTypeEnum indexType, QueryObject queryObject) {
+    public Single<Response> search(ESTypeEnum indexType, QueryObject queryObject, ContextLogger contextLogger) {
         return Try.of(() -> {
             JsonObject query = JsonObject.of(
                     Map.of("query",  "data.\\*:(" + queryObject.getQueryString() + ") AND "

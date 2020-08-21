@@ -188,7 +188,8 @@ public class ElasticSearchClientImplTest {
                 .build();
         Try<Response> searchResponse = elasticsearchClient.search(
                 ESTypeEnum.MUTABLE,
-                queryObject
+                queryObject,
+                contextLogger
                 );
         String searchResult = IOUtils.toString(searchResponse.get().getEntity().getContent(), StandardCharsets.UTF_8);
 
@@ -199,7 +200,7 @@ public class ElasticSearchClientImplTest {
     @Ignore
     @Test
     public void testGet() throws IOException {
-        Try<Response> getResponse = elasticsearchClient.get(ESTypeEnum.MUTABLE, Arrays.asList("1", "2"));
+        Try<Response> getResponse = elasticsearchClient.get(ESTypeEnum.MUTABLE, Arrays.asList("1", "2"), contextLogger);
         String getResult = IOUtils.toString(getResponse.get().getEntity().getContent(), StandardCharsets.UTF_8);
 
         System.out.println("****** Get employee ******");
@@ -209,7 +210,7 @@ public class ElasticSearchClientImplTest {
     @Ignore
     @Test
     public void testDelete() throws IOException {
-        Try<Response> deleteResponse = elasticsearchClient.delete(ESTypeEnum.MUTABLE, Arrays.asList("4"));
+        Try<Response> deleteResponse = elasticsearchClient.delete(ESTypeEnum.MUTABLE, Arrays.asList("4"), contextLogger);
         String deleteResult = IOUtils.toString(deleteResponse.get().getEntity().getContent(), StandardCharsets.UTF_8);
 
         System.out.println("****** Delete employee ******");

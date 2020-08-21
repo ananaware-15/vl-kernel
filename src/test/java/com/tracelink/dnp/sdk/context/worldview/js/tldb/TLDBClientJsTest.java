@@ -43,6 +43,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertThat;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.assertFalse;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -236,6 +237,67 @@ public class TLDBClientJsTest extends JsTestBase  {
 
             assertTrue(term.getFtsInfo().getSortFieldMap().containsKey("sortField"));
             assertTrue(term.getFtsInfo().getSortFieldMap().get("sortField"));
+
+            return Single.just(result);
+        });
+
+        HelloRequest request = new HelloRequest(message);
+        AtomicBoolean complete = new AtomicBoolean(false);
+
+        asyncExecute(request)
+                .doOnSuccess(data -> {
+                    assertThat(data, is(not(emptyOrNullString())));
+
+                    Map<String, Object> response = Json.decodeValue(data, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
+
+                    long dbTxId = Long.parseLong(response.get("dbTxId").toString());
+                    assertEquals(result.dbTxId, dbTxId);
+                    complete.set(true);
+                })
+                .test()
+                .assertNoErrors();
+        assertThat(complete.get(), is(true));
+    }
+
+    @Test
+    public void testTLDBQueryLatest() {
+        final String message = "queryLatest";
+        MockTLDBReadResult result = new MockTLDBReadResult();
+        result.dbTxId = 100;
+
+        PowerMockito.when(tldbClient.queryLatest(any(), any())).thenAnswer(inv -> {
+            Query tldbQuery = inv.getArgument(0);
+            assertEquals(50, tldbQuery.getMaximumResults());
+            assertEquals(Query.KeyFormat.PRIMARY_KEY, tldbQuery.getKeyFormat());
+            assertEquals("pagingInfo", tldbQuery.getPagingInfo());
+
+            // Assert Predicate
+            var predicates = tldbQuery.getPredicates();
+            assertEquals(1, predicates.size());
+            var predicate = predicates.get(0);
+            assertEquals(LogicalOperator.OR, predicate.getLogicalOperator());
+
+            // Assert Clauses
+            var clauses = predicate.getClauses();
+            assertEquals(1, clauses.size());
+            var clause = clauses.get(0);
+            assertTrue(clause instanceof Term);
+            var term = (Term)clause;
+            assertEquals(ComparisonOperator.GE, term.getComparisonOperator());
+            assertEquals("schemaId", term.getSchemaId());
+            assertEquals("attributeName", term.getAttributeName());
+
+            assertEquals(1, term.getConstants().length);
+            assertEquals("constant", term.getConstants()[0]);
+
+            // Assert FtsInfo
+            assertNotNull(term.getFtsInfo());
+            assertEquals(1, term.getFtsInfo().getPageIndex());
+            assertEquals("value", term.getFtsInfo().getValue());
+            assertEquals(1, term.getFtsInfo().getSortFieldMap().size());
+
+            assertTrue(term.getFtsInfo().getSortFieldMap().containsKey("sortField"));
+            assertFalse(term.getFtsInfo().getSortFieldMap().get("sortField"));
 
             return Single.just(result);
         });

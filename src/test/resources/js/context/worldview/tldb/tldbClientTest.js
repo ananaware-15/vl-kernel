@@ -73,6 +73,36 @@ async function query(context, event) {
     return await context.worldview().tldb().query(tldbQuery, readContext);
 }
 
+/** TLDB queryLatest example **/
+async function queryLatest(context, event) {
+    const readContext = context.worldview().tldb().createReadContext();
+
+    const tldbTerm = context.worldview().tldb().createQueryTerm();
+    tldbTerm.setComparisonOperator('GE');
+    tldbTerm.setSchemaId('schemaId');
+    tldbTerm.setAttributeName('attributeName');
+    tldbTerm.setConstants(['constant']);
+
+    const tldbFtsInfo = tldbTerm.createTLDBFtsInfo();
+    tldbFtsInfo.setValue('value');
+    tldbFtsInfo.setPageIndex(1);
+    tldbFtsInfo.setSortFields({ 'sortField': 'DESCENDING'});
+
+    tldbTerm.setFtsInfo(tldbFtsInfo);
+
+    const tldbPredicate = context.worldview().tldb().createQueryPredicate();
+    tldbPredicate.setLogicalOperator('OR');
+    tldbPredicate.addClause(tldbTerm);
+
+    const tldbQuery = context.worldview().tldb().createQuery();
+    tldbQuery.setMaximumResults(50);
+    tldbQuery.setKeyFormat('PRIMARY_KEY');
+    tldbQuery.setPagingInfo('pagingInfo');
+    tldbQuery.addPredicate(tldbPredicate);
+
+    return await context.worldview().tldb().queryLatest(tldbQuery, readContext);
+}
+
 /** TLDB insertOne example **/
 async function insertOne(context, event) {
     const writeContext = context.worldview().tldb().createWriteContext();
@@ -102,7 +132,6 @@ async function deleteOne(context, event) {
  */
 async function handleEvent(context, event) {
     // TODO: use TLDB results (e.g. ReadResult) in javascript!
-    // TODO: test queryLatest
     switch(event.message) {
         case 'getOne':
             return await getOne(context, event);
@@ -114,6 +143,8 @@ async function handleEvent(context, event) {
             return await scanLatest(context, event);
         case 'query':
             return await query(context, event);
+        case 'queryLatest':
+            return await queryLatest(context, event);
         case 'insertOne':
             return await insertOne(context, event);
         case 'saveOne':

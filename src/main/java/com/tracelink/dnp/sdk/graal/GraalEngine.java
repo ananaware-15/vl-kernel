@@ -35,7 +35,6 @@ import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import static com.tracelink.dnp.sdk.utils.JsUtils.JS_DIRECTORY;
 import static com.tracelink.dnp.utils.ResourceUtils.loadResource;
 
 public class GraalEngine {
@@ -200,7 +199,7 @@ public class GraalEngine {
         // The resulting folder is rooted at the path you specified, and JavaScript code won't be able to "escape"
         // that root by using ../../...
         // In other words, it behaves as is the root folder was the root of the filesystem.
-        var fileSystemFolder = FilesystemFolder.create(JS_DIRECTORY + "/" + moduleName);
+        var fileSystemFolder = FilesystemFolder.create(JsUtils.JS_DIRECTORY + "/" + moduleName);
         Require.enable(context, fileSystemFolder);
 
         // Override the default load function to allow proper mapping of file for debugging

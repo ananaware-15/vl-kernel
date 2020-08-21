@@ -37,6 +37,7 @@ import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
+import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
@@ -51,7 +52,9 @@ import java.util.stream.Stream;
 
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
+import static org.hamcrest.Matchers.matchesPattern;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertThat;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
@@ -66,13 +69,15 @@ import static org.powermock.api.mockito.PowerMockito.mockStatic;
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 @PrepareForTest({MPFConfigRetrieverRegistry.class, ProducerRegistry.class, KafkaProducer.class, ApplicationHealthCheck.class})
 public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
-    private final String appName = "testApp";
-    private final String moduleName = "testModule";
+    private static final String appName = "qe";
+    private static final String moduleName = "module-qe";
 
+    @Mock
     private io.vertx.core.Vertx vertx;
-    ModuleContext moduleContext;
-    TLApplicationVerticle parentVerticle;
-    DnpApplicationVerticleDelegateJs jsVerticleDelegate;
+
+    private ModuleContext moduleContext;
+    private TLApplicationVerticle parentVerticle;
+    private DnpApplicationVerticleDelegateJs jsVerticleDelegate;
 
     @Before
     public void beforeEach() throws Exception {
@@ -92,7 +97,8 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
         mockStatic(MPFConfigRetrieverRegistry.class);
         when(MPFConfigRetrieverRegistry.getInstance()).thenReturn(mpfConfigRetrieverRegistry);
 
-        KafkaProducer kafkaProducer = mock(KafkaProducer.class);
+        @SuppressWarnings("unchecked")
+        KafkaProducer<Object, Object> kafkaProducer = mock(KafkaProducer.class);
         mockStatic(KafkaProducer.class);
         when(KafkaProducer.create(any(io.vertx.reactivex.core.Vertx.class), anyMap())).thenReturn(kafkaProducer);
 
@@ -151,7 +157,7 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
                 .awaitDone(5, TimeUnit.SECONDS);
 
         // the /src/test/resources/js directory has two modules so here we ensure that that is the case
-        assertEquals(2, jsVerticleDelegate.appModuleHolders.size());
+        assertEquals(3, jsVerticleDelegate.appModuleHolders.size());
 
         jsVerticleDelegate.onStartup()
                 .doOnError(err -> fail(err.getMessage()))
@@ -182,7 +188,7 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
                 .awaitDone(5, TimeUnit.SECONDS);
 
         // the /src/test/resources/js directory has module1 that has 2 handlers and module2 that has also 2 handlers
-        assertEquals(4, jsVerticleDelegate.eventProcessors.size());
+        assertEquals(6, jsVerticleDelegate.eventProcessors.size());
 
         jsVerticleDelegate.rxUnRegisterConsumers()
                 .doOnError(err -> fail(err.getMessage()))
@@ -226,8 +232,6 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
 
     @Test
     public void invokeProcessOnRegisteredHandlerFailedRequest() {
-        System.out.println("+++++++++++++++invokeProcessOnRegisteredHandlerFailedRequest");
-
         String eventInputName = "demo:hello-world:v1";
         EventClient eventClient = setupForEventProcessingAndGetEventClient(eventInputName);
 
@@ -256,6 +260,46 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
                 .allMatch(responseTry2.getCause().getCause().getMessage()::contains));
     }
 
+    @Test
+    public void invokeProcessOnRegisteredHandlerWithImportSuccess() {
+        String eventInputName = "qe:hello-request:v1";
+        EventClient eventClient = setupForEventProcessingAndGetEventClient(eventInputName);
+
+        //test successful request with all fields
+        String message = "Hello from JS";
+        JsonObject request1 = new JsonObject()
+                .put("message", message);
+
+        Try<JsTLObject> responseTry = eventClient.send(eventInputName,
+                Json.decodeValue(request1.encode(), JsTLObject.class),
+                JsTLObject.class);
+
+        assertTrue(responseTry.isSuccess());
+
+        String expected = "Handler1 '" + message
+                + "' \\d{1,3} Work Started \\w{3}, \\d{1,2} \\w{3} \\d{4} \\d{1,2}:\\d{2}:\\d{2} GMT";
+        assertThat(responseTry.get().get("message").toString(), matchesPattern(expected));
+    }
+
+    @Test
+    public void invokeProcessOnRegisteredHandlerFailedResponse() {
+        String eventInputName = "demo:hello-world:v1";
+        EventClient eventClient = setupForEventProcessingAndGetEventClient(eventInputName);
+
+        //test missing required field message
+        JsonObject request1 = new JsonObject()
+                .put("message", "giveMeBadResult");
+
+        Try<String> responseTry1 = eventClient.send(eventInputName, request1.encode());
+        assertTrue(responseTry1.isFailure());
+        assertTrue(responseTry1.getCause() instanceof SchemaValidationException);
+        assertTrue(Stream.of(
+                "Bad response",
+                "validation-failed",
+                "message: is missing but it is required")
+                .allMatch(responseTry1.getCause().getMessage()::contains));
+    }
+
     private EventClient setupForEventProcessingAndGetEventClient(String eventInputName) {
 
         ScanResultHelper scannerResultHelper = new ScanResultHelper()
@@ -278,25 +322,6 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
                 prefixLookupManager,
                 createRequestHeader(eventInputName),
                 jsVerticleDelegate.defaultLogger);
-    }
-
-    @Test
-    public void invokeProcessOnRegisteredHandlerFailedResponse() {
-        String eventInputName = "demo:hello-world:v1";
-        EventClient eventClient = setupForEventProcessingAndGetEventClient(eventInputName);
-
-        //test missing required field message
-        JsonObject request1 = new JsonObject()
-                .put("message", "giveMeBadResult");
-
-        Try<String> responseTry1 = eventClient.send(eventInputName, request1.encode());
-        assertTrue(responseTry1.isFailure());
-        assertTrue(responseTry1.getCause() instanceof SchemaValidationException);
-        assertTrue(Stream.of(
-                "Bad response",
-                "validation-failed",
-                "message: is missing but it is required")
-                .allMatch(responseTry1.getCause().getMessage()::contains));
     }
 
     private HeadersInternalRequestHeaderV2 createRequestHeader(String eventName) {

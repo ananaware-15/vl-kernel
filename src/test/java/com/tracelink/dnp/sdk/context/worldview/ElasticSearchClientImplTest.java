@@ -46,7 +46,6 @@ import java.util.Map;
 import static org.junit.Assert.assertEquals;
 import static org.testcontainers.containers.localstack.LocalStackContainer.Service.*;
 
-@Ignore
 public class ElasticSearchClientImplTest {
 
     /**

@@ -53,7 +53,6 @@ import static org.testcontainers.containers.localstack.LocalStackContainer.Servi
 /**
  * Tests for the S3ClientRxImpl class
  */
-@Ignore
 public class ElasticSearchClientRxImplTest {
 
     private static ElasticsearchClient esClient = null;

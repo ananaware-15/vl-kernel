@@ -24,7 +24,8 @@ import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
 import com.tracelink.dnp.sdk.context.timer.rx.TimerClientRxImpl;
 import com.tracelink.dnp.sdk.context.transport.rx.TransportClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
-import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientsRxCache;
+import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
+import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewClientRxImpl;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
@@ -99,11 +100,14 @@ public class DnpContextRxImpl implements DnpContextRx {
         String appName = headers.event().appName();
         String dataspace = headers.event().dataSpace();
         String dbName = String.format("%s-%s-db", appName, dataspace);
-        return TLDBClientsRxCache.getInstance().getClient(vertx, DbConfig.builder()
-                .setDbName(dbName)
-                .setAppName(appName)
-                .setDataspace(dataspace)
-                .build());
+        return TLDBDelegatorsCache.getInstance()
+                .getClient(vertx, DbConfig.builder()
+                        .setDbName(dbName)
+                        .setAppName(appName)
+                        .setDataspace(dataspace)
+                        .build())
+                .map(TLDBClientRxImpl::new)
+                .map(tldb -> tldb.setContext(this));
     }
 
 

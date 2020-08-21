@@ -89,7 +89,6 @@ public class ProducerRegistryTest {
 
         ProducerRegistry.getInstance().init(Vertx.vertx());
 
-        PowerMockito.verifyStatic(KafkaProducer.class, times(1));
         KafkaProducer.create(any(Vertx.class), anyMap());
         assertTrue(ProducerRegistry.getInstance().isInitialized());
 
@@ -103,7 +102,7 @@ public class ProducerRegistryTest {
         assertTrue(ProducerRegistry.getInstance().isInitialized());
 
         try {
-            KafkaProducer producer = ProducerRegistry.getInstance().getKafkaProducer();
+            Single<KafkaProducer> producer = ProducerRegistry.getInstance().getKafkaProducer();
             assertNotNull(producer);
         } catch(IllegalStateException ise) {
             fail();

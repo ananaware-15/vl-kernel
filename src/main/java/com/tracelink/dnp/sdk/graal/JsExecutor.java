@@ -291,6 +291,11 @@ public class JsExecutor {
      */
     private static Try<Throwable> getJavaScriptError(Value arg) {
         return Try.of(() -> {
+            // Map host exceptions to js error
+            if (arg.isException()) {
+                return arg.asHostObject();
+            }
+
             JsError jsError = null;
 
             // See if it is a JavaScript Error

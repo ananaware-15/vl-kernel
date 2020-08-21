@@ -12,6 +12,7 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import org.elasticsearch.action.DocWriteRequest;
 import org.elasticsearch.action.bulk.BulkRequest;
 import org.elasticsearch.action.bulk.BulkResponse;
@@ -21,6 +22,7 @@ import org.elasticsearch.client.RequestOptions;
 import org.elasticsearch.client.Response;
 import org.elasticsearch.client.RestHighLevelClient;
 
+import java.time.LocalDateTime;
 import java.util.Map;
 import java.util.List;
 import java.util.Collections;
@@ -38,7 +40,6 @@ public class ElasticSearchClientRxImpl implements ElasticSearchClientRx {
 
     /**
      * Constructor with ES high level client
-     *
      * @param restHighLevelClient the client to use for interacting w/ elasticsearch
      */
     public ElasticSearchClientRxImpl(EventHeaders eventHeaders, SchemaValidator schemaValidator, RestHighLevelClient restHighLevelClient) {

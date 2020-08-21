@@ -43,6 +43,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.time.LocalDateTime;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -73,7 +74,7 @@ public class ElasticSearchClientRxImplTest {
     @BeforeClass
     public static void before() throws Exception {
         System.out.println("*************************************************************");
-        System.out.println(String.format("**** Begin Test %s", ElasticSearchClientRxImplTest.class.getSimpleName()));
+        System.out.printf("**** Begin Test %s%n", ElasticSearchClientRxImplTest.class.getSimpleName());
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
 
@@ -120,14 +121,12 @@ public class ElasticSearchClientRxImplTest {
         Pattern pattern = Pattern.compile("\",\"");
         List<JsonNode> docs = new ArrayList<>();
 
-        // "9073508","Fair Haven","Fair Haven,Vermont,United States","21179","US","City",Active
-        //  try (BufferedReader in = new BufferedReader(new FileReader(filePathAndName));)
-        try (BufferedReader in = new BufferedReader(new InputStreamReader(csvStream));) {
-            in.lines().skip(1).limit(limit).map(line -> {
-                String[] x = pattern.split(line);
-                return x;
-            }).forEach(a -> {
-                Map<String, Object> doc = new HashMap<>();
+       // "9073508","Fair Haven","Fair Haven,Vermont,United States","21179","US","City",Active
+      //  try (BufferedReader in = new BufferedReader(new FileReader(filePathAndName));)
+        try (BufferedReader in = new BufferedReader(new InputStreamReader(csvStream)))
+        {
+            in.lines().skip(1).limit(limit).map(pattern::split).forEach(a -> {
+                Map<String,Object> doc = new HashMap<>();
 
                 doc.put("schemaId", "city-schema.json");
                 doc.put("schemaVersion", "1");
@@ -185,7 +184,7 @@ public class ElasticSearchClientRxImplTest {
         try {
             Map<Boolean, List<ElasticSearchValidationResult>> results = clientUnderTest.validateDocs(docs)
                     .stream().collect(Collectors.partitioningBy(r -> r.getResult().isSuccess()));
-            Assert.assertTrue(results.get(Boolean.TRUE).size() == 1);
+            Assert.assertEquals(1, results.get(Boolean.TRUE).size());
         } catch (Throwable t) {
             Assert.fail("Unexpected Exception thrown: " + t.toString());
         }
@@ -204,7 +203,7 @@ public class ElasticSearchClientRxImplTest {
         try {
             Map<Boolean, List<ElasticSearchValidationResult>> results = clientUnderTest.validateDocs(docs)
                     .stream().collect(Collectors.partitioningBy(r -> r.getResult().isSuccess()));
-            Assert.assertTrue(results.get(Boolean.TRUE).size() == 1);
+            Assert.assertEquals(1, results.get(Boolean.TRUE).size());
         } catch (Throwable t) {
             Assert.fail("Unexpected Exception thrown: " + t.toString());
         }
@@ -223,8 +222,8 @@ public class ElasticSearchClientRxImplTest {
         Map<Boolean, List<ElasticSearchValidationResult>> results = clientUnderTest.validateDocs(docs)
                 .stream().collect(Collectors.partitioningBy(r -> r.getResult().isSuccess()));
 
-        Assert.assertTrue(results.get(Boolean.TRUE).size() == 1);
-        Assert.assertTrue(results.get(Boolean.FALSE).size() == 0);
+        Assert.assertEquals(1, results.get(Boolean.TRUE).size());
+        Assert.assertEquals(0, results.get(Boolean.FALSE).size());
     }
 
     @Test
@@ -244,8 +243,8 @@ public class ElasticSearchClientRxImplTest {
         Map<Boolean, List<ElasticSearchValidationResult>> results = clientUnderTest.validateDocs(docs)
                 .stream().collect(Collectors.partitioningBy(r -> r.getResult().isSuccess()));
 
-        Assert.assertTrue(results.get(Boolean.TRUE).size() == 1);
-        Assert.assertTrue(results.get(Boolean.FALSE).size() == 1);
+        Assert.assertEquals(1, results.get(Boolean.TRUE).size());
+        Assert.assertEquals(1, results.get(Boolean.FALSE).size());
     }
 
     @Test
@@ -260,8 +259,8 @@ public class ElasticSearchClientRxImplTest {
 
         Map<Boolean, List<ElasticSearchValidationResult>> results = clientUnderTest.validateDocs(docs)
                 .stream().collect(Collectors.partitioningBy(r -> r.getResult().isSuccess()));
-        Assert.assertTrue(results.get(Boolean.TRUE).size() == 0);
-        Assert.assertTrue(results.get(Boolean.FALSE).size() == 1);
+        Assert.assertEquals(0, results.get(Boolean.TRUE).size());
+        Assert.assertEquals(1, results.get(Boolean.FALSE).size());
     }
 
     //disabling since it requires a local CSV file containing a list of US cities.
@@ -277,23 +276,20 @@ public class ElasticSearchClientRxImplTest {
         Single<BulkResponse> single = clientUnderTest.index(ESTypeEnum.MUTABLE, docs, contextLogger);
         final BulkResponse[] bulkResponse = {null};
         final Throwable[] errs = {null};
-        single.subscribe(br -> {
-                    bulkResponse[0] = br;
-                    Arrays.stream(br.getItems()).forEach(r -> System.out.println(r));
-                },
-                e -> {
-                    contextLogger.error("call to index failed", e);
-                    errs[0] = e;
-                });
-
+        single.subscribe(br -> { bulkResponse[0] = br;
+                                 Arrays.stream(br.getItems()).forEach(r -> System.out.println(r));
+                                },
+                        e -> {contextLogger.error("call to index failed", e); errs[0]=e;});
+     //   System.out.println(Thread.currentThread().getName() + " " + LocalDateTime.now());
         if (errs[0] != null) {
             errs[0].printStackTrace();
         }
+      //  System.out.println(Thread.currentThread().getName() + " " + LocalDateTime.now());
         Assert.assertNull("Exception was thrown", errs[0]);
         Assert.assertNotNull(bulkResponse[0]);
         Assert.assertFalse(bulkResponse[0].hasFailures());
-        Assert.assertEquals(bulkResponse[0].getItems().length, num_to_index);
-
+        Assert.assertEquals(bulkResponse[0].getItems().length,num_to_index);
+       // System.out.println(Thread.currentThread().getName() + " " + LocalDateTime.now());
         for (BulkItemResponse bulkItemResponse : bulkResponse[0]) {
             BulkItemResponse.Failure failure =
                     bulkItemResponse.getFailure();
@@ -302,6 +298,6 @@ public class ElasticSearchClientRxImplTest {
             System.out.println(bulkItemResponse.status());
             System.out.println(bulkItemResponse.getResponse());
         }
-
+        System.out.println(Thread.currentThread().getName() + " " + LocalDateTime.now());
     }
 }

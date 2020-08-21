@@ -12,6 +12,7 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import org.elasticsearch.action.DocWriteRequest;
 import org.elasticsearch.action.bulk.BulkRequest;
 import org.elasticsearch.action.bulk.BulkResponse;
@@ -21,6 +22,7 @@ import org.elasticsearch.client.RequestOptions;
 import org.elasticsearch.client.Response;
 import org.elasticsearch.client.RestHighLevelClient;
 
+import java.time.LocalDateTime;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -74,9 +76,9 @@ public class ElasticSearchClientRxImpl implements ElasticSearchClient {
     public Single<BulkResponse> index(ESIndexEnumType indexType, List<String> payload, ContextLogger logger) {
         BulkRequest request = new BulkRequest();
 
-        return Single.create( emitter -> {
-            try {
-                Map<Boolean, List<ElasticSearchValidationResult>> toJson = payload.stream().map(s -> { return this.validateDoc(s); } )
+        Try<BulkResponse> bulkResponseTry = Try.of(() -> {
+                Map<Boolean, List<ElasticSearchValidationResult>> toJson = payload.stream()
+                        .map(s -> { return this.validateDoc(s); } )
                         .collect(Collectors.partitioningBy(vr -> vr.getResult().isSuccess()));
 
                 List<ElasticSearchValidationResult> successes = toJson.getOrDefault(Boolean.TRUE, Collections.emptyList());
@@ -90,11 +92,9 @@ public class ElasticSearchClientRxImpl implements ElasticSearchClient {
                         .map( mitem -> toIndexRequest(getIndexByType(indexType), mitem) )
                         .forEachOrdered(request::add);
                 BulkResponse bulkResponse = restHighLevelClient.bulk(request, RequestOptions.DEFAULT);
-                emitter.onSuccess(bulkResponse);
-            } catch (Throwable t) {
-                emitter.onError(t);
-            }
-        } );
+                return bulkResponse;
+        });
+        return bulkResponseTry.toSingle();
     }
 
     /**

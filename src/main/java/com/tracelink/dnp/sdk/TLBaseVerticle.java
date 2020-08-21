@@ -115,7 +115,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
 
     private synchronized void setupThreadPool() {
         if (threadPool == null || threadPool.isShutdown()) {
-            var threadPoolSize = Integer.parseInt(config.getString("threadPoolSize", "50"));
+            var threadPoolSize = Integer.parseInt(config.getString("threadPoolSize", "20"));
 
             threadPool = Executors.newFixedThreadPool(threadPoolSize);
             TLThreadHelper.setThreadPoolExecutorService(threadPool);

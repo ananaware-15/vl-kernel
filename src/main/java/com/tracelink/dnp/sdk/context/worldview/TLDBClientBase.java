@@ -15,6 +15,8 @@ public abstract class TLDBClientBase {
 
     protected abstract ContextLogger getContextLogger();
 
+    protected abstract String getOwnerId();
+
     // FIXME:
     //  In order to be compatible with Workflow changes, this client will inject dnpContext into each write context.
     //  Remove the injection after refactoring Workflow to dependent on the dnpContext directly in the client.
@@ -22,7 +24,8 @@ public abstract class TLDBClientBase {
         WriteContext newWriteContext = addDnpContext(writeContext);
         return new TLDBDelegator.WriteContextPack()
                 .setWriteContext(newWriteContext)
-                .setContextLogger(getContextLogger());
+                .setContextLogger(getContextLogger())
+                .setOwnerId(getOwnerId());
     }
 
     // FIXME:
@@ -32,7 +35,8 @@ public abstract class TLDBClientBase {
         ReadContext newReadContext = addDnpContext(readContext);
         return new TLDBDelegator.ReadContextPack()
                 .setReadContext(newReadContext)
-                .setContextLogger(getContextLogger());
+                .setContextLogger(getContextLogger())
+                .setOwnerId(getOwnerId());
     }
 
     protected WriteContext.Builder copyWriteContext(WriteContext.Builder builder, WriteContext srcWriteContext) {

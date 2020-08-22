@@ -9,7 +9,6 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.rx.ElasticSearchClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.ElasticSearchClientRxImplTest;
 import com.tracelink.dnp.sdk.utils.Utils;
-import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.schema.SchemaValidator;
@@ -31,32 +30,18 @@ import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.elasticsearch.ElasticsearchClient;
 import software.amazon.awssdk.services.elasticsearch.model.CreateElasticsearchDomainResponse;
-import software.amazon.awssdk.services.firehose.FirehoseClient;
-import software.amazon.awssdk.services.firehose.model.CreateDeliveryStreamResponse;
-import software.amazon.awssdk.services.iam.IamClient;
-import software.amazon.awssdk.services.iam.model.CreateRoleResponse;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
 import static org.junit.Assert.assertEquals;
-import static org.testcontainers.containers.localstack.LocalStackContainer.Service.*;
+import static org.testcontainers.containers.localstack.LocalStackContainer.Service.ELASTICSEARCH;
+import static org.testcontainers.containers.localstack.LocalStackContainer.Service.ELASTICSEARCH_SERVICE;
 
 public class ElasticSearchClientImplTest {
-
-    /**
-     * Elasticsearch default username, when secured with a license > basic
-     */
-    private static final String ELASTICSEARCH_USERNAME = "elastic";
-
-    /**
-     * Elasticsearch 5.x default password. In 6.x images, there's no security by default as shipped with a basic license.
-     */
-    private static final String ELASTICSEARCH_PASSWORD = "changeme";
 
     private static RestHighLevelClient restHighLevelClient = null;
     private static ElasticsearchClient esClient = null;
@@ -67,7 +52,6 @@ public class ElasticSearchClientImplTest {
 
     static String appName = "ESClientAppRx-Tester";
     static String dataspace = "default";
-
 
     @ClassRule
     public static LocalStackContainer localstack = new LocalStackContainer()
@@ -89,7 +73,6 @@ public class ElasticSearchClientImplTest {
         restHighLevelClient = new RestHighLevelClient(RestClient.builder(
                 HttpHost.create(localstack.getEndpointOverride(ELASTICSEARCH).toString())));
 
-
         //create the module context
         moduleContext = Mockito.mock(ModuleContext.class); //ModuleContext.fromConfig(vertxJsonObject);
         contextLogger = Utils.createStartUpLogger(ElasticSearchClientRxImpl.class, moduleContext);
@@ -103,14 +86,10 @@ public class ElasticSearchClientImplTest {
         elasticsearchClient = new ElasticSearchClientImpl(eventHeadersMock, schemaValidator, restHighLevelClient);
 
         String payload1 = "{" +
-                //"\"appName\": \"myESApp\"," +
-                //"\"dataspace\": \"default\"," +
-                //"\"ownerId\": \"123456\"," +
                 "\"id\": \"00001\"," +
                 "\"schemaId\": \"user-schema.json\"," +
                 "\"schemaVersion\": 1," +
                 "\"dataVersion\": 1," +
-                //"\"objectType\": \"user-schema\"," +
                 "\"lastUpdatedDateTime\": 1588702416919," +
                 "\"data\":" +
                 "{\"firstName\": \"Carlos\"," +
@@ -127,14 +106,10 @@ public class ElasticSearchClientImplTest {
 
 
         String payload2 = "{" +
-                //"\"appName\": \"myESApp\"," +
-                //"\"dataspace\": \"default\"," +
-                //"\"ownerId\": \"123456\"," +
                 "\"id\": \"00002\"," +
                 "\"schemaId\": \"user-schema.json\"," +
                 "\"schemaVersion\": 1," +
                 "\"dataVersion\": 1," +
-                //"\"objectType\": \"user-schema\"," +
                 "\"lastUpdatedDateTime\": 1588702416919," +
                 "\"data\":" +
                 "{\"firstName\": \"Andy\"," +
@@ -150,14 +125,10 @@ public class ElasticSearchClientImplTest {
                 "    }}}";
 
         String payload3 = "{" +
-                //"\"appName\": \"myESApp\"," +
-                //"\"dataspace\": \"default\"," +
-                //"\"ownerId\": \"123456\"," +
                 "\"id\": \"00003\"," +
                 "\"schemaId\": \"user-schema.json\"," +
                 "\"schemaVersion\": 1," +
                 "\"dataVersion\": 1," +
-                //"\"objectType\": \"user-schema\"," +
                 "\"lastUpdatedDateTime\": 1588702416919," +
                 "\"data\":" +
                 "{\"firstName\": \"Llyton\"," +
@@ -197,6 +168,7 @@ public class ElasticSearchClientImplTest {
         System.out.println(JsonObject.fromJson(searchResult).get());
         assertEquals(2, JsonObject.fromJson(searchResult).get().getJsonObject("hits").getInteger("total").intValue());
     }
+
     @Ignore
     @Test
     public void testGet() throws IOException {
@@ -207,6 +179,7 @@ public class ElasticSearchClientImplTest {
         System.out.println(JsonObject.fromJson(getResult).get());
         assertEquals(2, JsonObject.fromJson(getResult).get().getJsonObject("hits").getInteger("total").intValue());
     }
+
     @Ignore
     @Test
     public void testDelete() throws IOException {

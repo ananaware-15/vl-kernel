@@ -5,48 +5,53 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
+import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryStringParamKey;
 import com.tracelink.dnp.api.context.worldview.tldb.ESTypeEnum;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.result.ElasticSearchValidationResult;
-import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.parser.Json;
+import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.reactivex.Single;
+import org.apache.commons.io.IOUtils;
 import org.apache.http.HttpHost;
 import org.elasticsearch.action.bulk.BulkItemResponse;
 import org.elasticsearch.action.bulk.BulkResponse;
+import org.elasticsearch.client.Response;
 import org.elasticsearch.client.RestClient;
 import org.elasticsearch.client.RestHighLevelClient;
 import org.junit.Assert;
 import org.junit.BeforeClass;
 import org.junit.ClassRule;
-import org.junit.Ignore;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TestName;
 import org.mockito.Mockito;
 import org.testcontainers.containers.localstack.LocalStackContainer;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
-import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.elasticsearch.ElasticsearchClient;
 import software.amazon.awssdk.services.elasticsearch.model.CreateElasticsearchDomainResponse;
 
 import java.io.BufferedReader;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.time.LocalDateTime;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
+import static org.junit.Assert.assertEquals;
 import static org.testcontainers.containers.localstack.LocalStackContainer.Service.ELASTICSEARCH;
 import static org.testcontainers.containers.localstack.LocalStackContainer.Service.ELASTICSEARCH_SERVICE;
 
@@ -91,12 +96,6 @@ public class ElasticSearchClientRxImplTest {
         restHighLevelClient = new RestHighLevelClient(RestClient.builder(
                 HttpHost.create(localstack.getEndpointOverride(ELASTICSEARCH).toString())));
 
-        AwsCredentialsProvider awsCredsProvider = StaticCredentialsProvider.create(AwsBasicCredentials.create(
-                localstack.getAccessKey(), localstack.getSecretKey()
-        ));
-        java.net.URI awsEndpointOverride = localstack.getEndpointOverride(LocalStackContainer.Service.S3);
-        String awsRegion = localstack.getRegion();
-
         //create the module context
         moduleContext = Mockito.mock(ModuleContext.class); //ModuleContext.fromConfig(vertxJsonObject);
         contextLogger = Utils.createStartUpLogger(ElasticSearchClientRxImpl.class, moduleContext);
@@ -106,10 +105,72 @@ public class ElasticSearchClientRxImplTest {
         Mockito.when(eventHeadersMock.dataSpace()).thenReturn(dataspace);
 
         SchemaValidator schemaValidator = loadSchemaValidator();
-//        clientUnderTest = (ElasticSearchClientRxImpl) (new ElasticSearchClientRxFactory()).createClient(eventHeadersMock,
-//                awsClientConfigurationMock, schemaValidator, contextLogger);
 
         clientUnderTest = new ElasticSearchClientRxImpl(eventHeadersMock, schemaValidator, restHighLevelClient);
+
+        String payload1 = "{" +
+                "\"id\": \"00001\"," +
+                "\"schemaId\": \"user-schema.json\"," +
+                "\"schemaVersion\": 1," +
+                "\"dataVersion\": 1," +
+                "\"lastUpdatedDateTime\": 1588702416919," +
+                "\"data\":" +
+                "{\"firstName\": \"Carlos\"," +
+                "    \"lastName\": \"Moya\"," +
+                "    \"phone\": \"1234567890\"," +
+                "    \"address\": {" +
+                "      \"addressLine1\": \"100 new street\"," +
+                "      \"addressLine2\": \"\"," +
+                "      \"city\": \"Boston\"," +
+                "      \"state\": \"MA\"," +
+                "      \"country\": \"US\"," +
+                "      \"zip\": 12345" +
+                "    }}}";
+
+
+        String payload2 = "{" +
+                "\"id\": \"00002\"," +
+                "\"schemaId\": \"user-schema.json\"," +
+                "\"schemaVersion\": 1," +
+                "\"dataVersion\": 1," +
+                "\"lastUpdatedDateTime\": 1588702416919," +
+                "\"data\":" +
+                "{\"firstName\": \"Andy\"," +
+                "    \"lastName\": \"Roddick\"," +
+                "    \"phone\": \"1234567890\"," +
+                "    \"address\": {" +
+                "      \"addressLine1\": \"100 new street\"," +
+                "      \"addressLine2\": \"\"," +
+                "      \"city\": \"Somerville\"," +
+                "      \"state\": \"MA\"," +
+                "      \"country\": \"US\"," +
+                "      \"zip\": 12345" +
+                "    }}}";
+
+        String payload3 = "{" +
+                "\"id\": \"00003\"," +
+                "\"schemaId\": \"user-schema.json\"," +
+                "\"schemaVersion\": 1," +
+                "\"dataVersion\": 1," +
+                "\"lastUpdatedDateTime\": 1588702416919," +
+                "\"data\":" +
+                "{\"firstName\": \"Llyton\"," +
+                "    \"lastName\": \"Hewitt\"," +
+                "    \"phone\": \"1234567890\"," +
+                "    \"address\": {" +
+                "      \"addressLine1\": \"100 new street\"," +
+                "      \"addressLine2\": \"\"," +
+                "      \"city\": \"Cambridge\"," +
+                "      \"state\": \"MA\"," +
+                "      \"country\": \"US\"," +
+                "      \"zip\": 12345" +
+                "    }}}";
+
+        List<String> payload = Arrays.asList(payload1, payload2, payload3);
+        Single<BulkResponse> response = clientUnderTest.index(ESTypeEnum.MUTABLE, payload, contextLogger);
+        assertEquals(200, response.blockingGet().status().getStatus());
+        //Sleep for 1 sec to ensure that the indexing is done
+        Thread.sleep(1000);
     }
 
     @Rule
@@ -298,5 +359,85 @@ public class ElasticSearchClientRxImplTest {
             System.out.println(bulkItemResponse.getResponse());
         }
         System.out.println(Thread.currentThread().getName() + " " + LocalDateTime.now());
+    }
+
+    @Test
+    public void testSearch() throws IOException {
+        QueryObject queryObject = QueryObject.builder(
+                "user-schema.json",
+                "Hewitt OR Somerville")
+                .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
+                .build();
+        Single<Response> searchResponse = clientUnderTest.search(
+                ESTypeEnum.MUTABLE,
+                queryObject,
+                contextLogger
+        );
+        String searchResult = IOUtils.toString(searchResponse.blockingGet().getEntity().getContent(), StandardCharsets.UTF_8);
+
+        System.out.println("****** Search employee ******");
+        System.out.println(JsonObject.fromJson(searchResult).get());
+        assertEquals(2, JsonObject.fromJson(searchResult).get().getJsonObject("hits").getInteger("total").intValue());
+        assertEquals("Hewitt", JsonObject.fromJson(searchResult).get()
+                .getJsonObject("hits")
+                .getJsonArray("hits")
+                .getJsonObject(1)
+                .getJsonObject("_source")
+                .getJsonObject("data")
+                .getString("lastName"));
+    }
+
+    @Test
+    public void testSearchWithNonExistingSchema() throws IOException {
+        QueryObject queryObject = QueryObject.builder(
+                "random-schema.json",
+                "Hewitt OR Somerville")
+                .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
+                .build();
+        Single<Response> searchResponse = clientUnderTest.search(
+                ESTypeEnum.MUTABLE,
+                queryObject,
+                contextLogger
+        );
+        String searchResult = IOUtils.toString(searchResponse.blockingGet().getEntity().getContent(), StandardCharsets.UTF_8);
+
+        System.out.println("****** Search employee ******");
+        System.out.println(JsonObject.fromJson(searchResult).get());
+        assertEquals(0, JsonObject.fromJson(searchResult).get().getJsonObject("hits").getInteger("total").intValue());
+    }
+
+    @Test
+    public void testSearchWithNoMatchingQueryString() throws IOException {
+        QueryObject queryObject = QueryObject.builder(
+                "user-schema.json",
+                "random query string")
+                .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
+                .build();
+        Single<Response> searchResponse = clientUnderTest.search(
+                ESTypeEnum.MUTABLE,
+                queryObject,
+                contextLogger
+        );
+        String searchResult = IOUtils.toString(searchResponse.blockingGet().getEntity().getContent(), StandardCharsets.UTF_8);
+
+        System.out.println("****** Search employee ******");
+        System.out.println(JsonObject.fromJson(searchResult).get());
+        assertEquals(0, JsonObject.fromJson(searchResult).get().getJsonObject("hits").getInteger("total").intValue());
+    }
+
+    @Test(expected = ClassCastException.class)
+    public void testSearchWithIncorrectQueryStringParam() throws IOException {
+        QueryObject queryObject = QueryObject.builder(
+                "user-schema.json",
+                "Hewitt OR Somerville")
+                .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, "incorrect_type")
+                .build();
+        Single<Response> searchResponse = clientUnderTest.search(
+                ESTypeEnum.MUTABLE,
+                queryObject,
+                contextLogger
+        );
+        String searchResult = IOUtils.toString(searchResponse.blockingGet().getEntity().getContent(), StandardCharsets.UTF_8);
+
     }
 }

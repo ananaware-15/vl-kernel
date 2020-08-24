@@ -1,6 +1,5 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
-
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
@@ -18,6 +17,10 @@ import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.reactivex.Single;
 import org.apache.commons.io.IOUtils;
 import org.apache.http.HttpHost;
+import org.apache.http.auth.AuthScope;
+import org.apache.http.auth.UsernamePasswordCredentials;
+import org.apache.http.client.CredentialsProvider;
+import org.apache.http.impl.client.BasicCredentialsProvider;
 import org.elasticsearch.action.bulk.BulkItemResponse;
 import org.elasticsearch.action.bulk.BulkResponse;
 import org.elasticsearch.client.Response;
@@ -25,17 +28,12 @@ import org.elasticsearch.client.RestClient;
 import org.elasticsearch.client.RestHighLevelClient;
 import org.junit.Assert;
 import org.junit.BeforeClass;
-import org.junit.ClassRule;
+import org.junit.Ignore;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TestName;
 import org.mockito.Mockito;
-import org.testcontainers.containers.localstack.LocalStackContainer;
-import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
-import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
-import software.amazon.awssdk.regions.Region;
-import software.amazon.awssdk.services.elasticsearch.ElasticsearchClient;
-import software.amazon.awssdk.services.elasticsearch.model.CreateElasticsearchDomainResponse;
+import org.testcontainers.elasticsearch.ElasticsearchContainer;
 
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -52,24 +50,20 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import static org.junit.Assert.assertEquals;
-import static org.testcontainers.containers.localstack.LocalStackContainer.Service.ELASTICSEARCH;
-import static org.testcontainers.containers.localstack.LocalStackContainer.Service.ELASTICSEARCH_SERVICE;
 
 /**
  * Tests for the S3ClientRxImpl class
  */
 public class ElasticSearchClientRxImplTest {
 
-    private static ElasticsearchClient esClient = null;
     private static RestHighLevelClient restHighLevelClient = null;
+    private static ElasticSearchClientRxImpl elasticsearchClientRx;
 
-    @ClassRule
-    public static LocalStackContainer localstack = new LocalStackContainer()
-            .withServices(ELASTICSEARCH_SERVICE, ELASTICSEARCH);
+    private static String appName = "ESClientAppRx-Tester";
+    private static String dataspace = "default";
 
-    static ElasticSearchClientRxImpl clientUnderTest;
-    static String appName = "ESClientAppRx-Tester";
-    static String dataspace = "default";
+    private static final String ELASTICSEARCH_USERNAME = "elastic";
+    private static final String ELASTICSEARCH_PASSWORD = "changeme";
 
     //these are used by each s3 client
     public static ModuleContext moduleContext;
@@ -82,19 +76,16 @@ public class ElasticSearchClientRxImplTest {
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
 
-        esClient = ElasticsearchClient.builder()
-                .endpointOverride(localstack.getEndpointOverride(ELASTICSEARCH_SERVICE))
-                .credentialsProvider(StaticCredentialsProvider.create(AwsBasicCredentials.create(
-                        localstack.getAccessKey(), localstack.getSecretKey()
-                )))
-                .region(Region.of(localstack.getRegion()))
-                .build();
+        ElasticsearchContainer container = new ElasticsearchContainer(
+                "docker.elastic.co/elasticsearch/elasticsearch:7.4.0");
+        container.start();
 
-        CreateElasticsearchDomainResponse esCreateDomainResponse =
-                esClient.createElasticsearchDomain(build -> build.domainName("es1").build());
+        final CredentialsProvider credentialsProvider = new BasicCredentialsProvider();
+        credentialsProvider.setCredentials(AuthScope.ANY,
+                new UsernamePasswordCredentials(ELASTICSEARCH_USERNAME, ELASTICSEARCH_PASSWORD));
 
         restHighLevelClient = new RestHighLevelClient(RestClient.builder(
-                HttpHost.create(localstack.getEndpointOverride(ELASTICSEARCH).toString())));
+                HttpHost.create(container.getHttpHostAddress())));
 
         //create the module context
         moduleContext = Mockito.mock(ModuleContext.class); //ModuleContext.fromConfig(vertxJsonObject);
@@ -106,7 +97,7 @@ public class ElasticSearchClientRxImplTest {
 
         SchemaValidator schemaValidator = loadSchemaValidator();
 
-        clientUnderTest = new ElasticSearchClientRxImpl(eventHeadersMock, schemaValidator, restHighLevelClient);
+        elasticsearchClientRx = new ElasticSearchClientRxImpl(eventHeadersMock, schemaValidator, restHighLevelClient);
 
         String payload1 = "{" +
                 "\"id\": \"00001\"," +
@@ -167,7 +158,7 @@ public class ElasticSearchClientRxImplTest {
                 "    }}}";
 
         List<String> payload = Arrays.asList(payload1, payload2, payload3);
-        Single<BulkResponse> response = clientUnderTest.index(ESTypeEnum.MUTABLE, payload, contextLogger);
+        Single<BulkResponse> response = elasticsearchClientRx.index(ESTypeEnum.MUTABLE, payload, contextLogger);
         assertEquals(200, response.blockingGet().status().getStatus());
         //Sleep for 1 sec to ensure that the indexing is done
         Thread.sleep(1000);
@@ -231,6 +222,7 @@ public class ElasticSearchClientRxImplTest {
         return testName.getMethodName();
     }
 
+    @Ignore
     @Test
     public void testValidateWithValidDocuments() throws Exception {
         // load a user object from a local json file
@@ -242,7 +234,7 @@ public class ElasticSearchClientRxImplTest {
         docs.add(userData.toString());
 
         try {
-            Map<Boolean, List<ElasticSearchValidationResult>> results = clientUnderTest.validateDocs(docs)
+            Map<Boolean, List<ElasticSearchValidationResult>> results = elasticsearchClientRx.validateDocs(docs)
                     .stream().collect(Collectors.partitioningBy(r -> r.getResult().isSuccess()));
             Assert.assertEquals(1, results.get(Boolean.TRUE).size());
         } catch (Throwable t) {
@@ -261,7 +253,7 @@ public class ElasticSearchClientRxImplTest {
         docs.add(userData.toString());
 
         try {
-            Map<Boolean, List<ElasticSearchValidationResult>> results = clientUnderTest.validateDocs(docs)
+            Map<Boolean, List<ElasticSearchValidationResult>> results = elasticsearchClientRx.validateDocs(docs)
                     .stream().collect(Collectors.partitioningBy(r -> r.getResult().isSuccess()));
             Assert.assertEquals(1, results.get(Boolean.TRUE).size());
         } catch (Throwable t) {
@@ -279,7 +271,7 @@ public class ElasticSearchClientRxImplTest {
         List<String> docs = new ArrayList<>();
         docs.add(userData.toString());
 
-        Map<Boolean, List<ElasticSearchValidationResult>> results = clientUnderTest.validateDocs(docs)
+        Map<Boolean, List<ElasticSearchValidationResult>> results = elasticsearchClientRx.validateDocs(docs)
                 .stream().collect(Collectors.partitioningBy(r -> r.getResult().isSuccess()));
 
         Assert.assertEquals(1, results.get(Boolean.TRUE).size());
@@ -300,7 +292,7 @@ public class ElasticSearchClientRxImplTest {
         docs.add(goodDataStr);
         docs.add(badDataStr);
 
-        Map<Boolean, List<ElasticSearchValidationResult>> results = clientUnderTest.validateDocs(docs)
+        Map<Boolean, List<ElasticSearchValidationResult>> results = elasticsearchClientRx.validateDocs(docs)
                 .stream().collect(Collectors.partitioningBy(r -> r.getResult().isSuccess()));
 
         Assert.assertEquals(1, results.get(Boolean.TRUE).size());
@@ -317,7 +309,7 @@ public class ElasticSearchClientRxImplTest {
         List<String> docs = new ArrayList<>();
         docs.add(userData.toString());
 
-        Map<Boolean, List<ElasticSearchValidationResult>> results = clientUnderTest.validateDocs(docs)
+        Map<Boolean, List<ElasticSearchValidationResult>> results = elasticsearchClientRx.validateDocs(docs)
                 .stream().collect(Collectors.partitioningBy(r -> r.getResult().isSuccess()));
         Assert.assertEquals(0, results.get(Boolean.TRUE).size());
         Assert.assertEquals(1, results.get(Boolean.FALSE).size());
@@ -333,7 +325,7 @@ public class ElasticSearchClientRxImplTest {
         List<String> docs = docx.stream().map(i -> i.toString()).collect(Collectors.toList());
 
 
-        Single<BulkResponse> single = clientUnderTest.index(ESTypeEnum.MUTABLE, docs, contextLogger);
+        Single<BulkResponse> single = elasticsearchClientRx.index(ESTypeEnum.MUTABLE, docs, contextLogger);
         final BulkResponse[] bulkResponse = {null};
         final Throwable[] errs = {null};
         single.subscribe(br -> { bulkResponse[0] = br;
@@ -368,7 +360,7 @@ public class ElasticSearchClientRxImplTest {
                 "Hewitt OR Somerville")
                 .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
                 .build();
-        Single<Response> searchResponse = clientUnderTest.search(
+        Single<Response> searchResponse = elasticsearchClientRx.search(
                 ESTypeEnum.MUTABLE,
                 queryObject,
                 contextLogger
@@ -377,7 +369,10 @@ public class ElasticSearchClientRxImplTest {
 
         System.out.println("****** Search employee ******");
         System.out.println(JsonObject.fromJson(searchResult).get());
-        assertEquals(2, JsonObject.fromJson(searchResult).get().getJsonObject("hits").getInteger("total").intValue());
+        assertEquals(2, JsonObject.fromJson(searchResult).get().getJsonObject("hits")
+                .getJsonObject("total")
+                .getInteger("value")
+                .intValue());
         assertEquals("Hewitt", JsonObject.fromJson(searchResult).get()
                 .getJsonObject("hits")
                 .getJsonArray("hits")
@@ -394,7 +389,7 @@ public class ElasticSearchClientRxImplTest {
                 "Hewitt OR Somerville")
                 .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
                 .build();
-        Single<Response> searchResponse = clientUnderTest.search(
+        Single<Response> searchResponse = elasticsearchClientRx.search(
                 ESTypeEnum.MUTABLE,
                 queryObject,
                 contextLogger
@@ -403,7 +398,10 @@ public class ElasticSearchClientRxImplTest {
 
         System.out.println("****** Search employee ******");
         System.out.println(JsonObject.fromJson(searchResult).get());
-        assertEquals(0, JsonObject.fromJson(searchResult).get().getJsonObject("hits").getInteger("total").intValue());
+        assertEquals(0, JsonObject.fromJson(searchResult).get().getJsonObject("hits")
+                .getJsonObject("total")
+                .getInteger("value")
+                .intValue());
     }
 
     @Test
@@ -413,7 +411,7 @@ public class ElasticSearchClientRxImplTest {
                 "random query string")
                 .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
                 .build();
-        Single<Response> searchResponse = clientUnderTest.search(
+        Single<Response> searchResponse = elasticsearchClientRx.search(
                 ESTypeEnum.MUTABLE,
                 queryObject,
                 contextLogger
@@ -422,7 +420,10 @@ public class ElasticSearchClientRxImplTest {
 
         System.out.println("****** Search employee ******");
         System.out.println(JsonObject.fromJson(searchResult).get());
-        assertEquals(0, JsonObject.fromJson(searchResult).get().getJsonObject("hits").getInteger("total").intValue());
+        assertEquals(0, JsonObject.fromJson(searchResult).get().getJsonObject("hits")
+                .getJsonObject("total")
+                .getInteger("value")
+                .intValue());
     }
 
     @Test(expected = ClassCastException.class)
@@ -432,7 +433,7 @@ public class ElasticSearchClientRxImplTest {
                 "Hewitt OR Somerville")
                 .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, "incorrect_type")
                 .build();
-        Single<Response> searchResponse = clientUnderTest.search(
+        Single<Response> searchResponse = elasticsearchClientRx.search(
                 ESTypeEnum.MUTABLE,
                 queryObject,
                 contextLogger

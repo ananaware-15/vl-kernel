@@ -9,6 +9,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.ESTypeEnum;
 import com.tracelink.dnp.sdk.context.worldview.ElasticSearchValidationException;
 import com.tracelink.dnp.sdk.context.worldview.result.ElasticSearchValidationResult;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.reactivex.Single;

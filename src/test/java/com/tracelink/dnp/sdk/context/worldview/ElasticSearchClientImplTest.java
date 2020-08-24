@@ -14,6 +14,10 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import org.apache.commons.io.IOUtils;
 import org.apache.http.HttpHost;
+import org.apache.http.auth.AuthScope;
+import org.apache.http.auth.UsernamePasswordCredentials;
+import org.apache.http.client.CredentialsProvider;
+import org.apache.http.impl.client.BasicCredentialsProvider;
 import org.elasticsearch.action.bulk.BulkResponse;
 import org.elasticsearch.client.Request;
 import org.elasticsearch.client.Response;
@@ -23,8 +27,14 @@ import org.junit.BeforeClass;
 import org.junit.ClassRule;
 import org.junit.Ignore;
 import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.Mockito;
+import org.powermock.core.classloader.annotations.PowerMockIgnore;
+import org.powermock.modules.junit4.PowerMockRunner;
+import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.testcontainers.containers.localstack.LocalStackContainer;
+import org.testcontainers.elasticsearch.ElasticsearchContainer;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
 import software.amazon.awssdk.regions.Region;
@@ -38,13 +48,10 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.Assert.assertEquals;
-import static org.testcontainers.containers.localstack.LocalStackContainer.Service.ELASTICSEARCH;
-import static org.testcontainers.containers.localstack.LocalStackContainer.Service.ELASTICSEARCH_SERVICE;
 
 public class ElasticSearchClientImplTest {
 
     private static RestHighLevelClient restHighLevelClient = null;
-    private static ElasticsearchClient esClient = null;
     private static ElasticSearchClientImpl elasticsearchClient = null;
 
     public static ContextLogger contextLogger;
@@ -53,25 +60,26 @@ public class ElasticSearchClientImplTest {
     static String appName = "ESClientAppRx-Tester";
     static String dataspace = "default";
 
-    @ClassRule
-    public static LocalStackContainer localstack = new LocalStackContainer()
-            .withServices(ELASTICSEARCH_SERVICE, ELASTICSEARCH);
+    private static final String ELASTICSEARCH_USERNAME = "elastic";
+    private static final String ELASTICSEARCH_PASSWORD = "changeme";
 
     @BeforeClass
     public static void startContainers() throws Exception {
-        esClient = ElasticsearchClient.builder()
-                .endpointOverride(localstack.getEndpointOverride(ELASTICSEARCH_SERVICE))
-                .credentialsProvider(StaticCredentialsProvider.create(AwsBasicCredentials.create(
-                        localstack.getAccessKey(), localstack.getSecretKey()
-                )))
-                .region(Region.of(localstack.getRegion()))
-                .build();
+        System.out.println("*************************************************************");
+        System.out.printf("**** Begin Test %s%n", ElasticSearchClientImplTest.class.getSimpleName());
+        System.out.println("**** Any warning and errors after this point are expected");
+        System.out.println("*************************************************************");
 
-        CreateElasticsearchDomainResponse esCreateDomainResponse =
-                esClient.createElasticsearchDomain(build -> build.domainName("es1").build());
+        ElasticsearchContainer container = new ElasticsearchContainer(
+                "docker.elastic.co/elasticsearch/elasticsearch:7.4.0");
+        container.start();
+
+        final CredentialsProvider credentialsProvider = new BasicCredentialsProvider();
+        credentialsProvider.setCredentials(AuthScope.ANY,
+                new UsernamePasswordCredentials(ELASTICSEARCH_USERNAME, ELASTICSEARCH_PASSWORD));
 
         restHighLevelClient = new RestHighLevelClient(RestClient.builder(
-                HttpHost.create(localstack.getEndpointOverride(ELASTICSEARCH).toString())));
+                HttpHost.create(container.getHttpHostAddress())));
 
         //create the module context
         moduleContext = Mockito.mock(ModuleContext.class); //ModuleContext.fromConfig(vertxJsonObject);
@@ -166,7 +174,10 @@ public class ElasticSearchClientImplTest {
 
         System.out.println("****** Search employee ******");
         System.out.println(JsonObject.fromJson(searchResult).get());
-        assertEquals(2, JsonObject.fromJson(searchResult).get().getJsonObject("hits").getInteger("total").intValue());
+        assertEquals(2, JsonObject.fromJson(searchResult).get().getJsonObject("hits")
+                .getJsonObject("total")
+                .getInteger("value")
+                .intValue());
     }
 
     @Ignore

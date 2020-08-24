@@ -2,8 +2,12 @@ package com.tracelink.dnp.sdk.context.configuration.js;
 
 import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.sdk.utils.JsUtils;
+import org.apache.commons.lang3.StringUtils;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;
+
+import java.util.Collections;
+import java.util.List;
 
 public class ConfigurationClientJs {
 
@@ -21,7 +25,7 @@ public class ConfigurationClientJs {
      */
     @HostAccess.Export
     public String getString(String keyPath) {
-        return getString(keyPath, "");
+        return getString(keyPath, StringUtils.EMPTY);
     }
 
     /**
@@ -82,6 +86,35 @@ public class ConfigurationClientJs {
         Object value = delegate.getValue(keyPath, Object.class);
         if (value != null) {
             return JsUtils.wrapAnyObjectForJavaScript(value);
+        } else {
+            return defaultValue;
+        }
+    }
+
+    /**
+     * Get list configuration value.
+     *
+     * @param keyPath - The key path
+     * @return The value of the specified keyPath if it exists; otherwise empty list
+     */
+    @HostAccess.Export
+    public Value getList(String keyPath) {
+        List<Object> values = delegate.getListValues(keyPath, Collections.emptyList(), Object.class);
+        return JsUtils.wrapObjectForJavaScript(values);
+    }
+
+    /**
+     * Get list configuration value.
+     *
+     * @param keyPath      - The key path
+     * @param defaultValue - Default value if key path does not exist
+     * @return The value of the specified keyPath if it exists; otherwise default value
+     */
+    @HostAccess.Export
+    public Value getList(String keyPath, Value defaultValue) {
+        List<Object> values = delegate.getListValues(keyPath, null, Object.class);
+        if (values != null) {
+            return JsUtils.wrapObjectForJavaScript(values);
         } else {
             return defaultValue;
         }

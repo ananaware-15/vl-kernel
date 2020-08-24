@@ -6,7 +6,10 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.tldb.ESTypeEnum;
+import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.worldview.ElasticSearchValidationException;
+import com.tracelink.dnp.sdk.context.worldview.factory.ElasticSearchClientRxFactory;
 import com.tracelink.dnp.sdk.context.worldview.result.ElasticSearchValidationResult;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.utils.Utils;
@@ -86,7 +89,7 @@ public class ElasticSearchClientRxImplTest {
                 .build();
 
         CreateElasticsearchDomainResponse esCreateDomainResponse =
-                esClient.createElasticsearchDomain(build -> build.domainName("es1").build());
+                esClient.createElasticsearchDomain(build -> build.domainName("es2").build());
 
         restHighLevelClient = new RestHighLevelClient(RestClient.builder(
                 HttpHost.create(localstack.getEndpointOverride(ELASTICSEARCH).toString())));
@@ -101,13 +104,18 @@ public class ElasticSearchClientRxImplTest {
         moduleContext = Mockito.mock(ModuleContext.class); //ModuleContext.fromConfig(vertxJsonObject);
         contextLogger = Utils.createStartUpLogger(ElasticSearchClientRxImpl.class, moduleContext);
 
+        contextLogger.info(String.format(
+                "Invoked uploadPart on S3Client, s3TypeEnum:%s, keyRelative:%s, partNumber:%d, uploadId:%s",
+                S3TypeEnum.DYNAMIC, "myKeyRel", 1, "myUploadId"));
+        contextLogger.info(
+                "Invoked uploadPart on S3Client, s3TypeEnum:{}, keyRelative:{}, partNumber:{}, uploadId:{}",
+                S3TypeEnum.DYNAMIC, "myKeyRel", 1, "myUploadId");
+
         EventHeaders eventHeadersMock = Mockito.mock(EventHeaders.class);
         Mockito.when(eventHeadersMock.appName()).thenReturn(appName);
         Mockito.when(eventHeadersMock.dataSpace()).thenReturn(dataspace);
 
         SchemaValidator schemaValidator = loadSchemaValidator();
-//        clientUnderTest = (ElasticSearchClientRxImpl) (new ElasticSearchClientRxFactory()).createClient(eventHeadersMock,
-//                awsClientConfigurationMock, schemaValidator, contextLogger);
 
         clientUnderTest = new ElasticSearchClientRxImpl(eventHeadersMock, schemaValidator, restHighLevelClient);
     }
@@ -279,11 +287,7 @@ public class ElasticSearchClientRxImplTest {
                                  Arrays.stream(br.getItems()).forEach(r -> System.out.println(r));
                                 },
                         e -> {contextLogger.error("call to index failed", e); errs[0]=e;});
-     //   System.out.println(Thread.currentThread().getName() + " " + LocalDateTime.now());
-        if (errs[0] != null) {
-            errs[0].printStackTrace();
-        }
-      //  System.out.println(Thread.currentThread().getName() + " " + LocalDateTime.now());
+
         Assert.assertNull("Exception was thrown", errs[0]);
         Assert.assertNotNull(bulkResponse[0]);
         Assert.assertFalse(bulkResponse[0].hasFailures());
@@ -298,5 +302,34 @@ public class ElasticSearchClientRxImplTest {
             System.out.println(bulkItemResponse.getResponse());
         }
         System.out.println(Thread.currentThread().getName() + " " + LocalDateTime.now());
+    }
+
+    @Test
+    public void testIndexCityDataWithBadData() throws Exception {
+        int num_to_index = 10;
+        InputStream in = this.getClass().getClassLoader()
+                .getResourceAsStream("data/tldb/ma_cities.csv");
+        List<JsonNode> docx = readCSV(num_to_index,in);
+        List<String> docs = docx.stream().map(i -> i.toString()).collect(Collectors.toList());
+
+        //misformat item by replacing ," with ,'
+        String BAD_JSON = ",'";
+        docs.set(4,docs.get(4).replace(",\"", BAD_JSON));
+
+        Single<BulkResponse> single = clientUnderTest.index(ESTypeEnum.MUTABLE, docs, contextLogger);
+        final BulkResponse[] bulkResponse = {null};
+        final Throwable[] errs = {null};
+        single.subscribe(br -> { bulkResponse[0] = br;
+                    Arrays.stream(br.getItems()).forEach(r -> System.out.println(r));
+                },
+                e -> {contextLogger.error("call to index failed", e); errs[0]=e;});
+
+        Assert.assertNotNull("Exception expected, but not received", errs[0]);
+        Assert.assertNotNull(errs[0] instanceof ElasticSearchValidationException);
+        ElasticSearchValidationException exc = (ElasticSearchValidationException) errs[0];
+        Assert.assertNotNull(exc.getFailedItems());
+        Assert.assertTrue(exc.getFailedItems().get(0).getInputToValidate().contains(BAD_JSON));
+        Assert.assertTrue(exc.getFailedItems().get(0).getResult().getCause().getMessage()
+                .startsWith("Failed to decode: {\"schemaVersion\":\"1\",'data\":"));
     }
 }

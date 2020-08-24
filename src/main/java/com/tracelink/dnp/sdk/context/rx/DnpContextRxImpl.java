@@ -88,8 +88,6 @@ public class DnpContextRxImpl implements DnpContextRx {
                             .withElasticsearch(getElasticSearchClient(vertx, headers.event(), logger, moduleContext))
                             .build());
         } else {
-            //TODO: inject vertx into worldviewClientRx builder here?
-            // so we can use it to get Schemas...?
             return Maybe.fromCallable(() -> WorldviewClientRxImpl.builder()
                     .withS3(getS3(vertx, headers.event(), logger, moduleContext))
                     .withElasticsearch(getElasticSearchClient(vertx, headers.event(), logger, moduleContext))

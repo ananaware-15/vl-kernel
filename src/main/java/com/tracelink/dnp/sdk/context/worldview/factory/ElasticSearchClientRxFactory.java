@@ -48,7 +48,6 @@ public class ElasticSearchClientRxFactory extends ClientFactory {
                 HttpHost.create(esEndpoint))
                 .setHttpClientConfigCallback(callback -> callback.addInterceptorLast(interceptor)));
 
-        //TODO: determine method to inject schemaValidator into the client.
         return new ElasticSearchClientRxImpl(eventHeaders, schemaValidator, esRestHighLevelClient);
     }
 

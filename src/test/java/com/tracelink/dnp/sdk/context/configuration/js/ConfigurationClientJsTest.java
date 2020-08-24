@@ -7,17 +7,19 @@ import com.tracelink.dnp.sdk.context.configuration.ConfigurationClientImpl;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
-import org.apache.commons.collections4.MapUtils;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
+import java.util.Arrays;
+import java.util.List;
 import java.util.Map;
 
 import static org.hamcrest.Matchers.is;
@@ -41,8 +43,17 @@ public class ConfigurationClientJsTest extends JsTestBase {
     public void beforeEach() throws Exception {
         super.beforeEach();
 
-        mySubConfig = new MyConfig("mySubStrValue", 23, "SuperFunTime");
-        myConfig = new MyConfig("myStrValue", 42, mySubConfig);
+        mySubConfig = new MyConfig(
+                "mySubStrValue",
+                23,
+                "SuperFunTime",
+                Arrays.asList(1010, 2020));
+
+        myConfig = new MyConfig(
+                "myStrValue",
+                42,
+                mySubConfig,
+                Arrays.asList("value1", "value2", "value3"));
     }
 
     @Test
@@ -100,6 +111,37 @@ public class ConfigurationClientJsTest extends JsTestBase {
         assertThat(data.get("key"), is(mySubConfig.toMap()));
         assertThat(data.get("subKey"), is(mySubConfig.objValue));
         assertThat(data.get("missing"), is(Map.of("name", "NotFound")));
+
+        ArgumentCaptor<String> msgCaptor = ArgumentCaptor.forClass(String.class);
+        Mockito.verify(contextLogger, Mockito.times(2)).info(msgCaptor.capture());
+        assertThat(msgCaptor.getAllValues().get(0), is("data.key.strValue = " + mySubConfig.strValue));
+        assertThat(msgCaptor.getAllValues().get(1), is("data.missing.name = NotFound"));
+    }
+
+    @Test
+    public void getListTest() {
+        String key = "listValue";
+        String input = createEvent("list", key);
+
+        JsTestEntity jsEntity = createEntity(setupSpy());
+        Try<String> result = jsEntity.execute(input);
+        assertThat(result.isSuccess(), is(true));
+
+        Map<String, Object> data = JsonObject.fromJson(result.get()).map(JsonObject::getMap).orElse(Maps.newHashMap());
+        assertThat(data.containsKey("key"), is(true));
+        assertThat(data.containsKey("subKey"), is(true));
+        assertThat(data.containsKey("missing"), is(true));
+
+        assertThat(data.get("key"), is(myConfig.listValue));
+        assertThat(data.get("subKey"), is(mySubConfig.listValue));
+        assertThat(data.get("missing"), is(List.of("NotFound")));
+
+        ArgumentCaptor<String> msgCaptor = ArgumentCaptor.forClass(String.class);
+        Mockito.verify(contextLogger, Mockito.times(4)).info(msgCaptor.capture());
+        assertThat(msgCaptor.getAllValues().get(0), is("data.key[0] = " + myConfig.listValue.get(0)));
+        assertThat(msgCaptor.getAllValues().get(1), is("data.subKey[0] = " + mySubConfig.listValue.get(0)));
+        assertThat(msgCaptor.getAllValues().get(2), is("data.missing[0] = NotFound"));
+        assertThat(msgCaptor.getAllValues().get(3), is("data.empty = []"));
     }
 
     private DnpContextJs setupSpy() {
@@ -126,20 +168,16 @@ public class ConfigurationClientJsTest extends JsTestBase {
         private String strValue;
         private int numValue;
         private Object objValue;
-
-        static MyConfig fromMap(Map<String, Object> map) {
-            return new MyConfig(MapUtils.getString(map, "strValue"),
-                    MapUtils.getIntValue(map, "numValue"),
-                    map.get("objValue"));
-        }
+        private List<Object> listValue;
 
         public MyConfig() {
         }
 
-        public MyConfig(String strValue, int numValue, Object objValue) {
+        public MyConfig(String strValue, int numValue, Object objValue, List<Object> listValue) {
             this.strValue = strValue;
             this.numValue = numValue;
             this.objValue = objValue;
+            this.listValue = listValue;
         }
 
         public String getStrValue() {
@@ -166,11 +204,20 @@ public class ConfigurationClientJsTest extends JsTestBase {
             this.objValue = objValue;
         }
 
+        public List<Object> getListValue() {
+            return listValue;
+        }
+
+        public void setListValue(List<Object> listValue) {
+            this.listValue = listValue;
+        }
+
         Map<String, Object> toMap() {
             return Map.of(
                     "strValue", strValue,
                     "numValue", numValue,
-                    "objValue", objValue
+                    "objValue", objValue,
+                    "listValue", listValue
             );
         }
     }

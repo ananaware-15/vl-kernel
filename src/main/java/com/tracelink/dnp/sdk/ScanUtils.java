@@ -192,7 +192,7 @@ final class ScanUtils {
         return annotatedClass -> AnnotationProcessor
                 .getAnnotation(annotatedClass, TLConditionHandler.class)
                 .map(handler -> new TransitionKey(handler.fromState(),
-                        handler.toState(), handler.objectSchema())).get();
+                        handler.toState(), handler.objectType())).get();
     }
 
     /**
@@ -204,7 +204,7 @@ final class ScanUtils {
         return annotatedClass -> AnnotationProcessor
                 .getAnnotation(annotatedClass, TLTransitionEventHandler.class)
                 .map(handler -> new TransitionKey(handler.fromState(),
-                        handler.toState(), handler.objectSchema())).get();
+                        handler.toState(), handler.objectType())).get();
     }
 
     /**

@@ -1,5 +1,7 @@
 package com.tracelink.dnp.sdk.database.worldview;
 
+import com.tracelink.dnp.api.context.headers.EventHeaders;
+import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
@@ -17,6 +19,8 @@ import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.pojos.common.conditionresponsev1.CommonConditionResponseV1;
 import com.tracelink.dnp.pojos.common.conditionresponsev1.Data;
 import com.tracelink.dnp.pojos.common.transitionresponsev1.CommonTransitionResponseV1;
+import com.tracelink.dnp.pojos.workflowmanager.readworkflowversionresponsev1.Transition;
+import com.tracelink.dnp.pojos.workflowmanager.readworkflowversionresponsev1.WorkflowManagerReadWorkflowVersionResponseV1;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp;
@@ -31,6 +35,8 @@ import org.junit.Before;
 import org.junit.Test;
 import org.powermock.reflect.Whitebox;
 
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils.buildSimpleDnpUserNameEQQuery;
@@ -102,7 +108,9 @@ public class TLDBClientRxImplPositiveTest {
         Whitebox.setInternalState(writeContext, "contextLogger", logger);
         Whitebox.setInternalState(writeContext, "dnpContextRx", spy(DnpContextRx.class));
         doReturn(spy(TransportClientRx.class)).when(writeContext.getDnpContextRx().get()).transport();
+        doReturn(spy(Headers.class)).when(writeContext.getDnpContextRx().get()).headers();
         when(writeContext.getDnpContextRx().get().transport().events()).thenReturn(spy(EventClientRx.class));
+        when(writeContext.getDnpContextRx().get().headers().event()).thenReturn(spy(EventHeaders.class));
         when(writeContext.getDnpContextRx().get().log()).thenReturn(logger);
         return writeContext;
     }
@@ -116,18 +124,24 @@ public class TLDBClientRxImplPositiveTest {
 
     @Test
     public void insertOnePositiveTest() {
-        CommonConditionResponseV1 response = new CommonConditionResponseV1().withData(new Data().withIsConditionSuccess(true));
         CommonTransitionResponseV1 response2 = new CommonTransitionResponseV1()
                 .withData(new com.tracelink.dnp.pojos.common.transitionresponsev1.Data().withIsTransitionSuccess(true));
+        WorkflowManagerReadWorkflowVersionResponseV1 response3 = new WorkflowManagerReadWorkflowVersionResponseV1()
+                .withData(new com.tracelink.dnp.pojos.workflowmanager.readworkflowversionresponsev1.Data()
+                .withTransitions(Collections.singletonList(new Transition()
+                        .withFromState("Begin")
+                        .withToState("original"))));
         WriteContext mockContext = mockWriteContext();
         when(mockContext.getDnpContextRx().get().transport().events()
-                .send(anyString(), any(), eq(CommonConditionResponseV1.class))).thenReturn(Single.just(response));
+                .send(anyString(), anyString(), any(), eq(WorkflowManagerReadWorkflowVersionResponseV1.class))).thenReturn(Single.just(response3));
         when(mockContext.getDnpContextRx().get().transport().events()
                 .send(anyString(), any(), eq(CommonTransitionResponseV1.class))).thenReturn(Single.just(response2));
         WriteResult writeResult = clientRx.insertOne(TLDBTestUtils.jsonWithState("new", "newSub"), mockContext).blockingGet();
         assertTargetWriteResult(writeResult, TLDatabaseRxPositiveTestImp.MOCKING_WRITE_RESULT);
         verify(mockContext.getDnpContextRx().get().transport().events(),
-                times(1)).send(anyString(), any(), eq(CommonConditionResponseV1.class));
+                never()).send(anyString(), any(), eq(CommonConditionResponseV1.class));
+        verify(mockContext.getDnpContextRx().get().transport().events(),
+                times(1)).send(anyString(), anyString(), any(), eq(WorkflowManagerReadWorkflowVersionResponseV1.class));
         verify(mockContext.getDnpContextRx().get().transport().events(),
                 times(1)).send(anyString(), any(), eq(CommonTransitionResponseV1.class));
     }
@@ -202,8 +216,12 @@ public class TLDBClientRxImplPositiveTest {
     @Test
     public void getOneAfterTransactionPositiveTest() {
         String json = randomDnpUser();
+        WorkflowManagerReadWorkflowVersionResponseV1 response = new WorkflowManagerReadWorkflowVersionResponseV1();
+        WriteContext mockContext = mockWriteContext();
+        when(mockContext.getDnpContextRx().get().transport().events()
+                .send(anyString(), anyString(), any(), eq(WorkflowManagerReadWorkflowVersionResponseV1.class))).thenReturn(Single.just(response));
         // Write one record, retrieve PK for get request. The dataVersion is 0.
-        WriteResult writeResult = clientRx.insertOne(json, mockWriteContext()).blockingGet();
+        WriteResult writeResult = clientRx.insertOne(json, mockContext).blockingGet();
         String key = writeResult.documents().get(0).primaryKey();
 
         try {

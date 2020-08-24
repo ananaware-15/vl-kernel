@@ -18,6 +18,7 @@ import io.reactivex.Single;
 import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 import static org.junit.Assert.assertEquals;
 
@@ -80,6 +81,11 @@ public class TLDatabaseRxPositiveTestImp implements TLDatabaseRx {
     @Override
     public Single<ReadResult> getOne(String s, ReadContext readContext) {
         return Single.just(MOCKING_READ_RESULT);
+    }
+
+    @Override
+    public Single<ReadResult> getById(String s, Set<String> set, ReadContext readContext) {
+        return null;
     }
 
     @Override

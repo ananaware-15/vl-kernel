@@ -17,6 +17,7 @@ import com.tracelink.dnp.pojos.common.conditionv1.Data;
 import com.tracelink.dnp.pojos.common.conditionv1.WorkflowState;
 import com.tracelink.dnp.pojos.common.transitionresponsev1.CommonTransitionResponseV1;
 import com.tracelink.dnp.pojos.common.transitionv1.CommonTransitionV1;
+import com.tracelink.dnp.pojos.workflowmanager.actiontransitionmessagev1.WorkflowManagerActionTransitionMessageV1;
 import com.tracelink.dnp.pojos.workflowmanager.readworkflowversionresponsev1.Transition;
 import com.tracelink.dnp.pojos.workflowmanager.readworkflowversionresponsev1.WorkflowManagerReadWorkflowVersionResponseV1;
 import com.tracelink.dnp.pojos.workflowmanager.readworkflowversionv1.WorkflowManagerReadWorkflowVersionV1;
@@ -27,8 +28,10 @@ import com.tracelink.wv.common.util.json.JsonAttributes;
 import org.apache.commons.lang3.tuple.Pair;
 import org.jetbrains.annotations.NotNull;
 
+import java.time.Instant;
 import java.util.Optional;
 
+import io.reactivex.Completable;
 import io.reactivex.Single;
 import software.amazon.awssdk.utils.StringUtils;
 
@@ -39,6 +42,7 @@ public class TLDBWorkflowHelper {
     private static final String SCHEMA_CONNECTOR = "#";
     private static final String CONDITION_HANDLER_EVENT = "common:condition:v1";
     private static final String TRANSITION_HANDLER_EVENT = "common:transition:v1";
+    private static final String TRANSITION_MESSAGE = "workflow-manager:workflow-transition:v1";
     private static final String DOCUMENT_NOT_FOUND = "Document not found: ";
     private static final String BEGIN_STATE = "Begin";
     private static final String READ_WORKFLOW_EVENT = "workflow-manager:read-workflow-version:v1";
@@ -182,8 +186,59 @@ public class TLDBWorkflowHelper {
                                                                        boolean bypassWorkflow,
                                                                        WriteContext context, WriteResult result) {
         return !shouldProcessTransition(condition, bypassWorkflow) ? Single.just(Pair.of(true, result))
-                : invokeTransitionHandler(condition, context, result);
+                : startTransition(condition, context, result);
     }
+
+    /**
+     * Publishes the transition message and then invokes the transition handler
+     *
+     * @param condition Condition request to be populated
+     * @param context   write context
+     * @param result    new object payload
+     * @return Status of the transition and write result
+     */
+    private static Single<Pair<Boolean, WriteResult>> startTransition(CommonConditionV1 condition,
+                                                                      WriteContext context,
+                                                                      WriteResult result) {
+        return invokeTransitionMessage(condition, context)
+                .andThen(invokeTransitionHandler(condition, context, result));
+    }
+
+    /**
+     * Publish the transition message notification to the transition topic
+     *
+     * @param context   write context
+     * @param condition Condition request to be populated
+     * @return Completable Status of publishing the transition
+     */
+    private static Completable invokeTransitionMessage(CommonConditionV1 condition, WriteContext context) {
+        WorkflowManagerActionTransitionMessageV1 transitionMessage = new WorkflowManagerActionTransitionMessageV1()
+                .withData(new com.tracelink.dnp.pojos.workflowmanager.actiontransitionmessagev1.Data()
+                        .withTransitionDateTimeMillis(Instant.now().toEpochMilli())
+                        .withObjectType(condition.getData().getObjectType())
+                        .withTransitionPayload(condition.getData().getPayloadRef())
+                        .withTransitionFromState(new com.tracelink.dnp.pojos.workflowmanager
+                                .actiontransitionmessagev1.TransitionFromStateTypeDefinition()
+                                .withBaseStateName(condition.getData().getFromState().getBaseState())
+                                .withSubStateName(condition.getData().getFromState().getSubState()))
+                        .withTransitionToState(new com.tracelink.dnp.pojos.workflowmanager
+                                .actiontransitionmessagev1.TransitionToStateTypeDefinition()
+                                .withBaseStateName(condition.getData().getToState().getBaseState())
+                                .withSubStateName(condition.getData().getToState().getSubState())));
+
+        return Single.just(context.getDnpContextRx())
+                .flatMapCompletable(dnpContextRx -> {
+                    if (dnpContextRx.isPresent()) {
+                        context.getDnpContextRx().get().log().debug(
+                                "Workflow TLDBClientRxImpl invoking the transition message notification");
+                        return dnpContextRx.get().transport().messages()
+                                .publishFact(TRANSITION_MESSAGE, transitionMessage);
+                    } else {
+                        return Completable.error(new ValidationException("dnpContextRx is null"));
+                    }
+                });
+    }
+
 
     /**
      * Sent event to CommonTransitionEventHandler to delegate the transition.

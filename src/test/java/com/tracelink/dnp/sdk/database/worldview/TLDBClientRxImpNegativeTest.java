@@ -5,6 +5,7 @@ import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
+import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
@@ -23,6 +24,7 @@ import com.tracelink.wv.client.api.TLDatabaseRx;
 import com.tracelink.wv.client.result.WriteResult;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 
+import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.After;
@@ -100,6 +102,7 @@ public class TLDBClientRxImpNegativeTest {
         when(writeContext.getDnpContextRx().get().headers().event()).thenReturn(spy(EventHeaders.class));
         doReturn(spy(TransportClientRx.class)).when(writeContext.getDnpContextRx().get()).transport();
         when(writeContext.getDnpContextRx().get().transport().events()).thenReturn(spy(EventClientRx.class));
+        when(writeContext.getDnpContextRx().get().transport().messages()).thenReturn(spy(MessageClientRx.class));
         when(writeContext.getDnpContextRx().get().log()).thenReturn(logger);
         return writeContext;
     }
@@ -170,6 +173,8 @@ public class TLDBClientRxImpNegativeTest {
                 .send(anyString(), any(), eq(CommonConditionResponseV1.class))).thenReturn(Single.just(response));
         when(mockContext.getDnpContextRx().get().transport().events()
                 .send(anyString(), any(), eq(CommonTransitionResponseV1.class))).thenReturn(Single.just(response2));
+        when(mockContext.getDnpContextRx().get().transport().messages()
+                .publishFact(anyString(), any())).thenReturn(Completable.complete());
         try {
             clientRx.saveOne(TLDBTestUtils.jsonWithState("new", "newSub"), mockContext).blockingGet();
             fail(FAILURE_MESSAGE);

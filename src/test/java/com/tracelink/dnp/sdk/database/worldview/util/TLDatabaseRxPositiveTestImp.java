@@ -84,11 +84,6 @@ public class TLDatabaseRxPositiveTestImp implements TLDatabaseRx {
     }
 
     @Override
-    public Single<ReadResult> getById(String s, Set<String> set, ReadContext readContext) {
-        return null;
-    }
-
-    @Override
     public Single<WriteResult> saveOne(String s, WriteContext writeContext) {
         return Single.just(MOCKING_WRITE_RESULT);
     }
@@ -135,6 +130,11 @@ public class TLDatabaseRxPositiveTestImp implements TLDatabaseRx {
 
     @Override
     public Single<String> getSchema(String s, int i) {
+        return null;
+    }
+
+    @Override
+    public Single<ReadResult> getById(String id, Set<String> schemaIds, ReadContext context) {
         return null;
     }
 

@@ -4,6 +4,7 @@ import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.sdk.context.configuration.js.ConfigurationClientJs;
 import com.tracelink.dnp.sdk.context.logging.js.ContextLoggerJs;
 import com.tracelink.dnp.sdk.context.policy.js.PolicyClientJs;
 import com.tracelink.dnp.sdk.context.transport.js.TransportClientJs;
@@ -23,11 +24,12 @@ public class DnpContextJs implements TLContext {
         Value create(JsPromise jsPromise);
     }
 
+    private final ConfigurationClientJs configuration;
     private final Headers headers;
     private final ContextLogger logger;
     private final PolicyClientJs policyClient;
     private final TransportClientJs transportClient;
-    private WorldviewClientJs worldviewClient;
+    private final WorldviewClientJs worldviewClient;
     private Value createPromiseFunction;
     private Context context;
 
@@ -37,6 +39,7 @@ public class DnpContextJs implements TLContext {
      * @param delegate - DnpContextRx to wrap
      */
     public DnpContextJs(DnpContextRx delegate) {
+        this.configuration = new ConfigurationClientJs(delegate.configuration());
         this.headers = delegate.headers();
         this.logger = new ContextLoggerJs(delegate.log());
         JsPromisify jsPromisify = new JsPromisify(this::createPromise);
@@ -62,6 +65,11 @@ public class DnpContextJs implements TLContext {
 
     public Context getContext() {
         return context;
+    }
+
+    @HostAccess.Export
+    public ConfigurationClientJs configuration() {
+        return configuration;
     }
 
     @HostAccess.Export

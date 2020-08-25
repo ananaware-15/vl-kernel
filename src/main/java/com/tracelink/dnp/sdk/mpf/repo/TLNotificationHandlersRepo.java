@@ -11,6 +11,8 @@ package com.tracelink.dnp.sdk.mpf.repo;
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseNotificationProcessor;
 import org.apache.commons.lang3.StringUtils;
 
+import java.util.HashSet;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -24,7 +26,7 @@ public class TLNotificationHandlersRepo extends TLMessageHandlersRepo {
     private TLNotificationHandlersRepo() {
     }
 
-    private final Set<String> notificationMessageServices = ConcurrentHashMap.newKeySet();
+    private final Map<String, Set<String>> notificationMessageServices = new ConcurrentHashMap<>();
 
     private static class TLNotificationHandlersRepoHelper {
         private static final TLNotificationHandlersRepo INSTANCE = new TLNotificationHandlersRepo();
@@ -60,18 +62,33 @@ public class TLNotificationHandlersRepo extends TLMessageHandlersRepo {
                 .map(messageProcessor -> (DnpBaseNotificationProcessor)messageProcessor);
     }
 
-    public Set<String> getNotificationMessageServices() {
-        return notificationMessageServices;
+    /**
+     * Get notification message services for a given message type
+     * @param messageType   - message type FQN
+     * @return message service set
+     */
+    public Set<String> getNotificationMessageServicesForMessageType(String messageType) {
+        Set<String> foundMessageServices = new HashSet<>();
+        notificationMessageServices.forEach((messageService, messageTypeSet) -> {
+            if (messageTypeSet.contains(messageType)) {
+                foundMessageServices.add(messageService);
+            }
+        });
+        return foundMessageServices;
     }
 
     /**
-     * The method to add a notification message service
+     * The method to add/update a notification message service with its notification messages types
      * @param messageService    - message service FQN
+     * @param messageType       - message type FQN
      */
-    public void addNotificationMessageService(String messageService) {
-        if (StringUtils.isEmpty(messageService)) {
-            throw new IllegalArgumentException("messageService is empty!");
+    public void addNotificationMessageService(String messageService, String messageType) {
+        if (StringUtils.isEmpty(messageService) || StringUtils.isEmpty(messageType)) {
+            String errMsg =
+                    String.format("messageService: %s or messageType: %s is empty", messageService, messageType);
+            throw new IllegalArgumentException(errMsg);
         }
-        notificationMessageServices.add(messageService);
+        notificationMessageServices.putIfAbsent(messageService, ConcurrentHashMap.newKeySet());
+        notificationMessageServices.get(messageService).add(messageType);
     }
 }

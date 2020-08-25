@@ -7,7 +7,9 @@ import com.tracelink.dnp.utils.parser.TypeReferences;
 import com.tracelink.dnp.utils.parser.Yaml;
 import org.apache.commons.io.FileUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.graalvm.polyglot.Source;
 import org.graalvm.polyglot.Value;
+import org.graalvm.polyglot.proxy.ProxyArray;
 import org.graalvm.polyglot.proxy.ProxyObject;
 
 import java.io.File;
@@ -16,6 +18,7 @@ import java.nio.charset.Charset;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
@@ -26,6 +29,7 @@ public class JsUtils {
 
     public static final String LANG = "js";
     public static String JS_DIRECTORY = "./build/output/js";
+    private static final String CODE_NAME = "TL_JS_SOURCE_CODE";
 
     /**
      * Wrap a native Java object for access in JavaScript.
@@ -52,10 +56,33 @@ public class JsUtils {
                 .orElse(Value.asValue(json));
     }
 
-    private static Try<Value> wrapMap(Map<String, Object> map) {
-        return Try.ofNullable(map)
-                .map(ProxyObject::fromMap)
-                .map(Value::asValue);
+    /**
+     * Wrap a native Java list for access in JavaScript.
+     *
+     * @param list - Java list to access
+     * @return Value for JavaScript
+     */
+    public static Value wrapObjectForJavaScript(List<Object> list) {
+        return Try.ofNullable(list)
+                .flatMap(JsUtils::wrapList)
+                .orElse(Value.asValue(list));
+    }
+
+    /**
+     * Wrap a native Java object for access in JavaScript.
+     *
+     * @param object - Java object to access
+     * @return Value for JavaScript
+     */
+    @SuppressWarnings("unchecked")
+    public static Value wrapAnyObjectForJavaScript(Object object) {
+        if (object instanceof String) {
+            return wrapObjectForJavaScript((String) object);
+        } else if (object instanceof List) {
+            return wrapObjectForJavaScript((List<Object>) object);
+        }
+
+        return wrapObjectForJavaScript(object);
     }
 
     /**
@@ -92,5 +119,27 @@ public class JsUtils {
 
     public static String getJarResourceFullPath(String jarResourceRelativePath) {
         return Objects.requireNonNull(JsUtils.class.getClassLoader().getResource(jarResourceRelativePath)).getPath();
+    }
+
+    /**
+     * @param sourceCode the javascript source code
+     * @return a Source object containing the javascript code.
+     */
+    public static Source toUncachedSource(String sourceCode) {
+        return Source.newBuilder(JsUtils.LANG, sourceCode, CODE_NAME)
+                .cached(false)
+                .buildLiteral();
+    }
+
+    private static Try<Value> wrapMap(Map<String, Object> map) {
+        return Try.ofNullable(map)
+                .map(ProxyObject::fromMap)
+                .map(Value::asValue);
+    }
+
+    private static Try<Value> wrapList(List<Object> list) {
+        return Try.ofNullable(list)
+                .map(ProxyArray::fromList)
+                .map(Value::asValue);
     }
 }

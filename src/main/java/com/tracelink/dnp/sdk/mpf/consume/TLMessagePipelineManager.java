@@ -29,7 +29,6 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * The class for message pipeline manager, it responsible to start and stop message pipelines,
  * and update the message pipeline if there is any configuration change
- * 
  */
 public class TLMessagePipelineManager {
 
@@ -42,9 +41,10 @@ public class TLMessagePipelineManager {
 
     /**
      * The constructor for TLMessagePipelineManager
-     * @param moduleContext     - module context
-     * @param contextLogger     - context logger
-     * @param vertx             - vertx
+     *
+     * @param moduleContext - module context
+     * @param contextLogger - context logger
+     * @param vertx         - vertx
      */
     public TLMessagePipelineManager(ModuleContext moduleContext, ContextLogger contextLogger, Vertx vertx) {
         this.moduleContext = moduleContext;
@@ -55,12 +55,17 @@ public class TLMessagePipelineManager {
 
     private static final long CONFIG_CHECK_INTERVAL = 5000;
 
+    public boolean hasStarted() {
+        return started;
+    }
+
     /**
      * The method to start TLMessagePipelineManager
-     * @return  Completable
+     *
+     * @return Completable
      */
     public synchronized Completable start() {
-        if (!started) {
+        if (!hasStarted()) {
             return getMessagePipelineConfigs()
                     .doOnSuccess(messagePipelineList -> contextLogger.debug("messagePipelineList size is {}",
                             messagePipelineList.size()))

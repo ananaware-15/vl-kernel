@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.context.worldview.result;
 
 import com.tracelink.dnp.api.context.worldview.tldb.result.Metadata;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResultEntry;
+import org.graalvm.polyglot.HostAccess;
 
 public class WorldviewWriteResultEntryImpl implements WriteResultEntry {
 
@@ -22,16 +23,19 @@ public class WorldviewWriteResultEntryImpl implements WriteResultEntry {
         metadata = new WorldviewMetadataImpl(writeResultEntry.getMetadata());
     }
 
+    @HostAccess.Export
     @Override
     public String primaryKey() {
         return primaryKey;
     }
 
+    @HostAccess.Export
     @Override
     public String payload() {
         return payload;
     }
 
+    @HostAccess.Export
     @Override
     public Metadata metadata() {
         return metadata;

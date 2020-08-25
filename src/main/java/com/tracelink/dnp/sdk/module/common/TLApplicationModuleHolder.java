@@ -1,10 +1,11 @@
 package com.tracelink.dnp.sdk.module.common;
 
 import com.tracelink.dnp.api.context.TLContext;
+import io.reactivex.Completable;
 
 public interface TLApplicationModuleHolder {
 
-    void onStart(TLContext context);
+    Completable onStart(TLContext context);
 
-    void onFinish(TLContext context);
+    Completable onFinish(TLContext context);
 }

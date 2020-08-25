@@ -1,12 +1,10 @@
 package com.tracelink.dnp.sdk.handlers.events.common;
 
 import com.github.fge.jsonschema.core.exceptions.ProcessingException;
-import com.tracelink.dnp.api.context.DnpContext;
-import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.exceptions.SchemaValidationException;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
-import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
+import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.events.impl.IntermediateRequest;
 import com.tracelink.dnp.sdk.exceptions.HandlerException;
 import com.tracelink.dnp.sdk.handlers.events.DnpEventProcessor;
@@ -16,6 +14,7 @@ import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
+import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.Message;
 import org.junit.After;
 import org.junit.AfterClass;
@@ -44,7 +43,7 @@ import static org.junit.Assert.assertThat;
 @SuppressWarnings({"rawtypes"})
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
-@PrepareForTest({TLDBClientRxImpl.class})
+@PrepareForTest({TLDBDelegator.class})
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 public class DnpBaseEventProcessorTest extends ProcessorTestBase {
     @BeforeClass
@@ -63,9 +62,8 @@ public class DnpBaseEventProcessorTest extends ProcessorTestBase {
 
     @Before
     public void init() {
-        Whitebox.setInternalState(MPFConfigRetrieverRegistry.class, "initialized", true);
-        ProducerRegistry producerRegistry = ProducerRegistry.getInstance();
-        Whitebox.setInternalState(producerRegistry, "initialized", true);
+        Whitebox.setInternalState(MPFConfigRetrieverRegistry.getInstance(), "initialized", true);
+        Whitebox.setInternalState(ProducerRegistry.getInstance(), "initialized", true);
         mockTLDBClientRxInit();
     }
 
@@ -77,12 +75,13 @@ public class DnpBaseEventProcessorTest extends ProcessorTestBase {
         DnpEventProcessor processor = buildProcessor(new TLEventHandlerGood());
         assertThat(processor, is(not(nullValue())));
 
+        Vertx actualVertx = Vertx.vertx();
         String eventName = "foo:bar:v1";
         String eventBody = "DEMO PAYLOAD";
         Message<String> event = buildMockEvent(eventName, eventBody);
 
-        SchemasRepo.getInstance(contextLogger).getSchemasFromResource(getClass())
-                .flatMapCompletable(m -> SchemasRepo.getInstance(contextLogger).putSchemasForApp("foo", m))
+        SchemasRepo.getInstance(actualVertx, contextLogger).getSchemasFromResource(getClass())
+                .flatMapCompletable(m -> SchemasRepo.getInstance(actualVertx, contextLogger).putSchemasForApp("foo", m))
                 .test()
                 .assertNoErrors()
                 .await(5, TimeUnit.SECONDS);
@@ -115,9 +114,10 @@ public class DnpBaseEventProcessorTest extends ProcessorTestBase {
         String eventName = "foo:bar:v1";
         String eventBody = "DEMO PAYLOAD";
         Message<String> event = buildMockEvent(eventName, eventBody);
+        Vertx actualVertx = Vertx.vertx();
 
-        SchemasRepo.getInstance(contextLogger).getSchemasFromResource(getClass())
-                .flatMapCompletable(m -> SchemasRepo.getInstance(contextLogger).putSchemasForApp("foo", m))
+        SchemasRepo.getInstance(actualVertx, contextLogger).getSchemasFromResource(getClass())
+                .flatMapCompletable(m -> SchemasRepo.getInstance(actualVertx, contextLogger).putSchemasForApp("foo", m))
                 .test()
                 .assertNoErrors()
                 .await(5, TimeUnit.SECONDS);

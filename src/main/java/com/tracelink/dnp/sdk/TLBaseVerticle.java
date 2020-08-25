@@ -1,6 +1,5 @@
 package com.tracelink.dnp.sdk;
 
-import com.google.common.base.Strings;
 import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -13,7 +12,6 @@ import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.TLThreadHelper;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
-import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.redisclient.utils.RedisEnvironment;
@@ -24,11 +22,14 @@ import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.RxHelper;
 import io.vertx.reactivex.core.AbstractVerticle;
 import io.vertx.reactivex.core.Context;
+import org.apache.commons.lang3.StringUtils;
 
 import java.util.Map;
+import java.util.NoSuchElementException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
 
 
 public abstract class TLBaseVerticle extends AbstractVerticle {
@@ -100,7 +101,6 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         baseLogger.info(String.format("Library SDK Version: %s",
                 TLBaseVerticle.class.getPackage().getImplementationVersion()));
 
-
         ModuleConfigMonitor.register(moduleContext.getModuleName(), this::onConfigChange);
 
         if (isLocal && disableRouting) {
@@ -110,7 +110,6 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
                     .flatMapCompletable(lookupManager -> postBuildLookupMgrStage());
         }
     }
-
 
     private void onConfigChange(Map<String, Object> configMap) {
         baseLogger.info("onConfigChange : new  : {}", Json.encode(configMap).orElse(""));
@@ -149,8 +148,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
     private Completable postBuildLookupMgrStage() {
         // NOTE: the use of defer here, since we want to chain completables
         // but wait for the previous one to complete
-        return RxUtils.rxBlocking(this::registerConsumers, threadPool)
-                .doOnError(err -> baseLogger.info("Failed to register consumers from rxBlocking"))
+        return this.registerConsumers()
                 .andThen(Completable.fromAction(() -> baseLogger.info("Completed registering of consumers")))
                 .andThen(Completable.defer(this::onStartup));
 
@@ -174,25 +172,30 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
     private void loadLocalConfig() {
         if (isLocal) {
             Try.of(() -> ResourceUtils.loadResource(LOCAL_CONFIG_NAME))
-                    .filter(cfg -> !Strings.isNullOrEmpty(cfg))
-                    .onSuccess(this::parseLocalConfig);
+                    .filter(StringUtils::isNotEmpty)
+                    .flatMap(this::parseLocalConfig)
+                    .mapException(ex -> ex instanceof NoSuchElementException
+                            ? new IllegalArgumentException("File missing or empty")
+                            : ex)
+                    .onFailure(ex -> {
+                        String msg = "Failed to load config file '" + LOCAL_CONFIG_NAME + "'";
+                        if (baseLogger != null) {
+                            baseLogger.error(msg, ex);
+                        } else {
+                            System.err.println("ERROR: " + msg);
+                            ex.printStackTrace(System.err);
+                        }
+                    });
         }
     }
 
     private Try<com.tracelink.dnp.utils.parser.JsonObject> parseLocalConfig(String cfgStr) {
-        return Try.ofNullable(cfgStr)
-                .flatMap(cfg -> {
-                    if (cfg.isEmpty()) {
-                        return Try.failure(new NullPointerException("Got empty config"));
-                    } else {
-                        return Json.decodeValue(cfg, Map.class);
-                    }
-                })
-                .map(s -> new com.tracelink.dnp.utils.parser.JsonObject(s))
-                .onSuccess(configJson -> configJson.getMap()
-                        .entrySet()
-                        .forEach(entry -> config.put(entry.getKey(), entry.getValue()))
-                );
+        return Try.success(cfgStr)
+                .flatMap(cfg -> Json.decodeValue(cfg, Map.class))
+                .map((Function<Map, com.tracelink.dnp.utils.parser.JsonObject>)
+                        com.tracelink.dnp.utils.parser.JsonObject::new)
+                .onSuccess(configJson ->
+                        configJson.getMap().forEach((key, value) -> config.put(key, value)));
     }
 
     @Override
@@ -224,7 +227,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
                 // close hazelcast instance cleanly
                 .andThen(Completable.defer(this::shutdownInstance)
                         .timeout(10, TimeUnit.SECONDS))
-                .doOnComplete(() -> baseLogger.info("Unregistered member from Ignite"))
+                .doOnComplete(() -> baseLogger.info("Unregistered member from Ignite Cluster Manager"))
                 // we need to close the vertx even if there is an error raised
                 .doOnError(ex -> shutdownInstance())
                 .onErrorComplete();
@@ -242,12 +245,12 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         baseLogger.info("shutdown of base verticle triggered");
         // When a module is deployed locally with sdk
         // When Deployed in the cluster  shutdown will get  triggered in vl-kernel
-        if (isLocal) {
+        if (isLocal && !propertiesUtils.disableShutdown()) {
             return vertx.rxClose()
-                    .andThen(Completable.defer(() -> Completable.fromAction(() -> {
+                    .andThen(Completable.fromAction(() -> {
                         baseLogger.info("Vertx instance has been closed");
                         TLThreadHelper.terminate();
-                    })));
+                    }));
         }
         return Completable.complete();
     }
@@ -299,7 +302,9 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
 
     /**
      * Method to register consumers
+     *
+     * @return Completable of the consumer registration progress
      */
-    public abstract void registerConsumers();
+    public abstract Completable registerConsumers();
 
 }

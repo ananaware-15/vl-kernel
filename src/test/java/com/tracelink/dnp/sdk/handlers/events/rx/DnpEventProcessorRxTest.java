@@ -2,7 +2,6 @@ package com.tracelink.dnp.sdk.handlers.events.rx;
 
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.annotation.TLHandler;
-import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
@@ -13,7 +12,7 @@ import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalR
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
-import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
+import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.exceptions.HandlerException;
 import com.tracelink.dnp.sdk.handlers.events.ProcessorTestBase;
 import com.tracelink.dnp.sdk.handlers.events.ProcessorTestHelper.TLEventHandlerRxBad;
@@ -29,9 +28,9 @@ import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.dnp.utils.parser.TypeReferences;
+import io.reactivex.Completable;
+import io.reactivex.Flowable;
 import io.reactivex.Maybe;
-import io.reactivex.Observable;
-import io.reactivex.Observer;
 import io.reactivex.Single;
 import io.reactivex.disposables.Disposable;
 import io.reactivex.observers.TestObserver;
@@ -57,6 +56,7 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
+import org.reactivestreams.Subscriber;
 
 import java.util.List;
 import java.util.Map;
@@ -79,7 +79,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 @SuppressWarnings({"rawtypes", "unchecked"})
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
-@PrepareForTest({TLDBClientRxImpl.class})
+@PrepareForTest({TLDBDelegator.class})
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 public class DnpEventProcessorRxTest extends ProcessorTestBase {
     @BeforeClass
@@ -98,9 +98,8 @@ public class DnpEventProcessorRxTest extends ProcessorTestBase {
 
     @Before
     public void init() {
-        Whitebox.setInternalState(MPFConfigRetrieverRegistry.class, "initialized", true);
-        ProducerRegistry producerRegistry = ProducerRegistry.getInstance();
-        Whitebox.setInternalState(producerRegistry, "initialized", true);
+        Whitebox.setInternalState(MPFConfigRetrieverRegistry.getInstance(), "initialized", true);
+        Whitebox.setInternalState(ProducerRegistry.getInstance(), "initialized", true);
         mockTLDBClientRxInit();
     }
 
@@ -110,13 +109,15 @@ public class DnpEventProcessorRxTest extends ProcessorTestBase {
     @Test
     public void testRegister() {
         MessageConsumer consumer = PowerMockito.mock(MessageConsumer.class);
-        PowerMockito.when(consumer.toObservable()).thenReturn(new Observable() {
+        PowerMockito.when(consumer.toFlowable()).thenReturn(new Flowable() {
             @Override
-            protected void subscribeActual(Observer observer) {
+            protected void subscribeActual(Subscriber s) {
 
             }
         });
         PowerMockito.when(eventBus.consumer(anyString())).thenReturn(consumer);
+        PowerMockito.when(consumer.pause()).thenReturn(null);
+        PowerMockito.when(consumer.resume()).thenReturn(null);
 
         TLEventHandlerRxGood handler = new TLEventHandlerRxGood();
         DnpEventProcessorRx processor = buildProcessor(handler);
@@ -137,6 +138,7 @@ public class DnpEventProcessorRxTest extends ProcessorTestBase {
         Whitebox.setInternalState(processor, consumerDisposable, DnpBaseEventProcessor.class);
 
         MessageConsumer messageConsumer = PowerMockito.mock(MessageConsumer.class);
+        PowerMockito.when(messageConsumer.rxUnregister()).thenReturn(Completable.complete());
         Whitebox.setInternalState(processor, messageConsumer, DnpBaseEventProcessor.class);
 
         DnpContextRx context = PowerMockito.mock(DnpContextRx.class);
@@ -412,6 +414,7 @@ public class DnpEventProcessorRxTest extends ProcessorTestBase {
                 .withLogger(contextLogger)
                 .withModuleContext(moduleContext)
                 .withVertx(vertx)
+                .withVaultKeyLoader(vaultKeyLoader)
                 .buildRx()
                 .map(DnpContextRx.class::cast)
                 .blockingGet();
@@ -426,8 +429,8 @@ public class DnpEventProcessorRxTest extends ProcessorTestBase {
         DeliveryOptions options = new DeliveryOptions();
         options.setHeaders(headerMap.getDelegate());
 
-        SchemasRepo.getInstance(contextLogger).getSchemasFromResource(getClass())
-                .flatMapCompletable(m -> SchemasRepo.getInstance(contextLogger).putSchemasForApp("foo", m))
+        SchemasRepo.getInstance(vertx, contextLogger).getSchemasFromResource(getClass())
+                .flatMapCompletable(m -> SchemasRepo.getInstance(vertx, contextLogger).putSchemasForApp("foo", m))
                 .test()
                 .assertNoErrors()
                 .await(5, TimeUnit.SECONDS);

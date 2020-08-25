@@ -1,0 +1,121 @@
+package com.tracelink.dnp.sdk.context.worldview.js.tldb;
+
+import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
+import com.tracelink.dnp.sdk.context.js.JsPromisify;
+import org.graalvm.polyglot.Value;
+import org.graalvm.polyglot.HostAccess;
+
+/**
+ * The TLDB javascript client.
+ */
+public class TLDBClientJs {
+    private TLDBClientRx tldbClient;
+    private final JsPromisify jsPromisify;
+
+    /**
+     * Initializes the TLDB javascript client.
+     * @param tldbClientRx - The Rx TLDB client.
+     * @param jsPromisify - The javascript promise transformer.
+     */
+    public TLDBClientJs(
+            TLDBClientRx tldbClientRx,
+            JsPromisify jsPromisify) {
+        this.tldbClient = tldbClientRx;
+        this.jsPromisify = jsPromisify;
+    }
+
+    @HostAccess.Export
+    public Value createReadContext() {
+        return Value.asValue(new TLDBReadContext());
+    }
+
+    @HostAccess.Export
+    public Value createWriteContext() {
+        return Value.asValue(new TLDBWriteContext());
+    }
+
+    @HostAccess.Export
+    public Value createQuery() {
+        return Value.asValue(new TLDBQuery());
+    }
+
+    @HostAccess.Export
+    public Value createQueryPredicate() {
+        return Value.asValue(new TLDBPredicate());
+    }
+
+    @HostAccess.Export
+    public Value createQueryTerm() {
+        return Value.asValue(new TLDBTerm());
+    }
+
+    @HostAccess.Export
+    public Value getOne(String value, TLDBReadContext readContext) {
+        var result = this.tldbClient.getOne(value, readContext.toInternal());
+        return jsPromisify.toPromiseJson(result);
+    }
+
+    @HostAccess.Export
+    public Value insertOne(String value, TLDBWriteContext writeContext) {
+        var result = this.tldbClient.insertOne(value, writeContext.toInternal());
+        return jsPromisify.toPromiseJson(result);
+    }
+
+    @HostAccess.Export
+    public Value saveOne(String value, TLDBWriteContext writeContext) {
+        var result = this.tldbClient.saveOne(value, writeContext.toInternal());
+        return jsPromisify.toPromiseJson(result);
+    }
+
+    @HostAccess.Export
+    public Value deleteOne(String value, TLDBWriteContext writeContext) {
+        var result = this.tldbClient.deleteOne(value, writeContext.toInternal());
+        return jsPromisify.toPromiseJson(result);
+    }
+
+    @HostAccess.Export
+    public Value getOneLatest(String value, TLDBReadContext readContext) {
+        var result = this.tldbClient.getOneLatest(value, readContext.toInternal());
+        return jsPromisify.toPromiseJson(result);
+    }
+
+    @HostAccess.Export
+    public Value scan(String value, int count, TLDBReadContext readContext) {
+        var result = this.tldbClient.scan(value, count, readContext.toInternal());
+        return jsPromisify.toPromiseJson(result);
+    }
+
+    @HostAccess.Export
+    public Value scanLatest(String value, int count, TLDBReadContext readContext) {
+        var result = this.tldbClient.scanLatest(value, count, readContext.toInternal());
+        return jsPromisify.toPromiseJson(result);
+    }
+
+    @HostAccess.Export
+    public Value query(TLDBQuery query, TLDBReadContext readContext) {
+        var result = this.tldbClient.query(query.toInternal(), readContext.toInternal());
+        return jsPromisify.toPromiseJson(result);
+    }
+
+    @HostAccess.Export
+    public Value queryLatest(TLDBQuery query, TLDBReadContext readContext) {
+        var result = this.tldbClient.queryLatest(query.toInternal(), readContext.toInternal());
+        return jsPromisify.toPromiseJson(result);
+    }
+
+    // TODO: Expose tldb methods
+
+//    Single<WriteResult> insertMany(List<String> var1, WriteContext var2);
+//
+//    Single<WriteResult> saveMany(List<String> var1, WriteContext var2);
+//
+//    Single<DeleteResult> deleteMany(List<String> var1, WriteContext var2);
+//
+//    Single<BatchWriteResult> batchWrite(WriteBatch var1, WriteContext var2);
+//
+//    Single<ReadResult> getMany(List<String> var1, ReadContext var2);
+//
+//    Single<ReadResult> getManyLatest(List<String> var1, ReadContext var2);
+
+
+}

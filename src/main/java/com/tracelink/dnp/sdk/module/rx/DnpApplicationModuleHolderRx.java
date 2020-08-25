@@ -5,6 +5,7 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.module.rx.DnpApplicationModuleRx;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.utils.functional.Try;
+import io.reactivex.Completable;
 
 public class DnpApplicationModuleHolderRx implements TLApplicationModuleHolder {
     private final DnpApplicationModuleRx applicationModule;
@@ -20,13 +21,13 @@ public class DnpApplicationModuleHolderRx implements TLApplicationModuleHolder {
     }
 
     @Override
-    public void onStart(TLContext context) {
-        getContext(context).andThen(applicationModule::onStart).get();
+    public Completable onStart(TLContext context) {
+        return getContext(context).andThen(applicationModule::onStart).toMaybe().ignoreElement();
     }
 
     @Override
-    public void onFinish(TLContext context) {
-        getContext(context).andThen(applicationModule::onFinish).get();
+    public Completable onFinish(TLContext context) {
+        return getContext(context).andThen(applicationModule::onFinish).toMaybe().ignoreElement();
     }
 
     @Override

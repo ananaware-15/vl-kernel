@@ -1,0 +1,157 @@
+/** TLDB getOne example **/
+async function getOne(context, event) {
+    const readContext = context.worldview().tldb().createReadContext();
+    readContext.setKeyOnly(false);
+
+    // TODO: https://tracelink.jira.com/browse/TLNK-19718
+    // const Set = Java.type('java.util.Set');
+    // const resultFields = new Set();
+    // const ArrayList = Java.type('java.util.ArrayList');
+    // const resultFields = new ArrayList();
+    // resultFields.add('test');
+    // readContext.setResultFields(resultFields);
+
+    try {
+        const getOneResult =  await context.worldview().tldb().getOne(event.message, readContext);
+        console.log('TLDB Result: ' + getOneResult);
+        return getOneResult;
+    }
+    catch(err) {
+        console.log('Got error: ' + err.name + ' : ' + err.message);
+        throw err;
+    }
+}
+
+/** TLDB getOneLatest example **/
+async function getOneLatest(context, event) {
+    const readContext = context.worldview().tldb().createReadContext();
+    const getOneResult =  await context.worldview().tldb().getOneLatest(event.message, readContext);
+    return getOneResult;
+}
+
+/** TLDB scan example **/
+async function scan(context, event) {
+    const readContext = context.worldview().tldb().createReadContext();
+    const count = 10;
+    return await context.worldview().tldb().scan(event.message, count, readContext);
+}
+
+/** TLDB scanLatest example **/
+async function scanLatest(context, event) {
+    const readContext = context.worldview().tldb().createReadContext();
+    const count = 10;
+    return await context.worldview().tldb().scanLatest(event.message, count, readContext);
+}
+
+/** TLDB query example **/
+async function query(context, event) {
+    const readContext = context.worldview().tldb().createReadContext();
+
+    const tldbTerm = context.worldview().tldb().createQueryTerm()
+        .withComparisonOperator('EQ')
+        .withSchemaId('schemaId')
+        .withAttributeName('attributeName')
+        .withConstants(['constant']);
+
+    const tldbFtsInfo = tldbTerm.createTLDBFtsInfo()
+        .withValue('value')
+        .withPageIndex(1)
+        .withSortFields({ 'sortField': 'ASCENDING'});
+
+    tldbTerm.setFtsInfo(tldbFtsInfo);
+
+    const tldbPredicate = context.worldview().tldb().createQueryPredicate()
+        .withLogicalOperator('AND')
+        .withClauses([tldbTerm]);
+
+    const tldbQuery = context.worldview().tldb().createQuery()
+        .withMaximumResults(50)
+        .withKeyFormat('PRIMARY_KEY')
+        .withPagingInfo('pagingInfo')
+        .withPredicates([tldbPredicate]);
+
+    return await context.worldview().tldb().query(tldbQuery, readContext);
+}
+
+/** TLDB queryLatest example **/
+async function queryLatest(context, event) {
+    const readContext = context.worldview().tldb().createReadContext();
+
+    const tldbTerm = context.worldview().tldb().createQueryTerm();
+    tldbTerm.setComparisonOperator('GE');
+    tldbTerm.setSchemaId('schemaId');
+    tldbTerm.setAttributeName('attributeName');
+    tldbTerm.setConstants(['constant']);
+
+    const tldbFtsInfo = tldbTerm.createTLDBFtsInfo();
+    tldbFtsInfo.setValue('value');
+    tldbFtsInfo.setPageIndex(1);
+    tldbFtsInfo.setSortFields({ 'sortField': 'DESCENDING'});
+
+    tldbTerm.setFtsInfo(tldbFtsInfo);
+
+    const tldbPredicate = context.worldview().tldb().createQueryPredicate();
+    tldbPredicate.setLogicalOperator('OR');
+    tldbPredicate.addClause(tldbTerm);
+
+    const tldbQuery = context.worldview().tldb().createQuery();
+    tldbQuery.setMaximumResults(50);
+    tldbQuery.setKeyFormat('PRIMARY_KEY');
+    tldbQuery.setPagingInfo('pagingInfo');
+    tldbQuery.addPredicate(tldbPredicate);
+
+    return await context.worldview().tldb().queryLatest(tldbQuery, readContext);
+}
+
+/** TLDB insertOne example **/
+async function insertOne(context, event) {
+    const writeContext = context.worldview().tldb().createWriteContext();
+    const result =  await context.worldview().tldb().insertOne(event.message, writeContext);
+    return result;
+}
+
+/** TLDB saveOne example **/
+async function saveOne(context, event) {
+    const writeContext = context.worldview().tldb().createWriteContext();
+    const result =  await context.worldview().tldb().saveOne(event.message, writeContext);
+    return result;
+}
+
+/** TLDB deleteOne example **/
+async function deleteOne(context, event) {
+    const writeContext = context.worldview().tldb().createWriteContext();
+    const result =  await context.worldview().tldb().deleteOne(event.message, writeContext);
+    return result;
+}
+
+/**
+ * Handle incoming event.
+ *
+ * @param {*} context - DNP context
+ * @param {*} event - Event data
+ */
+async function handleEvent(context, event) {
+    // TODO: use TLDB results (e.g. ReadResult) in javascript!
+    switch(event.message) {
+        case 'getOne':
+            return await getOne(context, event);
+        case 'getOneLatest':
+            return await getOneLatest(context, event);
+        case 'scan':
+            return await scan(context, event);
+        case 'scanLatest':
+            return await scanLatest(context, event);
+        case 'query':
+            return await query(context, event);
+        case 'queryLatest':
+            return await queryLatest(context, event);
+        case 'insertOne':
+            return await insertOne(context, event);
+        case 'saveOne':
+            return await saveOne(context, event);
+        case 'deleteOne':
+            return await deleteOne(context, event);
+        default:
+            throw new Error('Invalid message: ' + event.message);
+    }
+}

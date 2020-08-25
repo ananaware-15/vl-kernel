@@ -4,6 +4,7 @@ import com.google.common.collect.Lists;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
+import io.vertx.reactivex.core.Vertx;
 
 import java.io.File;
 import java.io.IOException;
@@ -14,6 +15,8 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -45,15 +48,21 @@ public class  AnnotationProcessor {
 
     /***
      * Scan the classpath from a source package name recursively looking for classes that contain the annotation
+     * @param vertx The vertx module Object
+     *
      * @param jarName the name of the jar if any.
      * @param packageName - Name of package to scan
      * @param annotationClass - Annotation to scan for
      * @return Single of List of classes with matching annotation
      * @throws IOException error reading file
      */
-    public Single<List<Class>> findAnnotatedClasses(String jarName, String packageName,
+    public Single<List<Class>> findAnnotatedClasses(Vertx vertx, String jarName, String packageName,
                                                  Class<? extends Annotation> annotationClass) {
-        return getClassesRecursive(packageName, c -> c.getAnnotation(annotationClass) != null, jarName);
+        return vertx.<List<Class>>rxExecuteBlocking(promise -> {
+            Try.of(() -> getClassesRecursive(packageName, c -> c.getAnnotation(annotationClass) != null, jarName))
+                        .onSuccess((Consumer<List<Class>>) promise::complete)
+                        .onFailure(promise::fail);
+        }).toSingle(Lists.newArrayList());
     }
 
     /**
@@ -82,65 +91,17 @@ public class  AnnotationProcessor {
      * @param jarName jar name to load classes from
      * @return A Try that on success has the classes matching the predicate. File read failure is capture by Try
      */
-    private Single<List<Class>> getClassesRecursive(String startingPackage,
-                                                    Predicate<? super Class> predicate,
-                                                    String jarName) {
+    private List<Class> getClassesRecursive(String startingPackage, Predicate<? super Class> predicate,
+                String jarName) {
 
         String packageName = startingPackage.replace('.', '/');
 
+        var files = determineStartPath(packageName, jarName)
+                    .map(File::new)
+                    .filter(Objects::nonNull).map((Function<File, ArrayList<File>>) Lists::newArrayList)
+                    .getOrElseGet(e -> Lists.newArrayList());
 
-//
-//        if (startingPackage.length() == 0) {
-//            List<Class> results = new ArrayList<>();
-//            try {
-//                Files.walkFileTree(new File(strings.get()).toPath(), new FileVisitor<Path>() {
-//                    @Override
-//                    public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs) throws IOException {
-//                        return FileVisitResult.CONTINUE;
-//                    }
-//
-//                    @Override
-//                    public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) throws IOException {
-//
-//                        String fileName = file.toString().substring(deployedAt.length() + 1);
-//                        if (fileName.endsWith(".class")) {
-//                            if (isDesiredPackage(fileName)) {
-//                                if (validClass(fileName)) {
-//                                    Class clazz = toClass(fileName);
-//                                    if (predicate.test(clazz)) {
-//                                        results.add(toClass(fileName));
-//                                    }
-//                                }
-//                            } else {
-//                                return FileVisitResult.SKIP_SUBTREE;
-//                            }
-//                        }
-//                        return FileVisitResult.CONTINUE;
-//                    }
-//
-//                    @Override
-//                    public FileVisitResult visitFileFailed(Path file, IOException exc) throws IOException {
-//                        return FileVisitResult.CONTINUE;
-//                    }
-//
-//                    @Override
-//                    public FileVisitResult postVisitDirectory(Path dir, IOException exc) throws IOException {
-//                        return FileVisitResult.CONTINUE;
-//                    }
-//                });
-//            } catch (IOException e) {
-//                System.out.println("Walk error: " + e.getMessage());
-//            }
-//            return Try.success(results);
-//        }
-
-        return determineStartPath(packageName, jarName)
-                .map(File::new)
-                .filter(Objects::nonNull)
-                .map(Lists::newArrayList)
-                // default to empty list
-                .toSingle(Lists.newArrayList())
-                .map(files -> walkDirectory(files, packageName, predicate));
+        return walkDirectory(files, packageName, predicate);
     }
 
     private List<Class> walkDirectory(List<File> files, String packageName, Predicate<? super Class> predicate) {
@@ -158,15 +119,15 @@ public class  AnnotationProcessor {
      * @return The starting path for the classes
      * @throws IOException If there was an error in io processing
      */
-    private Single<String> determineStartPath(String packageName, String jarName) {
-        return Single.fromCallable(() -> classLoader.getResource(packageName))
+    private Try<String> determineStartPath(String packageName, String jarName) {
+        return Try.of(() -> classLoader.getResource(packageName))
                 .map(URL::getFile)
                 .flatMap(startPath -> expandIfPathInJar(startPath, packageName, jarName));
     }
 
-    private Single<String> expandIfPathInJar(String startPath, String packageName, String jarName) {
+    private Try<String> expandIfPathInJar(String startPath, String packageName, String jarName) {
         if (deployedAt != null) {
-            return Single.just(deployedAt);
+            return Try.success(deployedAt);
         }
         if (startPath.contains("!") && jarName != null) {
             // This is in a jar file.  Must expand the jar
@@ -177,12 +138,12 @@ public class  AnnotationProcessor {
         }
         if (jarName != null) {
             String finalJarName = jarName;
-            return Single.fromCallable(() -> ResourceUtils.expandJarToTempDirectory(finalJarName)
+            return Try.of(() -> ResourceUtils.expandJarToTempDirectory(finalJarName)
                         .orElseThrow(ex -> new RuntimeException("Failed to expand jar to temp directory: ", ex)))
                     .map(path -> new File(path.toString()))
                     .map(tempDir -> tempDir.getPath() + "/" + packageName);
         } else {
-            return Single.just(startPath);
+            return Try.success(startPath);
         }
     }
 

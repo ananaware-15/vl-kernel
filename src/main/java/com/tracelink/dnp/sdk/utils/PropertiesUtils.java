@@ -22,11 +22,27 @@ public class PropertiesUtils {
     }
 
     /**
+     * Check if disabled shutdown of kernel verticle (special local debug flag)
+     * @return disableShutdown
+     */
+    public boolean disableShutdown() {
+        return getBooleanProperty("disableShutdown", "false");
+    }
+
+    /**
      * Check if to skip vault initialization
      * @return skipVaultInit
      */
     public boolean skipVaultInit() {
         return isLocal() || getBooleanProperty("skipVaultInit", "false");
+    }
+
+    /**
+     * Check if debug vault key loader instance is provided
+     * @return debugVaultInst
+     */
+    public boolean debugVaultInst() {
+        return isLocal() && getBooleanProperty("debugVaultInst", "false");
     }
 
     @SuppressWarnings("SameParameterValue")

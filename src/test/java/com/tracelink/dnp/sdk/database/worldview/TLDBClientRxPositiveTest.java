@@ -1,0 +1,419 @@
+package com.tracelink.dnp.sdk.database.worldview;
+
+import com.google.common.collect.Sets;
+import com.tracelink.dnp.api.context.headers.EventHeaders;
+import com.tracelink.dnp.api.context.headers.Headers;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
+import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
+import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
+import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
+import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
+import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
+import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
+import com.tracelink.dnp.api.context.worldview.tldb.request.WriteBatch;
+import com.tracelink.dnp.api.context.worldview.tldb.result.BatchWriteResult;
+import com.tracelink.dnp.api.context.worldview.tldb.result.DeleteResult;
+import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
+import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
+import com.tracelink.dnp.api.exceptions.DnpException;
+import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
+import com.tracelink.dnp.pojos.common.conditionresponsev1.CommonConditionResponseV1;
+import com.tracelink.dnp.pojos.common.conditionresponsev1.Data;
+import com.tracelink.dnp.pojos.common.transitionresponsev1.CommonTransitionResponseV1;
+import com.tracelink.dnp.pojos.workflowmanager.readworkflowversionresponsev1.Transition;
+import com.tracelink.dnp.pojos.workflowmanager.readworkflowversionresponsev1.WorkflowManagerReadWorkflowVersionResponseV1;
+import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
+import com.tracelink.dnp.sdk.database.worldview.util.MockDnpContextRx;
+import com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils;
+import com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp;
+import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
+import com.tracelink.wv.client.api.TLDatabaseRx;
+import com.tracelink.wv.common.model.tcp.DbConfig;
+import com.tracelink.wv.common.util.Guid;
+import io.reactivex.Completable;
+import io.reactivex.Single;
+import io.vertx.reactivex.core.Vertx;
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+import org.powermock.reflect.Whitebox;
+
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+
+import static com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils.buildSimpleDnpUserNameEQQuery;
+import static com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils.generateRandomDnpUsers;
+import static com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils.randomDnpUser;
+import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.assertTargetDeleteBatchResult;
+import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.assertTargetDeleteResult;
+import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.assertTargetReadResult;
+import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.assertTargetWriteBatchResult;
+import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.assertTargetWriteResult;
+import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.randomKey;
+import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.randomKeys;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+/**
+ * This class includes all positive unit tests for TLDBClientRxImpl.java
+ */
+public class TLDBClientRxPositiveTest {
+
+    private ContextLogger logger = DnpLoggerFactory.builder().createLogger("TLDBClientRxImplTest");
+
+    private Vertx vertx = Vertx.vertx();
+
+    private final String APP_NAME = "TLDBClientRxImplTest";
+    private final String DATASPACE = "default";
+    private final String DB_NAME = String.format("%s-%s-db", APP_NAME, DATASPACE);
+
+    private DbConfig dbConfig;
+    private TLDBDelegator delegator;
+    private TLDBClientRx clientRx;
+    private TLDatabaseRx internalTLDB = spy(new TLDatabaseRxPositiveTestImp());
+
+    @Before
+    public void before() {
+
+        dbConfig = DbConfig.builder()
+                .setAppName(APP_NAME)
+                .setDataspace(DATASPACE)
+                .setDbName(DB_NAME)
+                .build();
+
+        delegator = TLDBDelegator.builder()
+                .withVertx(vertx)
+                .withDbName(dbConfig.getDbName())
+                .withAppName(dbConfig.getAppName())
+                .withDataspace(dbConfig.getDataspace())
+                .withContextLogger(logger)
+                .build();
+        Whitebox.setInternalState(delegator, "internalDatabase", internalTLDB);
+
+        clientRx = new TLDBClientRxImpl(delegator);
+    }
+
+    @After
+    public void after() {
+        vertx.close();
+    }
+
+    public WriteContext mockWriteContext() {
+        WriteContext writeContext = new WriteContext();
+        Whitebox.setInternalState(writeContext, "skipVerChk", false);
+        Whitebox.setInternalState(writeContext, "contextLogger", logger);
+        Whitebox.setInternalState(writeContext, "dnpContextRx", spy(DnpContextRx.class));
+        doReturn(spy(TransportClientRx.class)).when(writeContext.getDnpContextRx().get()).transport();
+        doReturn(spy(Headers.class)).when(writeContext.getDnpContextRx().get()).headers();
+        when(writeContext.getDnpContextRx().get().transport().events()).thenReturn(spy(EventClientRx.class));
+        when(writeContext.getDnpContextRx().get().transport().messages()).thenReturn(spy(MessageClientRx.class));
+        when(writeContext.getDnpContextRx().get().headers().event()).thenReturn(spy(EventHeaders.class));
+        when(writeContext.getDnpContextRx().get().log()).thenReturn(logger);
+        return writeContext;
+    }
+
+    public ReadContext mockReadContext() {
+        ReadContext readContext = new ReadContext();
+        Whitebox.setInternalState(readContext, "keyOnly", false);
+        Whitebox.setInternalState(readContext, "contextLogger", logger);
+        return readContext;
+    }
+
+    @Test
+    public void insertOnePositiveTest() {
+        CommonTransitionResponseV1 response2 = new CommonTransitionResponseV1()
+                .withData(new com.tracelink.dnp.pojos.common.transitionresponsev1.Data().withIsTransitionSuccess(true));
+        WorkflowManagerReadWorkflowVersionResponseV1 response3 = new WorkflowManagerReadWorkflowVersionResponseV1()
+                .withData(new com.tracelink.dnp.pojos.workflowmanager.readworkflowversionresponsev1.Data()
+                .withTransitions(Collections.singletonList(new Transition()
+                        .withFromState("Begin")
+                        .withToState("original"))));
+        WriteContext mockContext = mockWriteContext();
+        when(mockContext.getDnpContextRx().get().transport().events()
+                .send(anyString(), anyString(), any(), eq(WorkflowManagerReadWorkflowVersionResponseV1.class))).thenReturn(Single.just(response3));
+        when(mockContext.getDnpContextRx().get().transport().events()
+                .send(anyString(), any(), eq(CommonTransitionResponseV1.class))).thenReturn(Single.just(response2));
+        when(mockContext.getDnpContextRx().get().transport().messages()
+                .publishFact(anyString(), any())).thenReturn(Completable.complete());
+
+        WriteResult writeResult = clientRx.insertOne(TLDBTestUtils.jsonWithState("new", "newSub"), mockContext).blockingGet();
+        assertTargetWriteResult(writeResult, TLDatabaseRxPositiveTestImp.MOCKING_WRITE_RESULT);
+        verify(mockContext.getDnpContextRx().get().transport().events(),
+                never()).send(anyString(), any(), eq(CommonConditionResponseV1.class));
+        verify(mockContext.getDnpContextRx().get().transport().events(),
+                times(1)).send(anyString(), anyString(), any(), eq(WorkflowManagerReadWorkflowVersionResponseV1.class));
+        verify(mockContext.getDnpContextRx().get().transport().events(),
+                times(1)).send(anyString(), any(), eq(CommonTransitionResponseV1.class));
+    }
+
+    @Test
+    public void insertOneBypassWorkflowPositiveTest() {
+        CommonConditionResponseV1 response = new CommonConditionResponseV1().withData(new Data().withIsConditionSuccess(true));
+        WriteContext mockContext = mockWriteContext();
+        when(mockContext.getDnpContextRx().get().transport().events()
+                .send(anyString(), any(), eq(CommonConditionResponseV1.class))).thenReturn(Single.just(response));
+        WriteResult writeResult = clientRx.insertOne(TLDBTestUtils.jsonWithState("new", "newSub"), mockContext, true).blockingGet();
+        assertTargetWriteResult(writeResult, TLDatabaseRxPositiveTestImp.MOCKING_WRITE_RESULT);
+        verify(mockContext.getDnpContextRx().get().transport().events(),
+                never()).send(anyString(), any(), eq(CommonConditionResponseV1.class));
+    }
+
+    @Test
+    public void getOnePositiveTest() {
+        ReadResult readResult = clientRx.getOne(randomKey(), mockReadContext()).blockingGet();
+        assertTargetReadResult(readResult, TLDatabaseRxPositiveTestImp.MOCKING_READ_RESULT);
+    }
+
+    @Test
+    public void deleteOnePositiveTest() {
+        DeleteResult deleteResult = clientRx.deleteOne(randomKey(), mockWriteContext()).blockingGet();
+        assertTargetDeleteResult(deleteResult, TLDatabaseRxPositiveTestImp.MOCKING_DELETE_RESULT);
+    }
+
+    @Test
+    public void saveOnePositiveTest() {
+        WriteResult writeResult = clientRx.saveOne(TLDBTestUtils.getRegularJson(), mockWriteContext()).blockingGet();
+        assertTargetWriteResult(writeResult, TLDatabaseRxPositiveTestImp.MOCKING_WRITE_RESULT);
+    }
+
+    @Test
+    public void saveOneConditionSuccessfulPositiveTest() {
+        com.tracelink.wv.client.result.ReadResult result = TLDBTestUtils
+                .getMockInternalReadResult(TLDBTestUtils.jsonWithState("original", "originalSub"));
+        doReturn(Single.just(result)).when(internalTLDB).getOne(any(), any());
+        CommonConditionResponseV1 response = new CommonConditionResponseV1().withData(new Data().withIsConditionSuccess(true));
+        WriteContext mockContext = mockWriteContext();
+        CommonTransitionResponseV1 response2 = new CommonTransitionResponseV1()
+                .withData(new com.tracelink.dnp.pojos.common.transitionresponsev1.Data().withIsTransitionSuccess(true));
+        when(mockContext.getDnpContextRx().get().transport().events()
+                .send(anyString(), any(), eq(CommonConditionResponseV1.class))).thenReturn(Single.just(response));
+        when(mockContext.getDnpContextRx().get().transport().events()
+                .send(anyString(), any(), eq(CommonTransitionResponseV1.class))).thenReturn(Single.just(response2));
+        when(mockContext.getDnpContextRx().get().transport().messages()
+                .publishFact(anyString(), any())).thenReturn(Completable.complete());
+        WriteResult writeResult = clientRx.saveOne(TLDBTestUtils.jsonWithState("new", "newSub"), mockContext).blockingGet();
+
+        assertTargetWriteResult(writeResult, TLDatabaseRxPositiveTestImp.MOCKING_WRITE_RESULT);
+        verify(mockContext.getDnpContextRx().get().transport().events(),
+                times(1)).send(anyString(), any(), eq(CommonConditionResponseV1.class));
+        verify(mockContext.getDnpContextRx().get().transport().events(),
+                times(1)).send(anyString(), any(), eq(CommonTransitionResponseV1.class));
+        verify(mockContext.getDnpContextRx().get().transport().messages(),
+                times(1)).publishFact(anyString(), any());
+    }
+
+    @Test
+    public void saveOneConditionUnchangedSuccessfulPositiveTest() {
+        com.tracelink.wv.client.result.ReadResult result = TLDBTestUtils
+                .getMockInternalReadResult(TLDBTestUtils.jsonWithState("original", "originalSub"));
+        doReturn(Single.just(result)).when(internalTLDB).getOne(any(), any());
+        WriteContext mockContext = mockWriteContext();
+
+        WriteResult writeResult = clientRx.saveOne(TLDBTestUtils.jsonWithState("original", "originalSub"), mockContext).blockingGet();
+        assertTargetWriteResult(writeResult, TLDatabaseRxPositiveTestImp.MOCKING_WRITE_RESULT);
+        verify(mockContext.getDnpContextRx().get().transport().events(),
+                never()).send(anyString(), any(), eq(CommonConditionResponseV1.class));
+        verify(mockContext.getDnpContextRx().get().transport().events(),
+                never()).send(anyString(), any(), eq(CommonTransitionResponseV1.class));
+    }
+
+    @Test
+    public void getOneAfterTransactionPositiveTest() {
+        String json = randomDnpUser();
+        WorkflowManagerReadWorkflowVersionResponseV1 response = new WorkflowManagerReadWorkflowVersionResponseV1();
+        WriteContext mockContext = mockWriteContext();
+        when(mockContext.getDnpContextRx().get().transport().events()
+                .send(anyString(), anyString(), any(), eq(WorkflowManagerReadWorkflowVersionResponseV1.class))).thenReturn(Single.just(response));
+        // Write one record, retrieve PK for get request. The dataVersion is 0.
+        WriteResult writeResult = clientRx.insertOne(json, mockContext).blockingGet();
+        String key = writeResult.documents().get(0).primaryKey();
+
+        try {
+            clientRx.getOneAfterTransaction(key, writeResult.getDbTxId(), mockReadContext()).blockingGet();
+            fail("getOneAfterTransactionPositiveTest failed. Should throw BadRequestException.");
+        } catch (Exception e) {
+            assertTrue(e.getMessage().contains("getOneAfterTransaction is unsupported"));
+        }
+    }
+
+    @Test
+    public void getOneLatestPositiveTest() {
+        ReadResult readLatestResult = clientRx.getOneLatest(randomKey(), mockReadContext()).blockingGet();
+        assertTargetReadResult(readLatestResult, TLDatabaseRxPositiveTestImp.MOCKING_READ_RESULT);
+    }
+
+    @Test
+    public void getByIdPositiveTest() {
+        clientRx.getById(randomKey(), Sets.newHashSet(Guid.type1()), mockReadContext())
+                .test()
+                .assertValue(res -> assertTargetReadResult(res, TLDatabaseRxPositiveTestImp.MOCKING_READ_RESULT));
+    }
+
+    @Test
+    public void getByIdAfterTransactionPositiveTest() {
+        clientRx.getByIdAfterTransaction(randomKey(), Sets.newHashSet(Guid.type1()), 1, mockReadContext())
+                .test()
+                .assertError(e -> e.getMessage().contains("getByIdAfterTransaction is unsupported"));
+    }
+
+    @Test
+    public void getByIdLatestPositiveTest() {
+        clientRx.getByIdLatest(randomKey(), Sets.newHashSet(Guid.type1()), mockReadContext())
+                .test()
+                .assertValue(res -> assertTargetReadResult(res, TLDatabaseRxPositiveTestImp.MOCKING_READ_RESULT));
+    }
+
+    @Test
+    public void insertManyPositiveTest() {
+        List<String> docs = generateRandomDnpUsers(2);
+        WriteResult writeResult = clientRx.insertMany(docs, mockWriteContext()).blockingGet();
+        assertTargetWriteResult(writeResult, TLDatabaseRxPositiveTestImp.MOCKING_MULTIPLE_WRITE_RESULT);
+    }
+
+    @Test
+    public void getManyPositiveTest() {
+        ReadResult readResult = clientRx.getMany(randomKeys(2), mockReadContext()).blockingGet();
+        assertTargetReadResult(readResult, TLDatabaseRxPositiveTestImp.MOCKING_MULTIPLE_READ_RESULT);
+    }
+
+    @Test
+    public void getManyAfterTransactionPositiveTest() {
+        try {
+            clientRx.getManyAfterTransaction(randomKeys(2), 1, mockReadContext()).blockingGet();
+            fail("getManyAfterTransactionPositiveTest failed. Should throw BadRequestException.");
+        } catch (Exception e) {
+            assertTrue(e.getMessage().contains("getManyAfterTransaction is unsupported"));
+        }
+    }
+
+    @Test
+    public void getManyLatestPositiveTest() {
+        ReadResult readLatestResult = clientRx.getManyLatest(randomKeys(2), mockReadContext()).blockingGet();
+        assertTargetReadResult(readLatestResult, TLDatabaseRxPositiveTestImp.MOCKING_MULTIPLE_READ_RESULT);
+    }
+
+    @Test
+    public void saveManyPositiveTest() {
+        WriteResult writeResult = clientRx.saveMany(generateRandomDnpUsers(2), mockWriteContext()).blockingGet();
+        assertTargetWriteBatchResult(writeResult, TLDatabaseRxPositiveTestImp.MOCKING_BATCH_WRITE_RESULT);
+    }
+
+    @Test
+    public void deleteManyPositiveTest() {
+        DeleteResult deleteResult = clientRx.deleteMany(randomKeys(2), mockWriteContext()).blockingGet();
+        assertTargetDeleteBatchResult(deleteResult, TLDatabaseRxPositiveTestImp.MOCKING_BATCH_WRITE_RESULT);
+    }
+
+    @Test
+    public void scanPositiveTest() {
+        ReadResult scanResult = clientRx.scan(randomKey(), 10, mockReadContext()).blockingGet();
+        assertTargetReadResult(scanResult, TLDatabaseRxPositiveTestImp.MOCKING_SCAN_RESULT);
+    }
+
+    @Test
+    public void scanAfterTransactionPositiveTest() {
+        try {
+            clientRx.scanAfterTransaction(randomKey(), 10, 1, mockReadContext()).blockingGet();
+            fail("scanAfterTransactionPositiveTest failed. Should throw BadRequestException.");
+        } catch (Exception e) {
+            assertTrue(e.getMessage().contains("scanAfterTransaction is unsupported"));
+        }
+    }
+
+    @Test
+    public void scanLatestPositiveTest() {
+        ReadResult scanResult = clientRx.scanLatest(randomKey(), 10, mockReadContext()).blockingGet();
+        assertTargetReadResult(scanResult, TLDatabaseRxPositiveTestImp.MOCKING_SCAN_RESULT);
+    }
+
+    @Test
+    public void queryNormalPositiveTest() {
+        Query query = buildSimpleDnpUserNameEQQuery("testUser", "", 10);
+        ReadResult queryResult = clientRx.query(query, mockReadContext()).blockingGet();
+        assertTargetReadResult(queryResult, TLDatabaseRxPositiveTestImp.MOCKING_QUERY_RESULT);
+    }
+
+    @Test
+    public void queryAfterTransactionPositiveTest() {
+        Query query = buildSimpleDnpUserNameEQQuery("test", "", 10);
+        try {
+            clientRx.queryAfterTransaction(query, 1, mockReadContext()).blockingGet();
+            fail("queryAfterTransactionPositiveTest failed. Should throw a BadRequestException.");
+        } catch (Exception e) {
+            assertTrue(e.getMessage().contains("queryAfterTransaction is unsupported."));
+        }
+    }
+
+    @Test
+    public void queryLatestPositiveTest() {
+        Query query = buildSimpleDnpUserNameEQQuery("test", "", 10);
+        ReadResult queryResult = clientRx.queryLatest(query, mockReadContext()).blockingGet();
+        assertTargetReadResult(queryResult, TLDatabaseRxPositiveTestImp.MOCKING_QUERY_RESULT);
+    }
+
+    @Test
+    public void createWriteBatchPositiveTest() throws DnpException {
+        assertTrue(clientRx.createWriteBatch() instanceof WriteBatch);
+    }
+
+    @Test
+    public void batchWritePositiveTest() throws DnpException {
+        WriteBatch batch = clientRx.createWriteBatch();
+        batch.create(generateRandomDnpUsers(10));
+        BatchWriteResult result = clientRx.batchWrite(batch, mockWriteContext()).blockingGet();
+        assertTargetWriteResult(result, TLDatabaseRxPositiveTestImp.MOCKING_BATCH_WRITE_RESULT);
+    }
+
+    @Test
+    public void dnpContextTest() {
+        TLDBClientRxImpl client1 = new TLDBClientRxImpl(delegator);
+        client1.setContext(new MockDnpContextRx());
+        DnpContextRx context1 = Whitebox.getInternalState(client1, "dnpContext");
+        assertNotNull(context1);
+
+        TLDBClientRxImpl client2 = new TLDBClientRxImpl(delegator);
+        client2.setContext(new MockDnpContextRx());
+        DnpContextRx context2 = Whitebox.getInternalState(client2, "dnpContext");
+        assertNotNull(context2);
+
+        assertNotEquals(context1, context2);
+    }
+
+    @Test
+    public void dnpContextOwnerIdTest() throws Exception {
+        // client without dnp context
+        TLDBClientRxImpl client1 = new TLDBClientRxImpl(delegator);
+        assertNull(Whitebox.invokeMethod(client1, "getOwnerId"));
+
+        // mock owner id
+        String ownerId = Guid.type1();
+        EventHeaders eventHeaders = mock(EventHeaders.class);
+        when(eventHeaders.ownerId()).thenReturn(ownerId);
+        Headers headers = mock(Headers.class);
+        when(headers.event()).thenReturn(eventHeaders);
+        DnpContextRx dnpContextRx = mock(DnpContextRx.class);
+        when(dnpContextRx.headers()).thenReturn(headers);
+        // client with dnp context
+        TLDBClientRxImpl client2 = new TLDBClientRxImpl(delegator);
+        client2.setContext(dnpContextRx);
+        assertEquals(ownerId, Whitebox.invokeMethod(client2, "getOwnerId"));
+    }
+}

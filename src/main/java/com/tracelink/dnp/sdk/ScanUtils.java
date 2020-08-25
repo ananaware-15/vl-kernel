@@ -36,6 +36,7 @@ import com.tracelink.dnp.sdk.utils.TransitionKey;
 import com.tracelink.dnp.utils.functional.Try;
 
 import io.reactivex.Single;
+import io.vertx.reactivex.core.Vertx;
 
 import java.lang.annotation.Annotation;
 import java.util.List;
@@ -56,7 +57,7 @@ final class ScanUtils {
         this.logger = logger;
     }
 
-    protected Single<Map<Class, List<Class>>> findTLHandlerClasses(ModuleContext moduleContext,
+    protected Single<Map<Class, List<Class>>> findTLHandlerClasses(Vertx rxVertx, ModuleContext moduleContext,
                                                                    AnnotationProcessor annotationProcessor) {
         Function<Class, Class> groupingFunction = handlerClass -> {
             if (TLEventHandlerReactive.class.isAssignableFrom(handlerClass)) {
@@ -75,14 +76,14 @@ final class ScanUtils {
             return Void.class;
         };
         logger.debug("Scanning for handlers");
-        return annotationProcessor.findAnnotatedClasses(moduleContext.getJar(),
+        return annotationProcessor.findAnnotatedClasses(rxVertx, moduleContext.getJar(),
                 basePackageName, TLHandler.class)
                 .map(classes -> classes.stream().collect(Collectors.groupingBy(groupingFunction, Collectors.toList())))
                 .doOnError(err -> logger.error("Encountered issues while scanning for handlers", err))
                 .onErrorReturnItem(Maps.newHashMap());
     }
 
-    protected Single<Map<Class, List<Class>>> findTLApplicationModuleClasses(ModuleContext moduleContext,
+    protected Single<Map<Class, List<Class>>> findTLApplicationModuleClasses(Vertx rxVertx, ModuleContext moduleContext,
                                                                              AnnotationProcessor annotationProcessor) {
         Function<Class, Class> groupingFunction = moduleClass -> {
             if (ApplicationModule.class.isAssignableFrom(moduleClass)) {
@@ -98,7 +99,7 @@ final class ScanUtils {
             return Void.class;
         };
         logger.debug("Scanning for modules");
-        return annotationProcessor.findAnnotatedClasses(moduleContext.getJar(),
+        return annotationProcessor.findAnnotatedClasses(rxVertx, moduleContext.getJar(),
                 basePackageName, TLApplicationModule.class)
                 .map(classes -> classes.stream().collect(Collectors.groupingBy(groupingFunction, Collectors.toList())))
                 .doOnError(err -> logger.error("Encountered issues while scanning for modules", err))
@@ -107,11 +108,12 @@ final class ScanUtils {
 
     /**
      * Scan to get all the message handler classes
-     * @param moduleContext         the context for the module
-     * @param annotationProcessor   annotation scanner
-     * @return                      map of message handler classes that grouped by different type of InternalDelegate
+     *
+     * @param moduleContext       the context for the module
+     * @param annotationProcessor annotation scanner
+     * @return map of message handler classes that grouped by different type of InternalDelegate
      */
-    protected Single<Map<Class, List<Class>>> findTLMessageHandler(ModuleContext moduleContext,
+    protected Single<Map<Class, List<Class>>> findTLMessageHandler(Vertx rxVertx, ModuleContext moduleContext,
                                                                    AnnotationProcessor annotationProcessor) {
 
         Function<Class, Class> groupingFunction = messageHandlerClass -> {
@@ -130,7 +132,7 @@ final class ScanUtils {
         };
 
         logger.debug("Scanning for message handlers");
-        return annotationProcessor.findAnnotatedClasses(moduleContext.getJar(),
+        return annotationProcessor.findAnnotatedClasses(rxVertx, moduleContext.getJar(),
                 basePackageName, TLMessageHandler.class)
                 .map(classes -> classes.stream().collect(Collectors.groupingBy(groupingFunction, Collectors.toList())))
                 .doOnError(err -> logger.error("Encountered issues while scanning for message handlers", err))
@@ -209,19 +211,20 @@ final class ScanUtils {
 
     /**
      * Method to scan event handler, message handler and TLApplicationModule
-     * @param moduleContext                 - module context
-     * @param annotationProcessor           - annotationProcessor
-     * @return  a single of helper class to carry all scanned result
+     *
+     * @param moduleContext       - module context
+     * @param annotationProcessor - annotationProcessor
+     * @return a single of helper class to carry all scanned result
      */
-    protected Single<ScanResultHelper> scanForAnnotations(ModuleContext moduleContext,
-                                                       AnnotationProcessor annotationProcessor) {
+    protected Single<ScanResultHelper> scanForAnnotations(Vertx rxVertx, ModuleContext moduleContext,
+                                                          AnnotationProcessor annotationProcessor) {
         Single<Map<Class, List<Class>>> eventHandlersMap =
-                findTLHandlerClasses(moduleContext, annotationProcessor);
+                findTLHandlerClasses(rxVertx, moduleContext, annotationProcessor);
         Single<Map<Class, List<Class>>> modulesMap =
-                findTLApplicationModuleClasses(moduleContext, annotationProcessor);
+                findTLApplicationModuleClasses(rxVertx, moduleContext, annotationProcessor);
         // Scan to find message handlers
         Single<Map<Class, List<Class>>> messageHandlersMap =
-                findTLMessageHandler(moduleContext, annotationProcessor);
+                findTLMessageHandler(rxVertx, moduleContext, annotationProcessor);
         //Scan for common event handler info
         Single<Map<Class, CommonEventHandlerHelper>> commonHelperMap = getCommonEventHandlerHelper(moduleContext,
                 annotationProcessor);

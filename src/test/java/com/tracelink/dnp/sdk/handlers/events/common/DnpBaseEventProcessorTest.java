@@ -1,6 +1,6 @@
 package com.tracelink.dnp.sdk.handlers.events.common;
 
-import com.github.fge.jsonschema.core.exceptions.ProcessingException;
+import com.networknt.schema.JsonSchemaException;
 import com.tracelink.dnp.api.exceptions.SchemaValidationException;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
@@ -179,10 +179,10 @@ public class DnpBaseEventProcessorTest extends ProcessorTestBase {
         Maybe<DnpIntermediateRequest<String>> result = whiteBoxResult.get();
 
         result
-                .doOnError(r -> assertThat(r, is(instanceOf(ProcessingException.class))))
+                .doOnError(r -> assertThat(r, is(instanceOf(JsonSchemaException.class))))
                 .test()
                 .awaitDone(5, TimeUnit.SECONDS)
-                .assertError(ProcessingException.class);
+                .assertError(JsonSchemaException.class);
     }
 
     @Test

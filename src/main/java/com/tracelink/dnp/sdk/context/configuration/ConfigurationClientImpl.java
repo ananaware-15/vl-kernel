@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.context.configuration;
 
 import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
+import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 
 import java.util.List;
@@ -22,5 +23,9 @@ public class ConfigurationClientImpl implements ConfigurationClient {
     @Override
     public <T> List<T> getListValues(String keyPath, List<T> defaultValue, Class<T> outputClass) {
         return Optional.ofNullable(config.listAt(keyPath, outputClass)).orElse(defaultValue);
+    }
+
+    public <T> T mapTo(Class<T> configClass) {
+        return Json.IMPL.convertValueRelaxed(config.getMap(), configClass).getOrElseGet(ex -> null);
     }
 }

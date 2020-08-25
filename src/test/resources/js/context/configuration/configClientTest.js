@@ -19,8 +19,8 @@ function handleEvent(context, event) {
         case 'object':
             return getObject(config, key, subKey);
 
-        case 'list':
-            return getList(config, key, subKey);
+        case 'array':
+            return getArray(config, key, subKey);
 
         default:
             throw new Error('Invalid event type: ' + event.type);
@@ -58,13 +58,13 @@ function getObject(config, key, subKey) {
     return data;
 }
 
-function getList(config, key, subKey) {
+function getArray(config, key, subKey) {
     var defaultVal = ['NotFound'];
     var data = {
-        'key': config.getList(key, defaultVal),
-        'subKey': config.getList(subKey, defaultVal),
-        'missing': config.getList('invalidPath', defaultVal),
-        'empty': config.getList('invalidPath')
+        'key': config.getArray(key, defaultVal),
+        'subKey': config.getArray(subKey, defaultVal),
+        'missing': config.getArray('invalidPath', defaultVal),
+        'empty': config.getArray('invalidPath')
     };
 
     console.log('data.key[0] = ' + data.key[0]);

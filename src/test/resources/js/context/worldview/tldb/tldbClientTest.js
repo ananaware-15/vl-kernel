@@ -24,6 +24,16 @@ async function getMany(context, event) {
     return getManyResult;
 }
 
+/** TLDB getManyLatest example **/
+async function getManyLatest(context, event) {
+    const readContext = context.worldview().tldb().createReadContext();
+    readContext.setKeyOnly(true);
+    readContext.setResultFields(['resultField1']);
+
+    const result = await context.worldview().tldb().getManyLatest([event.message], readContext);
+    return result;
+}
+
 /** TLDB scan example **/
 async function scan(context, event) {
     const readContext = context.worldview().tldb().createReadContext();
@@ -134,6 +144,8 @@ async function handleEvent(context, event) {
             return await getOneLatest(context, event);
         case 'getMany':
             return await getMany(context, event);
+        case 'getManyLatest':
+            return await getManyLatest(context, event);
         case 'scan':
             return await scan(context, event);
         case 'scanLatest':

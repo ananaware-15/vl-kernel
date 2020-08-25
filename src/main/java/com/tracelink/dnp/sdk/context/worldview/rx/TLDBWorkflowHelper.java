@@ -380,6 +380,7 @@ public class TLDBWorkflowHelper {
                             .withOwnerId(dnpContextRx.headers().event().ownerId()));
             dnpContextRx.log().debug(
                     "Workflow TLDBClientRxImpl Initializing workflow state for new object");
+            //TODO Cache response to prevent strain on subsequent inserts
             return dnpContextRx.transport().events()
                     .send(READ_WORKFLOW_EVENT, WORKFLOW_MANAGER_APP_NAME,
                             request, WorkflowManagerReadWorkflowVersionResponseV1.class)

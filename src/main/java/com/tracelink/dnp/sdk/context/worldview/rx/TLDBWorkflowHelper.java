@@ -100,6 +100,14 @@ public class TLDBWorkflowHelper {
 
         return Try.of(() -> {
                     if (context.getDnpContextRx().isPresent()) {
+                        //TODO TLNK-18689
+                        //Reach out to Workflow Manager
+
+                        //Call workflow-manger:read-workflow-version
+                        //payload.data.baseStats will have a list of base states
+                        //payload.data.transitions will have a list of transitions, including
+                            //transitionName, TransitionDescription, fromState, toState
+
                         return ReadContext.builder(context.getDnpContextRx().get()).build();
                     } else {
                         throw new ValidationException("dnpContextRx is null");

@@ -13,9 +13,11 @@ import com.tracelink.dnp.pojos.common.conditionresponsev1.CommonConditionRespons
 import com.tracelink.dnp.pojos.common.conditionresponsev1.Data;
 import com.tracelink.dnp.pojos.common.transitionresponsev1.CommonTransitionResponseV1;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
+import com.tracelink.dnp.sdk.context.worldview.rx.TLDBWorkflowHelper;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxNegativeTestImp;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp;
+import com.tracelink.dnp.pojos.workflowmanager.readworkflowversionresponsev1.WorkflowManagerReadWorkflowVersionResponseV1;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.wv.client.api.TLDatabaseRx;
 import com.tracelink.wv.client.result.WriteResult;
@@ -127,6 +129,28 @@ public class TLDBClientRxImpNegativeTest {
         } catch (Exception e) {
             assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.SAVE_ONE_ERROR_MSG));
         }
+    }
+
+    @Test
+    public void saveOneValidationFailedNegativeTest() {
+        com.tracelink.wv.client.result.ReadResult result = TLDBTestUtils
+                .getMockInternalReadResult(TLDBTestUtils.jsonWithState("original", "originalSub"));
+        doReturn(Single.just(result)).when(internalTLDB).getOne(any(), any());
+        CommonConditionResponseV1 response = new CommonConditionResponseV1().withData(new Data().withIsConditionSuccess(false));
+        WriteContext mockContext = mockWriteContext();
+        //        when(WorkflowManager)
+        //        when(mockContext.getDnpContextRx().get().transport().events()
+        //                .send(anyString(), any(), eq(WorkflowManagerReadWorkflowVersionResponseV1))).thenReturn(Single.just(response));
+        try {
+            clientRx.saveOne(TLDBTestUtils.jsonWithState("new", "newSub"), mockContext).blockingGet();
+            fail(FAILURE_MESSAGE);
+        } catch (Exception e) {
+            assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.INVALID_TRANSITION));
+        }
+        verify(mockContext.getDnpContextRx().get().transport().events(),
+                times(1)).send(anyString(), any(), eq(CommonConditionResponseV1.class));
+        verify(mockContext.getDnpContextRx().get().transport().events(),
+                never()).send(anyString(), any(), eq(CommonTransitionResponseV1.class));
     }
 
     @Test

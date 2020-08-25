@@ -3,23 +3,8 @@ async function getOne(context, event) {
     const readContext = context.worldview().tldb().createReadContext();
     readContext.setKeyOnly(false);
 
-    // TODO: https://tracelink.jira.com/browse/TLNK-19718
-    // const Set = Java.type('java.util.Set');
-    // const resultFields = new Set();
-    // const ArrayList = Java.type('java.util.ArrayList');
-    // const resultFields = new ArrayList();
-    // resultFields.add('test');
-    // readContext.setResultFields(resultFields);
-
-    try {
-        const getOneResult =  await context.worldview().tldb().getOne(event.message, readContext);
-        console.log('TLDB Result: ' + getOneResult);
-        return getOneResult;
-    }
-    catch(err) {
-        console.log('Got error: ' + err.name + ' : ' + err.message);
-        throw err;
-    }
+    const getOneResult =  await context.worldview().tldb().getOne(event.message, readContext);
+    return getOneResult;
 }
 
 /** TLDB getOneLatest example **/
@@ -27,6 +12,16 @@ async function getOneLatest(context, event) {
     const readContext = context.worldview().tldb().createReadContext();
     const getOneResult =  await context.worldview().tldb().getOneLatest(event.message, readContext);
     return getOneResult;
+}
+
+/** TLDB getMany example **/
+async function getMany(context, event) {
+    const readContext = context.worldview().tldb().createReadContext()
+    .withKeyOnly(true)
+    .withResultFields(['resultField1']);
+
+    const getManyResult = await context.worldview().tldb().getMany([event.message], readContext);
+    return getManyResult;
 }
 
 /** TLDB scan example **/
@@ -137,6 +132,8 @@ async function handleEvent(context, event) {
             return await getOne(context, event);
         case 'getOneLatest':
             return await getOneLatest(context, event);
+        case 'getMany':
+            return await getMany(context, event);
         case 'scan':
             return await scan(context, event);
         case 'scanLatest':

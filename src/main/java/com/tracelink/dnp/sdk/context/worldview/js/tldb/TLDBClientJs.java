@@ -5,6 +5,8 @@ import com.tracelink.dnp.sdk.context.js.JsPromisify;
 import org.graalvm.polyglot.Value;
 import org.graalvm.polyglot.HostAccess;
 
+import java.util.List;
+
 /**
  * The TLDB javascript client.
  */
@@ -103,6 +105,12 @@ public class TLDBClientJs {
         return jsPromisify.toPromiseJson(result);
     }
 
+    @HostAccess.Export
+    public Value getMany(List<String> values, TLDBReadContext readContext) {
+        var result = this.tldbClient.getMany(values, readContext.toInternal());
+        return jsPromisify.toPromiseJson(result);
+    }
+
     // TODO: Expose tldb methods
 
 //    Single<WriteResult> insertMany(List<String> var1, WriteContext var2);
@@ -112,8 +120,6 @@ public class TLDBClientJs {
 //    Single<DeleteResult> deleteMany(List<String> var1, WriteContext var2);
 //
 //    Single<BatchWriteResult> batchWrite(WriteBatch var1, WriteContext var2);
-//
-//    Single<ReadResult> getMany(List<String> var1, ReadContext var2);
 //
 //    Single<ReadResult> getManyLatest(List<String> var1, ReadContext var2);
 

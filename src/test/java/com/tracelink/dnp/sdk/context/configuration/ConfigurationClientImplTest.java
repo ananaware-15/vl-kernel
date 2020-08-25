@@ -1,6 +1,8 @@
 package com.tracelink.dnp.sdk.context.configuration;
 
+import com.tracelink.dnp.api.annotation.TLConfiguration;
 import com.tracelink.dnp.api.configuration.BaseConfiguration;
+import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.vertx.core.json.Json;
 import org.junit.Before;
@@ -25,7 +27,7 @@ import static org.junit.Assert.assertThat;
 public class ConfigurationClientImplTest {
 
     private MyConfig myConfig;
-    private ConfigurationClientImpl configClient;
+    private ConfigurationClient configClient;
 
     @Before
     public void beforeEach() {
@@ -66,7 +68,7 @@ public class ConfigurationClientImplTest {
                 "\"logLevel\":\"DEBUG\"}]},\"strValue\":\"Hello\",\"intValue\":42,\"listValue\":[\"val1\",\"val2\"]," +
                 "\"policyLoaderIntervalMs\":\"60000\",\"enableAuthz\":\"true\",\"enableOPA\":\"true\"}";
 
-        ConfigurationClientImpl client = new ConfigurationClientImpl(JsonObject.fromJson(json).orElse(new JsonObject()));
+        ConfigurationClient client = new ConfigurationClientImpl(JsonObject.fromJson(json).orElse(new JsonObject()));
 
         MyConfig config = client.mapTo(MyConfig.class);
         assertThat(config, is(notNullValue()));
@@ -79,6 +81,7 @@ public class ConfigurationClientImplTest {
     }
 
     @SuppressWarnings("unused")
+    @TLConfiguration
     private static class MyConfig extends BaseConfiguration {
         private String strValue = "Hello";
         private int intValue = 42;

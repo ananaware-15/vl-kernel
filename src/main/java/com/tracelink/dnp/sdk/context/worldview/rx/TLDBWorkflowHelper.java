@@ -229,7 +229,7 @@ public class TLDBWorkflowHelper {
         return Single.just(context.getDnpContextRx())
                 .flatMapCompletable(dnpContextRx -> {
                     if (dnpContextRx.isPresent()) {
-                        context.getDnpContextRx().get().log().debug(
+                        context.getDnpContextRx().get().log().info(
                                 "Workflow TLDBClientRxImpl invoking the transition message notification");
                         return dnpContextRx.get().transport().messages()
                                 .publishFact(TRANSITION_MESSAGE, transitionMessage);

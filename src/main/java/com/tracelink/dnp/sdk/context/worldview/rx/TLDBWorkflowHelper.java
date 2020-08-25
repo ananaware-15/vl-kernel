@@ -350,8 +350,6 @@ public class TLDBWorkflowHelper {
                         data.put(JsonAttributes.WORKFLOW_BASE_STATE, condition.getData().getToState().getBaseState());
                         newObject.put("data", data);
                     });
-                    //TODO ^^^ Validation for Begin state not being defined ^^^
-
                     return Single.just(newObject.encode().get());
                 });
     }

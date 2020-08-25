@@ -18,19 +18,15 @@ import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFContextInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
-import com.tracelink.dnp.sdk.mpf.message.history.MPFHistoryEntryInternal;
 import com.tracelink.dnp.sdk.mpf.message.history.MPFHistoryInternal;
 import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackEntryInternal;
 import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackInternal;
 import com.tracelink.dnp.utils.parser.Json;
+import com.tracelink.wv.common.util.Guid;
 import io.reactivex.Single;
-import org.apache.commons.lang3.tuple.ImmutablePair;
 
 import java.util.Comparator;
 import java.util.List;
-
-import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
-import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.updateMPFContextForHistory;
 
 /**
  * Util class for decider message
@@ -50,7 +46,7 @@ public class DeciderMessageUtils {
         String messageService = deciderMessage.getMessageService();
         TLObject payload = deciderMessage.getPayload();
 
-        return Single.just(updateMPFContextForHistory(preMessageInternal))
+        return Single.just(MessageUtils.updateMPFContextForHistory(preMessageInternal))
                 .zipWith(getMessageClassFromReturn(deciderMessage), (mpfMessageInternal, messageClass)
                         -> updateMPFHeaderAndContext(mpfMessageInternal, messageClass, payload))
                 .flatMap(mpfMessageInternal
@@ -96,7 +92,7 @@ public class DeciderMessageUtils {
                     mpfHeaderInternal.setDestinationMessageService(messageService);
                     mpfHeaderInternal.setInputMessageType(messageType);
                     mpfHeaderInternal.setMessageClass(messageClass);
-                    mpfHeaderInternal.setPublishTime(getTimeNow());
+                    mpfHeaderInternal.setPublishTime(MessageUtils.getTimeNow());
                     return mpfHeaderInternal;
                 });
     }
@@ -121,7 +117,7 @@ public class DeciderMessageUtils {
                     MPFHeaderInternal mpfHeaderInternal = messageInternal.getMpfHeaderInternal();
                     mpfHeaderInternal.setPayloadSchemaName(payloadSchemaName);
                     mpfHeaderInternal.setInputMessageType(messageType);
-                    var time = getTimeNow();
+                    var time = MessageUtils.getTimeNow();
                     mpfHeaderInternal.setPublishTime(time);
                     if (!mpfHeaderInternal.getMessageClass().equals(MPFMessageClass.END_MESSAGE_PROCESSING)) {
                         // for END_MESSAGE_PROCESSING, it has been set from the stack information
@@ -142,6 +138,7 @@ public class DeciderMessageUtils {
                                                              TLObject payload) {
 
         MPFContextInternal mpfContextInternal = messageInternal.getMpfContextInternal();
+        MessageUtils.bumpUpMessageVersion(mpfContextInternal);
         MPFHeaderInternal mpfHeaderInternal = messageInternal.getMpfHeaderInternal();
         List<MPFStackEntryInternal> stack = mpfContextInternal.getMpfStackInternal().getStack();
         mpfHeaderInternal.setMessageClass(messageClass);
@@ -161,7 +158,7 @@ public class DeciderMessageUtils {
             if (stack.size() == 0) {
                 // Add history and set skip flag because the top level end won't invoke message handler anymore
                 mpfHeaderInternal.setNeedSkip(true);
-                return updateMPFContextForHistory(messageInternal);
+                return MessageUtils.updateMPFContextForHistory(messageInternal);
             } else {
                 // Sub processing is done, get the destination message service from stack
                 stack.sort(Comparator.comparingInt(MPFStackEntryInternal::getSequenceNumber));
@@ -201,7 +198,7 @@ public class DeciderMessageUtils {
     }
 
     private static String generateMessageProcessingId(String messageService) {
-        return String.format("%s-%s-%s", messageService, "PROCESS", String.valueOf(System.currentTimeMillis()));
+        return String.format("%s-%s-%s", messageService, "PROCESS", String.valueOf(Guid.type1()));
     }
 
     private static MPFContextInternal generateMPFContextForStartProcessing(MPFHeaderInternal mpfHeaderInternal) {

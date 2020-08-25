@@ -123,10 +123,14 @@ public class TLDBClientJs {
         return jsPromisify.toPromiseJson(result);
     }
 
+    @HostAccess.Export
+    public Value saveMany(List<String> values, TLDBWriteContext writeContext) {
+        var result = this.tldbClient.saveMany(values, writeContext.toInternal());
+        return jsPromisify.toPromiseJson(result);
+    }
+
     // TODO: Expose tldb methods
 
-//    Single<WriteResult> saveMany(List<String> var1, WriteContext var2);
-//
 //    Single<DeleteResult> deleteMany(List<String> var1, WriteContext var2);
 //
 //    Single<BatchWriteResult> batchWrite(WriteBatch var1, WriteContext var2);

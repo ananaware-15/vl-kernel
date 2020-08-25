@@ -131,6 +131,15 @@ async function saveOne(context, event) {
     return result;
 }
 
+/** TLDB saveMany example **/
+async function saveMany(context, event) {
+    const writeContext = context.worldview().tldb().createWriteContext();
+    writeContext.setSkipVerChk(true);
+
+    const result =  await context.worldview().tldb().saveMany([event.message], writeContext);
+    return result;
+}
+
 /** TLDB deleteOne example **/
 async function deleteOne(context, event) {
     const writeContext = context.worldview().tldb().createWriteContext();
@@ -169,6 +178,8 @@ async function handleEvent(context, event) {
             return await insertMany(context, event);
         case 'saveOne':
             return await saveOne(context, event);
+        case 'saveMany':
+            return await saveMany(context, event);
         case 'deleteOne':
             return await deleteOne(context, event);
         default:

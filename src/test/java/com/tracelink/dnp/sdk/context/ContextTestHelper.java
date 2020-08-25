@@ -2,7 +2,9 @@ package com.tracelink.dnp.sdk.context;
 
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.worldview.ElasticSearchClient;
 import com.tracelink.dnp.api.context.worldview.S3Client;
+import com.tracelink.dnp.api.context.worldview.rx.ElasticSearchClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
@@ -11,6 +13,7 @@ import com.tracelink.dnp.utils.functional.Try;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Timer;
 import io.vertx.micrometer.backends.BackendRegistries;
+import io.vertx.reactivex.core.Vertx;
 import org.junit.Before;
 import org.mockito.ArgumentMatchers;
 import org.mockito.Mock;
@@ -35,8 +38,8 @@ public class ContextTestHelper {
     public void beforeEach() throws Exception {
         System.setProperty("local", "true");
 
-        mockS3Client();
-        mockS3ClientRx();
+        mockAWSClient();
+        mockAWSClientRx();
 
         processEventSuccess = PowerMockito.mock(Counter.class);
         processEventFailed = PowerMockito.mock(Counter.class);
@@ -48,31 +51,43 @@ public class ContextTestHelper {
         metricTestUtils.addTimer(processEvent, "processEvent");
     }
 
-    public static void mockS3Client() {
-        mockS3Client(PowerMockito.mock(S3Client.class));
+    public static void mockAWSClient() {
+        mockAWSClient(PowerMockito.mock(S3Client.class));
     }
 
-    public static void mockS3Client(S3Client s3Client) {
+    public static void mockAWSClient(S3Client s3Client) {
         PowerMockito.spy(DnpContextImpl.class);
-        Try.run(() ->
-                PowerMockito.doReturn(s3Client).when(DnpContextImpl.class,
-                        "getS3",
-                        ArgumentMatchers.any(EventHeaders.class),
-                        ArgumentMatchers.any(ContextLogger.class),
-                        ArgumentMatchers.any(ModuleContext.class)));
+        Try.run(() -> {
+            PowerMockito.doReturn(s3Client).when(DnpContextImpl.class,
+                    "getS3",
+                    ArgumentMatchers.any(Vertx.class),
+                    ArgumentMatchers.any(EventHeaders.class),
+                    ArgumentMatchers.any(ContextLogger.class),
+                    ArgumentMatchers.any(ModuleContext.class));
+        });
     }
 
-    public static void mockS3ClientRx() {
-        mockS3ClientRx(PowerMockito.mock(S3ClientRx.class));
+    public static void mockAWSClientRx() {
+        mockAWSClientRx(PowerMockito.mock(S3ClientRx.class),
+                PowerMockito.mock(ElasticSearchClientRx.class));
     }
 
-    public static void mockS3ClientRx(S3ClientRx s3ClientRx) {
+    public static void mockAWSClientRx(S3ClientRx s3ClientRx,
+                                       ElasticSearchClientRx elasticSearchClientRx) {
         PowerMockito.spy(DnpContextRxImpl.class);
-        Try.run(() ->
-                PowerMockito.doReturn(s3ClientRx).when(DnpContextRxImpl.class,
-                        "getS3",
-                        ArgumentMatchers.any(EventHeaders.class),
-                        ArgumentMatchers.any(ContextLogger.class),
-                        ArgumentMatchers.any(ModuleContext.class)));
+        Try.run(() -> {
+            PowerMockito.doReturn(s3ClientRx).when(DnpContextRxImpl.class,
+                    "getS3",
+                    ArgumentMatchers.any(Vertx.class),
+                    ArgumentMatchers.any(EventHeaders.class),
+                    ArgumentMatchers.any(ContextLogger.class),
+                    ArgumentMatchers.any(ModuleContext.class));
+            PowerMockito.doReturn(elasticSearchClientRx).when(DnpContextRxImpl.class,
+                    "getElasticSearchClient",
+                    ArgumentMatchers.any(Vertx.class),
+                    ArgumentMatchers.any(EventHeaders.class),
+                    ArgumentMatchers.any(ContextLogger.class),
+                    ArgumentMatchers.any(ModuleContext.class));
+        });
     }
 }

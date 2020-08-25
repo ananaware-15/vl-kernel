@@ -8,12 +8,12 @@ import com.tracelink.dnp.api.context.worldview.S3Client;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticSearchClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.worldview.factory.ClientFactory;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
+import com.tracelink.dnp.sdk.context.worldview.factory.ClientFactory;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
-import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.utils.schema.SchemaValidator;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 import software.amazon.awssdk.regions.Region;
 
@@ -52,20 +52,15 @@ public class AwsHub {
         // (cache size: 50, time to live: 60 minutes)
         this.clientsCache = new AwsClientsCache(50, 60, TimeUnit.MINUTES, SUPPORTED_CLASSES);
 
-        // init schema validator
-        Try.run(() -> {
-            SchemasRepo schemasRepo = SchemasRepo.getInstance(vertx, contextLogger);
-            this.schemaValidator = new SchemaValidator();
+        SchemasRepo schemasRepo = SchemasRepo.getInstance(vertx, contextLogger);
+        this.schemaValidator = new SchemaValidator();
 
-            // fetch the app schemas
-            List<String> schemas = new ArrayList<>(schemasRepo.getSchemasForApp(moduleContext.getAppName())
-                    .blockingGet()
-                    .values());
-            // load the schemas to schema validator
-            this.schemaValidator.loadSchemas(schemas);
-        })
-                .onFailure(throwable -> contextLogger.error("Failed to initialize SchemaValidator", throwable))
-                .orElseThrow(throwable -> new Exception("Failed to initialize SchemaValidator", throwable));
+        // fetch the app schemas
+        schemasRepo.getSchemasForApp(moduleContext.getAppName())
+                .doOnSuccess(schema -> this.schemaValidator.loadSchemas(new ArrayList<>(schema.values())))
+                .doOnError(throwable -> contextLogger.error("Failed to initialize SchemaValidator", throwable))
+                .subscribeOn(Schedulers.io())
+                .blockingGet();
     }
 
     /**

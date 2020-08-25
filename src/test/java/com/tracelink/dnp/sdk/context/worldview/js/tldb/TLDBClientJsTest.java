@@ -4,6 +4,8 @@ import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
+import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
+import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
 import com.tracelink.dnp.api.context.worldview.tldb.query.ComparisonOperator;
 import com.tracelink.dnp.api.context.worldview.tldb.query.LogicalOperator;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
@@ -21,6 +23,7 @@ import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import io.reactivex.Single;
+import org.graalvm.polyglot.HostAccess;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -131,6 +134,86 @@ public class TLDBClientJsTest extends JsTestBase  {
 
                     long dbTxId = Long.parseLong(response.get("dbTxId").toString());
                     assertEquals(result.dbTxId, dbTxId);
+                    complete.set(true);
+                })
+                .test()
+                .assertNoErrors();
+        assertThat(complete.get(), is(true));
+    }
+
+    @Test
+    public void testTLDBGetMany() {
+        long dbTxId = 100L;
+
+        final String message = "getMany";
+
+        MockTLDBReadResult tldbReadResult = new MockTLDBReadResult();
+        tldbReadResult.dbTxId = dbTxId;
+
+        PowerMockito.when(tldbClient.getMany(any(), any())).thenAnswer(inv -> {
+            List<String> values = inv.getArgument(0);
+            assertEquals(1, values.size());
+            assertThat(values.get(0), is(message));
+
+            ReadContext readContext = inv.getArgument(1);
+            assertTrue(readContext.isKeyOnly());
+            assertEquals(1, readContext.getResultFields().size());
+            assertTrue(readContext.getResultFields().contains("resultField1"));
+
+            return Single.just(tldbReadResult);
+        });
+
+        HelloRequest request = new HelloRequest(message);
+        AtomicBoolean complete = new AtomicBoolean(false);
+
+        asyncExecute(request)
+                .doOnSuccess(data -> {
+                    assertThat(data, is(not(emptyOrNullString())));
+
+                    Map<String, Object> response = Json.decodeValue(data, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
+
+                    long actualDbTxId = Long.parseLong(response.get("dbTxId").toString());
+                    assertEquals(dbTxId, actualDbTxId);
+                    complete.set(true);
+                })
+                .test()
+                .assertNoErrors();
+        assertThat(complete.get(), is(true));
+    }
+
+    @Test
+    public void testTLDBGetManyLatest() {
+        long dbTxId = 100L;
+
+        final String message = "getManyLatest";
+
+        MockTLDBReadResult tldbReadResult = new MockTLDBReadResult();
+        tldbReadResult.dbTxId = dbTxId;
+
+        PowerMockito.when(tldbClient.getManyLatest(any(), any())).thenAnswer(inv -> {
+            List<String> values = inv.getArgument(0);
+            assertEquals(1, values.size());
+            assertThat(values.get(0), is(message));
+
+            ReadContext readContext = inv.getArgument(1);
+            assertTrue(readContext.isKeyOnly());
+            assertEquals(1, readContext.getResultFields().size());
+            assertTrue(readContext.getResultFields().contains("resultField1"));
+
+            return Single.just(tldbReadResult);
+        });
+
+        HelloRequest request = new HelloRequest(message);
+        AtomicBoolean complete = new AtomicBoolean(false);
+
+        asyncExecute(request)
+                .doOnSuccess(data -> {
+                    assertThat(data, is(not(emptyOrNullString())));
+
+                    Map<String, Object> response = Json.decodeValue(data, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
+
+                    long actualDbTxId = Long.parseLong(response.get("dbTxId").toString());
+                    assertEquals(dbTxId, actualDbTxId);
                     complete.set(true);
                 })
                 .test()
@@ -351,6 +434,40 @@ public class TLDBClientJsTest extends JsTestBase  {
     }
 
     @Test
+    public void testTLDBInsertMany() {
+        final String message = "insertMany";
+        MockTLDBWriteResult result = new MockTLDBWriteResult();
+        result.dbTxId = 200;
+
+        PowerMockito.when(tldbClient.insertMany(any(), any())).thenAnswer(inv -> {
+            List<String> values = inv.getArgument(0);
+            assertEquals(1, values.size());
+            assertThat(values.get(0), is(message));
+
+            WriteContext writeContext = inv.getArgument(1);
+            assertTrue(writeContext.isSkipVerChk());
+            return Single.just(result);
+        });
+
+        HelloRequest request = new HelloRequest(message);
+        AtomicBoolean complete = new AtomicBoolean(false);
+
+        asyncExecute(request)
+                .doOnSuccess(data -> {
+                    assertThat(data, is(not(emptyOrNullString())));
+
+                    Map<String, Object> response = Json.decodeValue(data, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
+
+                    long dbTxId = Long.parseLong(response.get("dbTxId").toString());
+                    assertEquals(result.dbTxId, dbTxId);
+                    complete.set(true);
+                })
+                .test()
+                .assertNoErrors();
+        assertThat(complete.get(), is(true));
+    }
+
+    @Test
     public void testTLDBSaveOne() {
         final String message = "saveOne";
         MockTLDBWriteResult result = new MockTLDBWriteResult();
@@ -359,6 +476,40 @@ public class TLDBClientJsTest extends JsTestBase  {
         PowerMockito.when(tldbClient.saveOne(anyString(), any())).thenAnswer(inv -> {
             String value = inv.getArgument(0);
             assertThat(value, is(message));
+            return Single.just(result);
+        });
+
+        HelloRequest request = new HelloRequest(message);
+        AtomicBoolean complete = new AtomicBoolean(false);
+
+        asyncExecute(request)
+                .doOnSuccess(data -> {
+                    assertThat(data, is(not(emptyOrNullString())));
+
+                    Map<String, Object> response = Json.decodeValue(data, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
+
+                    long dbTxId = Long.parseLong(response.get("dbTxId").toString());
+                    assertEquals(result.dbTxId, dbTxId);
+                    complete.set(true);
+                })
+                .test()
+                .assertNoErrors();
+        assertThat(complete.get(), is(true));
+    }
+
+    @Test
+    public void testTLDBSaveMany() {
+        final String message = "saveMany";
+        MockTLDBWriteResult result = new MockTLDBWriteResult();
+        result.dbTxId = 200;
+
+        PowerMockito.when(tldbClient.saveMany(any(), any())).thenAnswer(inv -> {
+            List<String> values = inv.getArgument(0);
+            assertEquals(1, values.size());
+            assertThat(values.get(0), is(message));
+
+            WriteContext writeContext = inv.getArgument(1);
+            assertTrue(writeContext.isSkipVerChk());
             return Single.just(result);
         });
 
@@ -410,6 +561,40 @@ public class TLDBClientJsTest extends JsTestBase  {
         assertThat(complete.get(), is(true));
     }
 
+    @Test
+    public void testTLDBDeleteMany() {
+        final String message = "deleteMany";
+        MockTLDBWriteResult result = new MockTLDBWriteResult();
+        result.dbTxId = 200;
+
+        PowerMockito.when(tldbClient.deleteMany(any(), any())).thenAnswer(inv -> {
+            List<String> values = inv.getArgument(0);
+            assertEquals(1, values.size());
+            assertThat(values.get(0), is(message));
+
+            WriteContext writeContext = inv.getArgument(1);
+            assertFalse(writeContext.isSkipVerChk());
+            return Single.just(result);
+        });
+
+        HelloRequest request = new HelloRequest(message);
+        AtomicBoolean complete = new AtomicBoolean(false);
+
+        asyncExecute(request)
+                .doOnSuccess(data -> {
+                    assertThat(data, is(not(emptyOrNullString())));
+
+                    Map<String, Object> response = Json.decodeValue(data, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
+
+                    long dbTxId = Long.parseLong(response.get("dbTxId").toString());
+                    assertEquals(result.dbTxId, dbTxId);
+                    complete.set(true);
+                })
+                .test()
+                .assertNoErrors();
+        assertThat(complete.get(), is(true));
+    }
+
     private Single<String> asyncExecute(HelloRequest request) {
         String event = Json.encode(request).orElse("");
         return jsEntity.asyncExecute(event);
@@ -418,6 +603,7 @@ public class TLDBClientJsTest extends JsTestBase  {
     class MockTLDBReadResult implements ReadResult {
         List<ReadResultEntry> documents = new ArrayList<>();
         List<Facet> facets = new ArrayList<>();
+        String pagingInfo;
         long dbTxId;
 
         @Override
@@ -432,10 +618,11 @@ public class TLDBClientJsTest extends JsTestBase  {
 
         @Override
         public String pagingInfo() {
-            return null;
+            return pagingInfo;
         }
 
         @Override
+        @HostAccess.Export
         public long getDbTxId() {
             return dbTxId;
         }

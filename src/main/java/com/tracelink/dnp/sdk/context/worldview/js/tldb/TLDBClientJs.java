@@ -5,6 +5,8 @@ import com.tracelink.dnp.sdk.context.js.JsPromisify;
 import org.graalvm.polyglot.Value;
 import org.graalvm.polyglot.HostAccess;
 
+import java.util.List;
+
 /**
  * The TLDB javascript client.
  */
@@ -103,19 +105,38 @@ public class TLDBClientJs {
         return jsPromisify.toPromiseJson(result);
     }
 
+    @HostAccess.Export
+    public Value getMany(List<String> values, TLDBReadContext readContext) {
+        var result = this.tldbClient.getMany(values, readContext.toInternal());
+        return jsPromisify.toPromiseJson(result);
+    }
+
+    @HostAccess.Export
+    public Value getManyLatest(List<String> values, TLDBReadContext readContext) {
+        var result = this.tldbClient.getManyLatest(values, readContext.toInternal());
+        return jsPromisify.toPromiseJson(result);
+    }
+
+    @HostAccess.Export
+    public Value insertMany(List<String> values, TLDBWriteContext writeContext) {
+        var result = this.tldbClient.insertMany(values, writeContext.toInternal());
+        return jsPromisify.toPromiseJson(result);
+    }
+
+    @HostAccess.Export
+    public Value saveMany(List<String> values, TLDBWriteContext writeContext) {
+        var result = this.tldbClient.saveMany(values, writeContext.toInternal());
+        return jsPromisify.toPromiseJson(result);
+    }
+
+    @HostAccess.Export
+    public Value deleteMany(List<String> values, TLDBWriteContext writeContext) {
+        var result = this.tldbClient.deleteMany(values, writeContext.toInternal());
+        return jsPromisify.toPromiseJson(result);
+    }
+
     // TODO: Expose tldb methods
 
-//    Single<WriteResult> insertMany(List<String> var1, WriteContext var2);
-//
-//    Single<WriteResult> saveMany(List<String> var1, WriteContext var2);
-//
-//    Single<DeleteResult> deleteMany(List<String> var1, WriteContext var2);
-//
 //    Single<BatchWriteResult> batchWrite(WriteBatch var1, WriteContext var2);
-//
-//    Single<ReadResult> getMany(List<String> var1, ReadContext var2);
-//
-//    Single<ReadResult> getManyLatest(List<String> var1, ReadContext var2);
-
 
 }

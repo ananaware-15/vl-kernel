@@ -30,8 +30,9 @@ public class ElasticSearchClientImpl implements ElasticSearchClient {
     private final SchemaValidator schemaValidator;
 
     /**
-     * @param restHighLevelClient restHighLevelCl
      * @param eventHeaders eventHeaders
+     * @param schemaValidator schemaValidator
+     * @param restHighLevelClient restHighLevelClient to use to communicate with ES
      */
     public ElasticSearchClientImpl(EventHeaders eventHeaders,
                                    SchemaValidator schemaValidator,
@@ -49,9 +50,7 @@ public class ElasticSearchClientImpl implements ElasticSearchClient {
         return Try.of(() -> {
             BulkRequest request = new BulkRequest();
 
-            Map<Boolean, List<ElasticSearchValidationResult>> toJson = payload.stream().map(s -> {
-                return this.validateDoc(s);
-            })
+            Map<Boolean, List<ElasticSearchValidationResult>> toJson = payload.stream().map(this::validateDoc)
                     .collect(Collectors.partitioningBy(vr -> vr.getResult().isSuccess()));
 
             List<ElasticSearchValidationResult> successes = toJson.getOrDefault(Boolean.TRUE, Collections.emptyList());
@@ -73,8 +72,8 @@ public class ElasticSearchClientImpl implements ElasticSearchClient {
      * If exists, the id in the document will be used as part of the Elasticsearch unique identifier (eg. the _id)
      * TODO: determine what other pieces of data are used to construct this id
      *
-     * @param indexName
-     * @param doc
+     * @param indexName the name of the index
+     * @param doc the doc to index
      * @return the IndexRequest
      */
     private IndexRequest toIndexRequest(String indexName, Map<String, Object> doc) {

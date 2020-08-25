@@ -161,9 +161,9 @@ public class AWSRequestSigningApacheInterceptor implements HttpRequestIntercepto
      */
     private static Header[] mapToHeaderArray(final Map<String, String> mapHeaders) {
         Header[] headers = new Header[mapHeaders.size()];
-        int i = 0;
+        int ctr = 0;
         for (Map.Entry<String, String> headerEntry : mapHeaders.entrySet()) {
-            headers[i++] = new BasicHeader(headerEntry.getKey(), headerEntry.getValue());
+            headers[ctr++] = new BasicHeader(headerEntry.getKey(), headerEntry.getValue());
         }
         return headers;
     }

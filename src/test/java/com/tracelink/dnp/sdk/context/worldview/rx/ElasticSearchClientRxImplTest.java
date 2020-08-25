@@ -85,13 +85,6 @@ public class ElasticSearchClientRxImplTest {
         moduleContext = Mockito.mock(ModuleContext.class); //ModuleContext.fromConfig(vertxJsonObject);
         contextLogger = Utils.createStartUpLogger(ElasticSearchClientRxImpl.class, moduleContext);
 
-        contextLogger.info(String.format(
-                "Invoked uploadPart on S3Client, s3TypeEnum:%s, keyRelative:%s, partNumber:%d, uploadId:%s",
-                S3TypeEnum.DYNAMIC, "myKeyRel", 1, "myUploadId"));
-        contextLogger.info(
-                "Invoked uploadPart on S3Client, s3TypeEnum:{}, keyRelative:{}, partNumber:{}, uploadId:{}",
-                S3TypeEnum.DYNAMIC, "myKeyRel", 1, "myUploadId");
-
         EventHeaders eventHeadersMock = Mockito.mock(EventHeaders.class);
         Mockito.when(eventHeadersMock.appName()).thenReturn(appName);
         Mockito.when(eventHeadersMock.dataSpace()).thenReturn(dataspace);

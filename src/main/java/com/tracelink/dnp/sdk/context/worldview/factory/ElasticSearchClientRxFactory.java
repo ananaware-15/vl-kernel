@@ -19,7 +19,7 @@ import software.amazon.awssdk.auth.signer.params.Aws4PresignerParams;
  */
 public class ElasticSearchClientRxFactory extends ClientFactory {
 
-    private final String SERVICE_NAME = "es";
+    private static final String SERVICE_NAME = "es";
     private static final String DEFAULT_ES_ENDPOINT = "https://general-worldview-es/";
 
     @Override
@@ -38,12 +38,11 @@ public class ElasticSearchClientRxFactory extends ClientFactory {
         AWSRequestSigningInterceptor interceptor = new AWSRequestSigningInterceptor(signer, params);
 
         String esEndpoint = DEFAULT_ES_ENDPOINT;
-        if (clientConfig.getElasticsearchConfiguration() != null &&
-                StringUtils.isNotEmpty(clientConfig.getElasticsearchConfiguration().getVpcEndpoint())) {
-            contextLogger.info(String.format("es endpoint configured to %s",
-                    clientConfig.getElasticsearchConfiguration().getVpcEndpoint()));
+        if (clientConfig.getElasticsearchConfiguration() != null
+                && StringUtils.isNotEmpty(clientConfig.getElasticsearchConfiguration().getVpcEndpoint())) {
             esEndpoint = clientConfig.getElasticsearchConfiguration().getVpcEndpoint();
         }
+        contextLogger.info("es endpoint configured to {}", esEndpoint);
         RestHighLevelClient esRestHighLevelClient = new RestHighLevelClient(RestClient.builder(
                 HttpHost.create(esEndpoint))
                 .setHttpClientConfigCallback(callback -> callback.addInterceptorLast(interceptor)));

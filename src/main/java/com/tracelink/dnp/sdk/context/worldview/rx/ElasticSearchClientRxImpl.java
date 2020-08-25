@@ -69,8 +69,8 @@ public class ElasticSearchClientRxImpl implements ElasticSearchClientRx {
      * @param indexType type of ES index to write to
      * @param payload   list of json documents (each as String), to be indexed
      * @param logger    an instance of ContextLogger to use for logging
-     * @return A Single {@link BulkResponse} object containing the information
-     * returned by Amazon elasticsearch for the index request.
+     * @return A Single {@link BulkResponse} object containing the information returned by Amazon elasticsearch for
+     *     the index request.
      */
     public Single<BulkResponse> index(ESTypeEnum indexType, List<String> payload, ContextLogger logger) {
         return Try.of(() -> {
@@ -158,11 +158,10 @@ public class ElasticSearchClientRxImpl implements ElasticSearchClientRx {
     /**
      * @param indexType type of ES index to write to
      * @param keys      document id to be retrieved
-     * @return A Try {@link Response} object containing the information
-     * returned by Elasticsearch.
+     * @param contextLogger the logger to use for logging
+     * @return A Try {@link Response} object containing the information returned by Elasticsearch.
      */
     public Single<Response> get(ESTypeEnum indexType, List<String> keys, ContextLogger contextLogger) {
-
         return Try.of(() -> {
             String schemaName = "employee";
             JsonObject query = JsonObject.of(
@@ -183,8 +182,8 @@ public class ElasticSearchClientRxImpl implements ElasticSearchClientRx {
     /**
      * @param indexType type of ES index to write to
      * @param keys      document id to be retrieved
-     * @return A Try {@link Response} object containing the information
-     * returned by Elasticsearch.
+     * @param contextLogger the logger to use for logging
+     * @return A Try {@link Response} object containing the information returned by Elasticsearch.
      */
     public Single<Response> delete(ESTypeEnum indexType, List<String> keys, ContextLogger contextLogger) {
         return Try.of(() -> {

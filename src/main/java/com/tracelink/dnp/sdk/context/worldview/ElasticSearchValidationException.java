@@ -21,7 +21,8 @@ public class ElasticSearchValidationException extends com.tracelink.dnp.api.exce
         super(msg, throwable);
     }
 
-    public ElasticSearchValidationException(String msg, Throwable throwable, List<ElasticSearchValidationResult> failedItems) {
+    public ElasticSearchValidationException(String msg, Throwable throwable,
+                                            List<ElasticSearchValidationResult> failedItems) {
         super(msg, throwable);
         this.failedItems = failedItems;
     }

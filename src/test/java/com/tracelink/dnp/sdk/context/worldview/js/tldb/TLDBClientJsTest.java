@@ -561,6 +561,40 @@ public class TLDBClientJsTest extends JsTestBase  {
         assertThat(complete.get(), is(true));
     }
 
+    @Test
+    public void testTLDBDeleteMany() {
+        final String message = "deleteMany";
+        MockTLDBWriteResult result = new MockTLDBWriteResult();
+        result.dbTxId = 200;
+
+        PowerMockito.when(tldbClient.deleteMany(any(), any())).thenAnswer(inv -> {
+            List<String> values = inv.getArgument(0);
+            assertEquals(1, values.size());
+            assertThat(values.get(0), is(message));
+
+            WriteContext writeContext = inv.getArgument(1);
+            assertFalse(writeContext.isSkipVerChk());
+            return Single.just(result);
+        });
+
+        HelloRequest request = new HelloRequest(message);
+        AtomicBoolean complete = new AtomicBoolean(false);
+
+        asyncExecute(request)
+                .doOnSuccess(data -> {
+                    assertThat(data, is(not(emptyOrNullString())));
+
+                    Map<String, Object> response = Json.decodeValue(data, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
+
+                    long dbTxId = Long.parseLong(response.get("dbTxId").toString());
+                    assertEquals(result.dbTxId, dbTxId);
+                    complete.set(true);
+                })
+                .test()
+                .assertNoErrors();
+        assertThat(complete.get(), is(true));
+    }
+
     private Single<String> asyncExecute(HelloRequest request) {
         String event = Json.encode(request).orElse("");
         return jsEntity.asyncExecute(event);

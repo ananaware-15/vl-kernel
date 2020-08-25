@@ -147,6 +147,13 @@ async function deleteOne(context, event) {
     return result;
 }
 
+/** TLDB deleteMany example **/
+async function deleteMany(context, event) {
+    const writeContext = context.worldview().tldb().createWriteContext();
+    const result =  await context.worldview().tldb().deleteMany([event.message], writeContext);
+    return result;
+}
+
 /**
  * Handle incoming event.
  *
@@ -182,6 +189,8 @@ async function handleEvent(context, event) {
             return await saveMany(context, event);
         case 'deleteOne':
             return await deleteOne(context, event);
+        case 'deleteMany':
+            return await deleteMany(context, event);
         default:
             throw new Error('Invalid message: ' + event.message);
     }

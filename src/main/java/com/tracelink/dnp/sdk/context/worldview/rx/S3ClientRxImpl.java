@@ -133,7 +133,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                             .flatMap(getObjectResponse -> {
                                 // access control
                                 Map<String, String> metadata =
-                                        constructMetadataFromS3Internal(getObjectResponse.response().metadata());
+                                        convertMetadataKeysToCamelCase(getObjectResponse.response().metadata());
                                 if (!(hasOwnerAccess(metadata) || hasPartnerAccess(metadata))) {
                                     return Maybe.empty();
                                 }
@@ -176,7 +176,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                             .flatMap(getObjectResponse -> {
                                 // access control
                                 Map<String, String> metadata =
-                                        constructMetadataFromS3Internal(getObjectResponse.response().metadata());
+                                        convertMetadataKeysToCamelCase(getObjectResponse.response().metadata());
                                 if (!(hasOwnerAccess(metadata) || hasPartnerAccess(metadata))) {
                                     return Maybe.empty();
                                 }
@@ -202,7 +202,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         contextLogger.error(String.format("Key:%s does not exists", keyRelative));
                         return Maybe.empty();
                     }
-                    Map<String, String> metadata = constructMetadataFromS3Internal(metadataFromS3);
+                    Map<String, String> metadata = convertMetadataKeysToCamelCase(metadataFromS3);
                     if (!(hasOwnerAccess(metadata) || hasPartnerAccess(metadata))) {
                         return Maybe.empty();
                     }
@@ -282,7 +282,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     metadata.put("schemaVersion", String.valueOf(schemaVersion));
 
                     // prepare metadata to store in s3
-                    Map<String, String> metadataToS3 = constructMetadataToS3Internal(metadata);
+                    Map<String, String> metadataToS3 = convertMetadataKeysToSnakeCase(metadata);
 
                     // get bytes
                     byte[] bytes = jsonObject.getJsonObject("data") != null
@@ -329,7 +329,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
                     return putObjectInternal(s3TypeEnum, keyRelative, bytes,
                             "application/octet-stream",
-                            constructMetadataToS3Internal(metadata), false);
+                            convertMetadataKeysToSnakeCase(metadata), false);
                 });
     }
 
@@ -360,7 +360,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     }
 
                     // access control
-                    metadataFromS3 = constructMetadataFromS3Internal(metadataFromS3);
+                    metadataFromS3 = convertMetadataKeysToCamelCase(metadataFromS3);
                     if (!hasOwnerAccess(metadataFromS3)) {
                         return Single.error(accessDeniedException());
                     }
@@ -411,7 +411,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     metadata.put("schemaVersion", String.valueOf(schemaVersion));
 
                     // prepare metadata to store in s3
-                    Map<String, String> metadataToS3 = constructMetadataToS3Internal(metadata);
+                    Map<String, String> metadataToS3 = convertMetadataKeysToSnakeCase(metadata);
 
                     // get bytes
                     byte[] bytes = jsonObject.getJsonObject("data") != null
@@ -450,7 +450,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     }
 
                     // access control
-                    metadataFromS3 = constructMetadataFromS3Internal(metadataFromS3);
+                    metadataFromS3 = convertMetadataKeysToCamelCase(metadataFromS3);
                     if (!hasOwnerAccess(metadataFromS3)) {
                         throw accessDeniedException();
                     }
@@ -460,7 +460,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     metadata.put("ownerId", ownerId);
 
                     // prepare metadata to store in s3
-                    Map<String, String> metadataToS3 = constructMetadataToS3Internal(metadata);
+                    Map<String, String> metadataToS3 = convertMetadataKeysToSnakeCase(metadata);
 
                     return putObjectInternal(s3TypeEnum, keyRelative, bytes,
                             "application/octet-stream", metadataToS3, true);
@@ -490,7 +490,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     }
 
                     // access control
-                    metadataFromS3 = constructMetadataFromS3Internal(metadataFromS3);
+                    metadataFromS3 = convertMetadataKeysToCamelCase(metadataFromS3);
                     if (!hasOwnerAccess(metadataFromS3)) {
                         throw accessDeniedException();
                     }
@@ -520,7 +520,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                 if (metadataFromS3 != null) {
 
                                     // access control
-                                    metadataFromS3 = constructMetadataFromS3Internal(metadataFromS3);
+                                    metadataFromS3 = convertMetadataKeysToCamelCase(metadataFromS3);
                                     if (hasOwnerAccess(metadataFromS3)) {
 
                                         // delete the object

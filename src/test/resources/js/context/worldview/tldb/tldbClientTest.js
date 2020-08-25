@@ -3,23 +3,8 @@ async function getOne(context, event) {
     const readContext = context.worldview().tldb().createReadContext();
     readContext.setKeyOnly(false);
 
-    // TODO: https://tracelink.jira.com/browse/TLNK-19718
-    // const Set = Java.type('java.util.Set');
-    // const resultFields = new Set();
-    // const ArrayList = Java.type('java.util.ArrayList');
-    // const resultFields = new ArrayList();
-    // resultFields.add('test');
-    // readContext.setResultFields(resultFields);
-
-    try {
-        const getOneResult =  await context.worldview().tldb().getOne(event.message, readContext);
-        console.log('TLDB Result: ' + getOneResult);
-        return getOneResult;
-    }
-    catch(err) {
-        console.log('Got error: ' + err.name + ' : ' + err.message);
-        throw err;
-    }
+    const getOneResult =  await context.worldview().tldb().getOne(event.message, readContext);
+    return getOneResult;
 }
 
 /** TLDB getOneLatest example **/
@@ -27,6 +12,26 @@ async function getOneLatest(context, event) {
     const readContext = context.worldview().tldb().createReadContext();
     const getOneResult =  await context.worldview().tldb().getOneLatest(event.message, readContext);
     return getOneResult;
+}
+
+/** TLDB getMany example **/
+async function getMany(context, event) {
+    const readContext = context.worldview().tldb().createReadContext()
+    .withKeyOnly(true)
+    .withResultFields(['resultField1']);
+
+    const getManyResult = await context.worldview().tldb().getMany([event.message], readContext);
+    return getManyResult;
+}
+
+/** TLDB getManyLatest example **/
+async function getManyLatest(context, event) {
+    const readContext = context.worldview().tldb().createReadContext();
+    readContext.setKeyOnly(true);
+    readContext.setResultFields(['resultField1']);
+
+    const result = await context.worldview().tldb().getManyLatest([event.message], readContext);
+    return result;
 }
 
 /** TLDB scan example **/
@@ -110,6 +115,15 @@ async function insertOne(context, event) {
     return result;
 }
 
+/** TLDB insertMany example **/
+async function insertMany(context, event) {
+    const writeContext = context.worldview().tldb().createWriteContext()
+        .withSkipVerChk(true);
+
+    const result =  await context.worldview().tldb().insertMany([event.message], writeContext);
+    return result;
+}
+
 /** TLDB saveOne example **/
 async function saveOne(context, event) {
     const writeContext = context.worldview().tldb().createWriteContext();
@@ -117,10 +131,26 @@ async function saveOne(context, event) {
     return result;
 }
 
+/** TLDB saveMany example **/
+async function saveMany(context, event) {
+    const writeContext = context.worldview().tldb().createWriteContext();
+    writeContext.setSkipVerChk(true);
+
+    const result =  await context.worldview().tldb().saveMany([event.message], writeContext);
+    return result;
+}
+
 /** TLDB deleteOne example **/
 async function deleteOne(context, event) {
     const writeContext = context.worldview().tldb().createWriteContext();
     const result =  await context.worldview().tldb().deleteOne(event.message, writeContext);
+    return result;
+}
+
+/** TLDB deleteMany example **/
+async function deleteMany(context, event) {
+    const writeContext = context.worldview().tldb().createWriteContext();
+    const result =  await context.worldview().tldb().deleteMany([event.message], writeContext);
     return result;
 }
 
@@ -137,6 +167,10 @@ async function handleEvent(context, event) {
             return await getOne(context, event);
         case 'getOneLatest':
             return await getOneLatest(context, event);
+        case 'getMany':
+            return await getMany(context, event);
+        case 'getManyLatest':
+            return await getManyLatest(context, event);
         case 'scan':
             return await scan(context, event);
         case 'scanLatest':
@@ -147,10 +181,16 @@ async function handleEvent(context, event) {
             return await queryLatest(context, event);
         case 'insertOne':
             return await insertOne(context, event);
+        case 'insertMany':
+            return await insertMany(context, event);
         case 'saveOne':
             return await saveOne(context, event);
+        case 'saveMany':
+            return await saveMany(context, event);
         case 'deleteOne':
             return await deleteOne(context, event);
+        case 'deleteMany':
+            return await deleteMany(context, event);
         default:
             throw new Error('Invalid message: ' + event.message);
     }

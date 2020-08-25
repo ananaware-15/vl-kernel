@@ -5,6 +5,7 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
+import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
 import com.tracelink.dnp.api.context.worldview.tldb.query.ComparisonOperator;
 import com.tracelink.dnp.api.context.worldview.tldb.query.LogicalOperator;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
@@ -411,6 +412,40 @@ public class TLDBClientJsTest extends JsTestBase  {
         PowerMockito.when(tldbClient.insertOne(anyString(), any())).thenAnswer(inv -> {
             String value = inv.getArgument(0);
             assertThat(value, is(message));
+            return Single.just(result);
+        });
+
+        HelloRequest request = new HelloRequest(message);
+        AtomicBoolean complete = new AtomicBoolean(false);
+
+        asyncExecute(request)
+                .doOnSuccess(data -> {
+                    assertThat(data, is(not(emptyOrNullString())));
+
+                    Map<String, Object> response = Json.decodeValue(data, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
+
+                    long dbTxId = Long.parseLong(response.get("dbTxId").toString());
+                    assertEquals(result.dbTxId, dbTxId);
+                    complete.set(true);
+                })
+                .test()
+                .assertNoErrors();
+        assertThat(complete.get(), is(true));
+    }
+
+    @Test
+    public void testTLDBInsertMany() {
+        final String message = "insertMany";
+        MockTLDBWriteResult result = new MockTLDBWriteResult();
+        result.dbTxId = 200;
+
+        PowerMockito.when(tldbClient.insertMany(any(), any())).thenAnswer(inv -> {
+            List<String> values = inv.getArgument(0);
+            assertEquals(1, values.size());
+            assertThat(values.get(0), is(message));
+
+            WriteContext writeContext = inv.getArgument(1);
+            assertTrue(writeContext.isSkipVerChk());
             return Single.just(result);
         });
 

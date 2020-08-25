@@ -115,6 +115,15 @@ async function insertOne(context, event) {
     return result;
 }
 
+/** TLDB insertMany example **/
+async function insertMany(context, event) {
+    const writeContext = context.worldview().tldb().createWriteContext()
+        .withSkipVerChk(true);
+
+    const result =  await context.worldview().tldb().insertMany([event.message], writeContext);
+    return result;
+}
+
 /** TLDB saveOne example **/
 async function saveOne(context, event) {
     const writeContext = context.worldview().tldb().createWriteContext();
@@ -156,6 +165,8 @@ async function handleEvent(context, event) {
             return await queryLatest(context, event);
         case 'insertOne':
             return await insertOne(context, event);
+        case 'insertMany':
+            return await insertMany(context, event);
         case 'saveOne':
             return await saveOne(context, event);
         case 'deleteOne':

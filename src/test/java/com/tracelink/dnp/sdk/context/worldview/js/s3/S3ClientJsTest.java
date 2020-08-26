@@ -4,6 +4,7 @@ import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
+import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.JsTestEntity;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
@@ -33,6 +34,7 @@ import java.time.Instant;
 import java.util.Map;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.emptyOrNullString;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
@@ -166,6 +168,58 @@ public class S3ClientJsTest extends JsTestBase {
                 .doOnSuccess(resp -> {
                     assertThat(resp, is(not(emptyOrNullString())));
                     var result = respToMap(resp);
+                    assertThat(result.get("eTag"), is(putObjectResponse.eTag()));
+                    assertThat(result.get("expiration"), is(putObjectResponse.expiration()));
+                    assertThat(result.get("versionId"), is(putObjectResponse.versionId()));
+                })
+                .test()
+                .assertNoErrors();
+    }
+
+    @Test
+    public void updateObjectTest() {
+        PutObjectResponse putObjectResponse = createPutObjectResponse();
+        PowerMockito.when(s3Client.updateString(any(), anyString(), anyString())).thenAnswer(inv -> {
+            String key = inv.getArgument(1);
+            return key.equals(eventKey)
+                    ? Single.just(putObjectResponse)
+                    : Single.error(new NotFoundException("Not found"));
+        });
+
+        String event = createEvent("updateObject", myTestData);
+        jsEntity.asyncExecute(event)
+                .doOnSuccess(resp -> {
+                    assertThat(resp, is(not(emptyOrNullString())));
+                    var result = respToMap(resp);
+                    assertThat(result.get("bad").toString(), containsString(NotFoundException.class.getName()));
+                    assertThat(result.get("bad").toString(), containsString("message: \"Not found\""));
+                    assertThat(result.get("eTag"), is(putObjectResponse.eTag()));
+                    assertThat(result.get("expiration"), is(putObjectResponse.expiration()));
+                    assertThat(result.get("versionId"), is(putObjectResponse.versionId()));
+                })
+                .test()
+                .assertNoErrors();
+    }
+
+    @Test
+    public void updateStringTest() {
+        PutObjectResponse putObjectResponse = createPutObjectResponse();
+        PowerMockito.when(s3Client.updateString(any(), anyString(), anyString())).thenAnswer(inv -> {
+            String key = inv.getArgument(1);
+            return key.equals(eventKey)
+                    ? Single.just(putObjectResponse)
+                    : Single.error(new NotFoundException("Not found"));
+        });
+
+        String event = createEvent("updateString", myTestData.toString());
+        jsEntity.asyncExecute(event)
+                .doOnSuccess(resp -> {
+                    assertThat(resp, is(not(emptyOrNullString())));
+                    var result = respToMap(resp);
+                    assertThat(result.get("bad").toString(), containsString(NotFoundException.class.getName()));
+                    assertThat(result.get("bad").toString(), containsString("message: \"Not found\""));
+                    assertThat(result.get("eTag"), is(putObjectResponse.eTag()));
+                    assertThat(result.get("expiration"), is(putObjectResponse.expiration()));
                     assertThat(result.get("versionId"), is(putObjectResponse.versionId()));
                 })
                 .test()

@@ -9,6 +9,7 @@ import com.tracelink.dnp.sdk.context.JsTestEntity;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
+import io.reactivex.Maybe;
 import io.reactivex.Single;
 import org.apache.commons.lang3.RandomStringUtils;
 import org.apache.commons.lang3.RandomUtils;
@@ -22,9 +23,12 @@ import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
+import software.amazon.awssdk.core.ResponseBytes;
+import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 import software.amazon.awssdk.services.s3.model.RequestCharged;
 
+import java.nio.charset.Charset;
 import java.time.Instant;
 import java.util.Map;
 
@@ -43,6 +47,7 @@ public class S3ClientJsTest extends JsTestBase {
 
     private static final String scriptLocation = "src/test/resources/js/context/worldview/s3/s3ClientTest.js";
 
+    private final String eventKey = "folder/file.txt";
     private S3ClientRx s3Client;
     private JsTestEntity jsEntity;
     private MyTestData myTestData;
@@ -88,6 +93,52 @@ public class S3ClientJsTest extends JsTestBase {
     }
 
     @Test
+    public void getObjectTest() {
+        GetObjectResponse getObjectResponse = GetObjectResponse.builder()
+                .contentEncoding("application/json").contentLanguage("en-us").contentLength(45L).build();
+
+        ResponseBytes<GetObjectResponse> responseBytes =
+                ResponseBytes.fromByteArray(getObjectResponse, myTestData.toString().getBytes(Charset.defaultCharset()));
+
+        PowerMockito.when(s3Client.getObject(any(), anyString())).thenAnswer(inv -> {
+            String key = inv.getArgument(1);
+            return key.equals(eventKey) ? Maybe.just(responseBytes) : Maybe.empty();
+        });
+
+        String event = createEvent("getObject", myTestData);
+        jsEntity.asyncExecute(event)
+                .doOnSuccess(resp -> {
+                    assertThat(resp, is(not(emptyOrNullString())));
+                    var result = respToMap(resp);
+                    assertThat(result.get("good.metadata.contentEncoding"), is(getObjectResponse.contentEncoding()));
+                    assertThat(result.get("good.metadata.contentLength"), is(getObjectResponse.contentLength().intValue()));
+                    assertThat(result.get("good.content.name"), is(myTestData.name));
+                })
+                .test()
+                .assertNoErrors();
+    }
+
+    @Test
+    public void getStringTest() {
+        final String getStringResponse = "Hello from Mock S3!";
+        PowerMockito.when(s3Client.getString(any(), anyString())).thenAnswer(inv -> {
+            String key = inv.getArgument(1);
+            return key.equals(eventKey) ? Maybe.just(getStringResponse) : Maybe.empty();
+        });
+
+        String event = createEvent("getString", myTestData);
+        jsEntity.asyncExecute(event)
+                .doOnSuccess(resp -> {
+                    assertThat(resp, is(not(emptyOrNullString())));
+                    var result = respToMap(resp);
+                    assertThat(result.get("good"), is(getStringResponse));
+                    assertThat(result.get("bad"), is(""));
+                })
+                .test()
+                .assertNoErrors();
+    }
+
+    @Test
     public void putObjectTest() {
         PutObjectResponse putObjectResponse = createPutObjectResponse();
         PowerMockito.when(s3Client.putString(any(), anyString(), anyString())).thenReturn(Single.just(putObjectResponse));
@@ -123,7 +174,7 @@ public class S3ClientJsTest extends JsTestBase {
         Map<String, Object> event = Map.of(
                 "type", type,
                 "s3Type", "EPHEMERAL",
-                "key", "folder/file.txt",
+                "key", eventKey,
                 "data", data
         );
 

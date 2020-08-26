@@ -11,6 +11,12 @@ async function handleEvent(context, event) {
         case 'doesObjectExist':
             return await doesObjectExist(s3, event);
 
+        case 'getObject':
+            return await getObject(s3, event);
+
+        case 'getString':
+            return await getString(s3, event);
+
         case 'putObject':
             return await putObject(s3, event);
 
@@ -27,6 +33,27 @@ async function doesObjectExist(s3, event) {
     console.log('doesObjectExist: ' + result);
     return {
         'result': result
+    };
+}
+
+async function getObject(s3, event) {
+    let good = await s3.getObject(event.s3Type, event.key);
+    let bad = await s3.getObject(event.s3Type, event.key + 'blah')
+    return {
+        'good': JSON.stringify(good),
+        'bad': JSON.stringify(bad),
+        'good.metadata.contentEncoding': good.metadata.contentEncoding,
+        'good.metadata.contentLength': good.metadata.contentLength,
+        'good.content.name': good.content.name
+    };
+}
+
+async function getString(s3, event) {
+    let good = await s3.getString(event.s3Type, event.key);
+    let bad = await s3.getString(event.s3Type, event.key + 'blah')
+    return {
+        'good': good,
+        'bad': bad
     };
 }
 

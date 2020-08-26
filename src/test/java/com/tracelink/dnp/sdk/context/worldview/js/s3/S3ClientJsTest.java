@@ -30,6 +30,7 @@ import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 import software.amazon.awssdk.services.s3.model.RequestCharged;
 
 import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Map;
 
@@ -40,6 +41,7 @@ import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 import static org.junit.Assert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 
 @RunWith(PowerMockRunner.class)
@@ -241,6 +243,33 @@ public class S3ClientJsTest extends JsTestBase {
                     assertThat(result.get("good"), is(true));
                     assertThat(result.get("bad").toString(), containsString(NotFoundException.class.getName()));
                     assertThat(result.get("bad").toString(), containsString("message: \"Not found\""));
+                })
+                .test()
+                .assertNoErrors();
+    }
+
+    @Test
+    public void getPresignedTest() {
+        String presignedUrl = "http://foo.bar/moo.txt";
+        byte[] bytes = myTestData.toString().getBytes(StandardCharsets.UTF_8);
+
+        PowerMockito.when(s3Client.getPresignedUrl(any(), anyString(), anyInt())).thenReturn(Single.just(presignedUrl));
+        PowerMockito.when(s3Client.getPresignedObjectBytes(anyString())).thenAnswer(inv -> {
+            String url = inv.getArgument(0);
+            return url.equals(presignedUrl) ? Single.just(bytes) : Single.error(new NotFoundException("Not Found"));
+        });
+
+        String event = createEvent("presigned", bytes);
+        jsEntity.asyncExecute(event)
+                .doOnSuccess(resp -> {
+                    assertThat(resp, is(not(emptyOrNullString())));
+                    var result = respToMap(resp);
+                    assertThat(result.get("url"), is(presignedUrl));
+                    assertThat(result.get("name"), is(myTestData.name));
+                    var obj = respToMap(result.get("obj").toString());
+                    assertThat(obj.get("name"), is(myTestData.name));
+                    assertThat(obj.get("index"), is(myTestData.index));
+                    assertThat(obj.get("value"), is(myTestData.value));
                 })
                 .test()
                 .assertNoErrors();

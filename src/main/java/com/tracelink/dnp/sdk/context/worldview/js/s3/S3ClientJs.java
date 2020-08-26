@@ -9,6 +9,7 @@ import io.vertx.core.json.JsonObject;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;
 
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Optional;
 
@@ -44,7 +45,7 @@ public class S3ClientJs {
     /**
      * Gets an object from S3.
      *
-     * @param s3Type - S3 compartment type
+     * @param s3Type      - S3 compartment type
      * @param keyRelative - Message specific suffix string to be appended to keyPrefix
      * @return An object containing the metadata and contents of the object in S3; empty if object is not found
      */
@@ -61,7 +62,7 @@ public class S3ClientJs {
     /**
      * Retrieves and decodes the contents of an S3 object to a String.
      *
-     * @param s3Type - S3 compartment type
+     * @param s3Type      - S3 compartment type
      * @param keyRelative - Message specific suffix string to be appended to keyPrefix
      * @return String representation of the object in S3; empty string if the object is not found
      */
@@ -145,6 +146,36 @@ public class S3ClientJs {
         S3TypeEnum s3TypeEnum = convertS3Type(s3Type);
         var result = delegate.delObject(s3TypeEnum, keyRelative);
         return jsPromisify.toPromiseBoolean(result);
+    }
+
+    /**
+     * Generate a pre-signed URL for a given S3 object.
+     *
+     * @param s3Type                     - S3 compartment type
+     * @param keyRelative                - Message specific suffix string to be appended to keyPrefix
+     * @param signatureDurationInMinutes - The duration of validity of the presigned URL
+     * @return A pre-signed URL for the requestd S3 object
+     */
+    @HostAccess.Export
+    public Value getPresignedUrl(String s3Type, String keyRelative, int signatureDurationInMinutes) {
+        S3TypeEnum s3TypeEnum = convertS3Type(s3Type);
+        var result = delegate.getPresignedUrl(s3TypeEnum, keyRelative, signatureDurationInMinutes);
+        return jsPromisify.toPromiseString(result);
+    }
+
+    /**
+     * Fetch an S3 object for a given pre-signed URL.
+     *
+     * @param presignedUrl - Pre-signed URL for an S3 object
+     * @return The S3 object
+     */
+    @HostAccess.Export
+    public Value getPresignedObject(String presignedUrl) {
+        var result = delegate.getPresignedObjectBytes(presignedUrl)
+                .map(bytes -> new String(bytes, StandardCharsets.UTF_8))
+                .map(JsonObject::new)
+                .map(JsonObject::getMap);
+        return jsPromisify.toPromiseJson(result);
     }
 
     private S3TypeEnum convertS3Type(String s3Type) {

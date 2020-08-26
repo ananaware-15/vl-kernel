@@ -32,6 +32,9 @@ async function handleEvent(context, event) {
         case 'deleteObject':
             return await deleteObject(s3, event);
 
+        case 'presigned':
+            return await presigned(s3, event);
+
         default:
             throw new Error('Invalid event type: ' + event.type);
     }
@@ -135,5 +138,21 @@ async function deleteObject(s3, event) {
     return {
         'good': good,
         'bad': bad
+    };
+}
+
+async function presigned(s3, event) {
+    let url = await s3.getPresignedUrl(event.s3Type, event.key, 10);
+    var obj;
+    try {
+        obj = await s3.getPresignedObject(url);
+    } catch (error) {
+        obj = error;
+    }
+
+    return {
+        'url': url,
+        'obj': JSON.stringify(obj),
+        'name': obj.name
     };
 }

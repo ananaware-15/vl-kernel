@@ -139,11 +139,6 @@ public class TLDatabaseRxPositiveTestImp implements TLDatabaseRx {
         return null;
     }
 
-    @Override
-    public Single<ReadResult> getById(String id, Set<String> schemaIds, ReadContext context) {
-        return null;
-    }
-
     private WriteResultEntry randomWriteResultEntry() {
         return WriteResultEntry.builder()
                 .withPrimaryKey(Guid.type1())

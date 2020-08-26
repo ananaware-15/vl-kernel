@@ -20,16 +20,13 @@ import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
 
-import org.jetbrains.annotations.NotNull;
+import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
 import io.reactivex.Single;
-import io.reactivex.schedulers.Schedulers;
-import io.vertx.reactivex.core.Vertx;
-    private static final String DOCUMENT_NOT_FOUND = "Document not found: ";
 
 
 /**
@@ -38,6 +35,7 @@ import io.vertx.reactivex.core.Vertx;
 public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
 
     private static final ContextLogger DEFAULT_LOGGER = DnpLoggerFactory.builder().createLogger(TLDBClientRxImpl.class);
+    private static final String DOCUMENT_NOT_FOUND = "Document not found: ";
 
     private final TLDBDelegator dbRx;
     private DnpContextRx dnpContext;
@@ -53,22 +51,15 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
 
     @Override
     public Single<WriteResult> insertOne(String json, WriteContext writeContext) {
-        return dbRx.insertOne(json, packContext(writeContext));
+        return insertOne(json, writeContext, false);
     }
 
     @Override
-    public Single<WriteResult> insertOne(String json, WriteContext context, boolean bypassWorkflow) {
-        com.tracelink.wv.common.model.context.WriteContext writeContext =
-                new com.tracelink.wv.common.model.context.WriteContext(context.getContextLogger());
+    public Single<WriteResult> insertOne(String json, WriteContext writeContext, boolean bypassWorkflow) {
         CommonConditionV1 condition = new CommonConditionV1();
-        return TLDBWorkflowHelper.beginTransition(json, context, bypassWorkflow, condition)
-                .flatMap(writeJson -> {
-                    Pair<String, com.tracelink.wv.common.model.context.WriteContext> params =
-                            Pair.of(writeJson, writeContext);
-                    return getDbInstance(writeContext.getLogger())
-                            .flatMap(TLDatabaseRx -> chainAsync(TLDatabaseRx, params, this::insertOneWithDb));
-                })
-                .flatMap(result -> TLDBWorkflowHelper.processTransition(condition, bypassWorkflow, context, result))
+        return TLDBWorkflowHelper.beginTransition(json, dnpContext, bypassWorkflow, condition)
+                .flatMap(writeJson -> dbRx.insertOne(writeJson, packContext(writeContext)))
+                .flatMap(result -> TLDBWorkflowHelper.processTransition(condition, bypassWorkflow, dnpContext, result))
                 .map(Pair::getRight);
     }
 
@@ -93,15 +84,16 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     }
 
     @Override
-    public Single<WriteResult> saveOne(String json, WriteContext context, boolean bypassWorkflow) {
-        com.tracelink.wv.common.model.context.WriteContext writeContext =
-                new com.tracelink.wv.common.model.context.WriteContext(context.getContextLogger());
-        Pair<String, com.tracelink.wv.common.model.context.WriteContext> params = Pair.of(json, writeContext);
+    public Single<WriteResult> saveOne(String json, WriteContext writeContext) {
+        return saveOne(json, writeContext, false);
+    }
+
+    @Override
+    public Single<WriteResult> saveOne(String json, WriteContext writeContext, boolean bypassWorkflow) {
         CommonConditionV1 condition = new CommonConditionV1();
-        return TLDBWorkflowHelper.processWorkflow(json, context, bypassWorkflow, condition, this)
-                .flatMap(valid -> getDbInstance(writeContext.getLogger()))
-                .flatMap(TLDatabaseRx -> chainAsync(TLDatabaseRx, params, this::saveOneWithDb))
-                .flatMap(result -> TLDBWorkflowHelper.processTransition(condition, bypassWorkflow, context, result))
+        return TLDBWorkflowHelper.processWorkflow(json, dnpContext, bypassWorkflow, condition, this)
+                .flatMap(valid -> dbRx.saveOne(json, packContext(writeContext)))
+                .flatMap(result -> TLDBWorkflowHelper.processTransition(condition, bypassWorkflow, dnpContext, result))
                 .map(Pair::getRight);
     }
 
@@ -132,11 +124,6 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     @Override
     public Single<ReadResult> getByIdLatest(String id, Set<String> schemaIds, ReadContext context) {
         return dbRx.getByIdLatest(id, schemaIds, packContext(context));
-    }
-
-    @Override
-    public Single<WriteResult> saveOne(String json, WriteContext writeContext) {
-        return dbRx.saveOne(json, packContext(writeContext));
     }
 
     @Override
@@ -227,17 +214,5 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                 .map(Headers::event)
                 .map(EventHeaders::ownerId)
                 .orElse(null);
-    }
-
-    @Override
-    protected WriteContext addDnpContext(WriteContext writeContext) {
-        return dnpContext != null
-                ? copyWriteContext(WriteContext.builder(dnpContext), writeContext).build() : writeContext;
-    }
-
-    @Override
-    protected ReadContext addDnpContext(ReadContext readContext) {
-        return dnpContext != null
-                ? copyReadContext(ReadContext.builder(dnpContext), readContext).build() : readContext;
     }
 }

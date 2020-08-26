@@ -8,7 +8,6 @@ package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
-import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
 import com.tracelink.dnp.api.exceptions.ValidationException;
 import com.tracelink.dnp.pojos.common.conditionresponsev1.CommonConditionResponseV1;
@@ -21,7 +20,6 @@ import com.tracelink.dnp.pojos.workflowmanager.actiontransitionmessagev1.Workflo
 import com.tracelink.dnp.pojos.workflowmanager.readworkflowversionresponsev1.Transition;
 import com.tracelink.dnp.pojos.workflowmanager.readworkflowversionresponsev1.WorkflowManagerReadWorkflowVersionResponseV1;
 import com.tracelink.dnp.pojos.workflowmanager.readworkflowversionv1.WorkflowManagerReadWorkflowVersionV1;
-import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.common.util.json.JsonAttributes;
 
@@ -58,7 +56,7 @@ public class TLDBWorkflowHelper {
      * @param tldb           Database for existing object read
      * @return true if the transition is valid or no workflow is applicable.
      */
-    public static Single<Boolean> processWorkflow(String json, WriteContext context, boolean bypassWorkflow,
+    public static Single<Boolean> processWorkflow(String json, DnpContextRx context, boolean bypassWorkflow,
                                                   CommonConditionV1 condition, TLDBClientRxImpl tldb) {
         return (bypassWorkflow ? Single.just(true) : handleWorkflowConditions(json, context, condition, tldb))
                 .flatMap(isValidTransition -> {
@@ -79,7 +77,7 @@ public class TLDBWorkflowHelper {
      * @param tldb      Database for existing object read
      * @return Boolean indicating if the transition is valid
      */
-    private static Single<Boolean> handleWorkflowConditions(String json, WriteContext context,
+    private static Single<Boolean> handleWorkflowConditions(String json, DnpContextRx context,
                                                             CommonConditionV1 condition, TLDBClientRxImpl tldb) {
         return JsonObject.fromJson(json)
                 .toSingle()
@@ -104,19 +102,10 @@ public class TLDBWorkflowHelper {
      * @param tldb      Database for existing object read
      * @return Boolean indicating if the transition is valid
      */
-    private static Single<Boolean> isValidTransition(String json, WriteContext context, JsonObject newObject,
+    private static Single<Boolean> isValidTransition(String json, DnpContextRx context, JsonObject newObject,
                                                      CommonConditionV1 condition, TLDBClientRxImpl tldb) {
-
-        return Try.of(() -> {
-                    if (context.getDnpContextRx().isPresent()) {
-                        return ReadContext.builder(context.getDnpContextRx().get()).build();
-                    } else {
-                        throw new ValidationException("dnpContextRx is null");
-                    }
-                }
-        )
-                .toSingle()
-                .flatMap(readContext -> tldb.readObject(getPrimaryKey(newObject), readContext))
+        ReadContext readContext = ReadContext.builder().build();
+        return tldb.readObject(getPrimaryKey(newObject), readContext)
                 .flatMap(jsonString -> {
                     String existingJson = jsonString;
                     if (jsonString.contains(DOCUMENT_NOT_FOUND)) {
@@ -137,7 +126,7 @@ public class TLDBWorkflowHelper {
      * @param condition      Condition request to be populated (must not be null)
      * @return Boolean indicating if the transition is valid
      */
-    private static Single<Boolean> invokeConditionHandler(String json, WriteContext context,
+    private static Single<Boolean> invokeConditionHandler(String json, DnpContextRx context,
                                                           JsonObject newObject,
                                                           JsonObject existingObject,
                                                           CommonConditionV1 condition) {
@@ -156,18 +145,9 @@ public class TLDBWorkflowHelper {
                                 .withSubState(getConditionState(existingObject, JsonAttributes.WORKFLOW_SUB_STATE))));
         Single<Boolean> result = Single.just(true);
         if (!condition.getData().getFromState().equals(condition.getData().getToState())) {
-            result = Single.just(context.getDnpContextRx())
-                    .flatMap(dnpContextRx -> {
-                        if (dnpContextRx.isPresent()) {
-                            dnpContextRx.get().log().debug(
-                                    "Workflow TLDBClientRxImpl invoking the condition handler");
-                            return dnpContextRx.get().transport().events()
-                                    .send(CONDITION_HANDLER_EVENT,
-                                            condition, CommonConditionResponseV1.class);
-                        } else {
-                            return Single.error(new ValidationException("dnpContextRx is null"));
-                        }
-                    })
+            context.log().debug("Workflow TLDBClientRxImpl invoking the condition handler");
+            result = context.transport().events().send(CONDITION_HANDLER_EVENT,
+                            condition, CommonConditionResponseV1.class)
                     .map(response -> response.getData().getIsConditionSuccess());
         }
         return result;
@@ -184,7 +164,7 @@ public class TLDBWorkflowHelper {
      */
     public static Single<Pair<Boolean, WriteResult>> processTransition(CommonConditionV1 condition,
                                                                        boolean bypassWorkflow,
-                                                                       WriteContext context, WriteResult result) {
+                                                                       DnpContextRx context, WriteResult result) {
         return !shouldProcessTransition(condition, bypassWorkflow) ? Single.just(Pair.of(true, result))
                 : startTransition(condition, context, result);
     }
@@ -198,7 +178,7 @@ public class TLDBWorkflowHelper {
      * @return Status of the transition and write result
      */
     private static Single<Pair<Boolean, WriteResult>> startTransition(CommonConditionV1 condition,
-                                                                      WriteContext context,
+                                                                      DnpContextRx context,
                                                                       WriteResult result) {
         return invokeTransitionMessage(condition, context)
                 .andThen(invokeTransitionHandler(condition, context, result));
@@ -211,7 +191,7 @@ public class TLDBWorkflowHelper {
      * @param condition Condition request to be populated
      * @return Completable Status of publishing the transition
      */
-    private static Completable invokeTransitionMessage(CommonConditionV1 condition, WriteContext context) {
+    private static Completable invokeTransitionMessage(CommonConditionV1 condition, DnpContextRx context) {
         WorkflowManagerActionTransitionMessageV1 transitionMessage = new WorkflowManagerActionTransitionMessageV1()
                 .withData(new com.tracelink.dnp.pojos.workflowmanager.actiontransitionmessagev1.Data()
                         .withTransitionDateTimeMillis(Instant.now().toEpochMilli())
@@ -226,17 +206,8 @@ public class TLDBWorkflowHelper {
                                 .withBaseStateName(condition.getData().getToState().getBaseState())
                                 .withSubStateName(condition.getData().getToState().getSubState())));
 
-        return Single.just(context.getDnpContextRx())
-                .flatMapCompletable(dnpContextRx -> {
-                    if (dnpContextRx.isPresent()) {
-                        context.getDnpContextRx().get().log().info(
-                                "Workflow TLDBClientRxImpl invoking the transition message notification");
-                        return dnpContextRx.get().transport().messages()
-                                .publishFact(TRANSITION_MESSAGE, transitionMessage);
-                    } else {
-                        return Completable.error(new ValidationException("dnpContextRx is null"));
-                    }
-                });
+        context.log().info("Workflow TLDBClientRxImpl invoking the transition message notification");
+        return context.transport().messages().publishFact(TRANSITION_MESSAGE, transitionMessage);
     }
 
 
@@ -249,7 +220,7 @@ public class TLDBWorkflowHelper {
      * @return Status of the transition and write result
      */
     private static Single<Pair<Boolean, WriteResult>> invokeTransitionHandler(CommonConditionV1 condition,
-                                                                              WriteContext context,
+                                                                              DnpContextRx context,
                                                                               WriteResult result) {
         CommonTransitionV1 transition = new CommonTransitionV1()
                 .withId(condition.getId())
@@ -262,18 +233,8 @@ public class TLDBWorkflowHelper {
                         .withToState(new com.tracelink.dnp.pojos.common.transitionv1.WorkflowState()
                                 .withBaseState(condition.getData().getToState().getBaseState())
                                 .withSubState(condition.getData().getToState().getSubState())));
-        return Single.just(context.getDnpContextRx())
-                .flatMap(dnpContextRx -> {
-                    if (dnpContextRx.isPresent()) {
-                        dnpContextRx.get().log().debug(
-                                "Workflow TLDBClientRxImpl invoking the transition handler");
-                        return dnpContextRx.get().transport().events()
-                                .send(TRANSITION_HANDLER_EVENT,
-                                        transition, CommonTransitionResponseV1.class);
-                    } else {
-                        return Single.error(new ValidationException("dnpContextRx is null"));
-                    }
-                })
+        context.log().debug("Workflow TLDBClientRxImpl invoking the transition handler");
+        return context.transport().events().send(TRANSITION_HANDLER_EVENT, transition, CommonTransitionResponseV1.class)
                 .flatMap(response -> {
                     if (response.getData().getIsTransitionSuccess()) {
                         return Single.just(Pair.of(true, result));
@@ -306,7 +267,7 @@ public class TLDBWorkflowHelper {
      * @return True if validation for begin state passed
      */
     public static Single<String> beginTransition(String json,
-                                                  WriteContext context, boolean bypassWorkflow,
+                                                  DnpContextRx context, boolean bypassWorkflow,
                                                   CommonConditionV1 condition) {
         return bypassWorkflow ? Single.just(json) : handleBeginTransition(json, context, condition);
     }
@@ -319,7 +280,7 @@ public class TLDBWorkflowHelper {
      * @param condition populated with information used for a transition
      * @return Updated json body with transition
      */
-    private static Single<String> handleBeginTransition(String json, WriteContext context,
+    private static Single<String> handleBeginTransition(String json, DnpContextRx context,
                                                         CommonConditionV1 condition) {
         return JsonObject.fromJson(json).toSingle()
                 .flatMap(newObject -> populateFirstTransition(json, newObject, context, condition));
@@ -336,7 +297,7 @@ public class TLDBWorkflowHelper {
      */
     private static Single<String> populateFirstTransition(String json,
                                                           JsonObject newObject,
-                                                          WriteContext context,
+                                                          DnpContextRx context,
                                                           CommonConditionV1 condition) {
         return getBeginTransition(json, context, condition, newObject)
                 .flatMap(response -> {
@@ -366,33 +327,29 @@ public class TLDBWorkflowHelper {
      * @return Response from workflow manager
      */
     private static Single<WorkflowManagerReadWorkflowVersionResponseV1> getBeginTransition(String json,
-                                                                                           WriteContext context,
+                                                                                           DnpContextRx context,
                                                                                            CommonConditionV1 condition,
                                                                                            JsonObject newObject) {
-        if (context.getDnpContextRx().isPresent()) {
-            DnpContextRx dnpContextRx = context.getDnpContextRx().get();
-            condition.withId(newObject.getString(KEY))
-                    .withData(new Data()
-                            .withObjectType(newObject.getString(JsonAttributes.OBJECT_TYPE))
-                            .withPayloadRef(json)
-                            .withFromState(new WorkflowState().withBaseState(BEGIN_STATE)));
-            WorkflowManagerReadWorkflowVersionV1 request = new WorkflowManagerReadWorkflowVersionV1()
-                    .withData(new com.tracelink.dnp.pojos.workflowmanager.readworkflowversionv1.Data()
-                            .withObjectType(newObject.getString(JsonAttributes.OBJECT_TYPE))
-                            .withOwnerId(dnpContextRx.headers().event().ownerId()));
-            dnpContextRx.log().debug(
-                    "Workflow TLDBClientRxImpl Initializing workflow state for new object");
-            return dnpContextRx.transport().events()
-                    .send(READ_WORKFLOW_EVENT, WORKFLOW_MANAGER_APP_NAME,
-                            request, WorkflowManagerReadWorkflowVersionResponseV1.class)
-                    .onErrorResumeNext(ex -> {
-                        dnpContextRx.log().error("Unable to retrieve workflow for object: "
-                                + newObject.getString(JsonAttributes.OBJECT_TYPE), ex);
-                        return Single.just(new WorkflowManagerReadWorkflowVersionResponseV1());
-                    });
-        } else {
-            return Single.error(new ValidationException("dnpContextRx is null"));
-        }
+        condition.withId(newObject.getString(KEY))
+                .withData(new Data()
+                        .withObjectType(newObject.getString(JsonAttributes.OBJECT_TYPE))
+                        .withPayloadRef(json)
+                        .withFromState(new WorkflowState().withBaseState(BEGIN_STATE)));
+        WorkflowManagerReadWorkflowVersionV1 request = new WorkflowManagerReadWorkflowVersionV1()
+                .withData(new com.tracelink.dnp.pojos.workflowmanager.readworkflowversionv1.Data()
+                        .withObjectType(newObject.getString(JsonAttributes.OBJECT_TYPE))
+                        .withOwnerId(context.headers().event().ownerId()));
+        context.log().debug(
+                "Workflow TLDBClientRxImpl Initializing workflow state for new object");
+        return context.transport().events()
+                .send(READ_WORKFLOW_EVENT, WORKFLOW_MANAGER_APP_NAME,
+                        request, WorkflowManagerReadWorkflowVersionResponseV1.class)
+                .onErrorResumeNext(ex -> {
+                    context.log().error("Unable to retrieve workflow for object: "
+                            + newObject.getString(JsonAttributes.OBJECT_TYPE), ex);
+                    return Single.just(new WorkflowManagerReadWorkflowVersionResponseV1());
+                });
+       
     }
 
     @NotNull

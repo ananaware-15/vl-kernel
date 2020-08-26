@@ -57,7 +57,6 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
                 .doOnError(ex -> defaultLogger.error(
                         "The class " + clazz.getSimpleName() + " is not a valid event handler", ex))
                 .flatMap(handler -> buildDnpProcessor(configMapAsJsonObject, handler));
-                                .withVaultKeyLoader(parent.vaultKeyLoader)
     }
 
     /**
@@ -185,6 +184,7 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
                 .withModuleContext(parent.moduleContext)
                 .withThreadPool(TLBaseVerticle.threadPool)
                 .withLicensePlate(defaultLogger.getLicensePlate())
+                .withVaultKeyLoader(parent.vaultKeyLoader)
                 .buildRx(parent.moduleContext.getPrefix());
     }
 

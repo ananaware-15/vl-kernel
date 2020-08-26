@@ -119,9 +119,9 @@ public class ConfigurationClientJsTest extends JsTestBase {
     }
 
     @Test
-    public void getListTest() {
+    public void getArrayTest() {
         String key = "listValue";
-        String input = createEvent("list", key);
+        String input = createEvent("array", key);
 
         JsTestEntity jsEntity = createEntity(setupSpy());
         Try<String> result = jsEntity.execute(input);

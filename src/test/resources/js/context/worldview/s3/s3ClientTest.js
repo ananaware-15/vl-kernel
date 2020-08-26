@@ -23,6 +23,15 @@ async function handleEvent(context, event) {
         case 'putString':
             return await putString(s3, event);
 
+        case 'updateObject':
+            return await updateObject(s3, event);
+
+        case 'updateString':
+            return await updateString(s3, event);
+
+        case 'deleteObject':
+            return await deleteObject(s3, event);
+
         default:
             throw new Error('Invalid event type: ' + event.type);
     }
@@ -44,6 +53,7 @@ async function getObject(s3, event) {
         'bad': JSON.stringify(bad),
         'good.metadata.contentEncoding': good.metadata.contentEncoding,
         'good.metadata.contentLength': good.metadata.contentLength,
+        'good.metadata.eTag': good.metadata.eTag,
         'good.content.name': good.content.name
     };
 }
@@ -61,6 +71,8 @@ async function putObject(s3, event) {
     let result = await s3.putObject(event.s3Type, event.key, event.data);
     return {
         'result': JSON.stringify(result),
+        'eTag': result.eTag,
+        'expiration': result.expiration,
         'versionId': result.versionId
     };
 }
@@ -69,6 +81,59 @@ async function putString(s3, event) {
     let result = await s3.putString(event.s3Type, event.key, event.data);
     return {
         'result': JSON.stringify(result),
+        'eTag': result.eTag,
+        'expiration': result.expiration,
         'versionId': result.versionId
+    };
+}
+
+async function updateObject(s3, event) {
+    let good = await s3.updateObject(event.s3Type, event.key, event.data);
+    var bad;
+    try {
+        bad = await s3.updateObject(event.s3Type, event.key + 'blah', event.data);
+    } catch (error) {
+        bad = 'Error: ' + error
+    }
+
+    return {
+        'good': JSON.stringify(good),
+        'bad': bad,
+        'eTag': good.eTag,
+        'expiration': good.expiration,
+        'versionId': good.versionId
+    };
+}
+
+async function updateString(s3, event) {
+    let good = await s3.updateString(event.s3Type, event.key, event.data);
+    var bad;
+    try {
+        bad = await s3.updateString(event.s3Type, event.key + 'blah', event.data);
+    } catch (error) {
+        bad = 'Error: ' + error
+    }
+
+    return {
+        'good': JSON.stringify(good),
+        'bad': bad,
+        'eTag': good.eTag,
+        'expiration': good.expiration,
+        'versionId': good.versionId
+    };
+}
+
+async function deleteObject(s3, event) {
+    let good = await s3.deleteObject(event.s3Type, event.key);
+    var bad;
+    try {
+        bad = await s3.deleteObject(event.s3Type, event.key + 'blah');
+    } catch (error) {
+        bad = 'Error: ' + error
+    }
+
+    return {
+        'good': good,
+        'bad': bad
     };
 }

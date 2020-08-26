@@ -87,8 +87,11 @@ public class TLDBClientJsTest extends JsTestBase  {
     public void testTLDBGetOne() {
         final String message = "getOne";
         long dbTxId = 100;
+        String pagingInfo = "pagingInfo";
+
         var wvReadResult = PowerMockito.mock(com.tracelink.wv.client.result.ReadResult.class);
         PowerMockito.when(wvReadResult.getDbTxId()).thenReturn(dbTxId);
+        PowerMockito.when(wvReadResult.getPagingInfo()).thenReturn(pagingInfo);
 
         WorldviewReadResultImpl result = new WorldviewReadResultImpl(wvReadResult);
 
@@ -110,6 +113,9 @@ public class TLDBClientJsTest extends JsTestBase  {
                     long actualDbTxId = Long.parseLong(response.get("dbTxId").toString());
                     assertEquals(dbTxId, actualDbTxId);
 
+                    String actualPagingInfo = response.get("pagingInfo").toString();
+                    assertEquals(pagingInfo, actualPagingInfo);
+
                     complete.set(true);
                 })
                 .test()
@@ -117,8 +123,9 @@ public class TLDBClientJsTest extends JsTestBase  {
         assertThat(complete.get(), is(true));
 
         ArgumentCaptor<String> msgCaptor = ArgumentCaptor.forClass(String.class);
-        Mockito.verify(contextLogger, Mockito.times(1)).info(msgCaptor.capture());
+        Mockito.verify(contextLogger, Mockito.times(2)).info(msgCaptor.capture());
         assertThat(msgCaptor.getAllValues().get(0), is("getOneResult.dbTxId = " + dbTxId));
+        assertThat(msgCaptor.getAllValues().get(1), is("getOneResult.pagingInfo = " + pagingInfo));
     }
 
     @Test

@@ -5,6 +5,7 @@ async function getOne(context, event) {
 
     const getOneResult = await context.worldview().tldb().getOne(event.message, readContext);
     console.log('getOneResult.dbTxId = ' + getOneResult.dbTxId);
+    console.log('getOneResult.pagingInfo = ' + getOneResult.pagingInfo);
     return getOneResult;
 }
 

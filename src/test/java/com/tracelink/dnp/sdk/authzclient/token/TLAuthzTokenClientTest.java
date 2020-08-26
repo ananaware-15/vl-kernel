@@ -337,15 +337,17 @@ public class TLAuthzTokenClientTest {
         String networkNodeId1 = uuid();
         String networkNodeId2 = uuid();
         // membership 1 - owner of app 1
-        Map<String, Object> m1 = generateMembership(app1, app1);
+        Map<String, Object> m1 = generateMembership(app1, app1, true);
         // membership 2 - partner of app 1
-        Map<String, Object> m2 = generateMembership(app1, networkNodeId1);
+        Map<String, Object> m2 = generateMembership(app1, networkNodeId1, true);
         // membership 3 - owner of app 2
-        Map<String, Object> m3 = generateMembership(app2, app2);
+        Map<String, Object> m3 = generateMembership(app2, app2, true);
         // membership 4 - partner 1 of app 2
-        Map<String, Object> m4 = generateMembership(app2, networkNodeId1);
+        Map<String, Object> m4 = generateMembership(app2, networkNodeId1, true);
         // membership 5 - partner 2 of app 2
-        Map<String, Object> m5 = generateMembership(app2, networkNodeId2);
+        Map<String, Object> m5 = generateMembership(app2, networkNodeId2, true);
+        // membership 6 - inactive owner for app 2
+        Map<String, Object> m6 = generateMembership(app2, app2, false);
 
         // user 1 - owner of app 1, 2 partner of app 2
         String jwt1 = Jwts.builder()
@@ -425,6 +427,22 @@ public class TLAuthzTokenClientTest {
                 .assertValue(client -> verifyMemberships(client, app1, Sets.newHashSet(app1))
                         && verifyMemberships(client, app2, Sets.newHashSet(app2)))
                 .awaitDone(10, TimeUnit.SECONDS);
+
+        // user 6 - no membership for app 1, inactive owner for app 2, partner for app 2
+        String jwt6 = Jwts.builder()
+                .setExpiration(DateTime.now().plusHours(1).toDate())
+                .setIssuedAt(DateTime.now().toDate())
+                .signWith(defaultKeyPair.getPrivate(), SignatureAlgorithm.RS256)
+                .claim(TLAuthzTokenClient.USER, user)
+                .claim(TLAuthzTokenClient.COMPANIES, List.of(company))
+                .claim(TLAuthzTokenClient.MEMBERSHIPS, List.of(m4, m6))
+                .compact();
+        createTokenClient(vaultKeyLoader).initialize(jwt6)
+                .test()
+                .assertNoErrors()
+                .assertValue(client -> verifyMemberships(client, app1, Sets.newHashSet())
+                        && verifyMemberships(client, app2, Sets.newHashSet(networkNodeId1)))
+                .awaitDone(10, TimeUnit.SECONDS);
     }
 
     private boolean verifyMemberships(TLAuthzTokenClient client, String appOwnerId, Set<String> expectedMemberships) {
@@ -449,10 +467,11 @@ public class TLAuthzTokenClientTest {
         return user;
     }
 
-    private Map<String, Object> generateMembership(String applicationOwner, String networkNodeId) {
+    private Map<String, Object> generateMembership(String applicationOwner, String networkNodeId, boolean isActive) {
         Map<String, Object> membership = Maps.newHashMap();
         membership.put(TLAuthzTokenClient.MEMBERSHIP_APP_OWNER, applicationOwner);
         membership.put(TLAuthzTokenClient.MEMBERSHIP_NETWORK_NODE_ID, networkNodeId);
+        membership.put(TLAuthzTokenClient.MEMBERSHIP_ACTIVE, isActive);
         return membership;
     }
 

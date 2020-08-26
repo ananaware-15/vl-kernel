@@ -39,6 +39,7 @@ public class TLAuthzTokenClient {
     static final String MEMBERSHIPS = "Memberships";
     static final String MEMBERSHIP_NETWORK_NODE_ID = "networkNodeId";
     static final String MEMBERSHIP_APP_OWNER = "applicationOwner";
+    static final String MEMBERSHIP_ACTIVE = "active";
 
     private final ContextLogger defaultLogger;
     private final PublicKeyFactory cachedKeyFactory;
@@ -218,9 +219,14 @@ public class TLAuthzTokenClient {
                                     JsonObject membershipObj = (JsonObject) membership;
                                     if (membershipObj.containsKey(MEMBERSHIP_APP_OWNER)) {
                                         String appOwner = membershipObj.getString(MEMBERSHIP_APP_OWNER);
-                                        Set<String> nwkNodeIdSet =
-                                                membershipMap.computeIfAbsent(appOwner, key -> Sets.newHashSet());
-                                        nwkNodeIdSet.add(membershipObj.getString(MEMBERSHIP_NETWORK_NODE_ID));
+                                        // load membership only if it's active
+                                        if (membershipObj.containsKey(MEMBERSHIP_ACTIVE)) {
+                                            if (membershipObj.getBoolean(MEMBERSHIP_ACTIVE)) {
+                                                Set<String> nwkNodeIdSet = membershipMap.computeIfAbsent(
+                                                        appOwner, key -> Sets.newHashSet());
+                                                nwkNodeIdSet.add(membershipObj.getString(MEMBERSHIP_NETWORK_NODE_ID));
+                                            }
+                                        }
                                     }
                                 }
                         );

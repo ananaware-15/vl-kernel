@@ -103,6 +103,50 @@ public class S3ClientJs {
         return jsPromisify.toPromiseJson(result);
     }
 
+    /**
+     * Uploads an object to S3. Will fail if object does not already exist.
+     *
+     * @param s3Type      - S3 compartment type
+     * @param keyRelative - Message specific suffix string to be appended to keyPrefix
+     * @param data        - Data to upload
+     * @return An object containing the information returned by Amazon S3
+     */
+    @HostAccess.Export
+    public Value updateObject(String s3Type, String keyRelative, JsonObject data) {
+        return updateString(s3Type, keyRelative, Optional.ofNullable(data).map(JsonObject::encode).orElse(EMPTY));
+    }
+
+    /**
+     * Encodes a String into the contents of an S3 object. String will be encoded to bytes with UTF-8 encoding.
+     * Will fail if object does not already exist.
+     *
+     * @param s3Type      - S3 compartment type
+     * @param keyRelative - Message specific suffix string to be appended to keyPrefix
+     * @param data        - Data to upload
+     * @return An object containing the information returned by Amazon S3
+     */
+    @HostAccess.Export
+    public Value updateString(String s3Type, String keyRelative, String data) {
+        S3TypeEnum s3TypeEnum = convertS3Type(s3Type);
+        var result = delegate.updateString(s3TypeEnum, keyRelative, data)
+                .map(JsPutObjectResponse::fromAwsResponse);
+        return jsPromisify.toPromiseJson(result);
+    }
+
+    /**
+     * Delete an object from S3.
+     *
+     * @param s3Type      - S3 compartment type
+     * @param keyRelative - Message specific suffix string to be appended to keyPrefix
+     * @return True if the item was deleted; false otherwise
+     */
+    @HostAccess.Export
+    public Value deleteObject(String s3Type, String keyRelative) {
+        S3TypeEnum s3TypeEnum = convertS3Type(s3Type);
+        var result = delegate.delObject(s3TypeEnum, keyRelative);
+        return jsPromisify.toPromiseBoolean(result);
+    }
+
     private S3TypeEnum convertS3Type(String s3Type) {
         return Try.ofNullable(s3Type)
                 .map(String::toUpperCase)

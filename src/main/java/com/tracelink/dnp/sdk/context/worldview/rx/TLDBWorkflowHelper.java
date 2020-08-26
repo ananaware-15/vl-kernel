@@ -108,6 +108,16 @@ public class TLDBWorkflowHelper {
                         //payload.data.transitions will have a list of transitions, including
                             //transitionName, TransitionDescription, fromState, toState
 
+
+
+                        //Once Jeys changes are merged in,
+                            //Update begin transition method with
+                            //"After the read call but before the assignment"
+                            //If the user provides a to state, validate its the correct one by comparing with the response
+                            //If the user provides no to state, no validation is needed since
+                            // we already know the to state anyways from the response
+
+
                         return ReadContext.builder(context.getDnpContextRx().get()).build();
                     } else {
                         throw new ValidationException("dnpContextRx is null");

@@ -28,7 +28,6 @@ import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 import software.amazon.awssdk.services.s3.model.RequestCharged;
 
-import java.io.Serializable;
 import java.nio.charset.Charset;
 import java.time.Instant;
 import java.util.Map;
@@ -196,7 +195,7 @@ public class S3ClientJsTest extends JsTestBase {
     }
 
     @SuppressWarnings("unused")
-    private static class MyTestData implements Serializable {
+    private static class MyTestData {
         private int index;
         private String name;
         private String value;

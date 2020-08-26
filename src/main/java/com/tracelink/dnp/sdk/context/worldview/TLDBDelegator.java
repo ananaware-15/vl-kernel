@@ -915,6 +915,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
         private WriteContext writeContext;
         private ContextLogger contextLogger;
         private String ownerId;
+        private Set<String> requesterMemberships;
 
 
         public WriteContext getWriteContext() {
@@ -943,6 +944,15 @@ public class TLDBDelegator implements SchemaRepoObserver {
             this.ownerId = ownerId;
             return this;
         }
+
+        public Set<String> getRequesterMemberships() {
+            return requesterMemberships;
+        }
+
+        public WriteContextPack setRequesterMemberships(Set<String> requesterMemberships) {
+            this.requesterMemberships = requesterMemberships;
+            return this;
+        }
     }
 
     public static class ReadContextPack {
@@ -950,6 +960,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
         private ReadContext readContext;
         private ContextLogger contextLogger;
         private String ownerId;
+        private Set<String> requesterMemberships;
 
         public ReadContext getReadContext() {
             return readContext;
@@ -975,6 +986,15 @@ public class TLDBDelegator implements SchemaRepoObserver {
 
         public ReadContextPack setOwnerId(String ownerId) {
             this.ownerId = ownerId;
+            return this;
+        }
+
+        public Set<String> getRequesterMemberships() {
+            return requesterMemberships;
+        }
+
+        public ReadContextPack setRequesterMemberships(Set<String> requesterMemberships) {
+            this.requesterMemberships = requesterMemberships;
             return this;
         }
     }

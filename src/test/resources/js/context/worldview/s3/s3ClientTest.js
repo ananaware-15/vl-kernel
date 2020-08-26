@@ -44,6 +44,7 @@ async function getObject(s3, event) {
         'bad': JSON.stringify(bad),
         'good.metadata.contentEncoding': good.metadata.contentEncoding,
         'good.metadata.contentLength': good.metadata.contentLength,
+        'good.metadata.eTag': good.metadata.eTag,
         'good.content.name': good.content.name
     };
 }
@@ -61,6 +62,8 @@ async function putObject(s3, event) {
     let result = await s3.putObject(event.s3Type, event.key, event.data);
     return {
         'result': JSON.stringify(result),
+        'eTag': result.eTag,
+        'expiration': result.expiration,
         'versionId': result.versionId
     };
 }

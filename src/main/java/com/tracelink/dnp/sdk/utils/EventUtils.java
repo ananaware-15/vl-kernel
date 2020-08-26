@@ -1,8 +1,8 @@
 package com.tracelink.dnp.sdk.utils;
 
-import com.github.fge.jsonschema.core.exceptions.ProcessingException;
 import com.google.common.base.Strings;
 import com.google.common.collect.Lists;
+import com.networknt.schema.JsonSchemaException;
 import com.tracelink.dnp.api.context.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.database.Database;
@@ -22,7 +22,6 @@ import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.DefaultClients;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
-import com.tracelink.dnp.sdk.database.worldview.WorldviewDatabaseImpl;
 import com.tracelink.dnp.sdk.events.client.TLEventClient;
 import com.tracelink.dnp.sdk.exceptions.DnpContextInitializationException;
 import com.tracelink.dnp.sdk.healthcheck.ApplicationHealthCheck;
@@ -288,10 +287,10 @@ public class EventUtils {
      */
     public Maybe<HeadersInternalRequestHeaderV2> getHeadersFromEB(Message<String> event) {
         return Try.of(event::headers) // Get headers
-                .mapException(e -> new ProcessingException("Header data missing from event"))
+                .mapException(e -> new JsonSchemaException("Header data missing from event"))
                 .onFailure(e -> defaultLogger.error("Error while getting header data: ", e))
                 .flatMap(headers -> Try.ofNullable(headers.get(VERTX_EVENT_BUS_HEADER_KEY)))
-                .mapException(e -> new ProcessingException("headerJson missing from Header data"))
+                .mapException(e -> new JsonSchemaException("headerJson missing from Header data"))
                 .onFailure(e -> defaultLogger.error("Error while getting headerJson from header: ", e))
                 .flatMap(JsonObject::fromJson)
                 .toMaybe()

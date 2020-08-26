@@ -85,13 +85,36 @@ public class TLDBClientJsTest extends JsTestBase  {
 
     @Test
     public void testTLDBGetOne() {
+        // Read Result Properties
         final String message = "getOne";
         long dbTxId = 100;
         String pagingInfo = "pagingInfo";
 
+        // Facet Properties
+        String facetIndexName = "facetIndexName";
+        String facetPath = "path";
+        long facetMatchedDocsCount = 1;
+        long facetChildFacetsCount = 1;
+
+        // Child Facet Properties
+        String childFacetedName = "childFacetedName";
+        long childMatchedDocsCount = 1;
+
+        var wvChildFacet = PowerMockito.mock(com.tracelink.wv.client.result.FacetedResult.FacetedCounter.class);
+        PowerMockito.when(wvChildFacet.getFacetedName()).thenReturn(childFacetedName);
+        PowerMockito.when(wvChildFacet.getMatchedDocsCount()).thenReturn(childMatchedDocsCount);
+
+        var wvFacet = PowerMockito.mock(com.tracelink.wv.client.result.FacetedResult.class);
+        PowerMockito.when(wvFacet.getIndexName()).thenReturn(facetIndexName);
+        PowerMockito.when(wvFacet.getPath()).thenReturn(List.of(facetPath));
+        PowerMockito.when(wvFacet.getMatchedDocsCount()).thenReturn(facetMatchedDocsCount);
+        PowerMockito.when(wvFacet.getChildFacets()).thenReturn(List.of(wvChildFacet));
+        PowerMockito.when(wvFacet.getChildFacetsCount()).thenReturn(facetChildFacetsCount);
+
         var wvReadResult = PowerMockito.mock(com.tracelink.wv.client.result.ReadResult.class);
         PowerMockito.when(wvReadResult.getDbTxId()).thenReturn(dbTxId);
         PowerMockito.when(wvReadResult.getPagingInfo()).thenReturn(pagingInfo);
+        PowerMockito.when(wvReadResult.getFacets()).thenReturn(List.of(wvFacet));
 
         WorldviewReadResultImpl result = new WorldviewReadResultImpl(wvReadResult);
 
@@ -116,6 +139,28 @@ public class TLDBClientJsTest extends JsTestBase  {
                     String actualPagingInfo = response.get("pagingInfo").toString();
                     assertEquals(pagingInfo, actualPagingInfo);
 
+                    // Assert facets
+                    List<Map<String, Object>> actualFacets = (List<Map<String, Object>>) response.get("facets");
+                    assertEquals(1, actualFacets.size());
+                    Map<String, Object> actualFacet = actualFacets.get(0);
+                    assertEquals(facetIndexName, actualFacet.get("indexName"));
+
+                    List<String> actualPath = (List<String>) actualFacet.get("path");
+                    assertEquals(facetPath, actualPath.get(0));
+
+                    assertEquals(facetMatchedDocsCount, (long) Long.valueOf(actualFacet.get("matchedDocsCount").toString()));
+                    assertEquals(facetChildFacetsCount, (long) Long.valueOf(actualFacet.get("childFacetsCount").toString()));
+
+                    List<Map<String, Object>> actualChildFacets = (List<Map<String, Object>>) actualFacet.get("childFacets");
+                    assertEquals(1, actualChildFacets.size());
+
+                    Map<String, Object> actualChildFacet = actualChildFacets.get(0);
+
+                    assertEquals(childFacetedName, actualChildFacet.get("facetedName").toString());
+                    assertEquals(childMatchedDocsCount, (long) Long.valueOf(actualChildFacet.get("matchedDocsCount").toString()));
+
+                    // TODO: Assert documents
+
                     complete.set(true);
                 })
                 .test()
@@ -123,9 +168,13 @@ public class TLDBClientJsTest extends JsTestBase  {
         assertThat(complete.get(), is(true));
 
         ArgumentCaptor<String> msgCaptor = ArgumentCaptor.forClass(String.class);
-        Mockito.verify(contextLogger, Mockito.times(2)).info(msgCaptor.capture());
+        Mockito.verify(contextLogger, Mockito.times(3)).info(msgCaptor.capture());
         assertThat(msgCaptor.getAllValues().get(0), is("getOneResult.dbTxId = " + dbTxId));
         assertThat(msgCaptor.getAllValues().get(1), is("getOneResult.pagingInfo = " + pagingInfo));
+
+        // TODO: Assert facets in js
+
+        // TODO: Assert documents in js
     }
 
     @Test

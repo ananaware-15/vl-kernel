@@ -1,0 +1,943 @@
+package com.tracelink.dnp.sdk.context.worldview;
+
+import com.google.common.collect.Maps;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
+import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
+import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
+import com.tracelink.dnp.api.context.worldview.tldb.request.WriteBatch;
+import com.tracelink.dnp.api.context.worldview.tldb.result.BatchWriteResult;
+import com.tracelink.dnp.api.context.worldview.tldb.result.DeleteResult;
+import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
+import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.api.exceptions.DnpException;
+import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.api.exceptions.NotFoundException;
+import com.tracelink.dnp.api.exceptions.NotUniqueException;
+import com.tracelink.dnp.api.exceptions.OptimisticLockingException;
+import com.tracelink.dnp.api.exceptions.SchemaValidationException;
+import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
+import com.tracelink.dnp.api.exceptions.ValidationException;
+import com.tracelink.dnp.sdk.context.SchemaRepoObserver;
+import com.tracelink.dnp.sdk.context.SchemasRepo;
+import com.tracelink.dnp.sdk.context.worldview.request.WriteBatchImpl;
+import com.tracelink.dnp.sdk.context.worldview.result.WorldviewBatchWriteResultImpl;
+import com.tracelink.dnp.sdk.context.worldview.result.WorldviewDeleteResultImpl;
+import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultImpl;
+import com.tracelink.dnp.sdk.context.worldview.result.WorldviewWriteResultImpl;
+import com.tracelink.dnp.sdk.context.worldview.utils.ContextUtils;
+import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.wv.client.admin.TLDBAdminClientRxImpl;
+import com.tracelink.wv.client.api.TLDBAdminClientRx;
+import com.tracelink.wv.client.api.TLDBWriteBatch;
+import com.tracelink.wv.client.api.TLDBWriteOptions;
+import com.tracelink.wv.client.api.TLDatabaseRx;
+import com.tracelink.wv.client.database.TLDBWriteBatchImpl;
+import com.tracelink.wv.client.exception.WvClientException;
+import com.tracelink.wv.client.exception.WvDbException;
+import com.tracelink.wv.client.exception.WvReadException;
+import com.tracelink.wv.client.exception.WvWriteException;
+import com.tracelink.wv.common.internal.communication.CommunicationChannelFactory;
+import com.tracelink.wv.common.model.misc.ConsistencyMode;
+import com.tracelink.wv.common.model.tcp.DbConfig;
+import com.tracelink.wv.common.util.WorldviewDatabaseUtils;
+import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
+import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.lang3.tuple.Pair;
+import org.apache.commons.lang3.tuple.Triple;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+import static com.tracelink.dnp.sdk.context.SchemasRepo.RELATIONSHIPS_KEY;
+import static com.tracelink.dnp.sdk.context.SchemasRepo.TYPES_KEY;
+import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveKey;
+import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveKeys;
+import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveSchemaId;
+
+public class TLDBDelegator implements SchemaRepoObserver {
+
+    private TLDatabaseRx internalDatabase;
+
+    private String appName;
+
+    private String dbName;
+
+    private String dataspace;
+
+    private Vertx vertx;
+
+    private Map<String, String> topicToSchemaMap = Maps.newHashMap();
+
+    private ContextLogger defaultLogger;
+
+    /**
+     * Constructor for TLDBClientRxImpl.
+     *
+     * keep it public for testing purpose
+     *
+     * @param builder builder of TLDBClientRxImpl
+     */
+    public TLDBDelegator(Builder builder) {
+        appName = builder.appName;
+        dbName = builder.dbName;
+        dataspace = builder.dataspace;
+        vertx = builder.vertx;
+        defaultLogger = builder.defaultLogger;
+    }
+
+    public static Builder builder() {
+        return new Builder();
+    }
+
+    private Single<TLDatabaseRx> loadSchema(TLDatabaseRx db, ContextLogger logger) {
+        if (appName != null) {
+            logger.info("loading schemas of app {} to db {}", appName, dbName);
+            var schemasList =
+                    SchemasRepo.getInstance(vertx, logger)
+                            .getListOfTypesAndRelationshipsSchemasForApp(appName);
+
+            return schemasList.flatMapSingle(schemas -> {
+                if (schemas == null || schemas.isEmpty()) {
+                    logger.warn("schemas is not found for {}. Will skip schema loading.", appName);
+                    return Single.just(db);
+                } else {
+                    defaultLogger.info("Schemas to insert {}", schemas.size());
+                    return insertSchema(db, schemas, logger)
+                            .map(writeResults -> {
+                                logger.info("Loaded {} schemas to TLDB for app {} in dataspace {}",
+                                        schemas.size(), appName, dataspace);
+                                return db;
+                            })
+                            .doOnError(e -> logger.error("error in loading schema for app {} in dataspace {}.",
+                                    appName, dataspace, e));
+                }
+            });
+
+        } else {
+            logger.warn("appName is not assigned for {}, will skip schema loading.", dbName);
+            return Single.just(db);
+        }
+    }
+
+    /**
+     * Initialize the db instance. It will create db if not exist and insert schemas.
+     *
+     * @param logger logger
+     * @return initiated db instance
+     */
+    public TLDBDelegator initDbInstance(ContextLogger logger) {
+        if (internalDatabase == null) {
+            TLDBAdminClientRx worldviewClientRx =
+                    new TLDBAdminClientRxImpl(new CommunicationChannelFactory(vertx), logger);
+            DbConfig dbConfig = DbConfig.DbConfigBuilder.newInstance()
+                    .setDbName(dbName)
+                    .setDataspace(dataspace)
+                    .build();
+            logger.info("Start TLDB client initialization. DB name is {}.", dbName);
+            com.tracelink.wv.common.model.context.WriteContext writeContext =
+                    new com.tracelink.wv.common.model.context.WriteContext(logger.createChildLogger());
+            worldviewClientRx.createDbRx(dbConfig, writeContext)
+                    .subscribeOn(Schedulers.single())
+                    .doOnSuccess(db -> {
+                        internalDatabase = db;
+                        SchemasRepo.getInstance(vertx, logger).addListener(this);
+                        logger.info("Registered Listener");
+                    })
+                    .flatMap(db -> loadSchema(db, logger))
+                    .doOnSuccess(item -> logger.info("Finished registering TLDB client"))
+                    .onErrorResumeNext(e -> handleInitDbError(e, logger))
+                    .blockingGet();
+        }
+        return this;
+    }
+
+    private Single<TLDatabaseRx> handleInitDbError(Throwable th, ContextLogger logger) {
+        logger.error("Failed to initialize TLDB client.", th);
+        return toSingleDnpException(th);
+    }
+
+    private Single<TLDatabaseRx> getDbInstance(ContextLogger logger) {
+        return Try.ofNullable(internalDatabase)
+                .mapException(e -> new InternalServerErrorException("Failed to initialize tldb", e))
+                .toSingle();
+    }
+
+    private Single<WriteResult> insertOneWithDb(
+            TLDatabaseRx db, Pair<String, com.tracelink.wv.common.model.context.WriteContext> params) {
+        return db.insertOne(params.getLeft(), ContextUtils.getChildWriteContext(params.getRight()))
+                .map(WorldviewWriteResultImpl::new)
+                .map(res -> (WriteResult) res)
+                .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
+    }
+
+    private Single<WriteResult> saveOneWithDb(
+            TLDatabaseRx db, Pair<String, com.tracelink.wv.common.model.context.WriteContext> params) {
+        return db.saveOne(params.getLeft(), ContextUtils.getChildWriteContext(params.getRight()))
+                .map(WorldviewWriteResultImpl::new)
+                .map(res -> (WriteResult) res)
+                .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
+    }
+
+    private Single<DeleteResult> deleteOneWithDb(
+            TLDatabaseRx db, Pair<String, com.tracelink.wv.common.model.context.WriteContext> params) {
+        return db.deleteOne(toEffectiveKey(params.getLeft()), ContextUtils.getChildWriteContext(params.getRight()))
+                .map(WorldviewDeleteResultImpl::new)
+                .map(res -> (DeleteResult) res)
+                .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
+    }
+
+    private Single<ReadResult> getOneWithDb(
+            TLDatabaseRx db, Pair<String, com.tracelink.wv.common.model.context.ReadContext> params) {
+        return db.getOne(toEffectiveKey(params.getLeft()), ContextUtils.getChildReadContext(params.getRight()))
+                .map(WorldviewReadResultImpl::new)
+                .map(res -> (ReadResult) res)
+                .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
+    }
+
+    private Single<ReadResult> getByIdWithDb(
+            TLDatabaseRx db,
+            Triple<String, Set<String>, com.tracelink.wv.common.model.context.ReadContext> params) {
+        String id = params.getLeft();
+        Set<String> effectiveSchemaIds = params.getMiddle().stream()
+                .map(WorldviewDatabaseUtils::toEffectiveSchemaId)
+                .collect(Collectors.toSet());
+        return db.getById(id, effectiveSchemaIds, ContextUtils.getChildReadContext(params.getRight()))
+                .map(WorldviewReadResultImpl::new)
+                .map(res -> (ReadResult) res)
+                .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
+    }
+
+    private Single<ReadResult> getManyWithDb(
+            TLDatabaseRx db, Pair<List<String>, com.tracelink.wv.common.model.context.ReadContext> params) {
+        return db.getMany(toEffectiveKeys(params.getLeft()), ContextUtils.getChildReadContext(params.getRight()))
+                .map(WorldviewReadResultImpl::new)
+                .map(res -> (ReadResult) res)
+                .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
+    }
+
+    private Single<WriteResult> insertManyWithDb(
+            TLDatabaseRx db, Pair<List<String>, com.tracelink.wv.common.model.context.WriteContext> params) {
+        return db.insertMany(params.getLeft(), ContextUtils.getChildWriteContext(params.getRight()))
+                .map(WorldviewWriteResultImpl::new)
+                .map(res -> (WriteResult) res)
+                .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
+    }
+
+    private Single<WriteResult> saveManyWithDb(
+            TLDatabaseRx db, Pair<List<String>, com.tracelink.wv.common.model.context.WriteContext> params) {
+        TLDBWriteBatch wvWriteBatch = new TLDBWriteBatchImpl();
+        return wvWriteBatch.save(params.getLeft(), new TLDBWriteOptions())
+                .toSingle()
+                .onErrorResumeNext(e -> Single.error(new BadRequestException("client error.", e)))
+                .flatMap(batch -> db.saveMany(batch, ContextUtils.getChildWriteContext(params.getRight())))
+                .map(WorldviewWriteResultImpl::new)
+                .map(res -> (WriteResult) res)
+                .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
+    }
+
+    private Single<DeleteResult> deleteManyWithDb(
+            TLDatabaseRx db, Pair<List<String>, com.tracelink.wv.common.model.context.WriteContext> params) {
+        TLDBWriteBatch wvWriteBatch = new TLDBWriteBatchImpl();
+        return wvWriteBatch.delete(toEffectiveKeys(params.getLeft()), new TLDBWriteOptions())
+                .toSingle()
+                .onErrorResumeNext(e -> Single.error(new BadRequestException("client error.", e)))
+                .flatMap(batch -> db.saveMany(batch, ContextUtils.getChildWriteContext(params.getRight())))
+                .map(WorldviewDeleteResultImpl::new)
+                .map(res -> (DeleteResult) res)
+                .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
+    }
+
+    private Single<BatchWriteResult> batchWriteWithDb(
+            TLDatabaseRx db, Pair<WriteBatch, com.tracelink.wv.common.model.context.WriteContext> params) {
+        return db.saveMany(((WriteBatchImpl) params.getLeft()).toTLDBWriteBatch(),
+                            ContextUtils.getChildWriteContext(params.getRight()))
+                .map(WorldviewBatchWriteResultImpl::new)
+                .map(res -> (BatchWriteResult) res)
+                .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
+    }
+
+    private Single<ReadResult> scanWithDb(
+            TLDatabaseRx db, Pair<Pair<String, Integer>,
+            com.tracelink.wv.common.model.context.ReadContext> params) {
+        Pair<String, Integer> scanInfo = params.getLeft();
+        return db.scan(toEffectiveKey(scanInfo.getLeft()),
+                        scanInfo.getRight(),
+                        ContextUtils.getChildReadContext(params.getRight()))
+                .map(WorldviewReadResultImpl::new)
+                .map(res -> (ReadResult) res)
+                .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
+    }
+
+    private Single<ReadResult> queryWithDb(TLDatabaseRx db,
+                                                Pair<com.tracelink.wv.common.model.query.QueryWithScope,
+                                                        com.tracelink.wv.common.model.context.ReadContext> params) {
+        return db.query(params.getLeft(), ContextUtils.getChildReadContext(params.getRight()))
+                .map(WorldviewReadResultImpl::new)
+                .map(res -> (ReadResult) res)
+                .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
+    }
+
+    private Single<WriteResult> insertSchemaWithDb(
+            TLDatabaseRx db, Pair<List<String>, com.tracelink.wv.common.model.context.WriteContext> params) {
+        return db.insertSchema(params.getLeft(), ContextUtils.getChildWriteContext(params.getRight()))
+                .map(WorldviewWriteResultImpl::new)
+                .map(res -> (WriteResult) res)
+                .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
+    }
+
+    private static Single toSingleDnpException(Throwable th) {
+        DnpException dnpException;
+        if (th instanceof DnpException) {
+            dnpException = (DnpException) th;
+        } else if (th instanceof WvDbException) {
+            dnpException = dbExceptionToDnpException((WvDbException) th);
+        } else if (th instanceof WvWriteException) {
+            dnpException = writeExceptionToDnpException((WvWriteException) th);
+        } else if (th instanceof WvReadException) {
+            dnpException = readExceptionToDnpException((WvReadException) th);
+        } else if (th instanceof WvClientException) {
+            dnpException = new InternalServerErrorException("unexpected client error.", th);
+        } else {
+            dnpException = new InternalServerErrorException("unexpected error.", th);
+        }
+        return Single.error(dnpException);
+    }
+
+    private static DnpException dbExceptionToDnpException(WvDbException ex) {
+        DnpException dnpException;
+        WvDbException.Code code = ex.getCode() != null ? ex.getCode() : WvDbException.Code.SERVER_OTHERS;
+        switch (code) {
+            case VALIDATION_ERROR:
+                dnpException = new ValidationException(code.name(), ex);
+                break;
+            case DB_NOT_EXIST:
+                dnpException = new NotFoundException(code.name(), ex);
+                break;
+            case SERVER_BUSY:
+                dnpException = new ServiceTemporaryUnavailableException(code.name(), ex);
+                break;
+            case SERVER_OTHERS:
+            default:
+                dnpException = new InternalServerErrorException(code.name(), ex);
+                break;
+        }
+        return dnpException;
+    }
+
+    private static DnpException writeExceptionToDnpException(WvWriteException ex) {
+        DnpException dnpException;
+        WvWriteException.Code code = ex.getCode() != null ? ex.getCode() : WvWriteException.Code.UNKNOWN;
+        switch (code) {
+            case VALIDATION_ERROR:
+                dnpException = new ValidationException(code.name(), ex);
+                break;
+            case NOT_UNIQUE:
+                dnpException = new NotUniqueException(code.name(), ex);
+                break;
+            case SCHEMA_VAL_ERR_CLIENT:
+                dnpException = new SchemaValidationException(code.name(), ex);
+                break;
+            case NOT_FOUND:
+                dnpException = new NotFoundException(code.name(), ex);
+                break;
+            case OPTIMISTIC_LOCK:
+                dnpException = new OptimisticLockingException(code.name(), ex);
+                break;
+            case SERVER_BUSY:
+                dnpException = new ServiceTemporaryUnavailableException(code.name(), ex);
+                break;
+            case SERVER_OTHERS:
+            case UNKNOWN:
+            default:
+                dnpException = new InternalServerErrorException(code.name(), ex);
+                break;
+        }
+        return dnpException;
+    }
+
+    private static DnpException readExceptionToDnpException(WvReadException ex) {
+        DnpException dnpException;
+        WvReadException.Code code = ex.getCode() != null ? ex.getCode() : WvReadException.Code.UNKNOWN;
+        switch (code) {
+            case VALIDATION_ERROR:
+                dnpException = new ValidationException(code.name(), ex);
+                break;
+            case NOT_FOUND:
+                dnpException = new NotFoundException(code.name(), ex);
+                break;
+            case SERVER_BUSY:
+                dnpException = new ServiceTemporaryUnavailableException(code.name(), ex);
+                break;
+            case SERVER_OTHERS:
+            case UNKNOWN:
+            default:
+                dnpException = new InternalServerErrorException(code.name(), ex);
+                break;
+        }
+        return dnpException;
+    }
+
+    @Override
+    public void update(SchemasRepo repo, String appName, Map<String, String> newItems) {
+        // Only update if load is for current app
+        if (appName.equalsIgnoreCase(this.appName)) {
+            defaultLogger.info("Updating TLDB schema repo {}", newItems.size());
+            var schemas = newItems.entrySet().stream()
+                        .filter(entry -> entry.getKey().startsWith(TYPES_KEY)
+                                    || entry.getKey().startsWith(RELATIONSHIPS_KEY))
+                        .map(Map.Entry::getValue)
+                        .collect(Collectors.toList());
+
+            defaultLogger.info("Schemas to insert {}", schemas.size());
+            insertSchema(internalDatabase, schemas, defaultLogger)
+                        .subscribe(x -> defaultLogger.info("Loaded {} schemas to TLDB for app {} in dataspace {}",
+                                schemas.size(), appName, dataspace),
+                                e -> defaultLogger.error("error in loading schema for app {} in dataspace {}.",
+                                        appName, dataspace, e));
+        }
+    }
+
+    @Override
+    public void remove(SchemasRepo repo, String appName) {
+        // TODO implement schema clean up sometime, currently no fuction on client
+    }
+
+    @FunctionalInterface
+    public interface CheckedAsyncFunction<T, U, V> {
+        Single<V> accept(T subject, U params);
+    }
+
+    private <T, V, U> Single<V> chainAsync(T subject, U params, CheckedAsyncFunction<T, U, V> fx) {
+        return fx.accept(subject, params);
+    }
+
+    /**
+     * Insert one record into LogicalDB.
+     * If the record is already in the DB, an exception will be thrown.
+     *
+     * @param json a json represents data to be inserted
+     * @param contextPack write request context pack
+     * @return An observable that displays result of insertion.
+     */
+    public Single<WriteResult> insertOne(String json, WriteContextPack contextPack) {
+        com.tracelink.wv.common.model.context.WriteContext writeContext =
+                new com.tracelink.wv.common.model.context.WriteContext(contextPack.getContextLogger());
+        Pair<String, com.tracelink.wv.common.model.context.WriteContext> params = Pair.of(json, writeContext);
+        return getDbInstance(writeContext.getLogger())
+                .flatMap(TLDatabaseRx -> chainAsync(TLDatabaseRx, params, this::insertOneWithDb));
+    }
+
+    /**
+     * Get one record from LogicalDB.
+     * The records may or may not be in DB.
+     * If it does not exist, a null record will be returned.
+     *
+     * @param key primary key of the record that will be got.
+     * @param contextPack read request context pack
+     * @return An observable that displays result of getting one record.
+     */
+    public Single<ReadResult> getOne(String key, ReadContextPack contextPack) {
+        com.tracelink.wv.common.model.context.ReadContext readContext =
+                new com.tracelink.wv.common.model.context.ReadContext(contextPack.getContextLogger());
+        readContext.setKeyOnly(contextPack.getReadContext().isKeyOnly());
+        readContext.setConsistencyMode(ConsistencyMode.EVENTUAL);
+
+        Pair<String, com.tracelink.wv.common.model.context.ReadContext> params = Pair.of(key, readContext);
+        return getDbInstance(readContext.getLogger())
+                .flatMap(TLDatabaseRx -> chainAsync(TLDatabaseRx, params, this::getOneWithDb));
+    }
+
+    /**
+     * Get one record after the provided database transaction id from LogicalDB.
+     * The records may or may not be in DB.
+     * If it does not exist, a null record will be returned.
+     *
+     * @param key primary key of the record that will be got.
+     * @param dbTxId database transaction id
+     * @param contextPack read request context pack
+     * @return An observable that displays result of getting one record.
+     */
+    public Single<ReadResult> getOneAfterTransaction(String key, long dbTxId, ReadContextPack contextPack) {
+        return Single.error(new BadRequestException("getOneAfterTransaction is unsupported."));
+    }
+
+    /**
+     * Get the record from the latest LogicalDB view; the view is created since the time this request is issued.
+     * The records may or may not be in DB.
+     * If it does not exist, a null record will be returned.
+     *
+     * @param key primary key of the record that will be got.
+     * @param contextPack read request context pack
+     * @return An observable that displays result of getting one record.
+     */
+    public Single<ReadResult> getOneLatest(String key, ReadContextPack contextPack) {
+        com.tracelink.wv.common.model.context.ReadContext readContext =
+                new com.tracelink.wv.common.model.context.ReadContext(contextPack.getContextLogger());
+        readContext.setKeyOnly(contextPack.getReadContext().isKeyOnly());
+        readContext.setConsistencyMode(ConsistencyMode.LATEST);
+
+        Pair<String, com.tracelink.wv.common.model.context.ReadContext> params = Pair.of(key, readContext);
+        return getDbInstance(readContext.getLogger())
+                .flatMap(TLDatabaseRx -> chainAsync(TLDatabaseRx, params, this::getOneWithDb));
+    }
+
+    /**
+     * Get records with the id and schema ids from LogicalDB.
+     * The records may or may not be in DB.
+     * If it does not exist, a null record will be returned.
+     *
+     * @param id id of the records that will be got.
+     * @param schemaIds schema ids of the documents.
+     * @param contextPack read request context
+     * @return An observable that displays result of getting records.
+     */
+    public Single<ReadResult> getById(String id, Set<String> schemaIds, ReadContextPack contextPack) {
+        com.tracelink.wv.common.model.context.ReadContext readContext =
+                new com.tracelink.wv.common.model.context.ReadContext(contextPack.getContextLogger());
+        readContext.setKeyOnly(contextPack.getReadContext().isKeyOnly());
+        readContext.setConsistencyMode(ConsistencyMode.EVENTUAL);
+
+        Triple<String, Set<String>, com.tracelink.wv.common.model.context.ReadContext> params
+                = Triple.of(id, schemaIds, readContext);
+        return getDbInstance(readContext.getLogger())
+                .flatMap(TLDatabaseRx -> chainAsync(TLDatabaseRx, params, this::getByIdWithDb));
+    }
+
+    /**
+     * Get records with id and schema ids after the provided database transaction id from LogicalDB.
+     * The records may or may not be in DB.
+     * If it does not exist, a null record will be returned.
+     *
+     * @param id id of the records that will be got.
+     * @param schemaIds schema ids of the documents.
+     * @param dbTxId database transaction id
+     * @param contextPack read request context
+     * @return An observable that displays result of getting records.
+     */
+    public Single<ReadResult> getByIdAfterTransaction(String id,
+                                                      Set<String> schemaIds,
+                                                      long dbTxId,
+                                                      ReadContextPack contextPack) {
+        return Single.error(new BadRequestException("getByIdAfterTransaction is unsupported."));
+    }
+
+    /**
+     * Get the records with id and schema ids from the latest LogicalDB view; the view is created since the time
+     * this request is issued.
+     * The records may or may not be in DB.
+     * If it does not exist, a null record will be returned.
+     *
+     * @param id id of the records that will be got.
+     * @param schemaIds schema ids of the documents.
+     * @param contextPack read request context
+     * @return An observable that displays result of getting records.
+     */
+    public Single<ReadResult> getByIdLatest(String id, Set<String> schemaIds, ReadContextPack contextPack) {
+        com.tracelink.wv.common.model.context.ReadContext readContext =
+                new com.tracelink.wv.common.model.context.ReadContext(contextPack.getContextLogger());
+        readContext.setKeyOnly(contextPack.getReadContext().isKeyOnly());
+        readContext.setConsistencyMode(ConsistencyMode.LATEST);
+
+        Triple<String, Set<String>, com.tracelink.wv.common.model.context.ReadContext> params
+                = Triple.of(id, schemaIds, readContext);
+        return getDbInstance(readContext.getLogger())
+                .flatMap(TLDatabaseRx -> chainAsync(TLDatabaseRx, params, this::getByIdWithDb));
+    }
+
+    /**
+     * Save one record into LogicalDB.
+     * The record may or may not be in the DB.
+     * If it already exists, the record will be updated.
+     * If it does not exist, the record will be created.
+     *
+     * @param json the record to be saved
+     * @param contextPack write request context pack
+     * @return An observable that displays the result of saving one record.
+     */
+    public Single<WriteResult> saveOne(String json, WriteContextPack contextPack) {
+        com.tracelink.wv.common.model.context.WriteContext writeContext =
+                new com.tracelink.wv.common.model.context.WriteContext(contextPack.getContextLogger());
+        Pair<String, com.tracelink.wv.common.model.context.WriteContext> params = Pair.of(json, writeContext);
+        return getDbInstance(writeContext.getLogger())
+                .flatMap(TLDatabaseRx -> chainAsync(TLDatabaseRx, params, this::saveOneWithDb));
+    }
+
+    /**
+     * Delete one record from LogicalDB.
+     * The record should be in DB.
+     * If it does not exist, an exception will be thrown.
+     *
+     * @param key primary key of the record that will be deleted.
+     * @param contextPack write request context pack
+     * @return An observable that displays result of deletion.
+     */
+    public Single<DeleteResult> deleteOne(String key, WriteContextPack contextPack) {
+        com.tracelink.wv.common.model.context.WriteContext writeContext =
+                new com.tracelink.wv.common.model.context.WriteContext(contextPack.getContextLogger());
+        Pair<String, com.tracelink.wv.common.model.context.WriteContext> params = Pair.of(key, writeContext);
+        return getDbInstance(writeContext.getLogger())
+                .flatMap(TLDatabaseRx -> chainAsync(TLDatabaseRx, params, this::deleteOneWithDb));
+    }
+
+    /**
+     * Insert many records into LogicalDB.
+     * If some of records are already in the DB, no record will be inserted,
+     * and an exception will be thrown.
+     *
+     * @param jsons A list of jsons, each json represents one record to insert.
+     * @param contextPack write request context pack
+     * @return An observable that displays result of inserting multiple records.
+     */
+    public Single<WriteResult> insertMany(List<String> jsons, WriteContextPack contextPack) {
+        com.tracelink.wv.common.model.context.WriteContext writeContext =
+                new com.tracelink.wv.common.model.context.WriteContext(contextPack.getContextLogger());
+        Pair<List<String>, com.tracelink.wv.common.model.context.WriteContext> params = Pair.of(jsons, writeContext);
+        return getDbInstance(writeContext.getLogger())
+                .flatMap(TLDatabaseRx -> chainAsync(TLDatabaseRx, params, this::insertManyWithDb));
+    }
+
+    private Single<WriteResult> insertSchema(TLDatabaseRx db, List<String> schemas, ContextLogger logger) {
+        Pair<List<String>, com.tracelink.wv.common.model.context.WriteContext> params = Pair.of(schemas,
+                new com.tracelink.wv.common.model.context.WriteContext(logger));
+        return insertSchemaWithDb(db, params);
+    }
+
+    /**
+     * Insert Schemas with worldview api.
+     *
+     * "Admin" method, not used by users.
+     *
+     * @param schemas to be inserted
+     * @param logger logger received
+     * @return WriteResult from insertSchema
+     */
+    public Single<WriteResult> insertSchema(List<String> schemas, ContextLogger logger) {
+        return insertSchema(internalDatabase, schemas, logger);
+    }
+
+    /**
+     * Save many records into LogicalDB. The records may or may not be in the DB.
+     * If one already exists, the record will be updated.
+     * If one does not exist, the record will be created.
+     *
+     * @param jsons A list of jsons, each json represents one record to insert.
+     * @param contextPack write request context pack
+     * @return An observable that displays result of saving multiple records.
+     */
+    public Single<WriteResult> saveMany(List<String> jsons, WriteContextPack contextPack) {
+        com.tracelink.wv.common.model.context.WriteContext writeContext =
+                new com.tracelink.wv.common.model.context.WriteContext(contextPack.getContextLogger());
+        Pair<List<String>, com.tracelink.wv.common.model.context.WriteContext> params = Pair.of(jsons, writeContext);
+        return getDbInstance(writeContext.getLogger())
+                .flatMap(TLDatabaseRx -> chainAsync(TLDatabaseRx, params, this::saveManyWithDb));
+    }
+
+    /**
+     * Delete many records from LogicalDB. The record should be in DB.
+     * If one or many records do not exist, no records will be deleted,
+     * and an exception will be thrown.
+     *
+     * @param keys A list of primary keys of which records will be deleted.
+     * @param contextPack write request context pack
+     * @return An observable that displays result of deleting multiple records.
+     */
+    public Single<DeleteResult> deleteMany(List<String> keys, WriteContextPack contextPack) {
+        com.tracelink.wv.common.model.context.WriteContext writeContext =
+                new com.tracelink.wv.common.model.context.WriteContext(contextPack.getContextLogger());
+        Pair<List<String>, com.tracelink.wv.common.model.context.WriteContext> params = Pair.of(keys, writeContext);
+        return getDbInstance(writeContext.getLogger())
+                .flatMap(TLDatabaseRx -> chainAsync(TLDatabaseRx, params, this::deleteManyWithDb));
+    }
+
+    /**
+     * Batch write records into LogicalDB. user can perform create/update/save/delete
+     *
+     * @param batch A list of jsons, each json represents one record to insert.
+     * @param contextPack write request context pack
+     * @return An observable that displays result of saving multiple records.
+     */
+    public Single<BatchWriteResult> batchWrite(WriteBatch batch, WriteContextPack contextPack) {
+        com.tracelink.wv.common.model.context.WriteContext writeContext =
+                new com.tracelink.wv.common.model.context.WriteContext(contextPack.getContextLogger());
+        Pair<WriteBatch, com.tracelink.wv.common.model.context.WriteContext> params =
+                Pair.of(batch, writeContext);
+        return getDbInstance(writeContext.getLogger())
+                .flatMap(TLDatabaseRx -> chainAsync(TLDatabaseRx, params, this::batchWriteWithDb));
+    }
+
+    /**
+     * Get multiple records from LogicalDB. The records may or may not be in DB.
+     * If one already exists, the record will be returned.
+     * If one does not exist, a null record will be returned.
+     *
+     * @param keys A list of primary keys of which records will be got.
+     * @param contextPack read request context pack
+     * @return An observable that displays result of getting multiple records.
+     */
+    public Single<ReadResult> getMany(List<String> keys, ReadContextPack contextPack) {
+        com.tracelink.wv.common.model.context.ReadContext readContext =
+                new com.tracelink.wv.common.model.context.ReadContext(contextPack.getContextLogger());
+        readContext.setKeyOnly(contextPack.getReadContext().isKeyOnly());
+        readContext.setConsistencyMode(ConsistencyMode.EVENTUAL);
+
+        Pair<List<String>, com.tracelink.wv.common.model.context.ReadContext> params = Pair.of(keys, readContext);
+        return getDbInstance(readContext.getLogger())
+                .flatMap(TLDatabaseRx -> chainAsync(TLDatabaseRx, params, this::getManyWithDb));
+    }
+
+    /**
+     * Get multiple records after the provided database transaction id from LogicalDB. The records may or may
+     * not be in DB.
+     *
+     * If one already exists, the record will be returned.
+     * If one does not exist, a null record will be returned.
+     *
+     * @param keys A list of primary keys of which records will be got.
+     * @param dbTxId database transaction id
+     * @param contextPack read request context pack
+     * @return An observable that displays result of getting multiple records.
+     */
+    public Single<ReadResult> getManyAfterTransaction(List<String> keys, long dbTxId, ReadContextPack contextPack) {
+        return Single.error(new BadRequestException("getManyAfterTransaction is unsupported."));
+    }
+
+    /**
+     * Get multiple records from the latest LogicalDB view; the view is created since the time this request is issued.
+     * The records may or may not be in DB.
+     * If one already exists, the record will be returned.
+     * If one does not exist, a null record will be returned.
+     *
+     * @param keys A list of primary keys of which records will be got.
+     * @param contextPack read request context pack
+     * @return An observable that displays result of getting multiple records.
+     */
+    public Single<ReadResult> getManyLatest(List<String> keys, ReadContextPack contextPack) {
+        com.tracelink.wv.common.model.context.ReadContext readContext =
+                new com.tracelink.wv.common.model.context.ReadContext(contextPack.getContextLogger());
+        readContext.setKeyOnly(contextPack.getReadContext().isKeyOnly());
+        readContext.setConsistencyMode(ConsistencyMode.LATEST);
+
+        Pair<List<String>, com.tracelink.wv.common.model.context.ReadContext> params = Pair.of(keys, readContext);
+        return getDbInstance(readContext.getLogger())
+                .flatMap(TLDatabaseRx -> chainAsync(TLDatabaseRx, params, this::getManyWithDb));
+    }
+
+    /**
+     * Scan the database starts from a specified key with a given page-size.
+     * If the lastScanKey is null, it starts from the first record.
+     *
+     * @param lastScanKey indicates the place to start scanning(not included).
+     * @param pageSize number of records returned each time.
+     * @param contextPack read request context pack
+     * @return An observable that displays result of table scan.
+     */
+    public Single<ReadResult> scan(String lastScanKey, int pageSize, ReadContextPack contextPack) {
+        com.tracelink.wv.common.model.context.ReadContext readContext =
+                new com.tracelink.wv.common.model.context.ReadContext(contextPack.getContextLogger());
+        readContext.setKeyOnly(contextPack.getReadContext().isKeyOnly());
+        readContext.setConsistencyMode(ConsistencyMode.EVENTUAL);
+
+        Pair<Pair<String, Integer>, com.tracelink.wv.common.model.context.ReadContext> params =
+                Pair.of(Pair.of(lastScanKey, pageSize), readContext);
+        return getDbInstance(readContext.getLogger())
+                .flatMap(TLDatabaseRx -> chainAsync(TLDatabaseRx, params, this::scanWithDb));
+    }
+
+    /**
+     * Scan the database starts from a specified key with a given page-size.
+     * If the lastScanKey is null, it starts from the first record.
+     * This method will scan from the LogicalDB view after the provided database transaction id.
+     *
+     * @param lastScanKey indicates the place to start scanning(not included).
+     * @param pageSize number of records returned each time.
+     * @param dbTxId database transaction id
+     * @param contextPack read request context pack
+     * @return An observable that displays result of table scan after the provided dbTxId.
+     */
+    public Single<ReadResult> scanAfterTransaction(String lastScanKey, int pageSize,
+                                                   int dbTxId, ReadContextPack contextPack) {
+        return Single.error(new BadRequestException("scanAfterTransaction is unsupported."));
+    }
+
+    /**
+     * Scan the database starts from a specified key with a given page-size.
+     * If the lastScanKey is null, it starts from the first record.
+     * This method will scan from the latest LogicalDB view; the view is created since the time this request is issued.
+     *
+     * @param lastScanKey indicates the place to start scanning(not included).
+     * @param pageSize number of records returned each time.
+     * @param contextPack read request context pack
+     * @return An observable that displays the latest result of table scan.
+     */
+    public Single<ReadResult> scanLatest(String lastScanKey, int pageSize, ReadContextPack contextPack) {
+        com.tracelink.wv.common.model.context.ReadContext readContext =
+                new com.tracelink.wv.common.model.context.ReadContext(contextPack.getContextLogger());
+        readContext.setKeyOnly(contextPack.getReadContext().isKeyOnly());
+        readContext.setConsistencyMode(ConsistencyMode.LATEST);
+
+        Pair<Pair<String, Integer>, com.tracelink.wv.common.model.context.ReadContext> params =
+                Pair.of(Pair.of(lastScanKey, pageSize), readContext);
+        return getDbInstance(readContext.getLogger())
+                .flatMap(TLDatabaseRx -> chainAsync(TLDatabaseRx, params, this::scanWithDb));
+    }
+
+    /**
+     * Query to return one or multiple records from LogicalDB.
+     *
+     * @param query the query
+     * @param contextPack read request context pack
+     * @return An observable that displays result of querying one or multiple records.
+     */
+    public Single<ReadResult> query(Query query, ReadContextPack contextPack) {
+        // TODO: use thread pool
+        com.tracelink.wv.common.model.context.ReadContext readContext =
+                new com.tracelink.wv.common.model.context.ReadContext(contextPack.getContextLogger());
+        readContext.setKeyOnly(contextPack.getReadContext().isKeyOnly());
+        readContext.setConsistencyMode(ConsistencyMode.EVENTUAL);
+        return sendQuery(query, readContext);
+    }
+
+    /**
+     * Query the records after the provided database transaction id from LogicalDB.
+     *
+     * @param query the query
+     * @param dbTxId database transaction id
+     * @param contextPack read request context pack
+     * @return An observable that displays the result of querying one or multiple records after the provided dbTxId.
+     */
+    public Single<ReadResult> queryAfterTransaction(Query query, long dbTxId, ReadContextPack contextPack) {
+        return Single.error(new BadRequestException("queryAfterTransaction is unsupported."));
+    }
+
+    /**
+     * Query records from the latest LogicalDB view; the view is created since the time this request is issued.
+     *
+     * @param query the query
+     * @param contextPack read request context pack
+     * @return An observable that displays the latest result of querying one or multiple records.
+     */
+    public Single<ReadResult> queryLatest(Query query, ReadContextPack contextPack) {
+        com.tracelink.wv.common.model.context.ReadContext readContext =
+                new com.tracelink.wv.common.model.context.ReadContext(contextPack.getContextLogger());
+        readContext.setKeyOnly(contextPack.getReadContext().isKeyOnly());
+        readContext.setConsistencyMode(ConsistencyMode.LATEST);
+        return sendQuery(query, readContext);
+    }
+
+    private Single<ReadResult> sendQuery(Query query, com.tracelink.wv.common.model.context.ReadContext context) {
+        return getDbInstance(context.getLogger())
+                .flatMap(
+                        database -> TLDBQueryConverter.toWorldviewQueryWithScope(query)
+                                .map(qws -> Pair.of(qws, context))
+                                .mapException(e -> new ValidationException("Bad query content.", e))
+                                .toSingle()
+                                .flatMap(params -> chainAsync(database, params, this::queryWithDb))
+                );
+    }
+
+    /**
+     * Create a write batch.
+     *
+     * @return write batch instance
+     */
+    public WriteBatch createWriteBatch() {
+        return new WriteBatchImpl();
+    }
+
+    public static class Builder {
+        private String appName;
+        private String dbName;
+        private String dataspace;
+        private Vertx vertx;
+        private ContextLogger defaultLogger;
+
+        public Builder() {}
+
+        public Builder withAppName(String val) {
+            appName = val;
+            return this;
+        }
+
+        public Builder withDbName(String val) {
+            dbName = val;
+            return this;
+        }
+
+        public Builder withDataspace(String val) {
+            dataspace = val;
+            return this;
+        }
+
+        public Builder withVertx(Vertx val) {
+            vertx = val;
+            return this;
+        }
+
+        public Builder withContextLogger(ContextLogger logger) {
+            defaultLogger = logger;
+            return this;
+        }
+
+        /**
+         * Build the tldb client
+         *
+         * @return tldb client
+         */
+        public TLDBDelegator build() {
+            return new TLDBDelegator(this);
+        }
+    }
+
+    public static class WriteContextPack {
+
+        private WriteContext writeContext;
+        private ContextLogger contextLogger;
+
+        public WriteContext getWriteContext() {
+            return writeContext;
+        }
+
+        public WriteContextPack setWriteContext(WriteContext writeContext) {
+            this.writeContext = writeContext;
+            return this;
+        }
+
+        public ContextLogger getContextLogger() {
+            return contextLogger;
+        }
+
+        public WriteContextPack setContextLogger(ContextLogger contextLogger) {
+            this.contextLogger = contextLogger;
+            return this;
+        }
+    }
+
+    public static class ReadContextPack {
+
+        private ReadContext readContext;
+        private ContextLogger contextLogger;
+
+        public ReadContext getReadContext() {
+            return readContext;
+        }
+
+        public ReadContextPack setReadContext(ReadContext readContext) {
+            this.readContext = readContext;
+            return this;
+        }
+
+        public ContextLogger getContextLogger() {
+            return contextLogger;
+        }
+
+        public ReadContextPack setContextLogger(ContextLogger contextLogger) {
+            this.contextLogger = contextLogger;
+            return this;
+        }
+    }
+}

@@ -9,8 +9,7 @@ import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalR
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
-import com.tracelink.dnp.sdk.context.worldview.TLDBClientsCache;
-import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientsRxCache;
+import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.graal.GraalContextPool;
 import com.tracelink.dnp.sdk.graal.GraalEngine;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
@@ -27,14 +26,11 @@ import org.graalvm.polyglot.Context;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
-import org.junit.Ignore;
-import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.Mock;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
-import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import java.util.Map;
@@ -56,7 +52,7 @@ import static org.powermock.api.mockito.PowerMockito.mockStatic;
 public class JsTestBase extends ContextTestHelper {
     protected static final long TIMEOUT = 10000;
 
-    private static Vertx vertx;
+    protected static Vertx vertx;
     protected static GraalContextPool contextPool;
 
     @Mock
@@ -109,8 +105,7 @@ public class JsTestBase extends ContextTestHelper {
 
         PrefixLookupRegistry.setPrefixLookupManager(prefixLookupManager);
 
-        TLDBClientsCache.getInstance().init(vertx);
-        TLDBClientsRxCache.getInstance().init(vertx);
+        TLDBDelegatorsCache.getInstance().init(vertx);
 
         MPFConfigRetriever mpfConfigRetriever = mock(MPFConfigRetriever.class);
         MPFConfigRetrieverRegistry mpfConfigRetrieverRegistry = mock(MPFConfigRetrieverRegistry.class);
@@ -124,7 +119,7 @@ public class JsTestBase extends ContextTestHelper {
         when(KafkaProducer.create(any(Vertx.class), anyMap())).thenReturn(kafkaProducer);
 
         ProducerRegistry producerRegistry = mock(ProducerRegistry.class);
-        when(producerRegistry.getKafkaProducer()).thenReturn(kafkaProducer);
+        when(producerRegistry.getKafkaProducer()).thenReturn(Single.just(kafkaProducer));
         mockStatic(ProducerRegistry.class);
         when(ProducerRegistry.getInstance()).thenReturn(producerRegistry);
 

@@ -16,7 +16,7 @@ import com.tracelink.dnp.sdk.context.ContextTestHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.transport.EventClientImplTest;
-import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientsRxCache;
+import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.handlers.events.js.JsTLObject;
 import com.tracelink.dnp.sdk.healthcheck.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
@@ -97,7 +97,7 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
         when(KafkaProducer.create(any(io.vertx.reactivex.core.Vertx.class), anyMap())).thenReturn(kafkaProducer);
 
         ProducerRegistry producerRegistry = mock(ProducerRegistry.class);
-        when(producerRegistry.getKafkaProducer()).thenReturn(kafkaProducer);
+        when(producerRegistry.getKafkaProducer()).thenReturn(Single.just(kafkaProducer));
         mockStatic(ProducerRegistry.class);
         when(ProducerRegistry.getInstance()).thenReturn(producerRegistry);
         super.beforeEach();
@@ -119,7 +119,7 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
         Whitebox.invokeMethod(parentVerticle, "setupThreadPool");
 
         jsVerticleDelegate = new DnpApplicationVerticleDelegateJs(parentVerticle);
-        TLDBClientsRxCache.getInstance().init(new io.vertx.reactivex.core.Vertx(vertx));
+        TLDBDelegatorsCache.getInstance().init(new io.vertx.reactivex.core.Vertx(vertx));
     }
 
     @After

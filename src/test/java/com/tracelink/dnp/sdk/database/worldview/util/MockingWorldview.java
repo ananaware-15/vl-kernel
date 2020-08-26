@@ -41,7 +41,7 @@ public class MockingWorldview {
     }
 
     public void mockGetDbInstance() throws Exception {
-        Single<Try<TLDatabase>> wvSingleTry = Single.just(Try.ofNullable(wv));
-        PowerMockito.doReturn(wvSingleTry).when(database, "getDbInstance");
+        Single<TLDatabase> wvSingle = Single.just(wv);
+        PowerMockito.doReturn(wvSingle).when(database, "getDbInstance");
     }
 }

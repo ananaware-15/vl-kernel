@@ -31,7 +31,6 @@ import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewWriteResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.utils.ContextUtils;
 import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.client.admin.TLDBAdminClientRxImpl;
 import com.tracelink.wv.client.api.TLDBAdminClientRx;
 import com.tracelink.wv.client.api.TLDBWriteBatch;
@@ -62,7 +61,6 @@ import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveKey
 
 public class TLDBClientRxImpl implements TLDBClientRx {
     private static final String DOCUMENT_NOT_FOUND = "Document not found: ";
-
 
     private TLDatabaseRx internalDatabase;
 
@@ -377,11 +375,15 @@ public class TLDBClientRxImpl implements TLDBClientRx {
     public Single<WriteResult> insertOne(String json, WriteContext context, boolean bypassWorkflow) {
         com.tracelink.wv.common.model.context.WriteContext writeContext =
                 new com.tracelink.wv.common.model.context.WriteContext(context.getContextLogger());
-        Pair<String, com.tracelink.wv.common.model.context.WriteContext> params = Pair.of(json, writeContext);
+
         CommonConditionV1 condition = new CommonConditionV1();
-        return TLDBWorkflowHelper.processWorkflow(json, context, bypassWorkflow, condition, this)
-                .flatMap(valid -> getDbInstance(writeContext.getLogger())
-                .flatMap(TLDatabaseRx -> chainAsync(TLDatabaseRx, params, this::insertOneWithDb)))
+        return TLDBWorkflowHelper.beginTransition(json, context, bypassWorkflow, condition)
+                .flatMap(writeJson -> {
+                    Pair<String, com.tracelink.wv.common.model.context.WriteContext> params =
+                            Pair.of(writeJson, writeContext);
+                    return getDbInstance(writeContext.getLogger())
+                            .flatMap(TLDatabaseRx -> chainAsync(TLDatabaseRx, params, this::insertOneWithDb));
+                })
                 .flatMap(result -> TLDBWorkflowHelper.processTransition(condition, bypassWorkflow, context, result))
                 .map(Pair::getRight);
     }

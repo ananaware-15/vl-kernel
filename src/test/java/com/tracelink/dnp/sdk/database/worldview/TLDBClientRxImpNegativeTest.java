@@ -1,5 +1,7 @@
 package com.tracelink.dnp.sdk.database.worldview;
 
+import com.tracelink.dnp.api.context.headers.EventHeaders;
+import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
@@ -12,6 +14,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
 import com.tracelink.dnp.pojos.common.conditionresponsev1.CommonConditionResponseV1;
 import com.tracelink.dnp.pojos.common.conditionresponsev1.Data;
 import com.tracelink.dnp.pojos.common.transitionresponsev1.CommonTransitionResponseV1;
+import com.tracelink.dnp.pojos.workflowmanager.readworkflowversionresponsev1.WorkflowManagerReadWorkflowVersionResponseV1;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBWorkflowHelper;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils;
@@ -97,6 +100,8 @@ public class TLDBClientRxImpNegativeTest {
         Whitebox.setInternalState(writeContext, "skipVerChk", false);
         Whitebox.setInternalState(writeContext, "contextLogger", logger);
         Whitebox.setInternalState(writeContext, "dnpContextRx", spy(DnpContextRx.class));
+        doReturn(spy(Headers.class)).when(writeContext.getDnpContextRx().get()).headers();
+        when(writeContext.getDnpContextRx().get().headers().event()).thenReturn(spy(EventHeaders.class));
         doReturn(spy(TransportClientRx.class)).when(writeContext.getDnpContextRx().get()).transport();
         when(writeContext.getDnpContextRx().get().transport().events()).thenReturn(spy(EventClientRx.class));
         when(writeContext.getDnpContextRx().get().transport().messages()).thenReturn(spy(MessageClientRx.class));
@@ -113,8 +118,12 @@ public class TLDBClientRxImpNegativeTest {
 
     @Test
     public void insertOneNegativeTest() {
+        WorkflowManagerReadWorkflowVersionResponseV1 response = new WorkflowManagerReadWorkflowVersionResponseV1();
+        WriteContext mockContext = mockWriteContext();
+        when(mockContext.getDnpContextRx().get().transport().events()
+                .send(anyString(), anyString(), any(), eq(WorkflowManagerReadWorkflowVersionResponseV1.class))).thenReturn(Single.just(response));
         try {
-            clientRx.insertOne(randomDnpUser(), mockWriteContext()).blockingGet();
+            clientRx.insertOne(randomDnpUser(), mockContext).blockingGet();
             fail(FAILURE_MESSAGE);
         } catch (Exception e) {
             assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.INSERT_ONE_ERROR_MSG));

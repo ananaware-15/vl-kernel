@@ -1,7 +1,7 @@
 package com.tracelink.dnp.sdk.events;
 
-import com.github.fge.jsonschema.core.exceptions.ProcessingException;
 import com.google.common.collect.Maps;
+import com.networknt.schema.JsonSchemaException;
 import com.tracelink.dnp.api.TLEventHandler;
 import com.tracelink.dnp.api.TLEventHandlerReactive;
 import com.tracelink.dnp.api.annotation.TLHandler;
@@ -459,12 +459,12 @@ public class TLEventProcessorTest {
         result
                 .doOnError(ex -> {
                     assertEquals("Handler processing should return known error",
-                            ProcessingException.class.getSimpleName(),
-                            ((ProcessingException) ex).getClass().getSimpleName());
+                            JsonSchemaException.class.getSimpleName(),
+                            ((JsonSchemaException) ex).getClass().getSimpleName());
                 })
                 .test()
                 .awaitDone(5, TimeUnit.SECONDS)
-                .assertError(ProcessingException.class);
+                .assertError(JsonSchemaException.class);
     }
 
     @Test(timeout = TIMEOUT)

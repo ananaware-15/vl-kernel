@@ -18,6 +18,7 @@ import java.nio.charset.Charset;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.AbstractMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -132,14 +133,29 @@ public class JsUtils {
     }
 
     private static Try<Value> wrapMap(Map<String, Object> map) {
-        return Try.ofNullable(map)
-                .map(ProxyObject::fromMap)
-                .map(Value::asValue);
+        return Try.of(() -> wrapObject(map)).map(Value::asValue);
     }
 
     private static Try<Value> wrapList(List<Object> list) {
-        return Try.ofNullable(list)
-                .map(ProxyArray::fromList)
-                .map(Value::asValue);
+        return Try.of(() -> wrapObject(list)).map(Value::asValue);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Object wrapObject(Object object) {
+        if (object instanceof Map) {
+            Map<String, Object> map = (Map<String, Object>) object;
+            map = map.entrySet()
+                    .stream()
+                    .map(entry -> new AbstractMap.SimpleEntry<>(entry.getKey(), wrapObject(entry.getValue())))
+                    .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+
+            return Value.asValue(ProxyObject.fromMap(map));
+        } else if (object instanceof List) {
+            List<Object> list = (List<Object>) object;
+            list = list.stream().map(JsUtils::wrapObject).collect(Collectors.toList());
+            return Value.asValue(ProxyArray.fromList(list));
+        } else {
+            return object;
+        }
     }
 }

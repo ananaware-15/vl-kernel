@@ -17,7 +17,10 @@ import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.history.MPFHistoryInternal;
 import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackInternal;
 import com.tracelink.dnp.utils.parser.Json;
+import com.tracelink.wv.common.util.Guid;
 import io.reactivex.Single;
+
+import java.util.UUID;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
 
@@ -50,7 +53,7 @@ public class NotificationMessageUtils {
     }
 
     private static String generateFactMessageId(String messageType) {
-        return String.format("%s-%s-%s", messageType, "FACT", String.valueOf(System.currentTimeMillis()));
+        return String.format("%s-%s-%s", messageType, "FACT", String.valueOf(Guid.type1()));
     }
 
     private static MPFContextInternal generateMPFContextForFact(String messageType) {

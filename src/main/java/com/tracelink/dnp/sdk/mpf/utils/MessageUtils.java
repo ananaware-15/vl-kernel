@@ -260,6 +260,14 @@ public class MessageUtils {
     }
 
     /**
+     * Bump up the message version if it has been processed successfully by message handlers
+     * @param mpfContextInternal    - MPFContextInternal
+     */
+    public static void bumpUpMessageVersion(MPFContextInternal mpfContextInternal) {
+        mpfContextInternal.setVersion(mpfContextInternal.getVersion() + 1);
+    }
+
+    /**
      * Get epoch mili from Instant.
      *
      * @return long epoch mili

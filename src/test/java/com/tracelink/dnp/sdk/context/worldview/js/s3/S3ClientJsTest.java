@@ -94,8 +94,7 @@ public class S3ClientJsTest extends JsTestBase {
 
     @Test
     public void getObjectTest() {
-        GetObjectResponse getObjectResponse = GetObjectResponse.builder()
-                .contentEncoding("application/json").contentLanguage("en-us").contentLength(45L).build();
+        GetObjectResponse getObjectResponse = createGetObjectResponse();
 
         ResponseBytes<GetObjectResponse> responseBytes =
                 ResponseBytes.fromByteArray(getObjectResponse, myTestData.toString().getBytes(Charset.defaultCharset()));
@@ -112,6 +111,7 @@ public class S3ClientJsTest extends JsTestBase {
                     var result = respToMap(resp);
                     assertThat(result.get("good.metadata.contentEncoding"), is(getObjectResponse.contentEncoding()));
                     assertThat(result.get("good.metadata.contentLength"), is(getObjectResponse.contentLength().intValue()));
+                    assertThat(result.get("good.metadata.eTag"), is(getObjectResponse.eTag()));
                     assertThat(result.get("good.content.name"), is(myTestData.name));
                 })
                 .test()
@@ -148,6 +148,8 @@ public class S3ClientJsTest extends JsTestBase {
                 .doOnSuccess(resp -> {
                     assertThat(resp, is(not(emptyOrNullString())));
                     var result = respToMap(resp);
+                    assertThat(result.get("eTag"), is(putObjectResponse.eTag()));
+                    assertThat(result.get("expiration"), is(putObjectResponse.expiration()));
                     assertThat(result.get("versionId"), is(putObjectResponse.versionId()));
                 })
                 .test()
@@ -179,6 +181,19 @@ public class S3ClientJsTest extends JsTestBase {
         );
 
         return Json.encode(event).orElse("");
+    }
+
+    private GetObjectResponse createGetObjectResponse() {
+        return GetObjectResponse.builder()
+                .deleteMarker(false)
+                .contentEncoding("application/json")
+                .contentLanguage("en-us")
+                .contentLength(45L)
+                .eTag("my-tag")
+                .expiration(Instant.now().toString())
+                .requestCharged(RequestCharged.REQUESTER)
+                .versionId(uuid())
+                .build();
     }
 
     private PutObjectResponse createPutObjectResponse() {

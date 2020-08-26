@@ -29,6 +29,9 @@ async function handleEvent(context, event) {
         case 'updateString':
             return await updateString(s3, event);
 
+        case 'deleteObject':
+            return await deleteObject(s3, event);
+
         default:
             throw new Error('Invalid event type: ' + event.type);
     }
@@ -117,5 +120,20 @@ async function updateString(s3, event) {
         'eTag': good.eTag,
         'expiration': good.expiration,
         'versionId': good.versionId
+    };
+}
+
+async function deleteObject(s3, event) {
+    let good = await s3.deleteObject(event.s3Type, event.key);
+    var bad;
+    try {
+        bad = await s3.deleteObject(event.s3Type, event.key + 'blah');
+    } catch (error) {
+        bad = 'Error: ' + error
+    }
+
+    return {
+        'good': good,
+        'bad': bad
     };
 }

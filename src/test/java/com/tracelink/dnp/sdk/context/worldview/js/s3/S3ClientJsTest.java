@@ -226,6 +226,26 @@ public class S3ClientJsTest extends JsTestBase {
                 .assertNoErrors();
     }
 
+    @Test
+    public void deleteObjectTest() {
+        PowerMockito.when(s3Client.delObject(any(), anyString())).thenAnswer(inv -> {
+            String key = inv.getArgument(1);
+            return key.equals(eventKey) ? Single.just(true) : Single.error(new NotFoundException("Not found"));
+        });
+
+        String event = createEvent("deleteObject", myTestData.toString());
+        jsEntity.asyncExecute(event)
+                .doOnSuccess(resp -> {
+                    assertThat(resp, is(not(emptyOrNullString())));
+                    var result = respToMap(resp);
+                    assertThat(result.get("good"), is(true));
+                    assertThat(result.get("bad").toString(), containsString(NotFoundException.class.getName()));
+                    assertThat(result.get("bad").toString(), containsString("message: \"Not found\""));
+                })
+                .test()
+                .assertNoErrors();
+    }
+
     private String createEvent(String type, Object data) {
         Map<String, Object> event = Map.of(
                 "type", type,

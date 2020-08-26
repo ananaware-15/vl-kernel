@@ -133,6 +133,20 @@ public class S3ClientJs {
         return jsPromisify.toPromiseJson(result);
     }
 
+    /**
+     * Delete an object from S3.
+     *
+     * @param s3Type      - S3 compartment type
+     * @param keyRelative - Message specific suffix string to be appended to keyPrefix
+     * @return True if the item was deleted; false otherwise
+     */
+    @HostAccess.Export
+    public Value deleteObject(String s3Type, String keyRelative) {
+        S3TypeEnum s3TypeEnum = convertS3Type(s3Type);
+        var result = delegate.delObject(s3TypeEnum, keyRelative);
+        return jsPromisify.toPromiseBoolean(result);
+    }
+
     private S3TypeEnum convertS3Type(String s3Type) {
         return Try.ofNullable(s3Type)
                 .map(String::toUpperCase)

@@ -19,6 +19,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.result.DeleteResult;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.JsTestEntity;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
+import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultImpl;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
@@ -28,6 +29,7 @@ import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
@@ -84,8 +86,11 @@ public class TLDBClientJsTest extends JsTestBase  {
     @Test
     public void testTLDBGetOne() {
         final String message = "getOne";
-        MockTLDBReadResult result = new MockTLDBReadResult();
-        result.dbTxId = 100;
+        long dbTxId = 100;
+        var wvReadResult = PowerMockito.mock(com.tracelink.wv.client.result.ReadResult.class);
+        PowerMockito.when(wvReadResult.getDbTxId()).thenReturn(dbTxId);
+
+        WorldviewReadResultImpl result = new WorldviewReadResultImpl(wvReadResult);
 
         PowerMockito.when(tldbClient.getOne(anyString(), any())).thenAnswer(inv -> {
             String value = inv.getArgument(0);
@@ -102,13 +107,18 @@ public class TLDBClientJsTest extends JsTestBase  {
 
                     Map<String, Object> response = Json.decodeValue(data, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
 
-                    long dbTxId = Long.parseLong(response.get("dbTxId").toString());
-                    assertEquals(result.dbTxId, dbTxId);
+                    long actualDbTxId = Long.parseLong(response.get("dbTxId").toString());
+                    assertEquals(dbTxId, actualDbTxId);
+
                     complete.set(true);
                 })
                 .test()
                 .assertNoErrors();
         assertThat(complete.get(), is(true));
+
+        ArgumentCaptor<String> msgCaptor = ArgumentCaptor.forClass(String.class);
+        Mockito.verify(contextLogger, Mockito.times(1)).info(msgCaptor.capture());
+        assertThat(msgCaptor.getAllValues().get(0), is("getOneResult.dbTxId = " + dbTxId));
     }
 
     @Test

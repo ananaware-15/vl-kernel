@@ -31,6 +31,7 @@ import org.jetbrains.annotations.NotNull;
 import java.time.Instant;
 import java.util.Optional;
 
+import io.netty.util.internal.StringUtil;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import software.amazon.awssdk.utils.StringUtils;
@@ -38,6 +39,8 @@ import software.amazon.awssdk.utils.StringUtils;
 public class TLDBWorkflowHelper {
     private static final String KEY = "id";
     private static final String DATA = "data";
+    private static final String FROM_STATE = "fromState";
+    private static final String TO_STATE = "toState";
     private static final String SCHEMA_ID = "schemaId";
     private static final String SCHEMA_CONNECTOR = "#";
     private static final String CONDITION_HANDLER_EVENT = "common:condition:v1";
@@ -109,24 +112,6 @@ public class TLDBWorkflowHelper {
 
         return Try.of(() -> {
                     if (context.getDnpContextRx().isPresent()) {
-                        //TODO TLNK-18689
-                        //Reach out to Workflow Manager
-
-                        //Call workflow-manger:read-workflow-version
-                        //payload.data.baseStats will have a list of base states
-                        //payload.data.transitions will have a list of transitions, including
-                            //transitionName, TransitionDescription, fromState, toState
-
-
-
-                        //Once Jeys changes are merged in,
-                            //Update begin transition method with
-                            //"After the read call but before the assignment"
-                            //If the user provides a to state, validate its the correct one by comparing with the response
-                            //If the user provides no to state, no validation is needed since
-                            // we already know the to state anyways from the response
-
-
                         return ReadContext.builder(context.getDnpContextRx().get()).build();
                     } else {
                         throw new ValidationException("dnpContextRx is null");
@@ -142,7 +127,59 @@ public class TLDBWorkflowHelper {
                     }
                     return JsonObject.fromJson(existingJson).toSingle();
                 })
-                .flatMap(existingObject -> invokeConditionHandler(json, context, newObject, existingObject, condition));
+                .flatMap(existingObject ->
+                        validateTransition(context, newObject)
+                        .andThen(invokeConditionHandler(json, context, newObject, existingObject, condition)));
+    }
+
+    private static Completable validateTransition(WriteContext context, JsonObject newObject) {
+        return getWorkflowVersionResponse(context, newObject)
+                .flatMapCompletable(response -> {
+                    Optional<Transition> matchingTransition = response.getData().getTransitions().stream()
+                            .filter(transition ->
+                                    (StringUtils.equals(newObject.getString(FROM_STATE), transition.getFromState())
+                                            && StringUtils
+                                            .equals(newObject.getString(TO_STATE), transition.getToState()))).findAny();
+                    if (matchingTransition.isPresent()) {
+                        return Completable.complete();
+                    } else {
+                        return Completable.error(new ValidationException("Invalid BaseState for Transition"));
+                    }
+                });
+    }
+
+    private static Single<CommonConditionV1> validateBeginTransition(CommonConditionV1 condition, Transition transition) {
+        return Single.just(condition.getData().getToState()).flatMap(
+                conditionState -> {
+                    if (null != conditionState && !conditionState.toString().equals(transition.getToState())) {
+                        return Single.error(new ValidationException("Invalid BaseState for Transition"));
+                    } else {
+                        condition.getData().setToState(new WorkflowState().withBaseState(transition.getToState()));
+                        return Single.just(condition);
+                    }
+                }
+        );
+    }
+
+
+    private static Single<WorkflowManagerReadWorkflowVersionResponseV1> getWorkflowVersionResponse(WriteContext context,
+                                                                                               JsonObject newObject) {
+        DnpContextRx dnpContextRx = context.getDnpContextRx().get();
+        WorkflowManagerReadWorkflowVersionV1 request = new WorkflowManagerReadWorkflowVersionV1()
+                .withData(new com.tracelink.dnp.pojos.workflowmanager.readworkflowversionv1.Data()
+                        .withObjectType(newObject.getString(JsonAttributes.OBJECT_TYPE))
+                        .withOwnerId(dnpContextRx.headers().event().ownerId()));
+        dnpContextRx.log().debug(
+                "Workflow TLDBClientRxImpl Initializing workflow state for new object");
+        //TODO Cache response to prevent strain on subsequent inserts
+        return dnpContextRx.transport().events()
+                .send(READ_WORKFLOW_EVENT, WORKFLOW_MANAGER_APP_NAME,
+                        request, WorkflowManagerReadWorkflowVersionResponseV1.class)
+                .onErrorResumeNext(ex -> {
+                    dnpContextRx.log().error("Unable to retrieve workflow for object: "
+                            + newObject.getString(JsonAttributes.OBJECT_TYPE), ex);
+                    return Single.just(new WorkflowManagerReadWorkflowVersionResponseV1());
+                });
     }
 
     /**
@@ -361,10 +398,11 @@ public class TLDBWorkflowHelper {
                     Optional<Transition> beginTransition = response.getData().getTransitions().stream()
                             .filter(transition -> StringUtils.equals(BEGIN_STATE, transition.getFromState())).findAny();
                     beginTransition.ifPresent(transition -> {
-                        condition.getData().setToState(new WorkflowState().withBaseState(transition.getToState()));
+                        validateBeginTransition(condition, transition);
+
                         //TODO When base schema for objects is updated to have the correct state fields, this will
                         //TODO need to be updated to use them.
-                        JsonObject data = newObject.getJsonObject("data");
+                        JsonObject data = newObject.getJsonObject(DATA);
                         data.put(JsonAttributes.WORKFLOW_BASE_STATE, condition.getData().getToState().getBaseState());
                         newObject.put("data", data);
                     });

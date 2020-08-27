@@ -145,21 +145,18 @@ public class TLDBClientRxImpNegativeTest {
         com.tracelink.wv.client.result.ReadResult result = TLDBTestUtils
                 .getMockInternalReadResult(TLDBTestUtils.jsonWithState("original", "originalSub"));
         doReturn(Single.just(result)).when(internalTLDB).getOne(any(), any());
-        CommonConditionResponseV1 response = new CommonConditionResponseV1().withData(new Data().withIsConditionSuccess(false));
         WriteContext mockContext = mockWriteContext();
-        //        when(WorkflowManager)
-        //        when(mockContext.getDnpContextRx().get().transport().events()
-        //                .send(anyString(), any(), eq(WorkflowManagerReadWorkflowVersionResponseV1))).thenReturn(Single.just(response));
+        when(mockContext.getDnpContextRx().get().transport().events()
+                .send(anyString(), anyString(), any(), eq(WorkflowManagerReadWorkflowVersionResponseV1.class)))
+                .thenReturn(Single.just(TLDBTestUtils.getWorkflowVersionResponse()));
         try {
             clientRx.saveOne(TLDBTestUtils.jsonWithState("new", "newSub"), mockContext).blockingGet();
             fail(FAILURE_MESSAGE);
         } catch (Exception e) {
-            assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.INVALID_TRANSITION));
+            assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.INVALID_BASE_STATE_FOR_TRANSITION));
         }
         verify(mockContext.getDnpContextRx().get().transport().events(),
-                times(1)).send(anyString(), any(), eq(CommonConditionResponseV1.class));
-        verify(mockContext.getDnpContextRx().get().transport().events(),
-                never()).send(anyString(), any(), eq(CommonTransitionResponseV1.class));
+                never()).send(anyString(), any(), eq(WorkflowManagerReadWorkflowVersionResponseV1.class));
     }
 
     @Test

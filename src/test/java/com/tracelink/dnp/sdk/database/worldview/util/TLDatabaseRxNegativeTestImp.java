@@ -34,6 +34,7 @@ public class TLDatabaseRxNegativeTestImp implements TLDatabaseRx {
     public static String SCAN_ERROR_MSG = "Expected mocking error for negative tests for scan()";
     public static String INVALID_TRANSITION = "Invalid transition";
     public static String TRANSITION_FAILED = "TLDB Write succeeded, but transition failed.";
+    public static String INVALID_BASE_STATE_FOR_TRANSITION = "Invalid BaseState for Transition";
 
     @Override
     public Single<WriteResult> insertOne(String s, WriteContext writeContext) {

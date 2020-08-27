@@ -147,7 +147,7 @@ public class TLDBClientRxImplPositiveTest {
         verify(mockContext.getDnpContextRx().get().transport().events(),
                 never()).send(anyString(), any(), eq(CommonConditionResponseV1.class));
         verify(mockContext.getDnpContextRx().get().transport().events(),
-                times(1)).send(anyString(), anyString(), any(), eq(WorkflowManagerReadWorkflowVersionResponseV1.class));
+                times(2)).send(anyString(), anyString(), any(), eq(WorkflowManagerReadWorkflowVersionResponseV1.class));
         verify(mockContext.getDnpContextRx().get().transport().events(),
                 times(1)).send(anyString(), any(), eq(CommonTransitionResponseV1.class));
     }

@@ -3,14 +3,34 @@ async function getOne(context, event) {
     const readContext = context.worldview().tldb().createReadContext();
     readContext.setKeyOnly(false);
 
-    const getOneResult =  await context.worldview().tldb().getOne(event.message, readContext);
+    const getOneResult = await context.worldview().tldb().getOne(event.message, readContext);
+    console.log('getOneResult.dbTxId = ' + getOneResult.dbTxId);
+    console.log('getOneResult.pagingInfo = ' + getOneResult.pagingInfo);
+
+    // Facet
+    for (const facet of getOneResult.facets) {
+        console.log('getOneResult.facets[0].indexName = ' + facet.indexName);
+
+        for (const pathSegment of facet.path) {
+            console.log('getOneResult.facets[0].path[0] = ' + pathSegment);
+        }
+
+        console.log('getOneResult.facets[0].matchedDocsCount = ' + facet.matchedDocsCount);
+        console.log('getOneResult.facets[0].childFacetsCount = ' + facet.childFacetsCount);
+
+        for (const childFacet of facet.childFacets) {
+            console.log('getOneResult.facets[0].childFacets[0].facetedName = ' + childFacet.facetedName);
+            console.log('getOneResult.facets[0].childFacets[0].matchedDocsCount = ' + childFacet.matchedDocsCount);
+        }
+    }
+
     return getOneResult;
 }
 
 /** TLDB getOneLatest example **/
 async function getOneLatest(context, event) {
     const readContext = context.worldview().tldb().createReadContext();
-    const getOneResult =  await context.worldview().tldb().getOneLatest(event.message, readContext);
+    const getOneResult = await context.worldview().tldb().getOneLatest(event.message, readContext);
     return getOneResult;
 }
 
@@ -111,7 +131,7 @@ async function queryLatest(context, event) {
 /** TLDB insertOne example **/
 async function insertOne(context, event) {
     const writeContext = context.worldview().tldb().createWriteContext();
-    const result =  await context.worldview().tldb().insertOne(event.message, writeContext);
+    const result = await context.worldview().tldb().insertOne(event.message, writeContext);
     return result;
 }
 
@@ -120,14 +140,14 @@ async function insertMany(context, event) {
     const writeContext = context.worldview().tldb().createWriteContext()
         .withSkipVerChk(true);
 
-    const result =  await context.worldview().tldb().insertMany([event.message], writeContext);
+    const result = await context.worldview().tldb().insertMany([event.message], writeContext);
     return result;
 }
 
 /** TLDB saveOne example **/
 async function saveOne(context, event) {
     const writeContext = context.worldview().tldb().createWriteContext();
-    const result =  await context.worldview().tldb().saveOne(event.message, writeContext);
+    const result = await context.worldview().tldb().saveOne(event.message, writeContext);
     return result;
 }
 
@@ -136,21 +156,21 @@ async function saveMany(context, event) {
     const writeContext = context.worldview().tldb().createWriteContext();
     writeContext.setSkipVerChk(true);
 
-    const result =  await context.worldview().tldb().saveMany([event.message], writeContext);
+    const result = await context.worldview().tldb().saveMany([event.message], writeContext);
     return result;
 }
 
 /** TLDB deleteOne example **/
 async function deleteOne(context, event) {
     const writeContext = context.worldview().tldb().createWriteContext();
-    const result =  await context.worldview().tldb().deleteOne(event.message, writeContext);
+    const result = await context.worldview().tldb().deleteOne(event.message, writeContext);
     return result;
 }
 
 /** TLDB deleteMany example **/
 async function deleteMany(context, event) {
     const writeContext = context.worldview().tldb().createWriteContext();
-    const result =  await context.worldview().tldb().deleteMany([event.message], writeContext);
+    const result = await context.worldview().tldb().deleteMany([event.message], writeContext);
     return result;
 }
 

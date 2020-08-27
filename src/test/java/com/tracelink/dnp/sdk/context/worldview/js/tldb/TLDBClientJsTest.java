@@ -19,6 +19,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.result.DeleteResult;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.JsTestEntity;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
+import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultImpl;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
@@ -28,6 +29,7 @@ import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
@@ -83,9 +85,38 @@ public class TLDBClientJsTest extends JsTestBase  {
 
     @Test
     public void testTLDBGetOne() {
+        // Read Result Properties
         final String message = "getOne";
-        MockTLDBReadResult result = new MockTLDBReadResult();
-        result.dbTxId = 100;
+        long dbTxId = 100;
+        String pagingInfo = "pagingInfo";
+
+        // Facet Properties
+        String facetIndexName = "facetIndexName";
+        String facetPath = "path";
+        long facetMatchedDocsCount = 1;
+        long facetChildFacetsCount = 1;
+
+        // Child Facet Properties
+        String childFacetedName = "childFacetedName";
+        long childMatchedDocsCount = 1;
+
+        var wvChildFacet = PowerMockito.mock(com.tracelink.wv.client.result.FacetedResult.FacetedCounter.class);
+        PowerMockito.when(wvChildFacet.getFacetedName()).thenReturn(childFacetedName);
+        PowerMockito.when(wvChildFacet.getMatchedDocsCount()).thenReturn(childMatchedDocsCount);
+
+        var wvFacet = PowerMockito.mock(com.tracelink.wv.client.result.FacetedResult.class);
+        PowerMockito.when(wvFacet.getIndexName()).thenReturn(facetIndexName);
+        PowerMockito.when(wvFacet.getPath()).thenReturn(List.of(facetPath));
+        PowerMockito.when(wvFacet.getMatchedDocsCount()).thenReturn(facetMatchedDocsCount);
+        PowerMockito.when(wvFacet.getChildFacets()).thenReturn(List.of(wvChildFacet));
+        PowerMockito.when(wvFacet.getChildFacetsCount()).thenReturn(facetChildFacetsCount);
+
+        var wvReadResult = PowerMockito.mock(com.tracelink.wv.client.result.ReadResult.class);
+        PowerMockito.when(wvReadResult.getDbTxId()).thenReturn(dbTxId);
+        PowerMockito.when(wvReadResult.getPagingInfo()).thenReturn(pagingInfo);
+        PowerMockito.when(wvReadResult.getFacets()).thenReturn(List.of(wvFacet));
+
+        WorldviewReadResultImpl result = new WorldviewReadResultImpl(wvReadResult);
 
         PowerMockito.when(tldbClient.getOne(anyString(), any())).thenAnswer(inv -> {
             String value = inv.getArgument(0);
@@ -102,13 +133,55 @@ public class TLDBClientJsTest extends JsTestBase  {
 
                     Map<String, Object> response = Json.decodeValue(data, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
 
-                    long dbTxId = Long.parseLong(response.get("dbTxId").toString());
-                    assertEquals(result.dbTxId, dbTxId);
+                    long actualDbTxId = Long.parseLong(response.get("dbTxId").toString());
+                    assertEquals(dbTxId, actualDbTxId);
+
+                    String actualPagingInfo = response.get("pagingInfo").toString();
+                    assertEquals(pagingInfo, actualPagingInfo);
+
+                    // Assert facets
+                    List<Map<String, Object>> actualFacets = (List<Map<String, Object>>) response.get("facets");
+                    assertEquals(1, actualFacets.size());
+                    Map<String, Object> actualFacet = actualFacets.get(0);
+                    assertEquals(facetIndexName, actualFacet.get("indexName"));
+
+                    List<String> actualPath = (List<String>) actualFacet.get("path");
+                    assertEquals(facetPath, actualPath.get(0));
+
+                    assertEquals(facetMatchedDocsCount, (long) Long.valueOf(actualFacet.get("matchedDocsCount").toString()));
+                    assertEquals(facetChildFacetsCount, (long) Long.valueOf(actualFacet.get("childFacetsCount").toString()));
+
+                    List<Map<String, Object>> actualChildFacets = (List<Map<String, Object>>) actualFacet.get("childFacets");
+                    assertEquals(1, actualChildFacets.size());
+
+                    Map<String, Object> actualChildFacet = actualChildFacets.get(0);
+
+                    assertEquals(childFacetedName, actualChildFacet.get("facetedName").toString());
+                    assertEquals(childMatchedDocsCount, (long) Long.valueOf(actualChildFacet.get("matchedDocsCount").toString()));
+
+                    // TODO: Assert documents
+
                     complete.set(true);
                 })
                 .test()
                 .assertNoErrors();
         assertThat(complete.get(), is(true));
+
+        ArgumentCaptor<String> msgCaptor = ArgumentCaptor.forClass(String.class);
+        Mockito.verify(contextLogger, Mockito.times(8)).info(msgCaptor.capture());
+        assertThat(msgCaptor.getAllValues().get(0), is("getOneResult.dbTxId = " + dbTxId));
+        assertThat(msgCaptor.getAllValues().get(1), is("getOneResult.pagingInfo = " + pagingInfo));
+
+        // Assert facets in js
+        assertThat(msgCaptor.getAllValues().get(2), is("getOneResult.facets[0].indexName = " + facetIndexName));
+        assertThat(msgCaptor.getAllValues().get(3), is("getOneResult.facets[0].path[0] = " + facetPath));
+        assertThat(msgCaptor.getAllValues().get(4), is("getOneResult.facets[0].matchedDocsCount = " + facetMatchedDocsCount));
+        assertThat(msgCaptor.getAllValues().get(5), is("getOneResult.facets[0].childFacetsCount = " + facetChildFacetsCount));
+
+        assertThat(msgCaptor.getAllValues().get(6), is("getOneResult.facets[0].childFacets[0].facetedName = " + childFacetedName));
+        assertThat(msgCaptor.getAllValues().get(7), is("getOneResult.facets[0].childFacets[0].matchedDocsCount = " + childMatchedDocsCount));
+
+        // TODO: Assert documents in js
     }
 
     @Test

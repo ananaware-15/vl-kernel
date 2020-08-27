@@ -105,7 +105,7 @@ public class ElasticSearchClientRxImpl extends BaseElasticSearchClient implement
      * {@inheritDoc}
      */
     @Override
-    public Single<BulkResponse> upsert(ESTypeEnum indexType, List<String> payload) {
+    public Single<BulkResponse> create(ESTypeEnum indexType, List<String> payload) {
         throw new UnsupportedOperationException();
     }
 
@@ -157,16 +157,5 @@ public class ElasticSearchClientRxImpl extends BaseElasticSearchClient implement
                     .source(searchSourceBuilder);
         }).flatMap(searchRequest -> restHighLevelClient.rxSearchAsync(searchRequest, RequestOptions.DEFAULT));
 
-    }
-
-    private String getIndexByType(ESTypeEnum indexType) {
-        switch (indexType) {
-            case MUTABLE:
-                return "mutable";
-            case WRITE_ONCE:
-                return "write_once";
-            default:
-                return "mutable";
-        }
     }
 }

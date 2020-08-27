@@ -15,6 +15,7 @@ import software.amazon.awssdk.auth.signer.Aws4Signer;
 import software.amazon.awssdk.auth.signer.params.Aws4PresignerParams;
 
 import java.util.Arrays;
+import java.util.Collections;
 
 /**
  * Factory class to create rx Elasticsearch client
@@ -26,7 +27,7 @@ public class ElasticSearchClientRxFactory extends ClientFactory {
                                         ModuleContext moduleContext,
                                         Vertx vertx) {
         super(contextLogger, eventHeaders, moduleContext, vertx);
-        super.clientClasses = Arrays.asList(RestHighLevelClient.class);
+        super.clientClasses = Collections.singletonList(RestHighLevelClient.class);
     }
 
     /**

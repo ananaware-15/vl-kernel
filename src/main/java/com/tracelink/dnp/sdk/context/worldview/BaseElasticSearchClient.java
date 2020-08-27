@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.context.worldview;
 
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.worldview.elasticsearch.ESTypeEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryStringParamKey;
 import com.tracelink.dnp.sdk.context.worldview.result.ElasticSearchValidationResult;
@@ -88,8 +89,7 @@ public abstract class BaseElasticSearchClient {
     }
 
     protected QueryStringQueryBuilder constructQueryStringParams(QueryStringQueryBuilder queryStringQueryBuilder,
-                                                                 QueryObject queryObject
-    ) {
+                                                                 QueryObject queryObject) {
 
         if (queryObject.getQueryStringParam(QueryStringParamKey.ALLOW_LEADING_WILDCARD) != null) {
             queryStringQueryBuilder.allowLeadingWildcard(
@@ -176,6 +176,15 @@ public abstract class BaseElasticSearchClient {
                     queryObject.getQueryStringParam(QueryStringParamKey.TIME_ZONE));
         }
         return queryStringQueryBuilder;
+    }
 
+    protected String getIndexByType(ESTypeEnum indexType) {
+        switch (indexType) {
+            case WRITE_ONCE:
+                return "write_once";
+            case MUTABLE:
+            default:
+                return "mutable";
+        }
     }
 }

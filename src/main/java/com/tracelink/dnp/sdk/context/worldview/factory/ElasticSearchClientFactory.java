@@ -19,6 +19,7 @@ import software.amazon.awssdk.auth.signer.params.Aws4PresignerParams;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
 
 import java.util.Arrays;
+import java.util.Collections;
 
 /**
  * Factory class to create non-rx Elasticsearch client
@@ -30,7 +31,7 @@ public class ElasticSearchClientFactory extends ClientFactory {
                                       ModuleContext moduleContext,
                                       Vertx vertx) {
         super(contextLogger, eventHeaders, moduleContext, vertx);
-        super.clientClasses = Arrays.asList(RestHighLevelClient.class);
+        super.clientClasses = Collections.singletonList(RestHighLevelClient.class);
     }
 
     /**

@@ -50,10 +50,8 @@ public class AwsHub {
         this.schemaValidator = new SchemaValidator();
 
         // fetch the app schemas
-        // TODO: Currently only validates type schema, need to either:
-        //  filter out event and header schema OR make it so it can handle all three types
-        schemasRepo.getSchemasForApp(moduleContext.getAppName())
-                .doOnSuccess(schema -> this.schemaValidator.loadSchemas(new ArrayList<>(schema.values())))
+        schemasRepo.getListOfTypesAndRelationshipsSchemasForApp(moduleContext.getAppName())
+                .doOnSuccess(schemas -> this.schemaValidator.loadSchemas(schemas))
                 .doOnError(throwable -> contextLogger.error("Failed to initialize SchemaValidator", throwable))
                 .subscribeOn(Schedulers.io())
                 .blockingGet();

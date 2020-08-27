@@ -168,11 +168,18 @@ public class TLDBClientJsTest extends JsTestBase  {
         assertThat(complete.get(), is(true));
 
         ArgumentCaptor<String> msgCaptor = ArgumentCaptor.forClass(String.class);
-        Mockito.verify(contextLogger, Mockito.times(3)).info(msgCaptor.capture());
+        Mockito.verify(contextLogger, Mockito.times(8)).info(msgCaptor.capture());
         assertThat(msgCaptor.getAllValues().get(0), is("getOneResult.dbTxId = " + dbTxId));
         assertThat(msgCaptor.getAllValues().get(1), is("getOneResult.pagingInfo = " + pagingInfo));
 
-        // TODO: Assert facets in js
+        // Assert facets in js
+        assertThat(msgCaptor.getAllValues().get(2), is("getOneResult.facets[0].indexName = " + facetIndexName));
+        assertThat(msgCaptor.getAllValues().get(3), is("getOneResult.facets[0].path[0] = " + facetPath));
+        assertThat(msgCaptor.getAllValues().get(4), is("getOneResult.facets[0].matchedDocsCount = " + facetMatchedDocsCount));
+        assertThat(msgCaptor.getAllValues().get(5), is("getOneResult.facets[0].childFacetsCount = " + facetChildFacetsCount));
+
+        assertThat(msgCaptor.getAllValues().get(6), is("getOneResult.facets[0].childFacets[0].facetedName = " + childFacetedName));
+        assertThat(msgCaptor.getAllValues().get(7), is("getOneResult.facets[0].childFacets[0].matchedDocsCount = " + childMatchedDocsCount));
 
         // TODO: Assert documents in js
     }

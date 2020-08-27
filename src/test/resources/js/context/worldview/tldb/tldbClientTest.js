@@ -8,7 +8,21 @@ async function getOne(context, event) {
     console.log('getOneResult.pagingInfo = ' + getOneResult.pagingInfo);
 
     // Facet
-    console.log('getOneResult.facets.length = ' + getOneResult.facets.length);
+    for (const facet of getOneResult.facets) {
+        console.log('getOneResult.facets[0].indexName = ' + facet.indexName);
+
+        for (const pathSegment of facet.path) {
+            console.log('getOneResult.facets[0].path[0] = ' + pathSegment);
+        }
+
+        console.log('getOneResult.facets[0].matchedDocsCount = ' + facet.matchedDocsCount);
+        console.log('getOneResult.facets[0].childFacetsCount = ' + facet.childFacetsCount);
+
+        for (const childFacet of facet.childFacets) {
+            console.log('getOneResult.facets[0].childFacets[0].facetedName = ' + childFacet.facetedName);
+            console.log('getOneResult.facets[0].childFacets[0].matchedDocsCount = ' + childFacet.matchedDocsCount);
+        }
+    }
 
     return getOneResult;
 }

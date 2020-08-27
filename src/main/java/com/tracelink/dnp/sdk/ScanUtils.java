@@ -178,7 +178,7 @@ final class ScanUtils {
                                                                     Function<Class, TransitionKey> keyFunction) {
         return annotationProcessor.findAnnotatedClasses(rxVertx, moduleContext.getJar(),
                 basePackageName, annotation).map(classes -> classes.stream().collect(Collectors
-                .toMap(keyFunction, condition -> Try.of(() -> condition.getDeclaredConstructor().newInstance())
+                .toMap(keyFunction, transition -> Try.of(() -> transition.getDeclaredConstructor().newInstance())
                         .getOrElseGet(Try::failure)))).map(annotationMap -> {
                             annotationMap.entrySet().stream().filter(entry ->
                                     entry.getValue().getClass().isAssignableFrom(Try.class))

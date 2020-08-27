@@ -16,6 +16,7 @@ import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackInternal;
  */
 public class MPFContextInternal {
     private String messageProcessingId;
+    private int version = 1;
     private MPFHistoryInternal mpfHistoryInternal;
     private MPFStackInternal mpfStackInternal;
     // TODO: Add extended object for MAT
@@ -42,5 +43,13 @@ public class MPFContextInternal {
 
     public void setMpfStackInternal(MPFStackInternal mpfStackInternal) {
         this.mpfStackInternal = mpfStackInternal;
+    }
+
+    public int getVersion() {
+        return version;
+    }
+
+    public void setVersion(int version) {
+        this.version = version;
     }
 }

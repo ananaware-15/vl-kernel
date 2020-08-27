@@ -7,7 +7,7 @@ import com.tracelink.dnp.sdk.annotations.ScanResultHelper;
 import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientsRxCache;
+import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.handlers.conditions.CommonConditionEventHandler;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
@@ -29,7 +29,7 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
         super(parent);
         //All singletons, caches specific to this type are initialized here
         // and uninitialized in rxUnRegisterConsumers method
-        TLDBClientsRxCache.getInstance().init(getVertex());
+        TLDBDelegatorsCache.getInstance().init(getVertex());
         TLOpaClient.getInstance().init(getVertex());
     }
 
@@ -46,6 +46,7 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
                 .withLogger(defaultLogger)
                 .withHeader(createStartupHeaders(moduleContext, configMapAsJsonObject))
                 .withModuleContext(moduleContext)
+                .withVaultKeyLoader(parent.getVaultKeyLoader())
                 .buildRx();
     }
 
@@ -93,7 +94,7 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
         return getModuleContext()
                 //removing tldb client from cache
                 .doOnSuccess(mdCtx ->
-                        TLDBClientsRxCache.getInstance().removeClientsForApp(mdCtx.getAppName()))
+                        TLDBDelegatorsCache.getInstance().removeClientsForApp(mdCtx.getAppName()))
                 .doOnSuccess(mdCtx ->
                         defaultLogger.info("Application {} successfully removed tldb client from cache ... ",
                                 mdCtx.getAppName()))
@@ -183,6 +184,7 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
                 .withModuleContext(parent.moduleContext)
                 .withThreadPool(TLBaseVerticle.threadPool)
                 .withLicensePlate(defaultLogger.getLicensePlate())
+                .withVaultKeyLoader(parent.vaultKeyLoader)
                 .buildRx(parent.moduleContext.getPrefix());
     }
 

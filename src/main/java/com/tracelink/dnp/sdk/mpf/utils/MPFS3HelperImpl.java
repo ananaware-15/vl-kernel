@@ -27,7 +27,7 @@ import software.amazon.awssdk.services.s3.model.PutObjectResponse;
  */
 public class MPFS3HelperImpl implements MPFS3Helper {
     public static final String S3_RETURNED_EMPTY_RESPONSE =
-            "s3 getStringWithoutCheckingForExistingObject call returned an empty response.";
+            "MPFS3Helper returned an empty response.";
     private final ContextLogger contextLogger;
     private final ModuleContext moduleContext;
 
@@ -52,9 +52,11 @@ public class MPFS3HelperImpl implements MPFS3Helper {
         S3ClientRx s3Client = AwsHubRx.getInstance(contextLogger, moduleContext)
                 .getS3ClientRx(mpfKafkaMessageInternal.getDnpMessageHeaderInternal());
 
+        String s3ObjectId = mpfKafkaMessageInternal.getS3ObjectId();
 
-        return s3Client.getString(S3TypeEnum.DYNAMIC, mpfKafkaMessageInternal.getS3ObjectId())
-                .switchIfEmpty(Single.error(new NotFoundException(S3_RETURNED_EMPTY_RESPONSE)))
+        return s3Client.getString(S3TypeEnum.DYNAMIC, s3ObjectId)
+                .switchIfEmpty(Single.error(new NotFoundException(S3_RETURNED_EMPTY_RESPONSE
+                        + String.format(" for s3 object id: %s", s3ObjectId))))
                 .flatMap(responseString -> {
                     // TODO change to debug after testing.
                     contextLogger.info("Response string from s3: " + responseString);

@@ -1,17 +1,16 @@
 package com.tracelink.dnp.sdk.context;
 
 import com.tracelink.dnp.api.context.DnpContext;
-import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.handlers.events.DnpEventHandler;
 import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
-import com.tracelink.dnp.sdk.context.worldview.TLDBClientsCache;
-import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
-import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientsRxCache;
+import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
+import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
 import com.tracelink.dnp.sdk.models.HelloRequest;
@@ -19,7 +18,6 @@ import com.tracelink.dnp.sdk.models.HelloResponse;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
-import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.EventBus;
@@ -47,10 +45,11 @@ import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.Assert.assertThat;
+import static org.powermock.api.mockito.PowerMockito.mock;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
-@PrepareForTest({TLDBClientRxImpl.class})
+@PrepareForTest({TLDBDelegator.class})
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 public class DnpContextBuilderTest extends ContextTestHelper {
 
@@ -68,6 +67,8 @@ public class DnpContextBuilderTest extends ContextTestHelper {
     @Mock
     protected EventBus eventBus;
 
+    protected VaultKeyLoader vaultKeyLoader;
+
     @Before
     public void beforeEach() throws Exception {
         super.beforeEach();
@@ -78,13 +79,13 @@ public class DnpContextBuilderTest extends ContextTestHelper {
         jsonObject.put("buildName", "build1");
         jsonObject.put("appName", "app1");
 
-        contextLogger = PowerMockito.mock(ContextLogger.class);
-        vertx = PowerMockito.mock(Vertx.class);
-        eventBus = PowerMockito.mock(EventBus.class);
+        contextLogger = mock(ContextLogger.class);
+        vertx = mock(Vertx.class);
+        eventBus = mock(EventBus.class);
+        vaultKeyLoader = mock(VaultKeyLoader.class);
         PowerMockito.when(vertx.eventBus()).thenReturn(eventBus);
-        Whitebox.setInternalState(MPFConfigRetrieverRegistry.class, "initialized", true);
-        ProducerRegistry producerRegistry = ProducerRegistry.getInstance();
-        Whitebox.setInternalState(producerRegistry, "initialized", true);
+        Whitebox.setInternalState(MPFConfigRetrieverRegistry.getInstance(), "initialized", true);
+        Whitebox.setInternalState(ProducerRegistry.getInstance(), "initialized", true);
 
         defaultConfig = new JsonObject();
         defaultConfig.put("initialOwner", "test");
@@ -93,8 +94,7 @@ public class DnpContextBuilderTest extends ContextTestHelper {
 
         header = buildHeader();
         mockTLDBClientRxInit();
-        TLDBClientsCache.getInstance().init(vertx);
-        TLDBClientsRxCache.getInstance().init(vertx);
+        TLDBDelegatorsCache.getInstance().init(vertx);
 
         moduleContext = buildModuleContext();
     }
@@ -218,6 +218,7 @@ public class DnpContextBuilderTest extends ContextTestHelper {
                 .withModuleContext(moduleContext)
                 .withThreadPool(threadPool)
                 .withVertx(vertx)
+                .withVaultKeyLoader(vaultKeyLoader)
                 .build("test")
                 .blockingGet();
     }

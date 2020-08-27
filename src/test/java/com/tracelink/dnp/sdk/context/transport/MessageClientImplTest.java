@@ -121,7 +121,7 @@ public class MessageClientImplTest extends MPFBaseTest {
         when(kafkaProducer.getDelegate()).thenReturn(kafkaProducerDelegate);
 
         producerRegistry = mock(ProducerRegistry.class);
-        when(producerRegistry.getKafkaProducer()).thenReturn(kafkaProducer);
+        when(producerRegistry.getKafkaProducer()).thenReturn(Single.just(kafkaProducer));
         mockStatic(ProducerRegistry.class);
         when(ProducerRegistry.getInstance()).thenReturn(producerRegistry);
 
@@ -130,8 +130,10 @@ public class MessageClientImplTest extends MPFBaseTest {
         when(mpfConfigRetriever.getConfigForMessageType(anyString())).thenReturn(Single.just(getMockMessageType()));
         when(mpfConfigRetriever.getConfigForMessageService(anyString())).thenReturn(Single.just(getMockMessageService()));
 
+        MPFConfigRetrieverRegistry mpfConfigRetrieverRegistry = mock(MPFConfigRetrieverRegistry.class);
+        when(mpfConfigRetrieverRegistry.getTlMpfConfigRetriever()).thenReturn(mpfConfigRetriever);
         mockStatic(MPFConfigRetrieverRegistry.class);
-        when(MPFConfigRetrieverRegistry.getTlMpfConfigRetriever()).thenReturn(mpfConfigRetriever);
+        when(MPFConfigRetrieverRegistry.getInstance()).thenReturn(mpfConfigRetrieverRegistry);
 
         messageClient = new MessageClientImpl(contextLogger, createMockHeadersInternalRequestHeaderV2(), moduleContext);
         spiedMessageClient = spy(messageClient);

@@ -86,7 +86,7 @@ public class DnpNotificationProcessor extends DnpBaseNotificationProcessor {
     public Completable register(TLContext context) {
         return super.register(context)
                 .andThen(Completable.fromRunnable(() ->
-                        notificationHandlersRepo.addNotificationMessageService(messageService))
+                        notificationHandlersRepo.addNotificationMessageService(messageService, messageType))
                 );
     }
 

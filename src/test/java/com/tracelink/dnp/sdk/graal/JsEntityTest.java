@@ -27,7 +27,6 @@ import static org.hamcrest.Matchers.emptyOrNullString;
 import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
-import static org.hamcrest.Matchers.nullValue;
 import static org.hamcrest.Matchers.startsWith;
 import static org.junit.Assert.assertThat;
 
@@ -49,12 +48,8 @@ public class JsEntityTest extends JsTestBase {
         String msg = uuid();
         Value event = createEvent(msg);
 
-        Try<Value> execute = jsEntity.execute(contextPool, dnpContextJs, funcName, event);
-        assertThat(execute.isSuccess(), is(true));
-
-        Map<String, Object> result = execute.get().as(new MapType());
-        assertThat(result, is(not(nullValue())));
-        assertThat(result.get("message"), is("exec-" + msg));
+        Try<String> execute = jsEntity.execute(contextPool, dnpContextJs, funcName, event);
+        assertThat(execute.get(), is("exec-" + msg));
     }
 
     @Test(timeout = TIMEOUT)
@@ -67,7 +62,7 @@ public class JsEntityTest extends JsTestBase {
         String msg = "fail";
         Value event = createEvent(msg);
 
-        Try<Value> execute = jsEntity.execute(contextPool, dnpContextJs, funcName, event);
+        Try<String> execute = jsEntity.execute(contextPool, dnpContextJs, funcName, event);
         assertThat(execute.isSuccess(), is(false));
         assertThat(execute.getCause(), is(instanceOf(InternalServerErrorException.class)));
         assertThat(execute.getCause().getMessage(), startsWith("JavaScript error 'Error: fail'"));

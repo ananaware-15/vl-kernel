@@ -1,11 +1,8 @@
 package com.tracelink.dnp.sdk.module.js;
 
-import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
-import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.utils.JsUtils;
-import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
 import org.graalvm.polyglot.Context;
 import org.junit.After;
 import org.junit.Before;
@@ -14,7 +11,6 @@ import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.Mockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
-import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
@@ -46,14 +42,14 @@ public class DnpApplicationModuleHolderJsTest extends JsTestBase {
     @Test
     public void onStart() {
         DnpContextJs dnpContextJs = Mockito.spy(new DnpContextJs(dnpContext).init(context));
-        jsModule.onStart(dnpContextJs);
+        jsModule.onStart(dnpContextJs).test().assertNoErrors();
         Mockito.verify(dnpContextJs, Mockito.times(1)).transport();
     }
 
     @Test
     public void onFinish() {
         DnpContextJs dnpContextJs = Mockito.spy(new DnpContextJs(dnpContext).init(context));
-        jsModule.onFinish(dnpContextJs);
+        jsModule.onFinish(dnpContextJs).test().assertNoErrors();
         Mockito.verify(dnpContextJs, Mockito.times(1)).headers();
     }
 }

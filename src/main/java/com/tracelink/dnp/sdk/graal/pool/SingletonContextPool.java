@@ -1,0 +1,100 @@
+package com.tracelink.dnp.sdk.graal.pool;
+
+import com.google.common.collect.Maps;
+import com.tracelink.dnp.sdk.graal.GraalContextPool;
+import com.tracelink.dnp.sdk.graal.GraalEngine;
+import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.Json;
+import com.tracelink.dnp.utils.parser.TypeReferences;
+import org.apache.commons.collections4.MapUtils;
+import org.apache.commons.lang3.StringUtils;
+import org.graalvm.polyglot.Context;
+
+import java.util.Map;
+
+public class SingletonContextPool implements GraalContextPool {
+
+    private final GraalEngine engine;
+    private final Map<String, String> contextOptions;
+    private final Map<String, Object> configMap;
+    private final Object lock = new Object();
+    private final String moduleName;
+    private Try<Context> context = null;
+
+    /**
+     * Construct a GraalContextPool that creates a single Context that is never closed.
+     * (Technically not a pool.)
+     *
+     * @param engine     - Graal engine used to create context
+     * @param configMap  - Configuration
+     * @param moduleName - Name of the module
+     */
+    public SingletonContextPool(GraalEngine engine, Map<String, Object> configMap, String moduleName) {
+
+        this.engine = engine;
+        this.contextOptions = Try.ofNullable(MapUtils.getString(configMap, "jsContextOptions"))
+                .filter(StringUtils::isNotEmpty)
+                .flatMap(json -> Json.decodeValue(json, TypeReferences.MAP_STRING_STRING))
+                .getOrElseGet(ex -> Maps.newHashMap());
+        this.moduleName = moduleName;
+
+        this.configMap = Map.of(
+                "jsContextMinIdle", 0,
+                "jsContextMaxIdle", 1,
+                "jsContextMaxTotal", 1,
+                "jsContextOptions", contextOptions
+        );
+    }
+
+    /**
+     * Borrow a context from the pool.
+     *
+     * @return Pooled context
+     */
+    @Override
+    public Try<Context> borrowContext() {
+        if (context == null) {
+            synchronized (lock) {
+                if (context == null) {
+                    context = Try.of(() -> engine.newContext(contextOptions, moduleName));
+                }
+            }
+        }
+        return context;
+    }
+
+    /**
+     * Return a context to the pool.
+     *
+     * @param context - Context which was retrieved using {@code borrowContext}
+     * @return Void on success, Exception on error
+     */
+    @Override
+    public Try<Void> returnContext(Context context) {
+        return Try.success(null);
+    }
+
+    /**
+     * Get a snapshot of the current pool stats.
+     *
+     * @return Pool stats
+     */
+    @Override
+    public Map<String, Object> getStats() {
+        return Map.of(
+                "numActive", 1,
+                "numIdle", 0,
+                "maxTotal", 1
+        );
+    }
+
+    /**
+     * Get a copy of the configuration used to create the pool.
+     *
+     * @return Pool configuration
+     */
+    @Override
+    public Map<String, Object> getConfig() {
+        return configMap;
+    }
+}

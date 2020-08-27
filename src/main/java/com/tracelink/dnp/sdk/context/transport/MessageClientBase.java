@@ -22,8 +22,11 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFS3HelperImpl;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import io.reactivex.Completable;
+import io.reactivex.Single;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
+import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.tuple.Pair;
 
 /**
  * The class for MessageClientBase that has common methods for rx and non-rx message client
@@ -31,7 +34,7 @@ import org.apache.commons.lang3.StringUtils;
 public class MessageClientBase {
     protected final ContextLogger logger;
     protected final MPFConfigRetriever mpfConfigRetriever;
-    protected final KafkaProducer kafkaProducer;
+    protected final Single<KafkaProducer> kafkaProducer;
     protected final HeadersInternalRequestHeaderV2 header;
     protected final MPFS3Helper mpfs3Helper;
 
@@ -45,7 +48,7 @@ public class MessageClientBase {
     public MessageClientBase(ContextLogger logger, HeadersInternalRequestHeaderV2 header,
                              ModuleContext moduleContext) {
         this.logger = logger;
-        this.mpfConfigRetriever = MPFConfigRetrieverRegistry.getTlMpfConfigRetriever();
+        this.mpfConfigRetriever = MPFConfigRetrieverRegistry.getInstance().getTlMpfConfigRetriever();
         this.header = header;
         this.kafkaProducer = ProducerRegistry.getInstance().getKafkaProducer();
         this.mpfs3Helper = new MPFS3HelperImpl(logger, moduleContext);
@@ -85,9 +88,15 @@ public class MessageClientBase {
     }
 
     private Completable sendKafkaMessage(MessageInternal messageInternal) {
+
         return mpfs3Helper.saveMPFMessageToS3(messageInternal)
                 .flatMap(MessageUtils::getKafkaProducerRecord)
-                .flatMap(kafkaProducer::rxSend)
+                .zipWith(kafkaProducer, (record, producer) -> Pair.of(producer, record))
+                .flatMap(producerRecordPair -> {
+                    KafkaProducer producer = producerRecordPair.getLeft();
+                    KafkaProducerRecord record = producerRecordPair.getRight();
+                    return producer.rxSend(record);
+                })
                 .ignoreElement();
     }
 }

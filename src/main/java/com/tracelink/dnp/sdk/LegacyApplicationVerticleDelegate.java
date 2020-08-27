@@ -7,7 +7,6 @@ import com.tracelink.dnp.api.TLEventHandlerReactive;
 import com.tracelink.dnp.api.annotation.TLHandler;
 import com.tracelink.dnp.api.context.Clients;
 import com.tracelink.dnp.api.context.Context;
-import com.tracelink.dnp.api.context.secret.rx.SecretClientRx;
 import com.tracelink.dnp.sdk.TLApplicationVerticle.InternalDelegate;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.annotations.ScanResultHelper;
@@ -28,7 +27,6 @@ import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.VerticleHelper;
 import com.tracelink.dnp.sm.VaultClient;
 import com.tracelink.dnp.utils.RxUtils;
-import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
@@ -57,7 +55,23 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
         TLOpaClient.getInstance().init(getVertex());
     }
 
-    private Single<Context> createContext() {
+    @Override
+    Completable loadSchemasToCacheRepo(ModuleContext moduleContext, List<Class> appModuleClasses) {
+        return Observable.fromIterable(appModuleClasses)
+                .flatMapCompletable(appModuleClass ->
+                        loadJarSchemasToCacheRepo(moduleContext, appModuleClass, parent.getRxVertx(), defaultLogger)
+                                .doOnError(error ->
+                                        defaultLogger.error("Failed to load Legacy schemas ", error)))
+                .doOnError(error -> defaultLogger.error("Failed Legacy schema loading ", error))
+                .doOnComplete(() -> defaultLogger.info("Successfully loaded Legacy schemas"));
+    }
+
+    /**
+     * Create a context for the legacy verticle
+     *
+     * @return Single of waiting context
+     */
+    public Single<Context> createContext() {
         EventUtils eventUtils = new EventUtils(getVertex(), defaultLogger);
         if (EnvironmentUtils.isWvEnabled()) {
             return getContextWithWv(eventUtils);
@@ -70,16 +84,19 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
         return getModuleContext()
                 .flatMapMaybe(moduleContext -> new VerticleHelper(defaultLogger, getVertex(), initialSettings)
                         .getDatabase(moduleContext.getAppName()))
-                .map(db -> eventUtils.createClients(initialSettings.getInternalHeader(), db, defaultLogger))
+                .flatMap(db -> eventUtils.createClients(initialSettings.getInternalHeader(), db,
+                        defaultLogger, parent.getVaultKeyLoader()))
                 .map(this::getDefaultContext)
                 .toSingle();
     }
 
     private Single<Context> getContextWithoutWv(EventUtils eventUtils) {
         return getModuleContext()
-                .map(context -> {
-                    var clients = eventUtils.createClients(initialSettings.getInternalHeader(), defaultLogger);
-                    return getDefaultContext(clients);
+                .flatMap(context -> {
+                    var clients = eventUtils.createClients(initialSettings.getInternalHeader(),
+                            defaultLogger, parent.getVaultKeyLoader());
+                    return clients.toSingle()
+                            .map(this::getDefaultContext);
                 });
     }
 
@@ -105,7 +122,7 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
 
         if (applicationModules.size() > 0) {
             return createContextResult
-                    .map(this::initialSecretClientRx)
+                    .flatMap(this::initialSecretClientRx)
                     .flatMapCompletable(startupContext -> {
                         var appStarters = applicationModules.stream()
                                 .peek(applicationModuleData -> defaultLogger.info("Starting {}",
@@ -129,7 +146,7 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
         }
     }
 
-    private Context initialSecretClientRx(Context ctx) {
+    private Single<Context> initialSecretClientRx(Context ctx) {
         var builder = DefaultClients.builder();
         var clients = ctx.client();
         var appName = parent.moduleContext.getAppName();
@@ -137,27 +154,30 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
         boolean enableSMClient = Optional.ofNullable(ctx.configuration().get("enableSMClient"))
                 .map(p -> BooleanUtils.toBoolean(p.toString())).orElse(false);
 
-        SecretClientRx secretClientRx;
         if (enableSMClient
                 && !ENV_MANAGER_APP_NAME.equalsIgnoreCase(appName)
                 && !AUTHZ_MANAGER_APP_NAME.equalsIgnoreCase(appName)) {
             // Env-Mgr and Authz-Mgr will skip this step and use a different interface
             // because the init process here is supported by a running EM
-            secretClientRx = new VaultClient(ctx);
-            SMClientManger.setSecretClientRx(secretClientRx);
+            var vaultClient = new VaultClient(parent.getRxVertx(), ctx, ctx.configuration(), ctx.log());
+            return vaultClient.initialize()
+                    .doOnComplete(() -> SMClientManger.setSecretClientRx(vaultClient))
+                    .toSingle(() -> {
+                        return getDefaultContext(builder
+                                .withAuthzClient(clients.authzClient())
+                                .withAWSClient(clients.awsClient())
+                                .withDatabase(clients.database())
+                                .withEvents(clients.events())
+                                .withSecretClientRx(vaultClient)
+                                .build());
+                    });
         } else {
             defaultLogger.warn("skip init smClientRx, "
                     + "applicationName: " + appName + " enableSMClient: " + enableSMClient);
-            return ctx;
+            return Single.just(ctx);
         }
 
-        return getDefaultContext(builder
-                .withAuthzClient(clients.authzClient())
-                .withAWSClient(clients.awsClient())
-                .withDatabase(clients.database())
-                .withEvents(clients.events())
-                .withSecretClientRx(secretClientRx)
-                .build());
+
     }
 
     /**
@@ -176,7 +196,11 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
                     .flatMapCompletable(this::stopModule)
                     .doOnError(ex -> defaultLogger.error("Failed to stop Legacy application module", ex))
                     .onErrorComplete()
-                    .doOnComplete(() -> defaultLogger.info("Successfully stopped all Legacy application modules"));
+                    .doOnComplete(() -> {
+                        defaultLogger.info("Successfully stopped all ({}) Legacy application modules",
+                                applicationModules.size());
+                        applicationModules.clear();
+                    });
         }
         return Completable.complete()
                 .doOnComplete(() -> defaultLogger.info("No Legacy application modules found to stop"));
@@ -201,22 +225,19 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
          * Remove the WorldviewClient from WorldviewClientCache,
          * Unregister processors.
          */
-
-        WorldviewClientsCache.getInstance().removeWvClientsForApp(parent.moduleContext.getAppName());
-
-        eventHandlers.forEach(handler -> {
-            defaultLogger.debug("Unregistering handler: " + handler.getClass().getName());
-            Try.run(() -> handler.eventBusHandler().unregister())
-                    .onSuccess(() -> defaultLogger.debug("Successfully unregistered Legacy event handlers"))
-                    .onFailure(ex -> defaultLogger.error("Failed to unregister Legacy event handlers", ex));
-        });
-
         var completableProcessor = processorList.stream()
-                .map(TLEventProcessor::unregister)
+                .peek(ign -> WorldviewClientsCache.getInstance()
+                        .removeWvClientsForApp(parent.moduleContext.getAppName()))
+                .map(tlEventProcessor -> tlEventProcessor.unregister()
+                        .doOnError(err -> defaultLogger.error("Error while unregistering handler", err)))
                 .collect(Collectors.toList());
 
         return Completable.merge(completableProcessor)
-                .doOnComplete(() -> defaultLogger.debug("Successfully unregistered Legacy event processors"))
+                .doOnComplete(() -> {
+                    defaultLogger.debug("Successfully unregistered ({}) Legacy event processors",
+                            processorList.size());
+                    processorList.clear();
+                })
                 .doOnError(ex -> defaultLogger.error("Failed to unregister Legacy event processors", ex))
                 .onErrorComplete();
     }
@@ -271,8 +292,7 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
                 .flatMapCompletable(listClasses -> Observable.fromIterable(listClasses)
                         .flatMapCompletable(appModuleClass ->
                                 convertToAppModule(appModuleClass)
-                                        .flatMapCompletable(ign ->
-                                                loadJarSchemasToCacheRepo(moduleContext, appModuleClass, defaultLogger))
+                                        .ignoreElement()
                                         // ignore the error if modules fails to register or fail to load schemas,
                                         // move to next
                                         .onErrorComplete()))
@@ -289,6 +309,7 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
                 .withModuleContext(parent.moduleContext)
                 .withThreadPool(parent.threadPool)
                 .withLicensePlate(defaultLogger.getLicensePlate())
+                .withVaultKeyLoader(parent.getVaultKeyLoader())
                 .build()
                 .doOnSuccess(processor -> processorList.add(processor))
                 .flatMap(processor -> processor.register())
@@ -356,6 +377,7 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
     }
 
     private Single<EventHandlerData> convertToHandlerData(Class classHandler, ModuleContext moduleContext) {
+
         return Single.fromCallable(() -> EventHandlerData.builder(getVertex(), defaultLogger))
                 .flatMap(builder -> createHandler(classHandler, builder)
                         .flatMap(dataBuilder -> getInputEventFromAnnotation(classHandler, dataBuilder))

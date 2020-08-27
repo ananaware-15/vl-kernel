@@ -123,10 +123,10 @@ public class AwsHub {
                 if (clientClass.isInstance(clientFromCache2)) {
                     return clientFromCache2;
                 } else {
-                    T awsClient = clientFactory.createUnderlyingClient(clientClass);
+                    T genericClient = clientFactory.createUnderlyingClient(clientClass);
                     clientsCache.putClient(clientConfig.getRegion(), dataspace,
-                            clientClass, awsClient);
-                    return awsClient;
+                            clientClass, genericClient);
+                    return genericClient;
                 }
             }
         }

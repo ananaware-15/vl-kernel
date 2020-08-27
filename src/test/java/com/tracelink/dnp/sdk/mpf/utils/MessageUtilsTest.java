@@ -30,6 +30,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import org.junit.AfterClass;
+import org.junit.Assert;
 import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
@@ -218,6 +219,17 @@ public class MessageUtilsTest {
         assertEquals(1, history.history().get(0).sequenceNumber());
         assertEquals(2, history.history().get(1).sequenceNumber());
         assertEquals(3, history.history().get(2).sequenceNumber());
+    }
+
+    @Test
+    public void testMessageVersionBumpUp() {
+        var msgInternal = getMessage();
+        assertEquals(msgInternal.getMpfContextInternal().getVersion(), 1);
+        MessageUtils.bumpUpMessageVersion(msgInternal.getMpfContextInternal());
+        assertEquals(msgInternal.getMpfContextInternal().getVersion(), 2);
+        MessageUtils.bumpUpMessageVersion(msgInternal.getMpfContextInternal());
+        MessageUtils.bumpUpMessageVersion(msgInternal.getMpfContextInternal());
+        assertEquals(msgInternal.getMpfContextInternal().getVersion(), 4);
     }
 
     private void verifyStackEntry(MPFStackEntry stackEntry) {

@@ -133,7 +133,7 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
     public void afterEach() {
         parentVerticle.rxStop()
                 .test()
-                .awaitDone(10,TimeUnit.SECONDS);
+                .awaitDone(10, TimeUnit.SECONDS);
         moduleContext = null;
         jsVerticleDelegate = null;
     }
@@ -283,6 +283,7 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
     }
 
     @Test
+    @Ignore //ignoring until the response schema is enabled
     public void invokeProcessOnRegisteredHandlerFailedResponse() {
         String eventInputName = "demo:hello-world:v1";
         EventClient eventClient = setupForEventProcessingAndGetEventClient(eventInputName);

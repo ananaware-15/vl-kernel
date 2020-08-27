@@ -59,10 +59,9 @@ public class AwsHub {
         // fetch the app schemas and init schema validator
         String appName = moduleContext.getAppName();
         Try.run(() -> {
-            schemasRepo.getSchemasForApp(appName)
+            schemasRepo.getListOfTypesAndRelationshipsSchemasForApp(appName)
                     .doOnSuccess(schemas -> {
-                        List<String> schemasList = new ArrayList<>(schemas.values());
-                        schemaValidator.loadSchemas(schemasList);
+                        schemaValidator.loadSchemas(schemas);
                         contextLogger.info(String.format("Successfully loaded schemas for app:%s", appName));
                     })
                     .doOnError(throwable -> {

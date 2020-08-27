@@ -1,4 +1,4 @@
-package com.tracelink.dnp.sdk.context.worldview;
+package com.tracelink.dnp.sdk.exceptions;
 
 import com.tracelink.dnp.sdk.context.worldview.result.ElasticSearchValidationResult;
 

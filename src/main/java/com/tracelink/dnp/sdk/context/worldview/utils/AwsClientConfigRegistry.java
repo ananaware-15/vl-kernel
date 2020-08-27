@@ -57,10 +57,7 @@ public class AwsClientConfigRegistry {
                 .onSuccess(config -> contextLogger.info("AWS Client Configuration: " + config))
                 .onFailure(throwable -> contextLogger.error("Failed to load AWS Client Configuration"))
                 .flatMap(config -> Yaml.decodeValue(config, AwsConfigSchema.class))
-                .onFailure(throwable -> {
-                    contextLogger.error("Failed to decode AWS Client Configuration");
-                    throwable.printStackTrace();
-                });
+                .onFailure(throwable -> contextLogger.error("Failed to decode AWS Client Configuration"));
     }
 
     private static Try<String> getDefaultAwsConfig() {

@@ -21,6 +21,8 @@ public class OptionalStringSerializer extends JsonSerializer<Optional<String>> {
             JsonGenerator jsonGenerator,
             SerializerProvider serializerProvider
     ) throws IOException {
-        jsonGenerator.writeString(optionalString.get());
+        if (optionalString.isPresent()) {
+            jsonGenerator.writeString(optionalString.get());
+        }
     }
 }

@@ -24,6 +24,20 @@ async function getOne(context, event) {
         }
     }
 
+    // Documents
+    for (const document of getOneResult.documents) {
+        console.log('getOneResult.documents[0].payload = ' + document.payload);
+        console.log('getOneResult.documents[0].primaryKey = ' + document.primaryKey);
+
+        // Metadata
+        console.log('getOneResult.documents[0].metadata.schemaVersion = ' + document.metadata.schemaVersion);
+        console.log('getOneResult.documents[0].metadata.dataVersion = ' + document.metadata.dataVersion);
+        console.log('getOneResult.documents[0].metadata.schemaId = ' + document.metadata.schemaId);
+        console.log('getOneResult.documents[0].metadata.dbTxId = ' + document.metadata.dbTxId);
+        console.log('getOneResult.documents[0].metadata.indexTarget = ' + document.metadata.indexTarget);
+        console.log('getOneResult.documents[0].metadata.primaryKey = ' + document.metadata.primaryKey);
+    }
+
     return getOneResult;
 }
 

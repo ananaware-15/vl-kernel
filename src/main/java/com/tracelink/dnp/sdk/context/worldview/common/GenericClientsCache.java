@@ -1,7 +1,6 @@
 package com.tracelink.dnp.sdk.context.worldview.common;
 
 import com.google.common.cache.Cache;
-import com.tracelink.dnp.api.context.worldview.AwsClient;
 import com.tracelink.dnp.sdk.cache.TLCache;
 import software.amazon.awssdk.regions.Region;
 
@@ -10,9 +9,9 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
-public class AwsClientsCache implements TLCache {
+public class GenericClientsCache implements TLCache {
 
-    private Cache<String, AwsClient> cache;
+    private Cache<String, Object> cache;
     private List<Class<?>> supportedClients;
 
     /**
@@ -23,7 +22,7 @@ public class AwsClientsCache implements TLCache {
      * @param timeUnit         Time to live unit
      * @param supportedClients List of supported clients
      */
-    public AwsClientsCache(int size, int time, TimeUnit timeUnit, List<Class<?>> supportedClients) {
+    public GenericClientsCache(int size, int time, TimeUnit timeUnit, List<Class<?>> supportedClients) {
         this.cache = getCache(size, time, timeUnit);
         this.supportedClients = supportedClients;
     }
@@ -31,11 +30,13 @@ public class AwsClientsCache implements TLCache {
     /**
      * Get client from cache
      *
-     * @param key hashKey
-     * @return AwsClient
+     * @param key key
+     * @param clientClass Client class
+     * @param <T> Generic type for the client
+     * @return client instance
      */
-    public AwsClient getClient(String key) {
-        return cache.getIfPresent(key);
+    public <T> T getClient(String key, Class<T> clientClass) {
+        return clientClass.cast(cache.getIfPresent(key));
     }
 
     /**
@@ -44,16 +45,17 @@ public class AwsClientsCache implements TLCache {
      * @param region      AwsRegion
      * @param dataspace   Dataspace
      * @param clientClass Client class
-     * @param awsClient   Client instance
+     * @param genericClient   Generic client instance
+     * @param <T> Generic type for the client
      */
-    public void putClient(Region region, String dataspace, Class<?> clientClass, AwsClient awsClient) {
+    public <T> void putClient(Region region, String dataspace, Class<T> clientClass, T genericClient) {
         // construct cache key -> region::dataspace::clientClass
         String key = String.format("%s::%s::%s", region, dataspace, clientClass.getName());
 
         // check if the client is supported
-        boolean isSupported = supportedClients.stream().anyMatch(cls -> cls.isInstance(awsClient));
+        boolean isSupported = supportedClients.stream().anyMatch(cls -> cls.isInstance(genericClient));
         if (isSupported) {
-            cache.put(key, awsClient);
+            cache.put(key, genericClient);
         } else {
             String message = String.format("Only clients of type = %s are allowed", supportedClients);
             throw new IllegalArgumentException(message);

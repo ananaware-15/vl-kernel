@@ -7,6 +7,12 @@ import com.fasterxml.jackson.annotation.JsonProperty;
  */
 public class ElasticsearchConfiguration {
 
+    @JsonProperty
+    private String vpcEndpoint = "";
+
+    public ElasticsearchConfiguration() {
+    }
+
     public ElasticsearchConfiguration(String vpcEndpoint) {
         this.vpcEndpoint = vpcEndpoint;
     }
@@ -18,9 +24,5 @@ public class ElasticsearchConfiguration {
     public void setVpcEndpoint(String vpcEndpoint) {
         this.vpcEndpoint = vpcEndpoint;
     }
-
-    @JsonProperty
-    private String vpcEndpoint = "";
-
 
 }

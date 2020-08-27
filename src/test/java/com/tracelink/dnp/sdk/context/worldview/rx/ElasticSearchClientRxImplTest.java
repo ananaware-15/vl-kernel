@@ -7,61 +7,60 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryStringParamKey;
 import com.tracelink.dnp.api.context.worldview.tldb.ESTypeEnum;
-import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.ElasticSearchValidationException;
 import com.tracelink.dnp.sdk.context.worldview.result.ElasticSearchValidationResult;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.parser.Json;
-import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.reactivex.Single;
-import org.apache.commons.io.IOUtils;
+import io.vertx.reactivex.core.Vertx;
 import org.apache.http.HttpHost;
 import org.apache.http.auth.AuthScope;
 import org.apache.http.auth.UsernamePasswordCredentials;
 import org.apache.http.client.CredentialsProvider;
 import org.apache.http.impl.client.BasicCredentialsProvider;
+import org.elasticsearch.ElasticsearchStatusException;
 import org.elasticsearch.action.bulk.BulkItemResponse;
 import org.elasticsearch.action.bulk.BulkResponse;
-import org.elasticsearch.client.Response;
+import org.elasticsearch.action.search.SearchResponse;
 import org.elasticsearch.client.RestClient;
-import org.elasticsearch.client.RestHighLevelClient;
-import org.junit.*;
-import org.junit.rules.TestName;
+import io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient;
 import org.mockito.Mockito;
+import org.junit.Assert;
+import org.junit.BeforeClass;
+import org.junit.AfterClass;
+import org.junit.Test;
 import org.testcontainers.elasticsearch.ElasticsearchContainer;
 
 import java.io.BufferedReader;
-import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
-import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
-import java.util.*;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import java.util.HashMap;
 
 import static org.junit.Assert.assertEquals;
 
 /**
- * Tests for the S3ClientRxImpl class
+ * Tests for the {@link ElasticSearchClientRxImpl} class
  */
 public class ElasticSearchClientRxImplTest {
 
-    private static RestHighLevelClient restHighLevelClient = null;
+    public static final String ELASTICSEARCH_DOCKER_IMAGE = "docker.elastic.co/elasticsearch/elasticsearch:7.4.0";
+    public static final String ELASTICSEARCH_USERNAME = "elastic";
+    public static final String ELASTICSEARCH_PASSWORD = "changeme";
+
     private static ElasticSearchClientRxImpl elasticsearchClientRx;
-
-    private static String appName = "ESClientAppRx-Tester";
-    private static String dataspace = "default";
-
-    private static final String ELASTICSEARCH_USERNAME = "elastic";
-    private static final String ELASTICSEARCH_PASSWORD = "changeme";
-
-    //these are used by each s3 client
-    public static ModuleContext moduleContext;
-    public static ContextLogger contextLogger;
+    private static ModuleContext moduleContext;
+    private static ContextLogger contextLogger;
+    private static final Vertx vertx = Vertx.vertx();
 
     @BeforeClass
     public static void before() throws Exception {
@@ -70,15 +69,14 @@ public class ElasticSearchClientRxImplTest {
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
 
-        ElasticsearchContainer container = new ElasticsearchContainer(
-                "docker.elastic.co/elasticsearch/elasticsearch:7.4.0");
+        ElasticsearchContainer container = new ElasticsearchContainer(ELASTICSEARCH_DOCKER_IMAGE);
         container.start();
 
         final CredentialsProvider credentialsProvider = new BasicCredentialsProvider();
         credentialsProvider.setCredentials(AuthScope.ANY,
                 new UsernamePasswordCredentials(ELASTICSEARCH_USERNAME, ELASTICSEARCH_PASSWORD));
 
-        restHighLevelClient = new RestHighLevelClient(RestClient.builder(
+        RestHighLevelClient restHighLevelClient = RestHighLevelClient.create(vertx, RestClient.builder(
                 HttpHost.create(container.getHttpHostAddress())));
 
         //create the module context
@@ -86,88 +84,40 @@ public class ElasticSearchClientRxImplTest {
         contextLogger = Utils.createStartUpLogger(ElasticSearchClientRxImpl.class, moduleContext);
 
         EventHeaders eventHeadersMock = Mockito.mock(EventHeaders.class);
+        String appName = "ESClientAppRx-Tester";
         Mockito.when(eventHeadersMock.appName()).thenReturn(appName);
+        String dataspace = "default";
         Mockito.when(eventHeadersMock.dataSpace()).thenReturn(dataspace);
 
         SchemaValidator schemaValidator = loadSchemaValidator();
 
-        elasticsearchClientRx = new ElasticSearchClientRxImpl(eventHeadersMock, schemaValidator, restHighLevelClient);
+        elasticsearchClientRx = new ElasticSearchClientRxImpl(contextLogger,
+                eventHeadersMock,
+                schemaValidator,
+                restHighLevelClient);
 
-        String payload1 = "{" +
-                "\"id\": \"00001\"," +
-                "\"schemaId\": \"user-schema.json\"," +
-                "\"schemaVersion\": 1," +
-                "\"dataVersion\": 1," +
-                "\"lastUpdatedDateTime\": 1588702416919," +
-                "\"data\":" +
-                "{\"firstName\": \"Carlos\"," +
-                "    \"lastName\": \"Moya\"," +
-                "    \"phone\": \"1234567890\"," +
-                "    \"address\": {" +
-                "      \"addressLine1\": \"100 new street\"," +
-                "      \"addressLine2\": \"\"," +
-                "      \"city\": \"Boston\"," +
-                "      \"state\": \"MA\"," +
-                "      \"country\": \"US\"," +
-                "      \"zip\": 12345" +
-                "    }}}";
-
-
-        String payload2 = "{" +
-                "\"id\": \"00002\"," +
-                "\"schemaId\": \"user-schema.json\"," +
-                "\"schemaVersion\": 1," +
-                "\"dataVersion\": 1," +
-                "\"lastUpdatedDateTime\": 1588702416919," +
-                "\"data\":" +
-                "{\"firstName\": \"Andy\"," +
-                "    \"lastName\": \"Roddick\"," +
-                "    \"phone\": \"1234567890\"," +
-                "    \"address\": {" +
-                "      \"addressLine1\": \"100 new street\"," +
-                "      \"addressLine2\": \"\"," +
-                "      \"city\": \"Somerville\"," +
-                "      \"state\": \"MA\"," +
-                "      \"country\": \"US\"," +
-                "      \"zip\": 12345" +
-                "    }}}";
-
-        String payload3 = "{" +
-                "\"id\": \"00003\"," +
-                "\"schemaId\": \"user-schema.json\"," +
-                "\"schemaVersion\": 1," +
-                "\"dataVersion\": 1," +
-                "\"lastUpdatedDateTime\": 1588702416919," +
-                "\"data\":" +
-                "{\"firstName\": \"Llyton\"," +
-                "    \"lastName\": \"Hewitt\"," +
-                "    \"phone\": \"1234567890\"," +
-                "    \"address\": {" +
-                "      \"addressLine1\": \"100 new street\"," +
-                "      \"addressLine2\": \"\"," +
-                "      \"city\": \"Cambridge\"," +
-                "      \"state\": \"MA\"," +
-                "      \"country\": \"US\"," +
-                "      \"zip\": 12345" +
-                "    }}}";
+        String payload1 = ResourceUtils.loadResource("/data/user_1.json");
+        String payload2 = ResourceUtils.loadResource("/data/user_2.json");
+        String payload3 = ResourceUtils.loadResource("/data/user_3.json");
 
         List<String> payload = Arrays.asList(payload1, payload2, payload3);
-        Single<BulkResponse> response = elasticsearchClientRx.index(ESTypeEnum.MUTABLE, payload, contextLogger);
+        Single<BulkResponse> response = elasticsearchClientRx.index(ESTypeEnum.MUTABLE, payload);
         assertEquals(200, response.blockingGet().status().getStatus());
+
         //Sleep for 1 sec to ensure that the indexing is done
         Thread.sleep(1000);
     }
 
-    @Rule
-    public TestName testName = new TestName();
+    @AfterClass
+    public static void after() {
+        vertx.close();
+    }
 
     public static List<JsonNode> readCSV(int max, InputStream csvStream) throws Exception {
         int limit = (max < 1 ? 999999 : max);
         Pattern pattern = Pattern.compile("\",\"");
         List<JsonNode> docs = new ArrayList<>();
 
-       // "9073508","Fair Haven","Fair Haven,Vermont,United States","21179","US","City",Active
-      //  try (BufferedReader in = new BufferedReader(new FileReader(filePathAndName));)
         try (BufferedReader in = new BufferedReader(new InputStreamReader(csvStream)))
         {
             in.lines().skip(1).limit(limit).map(pattern::split).forEach(a -> {
@@ -179,7 +129,7 @@ public class ElasticSearchClientRxImplTest {
                 data.put("id", a[0].replace("\"", ""));
                 data.put("city", a[1].replace("\"", ""));
                 String[] fn = a[2].replace("\"", "").split(",");
-                String state = fn[fn.length - 2 < 0 ? 0 : fn.length - 2];
+                String state = fn[Math.max(fn.length - 2, 0)];
                 data.put("state", state);
                 data.put("zip", a[3].replace("\"", ""));
                 doc.put("data", data);
@@ -207,17 +157,8 @@ public class ElasticSearchClientRxImplTest {
         return schemaValidator;
     }
 
-    /**
-     * returns the name of the currently executing test method
-     *
-     * @return
-     */
-    public String getTestName() {
-        return testName.getMethodName();
-    }
-
     @Test
-    public void testValidateWithValidDocuments() throws Exception {
+    public void testValidateWithValidDocuments() {
         // load a user object from a local json file
         String userDataStr = ResourceUtils.loadResource("/data/user.json");
         JsonNode userData = Json.decodeValue(userDataStr, JsonNode.class).get();
@@ -236,7 +177,7 @@ public class ElasticSearchClientRxImplTest {
     }
 
     @Test
-    public void testValidateWithValidCity() throws Exception {
+    public void testValidateWithValidCity() {
         // load a user object from a local json file
         String userDataStr = ResourceUtils.loadResource("/data/city.json");
         JsonNode userData = Json.decodeValue(userDataStr, JsonNode.class).get();
@@ -255,7 +196,7 @@ public class ElasticSearchClientRxImplTest {
     }
 
     @Test
-    public void testIndexWithValidCity() throws Exception {
+    public void testIndexWithValidCity() {
         // load a user object from a local json file
         String userDataStr = ResourceUtils.loadResource("/data/city.json");
         JsonNode userData = Json.decodeValue(userDataStr, JsonNode.class).get();
@@ -272,7 +213,7 @@ public class ElasticSearchClientRxImplTest {
     }
 
     @Test
-    public void testValidateWithBothGoodAndBad() throws Exception {
+    public void testValidateWithBothGoodAndBad() {
         // load a user object from a local json file
         String badDataStr = ResourceUtils.loadResource("/data/bad-user.json");
         // JsonNode badData = Json.decodeValue(userDataStr, JsonNode.class).get();
@@ -293,7 +234,7 @@ public class ElasticSearchClientRxImplTest {
     }
 
     @Test
-    public void testValidateWithInvalidDocuments() throws Exception {
+    public void testValidateWithInvalidDocuments() {
         // load a user object from a local json file
         String userDataStr = ResourceUtils.loadResource("/data/bad-user.json");
         JsonNode userData = Json.decodeValue(userDataStr, JsonNode.class).get();
@@ -314,23 +255,17 @@ public class ElasticSearchClientRxImplTest {
         InputStream in = this.getClass().getClassLoader()
                 .getResourceAsStream("data/tldb/ma_cities.csv");
         List<JsonNode> docx = readCSV(num_to_index, in);
-        List<String> docs = docx.stream().map(i -> i.toString()).collect(Collectors.toList());
+        List<String> docs = docx.stream().map(JsonNode::toString).collect(Collectors.toList());
 
 
-        Single<BulkResponse> single = elasticsearchClientRx.index(ESTypeEnum.MUTABLE, docs, contextLogger);
-        final BulkResponse[] bulkResponse = {null};
-        final Throwable[] errs = {null};
-        single.subscribe(br -> { bulkResponse[0] = br;
-                                 Arrays.stream(br.getItems()).forEach(r -> System.out.println(r));
-                                },
-                        e -> {contextLogger.error("call to index failed", e); errs[0]=e;});
+        Single<BulkResponse> response = elasticsearchClientRx.index(ESTypeEnum.MUTABLE, docs);
+        BulkResponse bulkResponse = response.blockingGet();
 
-        Assert.assertNull("Exception was thrown", errs[0]);
-        Assert.assertNotNull(bulkResponse[0]);
-        Assert.assertFalse(bulkResponse[0].hasFailures());
-        Assert.assertEquals(bulkResponse[0].getItems().length,num_to_index);
-       // System.out.println(Thread.currentThread().getName() + " " + LocalDateTime.now());
-        for (BulkItemResponse bulkItemResponse : bulkResponse[0]) {
+        Assert.assertNotNull(bulkResponse);
+        Assert.assertFalse(bulkResponse.hasFailures());
+        Assert.assertEquals(bulkResponse.getItems().length,num_to_index);
+
+        for (BulkItemResponse bulkItemResponse : bulkResponse) {
             BulkItemResponse.Failure failure =
                     bulkItemResponse.getFailure();
             System.out.println(bulkItemResponse.getFailureMessage());
@@ -347,18 +282,19 @@ public class ElasticSearchClientRxImplTest {
         InputStream in = this.getClass().getClassLoader()
                 .getResourceAsStream("data/tldb/ma_cities.csv");
         List<JsonNode> docx = readCSV(num_to_index, in);
-        List<String> docs = docx.stream().map(i -> i.toString()).collect(Collectors.toList());
+        List<String> docs = docx.stream().map(JsonNode::toString).collect(Collectors.toList());
 
         //misformat item by replacing ," with ,'
         String BAD_JSON = ",'";
         docs.set(4, docs.get(4).replace(",\"", BAD_JSON));
 
-        Single<BulkResponse> single = elasticsearchClientRx.index(ESTypeEnum.MUTABLE, docs, contextLogger);
+        Single<BulkResponse> response = elasticsearchClientRx.index(ESTypeEnum.MUTABLE, docs);
+
         final BulkResponse[] bulkResponse = {null};
         final Throwable[] errs = {null};
-        single.subscribe(br -> {
+        response.subscribe(br -> {
                     bulkResponse[0] = br;
-                    Arrays.stream(br.getItems()).forEach(r -> System.out.println(r));
+                    Arrays.stream(br.getItems()).forEach(System.out::println);
                 },
                 e -> {
                     contextLogger.error("call to index failed", e);
@@ -366,7 +302,7 @@ public class ElasticSearchClientRxImplTest {
                 });
 
         Assert.assertNotNull("Exception expected, but not received", errs[0]);
-        Assert.assertNotNull(errs[0] instanceof ElasticSearchValidationException);
+        assert errs[0] instanceof ElasticSearchValidationException;
         ElasticSearchValidationException exc = (ElasticSearchValidationException) errs[0];
         Assert.assertNotNull(exc.getFailedItems());
         Assert.assertTrue(exc.getFailedItems().get(0).getInputToValidate().contains(BAD_JSON));
@@ -374,90 +310,62 @@ public class ElasticSearchClientRxImplTest {
                 .startsWith("Failed to decode: {\"schemaVersion\":\"1\",'data\":"));
     }
 
-    public void testSearch() throws IOException {
+    @Test
+    public void testSearch() {
         QueryObject queryObject = QueryObject.builder(
                 "user-schema.json",
                 "Hewitt OR Somerville")
                 .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
                 .build();
-        Single<Response> searchResponse = elasticsearchClientRx.search(
-                ESTypeEnum.MUTABLE,
-                queryObject,
-                contextLogger
-        );
-        String searchResult = IOUtils.toString(searchResponse.blockingGet().getEntity().getContent(), StandardCharsets.UTF_8);
+        Single<SearchResponse> searchResponse = elasticsearchClientRx.search(ESTypeEnum.MUTABLE, queryObject);
+        assertEquals(2, searchResponse.blockingGet().getHits().getTotalHits().value);
+    }
 
-        System.out.println("****** Search employee ******");
-        System.out.println(JsonObject.fromJson(searchResult).get());
-        assertEquals(2, JsonObject.fromJson(searchResult).get().getJsonObject("hits")
-                .getJsonObject("total")
-                .getInteger("value")
-                .intValue());
-        assertEquals("Hewitt", JsonObject.fromJson(searchResult).get()
-                .getJsonObject("hits")
-                .getJsonArray("hits")
-                .getJsonObject(1)
-                .getJsonObject("_source")
-                .getJsonObject("data")
-                .getString("lastName"));
+    @Test(expected = ElasticsearchStatusException.class)
+    public void testSearchFailedWhenWildCardDisabled() {
+        QueryObject queryObject = QueryObject.builder(
+                "user-schema.json",
+                "*Hewitt OR Somerville")
+                .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, false)
+                .build();
+        Single<SearchResponse> searchResponse = elasticsearchClientRx.search(ESTypeEnum.MUTABLE, queryObject);
+
+        final Throwable[] errs = {null};
+        searchResponse.blockingGet();
     }
 
     @Test
-    public void testSearchWithNonExistingSchema() throws IOException {
+    public void testSearchWithNonExistingSchema() {
         QueryObject queryObject = QueryObject.builder(
                 "random-schema.json",
                 "Hewitt OR Somerville")
                 .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
                 .build();
-        Single<Response> searchResponse = elasticsearchClientRx.search(
-                ESTypeEnum.MUTABLE,
-                queryObject,
-                contextLogger
+        Single<SearchResponse> searchResponse = elasticsearchClientRx.search(ESTypeEnum.MUTABLE, queryObject
         );
-        String searchResult = IOUtils.toString(searchResponse.blockingGet().getEntity().getContent(), StandardCharsets.UTF_8);
 
-        System.out.println("****** Search employee ******");
-        System.out.println(JsonObject.fromJson(searchResult).get());
-        assertEquals(0, JsonObject.fromJson(searchResult).get().getJsonObject("hits")
-                .getJsonObject("total")
-                .getInteger("value")
-                .intValue());
+        assertEquals(0, searchResponse.blockingGet().getHits().getTotalHits().value);
     }
 
     @Test
-    public void testSearchWithNoMatchingQueryString() throws IOException {
+    public void testSearchWithNoMatchingQueryString() {
         QueryObject queryObject = QueryObject.builder(
                 "user-schema.json",
                 "random query string")
                 .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
                 .build();
-        Single<Response> searchResponse = elasticsearchClientRx.search(
-                ESTypeEnum.MUTABLE,
-                queryObject,
-                contextLogger
-        );
-        String searchResult = IOUtils.toString(searchResponse.blockingGet().getEntity().getContent(), StandardCharsets.UTF_8);
-
-        System.out.println("****** Search employee ******");
-        System.out.println(JsonObject.fromJson(searchResult).get());
-        assertEquals(0, JsonObject.fromJson(searchResult).get().getJsonObject("hits")
-                .getJsonObject("total")
-                .getInteger("value")
-                .intValue());
+        Single<SearchResponse> searchResponse = elasticsearchClientRx.search(ESTypeEnum.MUTABLE, queryObject);
+        assertEquals(0, searchResponse.blockingGet().getHits().getTotalHits().value);
     }
 
     @Test(expected = ClassCastException.class)
-    public void testSearchWithIncorrectQueryStringParam() throws IOException {
+    public void testSearchWithIncorrectQueryStringParam() {
         QueryObject queryObject = QueryObject.builder(
                 "user-schema.json",
                 "Hewitt OR Somerville")
                 .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, "incorrect_type")
                 .build();
-        Single<Response> searchResponse = elasticsearchClientRx.search(
-                ESTypeEnum.MUTABLE,
-                queryObject,
-                contextLogger
-        );
-        String searchResult = IOUtils.toString(searchResponse.blockingGet().getEntity().getContent(), StandardCharsets.UTF_8);
+        Single<SearchResponse> searchResponse = elasticsearchClientRx.search(ESTypeEnum.MUTABLE, queryObject);
+        assertEquals(0, searchResponse.blockingGet().getHits().getTotalHits().value);
     }
 }

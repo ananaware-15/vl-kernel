@@ -10,6 +10,7 @@ import com.tracelink.dnp.api.context.policy.PolicyClient;
 import com.tracelink.dnp.api.context.secret.SecretClient;
 import com.tracelink.dnp.api.context.timer.TimerClient;
 import com.tracelink.dnp.api.context.transport.TransportClient;
+import com.tracelink.dnp.api.context.worldview.ElasticSearchClient;
 import com.tracelink.dnp.api.context.worldview.S3Client;
 import com.tracelink.dnp.api.context.worldview.TLDBClient;
 import com.tracelink.dnp.api.context.worldview.WorldviewClient;
@@ -21,7 +22,7 @@ import com.tracelink.dnp.sdk.context.timer.TimerClientImpl;
 import com.tracelink.dnp.sdk.context.transport.TransportClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.TLDBClientsCache;
 import com.tracelink.dnp.sdk.context.worldview.WorldviewClientImpl;
-import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
+import com.tracelink.dnp.sdk.context.worldview.factory.ElasticSearchClientFactory;
 import com.tracelink.dnp.sdk.context.worldview.factory.S3ClientFactory;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
@@ -81,10 +82,12 @@ public class DnpContextImpl implements DnpContext {
                     .map(tldb -> WorldviewClientImpl.builder()
                             .withTLDB(tldb)
                             .withS3(getS3(vertx, headers.event(), logger, moduleContext))
+                            .withElasticsearch(getElasticSearch(vertx, headers.event(), logger, moduleContext))
                             .build());
         } else {
             return Maybe.fromCallable(() -> WorldviewClientImpl.builder()
                     .withS3(getS3(vertx, headers.event(), logger, moduleContext))
+                    .withElasticsearch(getElasticSearch(vertx, headers.event(), logger, moduleContext))
                     .build());
         }
 
@@ -106,8 +109,16 @@ public class DnpContextImpl implements DnpContext {
             EventHeaders eventHeaders,
             ContextLogger logger,
             ModuleContext moduleContext) throws Exception {
-        return (S3Client) AwsHub.getInstance(vertx, logger, moduleContext)
-                .getClient(eventHeaders,new S3ClientFactory());
+        return new S3ClientFactory(logger, eventHeaders, moduleContext, vertx).createClient();
+
+    }
+
+    private static ElasticSearchClient getElasticSearch(
+            Vertx vertx,
+            EventHeaders eventHeaders,
+            ContextLogger logger,
+            ModuleContext moduleContext) throws Exception {
+        return new ElasticSearchClientFactory(logger, eventHeaders, moduleContext, vertx).createClient();
     }
 
     @Override

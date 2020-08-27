@@ -40,6 +40,9 @@ import static java.util.Objects.isNull;
 import static org.apache.commons.lang3.StringUtils.isEmpty;
 import static org.apache.commons.lang3.StringUtils.join;
 
+/**
+ * Class to hold common functionalities between rx and non-rx client
+ */
 public abstract class BaseS3Client {
 
     protected Map<String, S3BucketConfiguration> bucketMap;

@@ -52,14 +52,22 @@ public class ContextTestHelper {
     }
 
     public static void mockAWSClient() {
-        mockAWSClient(PowerMockito.mock(S3Client.class));
+        mockAWSClient(PowerMockito.mock(S3Client.class),
+                PowerMockito.mock(ElasticSearchClient.class));
     }
 
-    public static void mockAWSClient(S3Client s3Client) {
+    public static void mockAWSClient(S3Client s3Client,
+                                     ElasticSearchClient elasticSearchClient) {
         PowerMockito.spy(DnpContextImpl.class);
         Try.run(() -> {
             PowerMockito.doReturn(s3Client).when(DnpContextImpl.class,
                     "getS3",
+                    ArgumentMatchers.any(Vertx.class),
+                    ArgumentMatchers.any(EventHeaders.class),
+                    ArgumentMatchers.any(ContextLogger.class),
+                    ArgumentMatchers.any(ModuleContext.class));
+            PowerMockito.doReturn(elasticSearchClient).when(DnpContextImpl.class,
+                    "getElasticSearch",
                     ArgumentMatchers.any(Vertx.class),
                     ArgumentMatchers.any(EventHeaders.class),
                     ArgumentMatchers.any(ContextLogger.class),
@@ -83,7 +91,7 @@ public class ContextTestHelper {
                     ArgumentMatchers.any(ContextLogger.class),
                     ArgumentMatchers.any(ModuleContext.class));
             PowerMockito.doReturn(elasticSearchClientRx).when(DnpContextRxImpl.class,
-                    "getElasticSearchClient",
+                    "getElasticSearch",
                     ArgumentMatchers.any(Vertx.class),
                     ArgumentMatchers.any(EventHeaders.class),
                     ArgumentMatchers.any(ContextLogger.class),

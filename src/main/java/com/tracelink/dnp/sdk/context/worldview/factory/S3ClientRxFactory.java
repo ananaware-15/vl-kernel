@@ -2,53 +2,65 @@ package com.tracelink.dnp.sdk.context.worldview.factory;
 
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.worldview.AwsClient;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
-import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
-import com.tracelink.wv.utils.schema.SchemaValidator;
+import io.vertx.reactivex.core.Vertx;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.S3Client;
+
+import java.util.Arrays;
 
 /**
  * Factory class for creating rx S3Client
  */
 public class S3ClientRxFactory extends ClientFactory {
 
-    Class<?> clientClass = S3ClientRx.class;
-
-    @Override
-    public S3ClientRx createClient(EventHeaders eventHeaders,
-                                  AwsClientConfiguration clientConfig,
-                                  SchemaValidator schemaValidator,
-                                  ContextLogger contextLogger) {
-
-        S3Client awsS3Client = S3Client.builder()
-                .credentialsProvider(clientConfig.getCredentialsProvider())
-                .overrideConfiguration(clientConfig.getClientOverrides())
-                .region(clientConfig.getRegion())
-                .build();
-
-        S3AsyncClient awsS3AsyncClient = S3AsyncClient.builder()
-                .credentialsProvider(clientConfig.getCredentialsProvider())
-                .overrideConfiguration(clientConfig.getClientOverrides())
-                .region(clientConfig.getRegion())
-                .build();
-
-        S3ClientRx s3ClientRx = new S3ClientRxImpl(
-                eventHeaders.dataSpace(),
-                eventHeaders.appName(),
-                awsS3Client,
-                awsS3AsyncClient,
-                clientConfig,
-                contextLogger,
-                schemaValidator);
-
-        return s3ClientRx;
+    public S3ClientRxFactory(ContextLogger contextLogger,
+                             EventHeaders eventHeaders,
+                             ModuleContext moduleContext,
+                             Vertx vertx) {
+        super(contextLogger, eventHeaders, moduleContext, vertx);
+        super.clientClasses = Arrays.asList(software.amazon.awssdk.services.s3.S3Client.class, S3AsyncClient.class);
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
-    public Class<?> getClientClass() {
-        return clientClass;
+    public S3ClientRx createClient() {
+
+        loadClients(vertx, contextLogger, moduleContext, eventHeaders.dataSpace());
+
+        return new S3ClientRxImpl(
+                eventHeaders.dataSpace(),
+                eventHeaders.appName(),
+                (S3Client) coreClients.get(S3Client.class),
+                (S3AsyncClient) coreClients.get(S3AsyncClient.class),
+                clientConfig,
+                contextLogger,
+                awsHub.getSchemaValidator());
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public <T> T createUnderlyingClient(Class<T> clientClass) {
+        if (clientClass == software.amazon.awssdk.services.s3.S3Client.class) {
+            return clientClass.cast(software.amazon.awssdk.services.s3.S3Client.builder()
+                    .credentialsProvider(clientConfig.getCredentialsProvider())
+                    .overrideConfiguration(clientConfig.getClientOverrides())
+                    .region(clientConfig.getRegion())
+                    .build());
+        } else if (clientClass == S3AsyncClient.class) {
+            return clientClass.cast(S3AsyncClient.builder()
+                    .credentialsProvider(clientConfig.getCredentialsProvider())
+                    .overrideConfiguration(clientConfig.getClientOverrides())
+                    .region(clientConfig.getRegion())
+                    .build());
+        } else {
+            throw createUnknownClassRuntimeException(clientClass);
+        }
     }
 }

@@ -3,55 +3,72 @@ package com.tracelink.dnp.sdk.context.worldview.factory;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticSearchClientRx;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.rx.ElasticSearchClientRxImpl;
-import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.utils.AWSRequestSigningInterceptor;
-import com.tracelink.wv.utils.schema.SchemaValidator;
+import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.http.HttpHost;
 import org.elasticsearch.client.RestClient;
-import org.elasticsearch.client.RestHighLevelClient;
+import io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient;
 import software.amazon.awssdk.auth.signer.Aws4Signer;
 import software.amazon.awssdk.auth.signer.params.Aws4PresignerParams;
+
+import java.util.Arrays;
 
 /**
  * Factory class to create rx Elasticsearch client
  */
 public class ElasticSearchClientRxFactory extends ClientFactory {
 
-    private static final String SERVICE_NAME = "es";
-    private static final String DEFAULT_ES_ENDPOINT = "https://general-worldview-es/";
+    public ElasticSearchClientRxFactory(ContextLogger contextLogger,
+                                        EventHeaders eventHeaders,
+                                        ModuleContext moduleContext,
+                                        Vertx vertx) {
+        super(contextLogger, eventHeaders, moduleContext, vertx);
+        super.clientClasses = Arrays.asList(RestHighLevelClient.class);
+    }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
-    public ElasticSearchClientRx createClient(EventHeaders eventHeaders,
-                                              AwsClientConfiguration clientConfig,
-                                              SchemaValidator schemaValidator,
-                                              ContextLogger contextLogger) {
+    public ElasticSearchClientRx createClient() {
 
-        Aws4PresignerParams params = Aws4PresignerParams.builder()
-                .awsCredentials(clientConfig.getCredentialsProvider().resolveCredentials())
-                .signingName(SERVICE_NAME)
-                .signingRegion(clientConfig.getRegion())
-                .build();
+        loadClients(vertx, contextLogger, moduleContext, eventHeaders.dataSpace());
+        return new ElasticSearchClientRxImpl(contextLogger,
+                eventHeaders,
+                awsHub.getSchemaValidator(),
+                (RestHighLevelClient) coreClients.get(RestHighLevelClient.class));
+    }
 
-        Aws4Signer signer = Aws4Signer.create();
-        AWSRequestSigningInterceptor interceptor = new AWSRequestSigningInterceptor(signer, params);
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public <T> T createUnderlyingClient(Class<T> clientClass) {
+        if (clientClass == RestHighLevelClient.class) {
+            Aws4PresignerParams params = Aws4PresignerParams.builder()
+                    .awsCredentials(clientConfig.getCredentialsProvider().resolveCredentials())
+                    .signingName(ES_SERVICE_NAME)
+                    .signingRegion(clientConfig.getRegion())
+                    .build();
 
-        String esEndpoint = DEFAULT_ES_ENDPOINT;
-        if (clientConfig.getElasticsearchConfiguration() != null
-                && StringUtils.isNotEmpty(clientConfig.getElasticsearchConfiguration().getVpcEndpoint())) {
-            esEndpoint = clientConfig.getElasticsearchConfiguration().getVpcEndpoint();
+            Aws4Signer signer = Aws4Signer.create();
+            AWSRequestSigningInterceptor interceptor = new AWSRequestSigningInterceptor(signer, params);
+
+            String esEndpoint = DEFAULT_ES_ENDPOINT;
+            if (clientConfig.getElasticsearchConfiguration() != null
+                    && StringUtils.isNotEmpty(clientConfig.getElasticsearchConfiguration().getVpcEndpoint())) {
+                esEndpoint = clientConfig.getElasticsearchConfiguration().getVpcEndpoint();
+            }
+            contextLogger.info("es endpoint configured to {}", esEndpoint);
+            return clientClass.cast(RestHighLevelClient.create(vertx, RestClient.builder(
+                    HttpHost.create(esEndpoint))
+                    .setHttpClientConfigCallback(callback -> callback.addInterceptorLast(interceptor))));
+        } else {
+            throw createUnknownClassRuntimeException(clientClass);
         }
-        contextLogger.info("es endpoint configured to {}", esEndpoint);
-        RestHighLevelClient esRestHighLevelClient = new RestHighLevelClient(RestClient.builder(
-                HttpHost.create(esEndpoint))
-                .setHttpClientConfigCallback(callback -> callback.addInterceptorLast(interceptor)));
-
-        return new ElasticSearchClientRxImpl(eventHeaders, schemaValidator, esRestHighLevelClient);
     }
 
-    @Override
-    public Class<?> getClientClass() {
-        return null;
-    }
 }

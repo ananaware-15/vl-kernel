@@ -2,54 +2,63 @@ package com.tracelink.dnp.sdk.context.worldview.factory;
 
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.worldview.AwsClient;
 import com.tracelink.dnp.api.context.worldview.S3Client;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientImpl;
-import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
-import com.tracelink.wv.utils.schema.SchemaValidator;
+import io.vertx.reactivex.core.Vertx;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
+
+import java.util.Arrays;
 
 public class S3ClientFactory extends ClientFactory {
 
-    Class<?> clientClass = S3Client.class;
+    public S3ClientFactory(ContextLogger contextLogger,
+                           EventHeaders eventHeaders,
+                           ModuleContext moduleContext,
+                           Vertx vertx) {
+        super(contextLogger, eventHeaders, moduleContext, vertx);
+        super.clientClasses = Arrays.asList(software.amazon.awssdk.services.s3.S3Client.class, S3AsyncClient.class);
+    }
 
     /**
      * {@inheritDoc}
      */
     @Override
-    public S3Client createClient(EventHeaders eventHeaders,
-                                  AwsClientConfiguration clientConfig,
-                                  SchemaValidator schemaValidator,
-                                  ContextLogger contextLogger) {
+    public S3Client createClient() {
 
-        software.amazon.awssdk.services.s3.S3Client awsS3Client = software.amazon.awssdk.services.s3.S3Client.builder()
-                .credentialsProvider(clientConfig.getCredentialsProvider())
-                .overrideConfiguration(clientConfig.getClientOverrides())
-                .region(clientConfig.getRegion())
-                .build();
+        loadClients(vertx, contextLogger, moduleContext, eventHeaders.dataSpace());
 
-        S3AsyncClient awsS3AsyncClient = S3AsyncClient.builder()
-                .credentialsProvider(clientConfig.getCredentialsProvider())
-                .overrideConfiguration(clientConfig.getClientOverrides())
-                .region(clientConfig.getRegion())
-                .build();
-
-        S3Client s3Client = new S3ClientImpl(
+        return new S3ClientImpl(
                 eventHeaders.dataSpace(),
                 eventHeaders.appName(),
-                awsS3Client,
-                awsS3AsyncClient,
+                (software.amazon.awssdk.services.s3.S3Client)
+                        coreClients.get(software.amazon.awssdk.services.s3.S3Client.class),
+                (S3AsyncClient) coreClients.get(S3AsyncClient.class),
                 clientConfig,
                 contextLogger,
-                schemaValidator);
-        return s3Client;
+                awsHub.getSchemaValidator());
     }
 
     /**
      * {@inheritDoc}
      */
     @Override
-    public Class<?> getClientClass() {
-        return clientClass;
+    public <T> T createUnderlyingClient(Class<T> clientClass) {
+        if (clientClass == software.amazon.awssdk.services.s3.S3Client.class) {
+            return clientClass.cast(software.amazon.awssdk.services.s3.S3Client.builder()
+                    .credentialsProvider(clientConfig.getCredentialsProvider())
+                    .overrideConfiguration(clientConfig.getClientOverrides())
+                    .region(clientConfig.getRegion())
+                    .build());
+        } else if (clientClass == S3AsyncClient.class) {
+            return clientClass.cast(S3AsyncClient.builder()
+                    .credentialsProvider(clientConfig.getCredentialsProvider())
+                    .overrideConfiguration(clientConfig.getClientOverrides())
+                    .region(clientConfig.getRegion())
+                    .build());
+        } else {
+            throw createUnknownClassRuntimeException(clientClass);
+        }
     }
+
 }

@@ -85,10 +85,19 @@ public class AwsHub {
     public static AwsHub getInstance(Vertx vertx, ContextLogger contextLogger, ModuleContext moduleContext)
             throws Exception {
         String module = moduleContext.getModuleName();
-        if (!CONCURRENT_HUBMAP.containsKey(module)) {
-            CONCURRENT_HUBMAP.put(module, new AwsHub(vertx, contextLogger, moduleContext));
+        if (CONCURRENT_HUBMAP.containsKey(module)) {
+            return CONCURRENT_HUBMAP.get(module);
+        } else {
+            // synchronize adding a new instance to the map
+            synchronized (CONCURRENT_HUBMAP) {
+                // during synchronizing, check again if other threads have added the instance to the map
+                // if not create a new instance and it to the map
+                if (!CONCURRENT_HUBMAP.containsKey(module)) {
+                    CONCURRENT_HUBMAP.put(module, new AwsHub(vertx, contextLogger, moduleContext));
+                }
+                return CONCURRENT_HUBMAP.get(module);
+            }
         }
-        return CONCURRENT_HUBMAP.get(module);
     }
 
     /**

@@ -39,6 +39,7 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.hamcrest.Matchers.emptyOrNullString;
@@ -85,24 +86,20 @@ public class TLDBClientJsTest extends JsTestBase  {
 
     @Test
     public void testTLDBGetOne() {
-        // Read Result Properties
-        final String message = "getOne";
-        long dbTxId = 100;
-        String pagingInfo = "pagingInfo";
 
-        // Facet Properties
-        String facetIndexName = "facetIndexName";
-        String facetPath = "path";
-        long facetMatchedDocsCount = 1;
-        long facetChildFacetsCount = 1;
-
-        // Child Facet Properties
+        // Mock child facet
         String childFacetedName = "childFacetedName";
         long childMatchedDocsCount = 1;
 
         var wvChildFacet = PowerMockito.mock(com.tracelink.wv.client.result.FacetedResult.FacetedCounter.class);
         PowerMockito.when(wvChildFacet.getFacetedName()).thenReturn(childFacetedName);
         PowerMockito.when(wvChildFacet.getMatchedDocsCount()).thenReturn(childMatchedDocsCount);
+
+        // Mock Facet
+        String facetIndexName = "facetIndexName";
+        String facetPath = "path";
+        long facetMatchedDocsCount = 1;
+        long facetChildFacetsCount = 1;
 
         var wvFacet = PowerMockito.mock(com.tracelink.wv.client.result.FacetedResult.class);
         PowerMockito.when(wvFacet.getIndexName()).thenReturn(facetIndexName);
@@ -111,10 +108,41 @@ public class TLDBClientJsTest extends JsTestBase  {
         PowerMockito.when(wvFacet.getChildFacets()).thenReturn(List.of(wvChildFacet));
         PowerMockito.when(wvFacet.getChildFacetsCount()).thenReturn(facetChildFacetsCount);
 
+        // Mock Metadata
+        int metadataDataVersion = 1;
+        long metadataDbTxId = 1;
+        String metadataIndexTarget = "indexTarget";
+        String metadataKey = "key";
+        String metadataSchemaId = "schema";
+        int metadataSchemaVersion = 1;
+
+        var readResultEntryMetadata = PowerMockito.mock(com.tracelink.wv.common.model.misc.Metadata.class);
+        PowerMockito.when(readResultEntryMetadata.getDataVersion()).thenReturn(metadataDataVersion);
+        PowerMockito.when(readResultEntryMetadata.getDbTxId()).thenReturn(metadataDbTxId);
+        PowerMockito.when(readResultEntryMetadata.getIndexTarget()).thenReturn(metadataIndexTarget);
+        PowerMockito.when(readResultEntryMetadata.getKey()).thenReturn(metadataKey);
+        PowerMockito.when(readResultEntryMetadata.getSchemaId()).thenReturn(metadataSchemaId);
+        PowerMockito.when(readResultEntryMetadata.getSchemaVersion()).thenReturn(metadataSchemaVersion);
+
+        // Mock Read Result Entry
+        String readResultEntryPrimaryKey = "primaryKey";
+        String readResultEntryPayload = "payload";
+
+        var wvReadResultEntry = PowerMockito.mock(com.tracelink.wv.client.result.ReadResultEntry.class);
+        PowerMockito.when(wvReadResultEntry.primaryKey()).thenReturn(Optional.of(readResultEntryPrimaryKey));
+        PowerMockito.when(wvReadResultEntry.getPayload()).thenReturn(Optional.of(readResultEntryPayload));
+        PowerMockito.when(wvReadResultEntry.getMetadata()).thenReturn(Optional.of(readResultEntryMetadata));
+
+        // Mock Read Result
+        final String message = "getOne";
+        long dbTxId = 100;
+        String pagingInfo = "pagingInfo";
+
         var wvReadResult = PowerMockito.mock(com.tracelink.wv.client.result.ReadResult.class);
         PowerMockito.when(wvReadResult.getDbTxId()).thenReturn(dbTxId);
         PowerMockito.when(wvReadResult.getPagingInfo()).thenReturn(pagingInfo);
         PowerMockito.when(wvReadResult.getFacets()).thenReturn(List.of(wvFacet));
+        PowerMockito.when(wvReadResult.getDocuments()).thenReturn(List.of(wvReadResultEntry));
 
         WorldviewReadResultImpl result = new WorldviewReadResultImpl(wvReadResult);
 
@@ -159,7 +187,23 @@ public class TLDBClientJsTest extends JsTestBase  {
                     assertEquals(childFacetedName, actualChildFacet.get("facetedName").toString());
                     assertEquals(childMatchedDocsCount, (long) Long.valueOf(actualChildFacet.get("matchedDocsCount").toString()));
 
-                    // TODO: Assert documents
+                    // Assert documents
+                    List<Map<String, Object>> actualDocuments = (List<Map<String, Object>>) response.get("documents");
+                    assertEquals(1, actualDocuments.size());
+                    Map<String, Object> actualDocument = actualDocuments.get(0);
+
+                    assertEquals(readResultEntryPayload, actualDocument.get("payload").toString());
+                    assertEquals(readResultEntryPrimaryKey, actualDocument.get("primaryKey").toString());
+
+                    Map<String, Object> actualDocumentMetadata = (Map<String, Object>) actualDocument.get("metadata");
+
+                    assertEquals(metadataSchemaVersion, (long) Long.valueOf(actualDocumentMetadata.get("schemaVersion").toString()));
+                    assertEquals(metadataDataVersion, (int) Integer.valueOf(actualDocumentMetadata.get("dataVersion").toString()));
+
+                    assertEquals(metadataSchemaId, actualDocumentMetadata.get("schemaId").toString());
+                    assertEquals(metadataDbTxId, (long) Long.valueOf(actualDocumentMetadata.get("dbTxId").toString()));
+                    assertEquals(metadataIndexTarget, actualDocumentMetadata.get("indexTarget").toString());
+                    assertEquals(metadataKey, actualDocumentMetadata.get("primaryKey").toString());
 
                     complete.set(true);
                 })
@@ -168,7 +212,7 @@ public class TLDBClientJsTest extends JsTestBase  {
         assertThat(complete.get(), is(true));
 
         ArgumentCaptor<String> msgCaptor = ArgumentCaptor.forClass(String.class);
-        Mockito.verify(contextLogger, Mockito.times(8)).info(msgCaptor.capture());
+        Mockito.verify(contextLogger, Mockito.times(16)).info(msgCaptor.capture());
         assertThat(msgCaptor.getAllValues().get(0), is("getOneResult.dbTxId = " + dbTxId));
         assertThat(msgCaptor.getAllValues().get(1), is("getOneResult.pagingInfo = " + pagingInfo));
 
@@ -181,7 +225,17 @@ public class TLDBClientJsTest extends JsTestBase  {
         assertThat(msgCaptor.getAllValues().get(6), is("getOneResult.facets[0].childFacets[0].facetedName = " + childFacetedName));
         assertThat(msgCaptor.getAllValues().get(7), is("getOneResult.facets[0].childFacets[0].matchedDocsCount = " + childMatchedDocsCount));
 
-        // TODO: Assert documents in js
+        // Assert documents in js
+        assertThat(msgCaptor.getAllValues().get(8), is("getOneResult.documents[0].payload = " + readResultEntryPayload));
+        assertThat(msgCaptor.getAllValues().get(9), is("getOneResult.documents[0].primaryKey = " + readResultEntryPrimaryKey));
+
+        assertThat(msgCaptor.getAllValues().get(10), is("getOneResult.documents[0].metadata.schemaVersion = " + metadataSchemaVersion));
+        assertThat(msgCaptor.getAllValues().get(11), is("getOneResult.documents[0].metadata.dataVersion = " + metadataDataVersion));
+        assertThat(msgCaptor.getAllValues().get(12), is("getOneResult.documents[0].metadata.schemaId = " + metadataSchemaId));
+        assertThat(msgCaptor.getAllValues().get(13), is("getOneResult.documents[0].metadata.dbTxId = " + metadataDbTxId));
+        assertThat(msgCaptor.getAllValues().get(14), is("getOneResult.documents[0].metadata.indexTarget = " + metadataIndexTarget));
+        assertThat(msgCaptor.getAllValues().get(15), is("getOneResult.documents[0].metadata.primaryKey = " + metadataKey));
+
     }
 
     @Test

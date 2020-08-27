@@ -160,7 +160,7 @@ public class TLDBClientRxNegativeTest {
                 .getMockInternalReadResult(TLDBTestUtils.jsonWithState("original", "originalSub"));
         doReturn(Single.just(result)).when(internalTLDB).getOne(any(), any());
         WriteContext mockContext = mockWriteContext();
-        when(mockContext.getDnpContextRx().get().transport().events()
+        when(dnpContext.transport().events()
                 .send(anyString(), anyString(), any(), eq(WorkflowManagerReadWorkflowVersionResponseV1.class)))
                 .thenReturn(Single.just(TLDBTestUtils.getWorkflowVersionResponse()));
         try {
@@ -169,7 +169,7 @@ public class TLDBClientRxNegativeTest {
         } catch (Exception e) {
             assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.INVALID_BASE_STATE_FOR_TRANSITION));
         }
-        verify(mockContext.getDnpContextRx().get().transport().events(),
+        verify(dnpContext.transport().events(),
                 never()).send(anyString(), any(), eq(WorkflowManagerReadWorkflowVersionResponseV1.class));
     }
 

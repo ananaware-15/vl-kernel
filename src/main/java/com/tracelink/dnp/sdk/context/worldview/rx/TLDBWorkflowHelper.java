@@ -99,13 +99,13 @@ public class TLDBWorkflowHelper {
      * Checks if the transition for an object is valid.
      *
      * @param json      string representation of the object.
-     * @param dnpContexRx   write context
+     * @param dnpContextRx   write context
      * @param newObject json representation of the object.
      * @param condition Condition request to be populated
      * @param tldb      Database for existing object read
      * @return Boolean indicating if the transition is valid
      */
-    private static Single<Boolean> isValidTransition(String json, DnpContextRx dnpContexRx, JsonObject newObject,
+    private static Single<Boolean> isValidTransition(String json, DnpContextRx dnpContextRx, JsonObject newObject,
                                                      CommonConditionV1 condition, TLDBClientRxImpl tldb) {
         ReadContext readContext = ReadContext.builder().build();
         return tldb.readObject(getPrimaryKey(newObject), readContext)
@@ -117,12 +117,12 @@ public class TLDBWorkflowHelper {
                     return JsonObject.fromJson(existingJson).toSingle();
                 })
                 .flatMap(existingObject ->
-                        validateTransition(dnpContexRx, newObject)
-                        .andThen(invokeConditionHandler(json, dnpContexRx, newObject, existingObject, condition)));
+                        validateTransition(dnpContextRx, newObject)
+                        .andThen(invokeConditionHandler(json, dnpContextRx, newObject, existingObject, condition)));
     }
 
-    private static Completable validateTransition(DnpContextRx dnpContexRx, JsonObject newObject) {
-        return getWorkflowVersionResponse(dnpContexRx, newObject)
+    private static Completable validateTransition(DnpContextRx dnpContextRx, JsonObject newObject) {
+        return getWorkflowVersionResponse(dnpContextRx, newObject)
                 .flatMapCompletable(response -> {
                     Optional<Transition> matchingTransition = response.getData().getTransitions().stream()
                             .filter(transition ->

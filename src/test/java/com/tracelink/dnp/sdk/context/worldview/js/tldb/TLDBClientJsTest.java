@@ -19,6 +19,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.result.DeleteResult;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.JsTestEntity;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
+import com.tracelink.dnp.sdk.context.worldview.result.WorldviewDeleteResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewWriteResultImpl;
 import com.tracelink.dnp.sdk.models.HelloRequest;
@@ -727,10 +728,16 @@ public class TLDBClientJsTest extends JsTestBase  {
 
     @Test
     public void testTLDBDeleteOne() {
-        // TODO: DeleteResult
         final String message = "deleteOne";
-        MockTLDBDeleteResult result = new MockTLDBDeleteResult();
-        result.dbTxId = 200;
+
+        long dbTxId = 200;
+        String key = "key";
+
+        var deleteResult = PowerMockito.mock(com.tracelink.wv.client.result.DeleteResult.class);
+        PowerMockito.when(deleteResult.getDbTxId()).thenReturn(dbTxId);
+        PowerMockito.when(deleteResult.getKeys()).thenReturn(List.of(key));
+
+        var result = new WorldviewDeleteResultImpl(deleteResult);
 
         PowerMockito.when(tldbClient.deleteOne(anyString(), any())).thenAnswer(inv -> {
             String value = inv.getArgument(0);
@@ -747,13 +754,24 @@ public class TLDBClientJsTest extends JsTestBase  {
 
                     Map<String, Object> response = Json.decodeValue(data, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
 
-                    long dbTxId = Long.parseLong(response.get("dbTxId").toString());
-                    assertEquals(result.dbTxId, dbTxId);
+                    long actualDbTxId = Long.parseLong(response.get("dbTxId").toString());
+                    assertEquals(dbTxId, actualDbTxId);
+
+                    List<String> actualKeys = (List<String>) response.get("keys");
+                    assertEquals(1, actualKeys.size());
+                    assertEquals(key, actualKeys.get(0));
+
                     complete.set(true);
                 })
                 .test()
                 .assertNoErrors();
         assertThat(complete.get(), is(true));
+
+        ArgumentCaptor<String> msgCaptor = ArgumentCaptor.forClass(String.class);
+        Mockito.verify(contextLogger, Mockito.times(2)).info(msgCaptor.capture());
+
+        assertThat(msgCaptor.getAllValues().get(0), is("result.dbTxId = " + dbTxId));
+        assertThat(msgCaptor.getAllValues().get(1), is("result.documents[0].keys[0] = " + key));
     }
 
     @Test

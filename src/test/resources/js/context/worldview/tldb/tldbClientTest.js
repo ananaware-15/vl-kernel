@@ -194,6 +194,13 @@ async function saveMany(context, event) {
 async function deleteOne(context, event) {
     const writeContext = context.worldview().tldb().createWriteContext();
     const result = await context.worldview().tldb().deleteOne(event.message, writeContext);
+
+    console.log('result.dbTxId = ' + result.dbTxId);
+
+    // Keys
+    for (const key of result.keys) {
+       console.log('result.documents[0].keys[0] = ' + key);
+    }
     return result;
 }
 

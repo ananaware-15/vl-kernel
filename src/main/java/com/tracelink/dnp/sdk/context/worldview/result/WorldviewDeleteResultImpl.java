@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.context.worldview.result;
 
 
 
+import com.fasterxml.jackson.annotation.JsonGetter;
 import com.tracelink.dnp.api.context.worldview.tldb.result.DeleteResult;
 import org.graalvm.polyglot.HostAccess;
 
@@ -42,6 +43,7 @@ public class WorldviewDeleteResultImpl implements DeleteResult {
         return dbTxId;
     }
 
+    @JsonGetter("keys")
     @HostAccess.Export
     @Override
     public List<String> keys() {

@@ -8,6 +8,7 @@ import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.JsTestEntity;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import io.reactivex.Maybe;
@@ -25,14 +26,21 @@ import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import software.amazon.awssdk.core.ResponseBytes;
+import software.amazon.awssdk.services.s3.model.CommonPrefix;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
+import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
+import software.amazon.awssdk.services.s3.model.Owner;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 import software.amazon.awssdk.services.s3.model.RequestCharged;
+import software.amazon.awssdk.services.s3.model.S3Object;
 
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.hamcrest.Matchers.containsString;
@@ -101,7 +109,8 @@ public class S3ClientJsTest extends JsTestBase {
         GetObjectResponse getObjectResponse = createGetObjectResponse();
 
         ResponseBytes<GetObjectResponse> responseBytes =
-                ResponseBytes.fromByteArray(getObjectResponse, myTestData.toString().getBytes(Charset.defaultCharset()));
+                ResponseBytes.fromByteArray(getObjectResponse,
+                        myTestData.toString().getBytes(Charset.defaultCharset()));
 
         PowerMockito.when(s3Client.getObject(any(), anyString())).thenAnswer(inv -> {
             String key = inv.getArgument(1);
@@ -114,7 +123,8 @@ public class S3ClientJsTest extends JsTestBase {
                     assertThat(resp, is(not(emptyOrNullString())));
                     var result = respToMap(resp);
                     assertThat(result.get("good.metadata.contentEncoding"), is(getObjectResponse.contentEncoding()));
-                    assertThat(result.get("good.metadata.contentLength"), is(getObjectResponse.contentLength().intValue()));
+                    assertThat(result.get("good.metadata.contentLength"),
+                            is(getObjectResponse.contentLength().intValue()));
                     assertThat(result.get("good.metadata.eTag"), is(getObjectResponse.eTag()));
                     assertThat(result.get("good.content.name"), is(myTestData.name));
                 })
@@ -229,6 +239,41 @@ public class S3ClientJsTest extends JsTestBase {
     }
 
     @Test
+    public void listObjectsTest() {
+        ListObjectsV2Response response1 = createListObjectsV2Response();
+        PowerMockito.when(s3Client.listObjects(any(), anyString())).thenAnswer(inv -> {
+            String key = inv.getArgument(1);
+            return key.equals(eventKey)
+                    ? Maybe.just(response1)
+                    : Maybe.empty();
+        });
+
+        ListObjectsV2Response response2 = createListObjectsV2Response();
+        PowerMockito.when(s3Client.listNextBatchOfObjects(any(), anyString(), anyString())).thenAnswer(inv -> {
+            String token = inv.getArgument(2);
+            return token.equals(response1.continuationToken())
+                    ? Maybe.just(response2)
+                    : Maybe.empty();
+        });
+
+        String event = createEvent("list", myTestData);
+        jsEntity.asyncExecute(event)
+                .doOnSuccess(resp -> {
+                    assertThat(resp, is(not(emptyOrNullString())));
+                    var result = respToMap(resp);
+                    assertThat(result.get("initial.contents[0].ownerId"), is(response1.contents().get(0).owner().id()));
+                    assertThat(result.get("next.contents[0].ownerId"), is(response2.contents().get(0).owner().id()));
+
+                    var initial = respToMap(result.get("initial").toString());
+                    var next = respToMap(result.get("next").toString());
+                    compare(initial, response1);
+                    compare(next, response2);
+                })
+                .test()
+                .assertNoErrors();
+    }
+
+    @Test
     public void deleteObjectTest() {
         PowerMockito.when(s3Client.delObject(any(), anyString())).thenAnswer(inv -> {
             String key = inv.getArgument(1);
@@ -306,6 +351,62 @@ public class S3ClientJsTest extends JsTestBase {
                 .requestCharged(RequestCharged.REQUESTER)
                 .versionId(uuid())
                 .build();
+    }
+
+    private ListObjectsV2Response createListObjectsV2Response() {
+        List<S3Object> contents = IntStream.range(0, 3)
+                .mapToObj(i -> S3Object.builder()
+                        .key("key-" + i)
+                        .lastModified(Instant.now())
+                        .eTag("tag-" + i)
+                        .size(50L)
+                        .storageClass("storageClass")
+                        .owner(Owner.builder().id(uuid()).displayName("Me-" + i).build())
+                        .build())
+                .collect(Collectors.toList());
+
+        return ListObjectsV2Response.builder()
+                .isTruncated(true)
+                .contents(contents)
+                .maxKeys(100)
+                .delimiter("/")
+                .name("my-stuff")
+                .commonPrefixes(CommonPrefix.builder().prefix("commonPrefix").build())
+                .encodingType("application/json")
+                .keyCount(contents.size())
+                .continuationToken(uuid())
+                .nextContinuationToken(uuid())
+                .startAfter(uuid())
+                .build();
+    }
+
+    private void compare(Map<String, Object> map, ListObjectsV2Response response) {
+        assertThat(map.get("isTruncated"), is(response.isTruncated()));
+        assertThat(map.get("name"), is(response.name()));
+        assertThat(map.get("prefix"), is(response.prefix()));
+        assertThat(map.get("delimiter"), is(response.delimiter()));
+        assertThat(map.get("maxKeys"), is(response.maxKeys()));
+        assertThat(map.get("encodingType"), is(response.encodingTypeAsString()));
+        assertThat(map.get("keyCount"), is(response.keyCount()));
+        assertThat(map.get("continuationToken"), is(response.continuationToken()));
+        assertThat(map.get("nextContinuationToken"), is(response.nextContinuationToken()));
+        assertThat(map.get("startAfter"), is(response.startAfter()));
+
+        List<String> commonPrefixes = response.commonPrefixes().stream()
+                .map(CommonPrefix::prefix).collect(Collectors.toList());
+        assertThat(map.get("commonPrefixes"), is(commonPrefixes));
+
+        List<Map<String, Object>> contents = response.contents().stream()
+                .map(JsListObject::fromAwsResponse)
+                .map(Json::encode)
+                .filter(Try::isSuccess)
+                .map(Try::get)
+                .map(json -> Json.decodeValue(json, TypeReferences.MAP_STRING_OBJECT))
+                .filter(Try::isSuccess)
+                .map(Try::get)
+                .collect(Collectors.toList());
+        assertThat(map.get("contents"), is(contents));
+
     }
 
     private Map<String, Object> respToMap(String resp) {

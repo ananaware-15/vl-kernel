@@ -135,6 +135,44 @@ public class S3ClientJs {
     }
 
     /**
+     * Returns a list of summary information about the objects in the specified
+     * bucket. Depending on the request parameters, additional information is returned,
+     * such as common prefixes if a delimiter was specified. List
+     * results are <i>always</i> returned in lexicographic (alphabetical) order.
+     *
+     * @param s3Type      - S3 compartment type
+     * @param keyRelative - Message specific suffix string to be appended to keyPrefix
+     * @return An object containing the information returned by Amazon S3
+     */
+    @HostAccess.Export
+    public Value listObjects(String s3Type, String keyRelative) {
+        S3TypeEnum s3TypeEnum = convertS3Type(s3Type);
+        var result = delegate.listObjects(s3TypeEnum, keyRelative)
+                .map(JsListObjectsResponse::fromAwsResponse)
+                .defaultIfEmpty(new JsListObjectsResponse())
+                .flatMapSingle(resp -> Single.fromCallable(() -> resp));
+        return jsPromisify.toPromiseJson(result);
+    }
+
+    /**
+     * Used to fetch the next batch of object listings from S3 following an initial call to {@code listObjects}.
+     *
+     * @param s3Type            - S3 compartment type
+     * @param keyRelative       - Message specific suffix string to be appended to keyPrefix
+     * @param continuationToken - The AWS S3 metadata field representing the next page of results
+     * @return An object containing the information returned by Amazon S3
+     */
+    @HostAccess.Export
+    public Value listNextBatchOfObjects(String s3Type, String keyRelative, String continuationToken) {
+        S3TypeEnum s3TypeEnum = convertS3Type(s3Type);
+        var result = delegate.listNextBatchOfObjects(s3TypeEnum, keyRelative, continuationToken)
+                .map(JsListObjectsResponse::fromAwsResponse)
+                .defaultIfEmpty(new JsListObjectsResponse())
+                .flatMapSingle(resp -> Single.fromCallable(() -> resp));
+        return jsPromisify.toPromiseJson(result);
+    }
+
+    /**
      * Delete an object from S3.
      *
      * @param s3Type      - S3 compartment type

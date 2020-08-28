@@ -211,6 +211,37 @@ async function deleteMany(context, event) {
     return result;
 }
 
+/** TLDB batchWrite example **/
+async function batchWrite(context, event) {
+    const writeContext = context.worldview().tldb().createWriteContext();
+    const batch = context.worldview().tldb().createWriteBatch();
+    // TODO: add batch operations
+
+    const result = await context.worldview().tldb().batchWrite(batch, writeContext);
+
+    console.log('result.dbTxId = ' + result.dbTxId);
+
+    // Deleted Keys
+    for (const deletedKey of result.deletedPrimaryKeys) {
+        console.log('result.deletedPrimaryKeys[0] = ' + deletedKey);
+    }
+
+    // Documents
+    for (const document of result.documents) {
+       console.log('result.documents[0].payload = ' + document.payload);
+       console.log('result.documents[0].primaryKey = ' + document.primaryKey);
+
+       // Metadata
+       console.log('result.documents[0].metadata.schemaVersion = ' + document.metadata.schemaVersion);
+       console.log('result.documents[0].metadata.dataVersion = ' + document.metadata.dataVersion);
+       console.log('result.documents[0].metadata.schemaId = ' + document.metadata.schemaId);
+       console.log('result.documents[0].metadata.dbTxId = ' + document.metadata.dbTxId);
+       console.log('result.documents[0].metadata.indexTarget = ' + document.metadata.indexTarget);
+       console.log('result.documents[0].metadata.primaryKey = ' + document.metadata.primaryKey);
+    }
+    return result;
+}
+
 /**
  * Handle incoming event.
  *
@@ -218,7 +249,6 @@ async function deleteMany(context, event) {
  * @param {*} event - Event data
  */
 async function handleEvent(context, event) {
-    // TODO: use TLDB results (e.g. ReadResult) in javascript!
     switch(event.message) {
         case 'getOne':
             return await getOne(context, event);
@@ -248,6 +278,8 @@ async function handleEvent(context, event) {
             return await deleteOne(context, event);
         case 'deleteMany':
             return await deleteMany(context, event);
+        case 'batchWrite':
+            return await batchWrite(context, event);
         default:
             throw new Error('Invalid message: ' + event.message);
     }

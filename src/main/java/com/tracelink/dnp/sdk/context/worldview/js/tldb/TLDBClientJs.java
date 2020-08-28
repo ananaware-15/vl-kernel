@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.context.worldview.js.tldb;
 
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
+import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.sdk.context.js.JsPromisify;
 import org.graalvm.polyglot.Value;
 import org.graalvm.polyglot.HostAccess;
@@ -135,8 +136,15 @@ public class TLDBClientJs {
         return jsPromisify.toPromiseJson(result);
     }
 
-    // TODO: Expose tldb methods
+    @HostAccess.Export
+    public Value batchWrite(TLDBWriteBatch batch, TLDBWriteContext writeContext) {
+        var result = this.tldbClient.batchWrite(batch.getWriteBatch(), writeContext.toInternal());
+        return jsPromisify.toPromiseJson(result);
+    }
 
-//    Single<BatchWriteResult> batchWrite(WriteBatch var1, WriteContext var2);
-
+    @HostAccess.Export
+    public Value createWriteBatch() throws DnpException {
+        var batch = new TLDBWriteBatch(this.tldbClient.createWriteBatch());
+        return Value.asValue(batch);
+    }
 }

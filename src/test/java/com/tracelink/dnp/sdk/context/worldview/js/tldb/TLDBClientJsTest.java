@@ -19,12 +19,14 @@ import com.tracelink.dnp.api.context.worldview.tldb.result.DeleteResult;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.JsTestEntity;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
+import com.tracelink.dnp.sdk.context.worldview.result.WorldviewBatchWriteResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewDeleteResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewWriteResultImpl;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
+import com.tracelink.wv.client.result.WorldviewBatchWriteResult;
 import io.reactivex.Single;
 import org.graalvm.polyglot.HostAccess;
 import org.junit.Before;
@@ -806,6 +808,112 @@ public class TLDBClientJsTest extends JsTestBase  {
                 .test()
                 .assertNoErrors();
         assertThat(complete.get(), is(true));
+    }
+
+    @Test
+    public void testTLDBBatchWrite() {
+        final String message = "batchWrite";
+
+        // Mock Metadata
+        int metadataDataVersion = 1;
+        long metadataDbTxId = 1;
+        String metadataIndexTarget = "indexTarget";
+        String metadataKey = "key";
+        String metadataSchemaId = "schema";
+        int metadataSchemaVersion = 1;
+
+        var resultEntryMetadata = PowerMockito.mock(com.tracelink.wv.common.model.misc.Metadata.class);
+        PowerMockito.when(resultEntryMetadata.getDataVersion()).thenReturn(metadataDataVersion);
+        PowerMockito.when(resultEntryMetadata.getDbTxId()).thenReturn(metadataDbTxId);
+        PowerMockito.when(resultEntryMetadata.getIndexTarget()).thenReturn(metadataIndexTarget);
+        PowerMockito.when(resultEntryMetadata.getKey()).thenReturn(metadataKey);
+        PowerMockito.when(resultEntryMetadata.getSchemaId()).thenReturn(metadataSchemaId);
+        PowerMockito.when(resultEntryMetadata.getSchemaVersion()).thenReturn(metadataSchemaVersion);
+
+        // Mock Write Result Entry
+        String writeResultEntryDoc = "doc";
+        String writeResultEntryKey = "key";
+
+        var writeResultEntry = PowerMockito.mock(com.tracelink.wv.client.result.WriteResultEntry.class);
+        PowerMockito.when(writeResultEntry.getDoc()).thenReturn(writeResultEntryDoc);
+        PowerMockito.when(writeResultEntry.getPrimaryKey()).thenReturn(writeResultEntryKey);
+        PowerMockito.when(writeResultEntry.getMetadata()).thenReturn(resultEntryMetadata);
+
+        // Mock Batch Write Result
+        long dbTxId = 200;
+        String batchWriteDeletedKey = "delete";
+
+        var batchWriteResult = PowerMockito.mock(WorldviewBatchWriteResult.class);
+        PowerMockito.when(batchWriteResult.getDbTxId()).thenReturn(dbTxId);
+        PowerMockito.when(batchWriteResult.getDeletedKeys()).thenReturn(List.of(batchWriteDeletedKey));
+        PowerMockito.when(batchWriteResult.getDocuments()).thenReturn(List.of(writeResultEntry));
+
+        var result = new WorldviewBatchWriteResultImpl(batchWriteResult);
+
+        PowerMockito.when(tldbClient.batchWrite(any(), any())).thenAnswer(inv -> {
+            // TODO: Assert WriteBatch argument
+
+            WriteContext writeContext = inv.getArgument(1);
+            assertFalse(writeContext.isSkipVerChk());
+            return Single.just(result);
+        });
+
+        HelloRequest request = new HelloRequest(message);
+        AtomicBoolean complete = new AtomicBoolean(false);
+
+        asyncExecute(request)
+                .doOnSuccess(data -> {
+                    assertThat(data, is(not(emptyOrNullString())));
+
+                    Map<String, Object> response = Json.decodeValue(data, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
+
+                    long actualDbTxId = Long.parseLong(response.get("dbTxId").toString());
+                    assertEquals(dbTxId, actualDbTxId);
+
+                    List<String> actualDeletedKeys = (List<String>) response.get("deletedPrimaryKeys");
+                    assertEquals(1, actualDeletedKeys.size());
+                    assertEquals(batchWriteDeletedKey, actualDeletedKeys.get(0));
+
+                    // Assert documents
+                    List<Map<String, Object>> actualDocuments = (List<Map<String, Object>>) response.get("documents");
+                    assertEquals(1, actualDocuments.size());
+                    Map<String, Object> actualDocument = actualDocuments.get(0);
+
+                    assertEquals(writeResultEntryDoc, actualDocument.get("payload").toString());
+                    assertEquals(writeResultEntryKey, actualDocument.get("primaryKey").toString());
+
+                    Map<String, Object> actualDocumentMetadata = (Map<String, Object>) actualDocument.get("metadata");
+
+                    assertEquals(metadataSchemaVersion, (long) Long.valueOf(actualDocumentMetadata.get("schemaVersion").toString()));
+                    assertEquals(metadataDataVersion, (int) Integer.valueOf(actualDocumentMetadata.get("dataVersion").toString()));
+
+                    assertEquals(metadataSchemaId, actualDocumentMetadata.get("schemaId").toString());
+                    assertEquals(metadataDbTxId, (long) Long.valueOf(actualDocumentMetadata.get("dbTxId").toString()));
+                    assertEquals(metadataIndexTarget, actualDocumentMetadata.get("indexTarget").toString());
+                    assertEquals(metadataKey, actualDocumentMetadata.get("primaryKey").toString());
+
+                    complete.set(true);
+                })
+                .test()
+                .assertNoErrors();
+        assertThat(complete.get(), is(true));
+
+        ArgumentCaptor<String> msgCaptor = ArgumentCaptor.forClass(String.class);
+        Mockito.verify(contextLogger, Mockito.times(10)).info(msgCaptor.capture());
+
+        assertThat(msgCaptor.getAllValues().get(0), is("result.dbTxId = " + dbTxId));
+        assertThat(msgCaptor.getAllValues().get(1), is("result.deletedPrimaryKeys[0] = " + batchWriteDeletedKey));
+
+        // Assert documents in js
+        assertThat(msgCaptor.getAllValues().get(2), is("result.documents[0].payload = " + writeResultEntryDoc));
+        assertThat(msgCaptor.getAllValues().get(3), is("result.documents[0].primaryKey = " + writeResultEntryKey));
+
+        assertThat(msgCaptor.getAllValues().get(4), is("result.documents[0].metadata.schemaVersion = " + metadataSchemaVersion));
+        assertThat(msgCaptor.getAllValues().get(5), is("result.documents[0].metadata.dataVersion = " + metadataDataVersion));
+        assertThat(msgCaptor.getAllValues().get(6), is("result.documents[0].metadata.schemaId = " + metadataSchemaId));
+        assertThat(msgCaptor.getAllValues().get(7), is("result.documents[0].metadata.dbTxId = " + metadataDbTxId));
+        assertThat(msgCaptor.getAllValues().get(8), is("result.documents[0].metadata.indexTarget = " + metadataIndexTarget));
+        assertThat(msgCaptor.getAllValues().get(9), is("result.documents[0].metadata.primaryKey = " + metadataKey));
     }
 
     private Single<String> asyncExecute(HelloRequest request) {

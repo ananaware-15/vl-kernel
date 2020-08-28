@@ -10,12 +10,14 @@ import com.tracelink.dnp.api.context.worldview.tldb.query.ComparisonOperator;
 import com.tracelink.dnp.api.context.worldview.tldb.query.LogicalOperator;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Term;
+import com.tracelink.dnp.api.context.worldview.tldb.request.WriteBatch;
 import com.tracelink.dnp.api.context.worldview.tldb.result.Facet;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResultEntry;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResultEntry;
 import com.tracelink.dnp.api.context.worldview.tldb.result.DeleteResult;
+import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.JsTestEntity;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
@@ -811,8 +813,13 @@ public class TLDBClientJsTest extends JsTestBase  {
     }
 
     @Test
-    public void testTLDBBatchWrite() {
+    public void testTLDBBatchWrite() throws DnpException {
         final String message = "batchWrite";
+
+        var writeBatch = PowerMockito.mock(com.tracelink.dnp.api.context.worldview.tldb.request.WriteBatch.class);
+        // TODO: Assert writeBatch invocation per operation
+
+        PowerMockito.when(tldbClient.createWriteBatch()).thenReturn(writeBatch);
 
         // Mock Metadata
         int metadataDataVersion = 1;
@@ -851,7 +858,8 @@ public class TLDBClientJsTest extends JsTestBase  {
         var result = new WorldviewBatchWriteResultImpl(batchWriteResult);
 
         PowerMockito.when(tldbClient.batchWrite(any(), any())).thenAnswer(inv -> {
-            // TODO: Assert WriteBatch argument
+            WriteBatch batch = inv.getArgument(0);
+            assertNotNull(batch);
 
             WriteContext writeContext = inv.getArgument(1);
             assertFalse(writeContext.isSkipVerChk());

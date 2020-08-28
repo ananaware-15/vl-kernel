@@ -146,6 +146,22 @@ async function queryLatest(context, event) {
 async function insertOne(context, event) {
     const writeContext = context.worldview().tldb().createWriteContext();
     const result = await context.worldview().tldb().insertOne(event.message, writeContext);
+
+    console.log('result.dbTxId = ' + result.dbTxId);
+
+    // Documents
+    for (const document of result.documents) {
+       console.log('result.documents[0].payload = ' + document.payload);
+       console.log('result.documents[0].primaryKey = ' + document.primaryKey);
+
+       // Metadata
+       console.log('result.documents[0].metadata.schemaVersion = ' + document.metadata.schemaVersion);
+       console.log('result.documents[0].metadata.dataVersion = ' + document.metadata.dataVersion);
+       console.log('result.documents[0].metadata.schemaId = ' + document.metadata.schemaId);
+       console.log('result.documents[0].metadata.dbTxId = ' + document.metadata.dbTxId);
+       console.log('result.documents[0].metadata.indexTarget = ' + document.metadata.indexTarget);
+       console.log('result.documents[0].metadata.primaryKey = ' + document.metadata.primaryKey);
+    }
     return result;
 }
 

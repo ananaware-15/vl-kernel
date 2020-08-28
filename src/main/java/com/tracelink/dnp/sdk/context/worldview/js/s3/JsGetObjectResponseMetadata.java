@@ -1,12 +1,14 @@
 package com.tracelink.dnp.sdk.context.worldview.js.s3;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 
 import java.time.Instant;
 import java.util.Optional;
 
-@SuppressWarnings("unused")
+@JsClass(displayName = "S3GetObjectResponseMetadata",
+        description = "Metadata about an object in S3")
 public class JsGetObjectResponseMetadata {
     private Boolean deleteMarker;
     private String acceptRanges;

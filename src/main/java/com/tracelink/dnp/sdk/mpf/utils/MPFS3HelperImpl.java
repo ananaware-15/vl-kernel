@@ -80,8 +80,6 @@ public class MPFS3HelperImpl implements MPFS3Helper {
                 .flatMap(putObjectResponse -> {
                     MPFKafkaMessageInternal kafkaMessageInternal = new MPFKafkaMessageInternal();
                     kafkaMessageInternal.setS3ObjectId(s3ObjectId);
-                    // TODO will use s3 object version parameter once multi version support is introduced.
-                    // kafkaMessageInternal.setS3ObjectVersion();
                     kafkaMessageInternal.setMpfHeaderInternal(messageInternal.getMpfHeaderInternal());
                     kafkaMessageInternal.setDnpMessageHeaderInternal(messageInternal.getDnpMessageHeaderInternal());
                     return Single.just(kafkaMessageInternal);

@@ -311,8 +311,6 @@ public class TLDBWorkflowHelper {
                         data.put(JsonAttributes.WORKFLOW_BASE_STATE, condition.getData().getToState().getBaseState());
                         newObject.put("data", data);
                     });
-                    //TODO ^^^ Validation for Begin state not being defined ^^^
-
                     return Single.just(newObject.encode().get());
                 });
     }
@@ -341,6 +339,7 @@ public class TLDBWorkflowHelper {
                         .withOwnerId(context.headers().event().ownerId()));
         context.log().debug(
                 "Workflow TLDBClientRxImpl Initializing workflow state for new object");
+        //TODO Cache response to prevent strain on subsequent inserts
         return context.transport().events()
                 .send(READ_WORKFLOW_EVENT, WORKFLOW_MANAGER_APP_NAME,
                         request, WorkflowManagerReadWorkflowVersionResponseV1.class)

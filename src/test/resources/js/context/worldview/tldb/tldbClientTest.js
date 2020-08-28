@@ -214,7 +214,15 @@ async function deleteMany(context, event) {
 /** TLDB batchWrite example **/
 async function batchWrite(context, event) {
     const writeContext = context.worldview().tldb().createWriteContext();
-    const batch = context.worldview().tldb().createWriteBatch();
+    const batch = context.worldview().tldb().createWriteBatch()
+        .create('createJson')
+        .create(['createJson'])
+        .update('updateJson')
+        .update(['updateJson'])
+        .save('saveJson')
+        .save(['saveJson'])
+        .delete('deleteJson')
+        .delete(['deleteJson']);
     // TODO: add batch operations
 
     const result = await context.worldview().tldb().batchWrite(batch, writeContext);

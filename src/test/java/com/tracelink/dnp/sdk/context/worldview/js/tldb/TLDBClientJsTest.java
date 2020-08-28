@@ -19,7 +19,9 @@ import com.tracelink.dnp.api.context.worldview.tldb.result.DeleteResult;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.JsTestEntity;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
+import com.tracelink.dnp.sdk.context.worldview.result.WorldviewDeleteResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultImpl;
+import com.tracelink.dnp.sdk.context.worldview.result.WorldviewWriteResultImpl;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
@@ -532,9 +534,41 @@ public class TLDBClientJsTest extends JsTestBase  {
 
     @Test
     public void testTLDBInsertOne() {
+
         final String message = "insertOne";
-        MockTLDBWriteResult result = new MockTLDBWriteResult();
-        result.dbTxId = 200;
+
+        // Mock Metadata
+        int metadataDataVersion = 1;
+        long metadataDbTxId = 1;
+        String metadataIndexTarget = "indexTarget";
+        String metadataKey = "key";
+        String metadataSchemaId = "schema";
+        int metadataSchemaVersion = 1;
+
+        var resultEntryMetadata = PowerMockito.mock(com.tracelink.wv.common.model.misc.Metadata.class);
+        PowerMockito.when(resultEntryMetadata.getDataVersion()).thenReturn(metadataDataVersion);
+        PowerMockito.when(resultEntryMetadata.getDbTxId()).thenReturn(metadataDbTxId);
+        PowerMockito.when(resultEntryMetadata.getIndexTarget()).thenReturn(metadataIndexTarget);
+        PowerMockito.when(resultEntryMetadata.getKey()).thenReturn(metadataKey);
+        PowerMockito.when(resultEntryMetadata.getSchemaId()).thenReturn(metadataSchemaId);
+        PowerMockito.when(resultEntryMetadata.getSchemaVersion()).thenReturn(metadataSchemaVersion);
+
+        // Mock Write Result Entry
+        String writeResultEntryDoc = "doc";
+        String writeResultEntryKey = "key";
+
+        var writeResultEntry = PowerMockito.mock(com.tracelink.wv.client.result.WriteResultEntry.class);
+        PowerMockito.when(writeResultEntry.getDoc()).thenReturn(writeResultEntryDoc);
+        PowerMockito.when(writeResultEntry.getPrimaryKey()).thenReturn(writeResultEntryKey);
+        PowerMockito.when(writeResultEntry.getMetadata()).thenReturn(resultEntryMetadata);
+
+        // Mock Write Result
+        long dbTxId = 200;
+        var writeResult = PowerMockito.mock(com.tracelink.wv.client.result.WriteResult.class);
+        PowerMockito.when(writeResult.getDbTxId()).thenReturn(dbTxId);
+        PowerMockito.when(writeResult.getDocuments()).thenReturn(List.of(writeResultEntry));
+
+        var result = new WorldviewWriteResultImpl(writeResult);
 
         PowerMockito.when(tldbClient.insertOne(anyString(), any())).thenAnswer(inv -> {
             String value = inv.getArgument(0);
@@ -551,13 +585,47 @@ public class TLDBClientJsTest extends JsTestBase  {
 
                     Map<String, Object> response = Json.decodeValue(data, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
 
-                    long dbTxId = Long.parseLong(response.get("dbTxId").toString());
-                    assertEquals(result.dbTxId, dbTxId);
+                    long actualDbTxId = Long.parseLong(response.get("dbTxId").toString());
+                    assertEquals(dbTxId, actualDbTxId);
+
+                    // Assert documents
+                    List<Map<String, Object>> actualDocuments = (List<Map<String, Object>>) response.get("documents");
+                    assertEquals(1, actualDocuments.size());
+                    Map<String, Object> actualDocument = actualDocuments.get(0);
+
+                    assertEquals(writeResultEntryDoc, actualDocument.get("payload").toString());
+                    assertEquals(writeResultEntryKey, actualDocument.get("primaryKey").toString());
+
+                    Map<String, Object> actualDocumentMetadata = (Map<String, Object>) actualDocument.get("metadata");
+
+                    assertEquals(metadataSchemaVersion, (long) Long.valueOf(actualDocumentMetadata.get("schemaVersion").toString()));
+                    assertEquals(metadataDataVersion, (int) Integer.valueOf(actualDocumentMetadata.get("dataVersion").toString()));
+
+                    assertEquals(metadataSchemaId, actualDocumentMetadata.get("schemaId").toString());
+                    assertEquals(metadataDbTxId, (long) Long.valueOf(actualDocumentMetadata.get("dbTxId").toString()));
+                    assertEquals(metadataIndexTarget, actualDocumentMetadata.get("indexTarget").toString());
+                    assertEquals(metadataKey, actualDocumentMetadata.get("primaryKey").toString());
+
                     complete.set(true);
                 })
                 .test()
                 .assertNoErrors();
         assertThat(complete.get(), is(true));
+
+        ArgumentCaptor<String> msgCaptor = ArgumentCaptor.forClass(String.class);
+        Mockito.verify(contextLogger, Mockito.times(9)).info(msgCaptor.capture());
+        assertThat(msgCaptor.getAllValues().get(0), is("result.dbTxId = " + dbTxId));
+
+        // Assert documents in js
+        assertThat(msgCaptor.getAllValues().get(1), is("result.documents[0].payload = " + writeResultEntryDoc));
+        assertThat(msgCaptor.getAllValues().get(2), is("result.documents[0].primaryKey = " + writeResultEntryKey));
+
+        assertThat(msgCaptor.getAllValues().get(3), is("result.documents[0].metadata.schemaVersion = " + metadataSchemaVersion));
+        assertThat(msgCaptor.getAllValues().get(4), is("result.documents[0].metadata.dataVersion = " + metadataDataVersion));
+        assertThat(msgCaptor.getAllValues().get(5), is("result.documents[0].metadata.schemaId = " + metadataSchemaId));
+        assertThat(msgCaptor.getAllValues().get(6), is("result.documents[0].metadata.dbTxId = " + metadataDbTxId));
+        assertThat(msgCaptor.getAllValues().get(7), is("result.documents[0].metadata.indexTarget = " + metadataIndexTarget));
+        assertThat(msgCaptor.getAllValues().get(8), is("result.documents[0].metadata.primaryKey = " + metadataKey));
     }
 
     @Test
@@ -661,8 +729,15 @@ public class TLDBClientJsTest extends JsTestBase  {
     @Test
     public void testTLDBDeleteOne() {
         final String message = "deleteOne";
-        MockTLDBDeleteResult result = new MockTLDBDeleteResult();
-        result.dbTxId = 200;
+
+        long dbTxId = 200;
+        String key = "key";
+
+        var deleteResult = PowerMockito.mock(com.tracelink.wv.client.result.DeleteResult.class);
+        PowerMockito.when(deleteResult.getDbTxId()).thenReturn(dbTxId);
+        PowerMockito.when(deleteResult.getKeys()).thenReturn(List.of(key));
+
+        var result = new WorldviewDeleteResultImpl(deleteResult);
 
         PowerMockito.when(tldbClient.deleteOne(anyString(), any())).thenAnswer(inv -> {
             String value = inv.getArgument(0);
@@ -679,13 +754,24 @@ public class TLDBClientJsTest extends JsTestBase  {
 
                     Map<String, Object> response = Json.decodeValue(data, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
 
-                    long dbTxId = Long.parseLong(response.get("dbTxId").toString());
-                    assertEquals(result.dbTxId, dbTxId);
+                    long actualDbTxId = Long.parseLong(response.get("dbTxId").toString());
+                    assertEquals(dbTxId, actualDbTxId);
+
+                    List<String> actualKeys = (List<String>) response.get("keys");
+                    assertEquals(1, actualKeys.size());
+                    assertEquals(key, actualKeys.get(0));
+
                     complete.set(true);
                 })
                 .test()
                 .assertNoErrors();
         assertThat(complete.get(), is(true));
+
+        ArgumentCaptor<String> msgCaptor = ArgumentCaptor.forClass(String.class);
+        Mockito.verify(contextLogger, Mockito.times(2)).info(msgCaptor.capture());
+
+        assertThat(msgCaptor.getAllValues().get(0), is("result.dbTxId = " + dbTxId));
+        assertThat(msgCaptor.getAllValues().get(1), is("result.documents[0].keys[0] = " + key));
     }
 
     @Test

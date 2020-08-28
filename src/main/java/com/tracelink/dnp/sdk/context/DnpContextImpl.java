@@ -13,6 +13,7 @@ import com.tracelink.dnp.api.context.transport.TransportClient;
 import com.tracelink.dnp.api.context.worldview.S3Client;
 import com.tracelink.dnp.api.context.worldview.TLDBClient;
 import com.tracelink.dnp.api.context.worldview.WorldviewClient;
+import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
 import com.tracelink.dnp.sdk.context.configuration.ConfigurationClientImpl;
 import com.tracelink.dnp.sdk.context.headers.HeadersImpl;
@@ -67,7 +68,7 @@ public class DnpContextImpl implements DnpContext {
                 .flatMap(tokenClient -> {
                     this.headers = new HeadersImpl(builder.getHeader(), tokenClient);
                     this.policyClient = new DnpPolicyClientImpl(builder, tokenClient);
-                    return initWorldview(builder.getVertx(), this.headers, builder.getModuleContext());
+                    return initWorldview(builder.getVertx(), this.headers, builder.getModuleContext(), tokenClient);
                 })
                 .map(wv -> {
                     this.worldviewClient = wv;
@@ -75,9 +76,10 @@ public class DnpContextImpl implements DnpContext {
                 });
     }
 
-    private Maybe<WorldviewClient> initWorldview(Vertx vertx, Headers headers, ModuleContext moduleContext) {
+    private Maybe<WorldviewClient> initWorldview(Vertx vertx, Headers headers, ModuleContext moduleContext,
+                                                 TLAuthzTokenClient tokenClient) {
         if (EnvironmentUtils.isWvEnabled()) {
-            return getTldb(vertx, headers)
+            return getTldb(vertx, headers, tokenClient)
                     .map(tldb -> WorldviewClientImpl.builder()
                             .withTLDB(tldb)
                             .withS3(getS3(headers.event(), logger, moduleContext))
@@ -90,7 +92,7 @@ public class DnpContextImpl implements DnpContext {
 
     }
 
-    private Maybe<TLDBClient> getTldb(Vertx vertx, Headers headers) {
+    private Maybe<TLDBClient> getTldb(Vertx vertx, Headers headers, TLAuthzTokenClient tokenClient) {
         String appName = headers.event().appName();
         String dataspace = headers.event().dataSpace();
         String dbName = String.format("%s-%s-db", appName, dataspace);
@@ -101,7 +103,8 @@ public class DnpContextImpl implements DnpContext {
                         .setDataspace(dataspace)
                         .build())
                 .map(TLDBClientImpl::new)
-                .map(tldb -> tldb.setContext(this));
+                .map(tldb -> tldb.setContext(this))
+                .map(tldb -> tldb.setTLAuthzTokenClient(tokenClient));
     }
 
     private static S3Client getS3(EventHeaders eventHeaders, ContextLogger logger, ModuleContext moduleContext) {

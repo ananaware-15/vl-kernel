@@ -1,6 +1,8 @@
 package com.tracelink.dnp.sdk.context.worldview.js.s3;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.tracelink.dnp.sdk.annotations.js.JsClass;
+import com.tracelink.dnp.sdk.annotations.js.JsProperty;
 import software.amazon.awssdk.services.s3.model.CommonPrefix;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
 
@@ -10,6 +12,8 @@ import java.util.stream.Collectors;
 import static org.apache.commons.collections4.ListUtils.emptyIfNull;
 
 @SuppressWarnings("unused")
+@JsClass(displayName = "S3ListObjectsResponse",
+        description = "Summary information about the objects in an S3 bucket")
 public class JsListObjectsResponse {
 
     private Boolean isTruncated;
@@ -63,6 +67,11 @@ public class JsListObjectsResponse {
         return this;
     }
 
+    @JsonProperty("contents")
+    @JsProperty(type = JsListObject.class,
+            isArray = true,
+            name = "contents",
+            description = "Array of S3ListObjects that represent the objects in the bucket")
     public List<JsListObject> getContents() {
         return contents;
     }

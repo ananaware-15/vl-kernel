@@ -1,12 +1,15 @@
 package com.tracelink.dnp.sdk.context.worldview.js.s3;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import software.amazon.awssdk.services.s3.model.Owner;
 import software.amazon.awssdk.services.s3.model.S3Object;
 
 import java.time.Instant;
 import java.util.Optional;
 
+@JsClass(displayName = "S3ListObject",
+        description = "Summary information about an object in an S3 bucket")
 public class JsListObject {
 
     private String key;

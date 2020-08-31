@@ -530,8 +530,9 @@ public class TLKernelVerticle extends TLBaseVerticle {
     }
 
     private String getArtifactName(ModuleContext moduleContext) {
-        return StringUtils.equals(moduleContext.getModuleType(),
-                JS_MODULE) ? moduleContext.getJsFile() : moduleContext.getJar();
+        return StringUtils.equals(moduleContext.getModuleType(), JS_MODULE) 
+                ? moduleContext.getJsFile() 
+                : moduleContext.getJar();
     }
 
     static class DeploymentData {

@@ -1,6 +1,8 @@
 package com.tracelink.dnp.sdk.context.worldview.js;
 
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
+import com.tracelink.dnp.sdk.annotations.js.JsFunction;
+import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.context.js.JsPromisify;
 import com.tracelink.dnp.sdk.context.worldview.js.s3.S3ClientJs;
 import com.tracelink.dnp.sdk.context.worldview.js.tldb.TLDBClientJs;
@@ -29,6 +31,11 @@ public class WorldviewClientJs {
      *
      * @return TLDB client instance
      */
+    @JsFunction(description = "The TLDB client.",
+            parameters = {},
+            returnType = @JsReturnType(
+                    type = TLDBClientJs.class,
+                    description = "The TraceLink database client instance."))
     @HostAccess.Export
     public TLDBClientJs tldb() {
         return tldbClient;
@@ -39,6 +46,9 @@ public class WorldviewClientJs {
      *
      * @return S3 client instance
      */
+    @JsFunction(description = "The S3 client.",
+            parameters = {},
+            returnType = @JsReturnType(type = TLDBClientJs.class, description = "The S3 client instance."))
     @HostAccess.Export
     public S3ClientJs s3() {
         return s3Client;

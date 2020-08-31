@@ -135,6 +135,7 @@ public class TLDBClientJs {
     /**
      * Scans the documents.
      * @param value - The value.
+     * @param count - The count.
      * @param readContext - The read context.
      * @return - The read result.
      */
@@ -147,6 +148,7 @@ public class TLDBClientJs {
     /**
      * Scans the latest documents.
      * @param value - The value.
+     * @param count - The count.
      * @param readContext - The read context.
      * @return - The read result.
      */
@@ -255,7 +257,7 @@ public class TLDBClientJs {
     /**
      * Creates a write batch.
      * @return - The write batch.
-     * @throws DnpException
+     * @throws DnpException - The exception.
      */
     @HostAccess.Export
     public Value createWriteBatch() throws DnpException {

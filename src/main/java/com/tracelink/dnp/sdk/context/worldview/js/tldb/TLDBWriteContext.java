@@ -67,7 +67,7 @@ public class TLDBWriteContext {
     /**
      * Builds TLDBWriteContext createIfNotExist parameter.
      * @param value - The value to set createIfNotExist.
-     * @return
+     * @return TLDBWriteContext
      */
     @HostAccess.Export
     public TLDBWriteContext withCreateIfNotExist(boolean value) {

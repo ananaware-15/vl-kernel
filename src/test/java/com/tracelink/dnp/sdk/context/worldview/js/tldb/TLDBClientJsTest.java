@@ -26,6 +26,7 @@ import com.tracelink.dnp.sdk.context.worldview.result.WorldviewDeleteResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewWriteResultImpl;
 import com.tracelink.dnp.sdk.models.HelloRequest;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import com.tracelink.wv.client.result.WorldviewBatchWriteResult;
@@ -58,6 +59,7 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.assertFalse;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 
 @RunWith(PowerMockRunner.class)
@@ -817,7 +819,66 @@ public class TLDBClientJsTest extends JsTestBase  {
         final String message = "batchWrite";
 
         var writeBatch = PowerMockito.mock(com.tracelink.dnp.api.context.worldview.tldb.request.WriteBatch.class);
-        // TODO: Assert writeBatch invocation per operation
+        // TODO: Assert writeBatch invocation per WriteOptions methods
+        PowerMockito.when(writeBatch.create(anyString())).thenAnswer(inv -> {
+            String json = inv.getArgument(0);
+            assertEquals("createJson", json);
+
+            return Try.success(writeBatch);
+        });
+
+        PowerMockito.when(writeBatch.create(anyList())).thenAnswer(inv -> {
+            List<String> list = inv.getArgument(0);
+            assertEquals(1, list.size());
+            assertEquals("createJson", list.get(0));
+
+            return Try.success(writeBatch);
+        });
+
+        PowerMockito.when(writeBatch.update(anyString())).thenAnswer(inv -> {
+            String json = inv.getArgument(0);
+            assertEquals("updateJson", json);
+
+            return Try.success(writeBatch);
+        });
+
+        PowerMockito.when(writeBatch.update(anyList())).thenAnswer(inv -> {
+            List<String> list = inv.getArgument(0);
+            assertEquals(1, list.size());
+            assertEquals("updateJson", list.get(0));
+
+            return Try.success(writeBatch);
+        });
+
+        PowerMockito.when(writeBatch.save(anyString())).thenAnswer(inv -> {
+            String json = inv.getArgument(0);
+            assertEquals("saveJson", json);
+
+            return Try.success(writeBatch);
+        });
+
+        PowerMockito.when(writeBatch.save(anyList())).thenAnswer(inv -> {
+            List<String> list = inv.getArgument(0);
+            assertEquals(1, list.size());
+            assertEquals("saveJson", list.get(0));
+
+            return Try.success(writeBatch);
+        });
+
+        PowerMockito.when(writeBatch.delete(anyString())).thenAnswer(inv -> {
+            String json = inv.getArgument(0);
+            assertEquals("deleteJson", json);
+
+            return Try.success(writeBatch);
+        });
+
+        PowerMockito.when(writeBatch.delete(anyList())).thenAnswer(inv -> {
+            List<String> list = inv.getArgument(0);
+            assertEquals(1, list.size());
+            assertEquals("deleteJson", list.get(0));
+
+            return Try.success(writeBatch);
+        });
 
         PowerMockito.when(tldbClient.createWriteBatch()).thenReturn(writeBatch);
 

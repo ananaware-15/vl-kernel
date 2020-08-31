@@ -29,6 +29,9 @@ async function handleEvent(context, event) {
         case 'updateString':
             return await updateString(s3, event);
 
+        case 'list':
+            return await list(s3, event);
+
         case 'deleteObject':
             return await deleteObject(s3, event);
 
@@ -123,6 +126,18 @@ async function updateString(s3, event) {
         'eTag': good.eTag,
         'expiration': good.expiration,
         'versionId': good.versionId
+    };
+}
+
+async function list(s3, event) {
+    let initial = await s3.listObjects(event.s3Type, event.key);
+    let next = await s3.listNextBatchOfObjects(event.s3Type, event.key, initial.continuationToken);
+
+    return {
+        'initial': JSON.stringify(initial),
+        'next': JSON.stringify(next),
+        'initial.contents[0].ownerId': initial.contents[0].ownerId,
+        'next.contents[0].ownerId': next.contents[0].ownerId
     };
 }
 

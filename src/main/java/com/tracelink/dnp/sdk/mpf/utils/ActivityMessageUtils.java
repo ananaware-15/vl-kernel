@@ -17,12 +17,8 @@ import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackEntryInternal;
 import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Single;
 
-import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
-
-import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
-import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.updateMPFContextForHistory;
 
 /**
  * Util class for activity message
@@ -39,7 +35,7 @@ public class ActivityMessageUtils {
     public static Single<MessageInternal> createActivityMessageInternal(MessageInternal preMessageInternal,
                                                                         TLActivityMessageReturnSuccess successMsg) {
         //TODO Null check and messageType/messageService config check
-        return Single.just(updateMPFContextForHistory(preMessageInternal))
+        return Single.just(MessageUtils.updateMPFContextForHistory(preMessageInternal))
                 .flatMap(messageInternal ->
                         generateMPFHeaderForActivity(messageInternal, successMsg.getMessageType()))
                 .map(mpfHeaderInternal -> {
@@ -62,6 +58,7 @@ public class ActivityMessageUtils {
     private static Single<MPFHeaderInternal> generateMPFHeaderForActivity(MessageInternal messageInternal,
                                                                           String messageType) {
         MPFContextInternal mpfContextInternal = messageInternal.getMpfContextInternal();
+        MessageUtils.bumpUpMessageVersion(mpfContextInternal);
         // Pop the latest entry from stack for the caller
         List<MPFStackEntryInternal> stack = mpfContextInternal.getMpfStackInternal().getStack();
         stack.sort(Comparator.comparingInt(MPFStackEntryInternal::getSequenceNumber));
@@ -76,7 +73,7 @@ public class ActivityMessageUtils {
                     mpfHeaderInternal.setDestinationMessageService(latestEntry.getReturnMessageService());
                     mpfHeaderInternal.setInputMessageType(messageType);
                     mpfHeaderInternal.setMessageClass(MPFMessageClass.RESPONSE);
-                    mpfHeaderInternal.setPublishTime(getTimeNow());
+                    mpfHeaderInternal.setPublishTime(MessageUtils.getTimeNow());
                     return mpfHeaderInternal;
                 });
     }

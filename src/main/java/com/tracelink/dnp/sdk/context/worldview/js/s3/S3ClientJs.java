@@ -2,23 +2,21 @@ package com.tracelink.dnp.sdk.context.worldview.js.s3;
 
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
+import com.tracelink.dnp.sdk.annotations.js.JsFunction;
+import com.tracelink.dnp.sdk.annotations.js.JsParameter;
+import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.context.js.JsPromisify;
-import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
 import io.vertx.core.json.JsonObject;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;
 
 import java.nio.charset.StandardCharsets;
-import java.util.Arrays;
 import java.util.Optional;
 
 import static org.apache.commons.lang3.StringUtils.EMPTY;
 
 public class S3ClientJs {
-
-    private static final String S3TYPE_FAIL_FORMAT = "Invalid S3Type '%s', expecting one of "
-            + Arrays.toString(S3TypeEnum.values());
 
     private final S3ClientRx delegate;
     private final JsPromisify jsPromisify;
@@ -35,9 +33,20 @@ public class S3ClientJs {
      * @param keyRelative - Message specific suffix string to be appended to keyPrefix
      * @return True if object exists; false otherwise
      */
+    @JsFunction(description = "Check whether an object exists in S3",
+            parameters = {
+                    @JsParameter(type = JsS3Type.class,
+                            name = "s3Type",
+                            description = "S3 compartment type"),
+                    @JsParameter(type = String.class,
+                            name = "keyRelative",
+                            description = "Message specific suffix string to be appended to keyPrefix")
+            },
+            returnType = @JsReturnType(type = Boolean.class,
+                    description = "True if object exists; false otherwise"))
     @HostAccess.Export
     public Value doesObjectExist(String s3Type, String keyRelative) {
-        S3TypeEnum s3TypeEnum = convertS3Type(s3Type);
+        S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
         var result = delegate.doesObjectExist(s3TypeEnum, keyRelative);
         return jsPromisify.toPromiseBoolean(result);
     }
@@ -51,7 +60,7 @@ public class S3ClientJs {
      */
     @HostAccess.Export
     public Value getObject(String s3Type, String keyRelative) {
-        S3TypeEnum s3TypeEnum = convertS3Type(s3Type);
+        S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
         var result = delegate.getObject(s3TypeEnum, keyRelative)
                 .map(JsGetObjectResponse::fromAwsResponse)
                 .defaultIfEmpty(new JsGetObjectResponse())
@@ -68,7 +77,7 @@ public class S3ClientJs {
      */
     @HostAccess.Export
     public Value getString(String s3Type, String keyRelative) {
-        S3TypeEnum s3TypeEnum = convertS3Type(s3Type);
+        S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
         var result = delegate.getString(s3TypeEnum, keyRelative)
                 .defaultIfEmpty(EMPTY)
                 .flatMapSingle(str -> Single.fromCallable(() -> str));
@@ -98,7 +107,7 @@ public class S3ClientJs {
      */
     @HostAccess.Export
     public Value putString(String s3Type, String keyRelative, String data) {
-        S3TypeEnum s3TypeEnum = convertS3Type(s3Type);
+        S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
         var result = delegate.putString(s3TypeEnum, keyRelative, data)
                 .map(JsPutObjectResponse::fromAwsResponse);
         return jsPromisify.toPromiseJson(result);
@@ -128,9 +137,47 @@ public class S3ClientJs {
      */
     @HostAccess.Export
     public Value updateString(String s3Type, String keyRelative, String data) {
-        S3TypeEnum s3TypeEnum = convertS3Type(s3Type);
+        S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
         var result = delegate.updateString(s3TypeEnum, keyRelative, data)
                 .map(JsPutObjectResponse::fromAwsResponse);
+        return jsPromisify.toPromiseJson(result);
+    }
+
+    /**
+     * Returns a list of summary information about the objects in the specified
+     * bucket. Depending on the request parameters, additional information is returned,
+     * such as common prefixes if a delimiter was specified. List
+     * results are <i>always</i> returned in lexicographic (alphabetical) order.
+     *
+     * @param s3Type      - S3 compartment type
+     * @param keyRelative - Message specific suffix string to be appended to keyPrefix
+     * @return An object containing the information returned by Amazon S3
+     */
+    @HostAccess.Export
+    public Value listObjects(String s3Type, String keyRelative) {
+        S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
+        var result = delegate.listObjects(s3TypeEnum, keyRelative)
+                .map(JsListObjectsResponse::fromAwsResponse)
+                .defaultIfEmpty(new JsListObjectsResponse())
+                .flatMapSingle(resp -> Single.fromCallable(() -> resp));
+        return jsPromisify.toPromiseJson(result);
+    }
+
+    /**
+     * Used to fetch the next batch of object listings from S3 following an initial call to {@code listObjects}.
+     *
+     * @param s3Type            - S3 compartment type
+     * @param keyRelative       - Message specific suffix string to be appended to keyPrefix
+     * @param continuationToken - The AWS S3 metadata field representing the next page of results
+     * @return An object containing the information returned by Amazon S3
+     */
+    @HostAccess.Export
+    public Value listNextBatchOfObjects(String s3Type, String keyRelative, String continuationToken) {
+        S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
+        var result = delegate.listNextBatchOfObjects(s3TypeEnum, keyRelative, continuationToken)
+                .map(JsListObjectsResponse::fromAwsResponse)
+                .defaultIfEmpty(new JsListObjectsResponse())
+                .flatMapSingle(resp -> Single.fromCallable(() -> resp));
         return jsPromisify.toPromiseJson(result);
     }
 
@@ -143,7 +190,7 @@ public class S3ClientJs {
      */
     @HostAccess.Export
     public Value deleteObject(String s3Type, String keyRelative) {
-        S3TypeEnum s3TypeEnum = convertS3Type(s3Type);
+        S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
         var result = delegate.delObject(s3TypeEnum, keyRelative);
         return jsPromisify.toPromiseBoolean(result);
     }
@@ -158,7 +205,7 @@ public class S3ClientJs {
      */
     @HostAccess.Export
     public Value getPresignedUrl(String s3Type, String keyRelative, int signatureDurationInMinutes) {
-        S3TypeEnum s3TypeEnum = convertS3Type(s3Type);
+        S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
         var result = delegate.getPresignedUrl(s3TypeEnum, keyRelative, signatureDurationInMinutes);
         return jsPromisify.toPromiseString(result);
     }
@@ -176,12 +223,5 @@ public class S3ClientJs {
                 .map(JsonObject::new)
                 .map(JsonObject::getMap);
         return jsPromisify.toPromiseJson(result);
-    }
-
-    private S3TypeEnum convertS3Type(String s3Type) {
-        return Try.ofNullable(s3Type)
-                .map(String::toUpperCase)
-                .map(S3TypeEnum::valueOf)
-                .orElseThrow(ex -> new IllegalArgumentException(String.format(S3TYPE_FAIL_FORMAT, s3Type)));
     }
 }

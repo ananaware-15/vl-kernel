@@ -12,6 +12,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.rx.AwsHubRx;
+import com.tracelink.dnp.sdk.mpf.message.MPFContextInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFKafkaMessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import io.reactivex.Maybe;
@@ -74,8 +75,7 @@ public class MPFS3HelperImpl implements MPFS3Helper {
     public Single<MPFKafkaMessageInternal> saveMPFMessageToS3(MessageInternal messageInternal) {
         S3ClientRx s3Client = AwsHubRx.getInstance(contextLogger, moduleContext)
                 .getS3ClientRx(messageInternal.getDnpMessageHeaderInternal());
-        String messageProcessingId = messageInternal.getMpfContextInternal().getMessageProcessingId();
-        String s3ObjectId = generateS3ObjectId(messageProcessingId);
+        String s3ObjectId = generateS3ObjectId(messageInternal.getMpfContextInternal());
         return s3Client.putString(S3TypeEnum.DYNAMIC, s3ObjectId, Json.encode(messageInternal))
                 .flatMap(putObjectResponse -> {
                     MPFKafkaMessageInternal kafkaMessageInternal = new MPFKafkaMessageInternal();
@@ -89,17 +89,11 @@ public class MPFS3HelperImpl implements MPFS3Helper {
     }
 
     /**
-     * Generates a unique relative key for s3 using a combination of message processing id
-     * from the context header and the current time in milliseconds.
-     * relative key should be in the form of message-processing-id-current-time-in-millis/
-     * ie. 123456789-1591899156854/
-     * full s3 key should be in the form of bucket-type/dataspace/app-name/relative-key
-     * ie. dynamic/default/application-manager/123456789-1591899156854/
-     *
-     * @param messageProcessingId the message processing id of this message.
-     * @return the generated s3 object id.
+     * Generates a unique relative key for s3 using a combination of message processing id and the version
+     * @param mpfContextInternal    - mpfContextInternal
+     * @return  the generated s3 object id.
      */
-    private static String generateS3ObjectId(String messageProcessingId) {
-        return String.format("%s-%s", messageProcessingId, String.valueOf(System.currentTimeMillis()));
+    private static String generateS3ObjectId(MPFContextInternal mpfContextInternal) {
+        return String.format("%s-%s", mpfContextInternal.getMessageProcessingId(), mpfContextInternal.getVersion());
     }
 }

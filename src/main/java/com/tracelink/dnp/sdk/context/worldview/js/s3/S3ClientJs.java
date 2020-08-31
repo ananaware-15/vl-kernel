@@ -6,6 +6,7 @@ import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.context.js.JsPromisify;
+import com.tracelink.dnp.sdk.handlers.events.js.JsTLObject;
 import io.reactivex.Single;
 import io.vertx.core.json.JsonObject;
 import org.graalvm.polyglot.HostAccess;
@@ -58,13 +59,25 @@ public class S3ClientJs {
      * @param keyRelative - Message specific suffix string to be appended to keyPrefix
      * @return An object containing the metadata and contents of the object in S3; empty if object is not found
      */
+    @JsFunction(description = "Gets an object from S3",
+            parameters = {
+                    @JsParameter(type = JsS3Type.class,
+                            name = "s3Type",
+                            description = "S3 compartment type"),
+                    @JsParameter(type = String.class,
+                            name = "keyRelative",
+                            description = "Message specific suffix string to be appended to keyPrefix")
+            },
+            returnType = @JsReturnType(type = JsGetObjectResponse.class,
+                    description = "An object containing the metadata and contents of the object in S3;"
+                            + " empty if object is not found"))
     @HostAccess.Export
     public Value getObject(String s3Type, String keyRelative) {
         S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
         var result = delegate.getObject(s3TypeEnum, keyRelative)
                 .map(JsGetObjectResponse::fromAwsResponse)
                 .defaultIfEmpty(new JsGetObjectResponse())
-                .flatMapSingle(map -> Single.fromCallable(() -> map));
+                .flatMapSingle(resp -> Single.fromCallable(() -> resp));
         return jsPromisify.toPromiseJson(result);
     }
 
@@ -75,6 +88,18 @@ public class S3ClientJs {
      * @param keyRelative - Message specific suffix string to be appended to keyPrefix
      * @return String representation of the object in S3; empty string if the object is not found
      */
+    @JsFunction(description = "Retrieves and decodes the contents of an S3 object to a String",
+            parameters = {
+                    @JsParameter(type = JsS3Type.class,
+                            name = "s3Type",
+                            description = "S3 compartment type"),
+                    @JsParameter(type = String.class,
+                            name = "keyRelative",
+                            description = "Message specific suffix string to be appended to keyPrefix")
+            },
+            returnType = @JsReturnType(type = String.class,
+                    description = "String representation of the object in S3;"
+                            + " empty string if the object is not found"))
     @HostAccess.Export
     public Value getString(String s3Type, String keyRelative) {
         S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
@@ -92,6 +117,20 @@ public class S3ClientJs {
      * @param data        - Data to upload
      * @return An object containing the information returned by Amazon S3
      */
+    @JsFunction(description = "Uploads an object to S3",
+            parameters = {
+                    @JsParameter(type = JsS3Type.class,
+                            name = "s3Type",
+                            description = "S3 compartment type"),
+                    @JsParameter(type = String.class,
+                            name = "keyRelative",
+                            description = "Message specific suffix string to be appended to keyPrefix"),
+                    @JsParameter(type = JsTLObject.class,
+                            name = "data",
+                            description = "Data to upload")
+            },
+            returnType = @JsReturnType(type = JsPutObjectResponse.class,
+                    description = "An object containing the information returned by Amazon S3"))
     @HostAccess.Export
     public Value putObject(String s3Type, String keyRelative, JsonObject data) {
         return putString(s3Type, keyRelative, Optional.ofNullable(data).map(JsonObject::encode).orElse(EMPTY));
@@ -105,6 +144,20 @@ public class S3ClientJs {
      * @param data        - Data to upload
      * @return An object containing the information returned by Amazon S3
      */
+    @JsFunction(description = "Encodes a String into the contents of an S3 object",
+            parameters = {
+                    @JsParameter(type = JsS3Type.class,
+                            name = "s3Type",
+                            description = "S3 compartment type"),
+                    @JsParameter(type = String.class,
+                            name = "keyRelative",
+                            description = "Message specific suffix string to be appended to keyPrefix"),
+                    @JsParameter(type = String.class,
+                            name = "data",
+                            description = "Data to upload")
+            },
+            returnType = @JsReturnType(type = JsPutObjectResponse.class,
+                    description = "An object containing the information returned by Amazon S3"))
     @HostAccess.Export
     public Value putString(String s3Type, String keyRelative, String data) {
         S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
@@ -121,6 +174,20 @@ public class S3ClientJs {
      * @param data        - Data to upload
      * @return An object containing the information returned by Amazon S3
      */
+    @JsFunction(description = "Uploads an object to S3, will fail if object does not already exist",
+            parameters = {
+                    @JsParameter(type = JsS3Type.class,
+                            name = "s3Type",
+                            description = "S3 compartment type"),
+                    @JsParameter(type = String.class,
+                            name = "keyRelative",
+                            description = "Message specific suffix string to be appended to keyPrefix"),
+                    @JsParameter(type = JsTLObject.class,
+                            name = "data",
+                            description = "Data to upload")
+            },
+            returnType = @JsReturnType(type = JsPutObjectResponse.class,
+                    description = "An object containing the information returned by Amazon S3"))
     @HostAccess.Export
     public Value updateObject(String s3Type, String keyRelative, JsonObject data) {
         return updateString(s3Type, keyRelative, Optional.ofNullable(data).map(JsonObject::encode).orElse(EMPTY));
@@ -135,6 +202,21 @@ public class S3ClientJs {
      * @param data        - Data to upload
      * @return An object containing the information returned by Amazon S3
      */
+    @JsFunction(description = "Encodes a String into the contents of an S3 object, "
+            + "will fail if object does not already exist",
+            parameters = {
+                    @JsParameter(type = JsS3Type.class,
+                            name = "s3Type",
+                            description = "S3 compartment type"),
+                    @JsParameter(type = String.class,
+                            name = "keyRelative",
+                            description = "Message specific suffix string to be appended to keyPrefix"),
+                    @JsParameter(type = String.class,
+                            name = "data",
+                            description = "Data to upload")
+            },
+            returnType = @JsReturnType(type = JsPutObjectResponse.class,
+                    description = "An object containing the information returned by Amazon S3"))
     @HostAccess.Export
     public Value updateString(String s3Type, String keyRelative, String data) {
         S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
@@ -145,14 +227,26 @@ public class S3ClientJs {
 
     /**
      * Returns a list of summary information about the objects in the specified
-     * bucket. Depending on the request parameters, additional information is returned,
-     * such as common prefixes if a delimiter was specified. List
-     * results are <i>always</i> returned in lexicographic (alphabetical) order.
+     * bucket. List results are <i>always</i> returned in lexicographic (alphabetical) order.
      *
      * @param s3Type      - S3 compartment type
      * @param keyRelative - Message specific suffix string to be appended to keyPrefix
      * @return An object containing the information returned by Amazon S3
      */
+    @JsFunction(description = "Returns a list of summary information about the objects in the specified bucket. "
+            + "List results are always returned in lexicographic (alphabetical) order. "
+            + "If the response object indicates the results are truncated more objects remain, use "
+            + "'listNextBatchOfObjects' with the continuationToken to retrieve the next batch.",
+            parameters = {
+                    @JsParameter(type = JsS3Type.class,
+                            name = "s3Type",
+                            description = "S3 compartment type"),
+                    @JsParameter(type = String.class,
+                            name = "keyRelative",
+                            description = "Message specific suffix string to be appended to keyPrefix")
+            },
+            returnType = @JsReturnType(type = JsListObjectsResponse.class,
+                    description = "An object containing the information returned by Amazon S3"))
     @HostAccess.Export
     public Value listObjects(String s3Type, String keyRelative) {
         S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
@@ -171,6 +265,23 @@ public class S3ClientJs {
      * @param continuationToken - The AWS S3 metadata field representing the next page of results
      * @return An object containing the information returned by Amazon S3
      */
+    @JsFunction(description = "Returns the next batch of summary information about the objects in the bucket. "
+            + "List results are always returned in lexicographic (alphabetical) order. "
+            + "If the response object indicates the results are truncated more objects remain, use "
+            + "'listNextBatchOfObjects' with the continuationToken to retrieve the next batch.",
+            parameters = {
+                    @JsParameter(type = JsS3Type.class,
+                            name = "s3Type",
+                            description = "S3 compartment type"),
+                    @JsParameter(type = String.class,
+                            name = "keyRelative",
+                            description = "Message specific suffix string to be appended to keyPrefix"),
+                    @JsParameter(type = String.class,
+                            name = "continuationToken",
+                            description = "The AWS S3 metadata field representing the next page of results")
+            },
+            returnType = @JsReturnType(type = JsListObjectsResponse.class,
+                    description = "An object containing the information returned by Amazon S3"))
     @HostAccess.Export
     public Value listNextBatchOfObjects(String s3Type, String keyRelative, String continuationToken) {
         S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
@@ -188,6 +299,17 @@ public class S3ClientJs {
      * @param keyRelative - Message specific suffix string to be appended to keyPrefix
      * @return True if the item was deleted; false otherwise
      */
+    @JsFunction(description = "Delete an object from S3",
+            parameters = {
+                    @JsParameter(type = JsS3Type.class,
+                            name = "s3Type",
+                            description = "S3 compartment type"),
+                    @JsParameter(type = String.class,
+                            name = "keyRelative",
+                            description = "Message specific suffix string to be appended to keyPrefix")
+            },
+            returnType = @JsReturnType(type = Boolean.class,
+                    description = "True if the item was deleted; false otherwise"))
     @HostAccess.Export
     public Value deleteObject(String s3Type, String keyRelative) {
         S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
@@ -201,8 +323,22 @@ public class S3ClientJs {
      * @param s3Type                     - S3 compartment type
      * @param keyRelative                - Message specific suffix string to be appended to keyPrefix
      * @param signatureDurationInMinutes - The duration of validity of the presigned URL
-     * @return A pre-signed URL for the requestd S3 object
+     * @return A pre-signed URL for the requested S3 object
      */
+    @JsFunction(description = "Generate a pre-signed URL for a given S3 object",
+            parameters = {
+                    @JsParameter(type = JsS3Type.class,
+                            name = "s3Type",
+                            description = "S3 compartment type"),
+                    @JsParameter(type = String.class,
+                            name = "keyRelative",
+                            description = "Message specific suffix string to be appended to keyPrefix"),
+                    @JsParameter(type = Integer.class,
+                            name = "signatureDurationInMinutes",
+                            description = "The duration of validity of the pre-signed URL")
+            },
+            returnType = @JsReturnType(type = String.class,
+                    description = "A pre-signed URL for the requested S3 object"))
     @HostAccess.Export
     public Value getPresignedUrl(String s3Type, String keyRelative, int signatureDurationInMinutes) {
         S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
@@ -216,6 +352,14 @@ public class S3ClientJs {
      * @param presignedUrl - Pre-signed URL for an S3 object
      * @return The S3 object
      */
+    @JsFunction(description = "Fetch an S3 object for a given pre-signed URL",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "presignedUrl",
+                            description = "Pre-signed URL for an S3 object")
+            },
+            returnType = @JsReturnType(type = JsTLObject.class,
+                    description = "The S3 object"))
     @HostAccess.Export
     public Value getPresignedObject(String presignedUrl) {
         var result = delegate.getPresignedObjectBytes(presignedUrl)

@@ -11,7 +11,6 @@ import java.util.stream.Collectors;
 
 import static org.apache.commons.collections4.ListUtils.emptyIfNull;
 
-@SuppressWarnings("unused")
 @JsClass(displayName = "S3ListObjectsResponse",
         description = "Summary information about the objects in an S3 bucket")
 public class JsListObjectsResponse {

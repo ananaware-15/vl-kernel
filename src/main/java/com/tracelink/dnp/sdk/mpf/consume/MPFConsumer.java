@@ -97,7 +97,7 @@ public class MPFConsumer {
         this.activityHandlersRepo = TLActivityHandlersRepo.getInstance();
         this.notificationHandlersRepo = TLNotificationHandlersRepo.getInstance();
         this.prefixLookupManager = PrefixLookupRegistry.getPrefixLookupManager();
-        this.mpfConfigRetriever = MPFConfigRetrieverRegistry.getTlMpfConfigRetriever();
+        this.mpfConfigRetriever = MPFConfigRetrieverRegistry.getInstance().getTlMpfConfigRetriever();
         this.mpfs3Helper = new MPFS3HelperImpl(contextLogger, moduleContext);
     }
 
@@ -454,7 +454,8 @@ public class MPFConsumer {
         Set<String> messageServices;
         // Means this is pub sub for fact
         if (MPFMessageClass.FACT.equals(messageClass) && mpfHeader.getDestinationMessageService() == null) {
-            messageServices = notificationHandlersRepo.getNotificationMessageServices();
+            messageServices = notificationHandlersRepo
+                    .getNotificationMessageServicesForMessageType(mpfHeader.getInputMessageType());
         } else {
             // For fact it could also has a destination service if it's a retry not the first time publish
             messageServices = Set.of(mpfHeader.getDestinationMessageService());

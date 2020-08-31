@@ -51,7 +51,7 @@ import java.util.stream.Collectors;
 public class MessageUtils {
 
     public static Single<String> getPayloadSchemaNameForMessageType(String messageType) {
-        return MPFConfigRetrieverRegistry.getTlMpfConfigRetriever().getConfigForMessageType(messageType)
+        return MPFConfigRetrieverRegistry.getInstance().getTlMpfConfigRetriever().getConfigForMessageType(messageType)
                 .map(MessageType::getPayloadSchemaName);
     }
 
@@ -65,7 +65,7 @@ public class MessageUtils {
             kafkaMessageInternal) {
         MPFHeaderInternal mpfHeaderInternal = kafkaMessageInternal.getMpfHeaderInternal();
         if (mpfHeaderInternal.getMessageClass().equals(MPFMessageClass.FACT)) {
-            return MPFConfigRetrieverRegistry.getTlMpfConfigRetriever()
+            return MPFConfigRetrieverRegistry.getInstance().getTlMpfConfigRetriever()
                     .getConfigForMessageType(mpfHeaderInternal.getInputMessageType())
                     .map(MessageType::getDefaultTopicFqn)
                     .map(TLMPFKafkaUtils::convertMPFTopicFQNToKafkaTopic)
@@ -73,7 +73,7 @@ public class MessageUtils {
                             .create(topic, Json.encode(kafkaMessageInternal)
                                     .orElseThrow(IllegalStateException::new)));
         } else {
-            return MPFConfigRetrieverRegistry.getTlMpfConfigRetriever()
+            return MPFConfigRetrieverRegistry.getInstance().getTlMpfConfigRetriever()
                     .getConfigForMessageService(mpfHeaderInternal.getDestinationMessageService())
                     .map(MessageService::getDefaultTopicFqn)
                     .map(TLMPFKafkaUtils::convertMPFTopicFQNToKafkaTopic)
@@ -86,13 +86,15 @@ public class MessageUtils {
     /**
      * The method to create HeadersInternalRequestHeaderV2 based on DNP message header
      * @param dnpMessageHeaderInternal  - dnp message header
+     * @param moduleContext             - module context
      * @return  HeadersInternalRequestHeaderV2
      */
     public static HeadersInternalRequestHeaderV2 getHeadersFromMessage(DNPMessageHeaderInternal
-                                                                               dnpMessageHeaderInternal) {
+                                                                               dnpMessageHeaderInternal,
+                                                                       ModuleContext moduleContext) {
 
         HeaderContextV2 contextV2 = new HeaderContextV2();
-        contextV2.setAppName(dnpMessageHeaderInternal.getAppName());
+        contextV2.setAppName(moduleContext.getAppName());
         contextV2.setOwnerId(dnpMessageHeaderInternal.getOwnerId());
         // TODO remove below line once the default AuthzToken issue fixed
         contextV2.setAuthzToken("Authz");
@@ -255,6 +257,14 @@ public class MessageUtils {
         historyEntryInternal.setPublishTime(mpfHeaderInternal.getPublishTime());
         historyInternal.getHistory().add(historyEntryInternal);
         return messageInternal;
+    }
+
+    /**
+     * Bump up the message version if it has been processed successfully by message handlers
+     * @param mpfContextInternal    - MPFContextInternal
+     */
+    public static void bumpUpMessageVersion(MPFContextInternal mpfContextInternal) {
+        mpfContextInternal.setVersion(mpfContextInternal.getVersion() + 1);
     }
 
     /**

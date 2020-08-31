@@ -91,7 +91,7 @@ public class TLConfigRetriever {
         ConfigStoreOptions store ;
 
         if (locatorInfo.local) {
-            if (!Files.exists(Path.of(mapName))) {
+            if (!Files.exists(Path.of(mapName + ".json"))) {
                 mapName = System.getProperty("user.dir") + "/src/main/resources/localConfig";
             }
 

@@ -1,9 +1,11 @@
 package com.tracelink.dnp.sdk.authzclient.token;
 
 import com.google.common.collect.Maps;
+import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.vault.PublicKeyFactory;
 import com.tracelink.dnp.sdk.exceptions.InternalKeyMismatchException;
 import com.tracelink.dnp.utils.functional.Try;
@@ -15,6 +17,7 @@ import io.jsonwebtoken.SignatureAlgorithm;
 import io.jsonwebtoken.impl.DefaultClaims;
 import io.jsonwebtoken.security.Keys;
 import io.jsonwebtoken.security.SignatureException;
+import io.reactivex.Single;
 import org.apache.commons.lang3.RandomStringUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.joda.time.DateTime;
@@ -33,6 +36,8 @@ import java.security.Key;
 import java.security.KeyPair;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.TimeUnit;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.hamcrest.Matchers.instanceOf;
@@ -40,6 +45,7 @@ import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.powermock.api.mockito.PowerMockito.mock;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
@@ -55,16 +61,17 @@ public class TLAuthzTokenClientTest {
 
     @Before
     public void beforeEach() {
-        logger = PowerMockito.mock(ContextLogger.class);
+        logger = mock(ContextLogger.class);
 
         defaultKeyPair = Keys.keyPairFor(SignatureAlgorithm.RS256);
-        defaultKeyFactory = (() -> Try.success(defaultKeyPair.getPublic()));
+        defaultKeyFactory = (vaultKeyLoader -> Single.just(defaultKeyPair.getPublic()));
     }
 
     @Test
     public void testInitializeSuccessFull() {
         Map<String, Object> user = generateUser();
         Map<String, Object> company = generateCompany();
+        VaultKeyLoader vaultKeyLoader = mock(VaultKeyLoader.class);
 
         String jwt = Jwts.builder()
                 .setExpiration(DateTime.now().plusHours(1).toDate())
@@ -74,30 +81,43 @@ public class TLAuthzTokenClientTest {
                 .claim(TLAuthzTokenClient.COMPANIES, List.of(company))
                 .compact();
 
-        TLAuthzTokenClient client = new TLAuthzTokenClient(defaultKeyFactory, defaultKeyFactory, logger);
-        Try<TLAuthzTokenClient> clientTry = client.initialize(jwt);
-        assertThat(clientTry.isSuccess(), is(true));
-        assertThat(clientTry.get(), is(client));
-        assertThat(client.getUserId(), is(user.get(TLAuthzTokenClient.USER_ID)));
-        assertThat(client.getUserEmail(), is(user.get(TLAuthzTokenClient.USER_EMAIL)));
-        assertThat(client.getNetworkNodeId(), is(company.get(TLAuthzTokenClient.NETWORK_NODE_ID)));
+        TLAuthzTokenClient tknClient = new TLAuthzTokenClient(defaultKeyFactory, defaultKeyFactory,
+                    vaultKeyLoader, logger);
+        Single<TLAuthzTokenClient> clientTry = tknClient.initialize(jwt);
+
+        clientTry
+                    .doOnSuccess(client -> {
+                        assertThat(client.getUserId(), is(user.get(TLAuthzTokenClient.USER_ID)));
+                        assertThat(client.getUserEmail(), is(user.get(TLAuthzTokenClient.USER_EMAIL)));
+                        assertThat(client.getNetworkNodeId(), is(company.get(TLAuthzTokenClient.NETWORK_NODE_ID)));
+                    })
+                    .test()
+                    .assertNoErrors()
+                    .awaitDone(10, TimeUnit.SECONDS);
     }
 
     @Test
     public void testInitializeSuccessEmptyToken() {
-        TLAuthzTokenClient client = new TLAuthzTokenClient(defaultKeyFactory, defaultKeyFactory, logger);
-        Try<TLAuthzTokenClient> clientTry = client.initialize(StringUtils.EMPTY);
-        assertThat(clientTry.isSuccess(), is(true));
-        assertThat(clientTry.get(), is(client));
-        assertThat(client.getUserId(), is(StringUtils.EMPTY));
-        assertThat(client.getUserEmail(), is(StringUtils.EMPTY));
-        assertThat(client.getNetworkNodeId(), is(StringUtils.EMPTY));
+        VaultKeyLoader vaultKeyLoader = mock(VaultKeyLoader.class);
+                TLAuthzTokenClient tknClient = new TLAuthzTokenClient(defaultKeyFactory, defaultKeyFactory,
+                    vaultKeyLoader, logger);
+        Single<TLAuthzTokenClient> clientTry = tknClient.initialize(StringUtils.EMPTY);
+
+        clientTry
+                    .doOnSuccess(client -> {
+                        assertThat(client.getUserId(), is(StringUtils.EMPTY));
+                        assertThat(client.getUserEmail(), is(StringUtils.EMPTY));
+                        assertThat(client.getNetworkNodeId(), is(StringUtils.EMPTY));
+                    })
+                    .test()
+                    .assertNoErrors()
+                    .awaitDone(10, TimeUnit.SECONDS);
     }
 
     @Test
     public void testInitializeSuccessUserInfoOnly() {
         Map<String, Object> user = generateUser();
-
+        VaultKeyLoader vaultKeyLoader = mock(VaultKeyLoader.class);
         String jwt = Jwts.builder()
                 .setExpiration(DateTime.now().plusHours(1).toDate())
                 .setIssuedAt(DateTime.now().toDate())
@@ -105,19 +125,26 @@ public class TLAuthzTokenClientTest {
                 .claim(TLAuthzTokenClient.USER, user)
                 .compact();
 
-        TLAuthzTokenClient client = new TLAuthzTokenClient(defaultKeyFactory, defaultKeyFactory, logger);
-        Try<TLAuthzTokenClient> clientTry = client.initialize(jwt);
-        assertThat(clientTry.isSuccess(), is(true));
-        assertThat(clientTry.get(), is(client));
-        assertThat(client.getUserId(), is(user.get(TLAuthzTokenClient.USER_ID)));
-        assertThat(client.getUserEmail(), is(user.get(TLAuthzTokenClient.USER_EMAIL)));
-        assertThat(client.getNetworkNodeId(), is(StringUtils.EMPTY));
+        TLAuthzTokenClient tknClient = new TLAuthzTokenClient(defaultKeyFactory, defaultKeyFactory,
+            vaultKeyLoader, logger);
+        Single<TLAuthzTokenClient> clientTry = tknClient.initialize(jwt);
+
+        clientTry
+                    .doOnSuccess(client -> {
+                        assertThat(client.getUserId(), is(user.get(TLAuthzTokenClient.USER_ID)));
+                        assertThat(client.getUserEmail(), is(user.get(TLAuthzTokenClient.USER_EMAIL)));
+                        assertThat(client.getNetworkNodeId(), is(StringUtils.EMPTY));
+                    })
+                    .test()
+                    .assertNoErrors()
+                    .awaitDone(10, TimeUnit.SECONDS);
     }
 
     @Test
     public void testInitializeSuccessUserIdOnly() {
         Map<String, Object> user = generateUser();
         user.remove(TLAuthzTokenClient.USER_EMAIL);
+        VaultKeyLoader vaultKeyLoader = mock(VaultKeyLoader.class);
 
         String jwt = Jwts.builder()
                 .setExpiration(DateTime.now().plusHours(1).toDate())
@@ -126,19 +153,27 @@ public class TLAuthzTokenClientTest {
                 .claim(TLAuthzTokenClient.USER, user)
                 .compact();
 
-        TLAuthzTokenClient client = new TLAuthzTokenClient(defaultKeyFactory, defaultKeyFactory, logger);
-        Try<TLAuthzTokenClient> clientTry = client.initialize(jwt);
-        assertThat(clientTry.isSuccess(), is(true));
-        assertThat(clientTry.get(), is(client));
-        assertThat(client.getUserId(), is(user.get(TLAuthzTokenClient.USER_ID)));
-        assertThat(client.getUserEmail(), is(StringUtils.EMPTY));
-        assertThat(client.getNetworkNodeId(), is(StringUtils.EMPTY));
+        TLAuthzTokenClient tknClient = new TLAuthzTokenClient(defaultKeyFactory, defaultKeyFactory,
+            vaultKeyLoader, logger);
+        Single<TLAuthzTokenClient> clientTry = tknClient.initialize(jwt);
+
+        clientTry
+                    .doOnSuccess(client -> {
+                        assertThat(client.getUserId(), is(user.get(TLAuthzTokenClient.USER_ID)));
+                        assertThat(client.getUserEmail(), is(StringUtils.EMPTY));
+                        assertThat(client.getNetworkNodeId(), is(StringUtils.EMPTY));
+                    })
+                    .test()
+                    .assertNoErrors()
+                    .awaitDone(10, TimeUnit.SECONDS);
+
     }
 
     @Test
     public void testInitializeSuccessUserEmailOnly() {
         Map<String, Object> user = generateUser();
         user.remove(TLAuthzTokenClient.USER_ID);
+        VaultKeyLoader vaultKeyLoader = mock(VaultKeyLoader.class);
 
         String jwt = Jwts.builder()
                 .setExpiration(DateTime.now().plusHours(1).toDate())
@@ -147,53 +182,81 @@ public class TLAuthzTokenClientTest {
                 .claim(TLAuthzTokenClient.USER, user)
                 .compact();
 
-        TLAuthzTokenClient client = new TLAuthzTokenClient(defaultKeyFactory, defaultKeyFactory, logger);
-        Try<TLAuthzTokenClient> clientTry = client.initialize(jwt);
-        assertThat(clientTry.isSuccess(), is(true));
-        assertThat(clientTry.get(), is(client));
-        assertThat(client.getUserId(), is(StringUtils.EMPTY));
-        assertThat(client.getUserEmail(), is(user.get(TLAuthzTokenClient.USER_EMAIL)));
-        assertThat(client.getNetworkNodeId(), is(StringUtils.EMPTY));
+        TLAuthzTokenClient tknClient = new TLAuthzTokenClient(defaultKeyFactory, defaultKeyFactory,
+            vaultKeyLoader, logger);
+        Single<TLAuthzTokenClient> clientTry = tknClient.initialize(jwt);
+
+        clientTry
+                    .doOnSuccess(client -> {
+                        assertThat(client.getUserId(), is(StringUtils.EMPTY));
+                        assertThat(client.getUserEmail(), is(user.get(TLAuthzTokenClient.USER_EMAIL)));
+                        assertThat(client.getNetworkNodeId(), is(StringUtils.EMPTY));
+                    })
+                    .test()
+                    .assertNoErrors()
+                    .awaitDone(10, TimeUnit.SECONDS);
     }
 
     @Test
     public void testInitializeFailMissingPublicKey() {
+        VaultKeyLoader vaultKeyLoader = mock(VaultKeyLoader.class);
         TLAuthzTokenClient client = new TLAuthzTokenClient(
-                () -> Try.failure(new IllegalArgumentException("Expected")),
+                vault -> Single.error(new IllegalArgumentException("Expected")),
                 defaultKeyFactory,
+                vaultKeyLoader,
                 logger);
 
-        Try<TLAuthzTokenClient> clientTry = client.initialize("token");
-        assertThat(clientTry.isSuccess(), is(false));
-        assertThat(clientTry.getCause(), is(instanceOf(IllegalArgumentException.class)));
+        Single<TLAuthzTokenClient> clientTry = client.initialize("token");
+        clientTry
+                    .doOnError(err -> {
+                        assertThat(err, is(instanceOf(IllegalArgumentException.class)));
+                    })
+                    .test()
+                    .assertError(IllegalArgumentException.class)
+                    .awaitDone(10, TimeUnit.SECONDS);
     }
 
     @Test
     public void testInitializeFailInvalidToken() {
-        Try<TLAuthzTokenClient> clientTry = new TLAuthzTokenClient(defaultKeyFactory, defaultKeyFactory, logger)
-                .initialize("I'm an evil hacker. In a tea pot!");
+        VaultKeyLoader vaultKeyLoader = mock(VaultKeyLoader.class);
+        Single<TLAuthzTokenClient> clientTry =
+                    new TLAuthzTokenClient(defaultKeyFactory, defaultKeyFactory, vaultKeyLoader, logger)
+                                .initialize("I'm an evil hacker. In a tea pot!");
 
-        assertThat(clientTry.isSuccess(), is(false));
-        assertThat(clientTry.getCause(), is(instanceOf(AccessDeniedException.class)));
+        clientTry
+                    .doOnError(err -> {
+                        assertThat(err, is(instanceOf(AccessDeniedException.class)));
+                    })
+                    .test()
+                    .assertError(AccessDeniedException.class)
+                    .awaitDone(10, TimeUnit.SECONDS);
     }
 
     @Test
     public void testInitializeFailExpiredToken() {
+        VaultKeyLoader vaultKeyLoader = mock(VaultKeyLoader.class);
         String jwt = Jwts.builder()
                 .setExpiration(DateTime.now().minusHours(1).toDate())
                 .setIssuedAt(DateTime.now().minusHours(2).toDate())
                 .signWith(defaultKeyPair.getPrivate(), SignatureAlgorithm.RS256)
                 .compact();
 
-        Try<TLAuthzTokenClient> clientTry = new TLAuthzTokenClient(defaultKeyFactory, defaultKeyFactory, logger)
+        Single<TLAuthzTokenClient> clientTry = new TLAuthzTokenClient(defaultKeyFactory, defaultKeyFactory,
+                    vaultKeyLoader, logger)
                 .initialize(jwt);
 
-        assertThat(clientTry.isSuccess(), is(false));
-        assertThat(clientTry.getCause(), is(instanceOf(AccessDeniedException.class)));
+        clientTry
+                    .doOnError(err -> {
+                        assertThat(err, is(instanceOf(AccessDeniedException.class)));
+                    })
+                    .test()
+                    .assertError(AccessDeniedException.class)
+                    .awaitDone(10, TimeUnit.SECONDS);
     }
 
     @Test
     public void testInitializeFailTooManyCompanies() {
+        VaultKeyLoader vaultKeyLoader = mock(VaultKeyLoader.class);
         String jwt = Jwts.builder()
                 .setExpiration(DateTime.now().plusHours(1).toDate())
                 .setIssuedAt(DateTime.now().toDate())
@@ -202,15 +265,22 @@ public class TLAuthzTokenClientTest {
                 .claim(TLAuthzTokenClient.COMPANIES, List.of(generateCompany(), generateCompany()))
                 .compact();
 
-        Try<TLAuthzTokenClient> clientTry = new TLAuthzTokenClient(defaultKeyFactory, defaultKeyFactory, logger)
+        Single<TLAuthzTokenClient> clientTry = new TLAuthzTokenClient(defaultKeyFactory, defaultKeyFactory,
+                    vaultKeyLoader, logger)
                 .initialize(jwt);
 
-        assertThat(clientTry.isSuccess(), is(false));
-        assertThat(clientTry.getCause(), is(instanceOf(InternalServerErrorException.class)));
+        clientTry
+                    .doOnError(err -> {
+                        assertThat(err, is(instanceOf(InternalServerErrorException.class)));
+                    })
+                    .test()
+                    .assertError(InternalServerErrorException.class)
+                    .awaitDone(10, TimeUnit.SECONDS);
     }
 
     @Test
     public void testInitializeSuccessFailSignatureOnce() {
+        VaultKeyLoader vaultKeyLoader = mock(VaultKeyLoader.class);
         Map<String, Object> user = generateUser();
         Map<String, Object> company = generateCompany();
 
@@ -222,27 +292,165 @@ public class TLAuthzTokenClientTest {
                 TLAuthzTokenClient.COMPANIES, List.of(company)));
         PowerMockito.when(jwsClaims.getBody()).thenThrow(new SignatureException("Expected")).thenReturn(claims);
 
-        Try<TLAuthzTokenClient> clientTry = new TLAuthzTokenClient(defaultKeyFactory, defaultKeyFactory, logger)
+        Single<TLAuthzTokenClient> clientTry = new TLAuthzTokenClient(defaultKeyFactory, defaultKeyFactory,
+                    vaultKeyLoader, logger)
                 .initialize("token");
 
-        assertThat(clientTry.isSuccess(), is(true));
-
-        TLAuthzTokenClient client = clientTry.get();
-        assertThat(client.getUserId(), is(user.get(TLAuthzTokenClient.USER_ID)));
-        assertThat(client.getUserEmail(), is(user.get(TLAuthzTokenClient.USER_EMAIL)));
-        assertThat(client.getNetworkNodeId(), is(company.get(TLAuthzTokenClient.NETWORK_NODE_ID)));
+        clientTry
+                    .doOnSuccess(client -> {
+                        assertThat(client.getUserId(), is(user.get(TLAuthzTokenClient.USER_ID)));
+                        assertThat(client.getUserEmail(), is(user.get(TLAuthzTokenClient.USER_EMAIL)));
+                        assertThat(client.getNetworkNodeId(), is(company.get(TLAuthzTokenClient.NETWORK_NODE_ID)));
+                    })
+                    .test()
+                    .assertNoErrors()
+                    .awaitDone(10, TimeUnit.SECONDS);
     }
 
     @Test
     public void testInitializeFailSignatureTwice() {
+        VaultKeyLoader vaultKeyLoader = mock(VaultKeyLoader.class);
         Jws<Claims> jwsClaims = setupJwtMocking();
         PowerMockito.when(jwsClaims.getBody()).thenThrow(new SignatureException("Expected")).thenThrow(new SignatureException("Expected"));
 
-        Try<TLAuthzTokenClient> clientTry = new TLAuthzTokenClient(defaultKeyFactory, defaultKeyFactory, logger)
+        Single<TLAuthzTokenClient> clientTry = new TLAuthzTokenClient(defaultKeyFactory, defaultKeyFactory,
+                    vaultKeyLoader, logger)
                 .initialize("token");
 
-        assertThat(clientTry.isSuccess(), is(false));
-        assertThat(clientTry.getCause(), is(instanceOf(InternalKeyMismatchException.class)));
+        clientTry
+                    .doOnError(err -> {
+                        assertThat(err, is(instanceOf(InternalKeyMismatchException.class)));
+                    })
+                    .test()
+                    .assertError(InternalKeyMismatchException.class)
+                    .awaitDone(10, TimeUnit.SECONDS);
+
+    }
+
+    @Test
+    public void testMembership() {
+        VaultKeyLoader vaultKeyLoader = mock(VaultKeyLoader.class);
+        Map<String, Object> user = generateUser();
+        Map<String, Object> company = generateCompany();
+        String app1 = uuid();
+        String app2 = uuid();
+        String networkNodeId1 = uuid();
+        String networkNodeId2 = uuid();
+        // membership 1 - owner of app 1
+        Map<String, Object> m1 = generateMembership(app1, app1, true);
+        // membership 2 - partner of app 1
+        Map<String, Object> m2 = generateMembership(app1, networkNodeId1, true);
+        // membership 3 - owner of app 2
+        Map<String, Object> m3 = generateMembership(app2, app2, true);
+        // membership 4 - partner 1 of app 2
+        Map<String, Object> m4 = generateMembership(app2, networkNodeId1, true);
+        // membership 5 - partner 2 of app 2
+        Map<String, Object> m5 = generateMembership(app2, networkNodeId2, true);
+        // membership 6 - inactive owner for app 2
+        Map<String, Object> m6 = generateMembership(app2, app2, false);
+
+        // user 1 - owner of app 1, 2 partner of app 2
+        String jwt1 = Jwts.builder()
+                .setExpiration(DateTime.now().plusHours(1).toDate())
+                .setIssuedAt(DateTime.now().toDate())
+                .signWith(defaultKeyPair.getPrivate(), SignatureAlgorithm.RS256)
+                .claim(TLAuthzTokenClient.USER, user)
+                .claim(TLAuthzTokenClient.COMPANIES, List.of(company))
+                .claim(TLAuthzTokenClient.MEMBERSHIPS, List.of(m1, m4, m5))
+                .compact();
+        createTokenClient(vaultKeyLoader).initialize(jwt1)
+                .test()
+                .assertNoErrors()
+                .assertValue(client -> verifyMemberships(client, app1, Sets.newHashSet(app1))
+                        && verifyMemberships(client, app2, Sets.newHashSet(networkNodeId1, networkNodeId2)))
+                .awaitDone(10, TimeUnit.SECONDS);
+
+        // user 2 - partner of app 1, partner of app 2
+        String jwt2 = Jwts.builder()
+                .setExpiration(DateTime.now().plusHours(1).toDate())
+                .setIssuedAt(DateTime.now().toDate())
+                .signWith(defaultKeyPair.getPrivate(), SignatureAlgorithm.RS256)
+                .claim(TLAuthzTokenClient.USER, user)
+                .claim(TLAuthzTokenClient.COMPANIES, List.of(company))
+                .claim(TLAuthzTokenClient.MEMBERSHIPS, List.of(m2, m4, m5))
+                .compact();
+        createTokenClient(vaultKeyLoader).initialize(jwt2)
+                .test()
+                .assertNoErrors()
+                .assertValue(client -> verifyMemberships(client, app1, Sets.newHashSet(networkNodeId1))
+                        && verifyMemberships(client, app2, Sets.newHashSet(networkNodeId1, networkNodeId2)))
+                .awaitDone(10, TimeUnit.SECONDS);
+
+        // user 3 - no membership for app 1, partner of app 2
+        String jwt3 = Jwts.builder()
+                .setExpiration(DateTime.now().plusHours(1).toDate())
+                .setIssuedAt(DateTime.now().toDate())
+                .signWith(defaultKeyPair.getPrivate(), SignatureAlgorithm.RS256)
+                .claim(TLAuthzTokenClient.USER, user)
+                .claim(TLAuthzTokenClient.COMPANIES, List.of(company))
+                .claim(TLAuthzTokenClient.MEMBERSHIPS, List.of(m4))
+                .compact();
+        createTokenClient(vaultKeyLoader).initialize(jwt3)
+                .test()
+                .assertNoErrors()
+                .assertValue(client -> verifyMemberships(client, app1, Sets.newHashSet())
+                            && verifyMemberships(client, app2, Sets.newHashSet(networkNodeId1)))
+                .awaitDone(10, TimeUnit.SECONDS);
+
+        // user 4 - no membership for app 1 and app 2
+        String jwt4 = Jwts.builder()
+                .setExpiration(DateTime.now().plusHours(1).toDate())
+                .setIssuedAt(DateTime.now().toDate())
+                .signWith(defaultKeyPair.getPrivate(), SignatureAlgorithm.RS256)
+                .claim(TLAuthzTokenClient.USER, user)
+                .claim(TLAuthzTokenClient.COMPANIES, List.of(company))
+                .compact();
+        createTokenClient(vaultKeyLoader).initialize(jwt4)
+                .test()
+                .assertNoErrors()
+                .assertValue(client -> verifyMemberships(client, app1, Sets.newHashSet())
+                        && verifyMemberships(client, app2, Sets.newHashSet()))
+                .awaitDone(10, TimeUnit.SECONDS);
+
+        // user 5 - owner for both app 1 and app 2
+        String jwt5 = Jwts.builder()
+                .setExpiration(DateTime.now().plusHours(1).toDate())
+                .setIssuedAt(DateTime.now().toDate())
+                .signWith(defaultKeyPair.getPrivate(), SignatureAlgorithm.RS256)
+                .claim(TLAuthzTokenClient.USER, user)
+                .claim(TLAuthzTokenClient.COMPANIES, List.of(company))
+                .claim(TLAuthzTokenClient.MEMBERSHIPS, List.of(m1, m3))
+                .compact();
+        createTokenClient(vaultKeyLoader).initialize(jwt5)
+                .test()
+                .assertNoErrors()
+                .assertValue(client -> verifyMemberships(client, app1, Sets.newHashSet(app1))
+                        && verifyMemberships(client, app2, Sets.newHashSet(app2)))
+                .awaitDone(10, TimeUnit.SECONDS);
+
+        // user 6 - no membership for app 1, inactive owner for app 2, partner for app 2
+        String jwt6 = Jwts.builder()
+                .setExpiration(DateTime.now().plusHours(1).toDate())
+                .setIssuedAt(DateTime.now().toDate())
+                .signWith(defaultKeyPair.getPrivate(), SignatureAlgorithm.RS256)
+                .claim(TLAuthzTokenClient.USER, user)
+                .claim(TLAuthzTokenClient.COMPANIES, List.of(company))
+                .claim(TLAuthzTokenClient.MEMBERSHIPS, List.of(m4, m6))
+                .compact();
+        createTokenClient(vaultKeyLoader).initialize(jwt6)
+                .test()
+                .assertNoErrors()
+                .assertValue(client -> verifyMemberships(client, app1, Sets.newHashSet())
+                        && verifyMemberships(client, app2, Sets.newHashSet(networkNodeId1)))
+                .awaitDone(10, TimeUnit.SECONDS);
+    }
+
+    private boolean verifyMemberships(TLAuthzTokenClient client, String appOwnerId, Set<String> expectedMemberships) {
+        return client.getMembershipNetworkNodeId(appOwnerId).equals(expectedMemberships);
+    }
+
+    private TLAuthzTokenClient createTokenClient(VaultKeyLoader vaultKeyLoader) {
+        return new TLAuthzTokenClient(defaultKeyFactory, defaultKeyFactory, vaultKeyLoader, logger);
     }
 
     private Map<String, Object> generateCompany() {
@@ -259,15 +467,23 @@ public class TLAuthzTokenClientTest {
         return user;
     }
 
+    private Map<String, Object> generateMembership(String applicationOwner, String networkNodeId, boolean isActive) {
+        Map<String, Object> membership = Maps.newHashMap();
+        membership.put(TLAuthzTokenClient.MEMBERSHIP_APP_OWNER, applicationOwner);
+        membership.put(TLAuthzTokenClient.MEMBERSHIP_NETWORK_NODE_ID, networkNodeId);
+        membership.put(TLAuthzTokenClient.MEMBERSHIP_ACTIVE, isActive);
+        return membership;
+    }
+
     @SuppressWarnings("unchecked")
     private Jws<Claims> setupJwtMocking() {
-        JwtParser jwtParser = PowerMockito.mock(JwtParser.class);
+        JwtParser jwtParser = mock(JwtParser.class);
         PowerMockito.when(jwtParser.setSigningKey(any(Key.class))).thenReturn(jwtParser);
 
         PowerMockito.mockStatic(Jwts.class);
         PowerMockito.when(Jwts.parser()).thenReturn(jwtParser);
 
-        Jws<Claims> jwsClaims = PowerMockito.mock(Jws.class);
+        Jws<Claims> jwsClaims = mock(Jws.class);
         PowerMockito.when(jwtParser.parseClaimsJws(anyString())).thenReturn(jwsClaims);
 
         return jwsClaims;

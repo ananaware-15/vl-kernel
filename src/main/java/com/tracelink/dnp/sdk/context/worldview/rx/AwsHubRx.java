@@ -12,6 +12,8 @@ import software.amazon.awssdk.regions.Region;
 
 import java.util.Map;
 
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.MPF_SYSTEM_NAME;
+
 public class AwsHubRx {
 
     private static final Map<String, AwsHubRx> CONCURRENT_HUBMAP = Maps.newConcurrentMap();
@@ -58,7 +60,7 @@ public class AwsHubRx {
      */
     public S3ClientRx getS3ClientRx(DNPMessageHeaderInternal dnpMessageHeaderInternal) {
         return getS3ClientRxByDataSpaceAndAppName(dnpMessageHeaderInternal.getDataSpace(),
-                dnpMessageHeaderInternal.getAppName());
+                MPF_SYSTEM_NAME);
     }
 
     /**
@@ -69,7 +71,7 @@ public class AwsHubRx {
      */
     private S3ClientRx getS3ClientRxByDataSpaceAndAppName(String dataspace, String appName) {
         Region region = clientConfig.getRegion();
-        String mapKey = region + dataspace;
+        String mapKey = String.format("%s:%s:%s", region, dataspace, appName);
 
         if (!S3CLIENT_MAP.containsKey(mapKey)) {
             S3ClientRx s3 = new S3ClientRxImpl(

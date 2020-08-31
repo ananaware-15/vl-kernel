@@ -93,7 +93,8 @@ public  class MPFMessageControllerBuilder {
                 || messageProcessor instanceof DnpActivityProcessor
                 || messageProcessor instanceof DnpNotificationProcessor) {
 
-            var headers = MessageUtils.getHeadersFromMessage(messageInternal.getDnpMessageHeaderInternal());
+            var headers = MessageUtils
+                    .getHeadersFromMessage(messageInternal.getDnpMessageHeaderInternal(), moduleContext);
             return DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.NON_RX)
                     .withConfig(moduleConfig)
                     .withHeader(headers)
@@ -106,7 +107,8 @@ public  class MPFMessageControllerBuilder {
         } else if (messageProcessor instanceof DnpDeciderProcessorRx
                 || messageProcessor instanceof DnpActivityProcessorRx
                 || messageProcessor instanceof DnpNotificationProcessorRx) {
-            var headers = MessageUtils.getHeadersFromMessage(messageInternal.getDnpMessageHeaderInternal());
+            var headers = MessageUtils
+                    .getHeadersFromMessage(messageInternal.getDnpMessageHeaderInternal(), moduleContext);
             return DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
                     .withConfig(moduleConfig)
                     .withHeader(headers)

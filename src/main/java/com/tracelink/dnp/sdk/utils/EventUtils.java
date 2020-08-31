@@ -16,6 +16,7 @@ import com.tracelink.dnp.pojos.headers.externalresponseheaderv1.HeadersExternalR
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
 import com.tracelink.dnp.sdk.authzclient.TLAuthzClient;
+import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.awsclient.TLAwsRegistry;
 import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.DefaultClients;
@@ -31,8 +32,11 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.common.model.tcp.DbConfig;
+import io.reactivex.Completable;
 import io.reactivex.Maybe;
+import io.reactivex.MaybeSource;
 import io.reactivex.Single;
+import io.reactivex.functions.Function;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.Message;
 import org.apache.commons.lang3.StringUtils;
@@ -45,7 +49,7 @@ import static org.apache.commons.lang3.StringUtils.defaultIfEmpty;
 
 public class EventUtils {
 
-    private static final String VERTX_EVENT_BUS_HEADER_KEY = "headerJson";
+    public static final String VERTX_EVENT_BUS_HEADER_KEY = "headerJson";
     private static final String FROM_METHOD_DELIMITER = ":";
     private final JsonSchemaManager schemaManager = JsonSchemaManager.getInstance();
     private final Vertx vertx;
@@ -272,13 +276,17 @@ public class EventUtils {
                         "Invalid topic, doesn't include appName")));
     }
 
+    public JsonSchemaManager getSchemaManager() {
+        return this.schemaManager;
+    }
+
     /**
      * Get headers from event bus event
      *
      * @param event - event bus message
      * @return Try of internal header format
      */
-    public Try<HeadersInternalRequestHeaderV2> getHeadersFromEB(Message<String> event) {
+    public Maybe<HeadersInternalRequestHeaderV2> getHeadersFromEB(Message<String> event) {
         return Try.of(event::headers) // Get headers
                 .mapException(e -> new ProcessingException("Header data missing from event"))
                 .onFailure(e -> defaultLogger.error("Error while getting header data: ", e))
@@ -286,21 +294,23 @@ public class EventUtils {
                 .mapException(e -> new ProcessingException("headerJson missing from Header data"))
                 .onFailure(e -> defaultLogger.error("Error while getting headerJson from header: ", e))
                 .flatMap(JsonObject::fromJson)
-                .flatMap(json -> schemaManager.validateJson("", json.toString(),
+                .toMaybe()
+                .flatMap(json -> schemaManager.validateJson(vertx, "", json.toString(),
                         "headers:internal-request-header:v2", defaultLogger)
-                        .map(json::toString))
-                .flatMap(x -> Json.decodeValue(x, HeadersInternalRequestHeaderV2.class));
+                        .andThen(Maybe.just(json.toString())))
+                .flatMap(x -> Json.decodeValue(x, HeadersInternalRequestHeaderV2.class).toMaybe());
     }
 
     /**
      * Create clients from internal headers
      *
      * @param headers       - internal headers
+     * @param vaultKeyLoader - vaultKeyLoader
      * @param wvClients     - wv client pool cache
      * @param contextLogger - logger
      * @return Clients for context
      */
-    public Maybe<DefaultClients> createClients(HeadersInternalRequestHeaderV2 headers,
+    public Maybe<DefaultClients> createClients(HeadersInternalRequestHeaderV2 headers, VaultKeyLoader vaultKeyLoader,
                                         WorldviewClientsCache wvClients, ContextLogger contextLogger) {
         var builder = DefaultClients.builder();
         Try.of(() -> new TLEventClient(vertx, PrefixLookupRegistry.getPrefixLookupManager(), headers, contextLogger))
@@ -333,11 +343,17 @@ public class EventUtils {
         Maybe<DefaultClients.DefaultClientsBuilder> secretBuilder = wvBuilder
                 .map(bld -> builder.withSecretClientRx(SMClientManger.getSecretClientRx()));
 
-        Maybe<DefaultClients.DefaultClientsBuilder> authzBuilder = createTLAuthzClient(headers, contextLogger)
-                .map(builder::withAuthzClient)
-                .onFailure(e -> contextLogger.error("Failed to construct authz client", e))
-                .mapException(ex -> new DnpContextInitializationException(DnpContextBuilder.BuilderType.NON_RX, ex))
-                .toMaybe();
+        Maybe<DefaultClients.DefaultClientsBuilder> authzBuilder =
+                    createTLAuthzClient(headers, contextLogger, vaultKeyLoader)
+                                .map(builder::withAuthzClient)
+                                .doOnError(e -> contextLogger.error("Failed to construct authz client", e))
+                                .onErrorResumeNext((Function<? super Throwable,
+                                            ? extends MaybeSource<? extends DefaultClients.DefaultClientsBuilder>>)
+                                            ex -> Maybe.error(
+                                                        new DnpContextInitializationException(
+                                                                    DnpContextBuilder.BuilderType.NON_RX, ex)
+                                            )
+                                );
 
 
         return secretBuilder
@@ -351,10 +367,11 @@ public class EventUtils {
      * @param headers       - internal headers
      * @param wvDatabase    - wv existing database
      * @param contextLogger - logger
+     * @param vaultKeyLoader - the secret key loader
      * @return Clients for context
      */
-    public DefaultClients createClients(HeadersInternalRequestHeaderV2 headers, Database wvDatabase,
-                                        ContextLogger contextLogger) {
+    public Maybe<DefaultClients> createClients(HeadersInternalRequestHeaderV2 headers, Database wvDatabase,
+                                        ContextLogger contextLogger, VaultKeyLoader vaultKeyLoader) {
         var builder = DefaultClients.builder();
         Try.of(() -> new TLEventClient(vertx, PrefixLookupRegistry.getPrefixLookupManager(), headers, contextLogger))
                 .onSuccess(builder::withEvents);
@@ -366,10 +383,10 @@ public class EventUtils {
             builder.withDatabase(wvDatabase);
         }
 
-        createTLAuthzClient(headers, contextLogger)
-                .onSuccess(builder::withAuthzClient);
+        return createTLAuthzClient(headers, contextLogger, vaultKeyLoader)
+                    .map(builder::withAuthzClient)
+                    .map(b -> builder.build());
 
-        return builder.build();
     }
 
     /**
@@ -377,9 +394,11 @@ public class EventUtils {
      *
      * @param headers       - internal headers
      * @param contextLogger - logger
+     * @param vaultKeyLoader - the secret key loader
      * @return Clients for context
      */
-    public DefaultClients createClients(HeadersInternalRequestHeaderV2 headers, ContextLogger contextLogger) {
+    public Maybe<DefaultClients> createClients(HeadersInternalRequestHeaderV2 headers, ContextLogger contextLogger,
+                VaultKeyLoader vaultKeyLoader) {
         var builder = DefaultClients.builder();
         Try.of(() -> new TLEventClient(vertx, PrefixLookupRegistry.getPrefixLookupManager(), headers, contextLogger))
                 .onSuccess(builder::withEvents);
@@ -387,10 +406,9 @@ public class EventUtils {
         TLAwsRegistry.getClient(contextLogger)
                 .onSuccess(builder::withAWSClient);
 
-        createTLAuthzClient(headers, contextLogger)
-                .onSuccess(builder::withAuthzClient);
-
-        return builder.build();
+        return createTLAuthzClient(headers, contextLogger, vaultKeyLoader)
+                    .map(builder::withAuthzClient)
+                    .map(b -> builder.build());
     }
 
     /**
@@ -420,8 +438,9 @@ public class EventUtils {
         return new FromMethodInfo(parts);
     }
 
-    public Try<Void> validateJson(String appName, String json, String topic, ContextLogger contextLogger) {
-        return schemaManager.validateJson(appName, json, topic, contextLogger);
+    public Completable validateJson(Vertx vertx, String appName, String json,
+            String topic, ContextLogger contextLogger) {
+        return schemaManager.validateJson(vertx, appName, json, topic, contextLogger);
     }
 
     /**
@@ -437,9 +456,9 @@ public class EventUtils {
                 "The service is unavailable at this time. Please try again later"));
     }
 
-    private Try<TLAuthzClient> createTLAuthzClient(HeadersInternalRequestHeaderV2 headers,
-                                                   ContextLogger contextLogger) {
-        var client = new TLAuthzClient(contextLogger);
+    private Maybe<TLAuthzClient> createTLAuthzClient(HeadersInternalRequestHeaderV2 headers,
+                ContextLogger contextLogger, VaultKeyLoader vaultKeyLoader) {
+        var client = new TLAuthzClient(contextLogger, vaultKeyLoader);
         return client.initialize(defaultIfEmpty(headers.getContext().getAuthzToken(), "Authz"),
                 defaultIfEmpty(headers.getFromMethod(),
                         createFromMethod(headers.getContext().getAppName(), headers.getEventName())));

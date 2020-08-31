@@ -35,12 +35,13 @@ public class MockingWorldview {
         var log = Utils.createLogger("", "", "", MockingWorldview.class, null, null);
         database = spy(WorldviewDatabaseImpl.builder()
                 .withVertx(vertx)
+                .withLogger(log)
                 .withDbName(DB_NAME)
                 .build());
     }
 
     public void mockGetDbInstance() throws Exception {
-        Single<Try<TLDatabase>> wvSingleTry = Single.just(Try.ofNullable(wv));
-        PowerMockito.doReturn(wvSingleTry).when(database, "getDbInstance");
+        Single<TLDatabase> wvSingle = Single.just(wv);
+        PowerMockito.doReturn(wvSingle).when(database, "getDbInstance");
     }
 }

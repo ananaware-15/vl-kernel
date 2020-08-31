@@ -10,11 +10,15 @@ import com.tracelink.dnp.sdk.authzclient.policy.TLRxPolicyClientImpl;
 import com.tracelink.dnp.sdk.exceptions.InternalKeyMismatchException;
 import com.tracelink.dnp.sdk.exceptions.UnauthorizedException;
 import com.tracelink.dnp.utils.functional.Try;
+import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.UnsupportedJwtException;
 import io.jsonwebtoken.security.SignatureException;
+import io.reactivex.Maybe;
+import io.reactivex.MaybeSource;
+import io.reactivex.Single;
 import io.vertx.core.json.JsonObject;
 import org.apache.commons.lang3.StringUtils;
 
@@ -25,14 +29,17 @@ public class TLAuthzClient implements AuthzClient {
     private final ContextLogger defaultLogger;
     private PolicyClient policyClient;
     private RxPolicyClient rxPolicyClient;
+    private VaultKeyLoader vaultKeyLoader;
 
     /**
      * Constructor initialize values
      * @param logger logger
+     * @param vaultKeyLoader - the secret key loader
      */
-    public TLAuthzClient(ContextLogger logger) {
+    public TLAuthzClient(ContextLogger logger, VaultKeyLoader vaultKeyLoader) {
         this.defaultLogger = logger;
         opaClient = TLOpaClient.getInstance();
+        this.vaultKeyLoader = vaultKeyLoader;
     }
 
     /**
@@ -42,12 +49,12 @@ public class TLAuthzClient implements AuthzClient {
      * @param src           - Source method
      * @return This client, for chaining
      */
-    public Try<TLAuthzClient> initialize(String jwtAuthzToken, String src) {
+    public Maybe<TLAuthzClient> initialize(String jwtAuthzToken, String src) {
         return validateAndDecodeToken(jwtAuthzToken)
-                .onSuccess(authzToken ->
-                        policyClient = new TLPolicyClientImpl(opaClient, authzToken, src, defaultLogger))
-                .onSuccess(authzToken ->
-                        rxPolicyClient = new TLRxPolicyClientImpl(opaClient, authzToken, src, defaultLogger))
+                .doOnSuccess(authzToken -> {
+                    policyClient = new TLPolicyClientImpl(opaClient, authzToken, src, defaultLogger);
+                    rxPolicyClient = new TLRxPolicyClientImpl(opaClient, authzToken, src, defaultLogger);
+                })
                 .map(x -> this);
     }
 
@@ -71,46 +78,46 @@ public class TLAuthzClient implements AuthzClient {
         return rxPolicyClient;
     }
 
-    private Try<String> validateAndDecodeToken(String jwtAuthzToken) {
+    private Maybe<String> validateAndDecodeToken(String jwtAuthzToken) {
         // NOTE: Required to handle cases where we do not have a AuthZ token.
         // OPA will attempt to use this empty Json Object and should reject any user activity.
         if (StringUtils.isEmpty(jwtAuthzToken) || jwtAuthzToken.equalsIgnoreCase("Authz")) {
-            return Try.success(new JsonObject().toString());
+            return Maybe.just(new JsonObject().toString());
         }
 
-        return VaultKeyLoader.getInstance().getPublicKey()
+        return vaultKeyLoader.getPublicKey().toMaybe()
                 .flatMap(pk -> validateAndDecodeToken(jwtAuthzToken, pk))
-                .recoverWith(ex -> {
+                .onErrorResumeNext(ex -> {
                     defaultLogger.error("Failed to validate and decode token", ex);
                     if (ex instanceof InternalKeyMismatchException) {
                         return validateAndDecodeTokenRetry(jwtAuthzToken);
                     } else {
-                        return Try.failure(ex);
+                        return Maybe.error(ex);
                     }
                 });
     }
 
-    private Try<String> validateAndDecodeToken(String jwtAuthzToken, PublicKey publicKey) {
-        return Try.ofNullable(publicKey)
-                .mapTry(pk -> Jwts.parser().setSigningKey(pk).parseClaimsJws(jwtAuthzToken).getBody())
-                .mapException(this::mapDecodeExceptions)
-                .mapTry(x -> JsonObject.mapFrom(x).toString());
+    private Maybe<String> validateAndDecodeToken(String jwtAuthzToken, PublicKey publicKey) {
+        return Try.ofNullable(publicKey).toMaybe()
+                .map(pk -> Jwts.parser().setSigningKey(pk).parseClaimsJws(jwtAuthzToken).getBody())
+                .onErrorResumeNext(this::mapDecodeExceptions)
+                .map(x -> JsonObject.mapFrom(x).toString());
     }
 
-    private Try<String> validateAndDecodeTokenRetry(String jwtAuthzToken) {
-        return VaultKeyLoader.getInstance().loadSecretFromVault()
+    private Maybe<String> validateAndDecodeTokenRetry(String jwtAuthzToken) {
+        return vaultKeyLoader.loadSecretFromVault().toMaybe()
                 .flatMap(pk -> validateAndDecodeToken(jwtAuthzToken, pk));
     }
 
-    private Throwable mapDecodeExceptions(Throwable throwable) {
+    private MaybeSource<? extends Claims> mapDecodeExceptions(Throwable throwable) {
         if (throwable instanceof ExpiredJwtException) {
-            return new UnauthorizedException("Authorization token expired", throwable);
+            return Maybe.error(new UnauthorizedException("Authorization token expired", throwable));
         } else if (throwable instanceof SignatureException || throwable instanceof UnsupportedJwtException) {
-            return new InternalKeyMismatchException("PublicKey mismatch decoding token", throwable);
+            return Maybe.error(new InternalKeyMismatchException("PublicKey mismatch decoding token", throwable));
         } else if (throwable instanceof JwtException || throwable instanceof ClassCastException) {
-            return new UnauthorizedException("Invalid Authz Token in request", throwable);
+            return Maybe.error(new UnauthorizedException("Invalid Authz Token in request", throwable));
         } else {
-            return throwable;
+            return Maybe.error(throwable);
         }
     }
 }

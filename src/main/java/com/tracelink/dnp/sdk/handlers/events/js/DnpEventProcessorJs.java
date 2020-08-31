@@ -7,6 +7,7 @@ import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.ForbiddenException;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
@@ -28,7 +29,6 @@ import io.reactivex.Single;
 import io.vertx.core.json.jackson.JacksonCodec;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.StringUtils;
-import org.graalvm.polyglot.Value;
 
 import java.lang.annotation.Annotation;
 import java.util.concurrent.ExecutorService;
@@ -41,7 +41,6 @@ public class DnpEventProcessorJs<T extends TLObject, V extends TLObject>
         implements TLEventProcessor {
 
     private final JsHandler<T, V> handler;
-    private final GraalContextPool graalContextPool;
 
     /**
      * Construct DnpEventProcessorRx.
@@ -51,6 +50,7 @@ public class DnpEventProcessorJs<T extends TLObject, V extends TLObject>
      * @param moduleConfig     - Module configuration
      * @param licensePlate     - License plate
      * @param prefix           - Prefix
+     * @param vaultKeyLoader   - The secret vault key loader
      * @param moduleContext    - Module context
      * @param handlerInfo      - Event handlerInfo
      * @param graalContextPool - The common pool where to retrieve the graal context.
@@ -60,13 +60,13 @@ public class DnpEventProcessorJs<T extends TLObject, V extends TLObject>
                                JsonObject moduleConfig,
                                String licensePlate,
                                String prefix,
+                               VaultKeyLoader vaultKeyLoader,
                                ModuleContext moduleContext,
                                DnpJsYml.JsHandlerInfo handlerInfo,
                                GraalContextPool graalContextPool) {
-        super(vertx, threadPool, moduleConfig, licensePlate, prefix, moduleContext);
-        this.handler = (JsHandler<T, V>) new JsHandler<JsTLObject, JsTLObject>(handlerInfo) {
+        super(vertx, threadPool, moduleConfig, licensePlate, prefix, moduleContext, vaultKeyLoader);
+        this.handler = (JsHandler<T, V>) new JsHandler<JsTLObject, JsTLObject>(handlerInfo, graalContextPool) {
         };
-        this.graalContextPool = graalContextPool;
 
         this.requestClass = handler.getRequestType();
         this.responseClass = handler.getResponseType();
@@ -123,6 +123,7 @@ public class DnpEventProcessorJs<T extends TLObject, V extends TLObject>
                 .withLogger(logger)
                 .withModuleContext(moduleContext)
                 .withVertx(vertx)
+                .withVaultKeyLoader(vaultKeyLoader)
                 .buildJs();
     }
 
@@ -136,7 +137,7 @@ public class DnpEventProcessorJs<T extends TLObject, V extends TLObject>
                 .flatMap(x -> getContext(input.context()))
                 .flatMap(ctx -> processEventTimer.record(() -> handler.processEvent(ctx, request)))
                 .flatMap(resp -> buildResponse(input.event(), input.context(), resp).toSingle())
-                .onErrorResumeNext(ex -> Single.error(handleException(ex, input.event(), topic)));
+                .onErrorResumeNext(ex -> handleException(input, ex, topic));
     }
 
     private Single<DnpContextJs> getContext(TLContext context) {
@@ -158,17 +159,18 @@ public class DnpEventProcessorJs<T extends TLObject, V extends TLObject>
         }
     }
 
-    @SuppressWarnings("TypeParameterHidesVisibleType")
-    private class JsHandler<T extends TLObject, V extends TLObject> extends JsEntity {
+    private static class JsHandler<T extends TLObject, V extends TLObject> extends JsEntity {
         private final DnpJsYml.JsHandlerInfo handlerInfo;
+        private final GraalContextPool graalContextPool;
         private final TLHandler annotationData;
 
         /**
          * @param handlerInfo the info of the java script handler.
          */
-        public JsHandler(DnpJsYml.JsHandlerInfo handlerInfo) {
+        public JsHandler(DnpJsYml.JsHandlerInfo handlerInfo, GraalContextPool graalContextPool) {
             super(StringUtils.joinWith("/", JsUtils.JS_DIRECTORY, handlerInfo.getHandler()));
             this.handlerInfo = handlerInfo;
+            this.graalContextPool = graalContextPool;
             this.annotationData = new TLHandler() {
                 @Override
                 public Class<? extends Annotation> annotationType() {
@@ -177,12 +179,12 @@ public class DnpEventProcessorJs<T extends TLObject, V extends TLObject>
 
                 @Override
                 public String input() {
-                    return handler.handlerInfo.getInput();
+                    return handlerInfo.getInput();
                 }
 
                 @Override
                 public String output() {
-                    return handler.handlerInfo.getOutput();
+                    return handlerInfo.getOutput();
                 }
 
                 @Override
@@ -233,15 +235,17 @@ public class DnpEventProcessorJs<T extends TLObject, V extends TLObject>
                     .map(val -> JacksonCodec.decodeValue(val, getResponseType()));
         }
 
-        private Try<Value> ignoreUnsupportedOperationException(Throwable throwable) {
+        private Try<String> ignoreUnsupportedOperationException(Throwable throwable) {
             return throwable instanceof UnsupportedOperationException ? Try.success(null) : Try.failure(throwable);
         }
 
+        @SuppressWarnings({"rawtypes", "unchecked"})
         TypeReferenceWrapper<T> getRequestType() {
             TypeToken clazzToken = TypeToken.of(this.getClass());
             return new TypeReferenceWrapper<>(clazzToken.resolveType(JsHandler.class.getTypeParameters()[0]));
         }
 
+        @SuppressWarnings({"rawtypes", "unchecked"})
         TypeReferenceWrapper<V> getResponseType() {
             TypeToken clazzToken = TypeToken.of(this.getClass());
             return new TypeReferenceWrapper<>(clazzToken.resolveType(JsHandler.class.getTypeParameters()[1]));

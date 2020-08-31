@@ -8,7 +8,5 @@ function handleEvent(event) {
         throw new Error(event.message);
     }
 
-    return {
-        'message': 'exec-' + event.message
-    };
+    return 'exec-' + event.message;
 }

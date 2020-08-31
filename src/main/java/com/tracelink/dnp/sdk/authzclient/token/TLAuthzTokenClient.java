@@ -1,7 +1,9 @@
 package com.tracelink.dnp.sdk.authzclient.token;
 
+import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.vault.PublicKeyFactory;
 import com.tracelink.dnp.sdk.exceptions.InternalKeyMismatchException;
 import com.tracelink.dnp.sdk.exceptions.UnauthorizedException;
@@ -13,9 +15,14 @@ import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.UnsupportedJwtException;
 import io.jsonwebtoken.security.SignatureException;
+import io.reactivex.Single;
 import org.apache.commons.lang3.StringUtils;
 
 import java.security.PublicKey;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * The Authorization Token Client.
@@ -29,6 +36,10 @@ public class TLAuthzTokenClient {
     static final String USER = "User";
     static final String USER_ID = "id";
     static final String USER_EMAIL = "email";
+    static final String MEMBERSHIPS = "Memberships";
+    static final String MEMBERSHIP_NETWORK_NODE_ID = "networkNodeId";
+    static final String MEMBERSHIP_APP_OWNER = "applicationOwner";
+    static final String MEMBERSHIP_ACTIVE = "active";
 
     private final ContextLogger defaultLogger;
     private final PublicKeyFactory cachedKeyFactory;
@@ -36,21 +47,27 @@ public class TLAuthzTokenClient {
     private String userId = StringUtils.EMPTY;
     private String userEmail = StringUtils.EMPTY;
     private String networkNodeId = StringUtils.EMPTY;
+    // map for app owner to network node id set
+    private Map<String, Set<String>> membershipMap = new ConcurrentHashMap<>();
     private JsonObject authzClaims = new JsonObject();
+    private VaultKeyLoader vaultKeyLoader;
 
     /**
      * Construct TLAuthzTokenClient.
      *
      * @param cachedKeyFactory  - Public key factory that supplies a cached key
      * @param refreshKeyFactory - Public key factory that supplies a refreshed key
+     * @param vaultKeyLoader - the vault key loader
      * @param logger            - The context logger
      */
     public TLAuthzTokenClient(PublicKeyFactory cachedKeyFactory,
                               PublicKeyFactory refreshKeyFactory,
+                              VaultKeyLoader vaultKeyLoader,
                               ContextLogger logger) {
         this.cachedKeyFactory = cachedKeyFactory;
         this.refreshKeyFactory = refreshKeyFactory;
         this.defaultLogger = logger;
+        this.vaultKeyLoader = vaultKeyLoader;
     }
 
     /**
@@ -59,10 +76,10 @@ public class TLAuthzTokenClient {
      * @param jwtAuthzToken - AuthZ token from incoming request
      * @return This client, for chaining
      */
-    public Try<TLAuthzTokenClient> initialize(String jwtAuthzToken) {
+    public Single<TLAuthzTokenClient> initialize(String jwtAuthzToken) {
         return validateAndDecodeToken(jwtAuthzToken)
                 .flatMap(this::parseClaims)
-                .onSuccess(claims -> authzClaims = claims)
+                .doOnSuccess(claims -> authzClaims = claims)
                 .map(x -> this);
     }
 
@@ -94,6 +111,19 @@ public class TLAuthzTokenClient {
     }
 
     /**
+     * Get network node id set by app owner from the Authz token claims.
+     *
+     * @param appOwnerId application owner id
+     * @return Network node id set for the app owner.
+     */
+    public Set<String> getMembershipNetworkNodeId(String appOwnerId) {
+        return Try.ofNullable(appOwnerId)
+                .map(membershipMap::get)
+                .filter(Objects::nonNull)
+                .orElse(Sets.newHashSet());
+    }
+
+    /**
      * Get the entirety of the AuthZ token claims.
      *
      * @return AuthZ claims
@@ -102,38 +132,46 @@ public class TLAuthzTokenClient {
         return authzClaims;
     }
 
-    private Try<JsonObject> validateAndDecodeToken(String jwtAuthzToken) {
+    private Single<JsonObject> validateAndDecodeToken(String jwtAuthzToken) {
         // NOTE: Required to handle cases where we do not have a AuthZ token.
         // OPA will attempt to use this empty Json Object and should reject any user activity.
         if (StringUtils.isEmpty(jwtAuthzToken) || jwtAuthzToken.equalsIgnoreCase("Authz")) {
-            return Try.success(new JsonObject());
+            return Single.just(new JsonObject());
         }
 
-        return cachedKeyFactory.getPublicKey()
+        return cachedKeyFactory.getPublicKey(vaultKeyLoader)
                 .flatMap(pk -> validateAndDecodeToken(jwtAuthzToken, pk))
-                .recoverWith(ex -> {
+                .onErrorResumeNext(ex -> {
                     defaultLogger.error("Failed to validate and decode token", ex);
                     if (ex instanceof InternalKeyMismatchException) {
                         return validateAndDecodeTokenRetry(jwtAuthzToken);
                     } else {
-                        return Try.failure(ex);
+                        return Single.error(ex);
                     }
                 });
     }
 
-    private Try<JsonObject> validateAndDecodeToken(String jwtAuthzToken, PublicKey publicKey) {
+    private Single<JsonObject> validateAndDecodeToken(String jwtAuthzToken, PublicKey publicKey) {
         return Try.ofNullable(publicKey)
-                .mapTry(pk -> Jwts.parser().setSigningKey(pk).parseClaimsJws(jwtAuthzToken).getBody())
-                .mapException(this::mapDecodeExceptions)
-                .flatMapTry(JsonObject::mapFrom);
+                    .mapTry(pk -> Jwts.parser().setSigningKey(pk).parseClaimsJws(jwtAuthzToken).getBody())
+                    .mapException(this::mapDecodeExceptions)
+                    .flatMapTry(JsonObject::mapFrom)
+                    .toSingle();
     }
 
-    private Try<JsonObject> validateAndDecodeTokenRetry(String jwtAuthzToken) {
-        return refreshKeyFactory.getPublicKey()
+    private Single<JsonObject> validateAndDecodeTokenRetry(String jwtAuthzToken) {
+        return refreshKeyFactory.getPublicKey(vaultKeyLoader)
                 .flatMap(pk -> validateAndDecodeToken(jwtAuthzToken, pk));
     }
 
-    private Try<JsonObject> parseClaims(JsonObject authzToken) {
+    private Single<JsonObject> parseClaims(JsonObject authzToken) {
+        return Try.ofNullable(authzToken)
+                .flatMap(this::parseUserInfo)
+                .flatMap(this::parseMembershipInfo)
+                .toSingle();
+    }
+
+    private Try<JsonObject> parseUserInfo(JsonObject authzToken) {
         return Try.ofNullable(authzToken)
                 .mapTry(token -> {
                     // NOTE: USER claim is optional
@@ -167,7 +205,32 @@ public class TLAuthzTokenClient {
                             }
                         }
                     }
+                    return token;
+                });
+    }
 
+    private Try<JsonObject> parseMembershipInfo(JsonObject authzToken) {
+        return Try.ofNullable(authzToken)
+                .mapTry(token -> {
+                    if (authzToken.containsKey(MEMBERSHIPS)) {
+                        JsonArray memberships = authzToken.getJsonArray(MEMBERSHIPS);
+                        memberships.forEach(
+                                membership -> {
+                                    JsonObject membershipObj = (JsonObject) membership;
+                                    if (membershipObj.containsKey(MEMBERSHIP_APP_OWNER)) {
+                                        String appOwner = membershipObj.getString(MEMBERSHIP_APP_OWNER);
+                                        // load membership only if it's active
+                                        if (membershipObj.containsKey(MEMBERSHIP_ACTIVE)) {
+                                            if (membershipObj.getBoolean(MEMBERSHIP_ACTIVE)) {
+                                                Set<String> nwkNodeIdSet = membershipMap.computeIfAbsent(
+                                                        appOwner, key -> Sets.newHashSet());
+                                                nwkNodeIdSet.add(membershipObj.getString(MEMBERSHIP_NETWORK_NODE_ID));
+                                            }
+                                        }
+                                    }
+                                }
+                        );
+                    }
                     return token;
                 });
     }

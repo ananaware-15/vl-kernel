@@ -1,0 +1,347 @@
+package com.tracelink.dnp.sdk.database.worldview;
+
+import com.google.common.collect.Sets;
+import com.tracelink.dnp.api.context.headers.EventHeaders;
+import com.tracelink.dnp.api.context.headers.Headers;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
+import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
+import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
+import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
+import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
+import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
+import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
+import com.tracelink.dnp.pojos.common.conditionresponsev1.CommonConditionResponseV1;
+import com.tracelink.dnp.pojos.common.conditionresponsev1.Data;
+import com.tracelink.dnp.pojos.common.transitionresponsev1.CommonTransitionResponseV1;
+import com.tracelink.dnp.pojos.workflowmanager.readworkflowversionresponsev1.WorkflowManagerReadWorkflowVersionResponseV1;
+import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
+import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
+import com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils;
+import com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxNegativeTestImp;
+import com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp;
+import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
+import com.tracelink.wv.client.api.TLDatabaseRx;
+import com.tracelink.wv.client.result.WriteResult;
+import com.tracelink.wv.common.model.tcp.DbConfig;
+import com.tracelink.wv.common.util.Guid;
+import io.reactivex.Completable;
+import io.reactivex.Single;
+import io.vertx.reactivex.core.Vertx;
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+import org.powermock.reflect.Whitebox;
+
+import static com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils.generateRandomDnpUsers;
+import static com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils.randomDnpUser;
+import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.assertTargetWriteResult;
+import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+// TODO: add test case for getOneAfterTransaction() after it got implemented
+// TODO: add test case for getManyAfterTransaction() after it got implemented
+// TODO: add test case for scanAfterTransaction() after it got implemented
+// TODO: add test case for queryAfterTransaction() after it got implemented
+// TODO: add test case for getByIdAfterTransaction() after it got implemented
+/**
+ * This class includes all negative unit tests for TLDBClientRxImpl.java
+ */
+public class TLDBClientRxNegativeTest {
+
+    private ContextLogger logger = DnpLoggerFactory.builder().createLogger("TLDBClientRxImplTest");
+
+    private Vertx vertx = Vertx.vertx();
+
+    private final String APP_NAME = "TLDBClientRxImplTest";
+    private final String DATASPACE = "default";
+    private final String DB_NAME = String.format("%s-%s-db", APP_NAME, DATASPACE);
+    private final String FAILURE_MESSAGE = "Test failed. Expected to throw a mocked exception.";
+
+
+    private DbConfig dbConfig;
+    private TLDBDelegator delegator;
+    private TLDBClientRx clientRx;
+    private TLDatabaseRx internalTLDB = spy(new TLDatabaseRxNegativeTestImp());
+    private DnpContextRx dnpContext = spy(DnpContextRx.class);
+
+    @Before
+    public void before() {
+        dbConfig = DbConfig.builder()
+                .setAppName(APP_NAME)
+                .setDataspace(DATASPACE)
+                .setDbName(DB_NAME)
+                .build();
+
+        delegator = TLDBDelegator.builder()
+                .withVertx(vertx)
+                .withDbName(dbConfig.getDbName())
+                .withAppName(dbConfig.getAppName())
+                .withDataspace(dbConfig.getDataspace())
+                .withContextLogger(logger)
+                .build();
+        Whitebox.setInternalState(delegator, "internalDatabase", internalTLDB);
+
+        clientRx = new TLDBClientRxImpl(delegator);
+        Whitebox.setInternalState(clientRx, "dnpContext", dnpContext);
+        doReturn(spy(TransportClientRx.class)).when(dnpContext).transport();
+        doReturn(spy(Headers.class)).when(dnpContext).headers();
+        when(dnpContext.transport().events()).thenReturn(spy(EventClientRx.class));
+        when(dnpContext.transport().messages()).thenReturn(spy(MessageClientRx.class));
+        when(dnpContext.headers().event()).thenReturn(spy(EventHeaders.class));
+        when(dnpContext.log()).thenReturn(logger);
+    }
+
+    @After
+    public void after() {
+        vertx.close();
+    }
+
+    public WriteContext mockWriteContext() {
+        WriteContext writeContext = new WriteContext();
+        Whitebox.setInternalState(writeContext, "skipVerChk", false);
+        Whitebox.setInternalState(writeContext, "contextLogger", logger);
+        Whitebox.setInternalState(writeContext, "dnpContextRx", spy(DnpContextRx.class));
+        doReturn(spy(Headers.class)).when(writeContext.getDnpContextRx().get()).headers();
+        when(writeContext.getDnpContextRx().get().headers().event()).thenReturn(spy(EventHeaders.class));
+        doReturn(spy(TransportClientRx.class)).when(writeContext.getDnpContextRx().get()).transport();
+        when(writeContext.getDnpContextRx().get().transport().events()).thenReturn(spy(EventClientRx.class));
+        when(writeContext.getDnpContextRx().get().transport().messages()).thenReturn(spy(MessageClientRx.class));
+        when(writeContext.getDnpContextRx().get().log()).thenReturn(logger);
+        return writeContext;
+    }
+
+    public ReadContext mockReadContext() {
+        ReadContext readContext = new ReadContext();
+        Whitebox.setInternalState(readContext, "keyOnly", false);
+        Whitebox.setInternalState(readContext, "contextLogger", logger);
+        return readContext;
+    }
+
+    @Test
+    public void insertOneNegativeTest() {
+        WorkflowManagerReadWorkflowVersionResponseV1 response = new WorkflowManagerReadWorkflowVersionResponseV1();
+        WriteContext mockContext = mockWriteContext();
+        when(dnpContext.transport().events()
+                .send(anyString(), anyString(), any(), eq(WorkflowManagerReadWorkflowVersionResponseV1.class)))
+                .thenReturn(Single.just(response));
+        try {
+            clientRx.insertOne(randomDnpUser(), mockContext).blockingGet();
+            fail(FAILURE_MESSAGE);
+        } catch (Exception e) {
+            assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.INSERT_ONE_ERROR_MSG));
+        }
+    }
+
+    @Test
+    public void saveOneNegativeTest() {
+        try {
+            clientRx.saveOne(randomDnpUser(), mockWriteContext()).blockingGet();
+            fail(FAILURE_MESSAGE);
+        } catch (Exception e) {
+            assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.SAVE_ONE_ERROR_MSG));
+        }
+    }
+
+    @Test
+    public void saveOneConditionFailedNegativeTest() {
+        com.tracelink.wv.client.result.ReadResult result = TLDBTestUtils
+                .getMockInternalReadResult(TLDBTestUtils.jsonWithState("original", "originalSub"));
+        doReturn(Single.just(result)).when(internalTLDB).getOne(any(), any());
+        CommonConditionResponseV1 response = new CommonConditionResponseV1().withData(new Data().withIsConditionSuccess(false));
+        WriteContext mockContext = mockWriteContext();
+        when(dnpContext.transport().events().send(anyString(), any(), eq(CommonConditionResponseV1.class)))
+                .thenReturn(Single.just(response));
+        try {
+            clientRx.saveOne(TLDBTestUtils.jsonWithState("new", "newSub"), mockContext).blockingGet();
+            fail(FAILURE_MESSAGE);
+        } catch (Exception e) {
+            assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.INVALID_TRANSITION));
+        }
+        verify(dnpContext.transport().events(),
+                times(1)).send(anyString(), any(), eq(CommonConditionResponseV1.class));
+        verify(dnpContext.transport().events(),
+                never()).send(anyString(), any(), eq(CommonTransitionResponseV1.class));
+    }
+
+    @Test
+    public void saveOneTransitionFailedNegativeTest() {
+        doReturn(TLDBTestUtils.getPositiveDbSaveForNegativeTest()).when(internalTLDB).saveOne(anyString(), any());
+        com.tracelink.wv.client.result.ReadResult result = TLDBTestUtils
+                .getMockInternalReadResult(TLDBTestUtils.jsonWithState("original", "originalSub"));
+        doReturn(Single.just(result)).when(internalTLDB).getOne(any(), any());
+        CommonConditionResponseV1 response = new CommonConditionResponseV1()
+                .withData(new Data().withIsConditionSuccess(true));
+        CommonTransitionResponseV1 response2 = new CommonTransitionResponseV1()
+                .withData(new com.tracelink.dnp.pojos.common.transitionresponsev1.Data().withIsTransitionSuccess(false));
+        WriteContext mockContext = mockWriteContext();
+        when(dnpContext.transport().events().send(anyString(), any(), eq(CommonConditionResponseV1.class)))
+                .thenReturn(Single.just(response));
+        when(dnpContext.transport().events().send(anyString(), any(), eq(CommonTransitionResponseV1.class)))
+                .thenReturn(Single.just(response2));
+        when(dnpContext.transport().messages().publishFact(anyString(), any())).thenReturn(Completable.complete());
+        try {
+            clientRx.saveOne(TLDBTestUtils.jsonWithState("new", "newSub"), mockContext).blockingGet();
+            fail(FAILURE_MESSAGE);
+        } catch (Exception e) {
+            assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.TRANSITION_FAILED));
+        }
+        verify(dnpContext.transport().events(), times(1)).send(anyString(), any(), eq(CommonConditionResponseV1.class));
+        verify(dnpContext.transport().events(), times(1))
+                .send(anyString(), any(), eq(CommonTransitionResponseV1.class));
+    }
+
+    @Test
+    public void deleteOneNegativeTest() {
+        try {
+            clientRx.deleteOne(randomDnpUser(), mockWriteContext()).blockingGet();
+            fail(FAILURE_MESSAGE);
+        } catch (Exception e) {
+            assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.DELETE_ONE_ERROR_MSG));
+        }
+    }
+
+    @Test
+    public void getOneNegativeTest() {
+        try {
+            clientRx.getOne(randomDnpUser(), mockReadContext()).blockingGet();
+            fail(FAILURE_MESSAGE);
+        } catch (Exception e) {
+            assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.GET_ONE_ERROR_MSG));
+        }
+    }
+
+    @Test
+    public void getOneLatestNegativeTest() {
+        try {
+            clientRx.getOne(randomDnpUser(), mockReadContext()).blockingGet();
+            fail(FAILURE_MESSAGE);
+        } catch (Exception e) {
+            assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.GET_ONE_ERROR_MSG));
+        }
+    }
+
+    @Test
+    public void getByIdNegativeTest() {
+        clientRx.getById(randomDnpUser(), Sets.newHashSet(Guid.type1()), mockReadContext())
+                .test()
+                .assertError(e -> e.getMessage().contains(TLDatabaseRxNegativeTestImp.GET_BY_ID_ERROR_MSG));
+    }
+
+    @Test
+    public void getByIdLatestNegativeTest() {
+        clientRx.getByIdLatest(randomDnpUser(), Sets.newHashSet(Guid.type1()), mockReadContext())
+                .test()
+                .assertError(e -> e.getMessage().contains(TLDatabaseRxNegativeTestImp.GET_BY_ID_ERROR_MSG));
+    }
+
+    @Test
+    public void insertManyNegativeTest() {
+        try {
+            clientRx.insertMany(generateRandomDnpUsers(3), mockWriteContext()).blockingGet();
+            fail(FAILURE_MESSAGE);
+        } catch (Exception e) {
+            assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.INSERT_MANY_ERROR_MSG));
+        }
+    }
+
+    @Test
+    public void saveManyNegativeTest() {
+        try {
+            clientRx.saveMany(generateRandomDnpUsers(3), mockWriteContext()).blockingGet();
+            fail(FAILURE_MESSAGE);
+        } catch (Exception e) {
+            assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.SAVE_MANY_ERROR_MSG));
+        }
+    }
+
+    @Test
+    public void deleteManyNegativeTest() {
+        try {
+            clientRx.deleteMany(generateRandomDnpUsers(3), mockWriteContext()).blockingGet();
+            fail(FAILURE_MESSAGE);
+        } catch (Exception e) {
+            assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.SAVE_MANY_ERROR_MSG));
+        }
+    }
+
+    @Test
+    public void getManyNegativeTest() {
+        try {
+            clientRx.getMany(generateRandomDnpUsers(3), mockReadContext()).blockingGet();
+            fail(FAILURE_MESSAGE);
+        } catch (Exception e) {
+            assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.GET_MANY_ERROR_MSG));
+        }
+    }
+
+    @Test
+    public void getManyLatestNegativeTest() {
+        try {
+            clientRx.getManyLatest(generateRandomDnpUsers(3), mockReadContext()).blockingGet();
+            fail(FAILURE_MESSAGE);
+        } catch (Exception e) {
+            assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.GET_MANY_ERROR_MSG));
+        }
+    }
+
+    @Test
+    public void scanNegativeTest() {
+        try {
+            clientRx.scan("", 0, mockReadContext()).blockingGet();
+            fail(FAILURE_MESSAGE);
+        } catch (Exception e) {
+            assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.SCAN_ERROR_MSG));
+        }
+    }
+
+    @Test
+    public void scanLatestNegativeTest() {
+        try {
+            clientRx.scanLatest("", 0, mockReadContext()).blockingGet();
+            fail(FAILURE_MESSAGE);
+        } catch (Exception e) {
+            assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.SCAN_ERROR_MSG));
+        }
+    }
+
+    @Test
+    public void queryNegativeTest() {
+        try {
+            clientRx.query(Query.builder().build(), mockReadContext()).blockingGet();
+            fail(FAILURE_MESSAGE);
+        } catch (Exception e) {
+            assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.QUERY_ERROR_MSG));
+        }
+    }
+
+    @Test
+    public void queryLatestNegativeTest() {
+        try {
+            clientRx.queryLatest(Query.builder().build(), mockReadContext()).blockingGet();
+            fail(FAILURE_MESSAGE);
+        } catch (Exception e) {
+            assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.QUERY_ERROR_MSG));
+        }
+    }
+
+    @Test
+    public void batchWriteNegativeTest() {
+        try {
+            clientRx.batchWrite(clientRx.createWriteBatch(), mockWriteContext()).blockingGet();
+            fail(FAILURE_MESSAGE);
+        } catch (Exception e) {
+            assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.SAVE_MANY_ERROR_MSG));
+        }
+    }
+}

@@ -16,6 +16,7 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
 import com.tracelink.dnp.sdk.events.client.TLEventClient;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
+import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.TLThreadHelper;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
@@ -68,6 +69,9 @@ public class TLKernelVerticle extends TLBaseVerticle {
     private static final String JS_MODULE = "js";
     private static final String JS_PATH = "build/output/js";
     private final String currentDir = System.getProperty("user.dir");
+    private static final String JS_ARTIFACT_BUCKET = "jsArtifactBucket";
+    private static final String DEFAULT_JS_BUCKET = StringUtils.join(EnvironmentUtils.getValue("cluster",
+            "devkubvir"), "-", EnvironmentUtils.getNamespace(), "-dnp" + "-static");
     private final Map<String, Pair<String, String>> deploymentIds = Maps.newHashMap();
     private static DeploymentConfig deploymentConfig;
     private static ContextLogger kernelLogger;
@@ -291,22 +295,22 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
         moduleContextList.forEach(ctx -> ModuleConfigMonitor.notify(ctx.getModuleName(), getModuleConfigMap(ctx)));
 
-        List<String> jarList = moduleContextList
+        List<String> artifactList = moduleContextList
                 .stream()
-                .map(ModuleContext::getJar)
+                .map(this::getArtifactName)
                 .collect(Collectors.toList());
 
         List<String> undeployList = deploymentIds.keySet().stream()
-                .filter(depKey -> !jarList.contains(depKey))
+                .filter(depKey -> !artifactList.contains(depKey))
                 .collect(Collectors.toList());
 
-        Set<String> deployJarList = jarList.stream()
+        Set<String> deployArtifactList = artifactList.stream()
                 .filter(name -> !deploymentIds.containsKey(name))
                 .collect(Collectors.toSet());
 
         List<ModuleContext> deployList = moduleContextList
                 .stream()
-                .filter(moduleContext -> deployJarList.contains(moduleContext.getJar()))
+                .filter(moduleContext -> deployArtifactList.contains(getArtifactName(moduleContext)))
                 .collect(Collectors.toList());
 
         var undeployWork = Observable.fromIterable(undeployList)
@@ -378,15 +382,15 @@ public class TLKernelVerticle extends TLBaseVerticle {
     }
 
 
-    private void storeDeploymentId(String jarName, Pair<String, String> deploymentIdAndIsoGroup) {
+    private void storeDeploymentId(String artifact, Pair<String, String> deploymentIdAndIsoGroup) {
         kernelLogger.info(String.format("Deployment ID [%s], Iso Group [%s]",
                 deploymentIdAndIsoGroup.getLeft(), deploymentIdAndIsoGroup.getRight()));
-        deploymentIds.put(jarName, deploymentIdAndIsoGroup);
+        deploymentIds.put(artifact, deploymentIdAndIsoGroup);
     }
 
-    private void processDeploymentResult(String jarName, Pair<String, String> result) {
-        kernelLogger.info("Deployment succeeded for " + jarName);
-        storeDeploymentId(jarName, result);
+    private void processDeploymentResult(String artifact, Pair<String, String> result) {
+        kernelLogger.info("Deployment succeeded for " + artifact);
+        storeDeploymentId(artifact, result);
     }
 
     private Single<Pair<String, String>> invokeDeploy(ModuleContext moduleContext, String artifact) {
@@ -459,31 +463,35 @@ public class TLKernelVerticle extends TLBaseVerticle {
     }
 
     private Single<Pair<String, String>> deployVerticle(ModuleContext moduleContext) {
-
-        var artifact = StringUtils.equals(moduleContext.getModuleType(), JS_MODULE) ? moduleContext.getJsFile() :
-                moduleContext.getJar();
-        return downloadArtifactFromBucket(artifact, moduleContext.getModuleType())
+        var artifact = getArtifactName(moduleContext);
+        return downloadArtifactFromBucket(artifact, moduleContext)
                 .flatMap(pathToArtifact -> invokeDeploy(moduleContext, pathToArtifact))
                 .doOnSuccess(res -> processDeploymentResult(artifact, res))
                 .doOnError(e -> kernelLogger.error("Error in deploying verticle", e));
     }
 
-    private GetObjectRequest.Builder downloadJarReq(String name, GetObjectRequest.Builder gor) {
+    private GetObjectRequest.Builder downloadJarReq(String name, GetObjectRequest.Builder gor,
+                                                    ModuleContext moduleContext) {
+        if (StringUtils.equalsIgnoreCase(moduleContext.getModuleType(), JS_MODULE)) {
+            var jsArtifactBucket = Try.ofNullable(moduleContext.getConfigMap().get(JS_ARTIFACT_BUCKET))
+                    .map(Object::toString)
+                    .orElse(DEFAULT_JS_BUCKET);
+            return gor.key(name).bucket(jsArtifactBucket);
+        }
         return gor.key(name).bucket(bucket_name);
     }
-
 
     /**
      * <p>This method download jar from a given bucket.
      * </p>
      *
      * @param artifact download jar from bucket
-     * @param moduleType indicates js or java moduleType
+     * @param moduleContext ModuleContext
      * @return Returns completable object
      * @since 1.0
      */
-    private Single<String> downloadArtifactFromBucket(String artifact, String moduleType) {
-        kernelLogger.info("Downloading {} artifact [{}]", moduleType, artifact);
+    private Single<String> downloadArtifactFromBucket(String artifact, ModuleContext moduleContext) {
+        kernelLogger.info("Downloading {} artifact [{}]", moduleContext.getModuleType(), artifact);
 
         var cred = DefaultCredentialsProvider.builder()
                 .build();
@@ -498,7 +506,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
             return Single.just(artifact);
         } else {
             outputFile.getParentFile().mkdirs();
-            return vertx.rxExecuteBlocking(promise -> getFile(promise, s3, artifact, outputFile))
+            return vertx.rxExecuteBlocking(promise -> getFile(promise, moduleContext, s3, artifact, outputFile))
                     .doOnSuccess(item -> kernelLogger.info("Downloaded Jar file " + artifact))
                     .doOnError(e -> kernelLogger.error("Failed to download Jar file " + artifact))
                     .map(item -> artifact)
@@ -507,8 +515,9 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
     }
 
-    private void getFile(Promise<Object> promise, S3AsyncClient s3, String jarName, File outputFile) {
-        Maybe.fromFuture(s3.getObject(builder -> downloadJarReq(jarName, builder),
+    private void getFile(Promise<Object> promise, ModuleContext moduleContext,
+                         S3AsyncClient s3, String jarName, File outputFile) {
+        Maybe.fromFuture(s3.getObject(builder -> downloadJarReq(jarName, builder, moduleContext),
                 AsyncResponseTransformer.toFile(outputFile))
                 .toCompletableFuture())
                 .subscribe(promise::complete, promise::fail);
@@ -518,6 +527,12 @@ public class TLKernelVerticle extends TLBaseVerticle {
         return vertx.rxDeployVerticle(dd.javaDeploymentName(), dd.deploymentOptions())
                 .doOnError(err -> baseLogger.error("Error While Deploying Verticle: ", err))
                 .retryWhen((Flowable<Throwable> flowable) -> flowable.take(3).delay(2000, TimeUnit.MILLISECONDS));
+    }
+
+    private String getArtifactName(ModuleContext moduleContext) {
+        return StringUtils.equals(moduleContext.getModuleType(), JS_MODULE) 
+                ? moduleContext.getJsFile() 
+                : moduleContext.getJar();
     }
 
     static class DeploymentData {

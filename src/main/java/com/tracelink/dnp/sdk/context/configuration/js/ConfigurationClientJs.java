@@ -98,7 +98,7 @@ public class ConfigurationClientJs {
      * @return The value of the specified keyPath if it exists; otherwise empty list
      */
     @HostAccess.Export
-    public Value getList(String keyPath) {
+    public Value getArray(String keyPath) {
         List<Object> values = delegate.getListValues(keyPath, Collections.emptyList(), Object.class);
         return JsUtils.wrapObjectForJavaScript(values);
     }
@@ -111,7 +111,7 @@ public class ConfigurationClientJs {
      * @return The value of the specified keyPath if it exists; otherwise default value
      */
     @HostAccess.Export
-    public Value getList(String keyPath, Value defaultValue) {
+    public Value getArray(String keyPath, Value defaultValue) {
         List<Object> values = delegate.getListValues(keyPath, null, Object.class);
         if (values != null) {
             return JsUtils.wrapObjectForJavaScript(values);

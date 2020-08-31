@@ -1,6 +1,9 @@
 package com.tracelink.dnp.sdk.context.worldview.js.s3;
 
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.sdk.annotations.js.JsClass;
+import com.tracelink.dnp.sdk.annotations.js.JsProperty;
+import com.tracelink.dnp.sdk.handlers.events.js.JsTLObject;
 import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.core.json.JsonObject;
 import software.amazon.awssdk.core.BytesWrapper;
@@ -10,7 +13,8 @@ import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 import java.util.Map;
 import java.util.function.Function;
 
-@SuppressWarnings("unused")
+@JsClass(displayName = "S3GetObjectResponse",
+        description = "Metadata and contents of an object in S3")
 public class JsGetObjectResponse {
     private Map<String, Object> content;
     private JsGetObjectResponseMetadata metadata;
@@ -27,6 +31,9 @@ public class JsGetObjectResponse {
                 .withMetadata(JsGetObjectResponseMetadata.fromAwsResponse(getObjectResponseBytes.response()));
     }
 
+    @JsProperty(type = JsTLObject.class,
+            name = "content",
+            description = "Object data")
     public Map<String, Object> getContent() {
         return content;
     }
@@ -40,6 +47,9 @@ public class JsGetObjectResponse {
         return this;
     }
 
+    @JsProperty(type = JsGetObjectResponseMetadata.class,
+            name = "metadata",
+            description = "Object metadata")
     public JsGetObjectResponseMetadata getMetadata() {
         return metadata;
     }

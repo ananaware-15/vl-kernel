@@ -1,11 +1,13 @@
 package com.tracelink.dnp.sdk.context.worldview.js.s3;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 
 import static org.apache.commons.lang3.StringUtils.defaultString;
 
-@SuppressWarnings("unused")
+@JsClass(displayName = "S3PutObjectResponse",
+        description = "Information about an item that was just copied to S3")
 public class JsPutObjectResponse {
     private String etag;
     private String expiration;

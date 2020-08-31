@@ -30,6 +30,18 @@ public class TLDBWriteBatch {
     }
 
     @HostAccess.Export
+    public TLDBWriteBatch create(String json, TLDBWriteContext writeContext) throws Throwable {
+        this.batch = batch.create(json, writeContext.toWriteOptions()).orElseThrow(e -> e);
+        return this;
+    }
+
+    @HostAccess.Export
+    public TLDBWriteBatch create(List<String> list, TLDBWriteContext writeContext) throws Throwable {
+        this.batch = batch.create(list, writeContext.toWriteOptions()).orElseThrow(e -> e);
+        return this;
+    }
+
+    @HostAccess.Export
     public TLDBWriteBatch update(String json) throws Throwable {
         this.batch = batch.update(json).orElseThrow(e -> e);
         return this;
@@ -38,6 +50,18 @@ public class TLDBWriteBatch {
     @HostAccess.Export
     public TLDBWriteBatch update(List<String> list) throws Throwable {
         this.batch = batch.update(list).orElseThrow(e -> e);
+        return this;
+    }
+
+    @HostAccess.Export
+    public TLDBWriteBatch update(String json, TLDBWriteContext writeContext) throws Throwable {
+        this.batch = batch.update(json, writeContext.toWriteOptions()).orElseThrow(e -> e);
+        return this;
+    }
+
+    @HostAccess.Export
+    public TLDBWriteBatch update(List<String> list, TLDBWriteContext writeContext) throws Throwable {
+        this.batch = batch.update(list, writeContext.toWriteOptions()).orElseThrow(e -> e);
         return this;
     }
 
@@ -54,6 +78,18 @@ public class TLDBWriteBatch {
     }
 
     @HostAccess.Export
+    public TLDBWriteBatch save(String json, TLDBWriteContext writeContext) throws Throwable {
+        this.batch = batch.save(json, writeContext.toWriteOptions()).orElseThrow(e -> e);
+        return this;
+    }
+
+    @HostAccess.Export
+    public TLDBWriteBatch save(List<String> list, TLDBWriteContext writeContext) throws Throwable {
+        this.batch = batch.save(list, writeContext.toWriteOptions()).orElseThrow(e -> e);
+        return this;
+    }
+
+    @HostAccess.Export
     public TLDBWriteBatch delete(String json) throws Throwable {
         this.batch = batch.delete(json).orElseThrow(e -> e);
         return this;
@@ -65,13 +101,15 @@ public class TLDBWriteBatch {
         return this;
     }
 
-    // TODO: Expose Batch Write WriteOptions methods
-//    Try<WriteBatch> create(String var1, WriteOptions var2);
-//    Try<WriteBatch> create(List<String> var1, WriteOptions var2);
-//    Try<WriteBatch> update(String var1, WriteOptions var2);
-//    Try<WriteBatch> update(List<String> var1, WriteOptions var2);
-//    Try<WriteBatch> save(String var1, WriteOptions var2);
-//    Try<WriteBatch> save(List<String> var1, WriteOptions var2);
-//    Try<WriteBatch> delete(String var1, WriteOptions var2);
-//    Try<WriteBatch> delete(List<String> var1, WriteOptions var2);
+    @HostAccess.Export
+    public TLDBWriteBatch delete(String json, TLDBWriteContext writeContext) throws Throwable {
+        this.batch = batch.delete(json, writeContext.toWriteOptions()).orElseThrow(e -> e);
+        return this;
+    }
+
+    @HostAccess.Export
+    public TLDBWriteBatch delete(List<String> list, TLDBWriteContext writeContext) throws Throwable {
+        this.batch = batch.delete(list, writeContext.toWriteOptions()).orElseThrow(e -> e);
+        return this;
+    }
 }

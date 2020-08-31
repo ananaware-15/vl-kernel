@@ -101,7 +101,7 @@ public class LoadSchemasFromResourceTest {
                 .andThen(schemasRepo.getSchemasForApp(APPNAME3))
                 .map(Map::size)
                 .doOnSuccess(size -> Assert.assertEquals(2, size.intValue()))
-        .test();
+                .test();
         x.dispose();
 
         // Load schemas

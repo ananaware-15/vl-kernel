@@ -2,19 +2,24 @@ package com.tracelink.dnp.sdk.context.worldview;
 
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.worldview.s3.ListS3ObjectsResponse;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
-import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.api.exceptions.AccessDeniedException;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
-import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
+import com.tracelink.dnp.sdk.exceptions.WvConfigException;
 import com.tracelink.dnp.sdk.models.s3.DynamicS3;
 import com.tracelink.dnp.sdk.models.s3.EphemeralS3;
 import com.tracelink.dnp.sdk.models.s3.IS3Category;
 import com.tracelink.dnp.sdk.models.s3.S3BucketConfiguration;
 import com.tracelink.dnp.sdk.models.s3.S3Configuration;
 import com.tracelink.dnp.sdk.models.s3.StaticS3;
+import com.tracelink.dnp.sdk.utils.CaseUtils;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Maybe;
 import org.apache.commons.lang3.StringUtils;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
@@ -22,13 +27,18 @@ import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
+import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
+import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
-import software.amazon.awssdk.services.s3.model.PutObjectRequest;
+import software.amazon.awssdk.services.s3.model.S3Object;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PresignedGetObjectRequest;
+
 import java.net.URISyntaxException;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -40,6 +50,9 @@ import static java.util.Objects.isNull;
 import static org.apache.commons.lang3.StringUtils.isEmpty;
 import static org.apache.commons.lang3.StringUtils.join;
 
+/*
+    Contains common code shared by S3ClientImpl and S3ClientRxImpl
+ */
 public abstract class BaseS3Client {
 
     protected Map<String, S3BucketConfiguration> bucketMap;
@@ -49,36 +62,40 @@ public abstract class BaseS3Client {
     protected final S3Presigner presigner;
     protected final String dataspace;
     protected final String application;
-    protected final ContextLogger contextLogger;
+    protected final String ownerId;
 
+    protected final ContextLogger contextLogger;
     protected final S3Configuration s3Configuration;
     protected final S3Client s3Client;
     protected final S3AsyncClient s3AsyncClient;
 
+    // type of buckets supported
     protected static final List<Class<? extends IS3Category>> S3_BUCKET_TYPE_CLASSES =
             Lists.newArrayList(DynamicS3.class, StaticS3.class, EphemeralS3.class);
 
-    protected BaseS3Client(String dataspace,
-                           String application,
+    /**
+     * Constructor
+     *
+     * @param eventHeaders  eventHeaders from dnp context
+     * @param clientConfig  aws client configuration
+     * @param s3Client      instance of aws s3 client
+     * @param s3AsyncClient instance of aws s3 async client
+     * @param contextLogger context logger
+     */
+    protected BaseS3Client(EventHeaders eventHeaders,
                            AwsClientConfiguration clientConfig,
+                           S3Client s3Client,
+                           S3AsyncClient s3AsyncClient,
                            ContextLogger contextLogger) {
 
-        this.dataspace = dataspace;
-        this.application = application;
+        this.dataspace = eventHeaders.dataSpace();
+        this.application = eventHeaders.appName();
+        this.ownerId = eventHeaders.ownerId();
+
         this.contextLogger = contextLogger;
         this.s3Configuration = clientConfig.getS3Configuration();
-
-        this.s3Client = S3Client.builder()
-                .credentialsProvider(clientConfig.getCredentialsProvider())
-                .overrideConfiguration(clientConfig.getClientOverrides())
-                .region(clientConfig.getRegion())
-                .build();
-
-        this.s3AsyncClient = S3AsyncClient.builder()
-                .credentialsProvider(clientConfig.getCredentialsProvider())
-                .overrideConfiguration(clientConfig.getClientOverrides())
-                .region(clientConfig.getRegion())
-                .build();
+        this.s3Client = s3Client;
+        this.s3AsyncClient = s3AsyncClient;
 
         this.presigner = S3Presigner.builder()
                 .credentialsProvider(clientConfig.getCredentialsProvider())
@@ -88,6 +105,124 @@ public abstract class BaseS3Client {
         Try.run(this::initialize)
                 .onFailure(e -> contextLogger.error("Failed to initialize s3 instance", e))
                 .orElseThrow(e -> new RuntimeException("Failed to initialize S3", e));
+    }
+
+    private void initialize() throws WvConfigException {
+
+        if (isNull(s3Configuration)) {
+            throw new NullPointerException("s3Configuration is null");
+        }
+
+        Try.run(() -> parseBuckets(s3Configuration))
+                .orElseThrow(throwable -> new WvConfigException("Could not parse buckets for S3 client.", throwable));
+
+        bucketMap.forEach((key, value) -> contextLogger.info("Bucket: " + key + " => " + value));
+
+        s3TypeToBucketMap.forEach((key, value) ->
+                contextLogger.info("Category: " + key.getSimpleName() + ", Bucket: " + join(value, ",")));
+
+        String archiveBucket = bucketMap.values().stream()
+                .filter(S3BucketConfiguration::getArchiveBucket)
+                .map(S3BucketConfiguration::getBucketName)
+                .findAny()
+                .orElse(null);
+
+        if (!isEmpty(archiveBucket)) {
+            contextLogger.info("Archiving is configured to use bucket " + archiveBucket);
+        } else {
+            contextLogger.info("S3 archiving is not configured");
+        }
+
+        for (Class<? extends IS3Category> c : S3_BUCKET_TYPE_CLASSES) {
+            if (!s3TypeToBucketMap.containsKey(c)) {
+                throw new WvConfigException("S3CategoryToBucketMap must define a mapping for " + c);
+            }
+        }
+
+        for (String bucketName : s3TypeToBucketMap.values().stream()
+                .flatMap(List::stream)
+                .collect(Collectors.toList())) {
+            if (!bucketMap.containsKey(bucketName)) {
+                throw new WvConfigException("Unknown bucket: " + bucketName);
+            }
+        }
+
+        defaultBucketName = bucketMap.values().stream()
+                .filter(S3BucketConfiguration::getDefaultBucket)
+                .findAny()
+                .map(S3BucketConfiguration::getBucket).orElse("");
+
+        String archiveBucketName = bucketMap.values().stream()
+                .filter(S3BucketConfiguration::getArchiveBucket)
+                .findAny()
+                .map(S3BucketConfiguration::getBucket)
+                .orElse(null);
+
+        List<String> bucketNameStrings = bucketMap.values().stream()
+                .map(s3BucketConfiguration ->
+                        s3BucketConfiguration.getBucketName() + ":" + s3BucketConfiguration.getBucket())
+                .collect(Collectors.toList());
+
+        contextLogger.info("Buckets:[" + join(bucketNameStrings, ", ") + "]");
+        contextLogger.info("Archive Bucket: " + Maybe.just(Try.ofNullable(archiveBucketName).orElse("--")));
+
+    }
+
+    private void parseBuckets(S3Configuration s3Configuration) throws WvConfigException {
+        int numberOfDefaultBuckets = (int) s3Configuration.getConfiguredBuckets().stream()
+                .filter(S3BucketConfiguration::getDefaultBucket).count();
+
+        if (numberOfDefaultBuckets == 0) {
+            throw new WvConfigException("One default s3 bucket must be configured");
+        } else if (numberOfDefaultBuckets > 1) {
+            throw new WvConfigException("Only one default s3 bucket must be configured");
+        }
+
+        int numberOfArchiveBuckets = (int) s3Configuration.getConfiguredBuckets().stream()
+                .filter(S3BucketConfiguration::getArchiveBucket).count();
+
+        if (numberOfArchiveBuckets == 0) {
+            throw new WvConfigException("One archive s3 bucket must be configured");
+        } else if (numberOfArchiveBuckets > 1) {
+            throw new WvConfigException("Only one archive s3 bucket must be configured");
+        }
+
+        if (s3Configuration.getConfiguredBuckets().stream()
+                .map(S3BucketConfiguration::getBucket).anyMatch(StringUtils::isEmpty)) {
+            throw new WvConfigException("Bucket cannot be null");
+        }
+
+        bucketMap = s3Configuration.getConfiguredBuckets().stream()
+                .collect(Collectors.toMap(S3BucketConfiguration::getBucketName, Function.identity()));
+        s3TypeToBucketMap = getBucketNamesForS3TypeMap();
+
+        // Potentially local vars
+        Boolean failOnClassNotMapped = s3Configuration.getFailOnClassNotMapped();
+    }
+
+    private Map<Class<? extends IS3Category>, List<String>> getBucketNamesForS3TypeMap() {
+        if (!s3Configuration.getS3Category2BucketMap().isEmpty()) {
+            return s3Configuration.getS3Category2BucketMap();
+        } else {
+            // TODO: Would like to convert to remove the mutable hashmap, but need to figure out
+            //  how to get the above to compile
+            Map<Class<? extends IS3Category>, List<String>> mapping = Maps.newHashMap();
+
+            s3Configuration.getS3Category2BucketMappings().forEach(m -> {
+
+                Try<Class<? extends IS3Category>> clazzTry = Try.of(() -> S3_BUCKET_TYPE_CLASSES.stream()
+                        .filter(is3Category -> (Objects.equals(Optional.ofNullable(is3Category)
+                                .map(Class::getSimpleName)
+                                .orElse(""), m.getS3Category())))
+                        .findFirst().orElseThrow(() -> new WvConfigException("s3Type class not found "
+                                + m.getS3Category())));
+
+                clazzTry.onSuccess(clazz -> mapping.put(clazz, m.getBucketList()));
+            });
+
+            s3Configuration.setS3Category2BucketMap(mapping);
+            return mapping;
+        }
     }
 
 
@@ -126,6 +261,7 @@ public abstract class BaseS3Client {
 
     /**
      * Overloaded method that wraps its "sibling", by converting the Enum to the BucketType classes.
+     *
      * @param s3TypeEnum :
      * @return bucket name
      */
@@ -145,7 +281,8 @@ public abstract class BaseS3Client {
 
     /**
      * Generates Full S3 Path/Key
-     * @param s3TypeEnum Bucket Compartment Type
+     *
+     * @param s3TypeEnum  Bucket Compartment Type
      * @param keyRelative Suffix
      * @return String representation of S3 key path
      */
@@ -159,6 +296,16 @@ public abstract class BaseS3Client {
         );
     }
 
+    /**
+     * Internal implementation to get the presigned url
+     *
+     * @param s3TypeEnum                 s3TypeEnum
+     * @param keyRelative                keyRelative
+     * @param signatureDurationInMinutes signatureDurationInMinutes
+     * @return presigned url string
+     * @throws NotFoundException  NotFoundException
+     * @throws URISyntaxException URISyntaxException
+     */
     protected String getPresignedUrlInternal(S3TypeEnum s3TypeEnum, String keyRelative, int signatureDurationInMinutes)
             throws NotFoundException, URISyntaxException {
         final String bucket = this.getBucketByType(s3TypeEnum);
@@ -190,13 +337,12 @@ public abstract class BaseS3Client {
                         fullKey));
     }
 
-    /*
-     * *
+    /**
      * Internal implementation to check if object exists.
-     *
+     * <p>
      * NOTE: this should be used for all internal calls, so we aren't double dipping to get bucket or build key
      *
-     * @param bucket S3 bucketName
+     * @param bucket  S3 bucketName
      * @param fullKey prefix + keyRelative
      * @return Boolean
      */
@@ -217,6 +363,13 @@ public abstract class BaseS3Client {
         return false;
     }
 
+    /**
+     * Internal implementation to check if object exists
+     *
+     * @param s3TypeEnum  s3TypeEnum
+     * @param keyRelative keyRelative
+     * @return Boolean
+     */
     protected Boolean doesObjectExistInternal(S3TypeEnum s3TypeEnum, String keyRelative) {
         if (!isEmpty(keyRelative)) {
             return doesObjectExist(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative));
@@ -224,145 +377,254 @@ public abstract class BaseS3Client {
         return false;
     }
 
-    protected void gorBuilder(String bucketName, String key, GetObjectRequest.Builder gor) {
-        gor.key(key).bucket(bucketName);
-    }
-
-    protected void porBuilder(String bucketName, String key, PutObjectRequest.Builder por) {
-        por.key(key).bucket(bucketName);
-    }
-
-    protected InternalServerErrorException throwInternalServerError(Throwable throwable) {
-        return new InternalServerErrorException("IntervalServerError [500]", throwable);
-    }
-
-    private void initialize() throws Exception {
-
-        if (isNull(s3Configuration)) {
-            throw new NullPointerException("s3Configuration is null");
+    /**
+     * Internal implementation to get the object's metadata
+     *
+     * @param s3TypeEnum  s3TypeEnum
+     * @param keyRelative keyRelative
+     * @return metadata map
+     */
+    protected Map<String, String> getObjectMetadataInternal(S3TypeEnum s3TypeEnum, String keyRelative) {
+        if (isEmpty(keyRelative)) {
+            return null;
         }
 
-        Try.run(() -> parseBuckets(s3Configuration))
-                .orElseThrow(throwable -> new Exception("Could not parse buckets for S3 client.", throwable));
-
-        bucketMap.forEach((key, value) -> contextLogger.info("Bucket: " + key + " => " + value));
-
-        s3TypeToBucketMap.forEach((key, value) ->
-                contextLogger.info("Category: " + key.getSimpleName() + ", Bucket: " + join(value, ",")));
-
-        String archiveBucket = bucketMap.values().stream()
-                .filter(S3BucketConfiguration::getArchiveBucket)
-                .map(S3BucketConfiguration::getBucketName)
-                .findAny()
-                .orElse(null);
-
-        if (!isEmpty(archiveBucket)) {
-            contextLogger.info("Archiving is configured to use bucket " + archiveBucket);
-        } else {
-            contextLogger.info("S3 archiving is not configured");
+        String bucket = getBucketByType(s3TypeEnum);
+        String fullKey = generateKey(s3TypeEnum, keyRelative);
+        HeadObjectRequest request = HeadObjectRequest.builder()
+                .bucket(bucket)
+                .key(fullKey)
+                .build();
+        try {
+            HeadObjectResponse response = s3Client.headObject(request);
+            return response.metadata();
+        } catch (NoSuchKeyException e) {
+            contextLogger.info(
+                    String.format("Trying to get metadata for object, which does not exists (bucket=%s, key=%s)",
+                            bucket, fullKey));
+            return null;
         }
+    }
 
-        for (Class<? extends IS3Category> c : S3_BUCKET_TYPE_CLASSES) {
-            if (!s3TypeToBucketMap.containsKey(c)) {
-                throw new Exception("S3CategoryToBucketMap must define a mapping for " + c);
+    /**
+     * Internal implementation to get the object's metadata with fullKey
+     *
+     * @param s3TypeEnum s3TypeEnum
+     * @param fullKey    fullKey
+     * @return metadata map
+     */
+    protected Map<String, String> getObjectMetadataInternalWithFullKey(S3TypeEnum s3TypeEnum, String fullKey) {
+        if (!isEmpty(fullKey)) {
+            String bucket = getBucketByType(s3TypeEnum);
+            HeadObjectRequest request = HeadObjectRequest.builder()
+                    .bucket(bucket)
+                    .key(fullKey)
+                    .build();
+            try {
+                HeadObjectResponse response = s3Client.headObject(request);
+                return response.metadata();
+            } catch (NoSuchKeyException e) {
+                contextLogger.info(
+                        String.format("Trying to get metadata for object, which does not exists (bucket=%s, key=%s)",
+                                bucket, fullKey));
             }
         }
+        return null;
+    }
 
-        for (String bucketName : s3TypeToBucketMap.values().stream()
-                .flatMap(List::stream)
-                .collect(Collectors.toList())) {
-            if (!bucketMap.containsKey(bucketName)) {
-                throw new Exception("Unknown bucket: " + bucketName);
+
+    /**
+     * internal implementation of listObjects (should be used for internal calls)
+     *
+     * @param s3TypeEnum        s3TypeEnum
+     * @param keyRelative       keyRelative
+     * @param maxKeys           maxKeys
+     * @param continuationToken continuationToken (null for listObjects)
+     * @return {@code ListS3ObjectsResponse}
+     */
+    protected ListS3ObjectsResponse listObjectsInternal(
+            S3TypeEnum s3TypeEnum,
+            String keyRelative,
+            int maxKeys,
+            String continuationToken) {
+
+        ListObjectsV2Request.Builder requestBuilder = ListObjectsV2Request.builder()
+                .bucket(getBucketByType(s3TypeEnum))
+                .prefix(generateKey(s3TypeEnum, keyRelative))
+                .delimiter(null)
+                .maxKeys(maxKeys);
+
+        // handling listNextBatchOfObjects case
+        if (continuationToken != null) {
+            requestBuilder.continuationToken(continuationToken);
+        }
+
+        // response from s3
+        ListObjectsV2Response responseFromS3 = s3Client.listObjectsV2(requestBuilder.build());
+
+        // access control
+        List<S3Object> filteredObjects = new ArrayList<>();
+        responseFromS3.contents().forEach(s3Object -> {
+            Map<String, String> metadata =
+                    convertMetadataKeysToCamelCase(getObjectMetadataInternalWithFullKey(s3TypeEnum, s3Object.key()));
+
+            // add to list only if the user has access
+            if (hasOwnerAccess(metadata) || hasPartnerAccess(metadata)) {
+                filteredObjects.add(s3Object);
             }
-        }
+        });
 
-        defaultBucketName = bucketMap.values().stream()
-                .filter(S3BucketConfiguration::getDefaultBucket)
-                .findAny()
-                .map(S3BucketConfiguration::getBucket).orElse("");
-
-        String archiveBucketName = bucketMap.values().stream()
-                .filter(S3BucketConfiguration::getArchiveBucket)
-                .findAny()
-                .map(S3BucketConfiguration::getBucket)
-                .orElse(null);
-
-        List<String> bucketNameStrings = bucketMap.values().stream()
-                .map(s3BucketConfiguration ->
-                        s3BucketConfiguration.getBucketName() + ":" + s3BucketConfiguration.getBucket())
-                .collect(Collectors.toList());
-
-        contextLogger.info("Buckets:[" + join(bucketNameStrings, ", ") + "]");
-        contextLogger.info("Archive Bucket: " + Maybe.just(Try.ofNullable(archiveBucketName).orElse("--")));
-
+        return ListS3ObjectsResponse.builder()
+                .withContinuationToken(responseFromS3.nextContinuationToken())
+                .withS3Objects(filteredObjects) // adding only filtered objects
+                .build();
     }
 
-    private void parseBuckets(S3Configuration s3Configuration) throws Exception {
-        int numberOfDefaultBuckets = (int) s3Configuration.getConfiguredBuckets().stream()
-                .filter(S3BucketConfiguration::getDefaultBucket).count();
-
-        if (numberOfDefaultBuckets == 0) {
-            throw new Exception("One default s3 bucket must be configured");
-        } else if (numberOfDefaultBuckets > 1) {
-            throw new Exception("Only one default s3 bucket must be configured");
+    /**
+     * Get schemaId from jsonObject
+     *
+     * @param jsonObject jsonObject
+     * @return schemaId
+     * @throws BadRequestException if schemaId is not found
+     */
+    protected String getSchemaIdFromJsonObject(JsonObject jsonObject) throws BadRequestException {
+        // check if null
+        if (jsonObject == null || !jsonObject.containsKey("schemaId")) {
+            throw new BadRequestException("jsonObject or schemaId in jsonObject is null");
         }
 
-        int numberOfArchiveBuckets = (int) s3Configuration.getConfiguredBuckets().stream()
-                .filter(S3BucketConfiguration::getArchiveBucket).count();
-
-        if (numberOfArchiveBuckets == 0) {
-            throw new Exception("One archive s3 bucket must be configured");
-        } else if (numberOfArchiveBuckets > 1) {
-            throw new Exception("Only one archive s3 bucket must be configured");
-        }
-
-        if (s3Configuration.getConfiguredBuckets().stream()
-                .map(S3BucketConfiguration::getBucket).anyMatch(StringUtils::isEmpty)) {
-            throw new Exception("Bucket cannot be null");
-        }
-
-        bucketMap = s3Configuration.getConfiguredBuckets().stream()
-                .collect(Collectors.toMap(S3BucketConfiguration::getBucketName, Function.identity()));
-        s3TypeToBucketMap =  getBucketNamesForS3TypeMap();
-        // Potentially local vars
-        Boolean failOnClassNotMapped = s3Configuration.getFailOnClassNotMapped();
-    }
-
-    private Map<Class<? extends IS3Category>, List<String>> getBucketNamesForS3TypeMap() {
-        if (!s3Configuration.getS3Category2BucketMap().isEmpty()) {
-            return s3Configuration.getS3Category2BucketMap();
+        // check if schemaId and is blank
+        if (!StringUtils.isBlank(jsonObject.getMap().get("schemaId").toString())) {
+            return jsonObject.getMap().get("schemaId").toString();
         } else {
-            //    val mapping = s3Category2BucketMappings.map(m => {
-            //      val clazz: Class[_ <: IS3Category] =
-            //      S3.s3CategoryClasses.find(_.getSimpleName == m.s3Category).getOrElse(
-            //        throw new InternalException(s"s3Category class not found ${m.s3Category}"))
-            //      (clazz, m.bucketList.toList)
-            //    }).toMap
-
-            // TODO: Would like to convert to remove the mutable hashmap, but need to figure out
-            //  how to get hte above to compile
-            Map<Class<? extends IS3Category>, List<String>> mapping = Maps.newHashMap();
-
-            s3Configuration.getS3Category2BucketMappings().forEach(m -> {
-
-                Try<Class<? extends IS3Category>> clazzTry = Try.of(() -> S3ClientRxImpl.S3_BUCKET_TYPE_CLASSES.stream()
-                        .filter(is3Category -> (Objects.equals(Optional.ofNullable(is3Category)
-                                .map(Class::getSimpleName)
-                                .orElse(""), m.getS3Category())))
-                        .findFirst().orElseThrow(() -> new Exception("s3Type class not found "
-                                + m.getS3Category())));
-
-                clazzTry.onSuccess(clazz -> mapping.put(clazz, m.getBucketList()));
-            });
-
-            s3Configuration.setS3Category2BucketMap(mapping);
-            return mapping;
+            throw new BadRequestException("schemaId is blank");
         }
     }
 
-    protected NotFoundException createNotFoundException(String bucket, String fullKey) {
-        return new NotFoundException(String.format("S3 object in bucket %s with fullKey %s does not exist",
-                bucket,
-                fullKey));
+    /**
+     * Get schemaVersion in jsonObject
+     *
+     * @param jsonObject jsonObject
+     * @return schemaVersion
+     * @throws BadRequestException if schemaVersion is not found
+     */
+    protected int getSchemaVersionFromJsonObject(JsonObject jsonObject) throws BadRequestException {
+        // check if null
+        if (jsonObject == null || !jsonObject.containsKey("schemaVersion")) {
+            throw new BadRequestException("jsonObject or schemaVersion in jsonObject is null");
+        }
+
+        // check if schemaVersion and is blank
+        if (!StringUtils.isBlank(jsonObject.getMap().get("schemaVersion").toString())) {
+            return Integer.parseInt(jsonObject.getMap().get("schemaVersion").toString());
+        } else {
+            throw new BadRequestException("schemaVersion is blank");
+        }
+    }
+
+    /**
+     * Check if the user has access to an object as owner
+     *
+     * @param metadata S3 metadata
+     * @return boolean
+     */
+    protected boolean hasOwnerAccess(Map<String, String> metadata) {
+        // TODO: Implement logic to check for owner access
+        // Note: If using metadata directly fetched from S3, the keys will be in lowercase (AWS-design)
+        // need to use "ownerid" instead of "ownerId"
+        return true;
+    }
+
+    /**
+     * Check if the user has access to an object as partner
+     *
+     * @param metadata S3 metadata
+     * @return boolean
+     */
+    protected boolean hasPartnerAccess(Map<String, String> metadata) {
+        // TODO: Implement logic to check for partner access
+        // Note: If using metadata directly fetched from S3, the keys will be in lowercase (AWS-design)
+        // need to use "partnerid" instead of "partnerId"
+        return true;
+    }
+
+    /**
+     * Convert metadata keys from snake_case to camelCase
+     *
+     * @param metadata metadata with keys in snake_case
+     * @return metadata with keys in camelCase
+     */
+    protected Map<String, String> convertMetadataKeysToCamelCase(Map<String, String> metadata) {
+        Map<String, String> result = new HashMap<>();
+        metadata.keySet().forEach(key ->
+                result.put(CaseUtils.snakeCaseToCamelCase(key), metadata.get(key)));
+        return result;
+    }
+
+    /**
+     * Convert metadata keys from camelCase to snake_case
+     *
+     * @param metadata metadata with keys in camelCase
+     * @return metadata with keys in snake_case
+     */
+    protected Map<String, String> convertMetadataKeysToSnakeCase(Map<String, String> metadata) {
+        Map<String, String> result = new HashMap<>();
+        metadata.keySet().forEach(key ->
+                result.put(CaseUtils.camelCaseToSnakeCase(key), metadata.get(key)));
+        return result;
+    }
+
+    /**
+     * Construct jsonObject from metadata map and data json string
+     * For metadata - filter out only those defined by schema (prefixed with "schema")
+     * For data - convert the input jsonString to a JsonObject and add it to "data" element
+     *
+     * @param metadata    metadata
+     * @param dataJsonStr data as json string
+     * @return a json object
+     */
+    protected JsonObject constructJsonObjectInternal(Map<String, String> metadata, String dataJsonStr) {
+        // construct the json object
+        JsonObject jsonObject = new JsonObject();
+
+        // add metadata
+        metadata.keySet().forEach(key -> {
+            // add only schema-defined attributes
+            // schema-defined attributes will have "schema" prefix
+            if (key.startsWith("schema-")) {
+                String keyWithoutPrefix = key.split("schema-")[1];
+                jsonObject.put(keyWithoutPrefix, metadata.get(key));
+            }
+        });
+
+        // add data
+        JsonObject data = JsonObject.fromJson(dataJsonStr).get();
+        jsonObject.put("data", data);
+        return jsonObject;
+    }
+
+    /*
+        Exceptions
+     */
+
+    protected BadRequestException emptyKeyRelativeException() {
+        return new BadRequestException("keyRelative cannot be empty");
+    }
+
+    protected BadRequestException keyRelativeNotFoundException(String keyRelative) {
+        return new BadRequestException(String.format("keyRelative %s not found", keyRelative));
+    }
+
+    protected BadRequestException keyAlreadyExistsException(String keyRelative) {
+        return new BadRequestException(String.format("keyRelative %s already exists", keyRelative));
+    }
+
+    protected BadRequestException schemaNotFoundException(String schemaId, int schemaVersion) {
+        return new BadRequestException(String.format("Schema not found, schemaId:%s, schemaVersion:%d",
+                schemaId, schemaVersion));
+    }
+
+    protected AccessDeniedException accessDeniedException() {
+        return new AccessDeniedException("Access Denied");
     }
 }

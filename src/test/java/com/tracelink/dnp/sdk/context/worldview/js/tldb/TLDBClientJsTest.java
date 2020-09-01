@@ -11,6 +11,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.query.LogicalOperator;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Term;
 import com.tracelink.dnp.api.context.worldview.tldb.request.WriteBatch;
+import com.tracelink.dnp.api.context.worldview.tldb.request.WriteOptions;
 import com.tracelink.dnp.api.context.worldview.tldb.result.Facet;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResultEntry;
@@ -819,7 +820,7 @@ public class TLDBClientJsTest extends JsTestBase  {
         final String message = "batchWrite";
 
         var writeBatch = PowerMockito.mock(com.tracelink.dnp.api.context.worldview.tldb.request.WriteBatch.class);
-        // TODO: Assert writeBatch invocation per WriteOptions methods
+
         PowerMockito.when(writeBatch.create(anyString())).thenAnswer(inv -> {
             String json = inv.getArgument(0);
             assertEquals("createJson", json);
@@ -831,6 +832,29 @@ public class TLDBClientJsTest extends JsTestBase  {
             List<String> list = inv.getArgument(0);
             assertEquals(1, list.size());
             assertEquals("createJson", list.get(0));
+
+            return Try.success(writeBatch);
+        });
+
+        PowerMockito.when(writeBatch.create(anyString(), any())).thenAnswer(inv -> {
+            String json = inv.getArgument(0);
+            assertEquals("createJson", json);
+
+            WriteOptions writeOptions = inv.getArgument(1);
+            assertTrue(writeOptions.isCreateIfNotExist());
+            assertFalse(writeOptions.isSkipVerChk());
+
+            return Try.success(writeBatch);
+        });
+
+        PowerMockito.when(writeBatch.create(anyList(), any())).thenAnswer(inv -> {
+            List<String> list = inv.getArgument(0);
+            assertEquals(1, list.size());
+            assertEquals("createJson", list.get(0));
+
+            WriteOptions writeOptions = inv.getArgument(1);
+            assertFalse(writeOptions.isCreateIfNotExist());
+            assertTrue(writeOptions.isSkipVerChk());
 
             return Try.success(writeBatch);
         });
@@ -850,6 +874,29 @@ public class TLDBClientJsTest extends JsTestBase  {
             return Try.success(writeBatch);
         });
 
+        PowerMockito.when(writeBatch.update(anyString(), any())).thenAnswer(inv -> {
+            String json = inv.getArgument(0);
+            assertEquals("updateJson", json);
+
+            WriteOptions writeOptions = inv.getArgument(1);
+            assertTrue(writeOptions.isCreateIfNotExist());
+            assertFalse(writeOptions.isSkipVerChk());
+
+            return Try.success(writeBatch);
+        });
+
+        PowerMockito.when(writeBatch.update(anyList(), any())).thenAnswer(inv -> {
+            List<String> list = inv.getArgument(0);
+            assertEquals(1, list.size());
+            assertEquals("updateJson", list.get(0));
+
+            WriteOptions writeOptions = inv.getArgument(1);
+            assertFalse(writeOptions.isCreateIfNotExist());
+            assertTrue(writeOptions.isSkipVerChk());
+
+            return Try.success(writeBatch);
+        });
+
         PowerMockito.when(writeBatch.save(anyString())).thenAnswer(inv -> {
             String json = inv.getArgument(0);
             assertEquals("saveJson", json);
@@ -865,6 +912,29 @@ public class TLDBClientJsTest extends JsTestBase  {
             return Try.success(writeBatch);
         });
 
+        PowerMockito.when(writeBatch.save(anyString(), any())).thenAnswer(inv -> {
+            String json = inv.getArgument(0);
+            assertEquals("saveJson", json);
+
+            WriteOptions writeOptions = inv.getArgument(1);
+            assertTrue(writeOptions.isCreateIfNotExist());
+            assertFalse(writeOptions.isSkipVerChk());
+
+            return Try.success(writeBatch);
+        });
+
+        PowerMockito.when(writeBatch.save(anyList(), any())).thenAnswer(inv -> {
+            List<String> list = inv.getArgument(0);
+            assertEquals(1, list.size());
+            assertEquals("saveJson", list.get(0));
+
+            WriteOptions writeOptions = inv.getArgument(1);
+            assertFalse(writeOptions.isCreateIfNotExist());
+            assertTrue(writeOptions.isSkipVerChk());
+
+            return Try.success(writeBatch);
+        });
+
         PowerMockito.when(writeBatch.delete(anyString())).thenAnswer(inv -> {
             String json = inv.getArgument(0);
             assertEquals("deleteJson", json);
@@ -876,6 +946,29 @@ public class TLDBClientJsTest extends JsTestBase  {
             List<String> list = inv.getArgument(0);
             assertEquals(1, list.size());
             assertEquals("deleteJson", list.get(0));
+
+            return Try.success(writeBatch);
+        });
+
+        PowerMockito.when(writeBatch.delete(anyString(), any())).thenAnswer(inv -> {
+            String json = inv.getArgument(0);
+            assertEquals("deleteJson", json);
+
+            WriteOptions writeOptions = inv.getArgument(1);
+            assertTrue(writeOptions.isCreateIfNotExist());
+            assertFalse(writeOptions.isSkipVerChk());
+
+            return Try.success(writeBatch);
+        });
+
+        PowerMockito.when(writeBatch.delete(anyList(), any())).thenAnswer(inv -> {
+            List<String> list = inv.getArgument(0);
+            assertEquals(1, list.size());
+            assertEquals("deleteJson", list.get(0));
+
+            WriteOptions writeOptions = inv.getArgument(1);
+            assertFalse(writeOptions.isCreateIfNotExist());
+            assertTrue(writeOptions.isSkipVerChk());
 
             return Try.success(writeBatch);
         });
@@ -923,7 +1016,7 @@ public class TLDBClientJsTest extends JsTestBase  {
             assertNotNull(batch);
 
             WriteContext writeContext = inv.getArgument(1);
-            assertFalse(writeContext.isSkipVerChk());
+            assertTrue(writeContext.isSkipVerChk());
             return Single.just(result);
         });
 

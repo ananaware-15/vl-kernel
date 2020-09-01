@@ -398,6 +398,7 @@ public class TLDBWorkflowHelper {
                         .withOwnerId(context.headers().event().ownerId()));
         context.log().debug(
                 "Workflow TLDBClientRxImpl Initializing workflow state for new object");
+        //TODO Cache response to prevent strain on subsequent inserts
         return context.transport().events()
                 .send(READ_WORKFLOW_EVENT, WORKFLOW_MANAGER_APP_NAME,
                         request, WorkflowManagerReadWorkflowVersionResponseV1.class)
@@ -406,6 +407,7 @@ public class TLDBWorkflowHelper {
                             + newObject.getString(JsonAttributes.OBJECT_TYPE), ex);
                     return Single.just(new WorkflowManagerReadWorkflowVersionResponseV1());
                 });
+
     }
 
     @NotNull

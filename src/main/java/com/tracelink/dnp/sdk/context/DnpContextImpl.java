@@ -89,10 +89,13 @@ public class DnpContextImpl implements DnpContext {
                                                  TLAuthzTokenClient tokenClient) {
         if (EnvironmentUtils.isWvEnabled()) {
             return getTldb(vertx, headers, tokenClient)
-                    .map(tldb -> WorldviewClientImpl.builder()
-                            .withTLDB(tldb)
-                            .withS3(getS3(headers.event(), logger, moduleContext))
-                            .build());
+                    .flatMapSingle(tldb -> getMemcached(vertx, headers)
+                        .map(memcachedClient -> WorldviewClientImpl.builder()
+                                .withTLDB(tldb)
+                                .withMemcached(memcachedClient)
+                                .withS3(getS3(headers.event(), logger, moduleContext))
+                                .build()))
+                    .toMaybe();
         } else {
             return getMemcached(vertx, headers)
                     .map(memcachedClient -> WorldviewClientImpl.builder()
@@ -102,18 +105,6 @@ public class DnpContextImpl implements DnpContext {
                     .toMaybe();
         }
 
-    }
-
-    private WVCacheConfigurationSettings getWVCacheSetting(Headers headers) {
-        String appName = headers.event().appName();
-        String dataspace = headers.event().dataSpace();
-        return WVCacheConfigurationSettings
-                .WVCacheSettingBuilder
-                .builder(MEMCACHED)
-                .setEnvName(getNamespace())
-                .setDataspace(dataspace)
-                .setAppName(appName)
-                .build();
     }
 
     private Maybe<TLDBClient> getTldb(Vertx vertx, Headers headers, TLAuthzTokenClient tokenClient) {

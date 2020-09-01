@@ -94,10 +94,13 @@ public class DnpContextRxImpl implements DnpContextRx {
                                                    TLAuthzTokenClient tokenClient) {
         if (EnvironmentUtils.isWvEnabled()) {
             return getTldb(vertx, headers, tokenClient)
-                    .map(tldb -> WorldviewClientRxImpl.builder()
-                            .withTLDB(tldb)
-                            .withS3(getS3(headers.event(), logger, moduleContext))
-                            .build());
+                    .flatMapSingle(tldb -> getMemcachedRx(vertx, headers)
+                        .map(memcachedClientRx -> WorldviewClientRxImpl.builder()
+                                .withTLDB(tldb)
+                                .withMemcached(memcachedClientRx)
+                                .withS3(getS3(headers.event(), logger, moduleContext))
+                                .build()))
+                    .toMaybe();
         } else {
             return getMemcachedRx(vertx, headers)
                     .map(memcachedClientRx -> WorldviewClientRxImpl.builder()

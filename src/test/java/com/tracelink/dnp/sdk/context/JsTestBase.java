@@ -198,8 +198,8 @@ public class JsTestBase extends ContextTestHelper {
                 .withTimestamp(utcNow());
     }
 
-    protected ModuleContext buildModuleContext() {
-        return ModuleContext.builder().withApplicationId(uuid()).withAppName("test").build();
+    protected static ModuleContext buildModuleContext() {
+        return ModuleContext.builder().withApplicationId(uuid()).withAppName("test").withDeployedAt(".").build();
     }
 
     protected static GraalContextPool createGraalContextPool() {
@@ -208,6 +208,7 @@ public class JsTestBase extends ContextTestHelper {
 
     protected static GraalContextPool createGraalContextPool(ContextLogger logger) {
         GraalEngine graalEngine = new GraalEngine(vertx, logger);
-        return GraalContextPool.builder().withEngine(graalEngine).build();
+        ModuleContext moduleContext = buildModuleContext();
+        return GraalContextPool.builder().withEngine(graalEngine).withModuleContext(moduleContext).build();
     }
 }

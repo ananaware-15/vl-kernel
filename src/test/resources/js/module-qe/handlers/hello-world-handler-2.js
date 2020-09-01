@@ -14,11 +14,23 @@ function handleEvent(context, event) {
     work.beginWork()
     const result = work.endWork()
 
-    const response = {
-        'message': `Handler2 '${event.message}' ${id} ${result}`
+    var response;
+    if (event.message === 'giveMeBadResult') {
+        response = {
+            'sureThing': 'Here is your bad result'
+        }
+    } else {
+        response = {
+            'message': `Handler2 '${event.message}' ${id} ${result}`
+        }
     }
 
     return response;
+}
+
+function preDestroy(context) {
+     console.log('***** Pre-Destroy handler2 ');
+     console.log('Transport Instance = ' + context.transport());
 }
 
 module.exports = {

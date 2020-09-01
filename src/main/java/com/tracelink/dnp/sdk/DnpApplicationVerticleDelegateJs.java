@@ -20,7 +20,6 @@ import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import org.apache.commons.lang3.NotImplementedException;
-import org.apache.commons.lang3.StringUtils;
 
 import java.util.List;
 import java.util.Map;
@@ -38,12 +37,12 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
 
     @Override
     Completable loadSchemasToCacheRepo(ModuleContext moduleContext, List<Class> classes) {
-        return JsUtils.getModulesInfo(JS_DIRECTORY)
+        return JsUtils.getModulesInfo(moduleContext.getDeployedAt())
                 .map(Map::keySet)
                 .toSingle()
-                .flatMapCompletable(modulesList -> Observable.fromIterable(modulesList)
-                        .flatMapCompletable(moduleName -> loadJsSchemasToCacheRepo(moduleContext,
-                                StringUtils.joinWith("/", JS_DIRECTORY, moduleName),
+                .flatMapCompletable(subdirs -> Observable.fromIterable(subdirs)
+                        .flatMapCompletable(subdir -> loadJsSchemasToCacheRepo(moduleContext,
+                                moduleContext.getDeployedAt(),
                                 parent.getRxVertx(),
                                 defaultLogger))
                         .doOnError(error -> defaultLogger.error("Failed to load " + getType() + " schemas ", error)))
@@ -103,8 +102,7 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
 
     protected Completable registerEventHandlers(JsonObject configMapAsJsonObject,
                                                 List<Class> handlersClasses) {
-        return JsUtils.getModulesInfo(JS_DIRECTORY)
-                .peek(this::prefixHandlersPathWithModuleName)
+        return JsUtils.getModulesInfo(parent.moduleContext.getDeployedAt())
                 .map(Map::values)
                 .map(ymls -> ymls.stream()
                         .map(DnpJsYml::getHandlers)
@@ -118,16 +116,6 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
                                         .onErrorComplete()))
                 .doOnComplete(() -> defaultLogger.info("Total {} Event Handlers registered: {}",
                         getType(), eventProcessors.size()));
-    }
-
-    private Map<String, DnpJsYml> prefixHandlersPathWithModuleName(Map<String, DnpJsYml> modulesInfoMap) {
-        modulesInfoMap.forEach((moduleName, handlerInfo) ->
-                handlerInfo.getHandlers().forEach(hinfo -> {
-                    if (!hinfo.getHandler().startsWith(moduleName)) {
-                        hinfo.setHandler(moduleName + "/" + hinfo.getHandler());
-                    }
-                }));
-        return modulesInfoMap;
     }
 
     private Completable createAndRegisterProcessor(DnpJsYml.JsHandlerInfo handlerInfo,
@@ -152,12 +140,14 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
     }
 
     protected Completable registerApplicationModules(ModuleContext moduleContext, List<Class> modulesClasses) {
-        return JsUtils.getModulesInfo(JS_DIRECTORY)
+        return JsUtils.getModulesInfo(moduleContext.getDeployedAt())
                 .map(Map::keySet)
                 .toSingle()
                 .flatMapCompletable(modulesList -> Observable.fromIterable(modulesList)
-                        .flatMapCompletable(moduleName ->
-                                Single.just(new DnpApplicationModuleHolderJs(moduleName, createGraalContextPool()))
+                        .flatMapCompletable(subdir ->
+                                Single.just(new DnpApplicationModuleHolderJs(moduleContext.getModuleName(),
+                                        moduleContext.getDeployedAt(),
+                                        createGraalContextPool()))
                                         .map(appModuleHolders::add)
                                         .ignoreElement()
                                         .doOnError(error ->

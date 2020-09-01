@@ -141,8 +141,9 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         if (Files.exists(Paths.get(JsUtils.JS_DIRECTORY))) {
             this.internalDelegates.add(new DnpApplicationVerticleDelegateJs(this));
         } else {
-            baseLogger.info("The directory " + JsUtils.JS_DIRECTORY
-                    + " does not exist. Therefore no JavaScript modules or handlers will be loaded.");
+            baseLogger.debug(
+                    "The directory {} does not exist. Therefore no JavaScript modules or handlers will be loaded.",
+                    JsUtils.JS_DIRECTORY);
         }
 
         AnnotationProcessor annotationProcessor = new AnnotationProcessor(this.getClass().getClassLoader());

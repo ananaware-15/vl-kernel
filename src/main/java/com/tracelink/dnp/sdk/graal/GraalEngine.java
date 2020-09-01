@@ -146,10 +146,10 @@ public class GraalEngine {
      * Create a new Context.
      *
      * @param buildOptions - Additional options for the context builder
-     * @param moduleName   - Name of module to define root folder directory
+     * @param deployedAt   - Location where the module is deployed, to determine the root folder directory
      * @return New Graal Context
      */
-    public Context newContext(Map<String, String> buildOptions, String moduleName) {
+    public Context newContext(Map<String, String> buildOptions, String deployedAt) {
         final List<String> allowedClasses = Arrays.asList(
                 "java.lang.System",
                 "java.time.Instant",
@@ -199,7 +199,7 @@ public class GraalEngine {
         // The resulting folder is rooted at the path you specified, and JavaScript code won't be able to "escape"
         // that root by using ../../...
         // In other words, it behaves as is the root folder was the root of the filesystem.
-        var fileSystemFolder = FilesystemFolder.create(JsUtils.JS_DIRECTORY + "/" + moduleName);
+        var fileSystemFolder = FilesystemFolder.create(deployedAt);
         Require.enable(context, fileSystemFolder);
 
         // Override the default load function to allow proper mapping of file for debugging

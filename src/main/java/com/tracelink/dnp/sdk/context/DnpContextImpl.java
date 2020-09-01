@@ -10,16 +10,19 @@ import com.tracelink.dnp.api.context.policy.PolicyClient;
 import com.tracelink.dnp.api.context.secret.SecretClient;
 import com.tracelink.dnp.api.context.timer.TimerClient;
 import com.tracelink.dnp.api.context.transport.TransportClient;
+import com.tracelink.dnp.api.context.worldview.MemcachedClient;
 import com.tracelink.dnp.api.context.worldview.S3Client;
 import com.tracelink.dnp.api.context.worldview.TLDBClient;
 import com.tracelink.dnp.api.context.worldview.WorldviewClient;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
+import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
 import com.tracelink.dnp.sdk.context.configuration.ConfigurationClientImpl;
 import com.tracelink.dnp.sdk.context.headers.HeadersImpl;
 import com.tracelink.dnp.sdk.context.policy.DnpPolicyClientImpl;
 import com.tracelink.dnp.sdk.context.timer.TimerClientImpl;
 import com.tracelink.dnp.sdk.context.transport.TransportClientImpl;
+import com.tracelink.dnp.sdk.context.worldview.MemCachedClientCache;
 import com.tracelink.dnp.sdk.context.worldview.TLDBClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.context.worldview.WorldviewClientImpl;
@@ -27,8 +30,14 @@ import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.wv.common.model.tcp.DbConfig;
+import com.tracelink.wvcache.WVCacheConfigurationSettings;
+
 import io.reactivex.Maybe;
+import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
+
+import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.getNamespace;
+import static com.tracelink.wvcache.WVCacheConfigurationSettings.WVDataStoreType.MEMCACHED;
 
 public class DnpContextImpl implements DnpContext {
 
@@ -85,11 +94,27 @@ public class DnpContextImpl implements DnpContext {
                             .withS3(getS3(headers.event(), logger, moduleContext))
                             .build());
         } else {
-            return Maybe.fromCallable(() -> WorldviewClientImpl.builder()
-                    .withS3(getS3(headers.event(), logger, moduleContext))
-                    .build());
+            return getMemcached(vertx, headers)
+                    .map(memcachedClient -> WorldviewClientImpl.builder()
+                                .withMemcached(memcachedClient)
+                                .withS3(getS3(headers.event(), logger, moduleContext))
+                                .build())
+                    .toMaybe();
         }
 
+    }
+
+    private WVCacheConfigurationSettings getWVCacheSetting(
+        Headers headers) {
+        String appName = headers.event().appName();
+        String dataspace = headers.event().dataSpace();
+        return WVCacheConfigurationSettings
+                .WVCacheSettingBuilder
+                .builder(MEMCACHED)
+                .setEnvName(getNamespace())
+                .setDataspace(dataspace)
+                .setAppName(appName)
+                .build();
     }
 
     private Maybe<TLDBClient> getTldb(Vertx vertx, Headers headers, TLAuthzTokenClient tokenClient) {
@@ -105,6 +130,19 @@ public class DnpContextImpl implements DnpContext {
                 .map(TLDBClientImpl::new)
                 .map(tldb -> tldb.setContext(this))
                 .map(tldb -> tldb.setTLAuthzTokenClient(tokenClient));
+    }
+
+    private Single<MemcachedClient> getMemcached(Vertx vertx, Headers headers) {
+        String appName = headers.event().appName();
+        String dataspace = headers.event().dataSpace();
+        String envName = getNamespace();
+        return MemCachedClientCache.getInstance().getClient(vertx, WVCacheConfigurationSettings
+                .ofWVDataStore(MEMCACHED)
+                .setAppName(appName)
+                .setDataspace(dataspace)
+                .setEnvName(envName)
+                .build()
+        );
     }
 
     private static S3Client getS3(EventHeaders eventHeaders, ContextLogger logger, ModuleContext moduleContext) {

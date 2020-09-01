@@ -104,8 +104,7 @@ public class DnpContextImpl implements DnpContext {
 
     }
 
-    private WVCacheConfigurationSettings getWVCacheSetting(
-        Headers headers) {
+    private WVCacheConfigurationSettings getWVCacheSetting(Headers headers) {
         String appName = headers.event().appName();
         String dataspace = headers.event().dataSpace();
         return WVCacheConfigurationSettings

@@ -19,7 +19,7 @@ import io.vertx.reactivex.core.Vertx;
 
 public class MemCachedClientRxCache implements TLCache {
     private static final ContextLogger LOG = DnpLoggerFactory.builder()
-        .createLogger(com.tracelink.dnp.sdk.context.worldview.MemCachedClientCache.class);
+            .createLogger(com.tracelink.dnp.sdk.context.worldview.MemCachedClientCache.class);
     private static LoadingCache<WVCacheConfigurationSettings, MemcachedClientRx> memcachedClients;
     private static volatile boolean initialized = false;
 
@@ -27,13 +27,18 @@ public class MemCachedClientRxCache implements TLCache {
     }
 
     private static class MemCachedClientRxCacheContainer {
-        public static final com.tracelink.dnp.sdk.context.worldview.rx.MemCachedClientRxCache INSTANCE = new com.tracelink.dnp.sdk.context.worldview.rx.MemCachedClientRxCache();
+        public static final MemCachedClientRxCache INSTANCE = new MemCachedClientRxCache();
     }
 
-    public static com.tracelink.dnp.sdk.context.worldview.rx.MemCachedClientRxCache getInstance() {
-        return com.tracelink.dnp.sdk.context.worldview.rx.MemCachedClientRxCache.MemCachedClientRxCacheContainer.INSTANCE;
+    public static MemCachedClientRxCache getInstance() {
+        return MemCachedClientRxCache.MemCachedClientRxCacheContainer.INSTANCE;
     }
 
+    /**
+     * MemCachedClientRxCache init method
+     * @param vertx Opus vertx instance
+     * @return Completable
+     */
     public Completable init(Vertx vertx) {
         if (!initialized) {
             memcachedClients = getLoadingCache(100, 30, TimeUnit.DAYS,
@@ -48,6 +53,12 @@ public class MemCachedClientRxCache implements TLCache {
         return Completable.complete();
     }
 
+    /**
+     * Get MemcachedClientRx for given wvCacheConfigurationSettings
+     * @param vertx Opus vertx instance
+     * @param wvCacheConfigurationSettings contains envName, appName, dataspace, CacheType
+     * @return SingleSource of MemcachedClientRx
+     */
     public Single<MemcachedClientRx> getClient(Vertx vertx,
                                                WVCacheConfigurationSettings wvCacheConfigurationSettings) {
         return init(vertx).andThen(
@@ -56,14 +67,19 @@ public class MemCachedClientRxCache implements TLCache {
             ));
     }
 
+    /**
+     * Remove all MemcachedClientRx for given appName, dataStoreType
+     * @param appName application name
+     * @param wvDataStoreType contains TLDB, S3,MEMCACHED
+     * @return Try of void
+     */
     public Try<Void> removeClientsForAppAndDataStoreType(String appName,
                                                          WVCacheConfigurationSettings.WVDataStoreType wvDataStoreType) {
         return Try.run(() -> {
             Set<WVCacheConfigurationSettings> keys = memcachedClients.asMap().keySet();
             for (WVCacheConfigurationSettings key : keys) {
-                if (key != null
-                    && Objects.equals(key.getAppName(), appName)
-                    && Objects.equals(key.getWvDataStoreType(), wvDataStoreType)
+                if (key != null && Objects.equals(key.getAppName(), appName)
+                        && Objects.equals(key.getWvDataStoreType(), wvDataStoreType)
                 ) {
                     memcachedClients.invalidate(key);
                 }

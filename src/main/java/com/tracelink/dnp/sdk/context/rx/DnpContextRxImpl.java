@@ -11,6 +11,7 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.secret.rx.SecretClientRx;
 import com.tracelink.dnp.api.context.timer.rx.TimerClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
+import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
@@ -24,15 +25,22 @@ import com.tracelink.dnp.sdk.context.js.rx.JavaScriptClientRxImpl;
 import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
 import com.tracelink.dnp.sdk.context.timer.rx.TimerClientRxImpl;
 import com.tracelink.dnp.sdk.context.transport.rx.TransportClientRxImpl;
-import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
-import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
+import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
+import com.tracelink.dnp.sdk.context.worldview.rx.MemCachedClientRxCache;
+import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewClientRxImpl;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.wv.common.model.tcp.DbConfig;
+import com.tracelink.wvcache.WVCacheConfigurationSettings;
+
 import io.reactivex.Maybe;
+import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
+
+import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.getNamespace;
+import static com.tracelink.wvcache.WVCacheConfigurationSettings.WVDataStoreType.MEMCACHED;
 
 public class DnpContextRxImpl implements DnpContextRx {
 
@@ -91,9 +99,12 @@ public class DnpContextRxImpl implements DnpContextRx {
                             .withS3(getS3(headers.event(), logger, moduleContext))
                             .build());
         } else {
-            return Maybe.fromCallable(() -> WorldviewClientRxImpl.builder()
-                    .withS3(getS3(headers.event(), logger, moduleContext))
-                    .build());
+            return getMemcachedRx(vertx, headers)
+                    .map(memcachedClientRx -> WorldviewClientRxImpl.builder()
+                            .withMemcached(memcachedClientRx)
+                            .withS3(getS3(headers.event(), logger, moduleContext))
+                            .build())
+                    .toMaybe();
         }
 
     }
@@ -111,6 +122,19 @@ public class DnpContextRxImpl implements DnpContextRx {
                 .map(TLDBClientRxImpl::new)
                 .map(tldb -> tldb.setContext(this))
                 .map(tldb -> tldb.setTLAuthzTokenClient(tokenClient));
+    }
+
+    private Single<MemcachedClientRx> getMemcachedRx(Vertx vertx, Headers headers) {
+        String appName = headers.event().appName();
+        String dataspace = headers.event().dataSpace();
+        String envName = getNamespace();
+        return MemCachedClientRxCache.getInstance().getClient(vertx, WVCacheConfigurationSettings
+            .ofWVDataStore(MEMCACHED)
+            .setAppName(appName)
+            .setDataspace(dataspace)
+            .setEnvName(envName)
+            .build()
+        );
     }
 
 

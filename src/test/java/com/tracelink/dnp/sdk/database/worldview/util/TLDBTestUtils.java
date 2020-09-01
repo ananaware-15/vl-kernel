@@ -246,21 +246,4 @@ public class TLDBTestUtils {
                 + "}";
     }
 
-
-    public static WorkflowManagerReadWorkflowVersionResponseV1 getWorkflowVersionResponse() {
-        WorkflowManagerReadWorkflowVersionResponseV1 response = new WorkflowManagerReadWorkflowVersionResponseV1();
-        response.getData()
-                .withBaseStates(Lists.newArrayList("Begin", "TestInitialState", "TestSecondState"))
-                .withTransitions(Lists.newArrayList(
-                        new Transition()
-                                .withTransitionName("BeginTransition")
-                                .withFromState("Begin")
-                                .withToState("TestInitialState"),
-                        new Transition()
-                                .withTransitionName("FirstTransition")
-                                .withFromState("TestInitialState")
-                                .withToState("TestSecondState")
-                ));
-        return response;
-    }
 }

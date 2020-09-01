@@ -70,17 +70,13 @@ public class MemCachedClientRxCache implements TLCache {
     /**
      * Remove all MemcachedClientRx for given appName, dataStoreType
      * @param appName application name
-     * @param wvDataStoreType contains TLDB, S3,MEMCACHED
      * @return Try of void
      */
-    public Try<Void> removeClientsForAppAndDataStoreType(String appName,
-                                                         WVCacheConfigurationSettings.WVDataStoreType wvDataStoreType) {
+    public Try<Void> removeClientsForApp(String appName) {
         return Try.run(() -> {
             Set<WVCacheConfigurationSettings> keys = memcachedClients.asMap().keySet();
             for (WVCacheConfigurationSettings key : keys) {
-                if (key != null && Objects.equals(key.getAppName(), appName)
-                        && Objects.equals(key.getWvDataStoreType(), wvDataStoreType)
-                ) {
+                if (key != null && Objects.equals(key.getAppName(), appName)) {
                     memcachedClients.invalidate(key);
                 }
             }

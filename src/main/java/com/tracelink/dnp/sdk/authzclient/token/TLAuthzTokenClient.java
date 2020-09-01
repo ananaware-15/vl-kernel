@@ -241,23 +241,21 @@ public class TLAuthzTokenClient {
                         memberships.forEach(
                                 membership -> {
                                     JsonObject membershipObj = (JsonObject) membership;
-                                    if (membershipObj.containsKey(MEMBERSHIP_ACTIVE)) {
-                                        if (membershipObj.getBoolean(MEMBERSHIP_ACTIVE)) {
-                                            String appOwnerId = null;
-                                            if (membershipObj.containsKey(MEMBERSHIP_APP_OWNER)) {
-                                                appOwnerId = membershipObj.getString(MEMBERSHIP_APP_OWNER);
-                                                ownerIds.add(appOwnerId);
-                                            }
+                                    if (membershipObj.getBoolean(MEMBERSHIP_ACTIVE, false)) {
+                                        String appOwnerId = null;
+                                        if (membershipObj.containsKey(MEMBERSHIP_APP_OWNER)) {
+                                            appOwnerId = membershipObj.getString(MEMBERSHIP_APP_OWNER);
+                                            ownerIds.add(appOwnerId);
+                                        }
 
-                                            if (membershipObj.containsKey(MEMBERSHIP_NETWORK_NODE_ID)) {
-                                                String partnerId = membershipObj.getString(MEMBERSHIP_NETWORK_NODE_ID);
-                                                partnerIds.add(partnerId);
+                                        if (membershipObj.containsKey(MEMBERSHIP_NETWORK_NODE_ID)) {
+                                            String partnerId = membershipObj.getString(MEMBERSHIP_NETWORK_NODE_ID);
+                                            partnerIds.add(partnerId);
 
-                                                if (appOwnerId != null) {
-                                                    Set<String> nwkNodeIdSet = membershipMap.computeIfAbsent(appOwnerId,
-                                                            key -> Sets.newHashSet());
-                                                    nwkNodeIdSet.add(partnerId);
-                                                }
+                                            if (appOwnerId != null) {
+                                                Set<String> nwkNodeIdSet = membershipMap.computeIfAbsent(appOwnerId,
+                                                        key -> Sets.newHashSet());
+                                                nwkNodeIdSet.add(partnerId);
                                             }
                                         }
                                     }

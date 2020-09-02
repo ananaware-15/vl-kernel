@@ -65,8 +65,9 @@ public class DnpEventProcessorJs<T extends TLObject, V extends TLObject>
                                DnpJsYml.JsHandlerInfo handlerInfo,
                                GraalContextPool graalContextPool) {
         super(vertx, threadPool, moduleConfig, licensePlate, prefix, moduleContext, vaultKeyLoader);
-        this.handler = (JsHandler<T, V>) new JsHandler<JsTLObject, JsTLObject>(handlerInfo, graalContextPool) {
-        };
+        this.handler = (JsHandler<T, V>)
+                new JsHandler<JsTLObject, JsTLObject>(moduleContext, handlerInfo, graalContextPool) {
+                };
 
         this.requestClass = handler.getRequestType();
         this.responseClass = handler.getResponseType();
@@ -136,8 +137,7 @@ public class DnpEventProcessorJs<T extends TLObject, V extends TLObject>
                 .switchIfEmpty(Single.error(new ForbiddenException("Unauthorized to execute the action")))
                 .flatMap(x -> getContext(input.context()))
                 .flatMap(ctx -> processEventTimer.record(() -> handler.processEvent(ctx, request)))
-                .flatMap(resp -> buildResponse(input.event(), input.context(), resp).toSingle())
-                .onErrorResumeNext(ex -> handleException(input, ex, topic));
+                .flatMap(resp -> buildResponse(input.event(), input.context(), resp).toSingle());
     }
 
     private Single<DnpContextJs> getContext(TLContext context) {
@@ -167,8 +167,10 @@ public class DnpEventProcessorJs<T extends TLObject, V extends TLObject>
         /**
          * @param handlerInfo the info of the java script handler.
          */
-        public JsHandler(DnpJsYml.JsHandlerInfo handlerInfo, GraalContextPool graalContextPool) {
-            super(StringUtils.joinWith("/", JsUtils.JS_DIRECTORY, handlerInfo.getHandler()));
+        public JsHandler(ModuleContext moduleContext,
+                         DnpJsYml.JsHandlerInfo handlerInfo,
+                         GraalContextPool graalContextPool) {
+            super(StringUtils.joinWith("/", moduleContext.getDeployedAt(), handlerInfo.getHandler()));
             this.handlerInfo = handlerInfo;
             this.graalContextPool = graalContextPool;
             this.annotationData = new TLHandler() {

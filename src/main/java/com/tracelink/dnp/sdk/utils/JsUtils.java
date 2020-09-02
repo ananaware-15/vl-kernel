@@ -30,7 +30,7 @@ import java.util.stream.Stream;
 public class JsUtils {
 
     public static final String LANG = "js";
-    public static String JS_DIRECTORY = "./build/output/js";
+    public static String JS_DIRECTORY = EnvironmentUtils.getValue("JS_DIRECTORY", "./build/output/js");
     private static final String CODE_NAME = "TL_JS_SOURCE_CODE";
 
     /**
@@ -103,8 +103,8 @@ public class JsUtils {
         try (Stream<Path> jsPaths = Files.walk(Paths.get(Objects.requireNonNull(sourceDirectory)))) {
             return Try.of(() -> {
                 //group by module name
-                Function<File, String> classifier = file -> StringUtils
-                        .substringBetween(file.getAbsolutePath(), sourceDirectory, fileExtensionWithPath);
+                Function<File, String> classifier = file -> StringUtils.defaultString(
+                        StringUtils.substringBetween(file.getAbsolutePath(), sourceDirectory, fileExtensionWithPath));
                 //for each module get the YML file
                 Function<File, DnpJsYml> mapper = file ->
                         Try.of(() -> FileUtils.readFileToString(file, Charset.defaultCharset()))

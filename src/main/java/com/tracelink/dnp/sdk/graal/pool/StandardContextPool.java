@@ -29,9 +29,9 @@ public class StandardContextPool implements GraalContextPool {
      *
      * @param engine     - Graal engine
      * @param configMap  - Configuration
-     * @param moduleName - The name of the module
+     * @param deployedAt - Location of the module's deployment
      */
-    public StandardContextPool(GraalEngine engine, Map<String, Object> configMap, String moduleName) {
+    public StandardContextPool(GraalEngine engine, Map<String, Object> configMap, String deployedAt) {
 
         GenericObjectPoolConfig<Context> config = new GenericObjectPoolConfig<>();
         config.setMinIdle(MapUtils.getInteger(configMap, "jsContextMinIdle", DEFAULT_MIN_IDLE));
@@ -45,7 +45,7 @@ public class StandardContextPool implements GraalContextPool {
                         .flatMap(json -> Json.decodeValue(json, TypeReferences.MAP_STRING_STRING))
                         .getOrElseGet(ex -> Maps.newHashMap());
 
-        var factory = new GraalContextFactory(engine, contextOptions, moduleName);
+        var factory = new GraalContextFactory(engine, contextOptions, deployedAt);
 
         this.contextPool = new GenericObjectPool<>(factory, config);
         this.configMap = Map.of(

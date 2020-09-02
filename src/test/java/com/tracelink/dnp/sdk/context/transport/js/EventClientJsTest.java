@@ -1,11 +1,9 @@
 package com.tracelink.dnp.sdk.context.transport.js;
 
 import com.tracelink.dnp.api.exceptions.BadRequestException;
-import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.JsTestEntity;
-import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
 import com.tracelink.dnp.utils.parser.Json;
@@ -124,7 +122,7 @@ public class EventClientJsTest extends JsTestBase {
                     complete.set(true);
                 })
                 .test()
-                .assertError(ex -> ex instanceof InternalServerErrorException);
+                .assertError(ex -> ex instanceof BadRequestException);
         assertThat(complete.get(), is(true));
     }
 

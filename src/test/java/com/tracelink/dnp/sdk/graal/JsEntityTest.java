@@ -1,7 +1,7 @@
 package com.tracelink.dnp.sdk.graal;
 
 import com.google.common.collect.Maps;
-import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.utils.JsUtils;
@@ -64,7 +64,7 @@ public class JsEntityTest extends JsTestBase {
 
         Try<String> execute = jsEntity.execute(contextPool, dnpContextJs, funcName, event);
         assertThat(execute.isSuccess(), is(false));
-        assertThat(execute.getCause(), is(instanceOf(InternalServerErrorException.class)));
+        assertThat(execute.getCause(), is(instanceOf(BadRequestException.class)));
         assertThat(execute.getCause().getMessage(), startsWith("JavaScript error 'Error: fail'"));
     }
 
@@ -101,11 +101,11 @@ public class JsEntityTest extends JsTestBase {
 
         jsEntity.asyncExecute(contextPool, dnpContextJs, funcName, event)
                 .doOnError(ex -> {
-                    assertThat(ex, is(instanceOf(InternalServerErrorException.class)));
+                    assertThat(ex, is(instanceOf(BadRequestException.class)));
                     assertThat(ex.getMessage(), startsWith("JavaScript error 'Error: fail'"));
                 })
                 .test()
-                .assertError(InternalServerErrorException.class);
+                .assertError(BadRequestException.class);
     }
 
     @Test(timeout = TIMEOUT)
@@ -120,11 +120,11 @@ public class JsEntityTest extends JsTestBase {
 
         jsEntity.asyncExecute(contextPool, dnpContextJs, funcName, event)
                 .doOnError(ex -> {
-                    assertThat(ex, is(instanceOf(InternalServerErrorException.class)));
+                    assertThat(ex, is(instanceOf(BadRequestException.class)));
                     assertThat(ex.getMessage(), startsWith("JavaScript error 'Error: reject'"));
                 })
                 .test()
-                .assertError(InternalServerErrorException.class);
+                .assertError(BadRequestException.class);
     }
 
     @Test(timeout = TIMEOUT)

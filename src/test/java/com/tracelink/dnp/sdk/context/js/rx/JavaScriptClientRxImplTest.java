@@ -2,7 +2,7 @@ package com.tracelink.dnp.sdk.context.js.rx;
 
 import com.tracelink.dnp.api.context.js.rx.JavaScriptClientRx;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
-import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.models.HelloRequest;
@@ -28,9 +28,9 @@ import static com.tracelink.dnp.utils.DnpUtils.uuid;
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 public class JavaScriptClientRxImplTest extends JsTestBase {
 
-    private String handler = Try.of(() ->
+    private final String handler = Try.of(() ->
             Files.readString(Paths.get("src/test/resources/js/entity/asyncExecute.js"))).get();
-    private String handlerWithContext =
+    private final String handlerWithContext =
             "function handleEvent(context, event) {\n" +
                     "    if (event.message === 'fail') {\n" +
                     "        throw new Error(event.message);\n" +
@@ -66,7 +66,7 @@ public class JavaScriptClientRxImplTest extends JsTestBase {
         String msg = "fail";
         Single<String> execute = execute(msg, handler, null);
         execute.test()
-                .assertError(throwable -> throwable instanceof InternalServerErrorException)
+                .assertError(throwable -> throwable instanceof BadRequestException)
                 .assertError(throwable -> throwable.getMessage().startsWith("JavaScript error 'Error: fail'"));
     }
 
@@ -86,7 +86,7 @@ public class JavaScriptClientRxImplTest extends JsTestBase {
         String msg = "fail";
         Single<String> execute = execute(msg, handlerWithContext, dnpContext);
         execute.test()
-                .assertError(throwable -> throwable instanceof InternalServerErrorException)
+                .assertError(throwable -> throwable instanceof BadRequestException)
                 .assertError(throwable -> throwable.getMessage().startsWith("JavaScript error 'Error: fail'"));
     }
 

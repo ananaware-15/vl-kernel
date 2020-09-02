@@ -134,7 +134,7 @@ public class TLAuthzTokenClient {
      *
      * @return list of partner ids
      */
-    public Set<String> getPartnerIds() {
+    public Set<String> getPartnerNodeIds() {
         return partnerIds;
     }
 

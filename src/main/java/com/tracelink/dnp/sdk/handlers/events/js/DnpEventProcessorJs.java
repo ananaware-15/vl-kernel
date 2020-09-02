@@ -137,8 +137,7 @@ public class DnpEventProcessorJs<T extends TLObject, V extends TLObject>
                 .switchIfEmpty(Single.error(new ForbiddenException("Unauthorized to execute the action")))
                 .flatMap(x -> getContext(input.context()))
                 .flatMap(ctx -> processEventTimer.record(() -> handler.processEvent(ctx, request)))
-                .flatMap(resp -> buildResponse(input.event(), input.context(), resp).toSingle())
-                .onErrorResumeNext(ex -> handleException(input, ex, topic));
+                .flatMap(resp -> buildResponse(input.event(), input.context(), resp).toSingle());
     }
 
     private Single<DnpContextJs> getContext(TLContext context) {

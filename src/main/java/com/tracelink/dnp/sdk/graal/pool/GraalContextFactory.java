@@ -13,17 +13,17 @@ class GraalContextFactory implements PooledObjectFactory<Context> {
 
     private final GraalEngine engine;
     private final Map<String, String> contextOptions;
-    private final String moduleName;
+    private final String deployedAt;
 
-    public GraalContextFactory(GraalEngine engine, Map<String, String> contextOptions, String moduleName) {
+    public GraalContextFactory(GraalEngine engine, Map<String, String> contextOptions, String deployedAt) {
         this.engine = engine;
         this.contextOptions = contextOptions;
-        this.moduleName = moduleName;
+        this.deployedAt = deployedAt;
     }
 
     @Override
     public PooledObject<Context> makeObject() {
-        return new DefaultPooledObject<>(engine.newContext(contextOptions, moduleName));
+        return new DefaultPooledObject<>(engine.newContext(contextOptions, deployedAt));
     }
 
     @Override

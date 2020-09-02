@@ -14,6 +14,7 @@ import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.InitialSettings;
 import com.tracelink.dnp.sdk.utils.JsUtils;
+import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.TestInjector;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.sdk.utils.VerticleHelper;
@@ -142,8 +143,9 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         if (Files.exists(Paths.get(JsUtils.JS_DIRECTORY))) {
             this.internalDelegates.add(new DnpApplicationVerticleDelegateJs(this));
         } else {
-            baseLogger.info("The directory " + JsUtils.JS_DIRECTORY
-                    + " does not exist. Therefore no JavaScript modules or handlers will be loaded.");
+            baseLogger.debug(
+                    "The directory {} does not exist. Therefore no JavaScript modules or handlers will be loaded.",
+                    JsUtils.JS_DIRECTORY);
         }
 
         AnnotationProcessor annotationProcessor = new AnnotationProcessor(this.getClass().getClassLoader());
@@ -205,7 +207,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
     private Completable startHealthChecks() {
         ApplicationHealthCheck.init(getVertx(), 1000L);
-        if (EnvironmentUtils.isWvEnabled()) {
+        if (EnvironmentUtils.isWvEnabled() && !PropertiesUtils.isLocal()) {
             ApplicationHealthCheck.register(new TldbHealthCheck(getVertx(), baseLogger));
         }
         return Completable.complete();

@@ -15,6 +15,7 @@ import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.context.DefaultClients;
 import com.tracelink.dnp.sdk.context.DefaultContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
 import com.tracelink.dnp.sdk.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.events.impl.EventHandlerData;
@@ -38,8 +39,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
-import static com.tracelink.dnp.sdk.context.SchemasRepo.loadJarSchemasToCacheRepo;
-
 @SuppressWarnings("rawtypes")
 final class LegacyApplicationVerticleDelegate extends InternalDelegate {
     private List<EventHandlerData> eventHandlers = Lists.newArrayList();
@@ -59,9 +58,9 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
     Completable loadSchemasToCacheRepo(ModuleContext moduleContext, List<Class> appModuleClasses) {
         return Observable.fromIterable(appModuleClasses)
                 .flatMapCompletable(appModuleClass ->
-                        loadJarSchemasToCacheRepo(moduleContext, appModuleClass, parent.getRxVertx(), defaultLogger)
-                                .doOnError(error ->
-                                        defaultLogger.error("Failed to load Legacy schemas ", error)))
+                        SchemasRepo.getInstance(parent.getRxVertx(), defaultLogger)
+                                .loadJarSchemasToCacheRepo(moduleContext, appModuleClass)
+                        .doOnError(error -> defaultLogger.error("Failed to load Legacy schemas ", error)))
                 .doOnError(error -> defaultLogger.error("Failed Legacy schema loading ", error))
                 .doOnComplete(() -> defaultLogger.info("Successfully loaded Legacy schemas"));
     }
@@ -296,8 +295,8 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
                                         // ignore the error if modules fails to register or fail to load schemas,
                                         // move to next
                                         .onErrorComplete()))
-                .doOnComplete(() -> defaultLogger.debug("Total Legacy Application Modules registered: {}",
-                        applicationModules.size()));
+                .doOnComplete(() -> defaultLogger.debug("Registered {} Legacy Application Modules for module {}",
+                        applicationModules.size(), moduleContext.getModuleName()));
     }
 
 

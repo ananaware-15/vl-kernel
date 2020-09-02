@@ -9,7 +9,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
-public class GenericClientsCache implements TLCache {
+public class CoreClientsCache implements TLCache {
 
     private Cache<String, Object> cache;
     private List<Class<?>> supportedClients;
@@ -22,7 +22,7 @@ public class GenericClientsCache implements TLCache {
      * @param timeUnit         Time to live unit
      * @param supportedClients List of supported clients
      */
-    public GenericClientsCache(int size, int time, TimeUnit timeUnit, List<Class<?>> supportedClients) {
+    public CoreClientsCache(int size, int time, TimeUnit timeUnit, List<Class<?>> supportedClients) {
         this.cache = getCache(size, time, timeUnit);
         this.supportedClients = supportedClients;
     }

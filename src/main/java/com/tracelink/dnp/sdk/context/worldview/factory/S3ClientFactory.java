@@ -43,7 +43,7 @@ public class S3ClientFactory extends ClientFactory {
      * {@inheritDoc}
      */
     @Override
-    public <T> T createUnderlyingClient(Class<T> clientClass) {
+    public <T> T createCoreClient(Class<T> clientClass) {
         if (clientClass == software.amazon.awssdk.services.s3.S3Client.class) {
             return clientClass.cast(software.amazon.awssdk.services.s3.S3Client.builder()
                     .credentialsProvider(clientConfig.getCredentialsProvider())

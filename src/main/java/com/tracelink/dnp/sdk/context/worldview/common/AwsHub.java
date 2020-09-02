@@ -13,7 +13,6 @@ import io.vertx.reactivex.core.Vertx;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
 
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -23,7 +22,7 @@ public class AwsHub {
 
     private static final Map<String, AwsHub> CONCURRENT_HUBMAP = Maps.newConcurrentMap();
     private final AwsClientConfiguration clientConfig;
-    private final GenericClientsCache clientsCache;
+    private final CoreClientsCache clientsCache;
     private SchemaValidator schemaValidator;
 
     // supported client classes
@@ -44,7 +43,7 @@ public class AwsHub {
     private AwsHub(Vertx vertx, ModuleContext moduleContext, ContextLogger contextLogger) {
         this.clientConfig = AwsClientConfigRegistry.getConfig(contextLogger, moduleContext);
         // (cache size: 50, time to live: 60 minutes)
-        this.clientsCache = new GenericClientsCache(50, 60, TimeUnit.MINUTES, SUPPORTED_CLASSES);
+        this.clientsCache = new CoreClientsCache(50, 60, TimeUnit.MINUTES, SUPPORTED_CLASSES);
 
         SchemasRepo schemasRepo = SchemasRepo.getInstance(vertx, contextLogger);
         this.schemaValidator = new SchemaValidator();
@@ -67,10 +66,7 @@ public class AwsHub {
      */
     public static AwsHub getInstance(Vertx vertx, ModuleContext moduleContext, ContextLogger contextLogger) {
         String module = moduleContext.getModuleName();
-        if (!CONCURRENT_HUBMAP.containsKey(module)) {
-            CONCURRENT_HUBMAP.put(module, new AwsHub(vertx, moduleContext, contextLogger));
-        }
-        return CONCURRENT_HUBMAP.get(module);
+        return CONCURRENT_HUBMAP.computeIfAbsent(module, name -> new AwsHub(vertx, moduleContext, contextLogger));
     }
 
     /**
@@ -121,7 +117,7 @@ public class AwsHub {
                 if (clientClass.isInstance(clientFromCache2)) {
                     return clientFromCache2;
                 } else {
-                    T genericClient = clientFactory.createUnderlyingClient(clientClass);
+                    T genericClient = clientFactory.createCoreClient(clientClass);
                     clientsCache.putClient(clientConfig.getRegion(), dataspace,
                             clientClass, genericClient);
                     return genericClient;
@@ -151,7 +147,7 @@ public class AwsHub {
                 return clientClass.cast(clientFromCache);
             } else {
                 // found an invalid client instance, log and evict the client
-                contextLogger.debug(String.format(
+                contextLogger.error(String.format(
                         "Found invalid client instance in cache for key %s, expected instance of %s, but found %s",
                         key, clientClass, clientFromCache.getClass())
                 );

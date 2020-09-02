@@ -3,7 +3,7 @@ package com.tracelink.dnp.sdk.context.worldview.utils;
 import com.tracelink.dnp.api.context.worldview.AwsClient;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
-import com.tracelink.dnp.sdk.context.worldview.common.GenericClientsCache;
+import com.tracelink.dnp.sdk.context.worldview.common.CoreClientsCache;
 import org.junit.AfterClass;
 import org.junit.Assert;
 import org.junit.BeforeClass;
@@ -28,22 +28,22 @@ import static java.lang.String.format;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
-@PrepareForTest({GenericClientsCacheTest.class})
+@PrepareForTest({CoreClientsCacheTest.class})
 
-public class GenericClientsCacheTest {
+public class CoreClientsCacheTest {
 
-    private static GenericClientsCache clientsCache;
+    private static CoreClientsCache clientsCache;
     private static List<String> clientKeys;
 
     @BeforeClass
     public static void before() {
         System.out.println("*************************************************************");
-        System.out.println(format("**** Begin Test %s", GenericClientsCacheTest.class.getSimpleName()));
+        System.out.println(format("**** Begin Test %s", CoreClientsCacheTest.class.getSimpleName()));
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
 
         // initialize cache
-        clientsCache = new GenericClientsCache(1000, 60, TimeUnit.MINUTES, Arrays.asList(S3Client.class, S3AsyncClient.class));
+        clientsCache = new CoreClientsCache(1000, 60, TimeUnit.MINUTES, Arrays.asList(S3Client.class, S3AsyncClient.class));
         clientKeys = new ArrayList<>();
 
         // add dummy S3 clients
@@ -91,7 +91,7 @@ public class GenericClientsCacheTest {
     @AfterClass
     public static void after() {
         System.out.println("*************************************************************");
-        System.out.println(format("**** End Test %s", GenericClientsCacheTest.class.getSimpleName()));
+        System.out.println(format("**** End Test %s", CoreClientsCacheTest.class.getSimpleName()));
         System.out.println("*************************************************************");
     }
 

@@ -7,7 +7,11 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
+import com.tracelink.dnp.sdk.utils.AWSRequestSigningInterceptor;
 import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.lang3.StringUtils;
+import software.amazon.awssdk.auth.signer.Aws4Signer;
+import software.amazon.awssdk.auth.signer.params.Aws4PresignerParams;
 
 import java.util.HashMap;
 import java.util.List;
@@ -51,7 +55,7 @@ public abstract class ClientFactory {
      */
     public abstract AwsClient createClient();
 
-    public abstract <T> T createUnderlyingClient(Class<T> clientClass);
+    public abstract <T> T createCoreClient(Class<T> clientClass);
 
     /**
      * Load clients into local cache/map
@@ -75,5 +79,27 @@ public abstract class ClientFactory {
 
     protected RuntimeException createUnknownClassRuntimeException(Class<?> clientClass) {
         return new RuntimeException(String.format("Unknown class for worldview generic client: %s", clientClass));
+    }
+
+    protected AWSRequestSigningInterceptor getAwsSigningInterceptor() {
+        Aws4PresignerParams params = Aws4PresignerParams.builder()
+                .awsCredentials(clientConfig.getCredentialsProvider().resolveCredentials())
+                .signingName(ES_SERVICE_NAME)
+                .signingRegion(clientConfig.getRegion())
+                .build();
+
+        Aws4Signer signer = Aws4Signer.create();
+
+        return new AWSRequestSigningInterceptor(signer, params);
+    }
+
+    protected String getElasticsearchEndpoint() {
+        String esEndpoint = DEFAULT_ES_ENDPOINT;
+        if (clientConfig.getElasticsearchConfiguration() != null
+                && StringUtils.isNotEmpty(clientConfig.getElasticsearchConfiguration().getVpcEndpoint())) {
+            esEndpoint = clientConfig.getElasticsearchConfiguration().getVpcEndpoint();
+        }
+        contextLogger.info("es endpoint configured to {}", esEndpoint);
+        return esEndpoint;
     }
 }

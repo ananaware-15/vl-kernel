@@ -54,18 +54,11 @@ public class TLDBWorkflowHelper {
      * @param bypassWorkflow true if workflows should be skipped
      * @param condition      Condition request to be populated
      * @param tldb           Database for existing object read
-     * @return true if the transition is valid or no workflow is applicable.
+     * @return completes if the transition is valid or no workflow is applicable.
      */
-    public static Single<Boolean> processWorkflow(String json, DnpContextRx context, boolean bypassWorkflow,
+    public static Completable processWorkflow(String json, DnpContextRx context, boolean bypassWorkflow,
                                                   CommonConditionV1 condition, TLDBClientRxImpl tldb) {
-        return (bypassWorkflow ? Single.just(true) : handleWorkflowConditions(json, context, condition, tldb))
-                .flatMap(isValidTransition -> {
-                    if (isValidTransition) {
-                        return Single.just(true);
-                    } else {
-                        return Single.error(new ValidationException("Invalid transition"));
-                    }
-                });
+        return (bypassWorkflow ? Completable.complete() : handleWorkflowConditions(json, context, condition, tldb));
     }
 
     /**
@@ -75,14 +68,14 @@ public class TLDBWorkflowHelper {
      * @param context   context
      * @param condition Condition request to be populated
      * @param tldb      Database for existing object read
-     * @return Boolean indicating if the transition is valid
+     * @return Completable indicating if the transition is valid
      */
-    private static Single<Boolean> handleWorkflowConditions(String json, DnpContextRx context,
+    private static Completable handleWorkflowConditions(String json, DnpContextRx context,
                                                             CommonConditionV1 condition, TLDBClientRxImpl tldb) {
         return JsonObject.fromJson(json)
                 .toSingle()
-                .flatMap(newObject -> {
-                    Single<Boolean> result = Single.just(true);
+                .flatMapCompletable(newObject -> {
+                    Completable result = Completable.complete();
                     if (newObject.containsKey(DATA)
                             && newObject.getJsonObject(DATA)
                             .containsKey(JsonAttributes.WORKFLOW_BASE_STATE)) {
@@ -100,10 +93,10 @@ public class TLDBWorkflowHelper {
      * @param newObject json representation of the object.
      * @param condition Condition request to be populated
      * @param tldb      Database for existing object read
-     * @return Boolean indicating if the transition is valid
+     * @return Completable indicating if the transition is valid
      */
-    private static Single<Boolean> isValidTransition(String json, DnpContextRx dnpContextRx, JsonObject newObject,
-                                                     CommonConditionV1 condition, TLDBClientRxImpl tldb) {
+    private static Completable isValidTransition(String json, DnpContextRx dnpContextRx, JsonObject newObject,
+                                                 CommonConditionV1 condition, TLDBClientRxImpl tldb) {
         ReadContext readContext = ReadContext.builder().build();
         return tldb.readObject(getPrimaryKey(newObject), readContext)
                 .flatMap(jsonString -> {
@@ -113,23 +106,20 @@ public class TLDBWorkflowHelper {
                     }
                     return JsonObject.fromJson(existingJson).toSingle();
                 })
-                .flatMap(existingObject -> {
-                    Single<Boolean> result = Single.just(true);
+                .flatMapCompletable(existingObject -> {
+                    Completable result = Completable.complete();
                     if (!newObject.getJsonObject(DATA).getString(JsonAttributes.WORKFLOW_BASE_STATE)
                             .equals(existingObject.getJsonObject(DATA).getString(JsonAttributes.WORKFLOW_BASE_STATE))) {
                         result = validateTransition(dnpContextRx, newObject)
-                                .flatMap(validTransition ->
-                                        validTransition
-                                                ? invokeConditionHandler(json, dnpContextRx, newObject, existingObject,
-                                                condition)
-                                                : Single.just(false)
-                                );
+                                .andThen(Completable.defer(() ->
+                                        invokeConditionHandler(json, dnpContextRx, newObject, existingObject,
+                                                condition)));
                     }
                     return result;
                 });
     }
 
-    private static Single<Boolean> validateTransition(DnpContextRx dnpContextRx, JsonObject newObject) {
+    private static Completable validateTransition(DnpContextRx dnpContextRx, JsonObject newObject) {
         return getWorkflowVersionResponse(dnpContextRx, newObject)
                 .map(response -> {
                     return response.getData().getTransitions().stream()
@@ -139,11 +129,11 @@ public class TLDBWorkflowHelper {
                                             transition.getToState()))).findAny();
                     //TODO When base schema for objects is updated to have the correct state fields, this will
                     //TODO need to be updated to use them.
-                }).flatMap(matchingTransition -> {
+                }).flatMapCompletable(matchingTransition -> {
                     if (matchingTransition.isPresent()) {
-                        return Single.just(true);
+                        return Completable.complete();
                     } else {
-                        return Single.error(new ValidationException("Invalid BaseState for Transition"));
+                        return Completable.error(new ValidationException("Invalid BaseState for Transition"));
                     }
                 });
     }
@@ -176,12 +166,12 @@ public class TLDBWorkflowHelper {
      * @param newObject      json representation of the object
      * @param existingObject pair of existing base and sub states.
      * @param condition      Condition request to be populated (must not be null)
-     * @return Boolean indicating if the transition is valid
+     * @return Completable indicating if the transition is valid
      */
-    private static Single<Boolean> invokeConditionHandler(String json, DnpContextRx context,
-                                                          JsonObject newObject,
-                                                          JsonObject existingObject,
-                                                          CommonConditionV1 condition) {
+    private static Completable invokeConditionHandler(String json, DnpContextRx context,
+                                                      JsonObject newObject,
+                                                      JsonObject existingObject,
+                                                      CommonConditionV1 condition) {
         //The information in this request will be necessary for the transition to avoid repeating another read and
         //comparison validation later, so it is assigned to the variable passed in by 'saveOne' and 'insertOne'.
         condition.withId(newObject.getString(KEY))
@@ -199,10 +189,13 @@ public class TLDBWorkflowHelper {
         if (!condition.getData().getFromState().equals(condition.getData().getToState())) {
             context.log().debug("Workflow TLDBClientRxImpl invoking the condition handler");
             result = context.transport().events().send(CONDITION_HANDLER_EVENT,
-                            condition, CommonConditionResponseV1.class)
+                    condition, CommonConditionResponseV1.class)
                     .map(response -> response.getData().getIsConditionSuccess());
         }
-        return result;
+        return result.flatMapCompletable(res ->
+                res.booleanValue() ? Completable.complete() :
+                        Completable.error(new ValidationException("Invalid transition"))
+        );
     }
 
     /**
@@ -359,8 +352,8 @@ public class TLDBWorkflowHelper {
                     //TODO need to be updated to use them.
                     if (beginTransition.isPresent()) {
                         Transition transition = beginTransition.get();
-                        if (newObject.getJsonObject(DATA).getString(JsonAttributes.WORKFLOW_BASE_STATE)
-                                .equals(transition.getToState())) {
+                        if (StringUtils.equals(newObject.getJsonObject(DATA).getString(JsonAttributes.WORKFLOW_BASE_STATE),
+                                transition.getToState())) {
                             condition.getData().getToState().setBaseState(transition.getToState());
                             JsonObject data = newObject.getJsonObject(DATA);
                             data.put(JsonAttributes.WORKFLOW_BASE_STATE,

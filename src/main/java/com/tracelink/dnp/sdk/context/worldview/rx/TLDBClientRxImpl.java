@@ -102,7 +102,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     public Single<WriteResult> saveOne(String json, WriteContext writeContext, boolean bypassWorkflow) {
         CommonConditionV1 condition = new CommonConditionV1();
         return TLDBWorkflowHelper.processWorkflow(json, dnpContext, bypassWorkflow, condition, this)
-                .flatMap(valid -> dbRx.saveOne(json, packContext(writeContext)))
+                .andThen(dbRx.saveOne(json, packContext(writeContext)))
                 .flatMap(result -> TLDBWorkflowHelper.processTransition(condition, bypassWorkflow, dnpContext, result))
                 .map(Pair::getRight);
     }

@@ -362,7 +362,10 @@ public class TLAuthzTokenClientTest {
                 .test()
                 .assertNoErrors()
                 .assertValue(client -> verifyMemberships(client, app1, Sets.newHashSet(app1))
-                        && verifyMemberships(client, app2, Sets.newHashSet(networkNodeId1, networkNodeId2)))
+                        && verifyMemberships(client, app2, Sets.newHashSet(networkNodeId1, networkNodeId2))
+                        && verifyOwnerIds(client, Sets.newHashSet(app1, app2))
+                        && verifyPartnerIds(client, Sets.newHashSet(networkNodeId1, networkNodeId2))
+                )
                 .awaitDone(10, TimeUnit.SECONDS);
 
         // user 2 - partner of app 1, partner of app 2
@@ -378,7 +381,10 @@ public class TLAuthzTokenClientTest {
                 .test()
                 .assertNoErrors()
                 .assertValue(client -> verifyMemberships(client, app1, Sets.newHashSet(networkNodeId1))
-                        && verifyMemberships(client, app2, Sets.newHashSet(networkNodeId1, networkNodeId2)))
+                        && verifyMemberships(client, app2, Sets.newHashSet(networkNodeId1, networkNodeId2))
+                        && verifyOwnerIds(client, Sets.newHashSet(app1, app2))
+                        && verifyPartnerIds(client, Sets.newHashSet(networkNodeId1, networkNodeId2))
+                )
                 .awaitDone(10, TimeUnit.SECONDS);
 
         // user 3 - no membership for app 1, partner of app 2
@@ -394,7 +400,10 @@ public class TLAuthzTokenClientTest {
                 .test()
                 .assertNoErrors()
                 .assertValue(client -> verifyMemberships(client, app1, Sets.newHashSet())
-                            && verifyMemberships(client, app2, Sets.newHashSet(networkNodeId1)))
+                            && verifyMemberships(client, app2, Sets.newHashSet(networkNodeId1))
+                            && verifyOwnerIds(client, Sets.newHashSet(app2))
+                            && verifyPartnerIds(client, Sets.newHashSet(networkNodeId1))
+                )
                 .awaitDone(10, TimeUnit.SECONDS);
 
         // user 4 - no membership for app 1 and app 2
@@ -409,7 +418,10 @@ public class TLAuthzTokenClientTest {
                 .test()
                 .assertNoErrors()
                 .assertValue(client -> verifyMemberships(client, app1, Sets.newHashSet())
-                        && verifyMemberships(client, app2, Sets.newHashSet()))
+                        && verifyMemberships(client, app2, Sets.newHashSet())
+                        && verifyOwnerIds(client, Sets.newHashSet())
+                        && verifyPartnerIds(client, Sets.newHashSet())
+                )
                 .awaitDone(10, TimeUnit.SECONDS);
 
         // user 5 - owner for both app 1 and app 2
@@ -425,7 +437,10 @@ public class TLAuthzTokenClientTest {
                 .test()
                 .assertNoErrors()
                 .assertValue(client -> verifyMemberships(client, app1, Sets.newHashSet(app1))
-                        && verifyMemberships(client, app2, Sets.newHashSet(app2)))
+                        && verifyMemberships(client, app2, Sets.newHashSet(app2))
+                        && verifyOwnerIds(client, Sets.newHashSet(app1, app2))
+                        && verifyPartnerIds(client, Sets.newHashSet(app1, app2))
+                )
                 .awaitDone(10, TimeUnit.SECONDS);
 
         // user 6 - no membership for app 1, inactive owner for app 2, partner for app 2
@@ -441,12 +456,23 @@ public class TLAuthzTokenClientTest {
                 .test()
                 .assertNoErrors()
                 .assertValue(client -> verifyMemberships(client, app1, Sets.newHashSet())
-                        && verifyMemberships(client, app2, Sets.newHashSet(networkNodeId1)))
+                        && verifyMemberships(client, app2, Sets.newHashSet(networkNodeId1))
+                        && verifyOwnerIds(client, Sets.newHashSet(app2))
+                        && verifyPartnerIds(client, Sets.newHashSet(networkNodeId1))
+                )
                 .awaitDone(10, TimeUnit.SECONDS);
     }
 
     private boolean verifyMemberships(TLAuthzTokenClient client, String appOwnerId, Set<String> expectedMemberships) {
         return client.getMembershipNetworkNodeId(appOwnerId).equals(expectedMemberships);
+    }
+
+    private boolean verifyPartnerIds(TLAuthzTokenClient client, Set<String> partnerId) {
+        return client.getPartnerIds().containsAll(partnerId);
+    }
+
+    private boolean verifyOwnerIds(TLAuthzTokenClient client, Set<String> appOwnerId) {
+        return client.getOwnerIds().containsAll(appOwnerId);
     }
 
     private TLAuthzTokenClient createTokenClient(VaultKeyLoader vaultKeyLoader) {

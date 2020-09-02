@@ -202,7 +202,7 @@ public class GraalEngine {
         // that root by using ../../...
         // In other words, it behaves as is the root folder was the root of the filesystem.
         var fileSystemFolder = FilesystemFolder.create(deployedAt);
-        Require.enable(context, fileSystemFolder);
+        Require.enable(context, fileSystemFolder, loggerJs);
 
         // Override the default load function to allow proper mapping of file for debugging
         bindings.putMember("load", new Function<Object, Value>() {

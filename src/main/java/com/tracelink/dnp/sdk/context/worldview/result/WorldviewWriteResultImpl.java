@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.context.worldview.result;
 
 
 
+import com.fasterxml.jackson.annotation.JsonGetter;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResultEntry;
 import org.graalvm.polyglot.HostAccess;
@@ -45,6 +46,7 @@ public class WorldviewWriteResultImpl implements WriteResult {
         this.dbTxId = batchWriteResult.getDbTxId();
     }
 
+    @JsonGetter("documents")
     @HostAccess.Export
     @Override
     public List<WriteResultEntry> documents() {

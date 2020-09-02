@@ -8,7 +8,6 @@ import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.vault.PublicKeyFactory;
 import com.tracelink.dnp.sdk.exceptions.InternalKeyMismatchException;
-import com.tracelink.dnp.utils.functional.Try;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jws;
 import io.jsonwebtoken.JwtParser;
@@ -468,7 +467,7 @@ public class TLAuthzTokenClientTest {
     }
 
     private boolean verifyPartnerIds(TLAuthzTokenClient client, Set<String> partnerId) {
-        return client.getPartnerIds().containsAll(partnerId);
+        return client.getPartnerNodeIds().containsAll(partnerId);
     }
 
     private boolean verifyOwnerIds(TLAuthzTokenClient client, Set<String> appOwnerId) {

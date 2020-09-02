@@ -9,7 +9,6 @@ import com.tracelink.dnp.utils.functional.Try;
 import org.apache.commons.collections4.MapUtils;
 
 import java.util.Map;
-import java.util.Optional;
 
 public class GraalContextPoolBuilder {
 
@@ -23,7 +22,7 @@ public class GraalContextPoolBuilder {
     }
 
     private GraalEngine engine;
-    private String moduleName;
+    private String deployedAt;
     private Map<String, Object> config = Maps.newHashMap();
 
     GraalContextPoolBuilder() {
@@ -48,7 +47,7 @@ public class GraalContextPoolBuilder {
      */
     public GraalContextPoolBuilder withModuleContext(ModuleContext moduleContext) {
         return Try.ofNullable(moduleContext)
-                .peek(ctx -> moduleName = ctx.getModuleName())
+                .peek(ctx -> deployedAt = ctx.getDeployedAt())
                 .map(ModuleContext::getConfigMap)
                 .map(this::withConfig)
                 .orElse(this);
@@ -91,15 +90,15 @@ public class GraalContextPoolBuilder {
         switch (poolType) {
             case STANDARD:
             default:
-                pool = new StandardContextPool(engine, config, moduleName);
+                pool = new StandardContextPool(engine, config, deployedAt);
                 break;
 
             case BOTTOMLESS:
-                pool = new BottomlessContextPool(engine, config, moduleName);
+                pool = new BottomlessContextPool(engine, config, deployedAt);
                 break;
 
             case SINGLETON:
-                pool = new SingletonContextPool(engine, config, moduleName);
+                pool = new SingletonContextPool(engine, config, deployedAt);
                 break;
         }
 

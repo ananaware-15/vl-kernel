@@ -17,6 +17,7 @@ import org.apache.commons.lang3.tuple.Pair;
 import javax.annotation.Nonnull;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.URL;
 import java.nio.charset.Charset;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -36,12 +37,12 @@ public class SchemasRepo implements TLCache {
                     "/schemas/types",
                     "/schemas/relationships",
                     "/schemas/events"));
-    private ConcurrentHashMap<String, Map<String, String>> schemasCache;
-    private ContextLogger contextLogger;
+    private final ConcurrentHashMap<String, Map<String, String>> schemasCache;
+    private final ContextLogger contextLogger;
     private static SchemasRepo INSTANCE = null;
     private static final Object LOCK = new Object();
-    private Vertx vertx;
-    private List<SchemaRepoObserver> observers;
+    private final Vertx vertx;
+    private final List<SchemaRepoObserver> observers;
 
     private SchemasRepo(Vertx vertx, ContextLogger contextLogger) {
         schemasCache = new ConcurrentHashMap<>();
@@ -86,11 +87,11 @@ public class SchemasRepo implements TLCache {
      */
     public Single<Map<String, String>> getSchemasFromResource(Class<?> clazz) {
 
-        return Single.just(clazz.getClassLoader().getResource("schemas"))
+        return Single.fromCallable(() -> clazz.getClassLoader().getResource("schemas"))
                 .doOnError(ex -> contextLogger.error("Failed to load directory", ex))
-                .map(resourceURL -> resourceURL.toURI())
-                .map(uri -> Paths.get(uri))
-                .flatMap(dirPath -> getSchemasFromDirPath(dirPath));
+                .map(URL::toURI)
+                .map(Paths::get)
+                .flatMap(this::getSchemasFromDirPath);
     }
 
     /**
@@ -230,7 +231,7 @@ public class SchemasRepo implements TLCache {
                     String msg = String.format("Failed to load schema for event: "
                             + "%s and application: %s", eventName, appName);
                     contextLogger.error(msg);
-                    return Maybe.<String>error(new BadRequestException(msg));
+                    return Maybe.error(new BadRequestException(msg));
                 });
     }
 
@@ -279,40 +280,27 @@ public class SchemasRepo implements TLCache {
      *
      * @param moduleContext ModuleContext used for getting app and module name
      * @param moduleClass   Class used to load resources
-     * @param vertx         the vertx
-     * @param logger        logger used to log the loading messages
      * @return Completable
      */
-    public static Completable loadJarSchemasToCacheRepo(ModuleContext moduleContext,
-                                                        Class<?> moduleClass,
-                                                        Vertx vertx,
-                                                        ContextLogger logger) {
-        return loadSchemasToCacheRepo(moduleContext, new JarInputStreamFetcher(moduleClass), vertx, logger);
+    public Completable loadJarSchemasToCacheRepo(ModuleContext moduleContext, Class<?> moduleClass) {
+        return loadSchemasToCacheRepo(moduleContext, new JarInputStreamFetcher(moduleClass));
     }
 
     /**
      * Method to load JAR handlers schemas from file locations to cache
      *
      * @param moduleContext   ModuleContext used for getting app and module name
-     * @param moduleDirectory the directory of the JS module
-     * @param vertx           the vertx
-     * @param logger          logger used to log the loading messages
      * @return Completable
      */
-    public static Completable loadJsSchemasToCacheRepo(ModuleContext moduleContext,
-                                                       String moduleDirectory,
-                                                       Vertx vertx,
-                                                       ContextLogger logger) {
+    public Completable loadJsSchemasToCacheRepo(ModuleContext moduleContext) {
+        String moduleDirectory = moduleContext.getDeployedAt();
         List<String> schemasDirs = SCHEMA_DIRS.stream()
                 .map(dir -> (moduleDirectory + dir).replace("//", "/"))
                 .collect(Collectors.toList());
-        return loadSchemasToCacheRepo(moduleContext, new JsInputStreamFetcher(schemasDirs), vertx, logger);
+        return loadSchemasToCacheRepo(moduleContext, new JsInputStreamFetcher(schemasDirs));
     }
 
-    private static Completable loadSchemasToCacheRepo(ModuleContext moduleContext,
-                                                      InputStreamFetcher inputStreamFetcher,
-                                                      Vertx vertx,
-                                                      ContextLogger logger) {
+    private Completable loadSchemasToCacheRepo(ModuleContext moduleContext, InputStreamFetcher inputStreamFetcher) {
         String appName = moduleContext.getAppName();
         String moduleName = moduleContext.getModuleName();
         return listTypesRelationshipsAndEvents(inputStreamFetcher)
@@ -331,17 +319,16 @@ public class SchemasRepo implements TLCache {
                                                 }))
                                 .toMap(Pair::getLeft, Pair::getRight)
                                 .flatMapCompletable(mapOfTypesAndSchema ->
-                                        SchemasRepo.getInstance(vertx, logger)
-                                                .appendSchemasForApp(appName, mapOfTypesAndSchema)))
+                                        appendSchemasForApp(appName, mapOfTypesAndSchema)))
                 //printing schemas that were loaded
-                .andThen(SchemasRepo.getInstance(vertx, logger)
-                        .getSchemasForApp(appName)
+                .andThen(getSchemasForApp(appName)
                         .doOnSuccess(schemasForApp -> {
-                            logger.info("{} schemas loaded for app:{} from module:{}",
+                            contextLogger.info("{} schemas loaded for app:{} from module:{}",
                                     schemasForApp.size(), appName, moduleName);
-                            logger.info("The schemas are listed below:");
-                            schemasForApp.forEach((eventName, schema) -> logger.info("Schema for: " + eventName));
-                            logger.info("Done listing all schemas");
+                            contextLogger.info("The schemas are listed below:");
+                            schemasForApp.forEach((eventName, schema) ->
+                                    contextLogger.info("Schema for: " + eventName));
+                            contextLogger.info("Done listing all schemas");
                         })
                 )
                 .ignoreElement();
@@ -394,6 +381,7 @@ public class SchemasRepo implements TLCache {
         }
     }
 
+    @SuppressWarnings("rawtypes")
     private static class JarInputStreamFetcher extends InputStreamFetcher {
         private final Class clazz;
 

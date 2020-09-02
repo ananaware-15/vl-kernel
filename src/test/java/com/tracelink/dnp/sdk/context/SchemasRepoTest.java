@@ -54,7 +54,8 @@ public class SchemasRepoTest {
 
     private void loadJarSchemas() {
         String moduleName = "jarModule1";
-        SchemasRepo.loadJarSchemasToCacheRepo(createModuleContext(moduleName), HelloResponseSchema.class, vertx, logger)
+        SchemasRepo.getInstance(vertx, logger)
+                .loadJarSchemasToCacheRepo(createModuleContext(moduleName), HelloResponseSchema.class)
                 .doOnError(Throwable::printStackTrace)
                 .test()
                 .assertNoErrors();
@@ -85,8 +86,7 @@ public class SchemasRepoTest {
         ).onFailure(ex -> fail(ex.getMessage()));
 
         String moduleName = "module1";
-        String moduleDirectory = JsUtils.JS_DIRECTORY + "/" + moduleName;
-        SchemasRepo.loadJsSchemasToCacheRepo(createModuleContext(moduleName), moduleDirectory, vertx, logger)
+        SchemasRepo.getInstance(vertx, logger).loadJsSchemasToCacheRepo(createModuleContext(moduleName))
                 .doOnError(Throwable::printStackTrace)
                 .test()
                 .assertNoErrors();
@@ -123,6 +123,7 @@ public class SchemasRepoTest {
                 .withApplicationId(uuid())
                 .withAppName(appName)
                 .withModuleName(moduleName)
+                .withDeployedAt(JsUtils.JS_DIRECTORY + "/" + moduleName)
                 .build();
     }
 }

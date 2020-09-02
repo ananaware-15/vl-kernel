@@ -160,16 +160,14 @@ public class TLDBClientRxNegativeTest {
         doReturn(Single.just(result)).when(internalTLDB).getOne(any(), any());
         CommonConditionResponseV1 response = new CommonConditionResponseV1().withData(new Data().withIsConditionSuccess(false));
         WriteContext mockContext = mockWriteContext();
-        when(dnpContext.transport().events().send(anyString(), any(), eq(CommonConditionResponseV1.class)))
-                .thenReturn(Single.just(response));
+        when(dnpContext.transport().events().sendCondition(any())).thenReturn(Single.just(response));
         try {
             clientRx.saveOne(TLDBTestUtils.jsonWithState("new", "newSub"), mockContext).blockingGet();
             fail(FAILURE_MESSAGE);
         } catch (Exception e) {
             assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.INVALID_TRANSITION));
         }
-        verify(dnpContext.transport().events(),
-                times(1)).send(anyString(), any(), eq(CommonConditionResponseV1.class));
+        verify(dnpContext.transport().events(), times(1)).sendCondition(any());
         verify(dnpContext.transport().events(),
                 never()).send(anyString(), any(), eq(CommonTransitionResponseV1.class));
     }
@@ -185,10 +183,8 @@ public class TLDBClientRxNegativeTest {
         CommonTransitionResponseV1 response2 = new CommonTransitionResponseV1()
                 .withData(new com.tracelink.dnp.pojos.common.transitionresponsev1.Data().withIsTransitionSuccess(false));
         WriteContext mockContext = mockWriteContext();
-        when(dnpContext.transport().events().send(anyString(), any(), eq(CommonConditionResponseV1.class)))
-                .thenReturn(Single.just(response));
-        when(dnpContext.transport().events().send(anyString(), any(), eq(CommonTransitionResponseV1.class)))
-                .thenReturn(Single.just(response2));
+        when(dnpContext.transport().events().sendCondition(any())).thenReturn(Single.just(response));
+        when(dnpContext.transport().events().sendTransition(any())).thenReturn(Single.just(response2));
         when(dnpContext.transport().messages().publishFact(anyString(), any())).thenReturn(Completable.complete());
         try {
             clientRx.saveOne(TLDBTestUtils.jsonWithState("new", "newSub"), mockContext).blockingGet();
@@ -196,9 +192,8 @@ public class TLDBClientRxNegativeTest {
         } catch (Exception e) {
             assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.TRANSITION_FAILED));
         }
-        verify(dnpContext.transport().events(), times(1)).send(anyString(), any(), eq(CommonConditionResponseV1.class));
-        verify(dnpContext.transport().events(), times(1))
-                .send(anyString(), any(), eq(CommonTransitionResponseV1.class));
+        verify(dnpContext.transport().events(), times(1)).sendCondition(any());
+        verify(dnpContext.transport().events(), times(1)).sendTransition(any());
     }
 
     @Test

@@ -38,8 +38,6 @@ public class TLDBWorkflowHelper {
     private static final String DATA = "data";
     private static final String SCHEMA_ID = "schemaId";
     private static final String SCHEMA_CONNECTOR = "#";
-    private static final String CONDITION_HANDLER_EVENT = "common:condition:v1";
-    private static final String TRANSITION_HANDLER_EVENT = "common:transition:v1";
     private static final String TRANSITION_MESSAGE = "workflow-manager:workflow-transition:v1";
     private static final String DOCUMENT_NOT_FOUND = "Document not found: ";
     private static final String BEGIN_STATE = "Begin";
@@ -146,9 +144,8 @@ public class TLDBWorkflowHelper {
         Single<Boolean> result = Single.just(true);
         if (!condition.getData().getFromState().equals(condition.getData().getToState())) {
             context.log().debug("Workflow TLDBClientRxImpl invoking the condition handler");
-            result = context.transport().events().send(CONDITION_HANDLER_EVENT,
-                            condition, CommonConditionResponseV1.class)
-                    .map(response -> response.getData().getIsConditionSuccess());
+            result = context.transport().events().sendCondition(condition)
+                    .map(response -> ((CommonConditionResponseV1)response).getData().getIsConditionSuccess());
         }
         return result;
     }
@@ -234,9 +231,9 @@ public class TLDBWorkflowHelper {
                                 .withBaseState(condition.getData().getToState().getBaseState())
                                 .withSubState(condition.getData().getToState().getSubState())));
         context.log().debug("Workflow TLDBClientRxImpl invoking the transition handler");
-        return context.transport().events().send(TRANSITION_HANDLER_EVENT, transition, CommonTransitionResponseV1.class)
+        return context.transport().events().sendTransition(transition)
                 .flatMap(response -> {
-                    if (response.getData().getIsTransitionSuccess()) {
+                    if (((CommonTransitionResponseV1)response).getData().getIsTransitionSuccess()) {
                         return Single.just(Pair.of(true, result));
                     } else {
                         return Single.error(new ValidationException("TLDB Write succeeded, but transition failed."));

@@ -352,8 +352,9 @@ public class TLDBWorkflowHelper {
                     //TODO need to be updated to use them.
                     if (beginTransition.isPresent()) {
                         Transition transition = beginTransition.get();
-                        if (StringUtils.equals(newObject.getJsonObject(DATA).getString(JsonAttributes.WORKFLOW_BASE_STATE),
-                                transition.getToState())) {
+                        if (StringUtils
+                                .equals(newObject.getJsonObject(DATA).getString(JsonAttributes.WORKFLOW_BASE_STATE),
+                                        transition.getToState())) {
                             condition.getData().getToState().setBaseState(transition.getToState());
                             JsonObject data = newObject.getJsonObject(DATA);
                             data.put(JsonAttributes.WORKFLOW_BASE_STATE,

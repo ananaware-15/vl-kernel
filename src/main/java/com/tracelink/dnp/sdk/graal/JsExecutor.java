@@ -2,9 +2,12 @@ package com.tracelink.dnp.sdk.graal;
 
 import com.google.common.collect.Lists;
 import com.oracle.truffle.js.runtime.JSErrorType;
-import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.js.JsError;
+import com.tracelink.dnp.sdk.context.js.JsPromiseBase;
+import com.tracelink.dnp.sdk.utils.ErrorHandlingUtils;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -30,6 +33,9 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 public class JsExecutor {
+
+    private static final ErrorHandlingUtils ERROR_HANDLING_UTILS = new ErrorHandlingUtils();
+
     /**
      * Initializes the DnpContextJs with a graal context from the graalContextPool and then executes a java script
      * function of the source code of this entity synchronously.
@@ -279,7 +285,9 @@ public class JsExecutor {
         return Try.ofNullable(arg)
                 .flatMap(JsExecutor::getReturnValue)
                 .flatMap(json -> Json.decodeValue(json, TypeReferences.MAP_STRING_OBJECT))
-                .map(map -> JsError.fromMap(map).toThrowable())
+                .map(JsError::fromMap)
+                .filter(err -> JsPromiseBase.SIG.equals(err.getId()))
+                .map(JsError::toThrowable)
                 .recoverWith(ex -> getJavaScriptError(arg));
     }
 
@@ -335,16 +343,18 @@ public class JsExecutor {
     }
 
     private static Try<JsError> getJsError(String name, String message, String stack) {
-        return Try.of(() -> JSErrorType.valueOf(name))
-                .map(err -> "JavaScript error '" + name + ": " + message + "' " + stack)
-                .map(JsExecutor::genJsError);
+        return ERROR_HANDLING_UTILS.mapException(name, message)
+                .map(JsError::new)
+                .recoverWith(ex -> Try.of(() -> JSErrorType.valueOf(name))
+                        .map(err -> "JavaScript error '" + name + ": " + message + "' " + stack)
+                        .map(JsExecutor::genJsError));
     }
 
     private static JsError genJsError(String msg) {
         return new JsError(genError(msg));
     }
 
-    private static InternalServerErrorException genError(String message) {
-        return new InternalServerErrorException(message);
+    private static DnpException genError(String message) {
+        return new BadRequestException(message);
     }
 }

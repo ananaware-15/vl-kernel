@@ -18,7 +18,7 @@ public class SingletonContextPool implements GraalContextPool {
     private final Map<String, String> contextOptions;
     private final Map<String, Object> configMap;
     private final Object lock = new Object();
-    private final String moduleName;
+    private final String deployedAt;
     private Try<Context> context = null;
 
     /**
@@ -27,16 +27,16 @@ public class SingletonContextPool implements GraalContextPool {
      *
      * @param engine     - Graal engine used to create context
      * @param configMap  - Configuration
-     * @param moduleName - Name of the module
+     * @param deployedAt - Location of the module's deployment
      */
-    public SingletonContextPool(GraalEngine engine, Map<String, Object> configMap, String moduleName) {
+    public SingletonContextPool(GraalEngine engine, Map<String, Object> configMap, String deployedAt) {
 
         this.engine = engine;
         this.contextOptions = Try.ofNullable(MapUtils.getString(configMap, "jsContextOptions"))
                 .filter(StringUtils::isNotEmpty)
                 .flatMap(json -> Json.decodeValue(json, TypeReferences.MAP_STRING_STRING))
                 .getOrElseGet(ex -> Maps.newHashMap());
-        this.moduleName = moduleName;
+        this.deployedAt = deployedAt;
 
         this.configMap = Map.of(
                 "jsContextMinIdle", 0,
@@ -56,7 +56,7 @@ public class SingletonContextPool implements GraalContextPool {
         if (context == null) {
             synchronized (lock) {
                 if (context == null) {
-                    context = Try.of(() -> engine.newContext(contextOptions, moduleName));
+                    context = Try.of(() -> engine.newContext(contextOptions, deployedAt));
                 }
             }
         }

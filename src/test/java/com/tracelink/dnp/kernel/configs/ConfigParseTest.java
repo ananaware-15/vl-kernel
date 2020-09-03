@@ -271,17 +271,11 @@ public class ConfigParseTest {
     @Test
     public void testAdditionalConfigNoDecodeException() {
         String depolymentConfigStr = "{\n" +
-                "\t\"appsYaml\": \"apps:\\n  - name: app1\\n    modules:\\n      - name: module1\\n        buildName:" +
-                " build1\\n        moduleType: java\\n\\n        jsFile: zip\\n        provider: tracelink\\n       " +
-                " jarfile: jar1\\n    configs:\\n          - name: c1\\n            value: v1\\n          - name: " +
-                "c2\\n            value: v2\\n          - name: c3\\n" +
-                "            value: v3\\n        configMap:\\n          logging:\\n            businessContext:\\n   " +
-                "           MyHandler:\\n              - name: id\\n                expression: \\\"$.id\\\"\\n      " +
-                "        - name: msg\\n                expression: \\\"$.data.message\\\"\\n\",\n" +
-                "\t\"deploymentName\": \"andydep\",\n" +
-                "\t\"deploymentTag\": \"andytag\"\n" +
+                "\t\"deploymentName\": \"dep1\",\n" +
+                "\t\"deploymentTag\": \"tag1\",\n" +
+                "\t\"appsYaml\": \"apps:\\n- name: app1\\n  modules:\\n    - name: module1\\n      buildName: build1\\n      moduleType: java\\n      jsfile: js.zip\\n      provider: tl\\n      jarfile: " +
+                "\\\"jar1\\\"\"\n" +
                 "}";
-
         JsonObject config = new JsonObject(depolymentConfigStr);
         DeploymentConfig deploymentConfig = DeployConfigUtil.parseConfig(config);
         ApplicationConfig applicationConfig = deploymentConfig.getAppsConfig().getApps().get(0);
@@ -289,12 +283,11 @@ public class ConfigParseTest {
         List<ModuleContext> moduleContexts = DeployConfigUtil.createModuleContexts(applicationConfig);
         ModuleContext moduleContext = moduleContexts.get(0);
 
-        assertThat(moduleContext.getAppName(), is("app1"));
-        assertThat(moduleContext.getBuildName(), is("build1"));
-        assertThat(moduleContext.getModuleName(), is("module1"));
-        assertThat(moduleContext.getProvider(), is("tracelink"));
-        assertThat(moduleContext.getJar(), is("jar1"));
-        assertThat(moduleContext.getConfigs().size(), is(3));
+        assertEquals(moduleContext.getAppName(), "app1");
+        assertEquals(moduleContext.getBuildName(), "build1");
+        assertEquals(moduleContext.getModuleName(), "module1");
+        assertEquals(moduleContext.getProvider(), "tl");
+        assertEquals(moduleContext.getJar(), "jar1");
     }
 
     @Test

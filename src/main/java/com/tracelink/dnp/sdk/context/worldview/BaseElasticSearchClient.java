@@ -178,7 +178,13 @@ public abstract class BaseElasticSearchClient {
         return queryStringQueryBuilder;
     }
 
-    protected String getIndexByType(ESTypeEnum indexType) {
+    /**
+     * Return index name for a given index type
+     *
+     * @param indexType type of index
+     * @return String
+     */
+    public static String getIndexByType(ESTypeEnum indexType) {
         switch (indexType) {
             case WRITE_ONCE:
                 return "write_once";

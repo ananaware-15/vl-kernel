@@ -55,11 +55,13 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     public static final String EVENTS_KEY = "events";
     public static final String TYPES_KEY = "types";
     public static final String RELATIONSHIPS_KEY = "relationships";
+    public static final String ES_MAPPINGS_KEY = "es_mappings";
     private static final List<String> SCHEMA_DIRS = Collections.unmodifiableList(
             Lists.newArrayList(
                     "/schemas/types",
                     "/schemas/relationships",
-                    "/schemas/events"));
+                    "/schemas/events",
+                    "/schemas/es_mappings"));
 
     private LegacyApplicationVerticleDelegate legacyDelegate;
     private List<InternalDelegate> internalDelegates;

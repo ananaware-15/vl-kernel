@@ -48,9 +48,17 @@ public class ElasticSearchClientRxFactory extends ClientFactory {
             AWSRequestSigningInterceptor interceptor = getAwsSigningInterceptor();
             String esEndpoint = getElasticsearchEndpoint();
 
-            return clientClass.cast(RestHighLevelClient.create(vertx, RestClient.builder(
+            RestHighLevelClient restHighLevelClientRx = RestHighLevelClient.create(vertx, RestClient.builder(
                     HttpHost.create(esEndpoint))
-                    .setHttpClientConfigCallback(callback -> callback.addInterceptorLast(interceptor))));
+                    .setHttpClientConfigCallback(callback -> callback.addInterceptorLast(interceptor)));
+
+            org.elasticsearch.client.RestHighLevelClient restHighLevelClient =
+                    new org.elasticsearch.client.RestHighLevelClient(
+                            RestClient.builder(HttpHost.create(esEndpoint))
+                                    .setHttpClientConfigCallback(hacb -> hacb.addInterceptorLast(interceptor)));
+
+            loadElasticsearchMapping(restHighLevelClient);
+            return clientClass.cast(restHighLevelClientRx);
         } else {
             throw createUnknownClassRuntimeException(clientClass);
         }

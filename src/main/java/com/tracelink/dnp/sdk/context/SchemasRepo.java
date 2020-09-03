@@ -1,12 +1,9 @@
 package com.tracelink.dnp.sdk.context;
 
-import com.google.common.cache.Cache;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
-import com.tracelink.dnp.api.exceptions.HandlerErrorCode;
-import com.tracelink.dnp.api.exceptions.HttpCodedException;
 import com.tracelink.dnp.sdk.cache.TLCache;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
@@ -20,16 +17,15 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
-import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.TLApplicationVerticle.RELATIONSHIPS_KEY;
 import static com.tracelink.dnp.sdk.TLApplicationVerticle.TYPES_KEY;
+import static com.tracelink.dnp.sdk.TLApplicationVerticle.ES_MAPPINGS_KEY;
+
 
 public class SchemasRepo implements TLCache {
 
@@ -139,6 +135,25 @@ public class SchemasRepo implements TLCache {
             var output = schemasCache.getOrDefault(appName, Maps.newHashMap());
             promise.complete(output);
         });
+    }
+
+    /**
+     * Method to get list of elasticsearch mappings
+     *
+     *  We extract mappings for documents to be indexed into elasticsearch
+     *    Path require is schemas/es_mappings
+     *
+     * @param appName app name
+     * @return List of Json Schemas as strings
+     */
+    public Maybe<List<String>> getESMappingsForApp(String appName) {
+        return getSchemasForApp(appName)
+                .map(appSchemas -> appSchemas.entrySet().stream()
+                        .filter(entry -> entry.getKey().startsWith(ES_MAPPINGS_KEY)
+                        )
+                        .map(Map.Entry::getValue)
+                        .collect(Collectors.toList())
+                );
     }
 
     /**

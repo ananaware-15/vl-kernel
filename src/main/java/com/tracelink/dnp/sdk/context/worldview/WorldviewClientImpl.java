@@ -11,7 +11,9 @@ import com.tracelink.dnp.api.context.worldview.RedshiftClient;
 import com.tracelink.dnp.api.context.worldview.S3Client;
 import com.tracelink.dnp.api.context.worldview.TLDBClient;
 import com.tracelink.dnp.api.context.worldview.WorldviewClient;
+import com.tracelink.dnp.api.context.worldview.rx.ElasticSearchClientRx;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewClientRxImpl;
 import software.amazon.awssdk.regions.Region;
 
 import java.util.Map;
@@ -144,6 +146,11 @@ public class WorldviewClientImpl implements WorldviewClient {
 
         public WALClientBuilder withS3(S3Client s3) {
             this.s3Client = s3;
+            return this;
+        }
+
+        public WALClientBuilder withElasticsearch(ElasticSearchClient esClient) {
+            this.esClient = esClient;
             return this;
         }
 

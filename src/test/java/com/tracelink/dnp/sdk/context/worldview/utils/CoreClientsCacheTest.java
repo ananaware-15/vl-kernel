@@ -1,9 +1,9 @@
 package com.tracelink.dnp.sdk.context.worldview.utils;
 
 import com.tracelink.dnp.api.context.worldview.AwsClient;
-import com.tracelink.dnp.api.context.worldview.S3Client;
-import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
-import com.tracelink.dnp.sdk.context.worldview.common.AwsClientsCache;
+import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.S3AsyncClient;
+import com.tracelink.dnp.sdk.context.worldview.common.CoreClientsCache;
 import org.junit.AfterClass;
 import org.junit.Assert;
 import org.junit.BeforeClass;
@@ -28,22 +28,22 @@ import static java.lang.String.format;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
-@PrepareForTest({AwsClientsCacheTest.class})
+@PrepareForTest({CoreClientsCacheTest.class})
 
-public class AwsClientsCacheTest {
+public class CoreClientsCacheTest {
 
-    private static AwsClientsCache clientsCache;
+    private static CoreClientsCache clientsCache;
     private static List<String> clientKeys;
 
     @BeforeClass
     public static void before() {
         System.out.println("*************************************************************");
-        System.out.println(format("**** Begin Test %s", AwsClientsCacheTest.class.getSimpleName()));
+        System.out.println(format("**** Begin Test %s", CoreClientsCacheTest.class.getSimpleName()));
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
 
         // initialize cache
-        clientsCache = new AwsClientsCache(1000, 60, TimeUnit.MINUTES, Arrays.asList(S3Client.class, S3ClientRx.class));
+        clientsCache = new CoreClientsCache(1000, 60, TimeUnit.MINUTES, Arrays.asList(S3Client.class, S3AsyncClient.class));
         clientKeys = new ArrayList<>();
 
         // add dummy S3 clients
@@ -55,7 +55,7 @@ public class AwsClientsCacheTest {
             S3Client s3Client = Mockito.mock(S3Client.class);
             String key = String.format("%s::%s::%s", region, dataspace, S3Client.class.getName());
 
-            if (clientsCache.getClient(key) != null) {
+            if (clientsCache.getClient(key, S3Client.class) != null) {
                 conflicts++;
                 System.err.println("Conflict!! Key already exists - " + key);
                 continue;
@@ -71,16 +71,16 @@ public class AwsClientsCacheTest {
         for (int i = 0; i < 20; i++) {
             Region region = getRandomRegion();
             String dataspace = getRandomDataspace();
-            S3ClientRx s3ClientRx = Mockito.mock(S3ClientRx.class);
-            String key = String.format("%s::%s::%s", region, dataspace, S3ClientRx.class.getName());
+            S3AsyncClient s3AsyncClient = Mockito.mock(S3AsyncClient.class);
+            String key = String.format("%s::%s::%s", region, dataspace, S3AsyncClient.class.getName());
 
-            if (clientsCache.getClient(key) != null) {
+            if (clientsCache.getClient(key, S3AsyncClient.class) != null) {
                 conflicts++;
                 System.err.println("Conflict!! Key already exists - " + key);
                 continue;
             }
 
-            clientsCache.putClient(region, dataspace, S3ClientRx.class, s3ClientRx);
+            clientsCache.putClient(region, dataspace, S3AsyncClient.class, s3AsyncClient);
             clientKeys.add(key);
             System.out.println("S3ClientRx with key - " + key);
         }
@@ -91,7 +91,7 @@ public class AwsClientsCacheTest {
     @AfterClass
     public static void after() {
         System.out.println("*************************************************************");
-        System.out.println(format("**** End Test %s", AwsClientsCacheTest.class.getSimpleName()));
+        System.out.println(format("**** End Test %s", CoreClientsCacheTest.class.getSimpleName()));
         System.out.println("*************************************************************");
     }
 
@@ -122,12 +122,12 @@ public class AwsClientsCacheTest {
 
         Region region = Region.US_EAST_1;
         String dataspace = "default";
-        S3ClientRx s3ClientRx = Mockito.mock(S3ClientRx.class);
-        String key = String.format("%s::%s::%s", region, dataspace, S3ClientRx.class.getName());   // region::dataspace::class
+        S3AsyncClient s3ClientRx = Mockito.mock(S3AsyncClient.class);
+        String key = String.format("%s::%s::%s", region, dataspace, S3AsyncClient.class.getName());   // region::dataspace::class
 
         System.out.println("Trying to add S3RxClient to cache with key - " + key);
         try {
-            clientsCache.putClient(region, dataspace, S3ClientRx.class, s3ClientRx);
+            clientsCache.putClient(region, dataspace, S3AsyncClient.class, s3ClientRx);
             System.out.println("Added to cache with key - " + key);
             clientKeys.add(key);
         } catch (Exception e) {
@@ -165,8 +165,7 @@ public class AwsClientsCacheTest {
         System.out.println("Trying to fetch client with key = " + clientKeyToFetch);
 
         try {
-            AwsClient clientFromCache = clientsCache.getClient(clientKeyToFetch);
-            Assert.assertNotNull("Fetched null from cache", clientFromCache);
+            getClientAndCheckNotNull(clientKeyToFetch);
         } catch (Exception e) {
             Assert.fail(e.getMessage());
         }
@@ -182,8 +181,7 @@ public class AwsClientsCacheTest {
             System.out.println("Trying to fetch client with key = " + clientKeyToFetch);
 
             try {
-                AwsClient clientFromCache = clientsCache.getClient(clientKeyToFetch);
-                Assert.assertNotNull("Fetched null from cache", clientFromCache);
+                getClientAndCheckNotNull(clientKeyToFetch);
             } catch (Exception e) {
                 Assert.fail(e.getMessage());
             }
@@ -212,7 +210,7 @@ public class AwsClientsCacheTest {
             String clientKeyToFetch = evictedKeys.get(new Random().nextInt(evictedKeys.size()));
             System.out.println("Trying to fetch an evicted client with key = " + clientKeyToFetch);
             try {
-                AwsClient clientFromCache = clientsCache.getClient(clientKeyToFetch);
+                S3Client clientFromCache = clientsCache.getClient(clientKeyToFetch, S3Client.class);
                 Assert.assertNull("Fetched an evicted from cache", clientFromCache);
             } catch (Exception e) {
                 Assert.fail(e.getMessage());
@@ -243,7 +241,7 @@ public class AwsClientsCacheTest {
             System.out.println("Trying to fetch an evicted client with key = " + clientKeyToFetch);
 
             try {
-                AwsClient clientFromCache = clientsCache.getClient(clientKeyToFetch);
+                S3Client clientFromCache = clientsCache.getClient(clientKeyToFetch, S3Client.class);
                 Assert.assertNull("Fetched an evicted from cache", clientFromCache);
             } catch (Exception e) {
                 Assert.fail(e.getMessage());
@@ -274,7 +272,7 @@ public class AwsClientsCacheTest {
             System.out.println("Trying to fetch an evicted client with key = " + clientKeyToFetch);
 
             try {
-                AwsClient clientFromCache = clientsCache.getClient(clientKeyToFetch);
+                S3Client clientFromCache = clientsCache.getClient(clientKeyToFetch, S3Client.class);
                 Assert.assertNull("Fetched an evicted from cache", clientFromCache);
             } catch (Exception e) {
                 Assert.fail(e.getMessage());
@@ -294,6 +292,18 @@ public class AwsClientsCacheTest {
 
     public static String getRandomKey() {
         return clientKeys.get(new Random().nextInt(clientKeys.size()));
+    }
+
+    private void getClientAndCheckNotNull(String clientKeyToFetch){
+        if (clientKeyToFetch.contains(S3AsyncClient.class.getSimpleName())) {
+            S3AsyncClient clientFromCache = (S3AsyncClient) clientsCache.getClient(clientKeyToFetch,
+                    S3AsyncClient.class);
+            Assert.assertNotNull("Fetched null from cache", clientFromCache);
+        }
+        if (clientKeyToFetch.contains(S3Client.class.getSimpleName())) {
+            S3Client clientFromCache = (S3Client) clientsCache.getClient(clientKeyToFetch, S3Client.class);
+            Assert.assertNotNull("Fetched null from cache", clientFromCache);
+        }
     }
 
 }

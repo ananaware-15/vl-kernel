@@ -5,6 +5,9 @@
   "baseDelay": 100,
   "throttledBaseDelay": 500,
   "maxBackoff": 20000,
+  "elasticsearchConfiguration": {
+    "vpcEndpoint": "http://localhost:9200"
+  },
   "s3Configuration": {
     "s3Category2BucketMappings": [
       {

@@ -6,6 +6,7 @@ import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import com.tracelink.dnp.utils.parser.Yaml;
 import org.apache.commons.io.FileUtils;
+import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.graalvm.polyglot.Source;
 import org.graalvm.polyglot.Value;
@@ -18,6 +19,7 @@ import java.nio.charset.Charset;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.AbstractMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -28,7 +30,7 @@ import java.util.stream.Stream;
 public class JsUtils {
 
     public static final String LANG = "js";
-    public static String JS_DIRECTORY = "./build/output/js";
+    public static String JS_DIRECTORY = EnvironmentUtils.getValue("JS_DIRECTORY", "./build/output/js");
     private static final String CODE_NAME = "TL_JS_SOURCE_CODE";
 
     /**
@@ -40,7 +42,8 @@ public class JsUtils {
     public static Value wrapObjectForJavaScript(Object object) {
         return Try.ofNullable(object)
                 .flatMap(obj -> Json.convertValue(obj, TypeReferences.MAP_STRING_OBJECT))
-                .flatMap(JsUtils::wrapMap)
+                .map(JsUtils::wrapObject)
+                .map(Value::asValue)
                 .orElse(Value.asValue(object));
     }
 
@@ -52,7 +55,8 @@ public class JsUtils {
      */
     public static Value wrapObjectForJavaScript(String json) {
         return Json.decodeValue(json, TypeReferences.MAP_STRING_OBJECT)
-                .flatMap(JsUtils::wrapMap)
+                .map(JsUtils::wrapObject)
+                .map(Value::asValue)
                 .orElse(Value.asValue(json));
     }
 
@@ -64,7 +68,8 @@ public class JsUtils {
      */
     public static Value wrapObjectForJavaScript(List<Object> list) {
         return Try.ofNullable(list)
-                .flatMap(JsUtils::wrapList)
+                .map(JsUtils::wrapObject)
+                .map(Value::asValue)
                 .orElse(Value.asValue(list));
     }
 
@@ -98,8 +103,8 @@ public class JsUtils {
         try (Stream<Path> jsPaths = Files.walk(Paths.get(Objects.requireNonNull(sourceDirectory)))) {
             return Try.of(() -> {
                 //group by module name
-                Function<File, String> classifier = file -> StringUtils
-                        .substringBetween(file.getAbsolutePath(), sourceDirectory, fileExtensionWithPath);
+                Function<File, String> classifier = file -> StringUtils.defaultString(
+                        StringUtils.substringBetween(file.getAbsolutePath(), sourceDirectory, fileExtensionWithPath));
                 //for each module get the YML file
                 Function<File, DnpJsYml> mapper = file ->
                         Try.of(() -> FileUtils.readFileToString(file, Charset.defaultCharset()))
@@ -131,15 +136,23 @@ public class JsUtils {
                 .buildLiteral();
     }
 
-    private static Try<Value> wrapMap(Map<String, Object> map) {
-        return Try.ofNullable(map)
-                .map(ProxyObject::fromMap)
-                .map(Value::asValue);
-    }
+    @SuppressWarnings("unchecked")
+    private static Object wrapObject(Object object) {
+        if (object instanceof Map) {
+            Map<String, Object> map = (Map<String, Object>) object;
+            map = map.entrySet()
+                    .stream()
+                    .filter(entry -> ObjectUtils.allNotNull(entry.getKey(), entry.getValue()))
+                    .map(entry -> new AbstractMap.SimpleEntry<>(entry.getKey(), wrapObject(entry.getValue())))
+                    .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
 
-    private static Try<Value> wrapList(List<Object> list) {
-        return Try.ofNullable(list)
-                .map(ProxyArray::fromList)
-                .map(Value::asValue);
+            return Value.asValue(ProxyObject.fromMap(map));
+        } else if (object instanceof List) {
+            List<Object> list = (List<Object>) object;
+            list = list.stream().filter(Objects::nonNull).map(JsUtils::wrapObject).collect(Collectors.toList());
+            return Value.asValue(ProxyArray.fromList(list));
+        } else {
+            return object;
+        }
     }
 }

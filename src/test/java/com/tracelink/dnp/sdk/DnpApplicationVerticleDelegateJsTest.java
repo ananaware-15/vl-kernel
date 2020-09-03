@@ -53,6 +53,7 @@ import java.util.stream.Stream;
 
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
+import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.matchesPattern;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThat;
@@ -157,8 +158,7 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
                 .test()
                 .awaitDone(5, TimeUnit.SECONDS);
 
-        // the /src/test/resources/js directory has two modules so here we ensure that that is the case
-        assertEquals(3, jsVerticleDelegate.appModuleHolders.size());
+        assertThat(jsVerticleDelegate.appModuleHolders.size(), is(1));
 
         jsVerticleDelegate.onStartup()
                 .doOnError(err -> fail(err.getMessage()))
@@ -188,8 +188,8 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
                 .test()
                 .awaitDone(5, TimeUnit.SECONDS);
 
-        // the /src/test/resources/js directory has module1 that has 2 handlers and module2 that has also 2 handlers
-        assertEquals(6, jsVerticleDelegate.eventProcessors.size());
+        // the /src/test/resources/js/module-qe directory is a module with 2 handlers
+        assertEquals(2, jsVerticleDelegate.eventProcessors.size());
 
         jsVerticleDelegate.rxUnRegisterConsumers()
                 .doOnError(err -> fail(err.getMessage()))
@@ -204,36 +204,27 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
 
     @Test
     public void invokeProcessOnRegisteredHandlerSuccess() {
-        String eventInputName = "demo:hello-world:v1";
+        String eventInputName = "qe:hello-request:v1";
         EventClient eventClient = setupForEventProcessingAndGetEventClient(eventInputName);
 
         //test successful request with all fields
+        String message = "Hello from JS";
         JsonObject request1 = new JsonObject()
-                .put("message", "Test")
-                .put("hello", "");
+                .put("message", message);
 
-        Try<JsTLObject> responseTry1 = eventClient.send(eventInputName,
+        Try<JsTLObject> responseTry = eventClient.send(eventInputName,
                 Json.decodeValue(request1.encode(), JsTLObject.class),
                 JsTLObject.class);
 
-        assertTrue(responseTry1.isSuccess());
-        assertEquals("Hi from JS", responseTry1.get().get("message"));
-
-        //test successful request with optional field missing
-        JsonObject request2 = new JsonObject()
-                .put("message", "Test");
-
-        Try<JsTLObject> responseTry2 = eventClient.send(eventInputName,
-                Json.decodeValue(request2.encode(), JsTLObject.class),
-                JsTLObject.class).onFailure(Throwable::printStackTrace);
-
-        assertTrue(responseTry2.isSuccess());
-        assertEquals("Hi from JS", responseTry2.get().get("message"));
+        assertTrue(responseTry.isSuccess());
+        String expected = "Handler1 '" + message
+                + "' \\d{1,3} Work Started \\w{3}, \\d{1,2} \\w{3} \\d{4} \\d{1,2}:\\d{2}:\\d{2} GMT";
+        assertThat(responseTry.get().get("message").toString(), matchesPattern(expected));
     }
 
     @Test
     public void invokeProcessOnRegisteredHandlerFailedRequest() {
-        String eventInputName = "demo:hello-world:v1";
+        String eventInputName = "qe:hello-request:v1";
         EventClient eventClient = setupForEventProcessingAndGetEventClient(eventInputName);
 
         //test missing required field message
@@ -285,7 +276,7 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
     @Test
     @Ignore //ignoring until the response schema is enabled
     public void invokeProcessOnRegisteredHandlerFailedResponse() {
-        String eventInputName = "demo:hello-world:v1";
+        String eventInputName = "qe:hello-request2:v1";
         EventClient eventClient = setupForEventProcessingAndGetEventClient(eventInputName);
 
         //test missing required field message
@@ -347,6 +338,7 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
     private ModuleContext createModuleContext() {
         return ModuleContext.builder()
                 .withApplicationId(uuid())
+                .withDeployedAt(JsUtils.getJarResourceFullPath("js/module-qe"))
                 .withDeploymentName("testDep")
                 .withProvider("prometheus")
                 .withModuleName(moduleName)

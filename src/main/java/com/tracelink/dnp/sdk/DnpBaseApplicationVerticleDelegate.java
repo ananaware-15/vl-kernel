@@ -8,6 +8,7 @@ import com.tracelink.dnp.sdk.annotations.ScanResultHelper;
 import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
@@ -27,8 +28,6 @@ import org.apache.commons.collections4.CollectionUtils;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
-
-import static com.tracelink.dnp.sdk.context.SchemasRepo.loadJarSchemasToCacheRepo;
 
 abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     TLContext startupContext;
@@ -58,7 +57,8 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     Completable loadSchemasToCacheRepo(ModuleContext moduleContext, List<Class> appModuleClasses) {
         return Observable.fromIterable(appModuleClasses)
                 .flatMapCompletable(appModuleClass ->
-                        loadJarSchemasToCacheRepo(moduleContext, appModuleClass, parent.getRxVertx(), defaultLogger)
+                        SchemasRepo.getInstance(parent.getRxVertx(), defaultLogger)
+                                .loadJarSchemasToCacheRepo(moduleContext, appModuleClass)
                                 .doOnError(error ->
                                         defaultLogger.error("Failed to load " + getType() + " schemas ", error)))
                 .doOnError(error -> defaultLogger.error("Failed " + getType() + " schema loading ", error))
@@ -209,8 +209,8 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                                         // move to next
                                         .onErrorComplete()))
                 .doOnComplete(() ->
-                        defaultLogger.debug("Total {} Application Modules registered: {}",
-                                getType(), appModuleHolders.size()));
+                        defaultLogger.debug("Registered {} {} Application Modules for module {}",
+                                appModuleHolders.size(), getType(), moduleContext.getModuleName()));
     }
 
     protected abstract Single<TLApplicationModuleHolder> createModule(Class clazz);

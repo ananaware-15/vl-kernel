@@ -501,7 +501,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                         .withHandlerContext(originalResponse.context())
                         .withPayload(responsePair.getRight())
                         .build())
-                .flatMap(responseWithString -> validateJson(responseWithString, replyTopic))
+//                .flatMap(responseWithString -> validateJson(responseWithString, replyTopic))
                 .onErrorResumeNext(ex ->
                         Single.error(exceptionUtils.createDnpError(
                                 new SchemaValidationException("Bad response. Verify the event logic "

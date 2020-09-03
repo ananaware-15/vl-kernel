@@ -11,6 +11,7 @@ import org.joda.time.DateTime;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 /**
@@ -33,7 +34,7 @@ public class WorldviewDatabaseImpUtils {
     public static Pair<String, DataWrapper> generateOneRandomDogPair(SchemaManager schemaManager) {
         String json = Dog.randomDog().toJson();
         DataWrapper dogWrapper = new DataWrapper(json);
-        dogWrapper.init(schemaManager);
+        dogWrapper.init(schemaManager, Optional.empty());
         return Pair.of(json, dogWrapper);
     }
 
@@ -55,7 +56,7 @@ public class WorldviewDatabaseImpUtils {
     public static Pair<String, String> generateOneRandomDogIdPair(SchemaManager schemaManager) {
         String json = Dog.randomDog().toJson();
         DataWrapper dogWrapper = new DataWrapper(json);
-        dogWrapper.init(schemaManager);
+        dogWrapper.init(schemaManager, Optional.empty());
         return Pair.of(dogWrapper.getKey(), dogWrapper.getKey());
     }
 
@@ -77,7 +78,7 @@ public class WorldviewDatabaseImpUtils {
         List<DataWrapper> dataWrapperList = new ArrayList<>();
         for (String json : jsons) {
             DataWrapper dataWrapper = new DataWrapper(json);
-            dataWrapper.init(schemaManager);
+            dataWrapper.init(schemaManager, Optional.empty());
             dataWrapperList.add(dataWrapper);
         }
         return dataWrapperList;

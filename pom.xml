@@ -254,7 +254,7 @@
             <version>5.2.0-integration-opus-1.1-SNAPSHOT</version>
             <exclusions>
                 <exclusion>
-                    <groupId> com.github.java-json-tools</groupId>
+                    <groupId>com.github.java-json-tools</groupId>
                     <artifactId>json-schema-validator</artifactId>
                 </exclusion>
                 <exclusion>

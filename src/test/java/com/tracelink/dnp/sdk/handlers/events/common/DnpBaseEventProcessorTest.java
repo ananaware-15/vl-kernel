@@ -47,17 +47,19 @@ import static org.junit.Assert.assertThat;
 @PrepareForTest({TLDBDelegator.class})
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 public class DnpBaseEventProcessorTest extends ProcessorTestBase {
+
     @BeforeClass
     public static void before() {
         System.out.println("*************************************************************");
-        System.out.println(String.format("**** Begin Test %s", DnpBaseEventProcessorTest.class));
+        System.out.println("**** Begin Test " + DnpBaseEventProcessorTest.class);
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
     }
+
     @AfterClass
     public static void after() {
         System.out.println("*************************************************************");
-        System.out.println(String.format("**** End Test %s", DnpBaseEventProcessorTest.class));
+        System.out.println("**** End Test " + DnpBaseEventProcessorTest.class);
         System.out.println("*************************************************************");
     }
 

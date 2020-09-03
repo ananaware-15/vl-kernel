@@ -68,7 +68,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
         return Observable.fromIterable(internalDelegates).flatMapCompletable(InternalDelegate::onStartup)
                 .andThen(Completable.defer(this::initializePolicyClient))
-                .andThen(Completable.defer(this::loadAuthzSecretKeyFromVault))
                 .andThen(Completable.defer(this::startHealthChecks))
                 .andThen(Completable.fromAction(() -> baseLogger.info("Application module onStartup complete")));
     }

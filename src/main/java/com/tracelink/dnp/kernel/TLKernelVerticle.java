@@ -61,13 +61,13 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
+import static com.tracelink.dnp.sdk.utils.JsUtils.JS_DIRECTORY;
 import static java.lang.String.format;
 
 public class TLKernelVerticle extends TLBaseVerticle {
 
     private static String bucket_name = "";
     private static final String JS_MODULE = "js";
-    private static final String JS_PATH = "build/output/js";
     private final String currentDir = System.getProperty("user.dir");
     private static final String JS_ARTIFACT_BUCKET = "jsArtifactBucket";
     private static final String DEFAULT_JS_BUCKET = StringUtils.join(EnvironmentUtils.getValue("cluster",
@@ -84,6 +84,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
         return vertx.rxExecuteBlocking(promise -> {
             ResourceUtils.expandJarToTempDirectory(dd.jarPath())
                     .map(tempDirPath -> moveTempDirIfJs(tempDirPath, moduleType))
+                    .map(Path::toAbsolutePath)
                     .map(dd::setExpandedPath)
                     .onSuccess((Consumer<DeploymentData>) promise::complete)
                     .onFailure(promise::fail);
@@ -105,9 +106,9 @@ public class TLKernelVerticle extends TLBaseVerticle {
         if (!StringUtils.equalsIgnoreCase(moduleType, JS_MODULE)) {
             return tempDirPath;
         }
-        Try.run(() -> FileUtils.moveDirectoryToDirectory(tempDirPath.toFile(), new File(JS_PATH), true))
+        Try.run(() -> FileUtils.moveDirectoryToDirectory(tempDirPath.toFile(), new File(JS_DIRECTORY), true))
                 .onFailure(err -> kernelLogger.error("Error While moving tmp directory to js location", err));
-        var finalModuleLocation = StringUtils.join(JS_PATH, "/", tempDirPath.getFileName());
+        var finalModuleLocation = JS_DIRECTORY + "/" + tempDirPath.getFileName();
         return Path.of(finalModuleLocation);
     }
 

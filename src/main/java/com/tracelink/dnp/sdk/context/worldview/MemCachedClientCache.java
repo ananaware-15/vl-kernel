@@ -14,8 +14,6 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
-import io.reactivex.Completable;
-import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 
 public class MemCachedClientCache implements TLCache {
@@ -39,34 +37,32 @@ public class MemCachedClientCache implements TLCache {
      * MemCachedClientCache init method
      *
      * @param vertx Opus vertx instance
-     * @return Completable
+     * @return Try of void
      */
-    public Completable init(Vertx vertx) {
-        if (!initialized) {
-            memcachedClients = getLoadingCache(100, 30, TimeUnit.DAYS,
-                cacheConfigurationSettingsBase -> new DirectCacheImpl(
-                    DirectCacheRxImpl.DirectCacheBuilder.Builder()
-                        .withWvCacheConfigurationSettings(cacheConfigurationSettingsBase)
-                        .withVertx(vertx)
-                        .withLogger(LOG)
-                        .build()));
-            initialized = true;
-        }
-        return Completable.complete();
+    public Try<Void> init(Vertx vertx) {
+        return Try.run(() -> {
+            if (!initialized) {
+                memcachedClients = getLoadingCache(100, 30, TimeUnit.DAYS,
+                    cacheConfigurationSettingsBase -> new DirectCacheImpl(
+                        DirectCacheRxImpl.DirectCacheBuilder.Builder()
+                            .withWvCacheConfigurationSettings(cacheConfigurationSettingsBase)
+                            .withVertx(vertx)
+                            .withLogger(LOG)
+                            .build()));
+                initialized = true;
+            }
+        });
     }
 
     /**
      * Get MemcachedClient for given wvCacheConfigurationSettings
      * @param vertx Opus vertx instance
      * @param wvCacheConfigurationSettings contains envName, appName, dataspace, CacheType
-     * @return SingleSource of MemcachedClient
+     * @return Try of MemcachedClient
      */
-    public Single<MemcachedClient> getClient(Vertx vertx,
+    public Try<MemcachedClient> getClient(Vertx vertx,
                                              WVCacheConfigurationSettings wvCacheConfigurationSettings) {
-        return init(vertx).andThen(
-            Single.fromCallable(
-                () -> memcachedClients.get(wvCacheConfigurationSettings)
-            ));
+        return init(vertx).mapTry(() -> memcachedClients.get(wvCacheConfigurationSettings));
     }
 
     /**

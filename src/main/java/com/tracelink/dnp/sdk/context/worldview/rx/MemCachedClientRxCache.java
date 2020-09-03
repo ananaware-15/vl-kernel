@@ -19,7 +19,7 @@ import io.vertx.reactivex.core.Vertx;
 
 public class MemCachedClientRxCache implements TLCache {
     private static final ContextLogger LOG = DnpLoggerFactory.builder()
-            .createLogger(com.tracelink.dnp.sdk.context.worldview.MemCachedClientCache.class);
+            .createLogger(MemCachedClientRxCache.class);
     private static LoadingCache<WVCacheConfigurationSettings, MemcachedClientRx> memcachedClients;
     private static volatile boolean initialized = false;
 

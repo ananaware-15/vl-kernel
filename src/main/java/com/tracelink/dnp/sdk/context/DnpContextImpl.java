@@ -89,20 +89,18 @@ public class DnpContextImpl implements DnpContext {
                                                  TLAuthzTokenClient tokenClient) {
         if (EnvironmentUtils.isWvEnabled()) {
             return getTldb(vertx, headers, tokenClient)
-                    .flatMapSingle(tldb -> getMemcached(vertx, headers)
+                    .flatMap(tldb -> getMemcached(vertx, headers)
                         .map(memcachedClient -> WorldviewClientImpl.builder()
                                 .withTLDB(tldb)
                                 .withMemcached(memcachedClient)
                                 .withS3(getS3(headers.event(), logger, moduleContext))
-                                .build()))
-                    .toMaybe();
+                                .build()));
         } else {
             return getMemcached(vertx, headers)
                     .map(memcachedClient -> WorldviewClientImpl.builder()
                                 .withMemcached(memcachedClient)
                                 .withS3(getS3(headers.event(), logger, moduleContext))
-                                .build())
-                    .toMaybe();
+                                .build());
         }
 
     }
@@ -122,7 +120,7 @@ public class DnpContextImpl implements DnpContext {
                 .map(tldb -> tldb.setTLAuthzTokenClient(tokenClient));
     }
 
-    private Single<MemcachedClient> getMemcached(Vertx vertx, Headers headers) {
+    private Maybe<MemcachedClient> getMemcached(Vertx vertx, Headers headers) {
         String appName = headers.event().appName();
         String dataspace = headers.event().dataSpace();
         String envName = getNamespace();
@@ -132,7 +130,7 @@ public class DnpContextImpl implements DnpContext {
                 .setDataspace(dataspace)
                 .setEnvName(envName)
                 .build()
-        );
+        ).toMaybe();
     }
 
     private static S3Client getS3(EventHeaders eventHeaders, ContextLogger logger, ModuleContext moduleContext) {

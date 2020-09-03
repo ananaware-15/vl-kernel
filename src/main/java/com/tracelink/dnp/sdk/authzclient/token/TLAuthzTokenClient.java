@@ -19,6 +19,10 @@ import io.reactivex.Single;
 import org.apache.commons.lang3.StringUtils;
 
 import java.security.PublicKey;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedList;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -47,6 +51,8 @@ public class TLAuthzTokenClient {
     private String userId = StringUtils.EMPTY;
     private String userEmail = StringUtils.EMPTY;
     private String networkNodeId = StringUtils.EMPTY;
+    private Set<String> partnerIds = new HashSet<>();
+    private Set<String> ownerIds = new HashSet<>();
     // map for app owner to network node id set
     private Map<String, Set<String>> membershipMap = new ConcurrentHashMap<>();
     private JsonObject authzClaims = new JsonObject();
@@ -121,6 +127,24 @@ public class TLAuthzTokenClient {
                 .map(membershipMap::get)
                 .filter(Objects::nonNull)
                 .orElse(Sets.newHashSet());
+    }
+
+    /**
+     * Get partner ids from AuthZ token membership.
+     *
+     * @return list of partner ids
+     */
+    public Set<String> getPartnerNodeIds() {
+        return partnerIds;
+    }
+
+    /**
+     * Get application owner ids from AuthZ token membership
+     *
+     * @return list of app owner ids.
+     */
+    public Set<String> getOwnerIds() {
+        return ownerIds;
     }
 
     /**
@@ -217,14 +241,21 @@ public class TLAuthzTokenClient {
                         memberships.forEach(
                                 membership -> {
                                     JsonObject membershipObj = (JsonObject) membership;
-                                    if (membershipObj.containsKey(MEMBERSHIP_APP_OWNER)) {
-                                        String appOwner = membershipObj.getString(MEMBERSHIP_APP_OWNER);
-                                        // load membership only if it's active
-                                        if (membershipObj.containsKey(MEMBERSHIP_ACTIVE)) {
-                                            if (membershipObj.getBoolean(MEMBERSHIP_ACTIVE)) {
-                                                Set<String> nwkNodeIdSet = membershipMap.computeIfAbsent(
-                                                        appOwner, key -> Sets.newHashSet());
-                                                nwkNodeIdSet.add(membershipObj.getString(MEMBERSHIP_NETWORK_NODE_ID));
+                                    if (membershipObj.getBoolean(MEMBERSHIP_ACTIVE, false)) {
+                                        String appOwnerId = null;
+                                        if (membershipObj.containsKey(MEMBERSHIP_APP_OWNER)) {
+                                            appOwnerId = membershipObj.getString(MEMBERSHIP_APP_OWNER);
+                                            ownerIds.add(appOwnerId);
+                                        }
+
+                                        if (membershipObj.containsKey(MEMBERSHIP_NETWORK_NODE_ID)) {
+                                            String partnerId = membershipObj.getString(MEMBERSHIP_NETWORK_NODE_ID);
+                                            partnerIds.add(partnerId);
+
+                                            if (appOwnerId != null) {
+                                                Set<String> nwkNodeIdSet = membershipMap.computeIfAbsent(appOwnerId,
+                                                        key -> Sets.newHashSet());
+                                                nwkNodeIdSet.add(partnerId);
                                             }
                                         }
                                     }

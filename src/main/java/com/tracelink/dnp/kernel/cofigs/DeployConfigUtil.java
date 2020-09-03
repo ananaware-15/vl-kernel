@@ -32,6 +32,7 @@ public class DeployConfigUtil {
 
         if (!Strings.isNullOrEmpty(apps)) {
             AppsConfig appsConfig = Yaml.IMPL.decodeValueRelaxed(apps, AppsConfig.class)
+                    .onFailure(err -> LOGGER.error("Failed to decode appConfig", err))
                     .getOrElseGet(ign -> new AppsConfig());
             deploymentConfig.setAppsConfig(appsConfig);
         }

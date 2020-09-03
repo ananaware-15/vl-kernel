@@ -125,14 +125,18 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         return "";
     }
 
-    private Observable<Pair<InternalDelegate, ScanResultHelper>> setupDelegate(Pair<InternalDelegate, ScanResultHelper> pair) {
+    private Observable<Pair<InternalDelegate, ScanResultHelper>> setupDelegate(Pair<InternalDelegate,
+            ScanResultHelper> pair) {
+
         return pair.getKey().initialize(moduleContext)
                 .flatMap(delegate -> delegate.loadSchemasToCacheRepo(moduleContext, pair.getValue()))
                 .map(delegate -> pair)
                 .toObservable();
     }
 
-    private Single<Pair<InternalDelegate, ScanResultHelper>> processConsumer(Pair<InternalDelegate, ScanResultHelper> pair) {
+    private Single<Pair<InternalDelegate, ScanResultHelper>> processConsumer(Pair<InternalDelegate,
+            ScanResultHelper> pair) {
+
         return pair.getKey().registerConsumers(moduleContext, pair.getValue())
                 .toSingleDefault(pair)
                 .onErrorResumeNext(ex -> {

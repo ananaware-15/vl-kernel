@@ -12,6 +12,7 @@ import com.tracelink.dnp.sdk.handlers.events.ProcessorTestBase;
 import com.tracelink.dnp.sdk.handlers.events.ProcessorTestHelper.TLEventHandlerGood;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
@@ -46,17 +47,19 @@ import static org.junit.Assert.assertThat;
 @PrepareForTest({TLDBDelegator.class})
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 public class DnpBaseEventProcessorTest extends ProcessorTestBase {
+
     @BeforeClass
     public static void before() {
         System.out.println("*************************************************************");
-        System.out.println(String.format("**** Begin Test %s", DnpBaseEventProcessorTest.class));
+        System.out.println("**** Begin Test " + DnpBaseEventProcessorTest.class);
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
     }
+
     @AfterClass
     public static void after() {
         System.out.println("*************************************************************");
-        System.out.println(String.format("**** End Test %s", DnpBaseEventProcessorTest.class));
+        System.out.println("**** End Test " + DnpBaseEventProcessorTest.class);
         System.out.println("*************************************************************");
     }
 
@@ -212,5 +215,84 @@ public class DnpBaseEventProcessorTest extends ProcessorTestBase {
                 .test()
                 .awaitDone(5, TimeUnit.SECONDS)
                 .assertError(SchemaValidationException.class);
+    }
+
+    @Test
+    public void testIsEnableHandlerEnforcementStringSuccess() {
+        JsonObject config = new JsonObject();
+        config.put("enableHandlerEnforcement", "true");
+
+        DnpEventProcessor processor = buildProcessor(new TLEventHandlerGood(), config);
+        assertThat(processor, is(not(nullValue())));
+
+        // Test private method
+        Try<Boolean> whiteBoxResult =
+                Try.of(() -> Whitebox.invokeMethod(processor, "isEnableHandlerEnforcement"));
+
+        assertThat(whiteBoxResult.isSuccess(), is(true));
+        assertThat(whiteBoxResult.get(), is(true));
+    }
+
+    @Test
+    public void testIsEnableHandlerEnforcementStringInvalid() {
+        JsonObject config = new JsonObject();
+        config.put("enableHandlerEnforcement", "foobar");
+
+        DnpEventProcessor processor = buildProcessor(new TLEventHandlerGood(), config);
+        assertThat(processor, is(not(nullValue())));
+
+        // Test private method
+        Try<Boolean> whiteBoxResult =
+                Try.of(() -> Whitebox.invokeMethod(processor, "isEnableHandlerEnforcement"));
+
+        assertThat(whiteBoxResult.isSuccess(), is(true));
+        assertThat(whiteBoxResult.get(), is(false));
+    }
+
+    @Test
+    public void testIsEnableHandlerEnforcementBooleanSuccess() {
+        JsonObject config = new JsonObject();
+        config.put("enableHandlerEnforcement", true);
+
+        DnpEventProcessor processor = buildProcessor(new TLEventHandlerGood(), config);
+        assertThat(processor, is(not(nullValue())));
+
+        // Test private method
+        Try<Boolean> whiteBoxResult =
+                Try.of(() -> Whitebox.invokeMethod(processor, "isEnableHandlerEnforcement"));
+
+        assertThat(whiteBoxResult.isSuccess(), is(true));
+        assertThat(whiteBoxResult.get(), is(true));
+    }
+
+    @Test
+    public void testIsEnableHandlerEnforcementBadTypeSuccess() {
+        JsonObject config = new JsonObject();
+        config.put("enableHandlerEnforcement", new JsonObject());
+
+        DnpEventProcessor processor = buildProcessor(new TLEventHandlerGood(), config);
+        assertThat(processor, is(not(nullValue())));
+
+        // Test private method
+        Try<Boolean> whiteBoxResult =
+                Try.of(() -> Whitebox.invokeMethod(processor, "isEnableHandlerEnforcement"));
+
+        assertThat(whiteBoxResult.isSuccess(), is(true));
+        assertThat(whiteBoxResult.get(), is(false));
+    }
+
+    @Test
+    public void testIsEnableHandlerEnforcementMissingSuccess() {
+        JsonObject config = new JsonObject();
+
+        DnpEventProcessor processor = buildProcessor(new TLEventHandlerGood(), config);
+        assertThat(processor, is(not(nullValue())));
+
+        // Test private method
+        Try<Boolean> whiteBoxResult =
+                Try.of(() -> Whitebox.invokeMethod(processor, "isEnableHandlerEnforcement"));
+
+        assertThat(whiteBoxResult.isSuccess(), is(true));
+        assertThat(whiteBoxResult.get(), is(false));
     }
 }

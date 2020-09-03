@@ -22,6 +22,7 @@ import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.repo.TLDecidersRepo;
 import com.tracelink.dnp.sdk.mpf.utils.DeciderMessageUtils;
+import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -111,13 +112,14 @@ public abstract class DnpBaseDeciderProcessor implements TLMessageProcessor {
         return moduleContext.getPrefix();
     }
 
-    protected abstract Single<TLDeciderMessageReturn> handleMessage(MPFIntermidateMessage intermidateMessage);
+    protected abstract Single<TLDeciderMessageReturnSuccess> handleMessage(MPFIntermidateMessage intermidateMessage);
 
     @Override
     public Single<List<MessageInternal>> processMessage(MPFIntermidateMessage mpfIntermidateMessage) {
         return Single.just(mpfIntermidateMessage)
                 .map(this::preProcess)
                 .flatMap(this::handleMessage)
+                .retryWhen(MPFErrorHandlingUtil.mpfRetryFunction(defaultLogger))
                 .flatMap(deciderMessageReturn -> postProcess(mpfIntermidateMessage, deciderMessageReturn));
     }
 
@@ -125,20 +127,11 @@ public abstract class DnpBaseDeciderProcessor implements TLMessageProcessor {
         return mpfIntermidateMessage;
     }
 
+    // A place holder method that can be extended to have more logic, like marking metrics
     private Single<List<MessageInternal>> postProcess(MPFIntermidateMessage mpfIntermidateMessage,
                                                       TLDeciderMessageReturn deciderMessageReturn) {
-        if (deciderMessageReturn.isError()) {
-            return handleErrorReturn(mpfIntermidateMessage, (TLDeciderMessageReturnError) deciderMessageReturn);
-        } else {
-            return handleSuccessReturn(mpfIntermidateMessage, (TLDeciderMessageReturnSuccess) deciderMessageReturn);
-        }
-    }
 
-    // TODO handle error
-    private Single<List<MessageInternal>> handleErrorReturn(MPFIntermidateMessage mpfIntermidateMessage,
-                                                            TLDeciderMessageReturnError deciderMessageReturnError) {
-
-        return Single.just(List.of(mpfIntermidateMessage.getMessageInternal()));
+        return handleSuccessReturn(mpfIntermidateMessage, (TLDeciderMessageReturnSuccess) deciderMessageReturn);
     }
 
     private Single<List<MessageInternal>> handleSuccessReturn(MPFIntermidateMessage mpfIntermidateMessage,

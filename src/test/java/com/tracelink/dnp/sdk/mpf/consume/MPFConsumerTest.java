@@ -189,7 +189,7 @@ public class MPFConsumerTest extends MPFBaseTest {
         }
 
         @Override
-        protected Single<TLDeciderMessageReturn> handleMessage(MPFIntermidateMessage intermidateMessage) {
+        protected Single<TLDeciderMessageReturnSuccess> handleMessage(MPFIntermidateMessage intermidateMessage) {
             System.out.println("DeciderTestProcessor.handleMessage.");
             TLFactMessage factMessage = new TLFactMessage();
             factMessage.setMessageType(MESSAGE_TYPE);

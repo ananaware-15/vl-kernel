@@ -13,11 +13,15 @@ import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.handlers.messages.TLDeciderMessageHandler;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturn;
+import com.tracelink.dnp.api.messages.TLDeciderMessageReturnError;
+import com.tracelink.dnp.api.messages.TLDeciderMessageReturnSuccess;
+import com.tracelink.dnp.api.messages.TLMessageErrorResponse;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseDeciderProcessor;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.repo.TLDecidersRepo;
+import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -84,19 +88,27 @@ public class DnpDeciderProcessor extends DnpBaseDeciderProcessor {
     }
 
     @Override
-    protected Single<TLDeciderMessageReturn> handleMessage(MPFIntermidateMessage mpfIntermidateMessage) {
+    protected Single<TLDeciderMessageReturnSuccess> handleMessage(MPFIntermidateMessage mpfIntermidateMessage) {
         return RxUtils.rxBlocking(() -> handleMessageNonRx(mpfIntermidateMessage), threadPool)
                 .flatMap(Try::toSingle);
     }
 
-    private Try<TLDeciderMessageReturn> handleMessageNonRx(MPFIntermidateMessage mpfIntermidateMessage) {
+    private Try<TLDeciderMessageReturnSuccess> handleMessageNonRx(MPFIntermidateMessage mpfIntermidateMessage) {
         DnpContext dnpContext = (DnpContext)(mpfIntermidateMessage.getContext().blockingGet());
         MPFContext mpfContext = mpfIntermidateMessage.getMpfContext();
 
         return Try.of(() ->
                 deciderMessageHandler
                         .processMessage(dnpContext , mpfContext, mpfIntermidateMessage.getPayload())
-        );
+        ).flatMap(deciderMessageReturn -> {
+            if (!deciderMessageReturn.isError()) {
+                return Try.success(deciderMessageReturn)
+                        .map(TLDeciderMessageReturnSuccess.class::cast);
+            } else {
+                TLMessageErrorResponse errorResponse
+                        = ((TLDeciderMessageReturnError)deciderMessageReturn).getErrorResponse();
+                return Try.failure(MPFErrorHandlingUtil.createDnpExceptionFromTLMessageErrorResponse((errorResponse)));
+            }
+        });
     }
-
 }

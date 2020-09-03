@@ -13,10 +13,14 @@ import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.handlers.messages.TLActivityMessageHandler;
 import com.tracelink.dnp.api.messages.TLActivityMessageReturn;
+import com.tracelink.dnp.api.messages.TLActivityMessageReturnError;
+import com.tracelink.dnp.api.messages.TLActivityMessageReturnSuccess;
+import com.tracelink.dnp.api.messages.TLMessageErrorResponse;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseActivityProcessor;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
+import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -80,12 +84,12 @@ public class DnpActivityProcessor extends DnpBaseActivityProcessor {
     }
 
     @Override
-    protected Single<TLActivityMessageReturn> handleMessage(MPFIntermidateMessage mpfIntermidateMessage) {
+    protected Single<TLActivityMessageReturnSuccess> handleMessage(MPFIntermidateMessage mpfIntermidateMessage) {
         return RxUtils.rxBlocking(() -> handleMessageNonRx(mpfIntermidateMessage), threadPool)
                 .flatMap(Try::toSingle);
     }
 
-    private Try<TLActivityMessageReturn> handleMessageNonRx(MPFIntermidateMessage mpfIntermidateMessage) {
+    private Try<TLActivityMessageReturnSuccess> handleMessageNonRx(MPFIntermidateMessage mpfIntermidateMessage) {
 
         DnpContext dnpContext = (DnpContext)(mpfIntermidateMessage.getContext().blockingGet());
         MPFContext mpfContext = mpfIntermidateMessage.getMpfContext();
@@ -93,6 +97,15 @@ public class DnpActivityProcessor extends DnpBaseActivityProcessor {
         return Try.of(() ->
                 activityMessageHandler
                         .processMessage(dnpContext , mpfContext, mpfIntermidateMessage.getPayload())
-        );
+        ).flatMap(activityMessageReturn -> {
+            if (!activityMessageReturn.isError()) {
+                return Try.success(activityMessageReturn)
+                        .map(TLActivityMessageReturnSuccess.class::cast);
+            } else {
+                TLMessageErrorResponse errorResponse
+                        = ((TLActivityMessageReturnError)activityMessageReturn).getErrorResponse();
+                return Try.failure(MPFErrorHandlingUtil.createDnpExceptionFromTLMessageErrorResponse((errorResponse)));
+            }
+        });
     }
 }

@@ -37,7 +37,6 @@ import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackEntryImpl;
 import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackEntryInternal;
 import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackImpl;
 import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackInternal;
-import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.MessageErrorWrapper;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
@@ -50,6 +49,10 @@ import java.util.stream.Collectors;
  * Util class for message
  */
 public class MessageUtils {
+
+    public static final String DECIDER_MESSAGE_SERVICE_TYPE = "decider";
+    public static final String ACTIVITY_MESSAGE_SERVICE_TYPE = "activity";
+    public static final String NOTIFICATION_MESSAGE_SERVICE_TYPE = "notification";
 
     public static Single<String> getPayloadSchemaNameForMessageType(String messageType) {
         return MPFConfigRetrieverRegistry.getInstance().getTlMpfConfigRetriever().getConfigForMessageType(messageType)
@@ -65,23 +68,35 @@ public class MessageUtils {
     public static Single<KafkaProducerRecord> getKafkaProducerRecord(MPFKafkaMessageInternal
             kafkaMessageInternal) {
         MPFHeaderInternal mpfHeaderInternal = kafkaMessageInternal.getMpfHeaderInternal();
+
+        return getKafkaTopicForMessage(mpfHeaderInternal)
+                .map(topic -> KafkaProducerRecord
+                        .create(topic, Json.encode(kafkaMessageInternal)
+                                .orElseThrow(IllegalStateException::new)));
+    }
+
+    private static Single<String> getKafkaTopicForMessage(MPFHeaderInternal mpfHeaderInternal) {
         if (mpfHeaderInternal.getMessageClass().equals(MPFMessageClass.FACT)) {
             return MPFConfigRetrieverRegistry.getInstance().getTlMpfConfigRetriever()
                     .getConfigForMessageType(mpfHeaderInternal.getInputMessageType())
                     .map(MessageType::getDefaultTopicFqn)
-                    .map(TLMPFKafkaUtils::convertMPFTopicFQNToKafkaTopic)
-                    .map(topic -> KafkaProducerRecord
-                            .create(topic, Json.encode(kafkaMessageInternal)
-                                    .orElseThrow(IllegalStateException::new)));
+                    .map(TLMPFKafkaUtils::convertMPFTopicFQNToKafkaTopic);
         } else {
             return MPFConfigRetrieverRegistry.getInstance().getTlMpfConfigRetriever()
                     .getConfigForMessageService(mpfHeaderInternal.getDestinationMessageService())
                     .map(MessageService::getDefaultTopicFqn)
-                    .map(TLMPFKafkaUtils::convertMPFTopicFQNToKafkaTopic)
-                    .map(topic -> KafkaProducerRecord
-                            .create(topic, Json.encode(kafkaMessageInternal)
-                                    .orElseThrow(IllegalStateException::new)));
+                    .map(TLMPFKafkaUtils::convertMPFTopicFQNToKafkaTopic);
         }
+    }
+
+    public static Single<KafkaProducerRecord> getKafkaProducerRecordForError(MPFKafkaMessageInternal
+                                                                                     errKafkaMessageInternal,
+                                                                             String deadletterQueueTopicFQN) {
+        return Single.just(deadletterQueueTopicFQN)
+                .map(TLMPFKafkaUtils::convertMPFTopicFQNToKafkaTopic)
+                .map(topic -> KafkaProducerRecord
+                        .create(topic, Json.encode(errKafkaMessageInternal)
+                                .orElseThrow(IllegalStateException::new)));
     }
 
     /**
@@ -267,6 +282,8 @@ public class MessageUtils {
     public static void bumpUpMessageVersion(MPFContextInternal mpfContextInternal) {
         mpfContextInternal.setVersion(mpfContextInternal.getVersion() + 1);
     }
+
+
 
     /**
      * Get epoch mili from Instant.

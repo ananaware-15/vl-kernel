@@ -22,6 +22,7 @@ import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.repo.TLNotificationHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.utils.DeciderMessageUtils;
+import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -114,13 +115,14 @@ public abstract class DnpBaseNotificationProcessor implements TLMessageProcessor
      */
     protected abstract Try<TLMessageHandler> getAnnotationInformation();
 
-    protected abstract Single<TLNotificationMessageReturn> handleMessage(MPFIntermidateMessage intermidateMessage);
+    protected abstract Single<TLNotificationMessageReturnSuccess> handleMessage(MPFIntermidateMessage intermidateMessage);
 
     @Override
     public Single<List<MessageInternal>> processMessage(MPFIntermidateMessage mpfIntermidateMessage) {
         return Single.just(mpfIntermidateMessage)
                 .map(this::preProcess)
                 .flatMap(this::handleMessage)
+                .retryWhen(MPFErrorHandlingUtil.mpfRetryFunction(defaultLogger))
                 .flatMap(notificationMessageReturn -> postProcess(mpfIntermidateMessage, notificationMessageReturn));
 
     }
@@ -129,22 +131,11 @@ public abstract class DnpBaseNotificationProcessor implements TLMessageProcessor
         return mpfIntermidateMessage;
     }
 
+    // A place holder method that can be extended to have more logic, like marking metrics
     private Single<List<MessageInternal>> postProcess(MPFIntermidateMessage mpfIntermidateMessage,
-                                                      TLNotificationMessageReturn notificationMessageReturn) {
+                                                      TLNotificationMessageReturnSuccess notificationMessageReturn) {
 
-        if (notificationMessageReturn.isError()) {
-            return handleErrorReturn(mpfIntermidateMessage,
-                    (TLNotificationMessageReturnError) notificationMessageReturn);
-        } else {
-            return handleSuccessReturn(mpfIntermidateMessage,
-                    (TLNotificationMessageReturnSuccess) notificationMessageReturn);
-        }
-    }
-
-    private Single<List<MessageInternal>> handleErrorReturn(MPFIntermidateMessage mpfIntermidateMessage,
-                                                            TLNotificationMessageReturnError
-                                                                    notificationMessageReturnError) {
-        return Single.just(List.of(mpfIntermidateMessage.getMessageInternal()));
+        return handleSuccessReturn(mpfIntermidateMessage, notificationMessageReturn);
     }
 
     private Single<List<MessageInternal>> handleSuccessReturn(MPFIntermidateMessage mpfIntermidateMessage,

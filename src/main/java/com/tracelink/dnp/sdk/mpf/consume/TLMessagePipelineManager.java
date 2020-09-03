@@ -33,6 +33,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public class TLMessagePipelineManager {
 
     private Map<String, TLMessagePipeline> messagePipelines = new ConcurrentHashMap<>();
+    private String deadletterQueueTopicName = "";
     private MPFConfigRetriever mpfConfigRetriever;
     private ModuleContext moduleContext;
     private ContextLogger contextLogger;
@@ -70,7 +71,7 @@ public class TLMessagePipelineManager {
                     .doOnSuccess(messagePipelineList -> contextLogger.debug("messagePipelineList size is {}",
                             messagePipelineList.size()))
                     .flatMapObservable(Observable::fromIterable)
-                    .map(this::createMessagePipeline)
+                    .map(messagePipeline -> createMessagePipeline(messagePipeline, deadletterQueueTopicName))
                     .flatMapCompletable(this::startAndStoreMessagePipeline)
                     .doOnError(err -> contextLogger.error("Fail to init", err))
                     .doOnComplete(() -> {
@@ -93,11 +94,15 @@ public class TLMessagePipelineManager {
                 .flatMap(mpfConfigRetriever::getConfigForAppMesssageInfo)
                 .doOnSuccess(appMessageInfo -> contextLogger.debug("appMessageInfo is {}", appMessageInfo))
                 .doOnError(err -> contextLogger.error("Fail to get app message info", err))
+                .map(appMessageInfo -> {
+                    deadletterQueueTopicName = appMessageInfo.getDeadLetterQueue();
+                    return appMessageInfo;
+                })
                 .map(AppMessageInfo::getMessagePipelineList);
     }
 
-    private TLMessagePipeline createMessagePipeline(MessagePipeline messagePipeline) {
-        return new TLMessagePipeline(vertx, moduleContext, messagePipeline, contextLogger);
+    private TLMessagePipeline createMessagePipeline(MessagePipeline messagePipeline, String deadletterQueueTopicName) {
+        return new TLMessagePipeline(vertx, moduleContext, messagePipeline, deadletterQueueTopicName, contextLogger);
     }
 
     private Completable startAndStoreMessagePipeline(TLMessagePipeline tlMessagePipeline) {
@@ -146,12 +151,13 @@ public class TLMessagePipelineManager {
                     for (MessagePipeline newConfig : latestConfigs.values()) {
                         String pipelineName = newConfig.getMessagePipelineName();
                         if (!this.messagePipelines.containsKey(pipelineName)) {
-                            TLMessagePipeline messagePipelineToBeAdd = createMessagePipeline(newConfig);
+                            TLMessagePipeline messagePipelineToBeAdd = createMessagePipeline(newConfig,
+                                    deadletterQueueTopicName);
                             toBeCreate.add(messagePipelineToBeAdd);
                         } else {
                             MessagePipeline oldConfig = messagePipelines.get(pipelineName).getConfig();
                             if (!oldConfig.equals(newConfig)) {
-                                toBeUpdate.add(createMessagePipeline(newConfig));
+                                toBeUpdate.add(createMessagePipeline(newConfig, deadletterQueueTopicName));
                             }
                         }
                     }

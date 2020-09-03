@@ -6,7 +6,6 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.exceptions.GatewayTimeoutException;
-import com.tracelink.dnp.api.exceptions.HttpCodedException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
@@ -130,7 +129,7 @@ public class EventClientBase {
 
         BiFunction<Throwable, Integer, Pair<Throwable, Integer>> zip = (ex, retryCount) -> {
             logger.error("Failure response count:{} ex:{}", retryCount, ex.getClass().getSimpleName());
-            if (retryCount >= EnvironmentUtils.getEventRetries()) {
+            if (retryCount >= new EnvironmentUtils().getEventRetries()) {
                 throw new TooManyRetriesException(ex);
             }
             return Pair.of(ex, retryCount);
@@ -139,7 +138,7 @@ public class EventClientBase {
         return sendEvent(address, payload, event)
                 .retryWhen(errors ->
                         errors
-                                .zipWith(Flowable.range(1, EnvironmentUtils.getEventRetries()), zip)
+                                .zipWith(Flowable.range(1, new EnvironmentUtils().getEventRetries()), zip)
                                 .flatMap(pair -> {
                                     if (pair.getLeft() instanceof ServiceTemporaryUnavailableException) {
                                         String metricAppName;

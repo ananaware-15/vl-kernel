@@ -11,6 +11,7 @@ package com.tracelink.dnp.sdk.mpf.consume;
 import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
+import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -79,6 +80,7 @@ public class MPFConsumer {
     private volatile boolean processing = false;
     private String transactionalId;
     private Observable<KafkaConsumerRecord> consumerRecordObservable;
+    private String errorMessageType;
 
     /**
      * Constructor for MPFConsumer
@@ -100,6 +102,7 @@ public class MPFConsumer {
         this.prefixLookupManager = PrefixLookupRegistry.getPrefixLookupManager();
         this.mpfConfigRetriever = MPFConfigRetrieverRegistry.getInstance().getTlMpfConfigRetriever();
         this.mpfs3Helper = new MPFS3HelperImpl(contextLogger, moduleContext);
+        this.errorMessageType = MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName());
     }
 
     /**
@@ -326,10 +329,10 @@ public class MPFConsumer {
                 .flatMapObservable(Observable::fromIterable)
                 .flatMapSingle(MPFMessageController::processMessage)
                 .onErrorResumeNext(err -> {
+                    // If exception happened, mark the message with error message type
+                    // TODO error code, error message
                     MessageInternal errMessageInternal = messageWrapper.inputMessageInternal;
-                    String errMessageType =
-                            String.format("%s:%s:%s", moduleContext.getAppName(), "ERROR-MESSAGE-TYPE", "v1");
-                    errMessageInternal.getMpfHeaderInternal().setInputMessageType(errMessageType);
+                    errMessageInternal.getMpfHeaderInternal().setInputMessageType(errorMessageType);
                     return Observable.just(List.of(errMessageInternal));
                 })
                 .flatMapSingle(this::uploadTos3)
@@ -365,7 +368,15 @@ public class MPFConsumer {
         }
         return kafkaProducer.rxBeginTransaction().andThen(Completable.defer(() -> Single.just(outputMessages)
                 .flatMapObservable(Observable::fromIterable)
-                .flatMapSingle(MessageUtils::getKafkaProducerRecord)
+                .flatMapSingle(mpfKafkaMessageInternal -> {
+                    String inputMessageType = mpfKafkaMessageInternal.getMpfHeaderInternal().getInputMessageType();
+                    if (inputMessageType != null && inputMessageType.equals(errorMessageType)) {
+                       return MessageUtils.getKafkaProducerRecordForError(mpfKafkaMessageInternal,
+                               config.getDeadletterQueueTopicName());
+                    } else {
+                        return MessageUtils.getKafkaProducerRecord(mpfKafkaMessageInternal);
+                    }
+                })
                 .flatMapSingle(kafkaProducer::rxSend)
                 .toList()
                 .flatMapCompletable(recordMetadataList -> sendOffsetsToTransaction(consumerRecord))
@@ -439,13 +450,14 @@ public class MPFConsumer {
 
         return getMessageProcessors(messageInternal)
                 .flatMapObservable(Observable::fromIterable)
-                .map(messageProcessor -> buildMPFMessageController(messageInternal, messageProcessor))
+                .flatMapSingle(messageProcessor -> buildMPFMessageController(messageInternal, messageProcessor))
                 .toList();
 
     }
 
-    private MPFMessageController buildMPFMessageController(MessageInternal messageInternal,
+    private Single<MPFMessageController> buildMPFMessageController(MessageInternal messageInternal,
                                                            TLMessageProcessor messageProcessor) {
+
         return MPFMessageController
                 .builder()
                 .withTLMessageProcessor(messageProcessor)
@@ -478,7 +490,8 @@ public class MPFConsumer {
                                     return getMessageProcessorsFromRepo(msgHandlerFQNs, decidersRepo,
                                             mpfHeader.getInputMessageType());
                                 } else {
-                                    throw new IllegalArgumentException("Invalid message class: " + messageClass);
+                                    String errMsg = "Invalid message class: " + messageClass;
+                                    return Single.error(new MPFInternalServerErrorException(errMsg));
                                 }
                             });
                 });
@@ -515,6 +528,8 @@ public class MPFConsumer {
             String owner = dnpMessageHeaderInternal.getOwnerId();
             boolean isDecider = DeciderMessageUtils.isDeciderMessageClass(mpfHeader.getMessageClass());
             return prefixLookupManager.getMsgHandlerPrefix(appName, owner, messageServiceName, messageType, isDecider)
+                    .onErrorResumeNext(err
+                            -> Single.error(new MPFInternalServerErrorException("Failed to lookup prefix", err)))
                     .map(prefix -> prefix + StringUtils.joinWith(":", messageServiceName, messageType));
         }
     }
@@ -554,6 +569,16 @@ public class MPFConsumer {
         private int maxMessageProcessingTimeInMins;
         private String consumerGroupName;
         private Set<String> topicsToPoll;
+        private String deadletterQueueTopicName;
+
+        public String getDeadletterQueueTopicName() {
+            return deadletterQueueTopicName;
+        }
+
+        public MPFConsumerConfig withDeadletterQueueTopicName(String deadletterQueueTopicName) {
+            this.deadletterQueueTopicName = deadletterQueueTopicName;
+            return this;
+        }
 
         public int getConsumerPollIntervalMs() {
             return consumerPollIntervalMs;

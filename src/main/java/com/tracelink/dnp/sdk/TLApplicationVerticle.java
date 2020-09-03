@@ -35,7 +35,7 @@ import java.util.Objects;
 public class TLApplicationVerticle extends TLBaseVerticle {
     private LegacyApplicationVerticleDelegate legacyDelegate;
     private final List<InternalDelegate> internalDelegates = Lists.newArrayList();
-    protected VaultKeyLoader vaultKeyLoader;
+    protected VaultKeyLoader vaultKeyLoader = null;
 
     @Override
     protected String getVerticleName() {
@@ -154,12 +154,11 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         Single<ScanResultHelper> scanResultHelperSingle =
                 scanUtils.scanForAnnotations(vertx, moduleContext, annotationProcessor);
 
-        return scanResultHelperSingle
+        var processHandlersPipe = scanResultHelperSingle
                 .flatMapCompletable(scanResult ->
                         Observable.fromIterable(internalDelegates)
                                 .flatMapSingle(delegate -> delegate.initialize(moduleContext))
                                 .flatMapSingle(delegate -> delegate.loadSchemasToCacheRepo(moduleContext, scanResult))
-                                .flatMapSingle(delegate -> loadAuthzSecretKeyFromVault().toSingleDefault(delegate))
                                 .flatMapCompletable(delegate ->
                                         Completable.defer(() ->
                                                 delegate.registerConsumers(moduleContext, scanResult)
@@ -171,6 +170,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                                                                 scanResult))
                                         )
                                 ));
+
+        return loadAuthzSecretKeyFromVault().andThen(Completable.defer(() -> processHandlersPipe));
     }
 
     /**
@@ -187,6 +188,10 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     }
 
     private Completable loadAuthzSecretKeyFromVault() {
+        if (vaultKeyLoader != null) {
+            return Completable.complete();
+        }
+
         if (propertiesUtils.debugVaultInst()) {
             this.vaultKeyLoader = TestInjector.getVaultKeyLoader();
             return vaultKeyLoader.loadSecretFromVault()

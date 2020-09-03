@@ -95,6 +95,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     protected Counter processEventSuccess;
     protected Counter processEventFailed;
     protected Timer processEventTimer;
+    protected boolean handlerEnforcement;
 
     private final EventBus eventBus;
     private final EventUtils eventUtils;
@@ -107,7 +108,6 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     private MessageConsumer<String> messageConsumer;
     private Disposable consumerDisposable;
     private BusinessContextConfiguration businessContextCfg;
-    protected boolean handlerEnforcement;
 
     protected DnpBaseEventProcessor(Vertx vertx,
                                     ExecutorService threadPool,

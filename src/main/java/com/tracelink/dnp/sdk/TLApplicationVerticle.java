@@ -196,17 +196,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                         .collect(Collectors.toList()))
                         .toList())
                 .ignoreElement();
-
-
-//
-//        var processHandlersPipe = initializeDelegates
-//                .flatMapCompletable(scanResult ->
-//                        Observable.fromIterable(internalDelegates)
-//                                .flatMapSingle(delegate -> delegate.initialize(moduleContext))
-//                                .flatMapSingle(delegate -> delegate.loadSchemasToCacheRepo(moduleContext, scanResult))
-//
-//
-//        return loadAuthzSecretKeyFromVault().andThen(Completable.defer(() -> processHandlersPipe));
     }
 
     /**

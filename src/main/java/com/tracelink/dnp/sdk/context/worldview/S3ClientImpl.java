@@ -42,6 +42,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.ByteBuffer;
+import java.nio.file.AccessDeniedException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -132,7 +133,8 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                     // access control
                     Map<String, String> metadata =
                             convertMetadataKeysToCamelCase(getObjectResponse.response().metadata());
-                    if (!(hasOwnerAccess(metadata) || hasPartnerAccess(metadata))) {
+                    // return null if access control is enabled and user does not have read access
+                    if (isAccessControlEnabled() && !hasAccess(keyRelative, metadata)) {
                         return null;
                     }
 
@@ -170,7 +172,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                     // access control
                     Map<String, String> metadata =
                             convertMetadataKeysToCamelCase(getObjectResponse.response().metadata());
-                    if (!(hasOwnerAccess(metadata) || hasPartnerAccess(metadata))) {
+                    if (isAccessControlEnabled() && !hasAccess(keyRelative, metadata)) {
                         return null;
                     }
 
@@ -189,15 +191,28 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                 .increment();
         return metricRegistry.getTimer(S3MetricRegistry.S3MetricsEnum.GET_METADATA).get()
                 .record(() -> Try.of(() -> {
-                    // handle empty relativeKey
-                    if (isEmpty(keyRelative)) {
-                        throw emptyKeyRelativeException();
+                    Map<String, String> metadataFromS3 = getObjectMetadataInternal(s3TypeEnum, keyRelative);
+                    if (metadataFromS3 == null) {
+                        contextLogger.error(String.format("Key:%s does not exists", keyRelative));
+                        return null;
                     }
 
                     // access control
-                    Map<String, String> metadata =
-                            convertMetadataKeysToCamelCase(super.getObjectMetadataInternal(s3TypeEnum, keyRelative));
-                    if (!(hasOwnerAccess(metadata) || hasPartnerAccess(metadata))) {
+                    Map<String, String> metadataWithPrefix = convertMetadataKeysToCamelCase(metadataFromS3);
+                    Map<String, String> metadata = new HashMap<>();
+                    for (String key : metadataWithPrefix.keySet()) {
+                        // schema-defined attributes will have "schema" prefix
+                        // need to remove the prefix before returning
+                        if (key.startsWith("schema-")) {
+                            String keyWithoutPrefix = key.split("schema-")[1];
+                            metadata.put(keyWithoutPrefix, metadataWithPrefix.get(key));
+                        } else {
+                            metadata.put(key, metadataWithPrefix.get(key));
+                        }
+                    }
+
+                    // return empty if access control is enabled and user does not have read access
+                    if (isAccessControlEnabled() && !hasAccess(keyRelative, metadata)) {
                         return null;
                     }
 
@@ -241,7 +256,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                         if (schema == null) {
                             throw (schemaNotFoundException(schemaId, schemaVersion));
                         }
-                        schemaValidator.validateData(schema, JsonUtils.fromString(jsonObject.toString()));
+                        schemaValidator.validateData(schema, JsonUtils.fromString(jsonObject.toString())).get();
 
                     } catch (Exception e) {
                         contextLogger.error(String.format("Schema validation failed for key:%s", keyRelative), e);
@@ -271,13 +286,8 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                                 }
                             });
 
-                    // put ownerId to metadata
+                    // put ownerId
                     metadata.put("ownerId", ownerId);
-
-                    // put ownerId, schemaId and schemaVersion to metadata
-                    metadata.put("ownerId", ownerId);
-                    metadata.put("schemaId", schemaId);
-                    metadata.put("schemaVersion", String.valueOf(schemaVersion));
 
                     // prepare metadata to store in s3
                     Map<String, String> metadataToS3 = convertMetadataKeysToSnakeCase(metadata);
@@ -356,7 +366,8 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
 
                     // access control
                     metadataFromS3 = convertMetadataKeysToCamelCase(metadataFromS3);
-                    if (!hasOwnerAccess(metadataFromS3)) {
+                    // throw exception if access control is enabled and user does not have update access
+                    if (isAccessControlEnabled() && !hasAccess(keyRelative, metadataFromS3)) {
                         throw accessDeniedException();
                     }
 
@@ -370,7 +381,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                         if (schema == null) {
                             throw (schemaNotFoundException(schemaId, schemaVersion));
                         }
-                        schemaValidator.validateData(schema, JsonUtils.fromString(jsonObject.toString()));
+                        schemaValidator.validateData(schema, JsonUtils.fromString(jsonObject.toString())).get();
 
                     } catch (Exception e) {
                         contextLogger.error(String.format("Schema validation failed for key:%s", keyRelative), e);
@@ -400,10 +411,8 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                                 }
                             });
 
-                    // put ownerId, schemaId and schemaVersion to metadata
+                    // put ownerId
                     metadata.put("ownerId", ownerId);
-                    metadata.put("schemaId", schemaId);
-                    metadata.put("schemaVersion", String.valueOf(schemaVersion));
 
                     // prepare metadata to store in s3
                     Map<String, String> metadataToS3 = convertMetadataKeysToSnakeCase(metadata);
@@ -446,7 +455,8 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
 
                     // access control
                     metadataFromS3 = convertMetadataKeysToCamelCase(metadataFromS3);
-                    if (!hasOwnerAccess(metadataFromS3)) {
+                    // throw exception if access control is enabled and user does not have update access
+                    if (isAccessControlEnabled() && !hasAccess(keyRelative, metadataFromS3)) {
                         throw accessDeniedException();
                     }
 
@@ -486,7 +496,8 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
 
                     // access control
                     metadataFromS3 = convertMetadataKeysToCamelCase(metadataFromS3);
-                    if (!hasOwnerAccess(metadataFromS3)) {
+                    // throw exception if access control is enabled and user does not have delete access
+                    if (isAccessControlEnabled() && !hasAccess(keyRelative, metadataFromS3)) {
                         throw accessDeniedException();
                     }
 
@@ -507,7 +518,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                 .record(() -> {
                     List<String> deletedKeys = new ArrayList<>();
                     return Try.of(() -> {
-                        keyRelatives.forEach(keyRelative -> {
+                        for (String keyRelative : keyRelatives) {
                             if (!isEmpty(keyRelative)) {
 
                                 // check if object exists
@@ -517,8 +528,16 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
 
                                     // access control
                                     metadataFromS3 = convertMetadataKeysToCamelCase(metadataFromS3);
-                                    if (hasOwnerAccess(metadataFromS3)) {
-
+                                    // throw exception if access control is enabled and user does not have delete access
+                                    if (isAccessControlEnabled() && !hasAccess(keyRelative, metadataFromS3)) {
+                                        contextLogger.error(
+                                                String.format("User does not have access to delete a key while "
+                                                                + "deleting multiple objects (deleteObjects). "
+                                                                + "Key:%s",
+                                                        keyRelative));
+                                        throw new AccessDeniedException("Access Denied! "
+                                                + "Failed to delete key:" + keyRelative);
+                                    } else {
                                         // delete the object
                                         boolean deleteStatus = deleteObjectInternal(s3TypeEnum, keyRelative).get();
                                         if (deleteStatus) {
@@ -528,11 +547,6 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                                                             + "while deleting multiple objects (deleteObjects). Key:%s",
                                                     keyRelative));
                                         }
-
-                                    } else {
-                                        contextLogger.error(String.format("User does not have access to delete a key "
-                                                        + "while deleting multiple objects (deleteObjects). Key:%s",
-                                                keyRelative));
                                     }
 
                                 } else {
@@ -540,7 +554,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                                             + "while deleting multiple objects (deleteObjects). Key:%s", keyRelative));
                                 }
                             }
-                        });
+                        }
                         return deletedKeys;
                     });
                 });

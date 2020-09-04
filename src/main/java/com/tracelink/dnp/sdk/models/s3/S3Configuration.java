@@ -18,6 +18,9 @@ public class S3Configuration {
     private Boolean failOnClassNotMapped = true;
 
     @JsonProperty
+    private Boolean enableAccessControl = true;
+
+    @JsonProperty
     private String environment = "";
 
     @JsonProperty
@@ -38,8 +41,8 @@ public class S3Configuration {
     /**
      * S3 Configuration class.
      *
-     * @param failOnClassNotMapped - Should fail on cpass not mapped
-     * @param configuredBuckets - List of configured buckets
+     * @param failOnClassNotMapped      - Should fail on cpass not mapped
+     * @param configuredBuckets         - List of configured buckets
      * @param s3Category2BucketMappings - Category to bucket mappings
      */
     public S3Configuration(Boolean failOnClassNotMapped,
@@ -53,11 +56,11 @@ public class S3Configuration {
     /**
      * S3 Configuration class.
      *
-     * @param failOnClassNotMapped - Should fail on cpass not mapped
-     * @param configuredBuckets - List of configured buckets
+     * @param failOnClassNotMapped      - Should fail on cpass not mapped
+     * @param configuredBuckets         - List of configured buckets
      * @param s3Category2BucketMappings - Category to bucket mappings
-     * @param environment - Current environment name
-     * @param serviceName - Current service name
+     * @param environment               - Current environment name
+     * @param serviceName               - Current service name
      */
     public S3Configuration(Boolean failOnClassNotMapped,
                            List<S3BucketConfiguration> configuredBuckets,
@@ -77,6 +80,14 @@ public class S3Configuration {
 
     public void setFailOnClassNotMapped(Boolean failOnClassNotMapped) {
         this.failOnClassNotMapped = failOnClassNotMapped;
+    }
+
+    public Boolean getEnableAccessControl() {
+        return enableAccessControl;
+    }
+
+    public void setEnableAccessControl(Boolean enableAccessControl) {
+        this.enableAccessControl = enableAccessControl;
     }
 
     public List<S3BucketConfiguration> getConfiguredBuckets() {

@@ -43,6 +43,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -69,9 +70,15 @@ public abstract class BaseS3Client {
     protected final S3Client s3Client;
     protected final S3AsyncClient s3AsyncClient;
 
+    protected Set<String> networkNodeIds;
+
     // type of buckets supported
     protected static final List<Class<? extends IS3Category>> S3_BUCKET_TYPE_CLASSES =
             Lists.newArrayList(DynamicS3.class, StaticS3.class, EphemeralS3.class);
+
+    // metadata attributes
+    private static final String OWNER_ID = "ownerId";
+    private static final String PARTNER_ID = "partnerId";
 
     /**
      * Constructor
@@ -464,15 +471,22 @@ public abstract class BaseS3Client {
 
         // access control
         List<S3Object> filteredObjects = new ArrayList<>();
-        responseFromS3.contents().forEach(s3Object -> {
+        for (S3Object s3Object : responseFromS3.contents()) {
             Map<String, String> metadata =
-                    convertMetadataKeysToCamelCase(getObjectMetadataInternalWithFullKey(s3TypeEnum, s3Object.key()));
+                    convertMetadataKeysToCamelCase(
+                            getObjectMetadataInternalWithFullKey(s3TypeEnum, s3Object.key()));
 
-            // add to list only if the user has access
-            if (hasOwnerAccess(metadata) || hasPartnerAccess(metadata)) {
+            // if access control is enabled and user does not have read access
+            if (isAccessControlEnabled() && !hasAccess(s3Object.key(), metadata)) {
+                // do not add to list
+                contextLogger.info("User does not have READ access to key:{}, not adding to ListS3ObjectsResponse",
+                        s3Object.key());
+                continue;
+            } else {
+                // add to list
                 filteredObjects.add(s3Object);
             }
-        });
+        }
 
         return ListS3ObjectsResponse.builder()
                 .withContinuationToken(responseFromS3.nextContinuationToken())
@@ -523,29 +537,31 @@ public abstract class BaseS3Client {
     }
 
     /**
-     * Check if the user has access to an object as owner
+     * Check if access control flag is enabled in S3 configuration
      *
-     * @param metadata S3 metadata
-     * @return boolean
+     * @return true if exists and enabled, else false
      */
-    protected boolean hasOwnerAccess(Map<String, String> metadata) {
-        // TODO: Implement logic to check for owner access
-        // Note: If using metadata directly fetched from S3, the keys will be in lowercase (AWS-design)
-        // need to use "ownerid" instead of "ownerId"
-        return true;
+    protected boolean isAccessControlEnabled() {
+        return isNull(s3Configuration) ? false : s3Configuration.getEnableAccessControl();
     }
 
     /**
-     * Check if the user has access to an object as partner
+     * Check if user has access to read, update and delete
      *
-     * @param metadata S3 metadata
-     * @return boolean
+     * @param keyRelative keyRelative
+     * @param metadata    S3 metadata
+     * @return true if has access, else false
      */
-    protected boolean hasPartnerAccess(Map<String, String> metadata) {
-        // TODO: Implement logic to check for partner access
-        // Note: If using metadata directly fetched from S3, the keys will be in lowercase (AWS-design)
-        // need to use "partnerid" instead of "partnerId"
-        return true;
+    public boolean hasAccess(String keyRelative, Map<String, String> metadata) {
+        // this is just a place holder for now
+        // TODO: Use the logic below to check for access once finalized
+//        boolean result = AccessControlHelper.hasAccess(
+//                metadata.get("ownerId),
+//                networkNodeIds,
+//                metadata.get("partnerId));
+        boolean result = true;
+        contextLogger.info("Checking if the user has access on key:{}, result:{}", keyRelative, result);
+        return result;
     }
 
     /**

@@ -164,10 +164,10 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
                 .doOnError(err -> fail(err.getMessage()))
                 .test()
                 .awaitDone(5, TimeUnit.SECONDS);
+
         // the jsVerticleDelegate.onStartup has to call the onStartup of each module.
-        // there are two modules registered for this test (module1.js and module2.js).
-        // The onStartup method of the module1 invokes the context.transport() where onStartup method of the module2 does not.
-        // Both modules use the same startupContext. Therefore the total number of context.transport() calls should be 1
+        // module-qe onStartup function invokes context.transport(), so to verify onStartup was called we check
+        // the context.
         Mockito.verify(dnpContextJsSpy.get(), Mockito.times(1)).transport();
     }
 
@@ -195,10 +195,10 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
                 .doOnError(err -> fail(err.getMessage()))
                 .test()
                 .awaitDone(5, TimeUnit.SECONDS);
+
         // the jsVerticleDelegate.rxUnRegisterConsumers has to call the preDestroy method of each handler.
-        // there are two handlers registered for this test (module1/handlers/handler1.js and module1/handlers/handler2.js).
-        // The preDestroy method of handler1 invokes the context.transport() where preDestroy method of the handler2 does not exist.
-        // Both handlers use the same startupContext. Therefore the total number of context.transport() calls should be 1
+        // One of the handlers invokes context.transport() in its preDestroy function, so to verify preDestroy was
+        // called we check the context.
         Mockito.verify(dnpContextJsSpy.get(), Mockito.times(1)).transport();
     }
 

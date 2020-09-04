@@ -5,6 +5,7 @@
 package com.tracelink.dnp.sdk.graal.module;
 
 import com.google.common.collect.Lists;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.HostAccess;
@@ -17,6 +18,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -39,6 +41,7 @@ public class Module implements RequireFunction {
     private static ThreadLocal<Map<String, Value>> refCache = new ThreadLocal<>();
     private final List<Pattern> allowedHostAccessClassFilters;
     private final ESModuleIO io;
+    private final ContextLogger logger;
 
     /**
      * Construct a new Module.
@@ -51,6 +54,7 @@ public class Module implements RequireFunction {
      * @param exports  - Exports
      * @param parent   - Parent module
      * @param root     - Root module
+     * @param logger   - Logger
      */
     public Module(Context context,
                   Folder folder,
@@ -59,9 +63,11 @@ public class Module implements RequireFunction {
                   Value module,
                   Value exports,
                   Module parent,
-                  Module root) {
+                  Module root,
+                  ContextLogger logger) {
 
         this.context = context;
+        this.logger = logger;
 
         if (parent != null) {
             this.jsonConstructor = parent.jsonConstructor;
@@ -99,6 +105,7 @@ public class Module implements RequireFunction {
 
     private Value loadJSModule(String module, String[] parts) {
 
+        logger.debug("Attempting to load JS module {}", module);
         String[] folderParts = Arrays.copyOfRange(parts, 0, parts.length - 1);
 
         String filename = parts[parts.length - 1];
@@ -115,6 +122,7 @@ public class Module implements RequireFunction {
         String requestedFullPath = null;
         if (resolvedFolder != null) {
             requestedFullPath = resolvedFolder.getPath() + filename;
+            logger.debug("JS Module {} resolved to {}", module, requestedFullPath);
             Value cachedExports = refCache.get().get(requestedFullPath);
             if (cachedExports != null) {
                 return cachedExports;
@@ -128,12 +136,18 @@ public class Module implements RequireFunction {
             // If not cached, we try to resolve the module from the current folder, ignoring node_modules
             if (isPrefixedModuleName(module)) {
                 found = attemptToLoadFromThisFolder(resolvedFolder, filename);
+                if (logger.isDebugEnabled() && Objects.nonNull(found)) {
+                    logger.debug("Found JS Module {} locally in {}", module, found.folder.getPath());
+                }
             }
 
             // Then, if not successful, we'll look at node_modules in the current folder and then
             // in all parent folders until we reach the top.
             if (found == null) {
                 found = searchForModuleInNodeModules(folder, folderParts, filename);
+                if (logger.isDebugEnabled() && Objects.nonNull(found)) {
+                    logger.debug("Found JS Module {} in Node modules in {}", module, found.folder.getPath());
+                }
             }
 
             if (found == null) {
@@ -364,7 +378,7 @@ public class Module implements RequireFunction {
         }
 
         Module created =
-                new Module(context, parent, cache, fullPath, module, exports, this, this.mainModule);
+                new Module(context, parent, cache, fullPath, module, exports, this, this.mainModule, logger);
 
         String[] split = Paths.splitPath(fullPath);
         String filename = split[split.length - 1];
@@ -392,7 +406,7 @@ public class Module implements RequireFunction {
         Value module = newObject();
         Value exports = newObject();
         Module created =
-                new Module(context, parent, cache, fullPath, module, exports, this, this.mainModule);
+                new Module(context, parent, cache, fullPath, module, exports, this, this.mainModule, logger);
         created.exports = parseJson(code);
         created.setLoaded();
         return created;

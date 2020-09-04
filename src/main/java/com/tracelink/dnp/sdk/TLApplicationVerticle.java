@@ -25,18 +25,21 @@ import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.Vertx;
+import okhttp3.internal.Internal;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.tuple.Pair;
 
 import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.util.List;
 import java.util.Objects;
+import java.util.stream.Collectors;
 
 @SuppressWarnings("rawtypes")
 public class TLApplicationVerticle extends TLBaseVerticle {
     private LegacyApplicationVerticleDelegate legacyDelegate;
     private final List<InternalDelegate> internalDelegates = Lists.newArrayList();
-    protected VaultKeyLoader vaultKeyLoader;
+    protected VaultKeyLoader vaultKeyLoader = null;
 
     @Override
     protected String getVerticleName() {
@@ -69,7 +72,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
         return Observable.fromIterable(internalDelegates).flatMapCompletable(InternalDelegate::onStartup)
                 .andThen(Completable.defer(this::initializePolicyClient))
-                .andThen(Completable.defer(this::loadAuthzSecretKeyFromVault))
                 .andThen(Completable.defer(this::startHealthChecks))
                 .andThen(Completable.fromAction(() -> baseLogger.info("Application module onStartup complete")));
     }
@@ -124,6 +126,31 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         return "";
     }
 
+    private Observable<Pair<InternalDelegate, ScanResultHelper>> setupDelegate(Pair<InternalDelegate,
+            ScanResultHelper> pair) {
+
+        return pair.getKey().initialize(moduleContext)
+                .flatMap(delegate -> delegate.loadSchemasToCacheRepo(moduleContext, pair.getValue()))
+                .map(delegate -> pair)
+                .toObservable();
+    }
+
+    private Single<Pair<InternalDelegate, ScanResultHelper>> processConsumer(Pair<InternalDelegate,
+            ScanResultHelper> pair) {
+
+        return pair.getKey().registerConsumers(moduleContext, pair.getValue())
+                .toSingleDefault(pair)
+                .onErrorResumeNext(ex -> {
+                    baseLogger.error("failed to register consumers", ex);
+                    return Single.just(pair);
+                })
+                .flatMap(p -> p.getKey()
+                                .startMessagePipelineManager(moduleContext, p.getValue())
+                                .toSingleDefault(p));
+    }
+
+
+
     private Completable createDelegatesAndRegisterConsumers() {
         baseLogger.info(StringUtils.join("Module Context Formed For Module: ", moduleContext.getModuleName(),
                 ", applicationName: ", moduleContext.getAppName(),
@@ -155,23 +182,25 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         Single<ScanResultHelper> scanResultHelperSingle =
                 scanUtils.scanForAnnotations(vertx, moduleContext, annotationProcessor);
 
-        return scanResultHelperSingle
-                .flatMapCompletable(scanResult ->
-                        Observable.fromIterable(internalDelegates)
-                                .flatMapSingle(delegate -> delegate.initialize(moduleContext))
-                                .flatMapSingle(delegate -> delegate.loadSchemasToCacheRepo(moduleContext, scanResult))
-                                .flatMapSingle(delegate -> loadAuthzSecretKeyFromVault().toSingleDefault(delegate))
-                                .flatMapCompletable(delegate ->
-                                        Completable.defer(() ->
-                                                delegate.registerConsumers(moduleContext, scanResult)
-                                                        .onErrorResumeNext(ex -> {
-                                                            baseLogger.error("failed to register consumers", ex);
-                                                            return Completable.complete();
-                                                        })
-                                                        .andThen(delegate.startMessagePipelineManager(moduleContext,
-                                                                scanResult))
-                                        )
-                                ));
+        var scanResultAndDelegates = scanResultHelperSingle
+                    .map(result -> internalDelegates.stream()
+                            .map(delegate -> Pair.of(delegate, result))
+                            .collect(Collectors.toList())
+                    )
+                    .flatMapObservable(Observable::fromIterable);
+
+        var initializeDelegates = scanResultAndDelegates
+                .flatMap(this::setupDelegate)
+                .toList()
+                .flatMap(pair -> loadAuthzSecretKeyFromVault().toSingleDefault(pair));
+
+
+        return initializeDelegates
+                .flatMap(list -> Single.merge(list.stream()
+                        .map(this::processConsumer)
+                        .collect(Collectors.toList()))
+                        .toList())
+                .ignoreElement();
     }
 
     /**
@@ -188,6 +217,10 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     }
 
     private Completable loadAuthzSecretKeyFromVault() {
+        if (vaultKeyLoader != null) {
+            return Completable.complete();
+        }
+
         if (propertiesUtils.debugVaultInst()) {
             this.vaultKeyLoader = TestInjector.getVaultKeyLoader();
             return vaultKeyLoader.loadSecretFromVault()

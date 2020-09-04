@@ -283,7 +283,7 @@ public class SchemasRepo implements TLCache {
      * @return Completable
      */
     public Completable loadJarSchemasToCacheRepo(ModuleContext moduleContext, Class<?> moduleClass) {
-        return loadSchemasToCacheRepo(moduleContext, new JarInputStreamFetcher(moduleClass));
+        return loadSchemasToCacheRepo(moduleContext, new JarInputStreamFetcher(moduleClass, contextLogger));
     }
 
     /**
@@ -297,7 +297,7 @@ public class SchemasRepo implements TLCache {
         List<String> schemasDirs = SCHEMA_DIRS.stream()
                 .map(dir -> (moduleDirectory + dir).replace("//", "/"))
                 .collect(Collectors.toList());
-        return loadSchemasToCacheRepo(moduleContext, new JsInputStreamFetcher(schemasDirs));
+        return loadSchemasToCacheRepo(moduleContext, new JsInputStreamFetcher(schemasDirs, contextLogger));
     }
 
     private Completable loadSchemasToCacheRepo(ModuleContext moduleContext, InputStreamFetcher inputStreamFetcher) {
@@ -358,9 +358,11 @@ public class SchemasRepo implements TLCache {
 
     private abstract static class InputStreamFetcher {
         private final List<String> schemasDirectories;
+        private final ContextLogger logger;
 
-        InputStreamFetcher(List<String> schemasDirectories) {
+        InputStreamFetcher(List<String> schemasDirectories, ContextLogger logger) {
             this.schemasDirectories = schemasDirectories;
+            this.logger = logger;
         }
 
         abstract InputStream getInputStream(String filePath) throws IOException;
@@ -377,7 +379,10 @@ public class SchemasRepo implements TLCache {
                 try (InputStream is = getInputStream(sanitizedFilePath)) {
                     return IOUtils.toString(is, Charset.defaultCharset());
                 }
-            }).orElse("");
+            }).getOrElseGet(ex -> {
+                logger.error("Failed to read schema file " + filePath, ex);
+                return "";
+            });
         }
     }
 
@@ -385,8 +390,8 @@ public class SchemasRepo implements TLCache {
     private static class JarInputStreamFetcher extends InputStreamFetcher {
         private final Class clazz;
 
-        private JarInputStreamFetcher(Class clazz) {
-            super(SCHEMA_DIRS);
+        private JarInputStreamFetcher(Class clazz, ContextLogger logger) {
+            super(SCHEMA_DIRS, logger);
             this.clazz = clazz;
         }
 
@@ -397,8 +402,9 @@ public class SchemasRepo implements TLCache {
 
     private static class JsInputStreamFetcher extends InputStreamFetcher {
 
-        private JsInputStreamFetcher(List<String> schemasDirectories) {
-            super(schemasDirectories);
+        private JsInputStreamFetcher(List<String> schemasDirectories, ContextLogger logger) {
+            super(schemasDirectories, logger);
+            logger.info("Reading schema directories: {}", schemasDirectories);
         }
 
         @Override

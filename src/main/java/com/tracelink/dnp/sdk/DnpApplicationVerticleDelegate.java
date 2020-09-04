@@ -6,8 +6,8 @@ import com.tracelink.dnp.api.module.DnpApplicationModule;
 import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.worldview.MemCachedClientCache;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
+import com.tracelink.dnp.sdk.context.worldview.rx.MemCachedClientDelegateCache;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
@@ -107,7 +107,7 @@ final class DnpApplicationVerticleDelegate extends DnpBaseApplicationVerticleDel
                                 mdCtx.getAppName()))
                 //removing memcached client from cache
                 .doOnSuccess(mdCtx ->
-                        MemCachedClientCache.getInstance().removeClientsForApp(mdCtx.getAppName()))
+                        MemCachedClientDelegateCache.getInstance().removeClientsForApp(mdCtx.getAppName()))
                 .doOnSuccess(mdCtx ->
                         defaultLogger.info("Application {} successfully removed memcached client from cache ... ",
                                 mdCtx.getAppName()))

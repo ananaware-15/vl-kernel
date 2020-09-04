@@ -27,7 +27,8 @@ import com.tracelink.dnp.sdk.context.timer.rx.TimerClientRxImpl;
 import com.tracelink.dnp.sdk.context.transport.rx.TransportClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
-import com.tracelink.dnp.sdk.context.worldview.rx.MemCachedClientRxCache;
+import com.tracelink.dnp.sdk.context.worldview.rx.MemCachedClientDelegateCache;
+import com.tracelink.dnp.sdk.context.worldview.rx.MemcachedClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewClientRxImpl;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
@@ -131,13 +132,13 @@ public class DnpContextRxImpl implements DnpContextRx {
         String appName = headers.event().appName();
         String dataspace = headers.event().dataSpace();
         String envName = getNamespace();
-        return MemCachedClientRxCache.getInstance().getClient(vertx, WVCacheConfigurationSettings
-            .ofWVDataStore(MEMCACHED)
-            .setAppName(appName)
-            .setDataspace(dataspace)
-            .setEnvName(envName)
-            .build()
-        );
+        return MemCachedClientDelegateCache.getInstance()
+                .getClient(vertx, WVCacheConfigurationSettings.ofWVDataStore(MEMCACHED)
+                        .setAppName(appName)
+                        .setDataspace(dataspace)
+                        .setEnvName(envName)
+                        .build())
+                .map(memcachedClientDelegate -> new MemcachedClientRxImpl(memcachedClientDelegate, logger));
     }
 
 

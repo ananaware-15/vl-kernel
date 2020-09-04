@@ -17,6 +17,7 @@ import io.jsonwebtoken.UnsupportedJwtException;
 import io.jsonwebtoken.security.SignatureException;
 import io.reactivex.Single;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.tuple.Pair;
 
 import java.security.PublicKey;
 import java.util.ArrayList;
@@ -51,8 +52,7 @@ public class TLAuthzTokenClient {
     private String userId = StringUtils.EMPTY;
     private String userEmail = StringUtils.EMPTY;
     private String networkNodeId = StringUtils.EMPTY;
-    private Set<String> partnerIds = new HashSet<>();
-    private Set<String> ownerIds = new HashSet<>();
+    private Set<Pair<String, String>> ownerIdPartnerNodeIdPairs = new HashSet<>();
     // map for app owner to network node id set
     private Map<String, Set<String>> membershipMap = new ConcurrentHashMap<>();
     private JsonObject authzClaims = new JsonObject();
@@ -130,21 +130,12 @@ public class TLAuthzTokenClient {
     }
 
     /**
-     * Get partner ids from AuthZ token membership.
+     * Get application owner ids and networkNodeIds pair from AuthZ token membership
      *
-     * @return list of partner ids
+     * @return list of pair of application owner ids and networkNodeIds
      */
-    public Set<String> getPartnerNodeIds() {
-        return partnerIds;
-    }
-
-    /**
-     * Get application owner ids from AuthZ token membership
-     *
-     * @return list of app owner ids.
-     */
-    public Set<String> getOwnerIds() {
-        return ownerIds;
+    public Set<Pair<String, String>> getOwnerIdPartnerNodeIdPairs() {
+        return ownerIdPartnerNodeIdPairs;
     }
 
     /**
@@ -242,21 +233,14 @@ public class TLAuthzTokenClient {
                                 membership -> {
                                     JsonObject membershipObj = (JsonObject) membership;
                                     if (membershipObj.getBoolean(MEMBERSHIP_ACTIVE, false)) {
-                                        String appOwnerId = null;
-                                        if (membershipObj.containsKey(MEMBERSHIP_APP_OWNER)) {
-                                            appOwnerId = membershipObj.getString(MEMBERSHIP_APP_OWNER);
-                                            ownerIds.add(appOwnerId);
-                                        }
-
-                                        if (membershipObj.containsKey(MEMBERSHIP_NETWORK_NODE_ID)) {
-                                            String partnerId = membershipObj.getString(MEMBERSHIP_NETWORK_NODE_ID);
-                                            partnerIds.add(partnerId);
-
-                                            if (appOwnerId != null) {
-                                                Set<String> nwkNodeIdSet = membershipMap.computeIfAbsent(appOwnerId,
-                                                        key -> Sets.newHashSet());
-                                                nwkNodeIdSet.add(partnerId);
-                                            }
+                                        String appOwnerId = membershipObj.getString(MEMBERSHIP_APP_OWNER, null);
+                                        String partnerNodeId
+                                                = membershipObj.getString(MEMBERSHIP_NETWORK_NODE_ID, null);
+                                        if (appOwnerId != null) {
+                                            Set<String> nwkNodeIdSet = membershipMap.computeIfAbsent(appOwnerId,
+                                                    key -> Sets.newHashSet());
+                                            nwkNodeIdSet.add(partnerNodeId);
+                                            ownerIdPartnerNodeIdPairs.add(Pair.of(appOwnerId, partnerNodeId));
                                         }
                                     }
                                 }

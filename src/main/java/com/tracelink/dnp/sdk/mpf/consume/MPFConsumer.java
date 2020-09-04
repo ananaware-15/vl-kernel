@@ -11,6 +11,7 @@ package com.tracelink.dnp.sdk.mpf.consume;
 import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
+import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
@@ -52,6 +53,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
+import java.util.stream.Collectors;
+
 import org.apache.commons.lang3.StringUtils;
 import org.apache.kafka.clients.consumer.OffsetAndMetadata;
 import org.apache.kafka.common.TopicPartition;
@@ -323,16 +326,17 @@ public class MPFConsumer {
 
         // Clone the input message for processing,
         // if any error happens later, the original inputMessageInternal will be inserted to
-        // the configured dead letter queue if necessary
-        MessageInternal toBeProcessMessageInternal = messageWrapper.inputMessageInternal.clone();
-        return buildMPFMessageControllers(toBeProcessMessageInternal)
+        // the configured dead letter queue
+        return Single.fromCallable(() -> messageWrapper.inputMessageInternal.clone())
+                .flatMap(this::buildMPFMessageControllers)
                 .flatMapObservable(Observable::fromIterable)
                 .flatMapSingle(MPFMessageController::processMessage)
                 .onErrorResumeNext(err -> {
                     // If exception happened, mark the message with error message type
-                    // TODO error code, error message
+                    contextLogger.error("Marking message failed, moving to dead letter queue", err);
                     MessageInternal errMessageInternal = messageWrapper.inputMessageInternal;
                     errMessageInternal.getMpfHeaderInternal().setInputMessageType(errorMessageType);
+                    MessageUtils.bumpUpMessageVersion(errMessageInternal.getMpfContextInternal());
                     return Observable.just(List.of(errMessageInternal));
                 })
                 .flatMapSingle(this::uploadTos3)

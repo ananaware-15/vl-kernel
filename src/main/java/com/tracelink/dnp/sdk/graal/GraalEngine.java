@@ -201,8 +201,9 @@ public class GraalEngine {
         // The resulting folder is rooted at the path you specified, and JavaScript code won't be able to "escape"
         // that root by using ../../...
         // In other words, it behaves as is the root folder was the root of the filesystem.
+        loggerJs.debug("Setting root directory to {}", deployedAt);
         var fileSystemFolder = FilesystemFolder.create(deployedAt);
-        Require.enable(context, fileSystemFolder);
+        Require.enable(context, fileSystemFolder, loggerJs);
 
         // Override the default load function to allow proper mapping of file for debugging
         bindings.putMember("load", new Function<Object, Value>() {

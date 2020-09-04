@@ -29,13 +29,9 @@ public class VaultKeyLoader {
     private static final int RETRY_FOR_KEY = 2;
     private static final String ENV_MANAGER_APP_NAME = "environment-manager";
     private static final String AUTHZ_MANAGER_APP_NAME = "authorization-manager";
-    private static volatile VaultKeyLoader INSTANCE = null;
-    private static final Object LOCK = new Object();
-    private Context defaultContext;
     private PublicKey publicKey;
-    private VaultClientBase secretClient;
+    private final VaultClientBase secretClient;
     private ContextLogger logger;
-    private boolean isInitialized = false;
 
     /**
      * Constructor for legacy context
@@ -44,8 +40,8 @@ public class VaultKeyLoader {
      */
     public VaultKeyLoader(Vertx vertx, Context context) {
         logger = context.log();
-        logger.info("getSecretFromVault(): start");
         String app = ApplicationContext.getAppName().orElse("");
+        logger.info("Creating VaultKeyLoader with legacy context, app: {}", app);
         if (ENV_MANAGER_APP_NAME.equalsIgnoreCase(app) || AUTHZ_MANAGER_APP_NAME.equalsIgnoreCase(app)) {
             secretClient = new VaultAdminClient(vertx, context, context.configuration(), context.log());
         } else {
@@ -63,8 +59,8 @@ public class VaultKeyLoader {
     public VaultKeyLoader(Vertx vertx, EventClientRx eventClient,
                 ConfigurationClient configuration, ContextLogger logger) {
         this.logger = logger;
-        logger.info("getSecretFromVault(): start");
         String app = ApplicationContext.getAppName().orElse("");
+        logger.info("Creating VaultKeyLoader with EventClientRx, app: {}", app);
         if (ENV_MANAGER_APP_NAME.equalsIgnoreCase(app) || AUTHZ_MANAGER_APP_NAME.equalsIgnoreCase(app)) {
             secretClient = new VaultAdminClient(vertx, eventClient, configuration, logger);
         } else {
@@ -82,8 +78,8 @@ public class VaultKeyLoader {
     public VaultKeyLoader(Vertx vertx, EventClient eventClient,
                 ConfigurationClient configuration, ContextLogger logger) {
         this.logger = logger;
-        logger.info("getSecretFromVault(): start");
         String app = ApplicationContext.getAppName().orElse("");
+        logger.info("Creating VaultKeyLoader with EventClient, app: {}", app);
         if (ENV_MANAGER_APP_NAME.equalsIgnoreCase(app) || AUTHZ_MANAGER_APP_NAME.equalsIgnoreCase(app)) {
             secretClient = new VaultAdminClient(vertx, eventClient, configuration, logger);
         } else {
@@ -106,10 +102,7 @@ public class VaultKeyLoader {
                     .doOnError(err -> logger.error("failed to get vaultAdminClient", err))
                     .toSingleDefault("")
                     .flatMap(ign -> getKey(secretClient, logger))
-                    .doOnSuccess(pubKey -> {
-                        this.publicKey = pubKey;
-                        this.isInitialized = true;
-                    });
+                    .doOnSuccess(pubKey -> this.publicKey = pubKey);
     }
 
     /**

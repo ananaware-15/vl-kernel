@@ -98,7 +98,7 @@ public class JsUtils {
         String sourceDirectory = fromJsDirectory.endsWith("/")
                                  ? fromJsDirectory
                                  : fromJsDirectory + "/";
-        String fileExtension = "dnpJS.yml";
+        String fileExtension = "opus-module-def.yml";
         String fileExtensionWithPath = "/" + fileExtension;
         try (Stream<Path> jsPaths = Files.walk(Paths.get(Objects.requireNonNull(sourceDirectory)))) {
             return Try.of(() -> {

@@ -353,6 +353,8 @@ public class TLDBWorkflowHelper {
                     if (beginTransition.isPresent()) {
                         Transition transition = beginTransition.get();
                         if (StringUtils
+                                .isEmpty(newObject.getJsonObject(DATA).getString(JsonAttributes.WORKFLOW_BASE_STATE))
+                                || StringUtils
                                 .equals(newObject.getJsonObject(DATA).getString(JsonAttributes.WORKFLOW_BASE_STATE),
                                         transition.getToState())) {
                             condition.getData().getToState().setBaseState(transition.getToState());

@@ -96,6 +96,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     protected Counter processEventSuccess;
     protected Counter processEventFailed;
     protected Timer processEventTimer;
+    protected boolean handlerEnforcement;
 
     private final EventBus eventBus;
     private final EventUtils eventUtils;
@@ -129,6 +130,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
         this.eventUtils = new EventUtils(vertx, defaultLogger);
         this.exceptionUtils = new ErrorHandlingUtils();
         this.businessContextCfg = parseBusinessContextConfiguration(moduleConfig);
+        this.handlerEnforcement = isEnableHandlerEnforcement();
 
         ModuleConfigMonitor.register(moduleContext.getModuleName(), this::onConfigChange);
     }
@@ -140,6 +142,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
         this.moduleConfig = JsonObject.of(configMap);
         this.moduleContext = ModuleContext.builder(this.moduleContext).withConfigMap(configMap).build();
         this.businessContextCfg = parseBusinessContextConfiguration(moduleConfig);
+        this.handlerEnforcement = isEnableHandlerEnforcement();
     }
 
     private BusinessContextConfiguration parseBusinessContextConfiguration(JsonObject config) {
@@ -152,6 +155,24 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                     }
                     return new BusinessContextConfiguration();
                 });
+    }
+
+    private boolean isEnableHandlerEnforcement() {
+        final String key = "enableHandlerEnforcement";
+        final boolean defaultValue = false;
+        return Try.ofNullable(moduleConfig.getValue(key))
+                .map(obj -> obj instanceof String ? Boolean.valueOf((String) obj) : obj)
+                .map(obj -> {
+                    if (obj instanceof Boolean) {
+                        return (Boolean) obj;
+                    } else {
+                        defaultLogger.error(
+                                "Invalid format '{}' for 'enableHandlerEnforcement' (expecting Boolean)."
+                                        + " Using default value: {}", obj.getClass().getName(), defaultValue);
+                        return defaultValue;
+                    }
+                })
+                .orElse(defaultValue);
     }
 
     /**
@@ -424,6 +445,10 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     protected abstract Single<DnpIntermediateRequest<V>> handleEvent(DnpIntermediateRequest<String> input,
                                                                      T request,
                                                                      String topic);
+
+    protected String getPolicyName(DnpIntermediateRequest<String> input) {
+        return input.context().headers().event().appName().replace("-", ".");
+    }
 
     protected Single<DnpIntermediateRequest<V>> handleException(DnpIntermediateRequest<String> input, Throwable err,
                                                                 String topic) {

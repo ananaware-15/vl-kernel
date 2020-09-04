@@ -6,7 +6,6 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.AwsClient;
 import com.tracelink.dnp.api.context.worldview.S3Client;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
-import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientImpl;
@@ -19,7 +18,6 @@ import io.vertx.reactivex.core.Vertx;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
 
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -61,7 +59,7 @@ public class AwsHub {
         Try.run(() -> {
             schemasRepo.getListOfTypesAndRelationshipsSchemasForApp(appName)
                     .doOnSuccess(schemas -> {
-                        schemaValidator.loadSchemas(schemas);
+                        schemaValidator.loadSchema(schemaValidator.toRegistryInfoList(schemas).get());
                         contextLogger.info(String.format("Successfully loaded schemas for app:%s", appName));
                     })
                     .doOnError(throwable -> {
@@ -105,9 +103,8 @@ public class AwsHub {
      *
      * @param eventHeaders eventHeaders
      * @return S3Client instance
-     * @throws Exception if schemas for the app is not found
      */
-    public S3Client getS3Client(EventHeaders eventHeaders) throws Exception {
+    public S3Client getS3Client(EventHeaders eventHeaders) {
         // try to get from cache
         AwsClient s3ClientFromCache = getClient(clientConfig.getRegion(), eventHeaders.dataSpace(), S3Client.class);
         if (s3ClientFromCache != null && s3ClientFromCache instanceof S3Client) {
@@ -177,9 +174,8 @@ public class AwsHub {
      *
      * @param eventHeaders eventHeaders
      * @return S3ClientRx instance
-     * @throws InternalServerErrorException if schemas for the app is not found
      */
-    public S3ClientRx getS3ClientRx(EventHeaders eventHeaders) throws InternalServerErrorException {
+    public S3ClientRx getS3ClientRx(EventHeaders eventHeaders) {
         // try to get from cache
         AwsClient s3ClientRxFromCache =
                 getClient(clientConfig.getRegion(), eventHeaders.dataSpace(), S3ClientRx.class);

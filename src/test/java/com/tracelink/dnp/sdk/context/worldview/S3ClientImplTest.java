@@ -1,5 +1,6 @@
 //package com.tracelink.dnp.sdk.context.worldview;
 //
+//import com.google.common.collect.Sets;
 //import com.tracelink.dnp.api.context.headers.EventHeaders;
 //import com.tracelink.dnp.api.context.worldview.s3.ListS3ObjectsResponse;
 //import com.tracelink.dnp.api.context.worldview.s3.S3Options;
@@ -8,6 +9,7 @@
 //import com.tracelink.dnp.utils.ResourceUtils;
 //import com.tracelink.dnp.utils.functional.Try;
 //import com.tracelink.dnp.utils.parser.JsonObject;
+//import com.tracelink.wv.common.util.Guid;
 //import com.tracelink.wv.utils.schema.SchemaValidator;
 //import io.micrometer.core.instrument.MeterRegistry;
 //import io.vertx.micrometer.MicrometerMetricsOptions;
@@ -28,6 +30,7 @@
 //import java.util.List;
 //import java.util.Map;
 //import java.util.Random;
+//import java.util.Set;
 //
 //import static org.junit.Assert.assertNotNull;
 //
@@ -69,7 +72,7 @@
 //        SchemaValidator schemaValidator = new SchemaValidator();
 //        Try.run(() -> {
 //            // init schema validator
-//            schemaValidator.loadSchemas(schemas);
+//            schemaValidator.loadSchema(schemaValidator.toRegistryInfoList(schemas).get());
 //        }).onFailure(throwable -> {
 //            System.out.println("Failed to initialize SchemaValidator");
 //        });
@@ -244,9 +247,9 @@
 //
 //        try {
 //            Map<String, String> result = s3ClientUnderTest.getMetadata(S3TypeEnum.DYNAMIC, testKey).get();
-//            Assert.fail();
+//            Assert.assertNull(result);
 //        } catch (Exception e) {
-//            System.out.println("Expected to fail!, error " + e.getMessage());
+//            Assert.fail();
 //        }
 //    }
 //

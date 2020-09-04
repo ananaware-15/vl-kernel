@@ -4,6 +4,8 @@
 //import com.tracelink.dnp.sdk.context.ModuleContext;
 //import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 //import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
+//import com.tracelink.dnp.sdk.context.worldview.utils.AwsConfigSchema;
+//import com.tracelink.dnp.sdk.models.s3.S3Configuration;
 //import com.tracelink.dnp.sdk.utils.Utils;
 //import com.tracelink.dnp.utils.ResourceUtils;
 //import io.vertx.core.json.JsonObject;
@@ -45,9 +47,9 @@
 //    protected static S3AsyncClient awsAsyncS3Client;
 //
 //    @BeforeClass
-//    public static void before() throws Exception {
+//    public static void before() {
 //        System.out.println("*************************************************************");
-//        System.out.println(format("**** Begin Test %s", S3ClientImplTest.class.getSimpleName()));
+//        System.out.println(format("**** Begin Test %s", S3ClientTestBase.class.getSimpleName()));
 //        System.out.println("**** Any warning and errors after this point are expected");
 //        System.out.println("*************************************************************");
 //        AwsCredentialsProvider awsCredsProvider = StaticCredentialsProvider.create(AwsBasicCredentials.create(
@@ -56,7 +58,7 @@
 //        java.net.URI awsEndpointOverride = localstack.getEndpointOverride(S3);
 //        String awsRegion = localstack.getRegion();
 //
-//        //create an asyncronous AWS S3 Client that talks to LocalStack instance
+//        //create an asynchronous AWS S3 Client that talks to LocalStack instance
 //        awsAsyncS3Client = S3AsyncClient
 //                .builder()
 //                .endpointOverride(awsEndpointOverride)
@@ -77,15 +79,18 @@
 //
 //        //load the s3 config
 //        String s3config = ResourceUtils.loadResource("/unittest-s3-config.json");
-//        JsonObject vertxJsonObject = JsonObject.mapFrom(
-//                new ObjectMapper().readValue(s3config, Map.class));
+//        JsonObject moduleContextConfig = new JsonObject();
+//        moduleContextConfig.put("aws", s3config);
 //
 //        //create the module context
-//        moduleContext = ModuleContext.fromConfig(vertxJsonObject);
+//        moduleContext = ModuleContext.fromConfig(moduleContextConfig);
 //        //create ContextLogger
 //        contextLogger = Utils.createStartUpLogger(S3ClientImplTest.class, moduleContext);
 //        //create the AwsClientConfiguration
 //        awsClientConfiguration = AwsClientConfigRegistry.getConfig(contextLogger, moduleContext);
+//
+//        boolean isAccessControlEnabled = awsClientConfiguration.getS3Configuration().getEnableAccessControl();
+//        System.out.println("isAccessControlEnabled = " + isAccessControlEnabled);
 //    }
 //
 //    @Rule

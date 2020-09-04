@@ -76,7 +76,7 @@
 //        SchemaValidator schemaValidator = new SchemaValidator();
 //        Try.run(() -> {
 //            // init schema validator
-//            schemaValidator.loadSchemas(schemas);
+//            schemaValidator.loadSchema(schemaValidator.toRegistryInfoList(schemas).get());
 //        }).onFailure(throwable -> {
 //            System.out.println("Failed to initialize SchemaValidator");
 //        });
@@ -108,6 +108,7 @@
 //                                .put("zip", 12345)
 //                        )
 //                );
+//
 //        final PutObjectResponse[] out1 = {null};
 //        final Throwable[] err1 = {null};
 //        s3ClientRxUnderTest.putModeledObject(S3TypeEnum.DYNAMIC, testKey1, jsonObject, S3Options.builder().build())
@@ -160,15 +161,15 @@
 //                    System.out.println(String.format("Error in testDoesObjectExist, key:%s, error:%s", testKey, throwable));
 //                })
 //                .test().awaitCount(1);
-//        Assert.assertNotNull(out[0]);
+//        Assert.assertNotNull(out[0]);       // expecting the result to be true
 //        Assert.assertTrue(out[0]);
 //        Assert.assertNull(err[0]);
 //    }
 //
 //    @Test
-//    public void testDoesObjectExist_False() {
-//        System.out.println("-- testDoesObjectExist_False --");
-//        String testKey = "testDoesObjectExist_False";
+//    public void testDoesObjectExist_InvalidKey() {
+//        System.out.println("-- testDoesObjectExist_InvalidKey --");
+//        String testKey = "testDoesObjectExist_InvalidKey";
 //
 //        final Boolean[] out = {null};
 //        final Throwable[] err = {null};
@@ -179,10 +180,10 @@
 //                })
 //                .doOnError(throwable -> {
 //                    err[0] = throwable;
-//                    System.out.println(String.format("Expected - Error in testDoesObjectExist_False, key:%s, error:%s", testKey, throwable));
+//                    System.out.println(String.format("Error in testDoesObjectExist_InvalidKey, key:%s, error:%s", testKey, throwable));
 //                })
 //                .test().awaitCount(1);
-//        Assert.assertNotNull(out[0]);
+//        Assert.assertNotNull(out[0]);       // expecting the result to be false
 //        Assert.assertFalse(out[0]);
 //        Assert.assertNull(err[0]);
 //    }
@@ -201,10 +202,10 @@
 //                })
 //                .doOnError(throwable -> {
 //                    err[0] = throwable;
-//                    System.out.println(String.format("Expected - Error in testDoesObjectExist_EmptyKey, key:%s, error:%s", testKey, throwable));
+//                    System.out.println(String.format("Error in testDoesObjectExist_EmptyKey, key:%s, error:%s", testKey, throwable));
 //                })
 //                .test().awaitCount(1);
-//        Assert.assertNotNull(out[0]);
+//        Assert.assertNotNull(out[0]);       // expecting the result to be false
 //        Assert.assertFalse(out[0]);
 //        Assert.assertNull(err[0]);
 //    }
@@ -223,10 +224,10 @@
 //                })
 //                .doOnError(throwable -> {
 //                    err[0] = throwable;
-//                    System.out.println(String.format("Expected - Error in testDoesObjectExist_NullKey, key:%s, error:%s", testKey, throwable));
+//                    System.out.println(String.format("Error in testDoesObjectExist_NullKey, key:%s, error:%s", testKey, throwable));
 //                })
 //                .test().awaitCount(1);
-//        Assert.assertNotNull(out[0]);
+//        Assert.assertNotNull(out[0]);       // expecting the result to be false
 //        Assert.assertFalse(out[0]);
 //        Assert.assertNull(err[0]);
 //    }
@@ -236,6 +237,7 @@
 //        System.out.println("-- testGetModeledObject --");
 //        String testKey = "test-json-object";
 //
+//        // try to get the object
 //        final JsonObject[] out = {null};
 //        final Throwable[] err = {null};
 //        final Boolean[] empty = {false};
@@ -255,9 +257,8 @@
 //                    return isEmpty;
 //                })
 //                .test().awaitCount(1);
-//        Assert.assertNotNull(out[0]);
+//        Assert.assertNotNull(out[0]);       // expecting the result
 //        Assert.assertNull(err[0]);
-//        Assert.assertFalse(empty[0]);
 //    }
 //
 //    @Test
@@ -265,6 +266,7 @@
 //        System.out.println("-- testGetModeledObject_InvalidKey --");
 //        String testKey = "testGetModeledObject_InvalidKey";
 //
+//        // try to get object -> expected to fail (key not found)
 //        final JsonObject[] out = {null};
 //        final Throwable[] err = {null};
 //        final Boolean[] empty = {false};
@@ -285,8 +287,7 @@
 //                })
 //                .test().awaitCount(1);
 //        Assert.assertNull(out[0]);
-//        Assert.assertNotNull(err[0]);   // expecting error
-//        Assert.assertFalse(empty[0]);
+//        Assert.assertNotNull(err[0]);       // expecting to fail
 //    }
 //
 //    @Test
@@ -294,6 +295,7 @@
 //        System.out.println("-- testGetUnmodeledObjectAsBytes --");
 //        String testKey = "test-bytes";
 //
+//        // try to get the object
 //        final byte[][] out = {null};
 //        final Throwable[] err = {null};
 //        final Boolean[] empty = {false};
@@ -314,9 +316,8 @@
 //                    return isEmpty;
 //                })
 //                .test().awaitCount(1);
-//        Assert.assertNotNull(out[0]);
+//        Assert.assertNotNull(out[0]);           // expecting the result
 //        Assert.assertNull(err[0]);
-//        Assert.assertFalse(empty[0]);
 //    }
 //
 //    @Test
@@ -324,6 +325,7 @@
 //        System.out.println("-- testGetUnmodeledObjectAsBytes_InvalidKey --");
 //        String testKey = "testGetUnmodeledObjectAsBytes_InvalidKey";
 //
+//        // try to get the object -> expected to fail (key not found)
 //        final byte[][] out = {null};
 //        final Throwable[] err = {null};
 //        final Boolean[] empty = {false};
@@ -345,8 +347,7 @@
 //                })
 //                .test().awaitCount(1);
 //        Assert.assertNull(out[0]);
-//        Assert.assertNotNull(err[0]);       // expecting error
-//        Assert.assertFalse(empty[0]);
+//        Assert.assertNotNull(err[0]);       // expecting to fail
 //    }
 //
 //    @Test
@@ -354,6 +355,7 @@
 //        System.out.println("-- testGetMetadata --");
 //        String testKey = "test-json-object";
 //
+//        // try to get the metadata
 //        final Object[] out = {null};
 //        final Throwable[] err = {null};
 //        final Boolean[] empty = {false};
@@ -373,9 +375,8 @@
 //                    return isEmpty;
 //                })
 //                .test().awaitCount(1);
-//        Assert.assertNotNull(out[0]);
+//        Assert.assertNotNull(out[0]);           // expecting the result
 //        Assert.assertNull(err[0]);
-//        Assert.assertFalse(empty[0]);
 //    }
 //
 //    @Test
@@ -383,6 +384,7 @@
 //        System.out.println("-- testGetMetadata_InvalidKey --");
 //        String testKey = "testGetMetadata_InvalidKey";
 //
+//        // try to get the metadata -> expected to return null (invalid key)
 //        final Object[] out = {null};
 //        final Throwable[] err = {null};
 //        final Boolean[] empty = {false};
@@ -402,15 +404,15 @@
 //                    return isEmpty;
 //                })
 //                .test().awaitCount(1);
-//        Assert.assertNull(out[0]);
+//        Assert.assertNull(out[0]);          // expecting null
 //        Assert.assertNull(err[0]);
-//        Assert.assertTrue(empty[0]);       // expecting
 //    }
 //
 //    @Test
 //    public void testPutAndGetModeledData() {
 //        System.out.println("-- testPutAndGetModeledData --");
 //        String testKey = "testPutAndGetModeledData";
+//
 //        JsonObject jsonObject = new JsonObject()
 //                .put("schemaId", "user-schema.json")
 //                .put("schemaVersion", 1)
@@ -428,6 +430,7 @@
 //                        )
 //                );
 //
+//        // put the object
 //        final Object[] out1 = {null};
 //        final Throwable[] err1 = {null};
 //        s3ClientRxUnderTest.putModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject, S3Options.builder().build())
@@ -445,6 +448,7 @@
 //        Assert.assertNotNull(out1[0]);
 //        Assert.assertNull(err1[0]);
 //
+//        // get the object
 //        final Object[] out2 = {null};
 //        final Throwable[] err2 = {null};
 //        final Boolean[] empty2 = {false};
@@ -464,9 +468,8 @@
 //                    return isEmpty;
 //                })
 //                .test().awaitCount(1);
-//        Assert.assertNotNull(out2[0]);
+//        Assert.assertNotNull(out2[0]);          // expecting the result
 //        Assert.assertNull(err2[0]);
-//        Assert.assertFalse(empty2[0]);
 //    }
 //
 //    @Test
@@ -487,6 +490,7 @@
 //                        )
 //                );
 //
+//        // try to put the object -> excepted to fail (invalid data)
 //        final Object[] out = {null};
 //        final Throwable[] err = {null};
 //        s3ClientRxUnderTest.putModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject, S3Options.builder().build())
@@ -500,7 +504,7 @@
 //                })
 //                .test().awaitCount(1);
 //        Assert.assertNull(out[0]);
-//        Assert.assertNotNull(err[0]);       // expected
+//        Assert.assertNotNull(err[0]);       // expecting to fail
 //    }
 //
 //    @Test
@@ -524,6 +528,7 @@
 //                        )
 //                );
 //
+//        // try to put the data -> expected to fail (schema not found)
 //        final Object[] out = {null};
 //        final Throwable[] err = {null};
 //        s3ClientRxUnderTest.putModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject, S3Options.builder().build())
@@ -537,7 +542,7 @@
 //                })
 //                .test().awaitCount(1);
 //        Assert.assertNull(out[0]);
-//        Assert.assertNotNull(err[0]);       // expected
+//        Assert.assertNotNull(err[0]);       // expecting to fail
 //    }
 //
 //    @Test
@@ -561,6 +566,7 @@
 //                        )
 //                );
 //
+//        // try to put the object -> expected to fail (schema not found)
 //        final Object[] out = {null};
 //        final Throwable[] err = {null};
 //        s3ClientRxUnderTest.putModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject, S3Options.builder().build())
@@ -574,7 +580,7 @@
 //                })
 //                .test().awaitCount(1);
 //        Assert.assertNull(out[0]);
-//        Assert.assertNotNull(err[0]);       // expected
+//        Assert.assertNotNull(err[0]);       // expecting to fail
 //    }
 //
 //    @Test
@@ -587,6 +593,7 @@
 //        metadata.put("myCustomAttribute", "myCustomValue");
 //        S3Options s3Options = S3Options.builder().withMetadataForUnmodeledObject(metadata).build();
 //
+//        // put the object
 //        final Object[] out1 = {null};
 //        final Throwable[] err1 = {null};
 //        s3ClientRxUnderTest.putUnmodeledObjectAsBytes(S3TypeEnum.DYNAMIC, testKey, bytes, s3Options)
@@ -602,6 +609,7 @@
 //        Assert.assertNotNull(out1[0]);
 //        Assert.assertNull(err1[0]);
 //
+//        // get the object
 //        final Object[] out2 = {null};
 //        final Throwable[] err2 = {null};
 //        final Boolean[] empty2 = {false};
@@ -622,9 +630,8 @@
 //                    return isEmpty;
 //                })
 //                .test().awaitCount(1);
-//        Assert.assertNotNull(out2[0]);
+//        Assert.assertNotNull(out2[0]);          // expecting the result
 //        Assert.assertNull(err2[0]);
-//        Assert.assertFalse(empty2[0]);
 //    }
 //
 //    @Test
@@ -648,6 +655,7 @@
 //                        )
 //                );
 //
+//        // update the object
 //        final Object[] out1 = {null};
 //        final Throwable[] err1 = {null};
 //        s3ClientRxUnderTest.updateModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject, S3Options.builder().build())
@@ -663,6 +671,7 @@
 //        Assert.assertNotNull(out1[0]);
 //        Assert.assertNull(err1[0]);
 //
+//        // try to get the updated object
 //        final Object[] out2 = {null};
 //        final Throwable[] err2 = {null};
 //        final Boolean[] empty2 = {false};
@@ -683,9 +692,8 @@
 //                    return isEmpty;
 //                })
 //                .test().awaitCount(1);
-//        Assert.assertNotNull(out2[0]);
+//        Assert.assertNotNull(out2[0]);      // expecting the result
 //        Assert.assertNull(err2[0]);
-//        Assert.assertFalse(empty2[0]);
 //    }
 //
 //    @Test
@@ -706,6 +714,7 @@
 //                        )
 //                );
 //
+//        // try to update the object -> expected to fail (invalid data)
 //        final Object[] out1 = {null};
 //        final Throwable[] err1 = {null};
 //        s3ClientRxUnderTest.updateModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject, S3Options.builder().build())
@@ -719,7 +728,7 @@
 //                })
 //                .test().awaitCount(1);
 //        Assert.assertNull(out1[0]);
-//        Assert.assertNotNull(err1[0]);
+//        Assert.assertNotNull(err1[0]);      // expecting to fail
 //    }
 //
 //    @Test
@@ -737,9 +746,13 @@
 //                                .put("addressLine1", "123 New Street")
 //                                .put("addressLine2", "Suite 100")
 //                                .put("city", "Boston")
+//                                .put("state", "Massachusetts")
+//                                .put("country", "USA")
+//                                .put("zip", 12345)
 //                        )
 //                );
 //
+//        // try to update the object -> expected to fail (invalid key)
 //        final Object[] out1 = {null};
 //        final Throwable[] err1 = {null};
 //        s3ClientRxUnderTest.updateModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject, S3Options.builder().build())
@@ -753,7 +766,7 @@
 //                })
 //                .test().awaitCount(1);
 //        Assert.assertNull(out1[0]);
-//        Assert.assertNotNull(err1[0]);
+//        Assert.assertNotNull(err1[0]);      // expecting to fail
 //    }
 //
 //    @Test
@@ -766,6 +779,7 @@
 //        metadata.put("myCustomAttribute", "myCustomValue");
 //        S3Options s3Options = S3Options.builder().withMetadataForUnmodeledObject(metadata).build();
 //
+//        // try to update the object
 //        final Object[] out1 = {null};
 //        final Throwable[] err1 = {null};
 //        s3ClientRxUnderTest.updateUnmodeledObjectAsBytes(S3TypeEnum.DYNAMIC, testKey, bytes, s3Options)
@@ -782,6 +796,7 @@
 //        Assert.assertNotNull(out1[0]);
 //        Assert.assertNull(err1[0]);
 //
+//        // try to get the updated object
 //        final Object[] out2 = {null};
 //        final Throwable[] err2 = {null};
 //        final Boolean[] empty2 = {false};
@@ -802,9 +817,8 @@
 //                    return isEmpty;
 //                })
 //                .test().awaitCount(1);
-//        Assert.assertNotNull(out2[0]);
+//        Assert.assertNotNull(out2[0]);          // expecting the result
 //        Assert.assertNull(err2[0]);
-//        Assert.assertFalse(empty2[0]);
 //    }
 //
 //    @Test
@@ -827,7 +841,7 @@
 //        Assert.assertNotNull(out1[0]);
 //        Assert.assertNull(err1[0]);
 //
-//        // delete the test object
+//        // try delete the test object
 //        final Object[] out2 = {null};
 //        final Throwable[] err2 = {null};
 //        s3ClientRxUnderTest.deleteObject(S3TypeEnum.DYNAMIC, testKey)
@@ -840,10 +854,10 @@
 //                    System.out.println(String.format("Error in testDeleteObject, key:%s, error:%s", testKey, throwable));
 //                })
 //                .test().awaitCount(1);
-//        Assert.assertNotNull(out1[0]);
+//        Assert.assertNotNull(out1[0]);          // expecting the result
 //        Assert.assertNull(err1[0]);
 //
-//        // try to get the deleted object - must fail
+//        // try to get the deleted object - expected to fail (key not found)
 //        final byte[][] out3 = {null};
 //        final Throwable[] err3 = {null};
 //        s3ClientRxUnderTest.getUnmodeledObjectAsBytes(S3TypeEnum.DYNAMIC, testKey)
@@ -858,7 +872,7 @@
 //                }).test().awaitCount(1);
 //
 //        Assert.assertNull(out3[0]);
-//        Assert.assertNotNull(err3[0]);       // expected to fail
+//        Assert.assertNotNull(err3[0]);       // expecting to fail
 //    }
 //
 //    @Test
@@ -866,7 +880,7 @@
 //        System.out.println("-- testDeleteObjects --");
 //        List<String> testKeys = new ArrayList<>();
 //
-//        // put test object
+//        // put 10 test objects
 //        final Object[] out1 = {null};
 //        final Throwable[] err1 = {null};
 //        for (int i = 0; i < 10; i++) {
@@ -900,11 +914,11 @@
 //                    System.out.println(String.format("Error in testDeleteObjects, key:%s, error:%s", testKeys, throwable));
 //                })
 //                .test().awaitCount(1);
-//        Assert.assertNotNull(out2[0]);
-//        Assert.assertEquals(((List) out2[0]).size(), 10);
+//        Assert.assertNotNull(out2[0]);              // expecting the result
+//        Assert.assertEquals(((List) out2[0]).size(), 10);   // no of deleted keys should be 10
 //        Assert.assertNull(err2[0]);
 //
-//        // try to get a deleted object - must fail
+//        // try to get a deleted object - expecting to fail (key not found)
 //        final byte[][] out3 = {null};
 //        final Throwable[] err3 = {null};
 //        s3ClientRxUnderTest.getUnmodeledObjectAsBytes(S3TypeEnum.DYNAMIC, testKeys.get(0))
@@ -918,7 +932,7 @@
 //                    err3[0] = throwable;
 //                }).test().awaitCount(1);
 //        Assert.assertNull(out3[0]);
-//        Assert.assertNotNull(err3[0]);       // expected to fail
+//        Assert.assertNotNull(err3[0]);       // expecting to fail
 //    }
 //
 //    @Test
@@ -926,7 +940,7 @@
 //        System.out.println("-- testListObjects --");
 //        List<String> testKeys = new ArrayList<>();
 //
-//        // put test object
+//        // put 10 test objects
 //        final Object[] out1 = {null};
 //        final Throwable[] err1 = {null};
 //        for (int i = 0; i < 10; i++) {
@@ -963,8 +977,8 @@
 //                    System.out.println(String.format("Error in testListObjects, key:%s, error:%s", testKeys, throwable));
 //                })
 //                .test().awaitCount(1);
-//        Assert.assertNotNull(out2[0]);
-//        Assert.assertEquals(((ListS3ObjectsResponse) out2[0]).getS3Objects().size(), 10);
+//        Assert.assertNotNull(out2[0]);          // expecting list objects result
+//        Assert.assertEquals(((ListS3ObjectsResponse) out2[0]).getS3Objects().size(), 10);  // no of objects should be 10
 //        Assert.assertNull(err2[0]);
 //    }
 //
@@ -973,7 +987,7 @@
 //        System.out.println("-- testListObjects --");
 //        List<String> testKeys = new ArrayList<>();
 //
-//        // put test object
+//        // put 12 test objects
 //        final Object[] out = {null};
 //        final Throwable[] err = {null};
 //        for (int i = 0; i < 12; i++) {
@@ -1013,7 +1027,7 @@
 //                    System.out.println(String.format("Error in testListObjects, key:%s, error:%s", testKeys, throwable));
 //                })
 //                .test().awaitCount(1);
-//        Assert.assertNotNull(out1[0]);
+//        Assert.assertNotNull(out1[0]);          // expecting 5 objects
 //        Assert.assertEquals(((ListS3ObjectsResponse) out1[0]).getS3Objects().size(), 5);
 //        Assert.assertNotNull(((ListS3ObjectsResponse) out1[0]).getContinuationToken());
 //        Assert.assertNull(err1[0]);
@@ -1037,7 +1051,7 @@
 //                    System.out.println(String.format("Error in testListObjects, key:%s, error:%s", testKeys, throwable));
 //                })
 //                .test().awaitCount(1);
-//        Assert.assertNotNull(out2[0]);
+//        Assert.assertNotNull(out2[0]);          // expecting 5 more objects
 //        Assert.assertEquals(((ListS3ObjectsResponse) out2[0]).getS3Objects().size(), 5);
 //        Assert.assertNotNull(((ListS3ObjectsResponse) out2[0]).getContinuationToken());
 //        Assert.assertNull(err2[0]);
@@ -1061,7 +1075,7 @@
 //                    System.out.println(String.format("Error in testListObjects, key:%s, error:%s", testKeys, throwable));
 //                })
 //                .test().awaitCount(1);
-//        Assert.assertNotNull(out3[0]);
+//        Assert.assertNotNull(out3[0]);          // expecting last 2 objects
 //        Assert.assertEquals(((ListS3ObjectsResponse) out3[0]).getS3Objects().size(), 2);
 //        Assert.assertNull(((ListS3ObjectsResponse) out3[0]).getContinuationToken());
 //        Assert.assertNull(err3[0]);
@@ -1089,7 +1103,7 @@
 //                    System.out.println(String.format("Error in testListObjectsInEmptyBucket, error:%s", throwable));
 //                })
 //                .test().awaitCount(1);
-//        Assert.assertNotNull(out[0]);
+//        Assert.assertNotNull(out[0]);           // expecting no objects
 //        Assert.assertEquals(((ListS3ObjectsResponse) out[0]).getS3Objects().size(), 0);
 //        Assert.assertNull(err[0]);
 //    }

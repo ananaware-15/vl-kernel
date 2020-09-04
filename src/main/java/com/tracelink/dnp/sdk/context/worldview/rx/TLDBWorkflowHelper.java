@@ -9,6 +9,7 @@ package com.tracelink.dnp.sdk.context.worldview.rx;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.ValidationException;
 import com.tracelink.dnp.pojos.common.conditionresponsev1.CommonConditionResponseV1;
 import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
@@ -42,6 +43,7 @@ public class TLDBWorkflowHelper {
     private static final String TRANSITION_HANDLER_EVENT = "common:transition:v1";
     private static final String TRANSITION_MESSAGE = "workflow-manager:workflow-transition:v1";
     private static final String DOCUMENT_NOT_FOUND = "Document not found: ";
+    private static final String KEY_NOT_FOUND = "Key not found";
     private static final String BEGIN_STATE = "Begin";
     private static final String READ_WORKFLOW_EVENT = "workflow-manager:read-workflow-version:v1";
     private static final String WORKFLOW_MANAGER_APP_NAME = "workflow-manager";
@@ -395,15 +397,33 @@ public class TLDBWorkflowHelper {
         context.log().debug(
                 "Workflow TLDBClientRxImpl Initializing workflow state for new object");
         //TODO Cache response to prevent strain on subsequent inserts
+        return getWorkflow(context, newObject.getString(JsonAttributes.OBJECT_TYPE), request);
+    }
+
+    /**
+     * Sends the request and handles the response for a workflow.
+     * 
+     * @param context Context for making requests
+     * @param objectType Object for the workflow
+     * @param request request used to retrieve a workflow
+     * @return Response from workflow manager, can be empty if not found.
+     */
+    private static Single<WorkflowManagerReadWorkflowVersionResponseV1> getWorkflow(
+            DnpContextRx context,
+            String objectType,
+            WorkflowManagerReadWorkflowVersionV1 request) {
         return context.transport().events()
                 .send(READ_WORKFLOW_EVENT, WORKFLOW_MANAGER_APP_NAME,
                         request, WorkflowManagerReadWorkflowVersionResponseV1.class)
                 .onErrorResumeNext(ex -> {
-                    context.log().error("Unable to retrieve workflow for object: "
-                            + newObject.getString(JsonAttributes.OBJECT_TYPE), ex);
-                    return Single.just(new WorkflowManagerReadWorkflowVersionResponseV1());
+                    if (ex instanceof BadRequestException && ex.getMessage().contains(KEY_NOT_FOUND)) {
+                        context.log().warn("No workflow exists for object: " + objectType, ex);
+                        return Single.just(new WorkflowManagerReadWorkflowVersionResponseV1());
+                    } else {
+                        context.log().error("Unexpected error while trying to retrieve workflow: " + objectType, ex);
+                        return Single.error(ex);
+                    }
                 });
-
     }
 
     @NotNull

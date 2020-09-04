@@ -140,7 +140,7 @@ public class EventClientBase {
     }
 
     private Single<VertxEvent> createConditionEvent(String appName, TLObject payload) {
-        return Single.just(Optional.ofNullable(payload))
+        return Single.just(Optional.of(payload))
             .flatMap(header -> createHeaderInfoForCondition(appName, payload))
             .flatMap(this::createDeliveryOptions)
             .flatMap(options -> Single.fromCallable(() -> new VertxEvent(options, payload)))
@@ -150,7 +150,7 @@ public class EventClientBase {
     }
 
     private Single<VertxEvent> createTransitionEvent(String appName, TLObject payload) {
-        return Single.just(Optional.ofNullable(payload))
+        return Single.just(Optional.of(payload))
             .flatMap(header -> createHeaderInfoForTransition(appName, payload))
             .flatMap(this::createDeliveryOptions)
             .flatMap(options -> Single.fromCallable(() -> new VertxEvent(options, payload)))

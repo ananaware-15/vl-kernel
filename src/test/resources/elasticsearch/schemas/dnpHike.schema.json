@@ -82,7 +82,7 @@
               "es_type": "object",
               "properties": {
                 "conversion": {"es_type": "text"},
-                "value": {""es_type": "text""}
+                "value": {"es_type": "text"}
               }
             },
             "safetyMeasures": {"es_type": "text"}
@@ -105,7 +105,7 @@
       "category": "ELASTICSEARCH_FTS",
       "dataType": "string",
       "fields": [
-        "schemaId",
+        "schemaId"
       ]
     },
     {
@@ -113,7 +113,7 @@
       "category": "NORMAL",
       "dataType": "string",
       "fields": [
-        "schemaVersion",
+        "schemaVersion"
       ]
     },
     {
@@ -135,7 +135,7 @@
     {
       "indexName": "index-fts-localname",
       "category": "ELASTICSEARCH_FTS",
-      “analyzer”: “”,
+      "analyzer": "",
       "dataType": "string",
       "fields": [
         "/dnpHike/name/*/local"

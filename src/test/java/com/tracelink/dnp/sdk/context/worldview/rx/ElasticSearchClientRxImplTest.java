@@ -368,7 +368,7 @@ public class ElasticSearchClientRxImplTest {
     @Test
     public void testDelete() {
         BulkResponse deleteReponse = elasticsearchClientRx
-                .delete(ESTypeEnum.MUTABLE, List.of("user-schema.json#00001"))
+                .delete(ESTypeEnum.MUTABLE, List.of("user-schema.json00001"))
                 .blockingGet();
 
         Assert.assertEquals(RestStatus.OK,deleteReponse.getItems()[0].status());

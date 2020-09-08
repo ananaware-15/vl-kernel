@@ -2,6 +2,7 @@
   "appName": "tracelinkHikingApp",
   "dataspace": "default",
   "ownerId": "123456",
+  "id": "123",
   "schemaId": "dnpUser",
   "schemaVersion": 1,
   "dataVersion": 0,
@@ -41,8 +42,8 @@
       }
     ],
     "hobbies": [
-      "basketball",
-      "ski"
+      {"name": "basketball"},
+      {"name":  "ski"}
     ]
   }
 }

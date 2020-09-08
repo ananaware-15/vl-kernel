@@ -146,7 +146,7 @@ public class ElasticSearchClientRxImpl extends BaseElasticSearchClient implement
             SearchSourceBuilder searchSourceBuilder = new SearchSourceBuilder();
             QueryStringQueryBuilder queryStringBuilder =
                     constructQueryStringParams(
-                            QueryBuilders.queryStringQuery("data.\\*:(" + queryObject.getQueryString() + ") AND "
+                            QueryBuilders.queryStringQuery("(" + queryObject.getQueryString() + ") AND "
                                     + "schemaId:\"" + queryObject.getSchemaId() + "\""),
                             queryObject);
 

@@ -121,10 +121,7 @@ public abstract class ClientFactory {
      * @return List of response for elasticsearch putMapping call
      */
     protected List<AcknowledgedResponse> loadElasticsearchMapping(RestHighLevelClient restHighLevelClient) {
-
         List<String> mappings = getElasticsearchMapping();
-
-        System.out.println(mappings.get(0));
 
         return mappings.stream().flatMap(mapping ->
                 Arrays.stream(ESTypeEnum.values()).map(type ->

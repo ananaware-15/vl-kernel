@@ -3,30 +3,46 @@ package com.tracelink.dnp.sdk.context.worldview.factory;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESTypeEnum;
+import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
+import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryStringParamKey;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.BaseElasticSearchClient;
 import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
 import com.tracelink.dnp.sdk.context.worldview.rx.ElasticSearchClientRxImpl;
+import com.tracelink.dnp.sdk.context.worldview.rx.ElasticSearchClientRxImplTest;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
+import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.utils.schema.SchemaValidator;
+import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.http.HttpHost;
 import org.apache.http.auth.AuthScope;
 import org.apache.http.auth.UsernamePasswordCredentials;
 import org.apache.http.client.CredentialsProvider;
 import org.apache.http.impl.client.BasicCredentialsProvider;
+import org.apache.http.util.EntityUtils;
+import org.elasticsearch.action.DocWriteRequest;
+import org.elasticsearch.action.bulk.BulkRequest;
+import org.elasticsearch.action.bulk.BulkResponse;
+import org.elasticsearch.action.index.IndexRequest;
+import org.elasticsearch.action.search.SearchResponse;
 import org.elasticsearch.action.support.master.AcknowledgedResponse;
+import org.elasticsearch.client.Request;
 import org.elasticsearch.client.RequestOptions;
+import org.elasticsearch.client.Response;
 import org.elasticsearch.client.RestClient;
 import org.elasticsearch.client.RestHighLevelClient;
 import org.elasticsearch.client.indices.CreateIndexRequest;
+import org.elasticsearch.common.xcontent.XContentType;
+import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
-
 import org.mockito.BDDMockito;
 import org.mockito.Mock;
 import org.mockito.Mockito;
@@ -41,7 +57,6 @@ import java.util.List;
 
 import static com.tracelink.dnp.sdk.context.worldview.rx.ElasticSearchClientRxImplTest.*;
 import static org.junit.Assert.assertEquals;
-import static org.mockito.Mockito.when;
 import static org.powermock.api.mockito.PowerMockito.spy;
 
 @RunWith(PowerMockRunner.class)
@@ -51,15 +66,15 @@ import static org.powermock.api.mockito.PowerMockito.spy;
 public class ClientFactoryTest {
 
     private static RestHighLevelClient restHighLevelClient;
+    private static ElasticSearchClientRxImpl elasticsearchClientRx;
+    private static io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient restHighLevelClientRx;
     private static ModuleContext moduleContext;
     private static ContextLogger contextLogger;
     private static ClientFactory clientFactoryMock;
+    private static final Vertx vertx = Vertx.vertx();
 
     @Mock
-    private static EventHeaders eventHeaders;
-
-    @Mock
-    private static Vertx vertx;
+    private static EventHeaders eventHeadersMock;
 
 
     @BeforeClass
@@ -81,8 +96,27 @@ public class ClientFactoryTest {
         restHighLevelClient.indices().create(createMutableIndexRequest, RequestOptions.DEFAULT);
         restHighLevelClient.indices().create(createWriteOnceIndexRequest, RequestOptions.DEFAULT);
 
+        SchemaValidator schemaValidator = ElasticSearchClientRxImplTest.loadSchemaValidator();
+
         moduleContext = Mockito.mock(ModuleContext.class);
         contextLogger = Utils.createStartUpLogger(ElasticSearchClientRxImpl.class, moduleContext);
+
+        restHighLevelClientRx = io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient
+                .create(vertx, RestClient.builder(
+                        HttpHost.create(container.getHttpHostAddress())));
+
+        elasticsearchClientRx = new ElasticSearchClientRxImpl(contextLogger,
+                eventHeadersMock,
+                schemaValidator,
+                restHighLevelClientRx);
+
+    }
+
+    /**
+     * Build the client factory spy
+     */
+    @Before
+    public void buildClientFactorySpy() {
         PowerMockito.mockStatic(AwsHub.class);
         BDDMockito.given(AwsHub.getInstance(vertx, moduleContext,contextLogger))
                 .willReturn(Mockito.mock(AwsHub.class));
@@ -90,9 +124,9 @@ public class ClientFactoryTest {
         BDDMockito.given(AwsClientConfigRegistry.getConfig(contextLogger, moduleContext))
                 .willReturn(Mockito.mock(AwsClientConfiguration.class));
 
-        clientFactoryMock = spy(new ElasticSearchClientFactory(contextLogger, eventHeaders, moduleContext, vertx));
-
+        clientFactoryMock = spy(new ElasticSearchClientFactory(contextLogger, eventHeadersMock, moduleContext, vertx));
     }
+
     @Test
     public void testLoadMappingsIntoElasticsearch() throws Exception {
 
@@ -104,7 +138,79 @@ public class ClientFactoryTest {
         List<AcknowledgedResponse> response = clientFactoryMock.loadElasticsearchMapping(restHighLevelClient);
         assertEquals(true, response.get(0).isAcknowledged());
 
+    }
 
+    @Test(expected = Try.NonFatalException.class)
+    public void testLoadMappingsFieldWithConflictingType() throws Exception {
+
+        String dnpUserMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpUser.mapping.json");
+        String dnpHikeMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpHike.mapping.json");
+        String schemaIdTypeConflictMapping = ResourceUtils
+                .loadResource("/elasticsearch/mappings/schemaIdTypeConflict.mapping.json");
+        List<String> mappings = List.of(dnpUserMapping, dnpHikeMapping, schemaIdTypeConflictMapping);
+        PowerMockito.doReturn(mappings).when(clientFactoryMock, "getElasticsearchMapping");
+
+        try {
+            List<AcknowledgedResponse> response = clientFactoryMock.loadElasticsearchMapping(restHighLevelClient);
+        } catch (Try.NonFatalException exception) {
+            assert(exception.getMessage().contains("ElasticsearchStatusException"));
+            throw exception;
+        }
+    }
+
+    @Test
+    public void testIndexAndSearchDocumentWithStaticMapping() throws Exception {
+
+        String dnpUserMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpUser.mapping.json");
+        String dnpHikeMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpHike.mapping.json");
+        List<String> mappings = List.of(dnpUserMapping, dnpHikeMapping);
+        PowerMockito.doReturn(mappings).when(clientFactoryMock, "getElasticsearchMapping");
+
+        List<AcknowledgedResponse> loadResponse = clientFactoryMock.loadElasticsearchMapping(restHighLevelClient);
+        assertEquals(true, loadResponse.get(0).isAcknowledged());
+
+        String dnpUserData = ResourceUtils.loadResource("/elasticsearch/data/dnpUser.data.json");
+        String dnpHikeData = ResourceUtils.loadResource("/elasticsearch/data/dnpHike.data.json");
+
+        List<String> payload = List.of(dnpUserData, dnpHikeData);
+
+        Single<BulkResponse> indexResponse = indexWithoutSchemaValidation(ESTypeEnum.MUTABLE, payload);
+        assertEquals(200, indexResponse.blockingGet().status().getStatus());
+        Thread.sleep(3000);
+
+        Request countRequest = new Request("GET",
+                BaseElasticSearchClient.getIndexByType(ESTypeEnum.MUTABLE) + "/_count");
+        Response countResponse = restHighLevelClient.getLowLevelClient().performRequest(countRequest);
+        System.out.println(EntityUtils.toString(countResponse.getEntity()));
+
+        Request getRequest = new Request("GET",
+                BaseElasticSearchClient.getIndexByType(ESTypeEnum.MUTABLE) + "/_doc/dnpUser123");
+        Response getResponse = restHighLevelClient.getLowLevelClient().performRequest(getRequest);
+        System.out.println(EntityUtils.toString(getResponse.getEntity()));
+
+        QueryObject queryObject = QueryObject.builder(
+                "dnpUser",
+                "john")
+                .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
+                .build();
+        SearchResponse searchResponse = elasticsearchClientRx.search(ESTypeEnum.MUTABLE, queryObject).blockingGet();
+        assertEquals(1, searchResponse.getHits().getTotalHits().value);
+    }
+
+
+    private Single<BulkResponse> indexWithoutSchemaValidation(ESTypeEnum indexType, List<String> payload) {
+        return Single.fromCallable(() -> {
+            BulkRequest request = new BulkRequest();
+            payload.stream()
+                    .map(mitem -> {
+                        JsonObject jsonitem = JsonObject.fromJson(mitem).get();
+                        return new IndexRequest(BaseElasticSearchClient.getIndexByType(indexType))
+                                .source(mitem, XContentType.JSON)
+                                .id(String.format("%s%s", jsonitem.getString("schemaId"), jsonitem.getString("id")))
+                                .opType(DocWriteRequest.OpType.INDEX);
+                    }).forEachOrdered(request::add);
+            return request;
+        }).flatMap(request -> restHighLevelClientRx.rxBulkAsync(request, RequestOptions.DEFAULT));
     }
 
 }

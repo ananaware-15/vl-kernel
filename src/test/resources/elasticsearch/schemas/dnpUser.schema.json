@@ -41,7 +41,7 @@
       "description": "date created in ms"
     },
     "lastUpdatedDateTime": {
-      "es_type": "long"
+      "es_type": "long",
       "description": "date modified in ms"
     },
     "description": {

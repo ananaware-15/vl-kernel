@@ -48,7 +48,7 @@ public abstract class BaseElasticSearchClient {
         if (doc.containsKey("schemaId") && doc.containsKey("id")) {
             return new IndexRequest(indexName)
                     .source(doc)
-                    .id(String.format("%s#%s", doc.get("schemaId"), doc.get("id")))
+                    .id(String.format("%s%s", doc.get("schemaId"), doc.get("id")))
                     .opType(DocWriteRequest.OpType.INDEX);
         } else {
             //without an id, every doc is added as a new record - eg. no updates

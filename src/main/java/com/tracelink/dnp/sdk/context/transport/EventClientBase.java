@@ -49,6 +49,7 @@ public class EventClientBase {
     private static final String HEADER_VERSION_FIELD = "headerVersion";
     private static final String CONDITION_HANDLER_EVENT = "common:condition:v1";
     private static final String TRANSITION_HANDLER_EVENT = "common:transition:v1";
+    private static final String MISSING_EVENT = "Missing Event";
 
     private final Vertx vertx;
     private final PrefixLookupManager prefixLookupManager;
@@ -140,8 +141,9 @@ public class EventClientBase {
     }
 
     private Single<VertxEvent> createConditionEvent(String appName, TLObject payload) {
-        return Single.just(Optional.of(payload))
-            .flatMap(header -> createHeaderInfoForCondition(appName, payload))
+        return Single.fromCallable(() -> Optional.ofNullable(payload)
+            .orElseThrow(() -> new BadRequestException(MISSING_EVENT)))
+            .flatMap(event -> createHeaderInfoForCondition(appName, event))
             .flatMap(this::createDeliveryOptions)
             .flatMap(options -> Single.fromCallable(() -> new VertxEvent(options, payload)))
             .doOnSuccess(vertxEvent -> logger.debug("Successfully created VertxEvent for: {} {}",
@@ -150,8 +152,9 @@ public class EventClientBase {
     }
 
     private Single<VertxEvent> createTransitionEvent(String appName, TLObject payload) {
-        return Single.just(Optional.of(payload))
-            .flatMap(header -> createHeaderInfoForTransition(appName, payload))
+        return Single.fromCallable(() -> Optional.ofNullable(payload)
+            .orElseThrow(() -> new BadRequestException(MISSING_EVENT)))
+            .flatMap(event -> createHeaderInfoForTransition(appName, event))
             .flatMap(this::createDeliveryOptions)
             .flatMap(options -> Single.fromCallable(() -> new VertxEvent(options, payload)))
             .doOnSuccess(vertxEvent -> logger.debug("Successfully created VertxEvent for: {} {}",

@@ -84,11 +84,6 @@ public class TLDatabaseRxPositiveTestImp implements TLDatabaseRx {
     }
 
     @Override
-    public Single<ReadResult> getById(String s, Set<String> set, ReadContext readContext) {
-        return Single.just(MOCKING_READ_RESULT);
-    }
-
-    @Override
     public Single<WriteResult> saveOne(String s, WriteContext writeContext) {
         return Single.just(MOCKING_WRITE_RESULT);
     }

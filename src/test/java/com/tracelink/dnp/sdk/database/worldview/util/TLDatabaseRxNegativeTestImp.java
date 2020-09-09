@@ -45,11 +45,6 @@ public class TLDatabaseRxNegativeTestImp implements TLDatabaseRx {
     }
 
     @Override
-    public Single<ReadResult> getById(String s, Set<String> set, ReadContext readContext) {
-        return Single.error(new InternalServerErrorException(GET_BY_ID_ERROR_MSG));
-    }
-
-    @Override
     public Single<WriteResult> saveOne(String s, WriteContext writeContext) {
         return Single.error(new InternalServerErrorException(SAVE_ONE_ERROR_MSG));
     }

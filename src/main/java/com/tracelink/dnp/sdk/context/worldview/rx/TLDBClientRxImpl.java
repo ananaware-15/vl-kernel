@@ -1,5 +1,8 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
+import com.google.common.collect.Sets;
+import com.tracelink.dnp.api.context.headers.EventHeaders;
+import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
@@ -12,12 +15,16 @@ import com.tracelink.dnp.api.context.worldview.tldb.result.DeleteResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
 import com.tracelink.dnp.api.exceptions.DnpException;
+import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.worldview.TLDBClientBase;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
+import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
 
 import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -29,6 +36,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
 
     private final TLDBDelegator dbRx;
     private DnpContextRx dnpContext;
+    private TLAuthzTokenClient tokenClient;
 
     public TLDBClientRxImpl(TLDBDelegator dbRx) {
         this.dbRx = dbRx;
@@ -36,6 +44,11 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
 
     public TLDBClientRxImpl setContext(DnpContextRx dnpContext) {
         this.dnpContext = dnpContext;
+        return this;
+    }
+
+    public TLDBClientRxImpl setTLAuthzTokenClient(TLAuthzTokenClient tokenClient) {
+        this.tokenClient = tokenClient;
         return this;
     }
 
@@ -161,6 +174,23 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     @Override
     protected ContextLogger getContextLogger() {
         return dnpContext != null ? dnpContext.log() : DEFAULT_LOGGER;
+    }
+
+    @Override
+    protected String getOwnerId() {
+        return Optional.ofNullable(dnpContext)
+                .map(DnpContextRx::headers)
+                .map(Headers::event)
+                .map(EventHeaders::ownerId)
+                .orElse(null);
+    }
+
+    @Override
+    protected Set<String> getRequesterMemberships() {
+        return Try.ofNullable(tokenClient)
+                .map(client -> tokenClient.getMembershipNetworkNodeId(getOwnerId()))
+                .filter(Objects::nonNull)
+                .orElse(Sets.newHashSet());
     }
 
     @Override

@@ -41,7 +41,6 @@ public class DnpEventProcessorJs<T extends TLObject, V extends TLObject>
         implements TLEventProcessor {
 
     private final JsHandler<T, V> handler;
-    private final GraalContextPool graalContextPool;
 
     /**
      * Construct DnpEventProcessorRx.
@@ -66,9 +65,9 @@ public class DnpEventProcessorJs<T extends TLObject, V extends TLObject>
                                DnpJsYml.JsHandlerInfo handlerInfo,
                                GraalContextPool graalContextPool) {
         super(vertx, threadPool, moduleConfig, licensePlate, prefix, moduleContext, vaultKeyLoader);
-        this.handler = (JsHandler<T, V>) new JsHandler<JsTLObject, JsTLObject>(handlerInfo) {
-        };
-        this.graalContextPool = graalContextPool;
+        this.handler = (JsHandler<T, V>)
+                new JsHandler<JsTLObject, JsTLObject>(moduleContext, handlerInfo, graalContextPool) {
+                };
 
         this.requestClass = handler.getRequestType();
         this.responseClass = handler.getResponseType();
@@ -138,8 +137,7 @@ public class DnpEventProcessorJs<T extends TLObject, V extends TLObject>
                 .switchIfEmpty(Single.error(new ForbiddenException("Unauthorized to execute the action")))
                 .flatMap(x -> getContext(input.context()))
                 .flatMap(ctx -> processEventTimer.record(() -> handler.processEvent(ctx, request)))
-                .flatMap(resp -> buildResponse(input.event(), input.context(), resp).toSingle())
-                .onErrorResumeNext(ex -> handleException(input, ex, topic));
+                .flatMap(resp -> buildResponse(input.event(), input.context(), resp).toSingle());
     }
 
     private Single<DnpContextJs> getContext(TLContext context) {
@@ -160,17 +158,20 @@ public class DnpEventProcessorJs<T extends TLObject, V extends TLObject>
         }
     }
 
-    @SuppressWarnings("TypeParameterHidesVisibleType")
-    private class JsHandler<T extends TLObject, V extends TLObject> extends JsEntity {
+    private static class JsHandler<T extends TLObject, V extends TLObject> extends JsEntity {
         private final DnpJsYml.JsHandlerInfo handlerInfo;
+        private final GraalContextPool graalContextPool;
         private final TLHandler annotationData;
 
         /**
          * @param handlerInfo the info of the java script handler.
          */
-        public JsHandler(DnpJsYml.JsHandlerInfo handlerInfo) {
-            super(StringUtils.joinWith("/", JsUtils.JS_DIRECTORY, handlerInfo.getHandler()));
+        public JsHandler(ModuleContext moduleContext,
+                         DnpJsYml.JsHandlerInfo handlerInfo,
+                         GraalContextPool graalContextPool) {
+            super(StringUtils.joinWith("/", moduleContext.getDeployedAt(), handlerInfo.getHandler()));
             this.handlerInfo = handlerInfo;
+            this.graalContextPool = graalContextPool;
             this.annotationData = new TLHandler() {
                 @Override
                 public Class<? extends Annotation> annotationType() {
@@ -179,12 +180,12 @@ public class DnpEventProcessorJs<T extends TLObject, V extends TLObject>
 
                 @Override
                 public String input() {
-                    return handler.handlerInfo.getInput();
+                    return handlerInfo.getInput();
                 }
 
                 @Override
                 public String output() {
-                    return handler.handlerInfo.getOutput();
+                    return handlerInfo.getOutput();
                 }
 
                 @Override
@@ -239,11 +240,13 @@ public class DnpEventProcessorJs<T extends TLObject, V extends TLObject>
             return throwable instanceof UnsupportedOperationException ? Try.success(null) : Try.failure(throwable);
         }
 
+        @SuppressWarnings({"rawtypes", "unchecked"})
         TypeReferenceWrapper<T> getRequestType() {
             TypeToken clazzToken = TypeToken.of(this.getClass());
             return new TypeReferenceWrapper<>(clazzToken.resolveType(JsHandler.class.getTypeParameters()[0]));
         }
 
+        @SuppressWarnings({"rawtypes", "unchecked"})
         TypeReferenceWrapper<V> getResponseType() {
             TypeToken clazzToken = TypeToken.of(this.getClass());
             return new TypeReferenceWrapper<>(clazzToken.resolveType(JsHandler.class.getTypeParameters()[1]));

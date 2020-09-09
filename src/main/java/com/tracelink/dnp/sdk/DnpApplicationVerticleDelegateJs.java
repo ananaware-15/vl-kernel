@@ -3,7 +3,10 @@ package com.tracelink.dnp.sdk;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.SchemasRepo;
+import com.tracelink.dnp.sdk.graal.FileMonitor;
 import com.tracelink.dnp.sdk.graal.GraalContextPool;
+import com.tracelink.dnp.sdk.graal.GraalContextPoolBuilder;
 import com.tracelink.dnp.sdk.graal.GraalEngine;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
@@ -18,33 +21,25 @@ import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import org.apache.commons.lang3.NotImplementedException;
-import org.apache.commons.lang3.StringUtils;
 
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
-import static com.tracelink.dnp.sdk.context.SchemasRepo.loadJsSchemasToCacheRepo;
 import static com.tracelink.dnp.sdk.utils.JsUtils.JS_DIRECTORY;
 
 public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticleDelegate {
 
     DnpApplicationVerticleDelegateJs(TLApplicationVerticle parent) {
         super(parent);
+        FileMonitor.getInstance().initialize(parent.getVertx(), JS_DIRECTORY, parent.baseLogger);
     }
 
     @Override
     Completable loadSchemasToCacheRepo(ModuleContext moduleContext, List<Class> classes) {
-        return JsUtils.getModulesInfo(JS_DIRECTORY)
-                .map(Map::keySet)
-                .toSingle()
-                .flatMapCompletable(modulesList -> Observable.fromIterable(modulesList)
-                        .flatMapCompletable(moduleName -> loadJsSchemasToCacheRepo(moduleContext,
-                                StringUtils.joinWith("/", JS_DIRECTORY, moduleName),
-                                parent.getRxVertx(),
-                                defaultLogger))
-                        .doOnError(error -> defaultLogger.error("Failed to load " + getType() + " schemas ", error)))
-                .doOnError(error -> defaultLogger.error("Failed " + getType() + " schema loading ", error))
+        return Completable.defer(() ->
+                SchemasRepo.getInstance(parent.getRxVertx(), defaultLogger).loadJsSchemasToCacheRepo(moduleContext))
+                .doOnError(error -> defaultLogger.error("Failed to load " + getType() + " schemas", error))
                 .doOnComplete(() -> defaultLogger.info("Successfully loaded {} schemas", getType()));
     }
 
@@ -52,7 +47,7 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
         return GraalContextPool.builder()
                 .withEngine(new GraalEngine(getVertex(), defaultLogger))
                 .withModuleContext(parent.moduleContext)
-                .build();
+                .build(GraalContextPoolBuilder.PoolType.BOTTOMLESS);
     }
 
     @Override
@@ -100,8 +95,7 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
 
     protected Completable registerEventHandlers(JsonObject configMapAsJsonObject,
                                                 List<Class> handlersClasses) {
-        return JsUtils.getModulesInfo(JS_DIRECTORY)
-                .peek(this::prefixHandlersPathWithModuleName)
+        return JsUtils.getModulesInfo(parent.moduleContext.getDeployedAt())
                 .map(Map::values)
                 .map(ymls -> ymls.stream()
                         .map(DnpJsYml::getHandlers)
@@ -115,16 +109,6 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
                                         .onErrorComplete()))
                 .doOnComplete(() -> defaultLogger.info("Total {} Event Handlers registered: {}",
                         getType(), eventProcessors.size()));
-    }
-
-    private Map<String, DnpJsYml> prefixHandlersPathWithModuleName(Map<String, DnpJsYml> modulesInfoMap) {
-        modulesInfoMap.forEach((moduleName, handlerInfo) ->
-                handlerInfo.getHandlers().forEach(hinfo -> {
-                    if (!hinfo.getHandler().startsWith(moduleName)) {
-                        hinfo.setHandler(moduleName + "/" + hinfo.getHandler());
-                    }
-                }));
-        return modulesInfoMap;
     }
 
     private Completable createAndRegisterProcessor(DnpJsYml.JsHandlerInfo handlerInfo,
@@ -149,18 +133,12 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
     }
 
     protected Completable registerApplicationModules(ModuleContext moduleContext, List<Class> modulesClasses) {
-        return JsUtils.getModulesInfo(JS_DIRECTORY)
-                .map(Map::keySet)
-                .toSingle()
-                .flatMapCompletable(modulesList -> Observable.fromIterable(modulesList)
-                        .flatMapCompletable(moduleName ->
-                                Single.just(new DnpApplicationModuleHolderJs(moduleName, createGraalContextPool()))
-                                        .map(appModuleHolders::add)
-                                        .ignoreElement()
-                                        .doOnError(error ->
-                                                defaultLogger.error("Failed to register JS module ", error))))
-                .doOnComplete(() ->
-                        defaultLogger.debug("Total {} Application Modules registered: {}",
-                                getType(), appModuleHolders.size()));
+        return Single.fromCallable(() -> new DnpApplicationModuleHolderJs(moduleContext.getModuleName(),
+                        moduleContext.getDeployedAt(), createGraalContextPool()))
+                .map(appModuleHolders::add)
+                .ignoreElement()
+                .doOnError(error -> defaultLogger.error("Failed to register JS module ", error))
+                .doOnComplete(() -> defaultLogger.debug("Registered {} {} Application Modules for module {}",
+                        appModuleHolders.size(), getType(), moduleContext.getModuleName()));
     }
 }

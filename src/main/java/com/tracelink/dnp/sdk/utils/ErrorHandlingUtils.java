@@ -317,6 +317,46 @@ public class ErrorHandlingUtils {
     }
 
     /**
+     * Map an exception name to a DnpException.
+     *
+     * @param exception - Exception name
+     * @param msg       - Exception message
+     * @param logger    - Logger
+     * @return DnpException for exception name; InternalServerErrorException if exception name is not found
+     */
+    public DnpException mapException(String exception, String msg, ContextLogger logger) {
+        return mapException(exception, msg)
+                .onFailure(ex -> logger.error("Failed to map DnpException from: " + exception, ex))
+                .getOrElseGet(ex -> new InternalServerErrorException(msg, new ClassCastException(exception)));
+    }
+
+    /**
+     * Map an exception name to a DnpException.
+     *
+     * @param exception - Exception name
+     * @param msg       - Exception message
+     * @return DnpException for exception name; Try.Failure if exception name is not found
+     */
+    public Try<DnpException> mapException(String exception, String msg) {
+        return mapException("com.tracelink.dnp.api.exceptions.", exception, msg)
+                .recoverWith(ex -> mapException("com.tracelink.dnp.sdk.exceptions.", exception, msg));
+    }
+
+    /**
+     * Map an exception name to a DnpException.
+     *
+     * @param packageName - Package name
+     * @param exception   - Exception name
+     * @param msg         - Exception message
+     * @return DnpException for exception name; Try.Failure if exception name is not found
+     */
+    private Try<DnpException> mapException(String packageName, String exception, String msg) {
+        return Try.of(() -> Class.forName(packageName + exception))
+                .mapTry(cls -> cls.getConstructor(String.class))
+                .mapTry(con -> (DnpException) con.newInstance(msg));
+    }
+
+    /**
      * Helper method to return error message from exception
      *
      * @param handlerException Handler Exception

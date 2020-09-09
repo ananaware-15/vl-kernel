@@ -5,10 +5,10 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.graal.pool.BottomlessContextPool;
 import com.tracelink.dnp.sdk.graal.pool.SingletonContextPool;
 import com.tracelink.dnp.sdk.graal.pool.StandardContextPool;
+import com.tracelink.dnp.utils.functional.Try;
 import org.apache.commons.collections4.MapUtils;
 
 import java.util.Map;
-import java.util.Optional;
 
 public class GraalContextPoolBuilder {
 
@@ -22,6 +22,7 @@ public class GraalContextPoolBuilder {
     }
 
     private GraalEngine engine;
+    private String deployedAt;
     private Map<String, Object> config = Maps.newHashMap();
 
     GraalContextPoolBuilder() {
@@ -45,7 +46,8 @@ public class GraalContextPoolBuilder {
      * @return The current builder instance, for chaining
      */
     public GraalContextPoolBuilder withModuleContext(ModuleContext moduleContext) {
-        return Optional.ofNullable(moduleContext)
+        return Try.ofNullable(moduleContext)
+                .peek(ctx -> deployedAt = ctx.getDeployedAt())
                 .map(ModuleContext::getConfigMap)
                 .map(this::withConfig)
                 .orElse(this);
@@ -88,15 +90,15 @@ public class GraalContextPoolBuilder {
         switch (poolType) {
             case STANDARD:
             default:
-                pool = new StandardContextPool(engine, config);
+                pool = new StandardContextPool(engine, config, deployedAt);
                 break;
 
             case BOTTOMLESS:
-                pool = new BottomlessContextPool(engine, config);
+                pool = new BottomlessContextPool(engine, config, deployedAt);
                 break;
 
             case SINGLETON:
-                pool = new SingletonContextPool(engine, config);
+                pool = new SingletonContextPool(engine, config, deployedAt);
                 break;
         }
 

@@ -14,11 +14,13 @@ import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.context.DefaultClients;
 import com.tracelink.dnp.sdk.context.DefaultContext;
+import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
 import com.tracelink.dnp.sdk.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.events.impl.EventHandlerData;
 import com.tracelink.dnp.sdk.events.impl.EventHandlerData.EventHandlerDataBuilder;
+import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
 import com.tracelink.dnp.sdk.models.ApplicationModuleData;
 import com.tracelink.dnp.sdk.models.ApplicationModuleData.ApplicationModuleDataBuilder;
 import com.tracelink.dnp.sdk.smclient.SMClientManger;
@@ -49,7 +51,6 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
     LegacyApplicationVerticleDelegate(TLApplicationVerticle parent) {
         super(parent);
         WorldviewClientsCache.getInstance().init(getVertex());
-        TLOpaClient.getInstance().init(getVertex());
     }
 
     /**
@@ -57,7 +58,15 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
      * @return Single of waiting context
      */
     public Single<Context> createContext() {
-        EventUtils eventUtils = new EventUtils(getVertex(), defaultLogger);
+
+        DnpContextBuilder builder = DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
+                .withVertx(parent.getRxVertx())
+                .withVaultKeyLoader(parent.getVaultKeyLoader())
+                .withPolicyLoader(parent.getPolicyLoader())
+                .withOpaClient(parent.getOpaClient())
+                .withLogger(defaultLogger);
+
+        EventUtils eventUtils = new EventUtils(builder);
         if (EnvironmentUtils.isWvEnabled()) {
             return getContextWithWv(eventUtils);
         } else {
@@ -70,7 +79,7 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
                 .flatMapMaybe(moduleContext -> new VerticleHelper(defaultLogger, getVertex(), initialSettings)
                         .getDatabase(moduleContext.getAppName()))
                 .flatMap(db -> eventUtils.createClients(initialSettings.getInternalHeader(), db,
-                            defaultLogger, parent.getVaultKeyLoader()))
+                        defaultLogger))
                 .map(this::getDefaultContext)
                 .toSingle();
     }
@@ -79,7 +88,7 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
         return getModuleContext()
                 .flatMap(context -> {
                     var clients = eventUtils.createClients(initialSettings.getInternalHeader(),
-                                defaultLogger, parent.getVaultKeyLoader());
+                            defaultLogger);
                     return clients.toSingle()
                                 .map(this::getDefaultContext);
                 });
@@ -120,7 +129,7 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
                                         .onErrorComplete())
                                 .collect(Collectors.toList());
                         return Completable.merge(appStarters)
-                                .andThen(Completable.defer(TLPolicyLoader::initializePolicyMapFromOpa)
+                                .andThen(Completable.defer(parent.getPolicyLoader()::initializePolicyMapFromOpa)
                                         .onErrorComplete());
                     })
                     .doOnComplete(() -> defaultLogger.info("Successfully started all Legacy application modules"));
@@ -283,6 +292,8 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
                 .withThreadPool(parent.threadPool)
                 .withLicensePlate(defaultLogger.getLicensePlate())
                 .withVaultKeyLoader(parent.getVaultKeyLoader())
+                .withOpaClient(parent.getOpaClient())
+                .withPolicyLoader(parent.getPolicyLoader())
                 .build()
                 .doOnSuccess(processor -> processorList.add(processor))
                 .flatMap(processor -> processor.register())

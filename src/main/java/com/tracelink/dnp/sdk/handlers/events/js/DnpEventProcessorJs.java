@@ -8,6 +8,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.ForbiddenException;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
@@ -15,6 +16,7 @@ import com.tracelink.dnp.sdk.context.js.JsEntity;
 import com.tracelink.dnp.sdk.graal.GraalContextPool;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpBaseEventProcessor;
+import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpIntermediateRequest;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.models.js.DnpJsYml;
@@ -47,29 +49,15 @@ public class DnpEventProcessorJs<T extends TLObject, V extends TLObject>
     /**
      * Construct DnpEventProcessorRx.
      *
-     * @param vertx            - VertX instance
-     * @param threadPool       - Executor thread pool
-     * @param moduleConfig     - Module configuration
-     * @param licensePlate     - License plate
-     * @param prefix           - Prefix
-     * @param vaultKeyLoader   - The secret vault key loader
-     * @param moduleContext    - Module context
-     * @param handlerInfo      - Event handlerInfo
-     * @param graalContextPool - The common pool where to retrieve the graal context.
+     * @param builder - Builder
      */
-    public DnpEventProcessorJs(Vertx vertx,
-                               ExecutorService threadPool,
-                               JsonObject moduleConfig,
-                               String licensePlate,
-                               String prefix,
-                               VaultKeyLoader vaultKeyLoader,
-                               ModuleContext moduleContext,
-                               DnpJsYml.JsHandlerInfo handlerInfo,
-                               GraalContextPool graalContextPool) {
-        super(vertx, threadPool, moduleConfig, licensePlate, prefix, moduleContext, vaultKeyLoader);
-        this.handler = (JsHandler<T, V>) new JsHandler<JsTLObject, JsTLObject>(handlerInfo) {
-        };
-        this.graalContextPool = graalContextPool;
+    public DnpEventProcessorJs(DnpEventProcessorBuilder builder) {
+        super(builder);
+        var handlerInfo = builder.getJsHandlerInfo();
+        graalContextPool = builder.getJsContextPool();
+        this.handler = (JsHandler<T, V>)
+                new JsHandler<JsTLObject, JsTLObject>(handlerInfo) {
+                };
 
         this.requestClass = handler.getRequestType();
         this.responseClass = handler.getResponseType();
@@ -127,6 +115,8 @@ public class DnpEventProcessorJs<T extends TLObject, V extends TLObject>
                 .withModuleContext(moduleContext)
                 .withVertx(vertx)
                 .withVaultKeyLoader(vaultKeyLoader)
+                .withOpaClient(opaClient)
+                .withPolicyLoader(policyLoader)
                 .buildJs();
     }
 
@@ -139,8 +129,7 @@ public class DnpEventProcessorJs<T extends TLObject, V extends TLObject>
                 .switchIfEmpty(Single.error(new ForbiddenException("Unauthorized to execute the action")))
                 .flatMap(x -> getContext(input.context()))
                 .flatMap(ctx -> processEventTimer.record(() -> handler.processEvent(ctx, request)))
-                .flatMap(resp -> buildResponse(input.event(), input.context(), resp).toSingle())
-                .onErrorResumeNext(ex -> handleException(input, ex, topic));
+                .flatMap(resp -> buildResponse(input.event(), input.context(), resp).toSingle());
     }
 
     private Single<DnpContextJs> getContext(TLContext context) {

@@ -88,17 +88,17 @@ public class TLLauncher extends Launcher {
 
     @Override
     public void afterStartingVertx(Vertx vertx) {
-        UUID localNodeId = UUID.fromString(clusterManager.getNodeId());
-        vertx.setPeriodic(2000L, aLong -> {
-            boolean active = Try.success(true)
-                    .map(() -> clusterManager.getIgniteInstance().cluster().pingNode(localNodeId))
-                    .orElse(false);
-            if (!active) {
-                System.out.printf("%s with nodeId %s has left the cluster and is not active any more. "
-                                + "Initiating Vertx shutdown...\n",
-                        clusterManager.getNodeInfo().toString(), localNodeId);
-                vertx.close(closeResult -> System.exit(1));
-            }
-        });
+//        UUID localNodeId = UUID.fromString(clusterManager.getNodeId());
+//        vertx.setPeriodic(2000L, aLong -> {
+//            boolean active = Try.success(true)
+//                    .map(() -> clusterManager.getIgniteInstance().cluster().pingNode(localNodeId))
+//                    .orElse(false);
+//            if (!active) {
+//                System.out.printf("%s with nodeId %s has left the cluster and is not active any more. "
+//                                + "Initiating Vertx shutdown...\n",
+//                        clusterManager.getNodeInfo().toString(), localNodeId);
+//                vertx.close(closeResult -> System.exit(1));
+//            }
+//        });
     }
 }

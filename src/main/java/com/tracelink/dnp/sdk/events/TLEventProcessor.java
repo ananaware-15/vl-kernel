@@ -28,14 +28,17 @@ import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRe
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
 import com.tracelink.dnp.sdk.context.DefaultContext;
+import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
 import com.tracelink.dnp.sdk.events.impl.IntermediateRequest;
 import com.tracelink.dnp.sdk.exceptions.DnpContextInitializationException;
 import com.tracelink.dnp.sdk.exceptions.HandlerException;
 import com.tracelink.dnp.sdk.exceptions.TooManyRetriesException;
+import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
 import com.tracelink.dnp.sdk.logging.ContextKeys;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
@@ -125,6 +128,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
     private Counter processEventFailed;
     private Timer processEventTimer;
     private VaultKeyLoader vaultKeyLoader;
+    private TLOpaClient opaClient;
 
     private static final ParseContext PARSE_CONTEXT;
 
@@ -141,13 +145,12 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
      * Constructor for TLEventProcessor,
      * for both non reactive handler and reactive handler
      *
-     * @param vertx           - vertx context
+     * @param builder         - builder
      * @param moduleConfigMap - Configuration settings at the module level
      */
 
-    TLEventProcessor(Vertx vertx, ExecutorService threadPool,
-                     Map<String, Object> moduleConfigMap, String licensePlate,
-                     ModuleContext moduleContext, VaultKeyLoader vaultKeyLoader) {
+    TLEventProcessor(DnpEventProcessorBuilder builder,
+                     Map<String, Object> moduleConfigMap) {
         moduleConfigMap = moduleConfigMap.entrySet()
                 .stream()
                 .filter(Objects::nonNull)
@@ -155,18 +158,26 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                 .filter(entry -> Objects.nonNull(entry.getValue()))
                 .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
 
-        this.vertx = vertx;
-        this.threadPool = threadPool;
-        this.moduleContext = moduleContext;
+        this.vertx = builder.getVertx();
+        this.threadPool = builder.getThreadPool();
+        this.moduleContext = builder.getModuleContext();
         this.className = getClass().getSimpleName();
         this.wvClients = WorldviewClientsCache.getInstance();
         this.eventBus = vertx.eventBus();
         this.moduleConfigMap = Map.copyOf(moduleConfigMap);
-        this.defaultLogger = createLogger(licensePlate);
-        this.eventUtils = new EventUtils(vertx, defaultLogger);
+        this.defaultLogger = createLogger(builder.getLicensePlate());
         this.exceptionUtils = new ErrorHandlingUtils(defaultLogger);
         this.businessContextCfg = parseBusinessContextConfiguration(this.moduleConfigMap);
-        this.vaultKeyLoader = vaultKeyLoader;
+        this.vaultKeyLoader = builder.getVaultKeyLoader();
+        this.opaClient = builder.getOpaClient();
+
+        DnpContextBuilder ctxBuilder = DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
+                .withVertx(vertx)
+                .withVaultKeyLoader(builder.getVaultKeyLoader())
+                .withPolicyLoader(builder.getPolicyLoader())
+                .withOpaClient(builder.getOpaClient())
+                .withLogger(defaultLogger);
+        this.eventUtils = new EventUtils(ctxBuilder);
 
         ModuleConfigMonitor.register(moduleContext.getModuleName(), this::onConfigChange);
     }
@@ -410,7 +421,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
     private Maybe<Context> buildContext(HeadersInternalRequestHeaderV2 headers) {
         ContextLogger logger = createLogger(headers);
         this.defaultLogger = createLogger(headers.getLicensePlate());
-        return eventUtils.createClients(headers, vaultKeyLoader, wvClients, logger)
+        return eventUtils.createClients(headers, wvClients, logger)
                 .map(defaultClients -> DefaultContext.builder()
                         .withClients(defaultClients)
                         .withEventHeaders(headers)

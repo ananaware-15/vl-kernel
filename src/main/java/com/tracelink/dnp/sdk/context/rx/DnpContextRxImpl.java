@@ -13,6 +13,8 @@ import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
+import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
+import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -41,6 +43,7 @@ public class DnpContextRxImpl implements DnpContextRx {
     private final TransportClientRx transportClient;
     private WorldviewClientRx worldviewClient;
     private final MetricClient metricClient;
+    private final TLOpaClient opaClient;
 
     /**
      * Construct new DnpContextRxImpl.
@@ -54,6 +57,7 @@ public class DnpContextRxImpl implements DnpContextRx {
         this.transportClient = new TransportClientRxImpl(builder);
         this.secretClient = null;       // TODO
         this.metricClient = DefaultMetricRegistry.instance();
+        this.opaClient = builder.getOpaClient();
     }
 
     /**

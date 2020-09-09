@@ -75,6 +75,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
     private Completable startupRoutine() {
         //set vertx instance in VertxUtils for lib-admin-utils library
         VertxUtils.getInstance().init(vertx);
+
         // Create PrefixLookupManager and AWS client
         // To disable routing if people set both isLocal and disableRouting as true
         isLocal = propertiesUtils.isLocal();

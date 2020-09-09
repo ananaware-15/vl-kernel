@@ -40,9 +40,6 @@ public class TransportClientImpl implements TransportClient {
     }
 
     private EventClient createEventClient(DnpContextBuilder builder) {
-        return new EventClientImpl(builder.getVertx(),
-                PrefixLookupRegistry.getPrefixLookupManager(),
-                builder.getHeader(),
-                builder.getLogger());
+        return new EventClientImpl(builder, PrefixLookupRegistry.getPrefixLookupManager());
     }
 }

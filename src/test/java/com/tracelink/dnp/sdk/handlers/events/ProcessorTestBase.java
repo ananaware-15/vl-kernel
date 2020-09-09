@@ -4,6 +4,8 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
+import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.context.ContextTestHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.TLDBClientsCache;
@@ -45,6 +47,12 @@ public class ProcessorTestBase extends ContextTestHelper {
 
     @Mock
     protected EventBus eventBus;
+    
+    @Mock
+    protected TLOpaClient opaClient;
+
+    @Mock
+    protected TLPolicyLoader policyLoader;
 
     protected VaultKeyLoader vaultKeyLoader;
 
@@ -66,7 +74,10 @@ public class ProcessorTestBase extends ContextTestHelper {
 
         vertx = mock(Vertx.class);
         eventBus = mock(EventBus.class);
+        policyLoader = mock(TLPolicyLoader.class);
         PowerMockito.when(vertx.eventBus()).thenReturn(eventBus);
+        
+        opaClient = mock(TLOpaClient.class);
 
         vaultKeyLoader = mock(VaultKeyLoader.class);
 
@@ -77,7 +88,7 @@ public class ProcessorTestBase extends ContextTestHelper {
 
         TLDBClientsCache.getInstance().init(vertx);
         TLDBClientsRxCache.getInstance().init(vertx);
-        ProcessorTestHelper.init(vertx, defaultConfig, vaultKeyLoader);
+        ProcessorTestHelper.init(vertx, defaultConfig, vaultKeyLoader, opaClient);
     }
 
     protected Message<String> buildMockEvent(String eventName, String eventBody) {

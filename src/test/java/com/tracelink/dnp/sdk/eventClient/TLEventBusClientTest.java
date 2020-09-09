@@ -15,6 +15,7 @@ import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.DefaultClients;
 import com.tracelink.dnp.sdk.context.DefaultContext;
+import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
@@ -145,7 +146,6 @@ public class TLEventBusClientTest {
         ClusterManager mgr = new IgniteClusterManager();
         VertxOptions vertxOptions = new VertxOptions().setClusterManager(mgr).setMetricsOptions(micrometerMetricsOptions);
         vertx = Vertx.rxClusteredVertx(vertxOptions).blockingGet();
-//        vertx = Vertx.vertx();
         contextLogger =
                 Utils.createLogger("", "", "", TLEventBusClientTest.class, null, null);
 
@@ -163,6 +163,8 @@ public class TLEventBusClientTest {
         Mockito.when(vaultKeyLoader.getPublicKey()).thenReturn(Try.success(keyPair.getPublic()));
         Mockito.when(vaultKeyLoader.loadSecretFromVault()).thenReturn(Single.just(keyPair.getPublic()));
         TestInjector.setVaultKeyLoader(vaultKeyLoader);
+
+        MPFTestBaseHelper.mockTlMessagePipelineManagerStart();
 
         Path currentRelativePath = Paths.get("");
         String targetClasses = currentRelativePath.toAbsolutePath().toString() + "/target/classes/";
@@ -186,7 +188,7 @@ public class TLEventBusClientTest {
                         .filter(entry -> entry.getKey().startsWith("events/demo:"))
                         .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue)))
                 .flatMapCompletable(map -> SchemasRepo.getInstance(vertx, contextLogger).appendSchemasForApp("demo", map))
-                .blockingGet();
+                .test().awaitDone(10, TimeUnit.SECONDS);
     }
 
     // prepare all db will be use ahead.

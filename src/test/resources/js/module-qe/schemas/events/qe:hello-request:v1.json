@@ -1,0 +1,14 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "type": "object",
+  "javaInterfaces": ["com.tracelink.tde.api.TLObject"],
+  "properties": {
+    "message": {
+      "type": "string",
+      "description": "A simple message"
+    }
+  },
+  "required": [
+    "message"
+  ]
+}

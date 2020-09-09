@@ -131,7 +131,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     @Override
     public Single<PutObjectResponse> putObject(S3TypeEnum s3TypeEnum, String keyRelative, InputStream inputStream) {
         return putObject(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative), inputStream,
-                 "application/octet-stream", false);
+                "application/octet-stream", false);
     }
 
     /**
@@ -188,8 +188,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         Maybe<String> retVal = Maybe.empty();
         if (doesObjectExist(bucket, fullKey)) {
             retVal = Try.ofNullable(getObject(bucket, fullKey)
-                .map(BytesWrapper::asInputStream)
-                .map(is -> IOUtils.toString(is, Charset.defaultCharset()))).get();
+                    .map(BytesWrapper::asInputStream)
+                    .map(is -> IOUtils.toString(is, Charset.defaultCharset()))).get();
         }
         return retVal;
     }
@@ -273,7 +273,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
      */
     @Override
     public Maybe<ListObjectsV2Response> listNextBatchOfObjects(S3TypeEnum s3TypeEnum, String keyRelative,
-                                                                  String continuationToken) {
+                                                               String continuationToken) {
 
         Maybe<ListObjectsV2Response> retVal = Maybe.empty();
         if (continuationToken != null) {

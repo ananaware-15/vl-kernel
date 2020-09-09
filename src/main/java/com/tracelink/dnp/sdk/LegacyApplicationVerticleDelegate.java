@@ -7,7 +7,6 @@ import com.tracelink.dnp.api.TLEventHandlerReactive;
 import com.tracelink.dnp.api.annotation.TLHandler;
 import com.tracelink.dnp.api.context.Clients;
 import com.tracelink.dnp.api.context.Context;
-import com.tracelink.dnp.api.context.secret.rx.SecretClientRx;
 import com.tracelink.dnp.sdk.TLApplicationVerticle.InternalDelegate;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
@@ -21,7 +20,7 @@ import com.tracelink.dnp.sdk.events.impl.EventHandlerData;
 import com.tracelink.dnp.sdk.events.impl.EventHandlerData.EventHandlerDataBuilder;
 import com.tracelink.dnp.sdk.models.ApplicationModuleData;
 import com.tracelink.dnp.sdk.models.ApplicationModuleData.ApplicationModuleDataBuilder;
-import com.tracelink.dnp.sdk.smclient.SMClientManger;
+import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.VerticleHelper;
@@ -146,7 +145,7 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
             // because the init process here is supported by a running EM
             var vaultClient = new VaultClient(parent.getRxVertx(), ctx, ctx.configuration(), ctx.log());
             return vaultClient.initialize()
-                        .doOnComplete(() -> SMClientManger.setSecretClientRx(vaultClient))
+                        .doOnComplete(() -> SMClientRxFactory.setSecretClientRx(vaultClient))
                         .toSingle(() -> {
                             return getDefaultContext(builder
                                         .withAuthzClient(clients.authzClient())

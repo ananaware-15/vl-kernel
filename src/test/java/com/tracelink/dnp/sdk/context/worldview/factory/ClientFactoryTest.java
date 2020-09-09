@@ -1,5 +1,9 @@
 package com.tracelink.dnp.sdk.context.worldview.factory;
 
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonParser;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESTypeEnum;
@@ -138,6 +142,17 @@ public class ClientFactoryTest {
         List<AcknowledgedResponse> response = clientFactoryMock.loadElasticsearchMapping(restHighLevelClient);
         assertEquals(true, response.get(0).isAcknowledged());
 
+        Request mappingRequest = new Request("GET",
+                BaseElasticSearchClient.getIndexByType(ESTypeEnum.MUTABLE) + "/_mapping");
+        Response mappingResponse = restHighLevelClient.getLowLevelClient().performRequest(mappingRequest);
+
+        JsonObject mappingJson = JsonObject.fromJson(EntityUtils.toString(mappingResponse.getEntity())).get();
+        assertEquals("text", mappingJson.getJsonObject("mutable")
+                .getJsonObject("mappings")
+                .getJsonObject("properties")
+                .getJsonObject("dnpUser")
+                .getJsonObject("properties")
+                .getJsonObject("username").getString("type"));
     }
 
     @Test(expected = Try.NonFatalException.class)
@@ -161,6 +176,7 @@ public class ClientFactoryTest {
     @Test
     public void testIndexAndSearchDocumentWithStaticMapping() throws Exception {
 
+        // Step #1: Loading mappings
         String dnpUserMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpUser.mapping.json");
         String dnpHikeMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpHike.mapping.json");
         List<String> mappings = List.of(dnpUserMapping, dnpHikeMapping);
@@ -169,6 +185,7 @@ public class ClientFactoryTest {
         List<AcknowledgedResponse> loadResponse = clientFactoryMock.loadElasticsearchMapping(restHighLevelClient);
         assertEquals(true, loadResponse.get(0).isAcknowledged());
 
+        // Step #2: Index documents
         String dnpUserData = ResourceUtils.loadResource("/elasticsearch/data/dnpUser.data.json");
         String dnpHikeData = ResourceUtils.loadResource("/elasticsearch/data/dnpHike.data.json");
 
@@ -178,23 +195,50 @@ public class ClientFactoryTest {
         assertEquals(200, indexResponse.blockingGet().status().getStatus());
         Thread.sleep(3000);
 
+        // Step #3: Get documents count
         Request countRequest = new Request("GET",
                 BaseElasticSearchClient.getIndexByType(ESTypeEnum.MUTABLE) + "/_count");
         Response countResponse = restHighLevelClient.getLowLevelClient().performRequest(countRequest);
-        System.out.println(EntityUtils.toString(countResponse.getEntity()));
+        System.out.println("***** Number of indexed documents: " + EntityUtils.toString(countResponse.getEntity()));
 
+        // Step #4: Get dnpUser document
         Request getRequest = new Request("GET",
                 BaseElasticSearchClient.getIndexByType(ESTypeEnum.MUTABLE) + "/_doc/dnpUser123");
         Response getResponse = restHighLevelClient.getLowLevelClient().performRequest(getRequest);
-        System.out.println(EntityUtils.toString(getResponse.getEntity()));
+        System.out.println("***** dnpUser indexed document *********");
+        printPrettyJson(EntityUtils.toString(getResponse.getEntity()));
 
-        QueryObject queryObject = QueryObject.builder(
+        // Step #5: Search dnpUser documents
+        QueryObject dnpUserQueryObject = QueryObject.builder(
                 "dnpUser",
                 "john")
                 .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
                 .build();
-        SearchResponse searchResponse = elasticsearchClientRx.search(ESTypeEnum.MUTABLE, queryObject).blockingGet();
-        assertEquals(1, searchResponse.getHits().getTotalHits().value);
+        SearchResponse dnpUserSearchResponse = elasticsearchClientRx.search(ESTypeEnum.MUTABLE, dnpUserQueryObject).blockingGet();
+        assertEquals(1, dnpUserSearchResponse.getHits().getTotalHits().value);
+        System.out.println("***** dnpUser search result *********");
+        printPrettyJson(dnpUserSearchResponse.getHits().getAt(0).getSourceAsString());
+
+        // Step #5: Search dnpHike documents
+        QueryObject dnpHikeQueryObject = QueryObject.builder(
+                "dnpHike",
+                "pulpit")
+                .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
+                .build();
+        SearchResponse dnpHikeSearchResponse = elasticsearchClientRx.search(ESTypeEnum.MUTABLE, dnpHikeQueryObject).blockingGet();
+        assertEquals(1, dnpHikeSearchResponse.getHits().getTotalHits().value);
+        System.out.println("***** dnpHike search result *********");
+        printPrettyJson(dnpHikeSearchResponse.getHits().getAt(0).getSourceAsString());
+
+        // Step #5: Search documents with invalid schema param
+        QueryObject dnpQueryObject = QueryObject.builder(
+                "dnp",
+                "pulpit")
+                .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
+                .build();
+        SearchResponse dnpSearchResponse = elasticsearchClientRx.search(ESTypeEnum.MUTABLE, dnpQueryObject).blockingGet();
+        assertEquals(0, dnpSearchResponse.getHits().getTotalHits().value);
+
     }
 
 
@@ -211,6 +255,15 @@ public class ClientFactoryTest {
                     }).forEachOrdered(request::add);
             return request;
         }).flatMap(request -> restHighLevelClientRx.rxBulkAsync(request, RequestOptions.DEFAULT));
+    }
+
+    private void printPrettyJson(String inputJson) {
+        Gson gson = new GsonBuilder().setPrettyPrinting().create();
+        JsonParser jp = new JsonParser();
+        JsonElement je = jp.parse(inputJson);
+        String prettyJsonString = gson.toJson(je);
+
+        System.out.println(prettyJsonString);
     }
 
 }

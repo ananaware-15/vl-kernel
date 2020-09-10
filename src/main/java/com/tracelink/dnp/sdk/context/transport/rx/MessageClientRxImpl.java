@@ -15,6 +15,7 @@ import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRe
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.transport.MessageClientBase;
 import io.reactivex.Completable;
+import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.NotImplementedException;
 
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.CROSS_REGION_HAS_NOT_BEEN_IMPLEMENTED;
@@ -25,8 +26,8 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.CROSS_REGION_HAS_NOT_B
 public class MessageClientRxImpl extends MessageClientBase implements MessageClientRx {
 
     public MessageClientRxImpl(ContextLogger logger, HeadersInternalRequestHeaderV2 header,
-                               ModuleContext moduleContext) {
-        super(logger, header, moduleContext);
+                               ModuleContext moduleContext, Vertx vertx) {
+        super(logger, header, moduleContext, vertx);
     }
 
     /**

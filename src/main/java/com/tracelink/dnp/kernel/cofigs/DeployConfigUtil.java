@@ -2,7 +2,7 @@ package com.tracelink.dnp.kernel.cofigs;
 
 import com.google.common.base.Strings;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.utils.Yaml;
+import com.tracelink.dnp.utils.parser.Yaml;
 import io.vertx.core.json.JsonObject;
 import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
@@ -31,7 +31,9 @@ public class DeployConfigUtil {
         deploymentConfig.setDeploymentTag(deploymentTag);
 
         if (!Strings.isNullOrEmpty(apps)) {
-            AppsConfig appsConfig = Yaml.decodeValue(apps, AppsConfig.class);
+            AppsConfig appsConfig = Yaml.IMPL.decodeValueRelaxed(apps, AppsConfig.class)
+                    .onFailure(err -> LOGGER.error("Failed to decode appConfig", err))
+                    .getOrElseGet(ign -> new AppsConfig());
             deploymentConfig.setAppsConfig(appsConfig);
         }
         return deploymentConfig;

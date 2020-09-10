@@ -269,6 +269,28 @@ public class ConfigParseTest {
     }
 
     @Test
+    public void testAdditionalConfigNoDecodeException() {
+        String depolymentConfigStr = "{\n" +
+                "\t\"deploymentName\": \"dep1\",\n" +
+                "\t\"deploymentTag\": \"tag1\",\n" +
+                "\t\"appsYaml\": \"apps:\\n- name: app1\\n  modules:\\n    - name: module1\\n      buildName: build1\\n      moduleType: java\\n      jsfile: js.zip\\n      provider: tl\\n      jarfile: " +
+                "\\\"jar1\\\"\"\n" +
+                "}";
+        JsonObject config = new JsonObject(depolymentConfigStr);
+        DeploymentConfig deploymentConfig = DeployConfigUtil.parseConfig(config);
+        ApplicationConfig applicationConfig = deploymentConfig.getAppsConfig().getApps().get(0);
+
+        List<ModuleContext> moduleContexts = DeployConfigUtil.createModuleContexts(applicationConfig);
+        ModuleContext moduleContext = moduleContexts.get(0);
+
+        assertEquals(moduleContext.getAppName(), "app1");
+        assertEquals(moduleContext.getBuildName(), "build1");
+        assertEquals(moduleContext.getModuleName(), "module1");
+        assertEquals(moduleContext.getProvider(), "tl");
+        assertEquals(moduleContext.getJar(), "jar1");
+    }
+
+    @Test
     public void createModuleContextsTest2() {
         String depolymentConfigStr = "{\n" +
                 "\t\"appsYaml\": \"apps:\\n  - name: app1\\n    modules:\\n      - name: module1\\n        buildName:" +

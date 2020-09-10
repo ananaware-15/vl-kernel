@@ -71,7 +71,9 @@
 //        // load schemas
 //        List<String> schemas = new ArrayList<>();
 //        String userSchemaStr = ResourceUtils.loadResource("s3/schemas/user-schema.json");
+//        String userSchemaV2Str = ResourceUtils.loadResource("s3/schemas/user-schema-v2.json");
 //        schemas.add(userSchemaStr);
+//        schemas.add(userSchemaV2Str);
 //
 //        SchemaValidator schemaValidator = new SchemaValidator();
 //        Try.run(() -> {
@@ -694,6 +696,78 @@
 //                .test().awaitCount(1);
 //        Assert.assertNotNull(out2[0]);      // expecting the result
 //        Assert.assertNull(err2[0]);
+//    }
+//
+//    @Test
+//    public void testUpdateModeledData_MultiVersionSchema() {
+//        System.out.println("-- testUpdateModeledData_MultiVersionSchema --");
+//        String testKey = "test-json-object";
+//        JsonObject jsonObjectV2 = new JsonObject()
+//                .put("schemaId", "user-schema.json")
+//                .put("schemaVersion", 2)
+//                .put("data", new JsonObject()
+//                        .put("firstName", "New Mickey")
+//                        .put("lastName", "Mouse")
+//                        .put("phone", "1234567890")
+//                        .put("email", "micky@mouse.com")
+//                        .put("address", new JsonObject()
+//                                .put("addressLine1", "123 New Street")
+//                                .put("addressLine2", "Suite 100")
+//                                .put("city", "Boston")
+//                                .put("state", "Massachusetts")
+//                                .put("country", "USA")
+//                                .put("zip", 12345)
+//                        )
+//                );
+//
+//        // try to update the object with schema version 2
+//        final Object[] out1 = {null};
+//        final Throwable[] err1 = {null};
+//        s3ClientRxUnderTest.updateModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObjectV2, S3Options.builder().build())
+//                .doOnSuccess(response -> {
+//                    out1[0] = response;
+//                    System.out.println(String.format("Added %s, eTag = %s", testKey, response.eTag()));
+//                })
+//                .doOnError(throwable -> {
+//                    err1[0] = throwable;
+//                    System.out.println(String.format("Error in testUpdateModeledData_MultiVersionSchema, key:%s, error:%s", testKey, throwable));
+//                })
+//                .test().awaitCount(1);
+//        Assert.assertNotNull(out1[0]);          // expecting the result
+//        Assert.assertNull(err1[0]);
+//
+//        JsonObject jsonObjectV1 = new JsonObject()
+//                .put("schemaId", "user-schema.json")
+//                .put("schemaVersion", 1)
+//                .put("data", new JsonObject()
+//                        .put("firstName", "New Mickey")
+//                        .put("lastName", "Mouse")
+//                        .put("phone", "1234567890")
+//                        .put("address", new JsonObject()
+//                                .put("addressLine1", "123 New Street")
+//                                .put("addressLine2", "Suite 100")
+//                                .put("city", "Boston")
+//                                .put("state", "Massachusetts")
+//                                .put("country", "USA")
+//                                .put("zip", 12345)
+//                        )
+//                );
+//
+//        // try to update the object with schema version 1 (must fail - cannot update to a lower version of the schema)
+//        final Object[] out2 = {null};
+//        final Throwable[] err2 = {null};
+//        s3ClientRxUnderTest.updateModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObjectV1, S3Options.builder().build())
+//                .doOnSuccess(response -> {
+//                    out2[0] = response;
+//                    System.out.println(String.format("Added %s, eTag = %s", testKey, response.eTag()));
+//                })
+//                .doOnError(throwable -> {
+//                    err2[0] = throwable;
+//                    System.out.println(String.format("Error in testUpdateModeledData_MultiVersionSchema, key:%s, error:%s", testKey, throwable));
+//                })
+//                .test().awaitCount(1);
+//        Assert.assertNull(out2[0]);
+//        Assert.assertNotNull(err2[0]);             // expecting to fail
 //    }
 //
 //    @Test

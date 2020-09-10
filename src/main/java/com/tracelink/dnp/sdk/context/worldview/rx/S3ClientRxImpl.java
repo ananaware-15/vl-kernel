@@ -6,6 +6,7 @@ import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.ListS3ObjectsResponse;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.context.worldview.BaseS3Client;
 import com.tracelink.dnp.sdk.context.worldview.common.S3MetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
@@ -382,12 +383,48 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         return Single.error(accessDeniedException());
                     }
 
+                    // need to remove the prefix "schema" in schema-defined attributes
+                    Map<String, String> metadataFromS3WithPrefix = convertMetadataKeysToCamelCase(metadataFromS3);
+                    metadataFromS3 = new HashMap<>();
+                    for (String key : metadataFromS3WithPrefix.keySet()) {
+                        // schema-defined attributes will have "schema" prefix
+                        // need to remove the prefix before returning
+                        if (key.startsWith("schema-")) {
+                            String keyWithoutPrefix = key.split("schema-")[1];
+                            metadataFromS3.put(keyWithoutPrefix, metadataFromS3WithPrefix.get(key));
+                        } else {
+                            metadataFromS3.put(key, metadataFromS3WithPrefix.get(key));
+                        }
+                    }
+
                     // validate jsonObject
                     String schemaId;
                     int schemaVersion;
                     try {
                         schemaId = getSchemaIdFromJsonObject(jsonObject);
                         schemaVersion = getSchemaVersionFromJsonObject(jsonObject);
+
+                        // check schemaId
+                        if (isEmpty(schemaId)) {
+                            contextLogger.error("Invalid schemaId: Is empty");
+                            return Single.error(new BadRequestException("Invalid schemaId: Is empty"));
+                        }
+                        String schemaIdFromMetadata = metadataFromS3.get("schemaId");
+                        if (!schemaId.equals(schemaIdFromMetadata)) {
+                            contextLogger.error("Invalid schemaId: Must be same as the previous one");
+                            return Single.error(new BadRequestException("Invalid schemaId: "
+                                    + "Must be same as the previous one"));
+                        }
+
+                        // schemaVersion cannot be lower than the previous version
+                        int schemaVersionFromMetadata = Integer.parseInt(metadataFromS3.get("schemaVersion"));
+                        if (schemaVersion < schemaVersionFromMetadata) {
+                            contextLogger.error("Invalid schemaVersion: "
+                                    + "Cannot update to a lower version of the schema");
+                            return Single.error(new BadRequestException("Invalid schemaVersion: "
+                                    + "Cannot update to a lower version of the schema"));
+                        }
+
                         Schema schema = schemaValidator.getSchema(schemaId, schemaVersion);
                         if (schema == null) {
                             return Single.error(schemaNotFoundException(schemaId, schemaVersion));

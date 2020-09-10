@@ -1,6 +1,5 @@
 //package com.tracelink.dnp.sdk.context.worldview;
 //
-//import com.google.common.collect.Sets;
 //import com.tracelink.dnp.api.context.headers.EventHeaders;
 //import com.tracelink.dnp.api.context.worldview.s3.ListS3ObjectsResponse;
 //import com.tracelink.dnp.api.context.worldview.s3.S3Options;
@@ -9,7 +8,6 @@
 //import com.tracelink.dnp.utils.ResourceUtils;
 //import com.tracelink.dnp.utils.functional.Try;
 //import com.tracelink.dnp.utils.parser.JsonObject;
-//import com.tracelink.wv.common.util.Guid;
 //import com.tracelink.wv.utils.schema.SchemaValidator;
 //import io.micrometer.core.instrument.MeterRegistry;
 //import io.vertx.micrometer.MicrometerMetricsOptions;
@@ -30,7 +28,6 @@
 //import java.util.List;
 //import java.util.Map;
 //import java.util.Random;
-//import java.util.Set;
 //
 //import static org.junit.Assert.assertNotNull;
 //
@@ -67,7 +64,9 @@
 //        // load schemas
 //        List<String> schemas = new ArrayList<>();
 //        String userSchemaStr = ResourceUtils.loadResource("s3/schemas/user-schema.json");
+//        String userSchemaV2Str = ResourceUtils.loadResource("s3/schemas/user-schema-v2.json");
 //        schemas.add(userSchemaStr);
+//        schemas.add(userSchemaV2Str);
 //
 //        SchemaValidator schemaValidator = new SchemaValidator();
 //        Try.run(() -> {
@@ -464,6 +463,64 @@
 //            Assert.assertNotNull(result);
 //        } catch (Exception e) {
 //            Assert.fail();
+//        }
+//    }
+//
+//    @Test
+//    public void testUpdateModeledData_MultiVersionSchema() {
+//        System.out.println("-- testUpdateModeledData_MultiVersionSchema --");
+//        String testKey = "test-json-object";
+//        JsonObject jsonObjectV2 = new JsonObject()
+//                .put("schemaId", "user-schema.json")
+//                .put("schemaVersion", 2)
+//                .put("data", new JsonObject()
+//                        .put("firstName", "New Mickey")
+//                        .put("lastName", "Mouse")
+//                        .put("phone", "1234567890")
+//                        .put("email", "micky@mouse.com")
+//                        .put("address", new JsonObject()
+//                                .put("addressLine1", "123 New Street")
+//                                .put("addressLine2", "Suite 100")
+//                                .put("city", "Boston")
+//                                .put("state", "Massachusetts")
+//                                .put("country", "USA")
+//                                .put("zip", 12345)
+//                        )
+//                );
+//
+//        // try to update the object with schema version 2
+//        try {
+//            PutObjectResponse response =
+//                    s3ClientUnderTest.updateModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObjectV2, S3Options.builder().build()).get();
+//            Assert.assertNotNull(response);
+//        } catch (Exception e) {
+//            Assert.fail();
+//        }
+//
+//        JsonObject jsonObjectV1 = new JsonObject()
+//                .put("schemaId", "user-schema.json")
+//                .put("schemaVersion", 1)
+//                .put("data", new JsonObject()
+//                        .put("firstName", "New Mickey")
+//                        .put("lastName", "Mouse")
+//                        .put("phone", "1234567890")
+//                        .put("address", new JsonObject()
+//                                .put("addressLine1", "123 New Street")
+//                                .put("addressLine2", "Suite 100")
+//                                .put("city", "Boston")
+//                                .put("state", "Massachusetts")
+//                                .put("country", "USA")
+//                                .put("zip", 12345)
+//                        )
+//                );
+//
+//        // try to update the object with schema version 1 (must fail - cannot update to a lower version of the schema)
+//        try {
+//            PutObjectResponse response =
+//                    s3ClientUnderTest.updateModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObjectV1, S3Options.builder().build()).get();
+//            Assert.fail();
+//        } catch (Exception e) {
+//            Assert.assertNotNull(e);
 //        }
 //    }
 //

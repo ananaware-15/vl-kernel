@@ -66,7 +66,7 @@ public class TLPolicyClientImpl implements PolicyClient {
         for (String curPolicy : availablePolicies) {
             Boolean curVerificationRes = Try.of(() -> policyUtils
                     .verifySinglePolicy(curPolicy, opaInputJson.toJson().toString())
-                    .doOnError(err -> defaultLogger.error("Failed to verify policy " + err))
+                    .doOnError(err -> defaultLogger.error("Failed to verify policy ", err))
                     .blockingGet())
                     .orElseThrow(ex ->
                             new HttpCodedException(HandlerErrorCode._500_INTERNAL_SERVER_ERROR, ex.getMessage()));

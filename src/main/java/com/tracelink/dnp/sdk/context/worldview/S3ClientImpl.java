@@ -14,7 +14,6 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.schema.Schema;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import com.tracelink.wv.utils.util.json.JsonUtils;
-import io.reactivex.Single;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import software.amazon.awssdk.core.ResponseBytes;

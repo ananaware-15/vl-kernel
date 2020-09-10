@@ -22,7 +22,7 @@ import com.tracelink.dnp.sdk.events.impl.EventHandlerData;
 import com.tracelink.dnp.sdk.events.impl.EventHandlerData.EventHandlerDataBuilder;
 import com.tracelink.dnp.sdk.models.ApplicationModuleData;
 import com.tracelink.dnp.sdk.models.ApplicationModuleData.ApplicationModuleDataBuilder;
-import com.tracelink.dnp.sdk.smclient.SMClientManger;
+import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.VerticleHelper;
@@ -160,16 +160,16 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
             // because the init process here is supported by a running EM
             var vaultClient = new VaultClient(parent.getRxVertx(), ctx, ctx.configuration(), ctx.log());
             return vaultClient.initialize()
-                    .doOnComplete(() -> SMClientManger.setSecretClientRx(vaultClient))
-                    .toSingle(() -> {
-                        return getDefaultContext(builder
-                                .withAuthzClient(clients.authzClient())
-                                .withAWSClient(clients.awsClient())
-                                .withDatabase(clients.database())
-                                .withEvents(clients.events())
-                                .withSecretClientRx(vaultClient)
-                                .build());
-                    });
+                        .doOnComplete(() -> SMClientRxFactory.setSecretClientRx(vaultClient))
+                        .toSingle(() -> {
+                            return getDefaultContext(builder
+                                        .withAuthzClient(clients.authzClient())
+                                        .withAWSClient(clients.awsClient())
+                                        .withDatabase(clients.database())
+                                        .withEvents(clients.events())
+                                        .withSecretClientRx(vaultClient)
+                                        .build());
+                        });
         } else {
             defaultLogger.warn("skip init smClientRx, "
                     + "applicationName: " + appName + " enableSMClient: " + enableSMClient);

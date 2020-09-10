@@ -94,7 +94,7 @@ public class TLDBClientJsTest extends JsTestBase  {
 
         PowerMockito.when(contextSpy.worldview()).thenReturn(worldview);
 
-        jsEntity = createEntity(new DnpContextJs(contextSpy));
+        jsEntity = createEntity(new DnpContextJs(contextSpy, moduleContext));
     }
 
     @Test

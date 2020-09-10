@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.context.js.rx;
 import com.tracelink.dnp.api.context.js.rx.JavaScriptClientRx;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.graal.GraalContextPool;
 import com.tracelink.dnp.sdk.graal.GraalContextPoolBuilder;
@@ -17,6 +18,7 @@ import java.util.Objects;
 
 public class JavaScriptClientRxImpl implements JavaScriptClientRx {
     private final GraalContextPool graalContextPool;
+    private final ModuleContext moduleContext;
 
     /**
      * @param builder the DnpContextBuilder.
@@ -26,6 +28,7 @@ public class JavaScriptClientRxImpl implements JavaScriptClientRx {
                 builder.getLogger(),
                 builder.getModuleContext(),
                 GraalContextPoolBuilder.PoolType.BOTTOMLESS);
+        moduleContext = builder.getModuleContext();
     }
 
     /**
@@ -55,7 +58,7 @@ public class JavaScriptClientRxImpl implements JavaScriptClientRx {
         MutablePair<DnpContextJs, Object> pair = new MutablePair<>();
         Object[] argsAsValues = Arrays.stream(functionArguments)
                 .map(arg -> arg instanceof DnpContextRx
-                            ? pair.left = new DnpContextJs((DnpContextRx) arg)
+                            ? pair.left = new DnpContextJs((DnpContextRx) arg, moduleContext)
                             : JsUtils.wrapAnyObjectForJavaScript(arg))
                 .toArray();
 

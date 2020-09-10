@@ -26,7 +26,7 @@ import com.tracelink.dnp.sdk.events.client.TLEventClient;
 import com.tracelink.dnp.sdk.exceptions.DnpContextInitializationException;
 import com.tracelink.dnp.sdk.healthcheck.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
-import com.tracelink.dnp.sdk.smclient.SMClientManger;
+import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -340,7 +340,7 @@ public class EventUtils {
         }
 
         Maybe<DefaultClients.DefaultClientsBuilder> secretBuilder = wvBuilder
-                .map(bld -> builder.withSecretClientRx(SMClientManger.getSecretClientRx()));
+                .map(bld -> builder.withSecretClientRx(SMClientRxFactory.getSecretClientRx()));
 
         Maybe<DefaultClients.DefaultClientsBuilder> authzBuilder =
                     createTLAuthzClient(headers, contextLogger, vaultKeyLoader)

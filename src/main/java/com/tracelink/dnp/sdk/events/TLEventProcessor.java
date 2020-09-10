@@ -554,7 +554,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
             return input.handlerContext().client()
                     .authzClient().rxPolicyClient().verify(policyName,
                             input.handlerContext(),payload)
-                    .doOnError(err -> defaultLogger.error("policy validation could not be performed" + err));
+                    .doOnError(err -> defaultLogger.error("policy validation could not be performed", err));
         } else {
             return Single.just(true);
         }

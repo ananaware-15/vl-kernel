@@ -6,8 +6,7 @@ import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRe
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.context.ContextTestHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.worldview.TLDBClientsCache;
-import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientsRxCache;
+import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.healthcheck.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.utils.ErrorHandlingUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -75,8 +74,7 @@ public class ProcessorTestBase extends ContextTestHelper {
         defaultConfig.put("initialInternalDataSpace", "test");
         defaultConfig.put("initialOutboundDataSpace", "test");
 
-        TLDBClientsCache.getInstance().init(vertx);
-        TLDBClientsRxCache.getInstance().init(vertx);
+        TLDBDelegatorsCache.getInstance().init(vertx);
         ProcessorTestHelper.init(vertx, defaultConfig, vaultKeyLoader);
     }
 

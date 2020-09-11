@@ -128,7 +128,6 @@ public class EventClientBase {
 
         JsonObject payload = Optional.ofNullable(event.payload()).orElse(new JsonObject());
 
-
         BiFunction<Throwable, Integer, Pair<Throwable, Integer>> zip = (ex, retryCount) -> {
             logger.error("Failure response count:{} ex:{}", retryCount, ex.getClass().getSimpleName());
             if (retryCount >= EnvironmentUtils.getEventRetries()) {

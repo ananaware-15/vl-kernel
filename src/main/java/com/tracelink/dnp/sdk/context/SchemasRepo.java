@@ -11,30 +11,41 @@ import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.io.IOUtils;
+import org.apache.commons.lang3.tuple.Pair;
 
 import javax.annotation.Nonnull;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.URL;
+import java.nio.charset.Charset;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
-import static com.tracelink.dnp.sdk.TLApplicationVerticle.RELATIONSHIPS_KEY;
-import static com.tracelink.dnp.sdk.TLApplicationVerticle.TYPES_KEY;
 import static com.tracelink.dnp.sdk.TLApplicationVerticle.ES_MAPPINGS_KEY;
 
 
 public class SchemasRepo implements TLCache {
-
-    private ConcurrentHashMap<String, Map<String, String>> schemasCache;
-    private ContextLogger contextLogger;
+    public static final String TYPES_KEY = "types";
+    public static final String RELATIONSHIPS_KEY = "relationships";
+    private static final List<String> SCHEMA_DIRS = Collections.unmodifiableList(
+            Lists.newArrayList(
+                    "/schemas/types",
+                    "/schemas/relationships",
+                    "/schemas/events"));
+    private final ConcurrentHashMap<String, Map<String, String>> schemasCache;
+    private final ContextLogger contextLogger;
     private static SchemasRepo INSTANCE = null;
     private static final Object LOCK = new Object();
-    private Vertx vertx;
-    private List<SchemaRepoObserver> observers;
+    private final Vertx vertx;
+    private final List<SchemaRepoObserver> observers;
 
     private SchemasRepo(Vertx vertx, ContextLogger contextLogger) {
         schemasCache = new ConcurrentHashMap<>();
@@ -45,7 +56,8 @@ public class SchemasRepo implements TLCache {
 
     /**
      * Get the singleton instance
-     * @param vertx - The vertx instance
+     *
+     * @param vertx         - The vertx instance
      * @param contextLogger - The logger to use with the schema repo instance
      * @return schemaRepo
      */
@@ -78,11 +90,11 @@ public class SchemasRepo implements TLCache {
      */
     public Single<Map<String, String>> getSchemasFromResource(Class<?> clazz) {
 
-        return Single.just(clazz.getClassLoader().getResource("schemas"))
+        return Single.fromCallable(() -> clazz.getClassLoader().getResource("schemas"))
                 .doOnError(ex -> contextLogger.error("Failed to load directory", ex))
-                .map(resourceURL -> resourceURL.toURI())
-                .map(uri -> Paths.get(uri))
-                .flatMap(dirPath -> getSchemasFromDirPath(dirPath));
+                .map(URL::toURI)
+                .map(Paths::get)
+                .flatMap(this::getSchemasFromDirPath);
     }
 
     /**
@@ -115,7 +127,7 @@ public class SchemasRepo implements TLCache {
      * @param path - file path
      * @return - string
      */
-    public String readContentAsStringFromPath(Path path) {
+    private String readContentAsStringFromPath(Path path) {
         return Try.of(() -> new String(Files.readAllBytes(path)))
                 .getOrElseGet(error -> {
                     String errMsg = String.format("fail to read content as string from the schema %s", path);
@@ -158,11 +170,11 @@ public class SchemasRepo implements TLCache {
 
     /**
      * Method to get list of schemas for types and relationships only
-     *
-     *  We extract schemas for objects which will be saved into worldview.
-     *    There are 2 paths required:
-     *      1. schemas/types
-     *      2. schemas/relationships
+     * <p>
+     * We extract schemas for objects which will be saved into worldview.
+     * There are 2 paths required:
+     * 1. schemas/types
+     * 2. schemas/relationships
      *
      * @param appName app name
      * @return List of Json Schemas as strings
@@ -241,7 +253,7 @@ public class SchemasRepo implements TLCache {
                     String msg = String.format("Failed to load schema for event: "
                             + "%s and application: %s", eventName, appName);
                     contextLogger.error(msg);
-                    return Maybe.<String>error(new BadRequestException(msg));
+                    return Maybe.error(new BadRequestException(msg));
                 });
     }
 
@@ -257,15 +269,15 @@ public class SchemasRepo implements TLCache {
             var schemasForApp = schemasCache.getOrDefault(appName, Maps.newHashMap());
             schemasForApp.putAll(mapOfEventAndSchema);
             Try.run(() -> schemasCache.put(appName, schemasForApp))
-                        .onSuccess(() -> {
-                            notify(appName, schemasForApp);
-                            promise.complete();
-                        })
-                        .onFailure(promise::fail);
+                    .onSuccess(() -> {
+                        notify(appName, schemasForApp);
+                        promise.complete();
+                    })
+                    .onFailure(promise::fail);
         })
-        .doOnError(ex -> contextLogger.error("Failed to load schemas in memory", ex))
-        .ignoreElement()
-        .onErrorComplete();
+                .doOnError(ex -> contextLogger.error("Failed to load schemas in memory", ex))
+                .ignoreElement()
+                .onErrorComplete();
     }
 
     private void notify(String appName, Map<String, String> newItems) {
@@ -283,5 +295,137 @@ public class SchemasRepo implements TLCache {
 
     public void removeListener(SchemaRepoObserver observer) {
         this.observers.remove(observer);
+    }
+
+    /**
+     * Method to load JS handlers schemas from file locations to cache
+     *
+     * @param moduleContext ModuleContext used for getting app and module name
+     * @param moduleClass   Class used to load resources
+     * @return Completable
+     */
+    public Completable loadJarSchemasToCacheRepo(ModuleContext moduleContext, Class<?> moduleClass) {
+        return loadSchemasToCacheRepo(moduleContext, new JarInputStreamFetcher(moduleClass));
+    }
+
+    /**
+     * Method to load JAR handlers schemas from file locations to cache
+     *
+     * @param moduleContext   ModuleContext used for getting app and module name
+     * @return Completable
+     */
+    public Completable loadJsSchemasToCacheRepo(ModuleContext moduleContext) {
+        String moduleDirectory = moduleContext.getDeployedAt();
+        List<String> schemasDirs = SCHEMA_DIRS.stream()
+                .map(dir -> (moduleDirectory + dir).replace("//", "/"))
+                .collect(Collectors.toList());
+        return loadSchemasToCacheRepo(moduleContext, new JsInputStreamFetcher(schemasDirs));
+    }
+
+    private Completable loadSchemasToCacheRepo(ModuleContext moduleContext, InputStreamFetcher inputStreamFetcher) {
+        String appName = moduleContext.getAppName();
+        String moduleName = moduleContext.getModuleName();
+        return listTypesRelationshipsAndEvents(inputStreamFetcher)
+                .flatMapCompletable(listOfRelationshipsAndEvents ->
+                        Observable.fromIterable(listOfRelationshipsAndEvents)
+                                .flatMapSingle(filePath ->
+                                        Single.fromCallable(() -> inputStreamFetcher.getContent(filePath))
+                                                .map(schema -> {
+                                                    // saving folder name and event name as key
+                                                    // eg events/something.json.v1, types/something.json.v2
+                                                    String[] locationArray = filePath.split("/");
+                                                    int length = locationArray.length;
+                                                    String key = locationArray[length - 2] + "/"
+                                                            + locationArray[length - 1];
+                                                    return Pair.of(key, schema);
+                                                }))
+                                .toMap(Pair::getLeft, Pair::getRight)
+                                .flatMapCompletable(mapOfTypesAndSchema ->
+                                        appendSchemasForApp(appName, mapOfTypesAndSchema)))
+                //printing schemas that were loaded
+                .andThen(getSchemasForApp(appName)
+                        .doOnSuccess(schemasForApp -> {
+                            contextLogger.info("{} schemas loaded for app:{} from module:{}",
+                                    schemasForApp.size(), appName, moduleName);
+                            contextLogger.info("The schemas are listed below:");
+                            schemasForApp.forEach((eventName, schema) ->
+                                    contextLogger.info("Schema for: " + eventName));
+                            contextLogger.info("Done listing all schemas");
+                        })
+                )
+                .ignoreElement();
+    }
+
+    /**
+     * Helper method to return list of file location containing schema for events, types and relationships
+     *
+     * @param inputStreamFetcher the input stream fetcher.
+     * @return List of String
+     */
+    private static Single<List<String>> listTypesRelationshipsAndEvents(InputStreamFetcher inputStreamFetcher) {
+        return Observable.fromIterable(inputStreamFetcher.getSchemasDirectories())
+                .flatMapIterable(location -> {
+                    try (InputStream resourceStream = inputStreamFetcher.getInputStream(location)) {
+                        return Try.of(() -> IOUtils.readLines(resourceStream, Charset.defaultCharset()))
+                                .orElse(Lists.newArrayList())
+                                .stream()
+                                .map(str -> location + "/" + str)
+                                .collect(Collectors.toList());
+                    } catch (Exception ex) {
+                        return Lists.newArrayList();
+                    }
+                })
+                .toList();
+    }
+
+    private abstract static class InputStreamFetcher {
+        private final List<String> schemasDirectories;
+
+        InputStreamFetcher(List<String> schemasDirectories) {
+            this.schemasDirectories = schemasDirectories;
+        }
+
+        abstract InputStream getInputStream(String filePath) throws IOException;
+
+        List<String> getSchemasDirectories() {
+            return this.schemasDirectories;
+        }
+
+        String getContent(String filePath) {
+            final String sanitizedFilePath = !filePath.startsWith("/") && !filePath.startsWith(".")
+                                             ? "/" + filePath
+                                             : filePath;
+            return Try.of(() -> {
+                try (InputStream is = getInputStream(sanitizedFilePath)) {
+                    return IOUtils.toString(is, Charset.defaultCharset());
+                }
+            }).orElse("");
+        }
+    }
+
+    @SuppressWarnings("rawtypes")
+    private static class JarInputStreamFetcher extends InputStreamFetcher {
+        private final Class clazz;
+
+        private JarInputStreamFetcher(Class clazz) {
+            super(SCHEMA_DIRS);
+            this.clazz = clazz;
+        }
+
+        public InputStream getInputStream(String filePath) {
+            return this.clazz.getResourceAsStream(filePath);
+        }
+    }
+
+    private static class JsInputStreamFetcher extends InputStreamFetcher {
+
+        private JsInputStreamFetcher(List<String> schemasDirectories) {
+            super(schemasDirectories);
+        }
+
+        @Override
+        public InputStream getInputStream(String filePath) throws IOException {
+            return Paths.get(filePath).toUri().toURL().openStream();
+        }
     }
 }

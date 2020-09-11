@@ -7,14 +7,14 @@ import org.apache.commons.collections4.MapUtils;
 
 import java.util.Map;
 
-@SuppressWarnings("unused")
+import static org.apache.commons.lang3.StringUtils.EMPTY;
+
 public class JsError {
     private String id;
     private String name;
     private String message;
 
-    public JsError() {
-        this.id = JsPromiseBase.SIG;
+    private JsError() {
     }
 
     /**
@@ -36,9 +36,9 @@ public class JsError {
      */
     public static JsError fromMap(Map<String, Object> map) {
         return new JsError()
-                .withId(MapUtils.getString(map, "id", JsPromiseBase.SIG))
-                .withName(MapUtils.getString(map, "name", ""))
-                .withMessage(MapUtils.getString(map, "message", ""));
+                .withId(MapUtils.getString(map, "id", EMPTY))
+                .withName(MapUtils.getString(map, "name", EMPTY))
+                .withMessage(MapUtils.getString(map, "message", EMPTY));
     }
 
     public String getId() {

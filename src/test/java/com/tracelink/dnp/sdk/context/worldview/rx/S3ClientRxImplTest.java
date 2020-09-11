@@ -13,6 +13,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
+import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.vertx.core.json.JsonObject;
 import java.util.HashMap;
 import java.util.Map;
@@ -93,6 +94,7 @@ public class S3ClientRxImplTest {
     private static S3AsyncClient s3AsyncClient;
     private static S3ClientBuilder s3ClientBuilder;
     private static S3AsyncClientBuilder s3AsyncClientBuilder;
+    private static SchemaValidator schemaValidator;
 
     @BeforeClass
     public static void before() {
@@ -146,7 +148,7 @@ public class S3ClientRxImplTest {
 
         AwsClientConfiguration awsClientConfig = AwsClientConfigRegistry.getConfig(contextLogger,
                 ModuleContext.fromConfig(new JsonObject()));
-        s3ClientRxImpl = new S3ClientRxImpl(DATASPACE, APP_NAME, awsClientConfig, contextLogger);
+        s3ClientRxImpl = new S3ClientRxImpl(DATASPACE, APP_NAME, s3Client, s3AsyncClient, awsClientConfig, contextLogger, schemaValidator);
         spiedS3ClientRxImpl = spy(s3ClientRxImpl);
     }
     @Ignore

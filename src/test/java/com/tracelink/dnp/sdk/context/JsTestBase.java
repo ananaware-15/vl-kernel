@@ -63,6 +63,7 @@ public class JsTestBase extends ContextTestHelper {
 
     protected DnpContextJs dnpContextJs;
     protected DnpContextRx dnpContext;
+    protected ModuleContext moduleContext;
 
     private final String sourceCodeLocation;
 
@@ -129,7 +130,7 @@ public class JsTestBase extends ContextTestHelper {
         defaultConfig.put("initialOutboundDataSpace", "test");
 
         HeadersInternalRequestHeaderV2 header = createRequestHeader();
-        ModuleContext moduleContext = buildModuleContext();
+        moduleContext = buildModuleContext();
 
         dnpContext = (DnpContextRx) DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
                 .withConfig(defaultConfig)
@@ -139,7 +140,7 @@ public class JsTestBase extends ContextTestHelper {
                 .withVertx(vertx)
                 .buildRx()
                 .blockingGet();
-        dnpContextJs = new DnpContextJs(dnpContext);
+        dnpContextJs = new DnpContextJs(dnpContext, moduleContext);
     }
 
     @AfterClass
@@ -198,7 +199,7 @@ public class JsTestBase extends ContextTestHelper {
                 .withTimestamp(utcNow());
     }
 
-    protected static ModuleContext buildModuleContext() {
+    protected ModuleContext buildModuleContext() {
         return ModuleContext.builder().withApplicationId(uuid()).withAppName("test").withDeployedAt(".").build();
     }
 
@@ -208,7 +209,7 @@ public class JsTestBase extends ContextTestHelper {
 
     protected static GraalContextPool createGraalContextPool(ContextLogger logger) {
         GraalEngine graalEngine = new GraalEngine(vertx, logger);
-        ModuleContext moduleContext = buildModuleContext();
+        ModuleContext moduleContext = ModuleContext.builder().withApplicationId(uuid()).withAppName("test").withDeployedAt(".").build();
         return GraalContextPool.builder().withEngine(graalEngine).withModuleContext(moduleContext).build();
     }
 }

@@ -418,6 +418,8 @@
 //        JsonObject jsonObject = new JsonObject()
 //                .put("schemaId", "user-schema.json")
 //                .put("schemaVersion", 1)
+//                .put("dataVersion", 123)
+//                .put("description", "hello world")
 //                .put("data", new JsonObject()
 //                        .put("firstName", "Donald")
 //                        .put("lastName", "Duck")
@@ -451,7 +453,7 @@
 //        Assert.assertNull(err1[0]);
 //
 //        // get the object
-//        final Object[] out2 = {null};
+//        final JsonObject[] out2 = {null};
 //        final Throwable[] err2 = {null};
 //        final Boolean[] empty2 = {false};
 //        s3ClientRxUnderTest.getModeledObject(S3TypeEnum.DYNAMIC, testKey)
@@ -472,6 +474,12 @@
 //                .test().awaitCount(1);
 //        Assert.assertNotNull(out2[0]);          // expecting the result
 //        Assert.assertNull(err2[0]);
+//
+//        // must contain all the metadata attributes
+//        Assert.assertTrue(out2[0].containsKey("schemaId"));
+//        Assert.assertTrue(out2[0].containsKey("schemaVersion"));
+//        Assert.assertTrue(out2[0].containsKey("dataVersion"));
+//        Assert.assertTrue(out2[0].containsKey("description"));
 //    }
 //
 //    @Test

@@ -604,13 +604,12 @@ public abstract class BaseS3Client {
         JsonObject jsonObject = new JsonObject();
 
         // add metadata
-        Map<String, String> metadataWithoutPrefix = removeSchemaPrefixFromMetadata(metadata);
-        metadataWithoutPrefix.keySet().forEach(key -> {
+        metadata.keySet().forEach(key -> {
             // add only schema-defined attributes
             // schema-defined attributes will have "schema" prefix
             if (key.startsWith("schema-")) {
                 String keyWithoutPrefix = key.substring("schema-".length());
-                jsonObject.put(keyWithoutPrefix, metadataWithoutPrefix.get(key));
+                jsonObject.put(keyWithoutPrefix, metadata.get(key));
             }
         });
 

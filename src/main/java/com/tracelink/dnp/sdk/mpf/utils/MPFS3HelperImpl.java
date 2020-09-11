@@ -11,14 +11,16 @@ import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.worldview.rx.AwsHubRx;
+import com.tracelink.dnp.sdk.context.headers.HeadersImpl;
+import com.tracelink.dnp.sdk.context.worldview.factory.S3ClientRxFactory;
 import com.tracelink.dnp.sdk.mpf.message.MPFContextInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFKafkaMessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
-import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
-import software.amazon.awssdk.services.s3.model.PutObjectResponse;
+import io.vertx.reactivex.core.Vertx;
+
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.MPF_SYSTEM_NAME;
 
 /**
  * Mpf s3 helper class handles retrieving and storing mpf messages to and from s3.
@@ -31,16 +33,19 @@ public class MPFS3HelperImpl implements MPFS3Helper {
             "MPFS3Helper returned an empty response.";
     private final ContextLogger contextLogger;
     private final ModuleContext moduleContext;
+    private final Vertx vertx;
 
     /**
      * Parameterized Constructor.
      *
      * @param contextLogger the context logger.
      * @param moduleContext the moduleContext.
+     * @param vertx the vertx instance
      */
-    public MPFS3HelperImpl(ContextLogger contextLogger, ModuleContext moduleContext) {
+    public MPFS3HelperImpl(ContextLogger contextLogger, ModuleContext moduleContext, Vertx vertx) {
         this.moduleContext = moduleContext;
         this.contextLogger = contextLogger;
+        this.vertx = vertx;
     }
 
     /**
@@ -50,8 +55,15 @@ public class MPFS3HelperImpl implements MPFS3Helper {
      * @return  a Single message internal from s3.
      */
     public Single<MessageInternal> getMPFMessageFromS3(MPFKafkaMessageInternal mpfKafkaMessageInternal) {
-        S3ClientRx s3Client = AwsHubRx.getInstance(contextLogger, moduleContext)
-                .getS3ClientRx(mpfKafkaMessageInternal.getDnpMessageHeaderInternal());
+        var headers = MessageUtils
+                .getHeadersFromMessage(mpfKafkaMessageInternal.getDnpMessageHeaderInternal(), moduleContext);
+        headers.getContext().setAppName(MPF_SYSTEM_NAME);
+        S3ClientRx s3Client = new S3ClientRxFactory(
+                contextLogger,
+                new HeadersImpl(headers,null).event(),
+                moduleContext,
+                vertx)
+                .createClient();
 
         String s3ObjectId = mpfKafkaMessageInternal.getS3ObjectId();
 
@@ -73,8 +85,12 @@ public class MPFS3HelperImpl implements MPFS3Helper {
      * @return a Single containing the put object response as a string
      */
     public Single<MPFKafkaMessageInternal> saveMPFMessageToS3(MessageInternal messageInternal) {
-        S3ClientRx s3Client = AwsHubRx.getInstance(contextLogger, moduleContext)
-                .getS3ClientRx(messageInternal.getDnpMessageHeaderInternal());
+        var headers = MessageUtils
+                .getHeadersFromMessage(messageInternal.getDnpMessageHeaderInternal(), moduleContext);
+        headers.getContext().setAppName(MPF_SYSTEM_NAME);
+        S3ClientRx s3Client = new S3ClientRxFactory(contextLogger,
+                new HeadersImpl(headers,null).event(), moduleContext, vertx)
+                .createClient();
         String s3ObjectId = generateS3ObjectId(messageInternal.getMpfContextInternal());
         return s3Client.putString(S3TypeEnum.DYNAMIC, s3ObjectId, Json.encode(messageInternal))
                 .flatMap(putObjectResponse -> {

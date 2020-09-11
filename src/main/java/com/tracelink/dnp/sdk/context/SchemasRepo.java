@@ -29,17 +29,16 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
-import static com.tracelink.dnp.sdk.TLApplicationVerticle.ES_MAPPINGS_KEY;
-
-
 public class SchemasRepo implements TLCache {
     public static final String TYPES_KEY = "types";
     public static final String RELATIONSHIPS_KEY = "relationships";
+    public static final String ES_MAPPINGS_KEY = "es_mappings";
     private static final List<String> SCHEMA_DIRS = Collections.unmodifiableList(
             Lists.newArrayList(
                     "/schemas/types",
                     "/schemas/relationships",
-                    "/schemas/events"));
+                    "/schemas/events",
+                    "/schemas/es_mappings"));
     private final ConcurrentHashMap<String, Map<String, String>> schemasCache;
     private final ContextLogger contextLogger;
     private static SchemasRepo INSTANCE = null;

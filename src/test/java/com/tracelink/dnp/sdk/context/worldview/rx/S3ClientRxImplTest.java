@@ -768,6 +768,39 @@
 //                .test().awaitCount(1);
 //        Assert.assertNull(out2[0]);
 //        Assert.assertNotNull(err2[0]);             // expecting to fail
+//
+//        JsonObject jsonObjectV2WithInvalidSchemaId = new JsonObject()
+//                .put("schemaId", "invalid-user-schema.json")
+//                .put("schemaVersion", 2)
+//                .put("data", new JsonObject()
+//                        .put("firstName", "New Mickey")
+//                        .put("lastName", "Mouse")
+//                        .put("phone", "1234567890")
+//                        .put("address", new JsonObject()
+//                                .put("addressLine1", "123 New Street")
+//                                .put("addressLine2", "Suite 100")
+//                                .put("city", "Boston")
+//                                .put("state", "Massachusetts")
+//                                .put("country", "USA")
+//                                .put("zip", 12345)
+//                        )
+//                );
+//
+//        // try to update the object with different schemaId (must fail)
+//        final Object[] out3 = {null};
+//        final Throwable[] err3 = {null};
+//        s3ClientRxUnderTest.updateModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObjectV2WithInvalidSchemaId, S3Options.builder().build())
+//                .doOnSuccess(response -> {
+//                    out3[0] = response;
+//                    System.out.println(String.format("Added %s, eTag = %s", testKey, response.eTag()));
+//                })
+//                .doOnError(throwable -> {
+//                    err3[0] = throwable;
+//                    System.out.println(String.format("Error in testUpdateModeledData_MultiVersionSchema, key:%s, error:%s", testKey, throwable));
+//                })
+//                .test().awaitCount(1);
+//        Assert.assertNull(out3[0]);
+//        Assert.assertNotNull(err3[0]);             // expecting to fail
 //    }
 //
 //    @Test

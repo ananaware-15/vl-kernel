@@ -4,8 +4,6 @@
 //import com.tracelink.dnp.sdk.context.ModuleContext;
 //import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 //import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
-//import com.tracelink.dnp.sdk.context.worldview.utils.AwsConfigSchema;
-//import com.tracelink.dnp.sdk.models.s3.S3Configuration;
 //import com.tracelink.dnp.sdk.utils.Utils;
 //import com.tracelink.dnp.utils.ResourceUtils;
 //import io.vertx.core.json.JsonObject;
@@ -14,15 +12,12 @@
 //import org.junit.Rule;
 //import org.junit.rules.TestName;
 //import org.testcontainers.containers.localstack.LocalStackContainer;
-//import org.testcontainers.shaded.com.fasterxml.jackson.databind.ObjectMapper;
 //import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 //import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider;
 //import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
 //import software.amazon.awssdk.regions.Region;
 //import software.amazon.awssdk.services.s3.S3AsyncClient;
 //import software.amazon.awssdk.services.s3.S3Client;
-//
-//import java.util.Map;
 //
 //import static java.lang.String.format;
 //import static org.testcontainers.containers.localstack.LocalStackContainer.Service.S3;

@@ -205,7 +205,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                         // schema-defined attributes will have "schema" prefix
                         // need to remove the prefix before returning
                         if (key.startsWith("schema-")) {
-                            String keyWithoutPrefix = key.split("schema-")[1];
+                            String keyWithoutPrefix = key.substring("schema-".length());
                             metadata.put(keyWithoutPrefix, metadataWithPrefix.get(key));
                         } else {
                             metadata.put(key, metadataWithPrefix.get(key));
@@ -374,17 +374,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
 
                     // need to remove the prefix "schema" in schema-defined attributes
                     Map<String, String> metadataFromS3WithPrefix = convertMetadataKeysToCamelCase(metadataFromS3);
-                    metadataFromS3 = new HashMap<>();
-                    for (String key : metadataFromS3WithPrefix.keySet()) {
-                        // schema-defined attributes will have "schema" prefix
-                        // need to remove the prefix before returning
-                        if (key.startsWith("schema-")) {
-                            String keyWithoutPrefix = key.split("schema-")[1];
-                            metadataFromS3.put(keyWithoutPrefix, metadataFromS3WithPrefix.get(key));
-                        } else {
-                            metadataFromS3.put(key, metadataFromS3WithPrefix.get(key));
-                        }
-                    }
+                    metadataFromS3 = removeSchemaPrefixFromMetadata(metadataFromS3WithPrefix);
 
                     // validate jsonObject
                     String schemaId;
@@ -393,26 +383,8 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                         schemaId = getSchemaIdFromJsonObject(jsonObject);
                         schemaVersion = getSchemaVersionFromJsonObject(jsonObject);
 
-                        // check schemaId
-                        if (isEmpty(schemaId)) {
-                            contextLogger.error("Invalid schemaId: Is empty");
-                            throw new BadRequestException("Invalid schemaId: Is empty");
-                        }
-                        String schemaIdFromMetadata = metadataFromS3.get("schemaId");
-                        if (!schemaId.equals(schemaIdFromMetadata)) {
-                            contextLogger.error("Invalid schemaId: Must be same as the previous one");
-                            throw new BadRequestException("Invalid schemaId: "
-                                    + "Must be same as the previous one");
-                        }
-
-                        // schemaVersion cannot be lower than the previous version
-                        int schemaVersionFromMetadata = Integer.parseInt(metadataFromS3.get("schemaVersion"));
-                        if (schemaVersion < schemaVersionFromMetadata) {
-                            contextLogger.error("Invalid schemaVersion: "
-                                    + "Cannot update to a lower version of the schema");
-                            throw new BadRequestException("Invalid schemaVersion: "
-                                    + "Cannot update to a lower version of the schema");
-                        }
+                        // check if this is a valid schemaId and schemaVersion to update
+                        isValidSchemaIdAndVersionForUpdate(schemaId, schemaVersion, metadataFromS3);
 
                         Schema schema = schemaValidator.getSchema(schemaId, schemaVersion);
                         if (schema == null) {

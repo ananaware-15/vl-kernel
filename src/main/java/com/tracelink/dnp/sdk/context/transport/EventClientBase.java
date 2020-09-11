@@ -49,7 +49,7 @@ public class EventClientBase {
     private static final String HEADER_VERSION_FIELD = "headerVersion";
     private static final String CONDITION_HANDLER_EVENT = "common:condition:v1";
     private static final String TRANSITION_HANDLER_EVENT = "common:transition:v1";
-    private static final String MISSING_EVENT = "Missing Event";
+    private static final String INVALID_EVENT = "Invalid Event";
 
     private final Vertx vertx;
     private final PrefixLookupManager prefixLookupManager;
@@ -142,7 +142,7 @@ public class EventClientBase {
 
     private Single<VertxEvent> createConditionEvent(String appName, TLObject payload) {
         return Single.fromCallable(() -> Optional.ofNullable(payload)
-            .orElseThrow(() -> new BadRequestException(MISSING_EVENT)))
+            .orElseThrow(() -> new BadRequestException(INVALID_EVENT)))
             .flatMap(event -> createHeaderInfoForCondition(appName, event))
             .flatMap(this::createDeliveryOptions)
             .flatMap(options -> Single.fromCallable(() -> new VertxEvent(options, payload)))
@@ -153,7 +153,7 @@ public class EventClientBase {
 
     private Single<VertxEvent> createTransitionEvent(String appName, TLObject payload) {
         return Single.fromCallable(() -> Optional.ofNullable(payload)
-            .orElseThrow(() -> new BadRequestException(MISSING_EVENT)))
+            .orElseThrow(() -> new BadRequestException(INVALID_EVENT)))
             .flatMap(event -> createHeaderInfoForTransition(appName, event))
             .flatMap(this::createDeliveryOptions)
             .flatMap(options -> Single.fromCallable(() -> new VertxEvent(options, payload)))
@@ -274,17 +274,25 @@ public class EventClientBase {
     }
 
     private Single<HeaderInfo> createHeaderInfoForCondition(String appName, TLObject payload) {
-        CommonConditionV1 condition = (CommonConditionV1) payload;
-        String topic = String.join(":", condition.getData().getFromState().getBaseState(),
-                condition.getData().getToState().getBaseState(), condition.getData().getObjectType());
-        return createHeaderInfo(topic, appName);
+        return Single.fromCallable(() -> {
+            CommonConditionV1 condition = (CommonConditionV1) payload;
+            return String.join(":", condition.getData().getFromState().getBaseState(),
+                condition.getData().getToState().getBaseState(),
+                condition.getData().getObjectType());
+        }).flatMap(topic -> createHeaderInfo(topic, appName))
+                .onErrorResumeNext(ex ->
+                    Single.error(new BadRequestException(INVALID_EVENT, ex)));
     }
 
     private Single<HeaderInfo> createHeaderInfoForTransition(String appName, TLObject payload) {
-        CommonTransitionV1 transition = (CommonTransitionV1) payload;
-        String topic = String.join(":", transition.getData().getFromState().getBaseState(),
-                transition.getData().getToState().getBaseState(), transition.getData().getObjectType());
-        return createHeaderInfo(topic, appName);
+        return Single.fromCallable(() -> {
+            CommonTransitionV1 transition = (CommonTransitionV1) payload;
+            return String.join(":", transition.getData().getFromState().getBaseState(),
+                transition.getData().getToState().getBaseState(),
+                transition.getData().getObjectType());
+        }).flatMap(topic -> createHeaderInfo(topic, appName))
+            .onErrorResumeNext(ex ->
+                Single.error(new BadRequestException(INVALID_EVENT, ex)));
     }
 
     private Single<String> getPrefix(HeadersInternalRequestHeaderV2 headerV2) {

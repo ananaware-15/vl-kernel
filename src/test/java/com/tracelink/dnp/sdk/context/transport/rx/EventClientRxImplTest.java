@@ -46,7 +46,7 @@ public class EventClientRxImplTest {
     private static final String RESP_MSG = "DEMO:RESP";
     private static final String ERR_MSG = "Expected error";
     private static final String EVENT_BUS_FAIL_MSG = "Event Bus failure";
-    private static final String MISSING_EVENT = "Missing Event";
+    private static final String INVALID_EVENT = "Invalid Event";
     private static final String CONDITION_HANDLER_EVENT = "common:condition:v1";
     private static final String TRANSITION_HANDLER_EVENT = "common:transition:v1";
 
@@ -230,7 +230,56 @@ public class EventClientRxImplTest {
         eventClient.sendCondition(null)
             .test()
             .assertError(ex -> ex instanceof BadRequestException
-                    && ex.getMessage().equals(MISSING_EVENT));
+                    && ex.getMessage().equals(INVALID_EVENT));
+    }
+
+    @Test
+    public void testSendConditionWrongPayloadFailure() {
+        CommonTransitionV1 notACondition = mockCommonTransitionEvent();
+        HeadersInternalRequestHeaderV2 headerRequest = createRequestHeader(CONDITION_HANDLER_EVENT);
+
+        HeadersInternalResponseHeaderV2 headerResponse = createResponseHeader(CONDITION_HANDLER_EVENT).withIsErr(false);
+        String headerStr = Json.encode(headerResponse);
+        MultiMap headerMap = MultiMap.caseInsensitiveMultiMap();
+        headerMap.add("headerJson", headerStr);
+
+        Message<Object> response = PowerMockito.mock(Message.class);
+        PowerMockito.when(response.headers()).thenReturn(headerMap);
+        PowerMockito.when(response.body()).thenReturn(Json.encode(new HelloResponse(RESP_MSG)));
+
+        PowerMockito.when(eventBus.rxRequest(anyString(), any(), any(DeliveryOptions.class)))
+            .thenReturn(Single.just(response));
+
+        EventClientRx eventClient = createClient(headerRequest);
+        eventClient.sendCondition(notACondition)
+            .test()
+            .assertError(ex -> ex instanceof BadRequestException
+                    && ex.getMessage().equals(INVALID_EVENT));
+    }
+
+    @Test
+    public void testSendConditionMissingDataFailure() {
+        CommonConditionV1 condition = mockCommonConditionEvent();
+        condition.withData(null);
+        HeadersInternalRequestHeaderV2 headerRequest = createRequestHeader(CONDITION_HANDLER_EVENT);
+
+        HeadersInternalResponseHeaderV2 headerResponse = createResponseHeader(CONDITION_HANDLER_EVENT).withIsErr(false);
+        String headerStr = Json.encode(headerResponse);
+        MultiMap headerMap = MultiMap.caseInsensitiveMultiMap();
+        headerMap.add("headerJson", headerStr);
+
+        Message<Object> response = PowerMockito.mock(Message.class);
+        PowerMockito.when(response.headers()).thenReturn(headerMap);
+        PowerMockito.when(response.body()).thenReturn(Json.encode(new HelloResponse(RESP_MSG)));
+
+        PowerMockito.when(eventBus.rxRequest(anyString(), any(), any(DeliveryOptions.class)))
+            .thenReturn(Single.just(response));
+
+        EventClientRx eventClient = createClient(headerRequest);
+        eventClient.sendCondition(condition)
+            .test()
+            .assertError(ex -> ex instanceof BadRequestException
+                    && ex.getMessage().equals(INVALID_EVENT));
     }
 
     @Test
@@ -276,7 +325,56 @@ public class EventClientRxImplTest {
         eventClient.sendTransition(null)
             .test()
             .assertError(ex -> ex instanceof BadRequestException
-                    && ex.getMessage().equals(MISSING_EVENT));
+                    && ex.getMessage().equals(INVALID_EVENT));
+    }
+
+    @Test
+    public void testSendTransitionWrongPayloadFailure() {
+        CommonConditionV1 notATransition = mockCommonConditionEvent();
+        HeadersInternalRequestHeaderV2 headerRequest = createRequestHeader(TRANSITION_HANDLER_EVENT);
+
+        HeadersInternalResponseHeaderV2 headerResponse = createResponseHeader(TRANSITION_HANDLER_EVENT).withIsErr(false);
+        String headerStr = Json.encode(headerResponse);
+        MultiMap headerMap = MultiMap.caseInsensitiveMultiMap();
+        headerMap.add("headerJson", headerStr);
+
+        Message<Object> response = PowerMockito.mock(Message.class);
+        PowerMockito.when(response.headers()).thenReturn(headerMap);
+        PowerMockito.when(response.body()).thenReturn(Json.encode(new HelloResponse(RESP_MSG)));
+
+        PowerMockito.when(eventBus.rxRequest(anyString(), any(), any(DeliveryOptions.class)))
+            .thenReturn(Single.just(response));
+
+        EventClientRx eventClient = createClient(headerRequest);
+        eventClient.sendTransition(null)
+            .test()
+            .assertError(ex -> ex instanceof BadRequestException
+                && ex.getMessage().equals(INVALID_EVENT));
+    }
+
+    @Test
+    public void testSendTransitionMissingDataFailure() {
+        CommonTransitionV1 transition = mockCommonTransitionEvent();
+        transition.withData(null);
+        HeadersInternalRequestHeaderV2 headerRequest = createRequestHeader(TRANSITION_HANDLER_EVENT);
+
+        HeadersInternalResponseHeaderV2 headerResponse = createResponseHeader(TRANSITION_HANDLER_EVENT).withIsErr(false);
+        String headerStr = Json.encode(headerResponse);
+        MultiMap headerMap = MultiMap.caseInsensitiveMultiMap();
+        headerMap.add("headerJson", headerStr);
+
+        Message<Object> response = PowerMockito.mock(Message.class);
+        PowerMockito.when(response.headers()).thenReturn(headerMap);
+        PowerMockito.when(response.body()).thenReturn(Json.encode(new HelloResponse(RESP_MSG)));
+
+        PowerMockito.when(eventBus.rxRequest(anyString(), any(), any(DeliveryOptions.class)))
+            .thenReturn(Single.just(response));
+
+        EventClientRx eventClient = createClient(headerRequest);
+        eventClient.sendTransition(null)
+            .test()
+            .assertError(ex -> ex instanceof BadRequestException
+                && ex.getMessage().equals(INVALID_EVENT));
     }
 
     private void mockEventBusForResponseSuccess(String eventName) {

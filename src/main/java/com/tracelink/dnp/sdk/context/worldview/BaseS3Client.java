@@ -214,13 +214,14 @@ public abstract class BaseS3Client {
      */
     protected Single<Boolean> doesObjectExist(String bucket, String fullKey) {
         if (!isEmpty(fullKey)) {
-            HeadObjectRequest request = HeadObjectRequest.builder()
+            GetObjectRequest request = GetObjectRequest.builder()
                     .bucket(bucket)
                     .key(fullKey)
+                    .range("bytes=0-0")
                     .build();
 
             return vertx.rxExecuteBlocking(promise -> {
-                Try.of(() -> s3Client.headObject(request))
+                Try.of(() -> s3Client.getObject(request))
                         .onSuccess(response -> promise.complete(response))
                         .onFailure(e -> promise.fail(e));
             }).flatMapSingle(response -> Single.fromCallable(() -> true))

@@ -84,6 +84,7 @@ public class FileMonitor {
      * @param callback - Callback to invoke on change
      */
     public void notifyOnUpdate(String filename, UpdateNotificationCallback callback) {
+        filename = Path.of(filename).toAbsolutePath().normalize().toString();
         logger.info("Adding file '{}' to watch list", filename);
         watchedFiles.put(filename, callback);
     }
@@ -124,7 +125,8 @@ public class FileMonitor {
 
         @Override
         public void onFileChange(File file) {
-            String name = file.getPath();
+            Path path = file.toPath().toAbsolutePath().normalize();
+            String name = path.toString();
             if (watchedFiles.containsKey(name)) {
                 logger.info("Notified JavaScript file '{}' modified, reloading", name);
                 Try.run(() -> watchedFiles.get(name).accept());

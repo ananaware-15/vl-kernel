@@ -84,6 +84,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
         return vertx.rxExecuteBlocking(promise -> {
             ResourceUtils.expandJarToTempDirectory(dd.jarPath())
                     .map(tempDirPath -> moveTempDirIfJs(tempDirPath, moduleType))
+                    .map(Path::normalize)
                     .map(Path::toAbsolutePath)
                     .map(dd::setExpandedPath)
                     .onSuccess((Consumer<DeploymentData>) promise::complete)

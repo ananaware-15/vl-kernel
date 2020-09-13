@@ -293,4 +293,27 @@ public class MessageUtils {
     public static long getTimeNow() {
         return Instant.now().toEpochMilli();
     }
+
+    /**
+     * Create MPFKafkaMessageInternal format with the corresponding MessageInternal
+     * @param messageInternal       - S3 message object MessageInternal
+     * @return                      - MPF kafka message format
+     */
+    public static MPFKafkaMessageInternal createMpfKafkaMessageFromMessageInternal(MessageInternal messageInternal) {
+        String s3ObjectId = generateS3ObjectId(messageInternal.getMpfContextInternal());
+        MPFKafkaMessageInternal kafkaMessageInternal = new MPFKafkaMessageInternal();
+        kafkaMessageInternal.setS3ObjectId(s3ObjectId);
+        kafkaMessageInternal.setMpfHeaderInternal(messageInternal.getMpfHeaderInternal());
+        kafkaMessageInternal.setDnpMessageHeaderInternal(messageInternal.getDnpMessageHeaderInternal());
+        return kafkaMessageInternal;
+    }
+
+    /**
+     * Generates a unique relative key for s3 using a combination of message processing id and the version
+     * @param mpfContextInternal    - mpfContextInternal
+     * @return  the generated s3 object id.
+     */
+    private static String generateS3ObjectId(MPFContextInternal mpfContextInternal) {
+        return String.format("%s-%s", mpfContextInternal.getMessageProcessingId(), mpfContextInternal.getVersion());
+    }
 }

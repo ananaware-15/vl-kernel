@@ -13,7 +13,6 @@ import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.messages.TLDeciderMessage;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturn;
-import com.tracelink.dnp.api.messages.TLDeciderMessageReturnError;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturnSuccess;
 import com.tracelink.dnp.api.messages.TLFactMessage;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -28,9 +27,11 @@ import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
+import io.reactivex.Flowable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
@@ -137,7 +138,6 @@ public abstract class DnpBaseDeciderProcessor implements TLMessageProcessor {
     private Single<List<MessageInternal>> handleSuccessReturn(MPFIntermidateMessage mpfIntermidateMessage,
                                                               TLDeciderMessageReturnSuccess
                                                                       deciderMessageReturnSuccess) {
-        // TODO Check null, map to standard error exception
         TLDeciderMessage deciderMessage = deciderMessageReturnSuccess.getDeciderMessage();
         List<TLFactMessage> factMessages = deciderMessageReturnSuccess.getFacts();
 

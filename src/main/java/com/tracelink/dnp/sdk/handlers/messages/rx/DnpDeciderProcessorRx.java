@@ -93,7 +93,7 @@ public class DnpDeciderProcessorRx extends DnpBaseDeciderProcessor {
                 .map(DnpContextRx.class::cast)
                 .flatMap(dnpContextRx -> deciderMessageHandler.processMessage(dnpContextRx, mpfContext,
                         mpfIntermidateMessage.getPayload())
-                        .map(DeciderMessageUtils.handleDeciderMessageReturn())
+                        .flatMap(DeciderMessageUtils.handleDeciderMessageReturn())
                 );
     }
 }

@@ -249,7 +249,7 @@ public class DeciderMessageUtils {
                 return Single.error(MPFErrorHandlingUtil
                         .createDnpExceptionFromTLMessageErrorResponse((errorResponse)));
             } else {
-                return (TLDeciderMessageReturnSuccess)deciderMessageReturn;
+                return Single.fromCallable(() -> (TLDeciderMessageReturnSuccess)deciderMessageReturn);
             }
         };
     }

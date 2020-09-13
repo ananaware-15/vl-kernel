@@ -24,8 +24,10 @@ import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import io.reactivex.Completable;
 import io.reactivex.Flowable;
 import io.reactivex.Single;
+import io.reactivex.functions.BiFunction;
 import io.reactivex.functions.Function;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.tuple.Pair;
 import org.jetbrains.annotations.NotNull;
 import org.reactivestreams.Publisher;
 
@@ -77,24 +79,24 @@ public class MPFErrorHandlingUtil {
         return new MessageProcessException(errInfo, errCode, errorType);
     }
 
-    @NotNull
     public static Function<Flowable<Throwable>, Publisher<?>> mpfRetryFunction(ContextLogger logger) {
-        return errors -> {
-            AtomicInteger counter = new AtomicInteger(1);
-            return errors
-                    .takeWhile(err -> {
+        AtomicInteger counter = new AtomicInteger(1);
+        return errors -> errors
+                    .flatMap(err -> {
                         logger.error("Failure response count:{} ex:{}",
                                 counter.get(), err.getClass().getSimpleName());
-                        return  MPFErrorHandlingUtil.shouldRetryMpfException(err, counter);
-                    })
-                    // We can easily change below to do exponential retry if we have such requirement
-                    .flatMap(e -> Flowable.timer(counter.get(), TimeUnit.MILLISECONDS));
-        };
+                        if (MPFErrorHandlingUtil.shouldRetryMpfException(err, counter)) {
+                            // Below can be easily changed to exponential retry if we want
+                            return Flowable.timer(counter.get(), TimeUnit.MILLISECONDS);
+                        } else {
+                            return Flowable.error(err);
+                        }
+                    });
     }
 
-    public static boolean shouldRetryMpfException(Throwable throwable, AtomicInteger counter) {
+    public static boolean shouldRetryMpfException(Throwable throwable, AtomicInteger count) {
         return isRetryAbleMpfException(throwable) &&
-                counter.getAndIncrement() <= new EnvironmentUtils().getEventRetries();
+                count.incrementAndGet() <= EnvironmentUtils.getEventRetries();
     }
 
     public static boolean isRetryAbleMpfException(Throwable throwable) {

@@ -308,7 +308,6 @@ public class MPFConsumer {
                 .doOnComplete(() -> contextLogger.info("Successfully processed message"))
                 .onErrorResumeNext(err -> {
                     contextLogger.error("Fail to processed message");
-                    // TODO make sure handled all errors and commit messages before this
                     // TODO For notification handlers, only retry those failed ones
                     contextLogger.error("Something wrong, committing the message with exception.", err);
                     return kafkaConsumer.rxCommit();
@@ -325,7 +324,7 @@ public class MPFConsumer {
                                       KafkaConsumerRecord<String, String> consumerRecord) {
 
         // Clone the input message for processing,
-        // if any error happens later, the original inputMessageInternal will be inserted to
+        // if any error happens later, the original inputMessageInternal will be put to
         // the configured dead letter queue
         return Single.fromCallable(() -> messageWrapper.inputMessageInternal.clone())
                 .flatMap(this::buildMPFMessageControllers)
@@ -333,10 +332,9 @@ public class MPFConsumer {
                 .flatMapSingle(MPFMessageController::processMessage)
                 .onErrorResumeNext(err -> {
                     // If exception happened, mark the message with error message type
-                    contextLogger.error("Marking message failed, moving to dead letter queue", err);
+                    contextLogger.error("Marking message failed", err);
                     MessageInternal errMessageInternal = messageWrapper.inputMessageInternal;
                     errMessageInternal.getMpfHeaderInternal().setInputMessageType(errorMessageType);
-                    MessageUtils.bumpUpMessageVersion(errMessageInternal.getMpfContextInternal());
                     return Observable.just(List.of(errMessageInternal));
                 })
                 .flatMapSingle(this::uploadTos3)
@@ -351,7 +349,14 @@ public class MPFConsumer {
      */
     private Single<List<MPFKafkaMessageInternal>> uploadTos3(List<MessageInternal> messageInternals) {
         return Observable.fromIterable(messageInternals)
-                .flatMapSingle(messageInternal -> mpfs3Helper.saveMPFMessageToS3(messageInternal))
+                .flatMapSingle(messageInternal -> {
+                    if (!isErrorMessageType(messageInternal.getMpfHeaderInternal().getInputMessageType())) {
+                        return mpfs3Helper.saveMPFMessageToS3(messageInternal);
+                    } else {
+                        return Single.fromCallable(() ->
+                                MessageUtils.createMpfKafkaMessageFromMessageInternal(messageInternal));
+                    }
+                })
                 .toList();
     }
 
@@ -369,14 +374,23 @@ public class MPFConsumer {
         if (outputMessages.isEmpty()) {
             contextLogger.debug("outputMessages is empty.");
             return kafkaConsumer.rxCommit();
+        } else {
+            String messageType = outputMessages.get(0).getMpfHeaderInternal().getInputMessageType();
+            if (isErrorMessageType(messageType) && StringUtils.isEmpty(config.getDeadletterQueueTopicName())) {
+                contextLogger.warn("No dead letter has been configured, the message will be just committed");
+                return kafkaConsumer.rxCommit();
+            }
         }
         return kafkaProducer.rxBeginTransaction().andThen(Completable.defer(() -> Single.just(outputMessages)
                 .flatMapObservable(Observable::fromIterable)
                 .flatMapSingle(mpfKafkaMessageInternal -> {
                     String inputMessageType = mpfKafkaMessageInternal.getMpfHeaderInternal().getInputMessageType();
-                    if (inputMessageType != null && inputMessageType.equals(errorMessageType)) {
-                       return MessageUtils.getKafkaProducerRecordForError(mpfKafkaMessageInternal,
-                               config.getDeadletterQueueTopicName());
+                    String deadLetterQueueName = config.getDeadletterQueueTopicName();
+                    if (isErrorMessageType(inputMessageType)) {
+                        contextLogger.info(String.format("Moving failed message to dead letter queue : %s",
+                                deadLetterQueueName));
+                        return MessageUtils.getKafkaProducerRecordForError(mpfKafkaMessageInternal,
+                                config.getDeadletterQueueTopicName());
                     } else {
                         return MessageUtils.getKafkaProducerRecord(mpfKafkaMessageInternal);
                     }
@@ -397,6 +411,13 @@ public class MPFConsumer {
                                 contextLogger.debug("rxAbortTransaction completed.");
                             });
                 })));
+    }
+
+    private boolean isErrorMessageType(String messageType) {
+        if (messageType != null && messageType.equals(errorMessageType)) {
+            return true;
+        }
+        return false;
     }
 
     /**
@@ -445,6 +466,7 @@ public class MPFConsumer {
                                 contextLogger.debug("rxAbortTransaction completed.");
                             });
                 })
+                .andThen(kafkaConsumer.rxCommit())
                 .doOnComplete(() -> {
                     contextLogger.debug("rxCommitTransaction sdk completed.");
                 });

@@ -608,7 +608,7 @@ public abstract class BaseS3Client {
             // add only schema-defined attributes
             // schema-defined attributes will have "schema" prefix
             if (key.startsWith("schema-")) {
-                String keyWithoutPrefix = key.split("schema-")[1];
+                String keyWithoutPrefix = key.substring("schema-".length());
                 jsonObject.put(keyWithoutPrefix, metadata.get(key));
             }
         });
@@ -617,6 +617,59 @@ public abstract class BaseS3Client {
         JsonObject data = JsonObject.fromJson(dataJsonStr).get();
         jsonObject.put("data", data);
         return jsonObject;
+    }
+
+    /**
+     * Remove the "schema" prefix from the keys in the metadata
+     *
+     * @param metadataWithPrefix metadata with "schema" prefixed keys (usually when fetched straight from S3)
+     * @return metadata without "schema" prefixed keys
+     */
+    protected Map<String, String> removeSchemaPrefixFromMetadata(Map<String, String> metadataWithPrefix) {
+        // need to remove the prefix "schema" in schema-defined attributes
+        Map<String, String> metadata = new HashMap<>();
+        for (String key : metadataWithPrefix.keySet()) {
+            // schema-defined attributes will have "schema" prefix, need to remove them
+            if (key.startsWith("schema-")) {
+                String keyWithoutPrefix = key.substring("schema-".length());
+                metadata.put(keyWithoutPrefix, metadataWithPrefix.get(key));
+            } else {
+                metadata.put(key, metadataWithPrefix.get(key));
+            }
+        }
+        return metadata;
+    }
+
+    protected void isValidSchemaIdAndVersionForUpdate(
+            String schemaId,
+            int schemaVersion,
+            Map<String, String> metadata) throws BadRequestException {
+
+        // check schemaId
+        String schemaIdFromMetadata = metadata.get("schemaId");
+        if (isEmpty(schemaId) || isEmpty(schemaIdFromMetadata)) {
+            throw new BadRequestException("Invalid schemaId=" + schemaId
+                    + " : either the schemaId that was passed or fetched from metadata is empty");
+        }
+        if (!schemaId.equals(schemaIdFromMetadata)) {
+            throw new BadRequestException("Invalid schemaId=" + schemaId
+                    + " : must be same as the previous one");
+        }
+
+        // check schemaVersion
+        if (isNull(schemaVersion) || isEmpty(metadata.get("schemaVersion"))) {
+            throw new BadRequestException("Invalid schemaVersion=" + schemaId
+                    + " : either the schemaVersion that was passed or fetched from metadata is empty");
+        }
+        int schemaVersionFromMetadata = Try.of(() -> Integer.parseInt(metadata.get("schemaVersion")))
+                .orElseThrow(throwable -> new BadRequestException("Invalid schemaVersion=" + schemaVersion
+                        + " : failed to parse schemaVersion from metadata"));
+
+        // schemaVersion cannot be lower than the previous version
+        if (schemaVersion < schemaVersionFromMetadata) {
+            throw new BadRequestException("Invalid schemaVersion=" + schemaVersion
+                    + " : cannot update to a lower version of the schema");
+        }
     }
 
     /*

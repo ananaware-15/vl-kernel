@@ -3,7 +3,7 @@
   "title": "user-schema",
   "javaType": "com.tracelink.dnp.user",
   "id": "user-schema.json",
-  "schemaId": "user-schema",
+  "schemaId": "masterSchema",
   "schemaVersion": 1,
   "dataVersion": 1,
   "objectType": "user-schema",

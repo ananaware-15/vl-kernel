@@ -6,6 +6,7 @@ import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.ListS3ObjectsResponse;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.context.worldview.BaseS3Client;
 import com.tracelink.dnp.sdk.context.worldview.common.S3MetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
@@ -212,7 +213,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         // schema-defined attributes will have "schema" prefix
                         // need to remove the prefix before returning
                         if (key.startsWith("schema-")) {
-                            String keyWithoutPrefix = key.split("schema-")[1];
+                            String keyWithoutPrefix = key.substring("schema-".length());
                             metadata.put(keyWithoutPrefix, metadataWithPrefix.get(key));
                         } else {
                             metadata.put(key, metadataWithPrefix.get(key));
@@ -382,12 +383,20 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         return Single.error(accessDeniedException());
                     }
 
+                    // need to remove the prefix "schema" in schema-defined attributes
+                    Map<String, String> metadataFromS3WithPrefix = convertMetadataKeysToCamelCase(metadataFromS3);
+                    metadataFromS3 = removeSchemaPrefixFromMetadata(metadataFromS3WithPrefix);
+
                     // validate jsonObject
                     String schemaId;
                     int schemaVersion;
                     try {
                         schemaId = getSchemaIdFromJsonObject(jsonObject);
                         schemaVersion = getSchemaVersionFromJsonObject(jsonObject);
+
+                        // check if this is a valid schemaId and schemaVersion to update
+                        isValidSchemaIdAndVersionForUpdate(schemaId, schemaVersion, metadataFromS3);
+
                         Schema schema = schemaValidator.getSchema(schemaId, schemaVersion);
                         if (schema == null) {
                             return Single.error(schemaNotFoundException(schemaId, schemaVersion));

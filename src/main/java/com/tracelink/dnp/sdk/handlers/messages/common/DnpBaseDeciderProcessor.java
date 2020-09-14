@@ -42,7 +42,7 @@ import java.util.concurrent.ExecutorService;
  */
 public abstract class DnpBaseDeciderProcessor implements TLMessageProcessor {
 
-    private TLDecidersRepo decidersRepo;
+    protected TLDecidersRepo decidersRepo;
     protected ContextLogger defaultLogger;
 
     protected final Vertx vertx;

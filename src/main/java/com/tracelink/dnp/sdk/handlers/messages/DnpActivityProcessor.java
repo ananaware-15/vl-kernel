@@ -10,6 +10,7 @@ package com.tracelink.dnp.sdk.handlers.messages;
 
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.DnpContext;
+import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.exceptions.MessageProcessException;
 import com.tracelink.dnp.api.handlers.messages.TLActivityMessageHandler;
@@ -25,6 +26,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 
@@ -68,6 +70,14 @@ public class DnpActivityProcessor extends DnpBaseActivityProcessor {
                             this.getClass().getSimpleName());
                     throw new IllegalArgumentException(errMsg, err);
                 });
+    }
+
+    @Override
+    public Completable register(TLContext context) {
+        return super.register(context)
+                .andThen(Completable.fromRunnable(() ->
+                        activityHandlersRepo.addActivityMessageService(messageService, messageType))
+                );
     }
 
     /**

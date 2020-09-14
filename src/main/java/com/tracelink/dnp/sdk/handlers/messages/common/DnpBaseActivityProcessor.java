@@ -48,7 +48,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  */
 public abstract class DnpBaseActivityProcessor implements TLMessageProcessor {
 
-    private TLActivityHandlersRepo activityHandlersRepo;
+    protected TLActivityHandlersRepo activityHandlersRepo;
     protected ContextLogger defaultLogger;
 
     protected final Vertx vertx;

@@ -53,7 +53,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
-import java.util.stream.Collectors;
 
 import org.apache.commons.lang3.StringUtils;
 import org.apache.kafka.clients.consumer.OffsetAndMetadata;
@@ -316,8 +315,16 @@ public class MPFConsumer {
     }
 
     private MessageWrapper checkIfNeedToBeSkipped(MessageWrapper messageWrapper) {
-        //TODO If destination message service is not belong to the current message pipeline,
-        // will skip this message.
+
+        String messageService = messageWrapper.inputMessageInternal
+                .getMpfHeaderInternal().getDestinationMessageService();
+        // If destination message service doesn't exist, skip the message.
+        if (!StringUtils.isEmpty(messageService)
+                && !decidersRepo.doesMessageServiceExist(messageService)
+                && !activityHandlersRepo.doesMessageServiceExist(messageService)) {
+            contextLogger.info("No message service found for request/response");
+            messageWrapper.inputMessageInternal.getMpfHeaderInternal().setNeedSkip(true);
+        }
         return messageWrapper;
     }
 

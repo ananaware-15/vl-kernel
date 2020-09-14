@@ -81,7 +81,7 @@ public class TLMessagePipelineManager {
                                     .subscribe();
                         });
                         started = true;
-                        contextLogger.error("Successfully started message pipeline manager.");
+                        contextLogger.info("Successfully started message pipeline manager.");
                     });
         }
         return Completable.complete();

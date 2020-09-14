@@ -106,4 +106,14 @@ public class EventClientRxImpl extends EventClientBase implements EventClientRx 
     public Single<String> send(String eventName, String appName, String serializedRequest) {
         return sendRx(eventName, appName, serializedRequest);
     }
+
+    @Override
+    public Single<TLObject> sendCondition(TLObject data) {
+        return sendConditionRx(data);
+    }
+
+    @Override
+    public Single<TLObject> sendTransition(TLObject data) {
+        return sendTransitionRx(data);
+    }
 }

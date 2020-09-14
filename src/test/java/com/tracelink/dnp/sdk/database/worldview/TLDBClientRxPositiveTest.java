@@ -155,7 +155,7 @@ public class TLDBClientRxPositiveTest {
                 .send(anyString(), anyString(), any(), eq(WorkflowManagerReadWorkflowVersionResponseV1.class)))
                 .thenReturn(Single.just(response3));
         when(dnpContext.transport().events()
-                .send(anyString(), any(), eq(CommonTransitionResponseV1.class))).thenReturn(Single.just(response2));
+                .sendTransition(any())).thenReturn(Single.just(response2));
         when(dnpContext.transport().messages().publishFact(anyString(), any())).thenReturn(Completable.complete());
 
         WriteResult writeResult = clientRx
@@ -165,7 +165,7 @@ public class TLDBClientRxPositiveTest {
         verify(dnpContext.transport().events(), times(1))
                 .send(anyString(), anyString(), any(), eq(WorkflowManagerReadWorkflowVersionResponseV1.class));
         verify(dnpContext.transport().events(), times(1))
-                .send(anyString(), any(), eq(CommonTransitionResponseV1.class));
+                .sendTransition(any());
     }
 
     @Test
@@ -199,12 +199,11 @@ public class TLDBClientRxPositiveTest {
     public void insertOneBypassWorkflowPositiveTest() {
         CommonConditionResponseV1 response = new CommonConditionResponseV1().withData(new Data().withIsConditionSuccess(true));
         WriteContext mockContext = mockWriteContext();
-        when(dnpContext.transport().events().send(anyString(), any(), eq(CommonConditionResponseV1.class)))
-                .thenReturn(Single.just(response));
+        when(dnpContext.transport().events().sendCondition(any())).thenReturn(Single.just(response));
         WriteResult writeResult = clientRx.insertOne(TLDBTestUtils.jsonWithState("new", "newSub"), mockContext, true).blockingGet();
         assertTargetWriteResult(writeResult, TLDatabaseRxPositiveTestImp.MOCKING_WRITE_RESULT);
         verify(dnpContext.transport().events(),
-                never()).send(anyString(), any(), eq(CommonConditionResponseV1.class));
+                never()).sendCondition(any());
     }
 
     @Test
@@ -242,19 +241,17 @@ public class TLDBClientRxPositiveTest {
         when(dnpContext.transport().events()
                 .send(anyString(), anyString(), any(), eq(WorkflowManagerReadWorkflowVersionResponseV1.class)))
                 .thenReturn(Single.just(response3));
-        when(dnpContext.transport().events().send(anyString(), any(), eq(CommonConditionResponseV1.class)))
-                .thenReturn(Single.just(response));
-        when(dnpContext.transport().events().send(anyString(), any(), eq(CommonTransitionResponseV1.class)))
-                .thenReturn(Single.just(response2));
+        when(dnpContext.transport().events().sendCondition(any())).thenReturn(Single.just(response));
+        when(dnpContext.transport().events().sendTransition(any())).thenReturn(Single.just(response2));
         when(dnpContext.transport().messages().publishFact(anyString(), any()))
                 .thenReturn(Completable.complete());
         WriteResult writeResult = clientRx.saveOne(TLDBTestUtils.jsonWithState("TestSecondState", "newSub"), mockContext).blockingGet();
 
         assertTargetWriteResult(writeResult, TLDatabaseRxPositiveTestImp.MOCKING_WRITE_RESULT);
         verify(dnpContext.transport().events(),
-                times(1)).send(anyString(), any(), eq(CommonConditionResponseV1.class));
+                times(1)).sendCondition(any());
         verify(dnpContext.transport().events(),
-                times(1)).send(anyString(), any(), eq(CommonTransitionResponseV1.class));
+                times(1)).sendTransition(any());
         verify(dnpContext.transport().events(),
                 times(1)).send(anyString(), anyString(), any(), eq(WorkflowManagerReadWorkflowVersionResponseV1.class));
         verify(dnpContext.transport().messages(),

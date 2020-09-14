@@ -12,6 +12,7 @@ import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.messages.MPFContext;
+import com.tracelink.dnp.api.exceptions.MessageProcessException;
 import com.tracelink.dnp.api.handlers.messages.TLNotificationMessageHandler;
 import com.tracelink.dnp.api.messages.TLMessageErrorResponse;
 import com.tracelink.dnp.api.messages.TLNotificationMessageReturn;
@@ -107,7 +108,8 @@ public class DnpNotificationProcessor extends DnpBaseNotificationProcessor {
         return Try.of(() ->
                 notificationMessageHandler
                         .processMessage(dnpContext , mpfContext, mpfIntermidateMessage.getPayload())
-        ).flatMap(notificationMessageReturn -> {
+        ).mapException(err -> new MessageProcessException(err.getMessage(), err))
+                .flatMap(notificationMessageReturn -> {
             if (!notificationMessageReturn.isError()) {
                 return Try.success(notificationMessageReturn)
                         .map(TLNotificationMessageReturnSuccess.class::cast);

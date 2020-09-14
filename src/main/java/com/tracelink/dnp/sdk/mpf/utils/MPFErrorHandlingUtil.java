@@ -96,7 +96,7 @@ public class MPFErrorHandlingUtil {
 
     public static boolean shouldRetryMpfException(Throwable throwable, AtomicInteger count) {
         return isRetryAbleMpfException(throwable) &&
-                count.incrementAndGet() <= EnvironmentUtils.getEventRetries();
+                count.incrementAndGet() <= EnvironmentUtils.getMessageRetries();
     }
 
     public static boolean isRetryAbleMpfException(Throwable throwable) {

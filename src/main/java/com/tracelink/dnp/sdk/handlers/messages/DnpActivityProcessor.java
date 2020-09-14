@@ -11,6 +11,7 @@ package com.tracelink.dnp.sdk.handlers.messages;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.messages.MPFContext;
+import com.tracelink.dnp.api.exceptions.MessageProcessException;
 import com.tracelink.dnp.api.handlers.messages.TLActivityMessageHandler;
 import com.tracelink.dnp.api.messages.TLActivityMessageReturn;
 import com.tracelink.dnp.api.messages.TLActivityMessageReturnError;
@@ -97,7 +98,8 @@ public class DnpActivityProcessor extends DnpBaseActivityProcessor {
         return Try.of(() ->
                 activityMessageHandler
                         .processMessage(dnpContext , mpfContext, mpfIntermidateMessage.getPayload())
-        ).flatMap(activityMessageReturn -> {
+        ).mapException(err -> new MessageProcessException(err.getMessage(), err))
+                .flatMap(activityMessageReturn -> {
             if (!activityMessageReturn.isError()) {
                 return Try.success(activityMessageReturn)
                         .map(TLActivityMessageReturnSuccess.class::cast);

@@ -11,6 +11,7 @@ package com.tracelink.dnp.sdk.handlers.messages.common;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.messages.TLDeciderMessage;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturn;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturnSuccess;
@@ -139,6 +140,9 @@ public abstract class DnpBaseDeciderProcessor implements TLMessageProcessor {
                                                               TLDeciderMessageReturnSuccess
                                                                       deciderMessageReturnSuccess) {
         TLDeciderMessage deciderMessage = deciderMessageReturnSuccess.getDeciderMessage();
+        if (deciderMessage == null) {
+            return Single.error(new MPFBadRequestException("deciderMessage is empty"));
+        }
         List<TLFactMessage> factMessages = deciderMessageReturnSuccess.getFacts();
 
         Single<List<MessageInternal>> factsInternal = Single.just(factMessages)

@@ -193,7 +193,7 @@ public class TLEventClient implements Events {
         contextLogger.trace("Send headers [" + event.deliveryOptions().getHeaders() + "]");
         BiFunction<Throwable, Integer, Pair<Throwable, Integer>> zip = (ex, retryCount) -> {
             contextLogger.debug("Failure response count:{} ex:{}", retryCount, ex.getClass().getSimpleName());
-            if (retryCount >= new EnvironmentUtils().getEventRetries()) {
+            if (retryCount >= EnvironmentUtils.getEventRetries()) {
                 throw new TooManyRetriesException(ex);
             }
             return Pair.of(ex, retryCount);
@@ -203,7 +203,7 @@ public class TLEventClient implements Events {
             return sendEvent(event.topic(), payload, event)
                     .retryWhen(errors ->
                             errors
-                                    .zipWith(Flowable.range(1, new EnvironmentUtils().getEventRetries()), zip)
+                                    .zipWith(Flowable.range(1, EnvironmentUtils.getEventRetries()), zip)
                                     .flatMap(pair -> {
                                         if (pair.getLeft() instanceof ServiceTemporaryUnavailableException) {
                                             return Flowable.just("");
@@ -219,7 +219,7 @@ public class TLEventClient implements Events {
                 return sendEvent(event.prefix(), payload, event)
                         .retryWhen(errors ->
                                 errors
-                                        .zipWith(Flowable.range(1, new EnvironmentUtils().getEventRetries()), zip)
+                                        .zipWith(Flowable.range(1, EnvironmentUtils.getEventRetries()), zip)
                                         .flatMap(pair -> {
                                             if (pair.getLeft() instanceof ServiceTemporaryUnavailableException) {
                                                 return Flowable.just("");
@@ -233,7 +233,7 @@ public class TLEventClient implements Events {
                 return sendEvent(event.prefix() + event.topic(), payload, event)
                         .retryWhen(errors ->
                                 errors
-                                        .zipWith(Flowable.range(1, new EnvironmentUtils().getEventRetries()), zip)
+                                        .zipWith(Flowable.range(1, EnvironmentUtils.getEventRetries()), zip)
                                         .flatMap(pair -> {
                                             if (pair.getLeft() instanceof ServiceTemporaryUnavailableException) {
                                                 String metricAppName;

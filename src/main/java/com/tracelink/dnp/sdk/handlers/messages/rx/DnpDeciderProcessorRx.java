@@ -12,6 +12,7 @@ import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
+import com.tracelink.dnp.api.exceptions.MessageProcessException;
 import com.tracelink.dnp.api.handlers.messages.rx.TLDeciderMessageHandlerRx;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturn;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturnSuccess;
@@ -91,8 +92,9 @@ public class DnpDeciderProcessorRx extends DnpBaseDeciderProcessor {
         return mpfIntermidateMessage.getContext()
                 .switchIfEmpty(Single.error(new MPFInternalServerErrorException("Fail to get DnpContextRx")))
                 .map(DnpContextRx.class::cast)
-                .flatMap(dnpContextRx -> deciderMessageHandler.processMessage(dnpContextRx, mpfContext,
-                        mpfIntermidateMessage.getPayload())
+                .flatMap(dnpContextRx -> Try.of(() -> deciderMessageHandler.processMessage(dnpContextRx, mpfContext,
+                        mpfIntermidateMessage.getPayload()))
+                        .getOrElseGet(err -> Single.error(new MessageProcessException(err.getMessage(), err)))
                         .flatMap(DeciderMessageUtils.handleDeciderMessageReturn())
                 );
     }

@@ -10,6 +10,7 @@ package com.tracelink.dnp.sdk.mpf.utils;
 
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
+import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.messages.TLMessageErrorResponse;
 import com.tracelink.dnp.api.messages.TLNotificationMessageReturn;
 import com.tracelink.dnp.api.messages.TLNotificationMessageReturnError;
@@ -87,16 +88,17 @@ public class NotificationMessageUtils {
                 });
     }
 
-    @NotNull
-    public static Function handleActivityMessageReturn() {
+    public static Function handleNotificationMessageReturn() {
         return notificationMessageReturn -> {
-            if (((TLNotificationMessageReturn) notificationMessageReturn).isError()) {
+            if (notificationMessageReturn == null) {
+                return Single.error(new MPFBadRequestException("TLNotificationMessageReturn is empty"));
+            } else if (((TLNotificationMessageReturn) notificationMessageReturn).isError()) {
                 TLMessageErrorResponse errorResponse
                         = ((TLNotificationMessageReturnError)notificationMessageReturn).getErrorResponse();
                 return Single.error(MPFErrorHandlingUtil
                         .createDnpExceptionFromTLMessageErrorResponse((errorResponse)));
             } else {
-                return (TLNotificationMessageReturnSuccess)notificationMessageReturn;
+                return Single.fromCallable(() -> (TLNotificationMessageReturnSuccess)notificationMessageReturn);
             }
         };
     }

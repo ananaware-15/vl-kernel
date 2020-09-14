@@ -129,7 +129,7 @@ public class EventClientBase {
 
         BiFunction<Throwable, Integer, Pair<Throwable, Integer>> zip = (ex, retryCount) -> {
             logger.error("Failure response count:{} ex:{}", retryCount, ex.getClass().getSimpleName());
-            if (retryCount >= new EnvironmentUtils().getEventRetries()) {
+            if (retryCount >= EnvironmentUtils.getEventRetries()) {
                 throw new TooManyRetriesException(ex);
             }
             return Pair.of(ex, retryCount);
@@ -138,7 +138,7 @@ public class EventClientBase {
         return sendEvent(address, payload, event)
                 .retryWhen(errors ->
                         errors
-                                .zipWith(Flowable.range(1, new EnvironmentUtils().getEventRetries()), zip)
+                                .zipWith(Flowable.range(1, EnvironmentUtils.getEventRetries()), zip)
                                 .flatMap(pair -> {
                                     if (pair.getLeft() instanceof ServiceTemporaryUnavailableException) {
                                         String metricAppName;

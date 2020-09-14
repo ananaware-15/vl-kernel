@@ -240,10 +240,11 @@ public class DeciderMessageUtils {
         }
     }
 
-    @NotNull
     public static Function handleDeciderMessageReturn() {
         return deciderMessageReturn -> {
-            if (((TLDeciderMessageReturn) deciderMessageReturn).isError()) {
+            if (deciderMessageReturn == null) {
+                return Single.error(new MPFBadRequestException("Empty TLDeciderMessageReturn"));
+            } else if (((TLDeciderMessageReturn) deciderMessageReturn).isError()) {
                 TLMessageErrorResponse errorResponse
                         = ((TLDeciderMessageReturnError)deciderMessageReturn).getErrorResponse();
                 return Single.error(MPFErrorHandlingUtil

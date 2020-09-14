@@ -90,16 +90,17 @@ public class ActivityMessageUtils {
                 });
     }
 
-    @NotNull
     public static Function handleActivityMessageReturn() {
         return activityMessageReturn -> {
-            if (((TLActivityMessageReturn) activityMessageReturn).isError()) {
+            if (activityMessageReturn == null) {
+                return Single.error(new MPFBadRequestException("TLActivityMessageReturn is empty"));
+            } else if (((TLActivityMessageReturn) activityMessageReturn).isError()) {
                 TLMessageErrorResponse errorResponse
                         = ((TLActivityMessageReturnError)activityMessageReturn).getErrorResponse();
                 return Single.error(MPFErrorHandlingUtil
                         .createDnpExceptionFromTLMessageErrorResponse((errorResponse)));
             } else {
-                return (TLActivityMessageReturnSuccess)activityMessageReturn;
+                return Single.fromCallable(() -> (TLActivityMessageReturnSuccess)activityMessageReturn);
             }
         };
     }

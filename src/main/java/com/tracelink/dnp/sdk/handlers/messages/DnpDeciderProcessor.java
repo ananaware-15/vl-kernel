@@ -11,6 +11,7 @@ package com.tracelink.dnp.sdk.handlers.messages;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.messages.MPFContext;
+import com.tracelink.dnp.api.exceptions.MessageProcessException;
 import com.tracelink.dnp.api.handlers.messages.TLDeciderMessageHandler;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturn;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturnError;
@@ -100,7 +101,8 @@ public class DnpDeciderProcessor extends DnpBaseDeciderProcessor {
         return Try.of(() ->
                 deciderMessageHandler
                         .processMessage(dnpContext , mpfContext, mpfIntermidateMessage.getPayload())
-        ).flatMap(deciderMessageReturn -> {
+        ).mapException(err -> new MessageProcessException(err.getMessage(), err))
+                .flatMap(deciderMessageReturn -> {
             if (!deciderMessageReturn.isError()) {
                 return Try.success(deciderMessageReturn)
                         .map(TLDeciderMessageReturnSuccess.class::cast);

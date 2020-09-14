@@ -8,6 +8,8 @@ import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRe
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
+import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
+import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.graal.GraalContextPool;
@@ -61,6 +63,12 @@ public class JsTestBase extends ContextTestHelper {
     @Mock
     protected static EventBus eventBus;
 
+    @Mock
+    protected static TLOpaClient opaClient;
+
+    @Mock
+    protected static TLPolicyLoader policyLoader;
+
     protected DnpContextJs dnpContextJs;
     protected DnpContextRx dnpContext;
 
@@ -79,6 +87,7 @@ public class JsTestBase extends ContextTestHelper {
         eventBus = PowerMockito.mock(EventBus.class);
 
         vertx = PowerMockito.mock(Vertx.class);
+        opaClient = PowerMockito.mock(TLOpaClient.class);
         PowerMockito.when(vertx.eventBus()).thenReturn(eventBus);
         PowerMockito.doAnswer(inv -> {
             Handler<Void> handler = inv.getArgument(0);
@@ -137,6 +146,8 @@ public class JsTestBase extends ContextTestHelper {
                 .withLogger(contextLogger)
                 .withModuleContext(moduleContext)
                 .withVertx(vertx)
+                .withOpaClient(opaClient)
+                .withPolicyLoader(policyLoader)
                 .buildRx()
                 .blockingGet();
         dnpContextJs = new DnpContextJs(dnpContext);

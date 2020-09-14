@@ -25,7 +25,6 @@ final class DnpApplicationVerticleDelegate extends DnpBaseApplicationVerticleDel
         //All singletons, caches specific to this type are initialized here
         // and uninitialized in rxUnRegisterConsumers method
         TLDBDelegatorsCache.getInstance().init(getVertex());
-        TLOpaClient.getInstance().init(getVertex());
     }
 
     @Override
@@ -42,6 +41,8 @@ final class DnpApplicationVerticleDelegate extends DnpBaseApplicationVerticleDel
                 .withHeader(createStartupHeaders(moduleContext, configMapAsJsonObject))
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(parent.getVaultKeyLoader())
+                .withOpaClient(parent.getOpaClient())
+                .withPolicyLoader(parent.getPolicyLoader())
                 .buildNonRx();
     }
 
@@ -55,11 +56,13 @@ final class DnpApplicationVerticleDelegate extends DnpBaseApplicationVerticleDel
                         new DnpEventProcessorBuilder()
                                 .withEventHandler(handler)
                                 .withVertx(getVertex())
+                                .withOpaClient(parent.getOpaClient())
                                 .withModuleConfig(configMapAsJsonObject)
                                 .withModuleContext(parent.moduleContext)
                                 .withThreadPool(TLBaseVerticle.threadPool)
                                 .withLicensePlate(defaultLogger.getLicensePlate())
                                 .withVaultKeyLoader(parent.vaultKeyLoader)
+                                .withPolicyLoader(parent.getPolicyLoader())
                                 .buildNonRx(parent.moduleContext.getPrefix()));
     }
 

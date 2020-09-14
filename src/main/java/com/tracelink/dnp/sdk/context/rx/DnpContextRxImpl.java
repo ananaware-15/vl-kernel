@@ -48,7 +48,6 @@ public class DnpContextRxImpl implements DnpContextRx {
     private WorldviewClientRx worldviewClient;
     private final MetricClient metricClient;
     private final JavaScriptClientRx javaScriptClient;
-    private final TLOpaClient opaClient;
 
     /**
      * Construct new DnpContextRxImpl.
@@ -62,7 +61,6 @@ public class DnpContextRxImpl implements DnpContextRx {
         this.transportClient = new TransportClientRxImpl(builder);
         this.metricClient = DefaultMetricRegistry.instance();
         this.javaScriptClient = new JavaScriptClientRxImpl(builder);
-        this.opaClient = builder.getOpaClient();
     }
 
     /**

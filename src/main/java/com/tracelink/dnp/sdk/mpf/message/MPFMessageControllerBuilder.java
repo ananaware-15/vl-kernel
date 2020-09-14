@@ -81,20 +81,19 @@ public  class MPFMessageControllerBuilder {
      * @return      - a MPFMessageController instance for the incoming message
      */
     public Single<MPFMessageController> build() {
-
-            return preflightCheck()
-                    .andThen(decodePayload())
-                    .map(payload -> {
-                        this.moduleConfig = JsonObject.of(moduleContext.getConfigMap());
-                        this.context = buildContext();
-                        this.mpfContext = buildMpfContext();
-                        this.payload = payload;
-                        return this;
-                    }).map(mpfMessageControllerBuilder -> {
-                MPFIntermidateMessage mpfIntermidateMessage = new MPFIntermidateMessage(messageInternal, context,
-                        mpfContext, payload);
-                return new MPFMessageController(mpfIntermidateMessage, messageProcessor);
-            });
+        return preflightCheck()
+                .andThen(decodePayload())
+                .map(payload -> {
+                    this.moduleConfig = JsonObject.of(moduleContext.getConfigMap());
+                    this.context = buildContext();
+                    this.mpfContext = buildMpfContext();
+                    this.payload = payload;
+                    return this;
+                }).map(mpfMessageControllerBuilder -> {
+                    MPFIntermidateMessage mpfIntermidateMessage =
+                            new MPFIntermidateMessage(messageInternal, context, mpfContext, payload);
+                    return new MPFMessageController(mpfIntermidateMessage, messageProcessor);
+                });
     }
 
     private Maybe<TLContext> buildContext() {
@@ -136,7 +135,7 @@ public  class MPFMessageControllerBuilder {
         return MessageUtils.buildMpfContext(messageInternal);
     }
 
-    private Single<TLObject> decodePayload(){
+    private Single<TLObject> decodePayload() {
 
         return Single.fromCallable(() -> messageInternal.getMpfHeaderInternal().getPayloadSchemaName())
                 .map(PojoSchemaUtils::getFullClassName)

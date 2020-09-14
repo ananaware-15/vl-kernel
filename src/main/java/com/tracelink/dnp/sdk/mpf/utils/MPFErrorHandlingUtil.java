@@ -57,6 +57,11 @@ public class MPFErrorHandlingUtil {
         return String.format("%s:%s:%s", appName, ERROR_MESSAGE_TYPE_LOGICAL_NAME, ERROR_MESSAGE_TYPE_VERSION);
     }
 
+    /**
+     * Create the corresponding DnpException according to the TLMessageErrorResponse
+     * @param errorResponse     - TLMessageErrorResponse from the error message return
+     * @return  DnpException
+     */
     public static DnpException createDnpExceptionFromTLMessageErrorResponse(TLMessageErrorResponse errorResponse) {
 
         if (errorResponse == null) {
@@ -79,6 +84,11 @@ public class MPFErrorHandlingUtil {
         return new MessageProcessException(errInfo, errCode, errorType);
     }
 
+    /**
+     * A retry function to handle the retry logic for all different types of message handlers
+     * @param logger    - context logger
+     * @return  A Publish to control retry or not
+     */
     public static Function<Flowable<Throwable>, Publisher<?>> mpfRetryFunction(ContextLogger logger) {
         AtomicInteger counter = new AtomicInteger(1);
         return errors -> errors
@@ -95,17 +105,22 @@ public class MPFErrorHandlingUtil {
     }
 
     public static boolean shouldRetryMpfException(Throwable throwable, AtomicInteger count) {
-        return isRetryAbleMpfException(throwable) &&
-                count.incrementAndGet() <= EnvironmentUtils.getMessageRetries();
+        return isRetryAbleMpfException(throwable)
+                && count.incrementAndGet() <= EnvironmentUtils.getMessageRetries();
     }
 
-    public static boolean isRetryAbleMpfException(Throwable throwable) {
+    private static boolean isRetryAbleMpfException(Throwable throwable) {
         if (throwable instanceof MessageProcessException) {
             return ((MessageProcessException)throwable).getErrorType() == TLMessageErrorType.TRANSIENT_ERROR;
         }
         return false;
     }
 
+    /**
+     * Validate the deciderMessage that returned by DeciderMessageReturnSuccess
+     * @param deciderMessage    - deciderMessage from DeciderMessageReturnSuccess
+     * @return  Completable
+     */
     public static Completable validateDeciderMessage(TLDeciderMessage deciderMessage) {
         if (deciderMessage == null) {
             return Completable.error(new MPFBadRequestException("deciderMessage is null"));
@@ -140,6 +155,13 @@ public class MPFErrorHandlingUtil {
                 });
     }
 
+    /**
+     * Validate start message processing request
+     * @param messageType       - message type
+     * @param messageService    - destination message service
+     * @param payload           - payload
+     * @return  Completable
+     */
     public static Completable validateStartMessageProcessingRequest(String messageType, String messageService,
                                                                     TLObject payload) {
 
@@ -166,6 +188,12 @@ public class MPFErrorHandlingUtil {
                 });
     }
 
+    /**
+     * Validate the publish fact request
+     * @param messageType   - message type
+     * @param payload       - payload
+     * @return  Completable
+     */
     public static Completable validatePublishFactRequest(String messageType, TLObject payload) {
         if (StringUtils.isEmpty(messageType)) {
             String errMsg = String.format("Empty messageType: %s", messageType);

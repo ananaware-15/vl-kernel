@@ -115,7 +115,8 @@ public abstract class DnpBaseNotificationProcessor implements TLMessageProcessor
      */
     protected abstract Try<TLMessageHandler> getAnnotationInformation();
 
-    protected abstract Single<TLNotificationMessageReturnSuccess> handleMessage(MPFIntermidateMessage intermidateMessage);
+    protected abstract Single<TLNotificationMessageReturnSuccess> handleMessage(MPFIntermidateMessage
+                                                                                        intermidateMessage);
 
     @Override
     public Single<List<MessageInternal>> processMessage(MPFIntermidateMessage mpfIntermidateMessage) {

@@ -88,6 +88,10 @@ public class NotificationMessageUtils {
                 });
     }
 
+    /**
+     * Function to handle Notification handler message return
+     * @return  - TLNotificationMessageReturnSuccess or the corresponding single error if its an error return
+     */
     public static Function handleNotificationMessageReturn() {
         return notificationMessageReturn -> {
             if (notificationMessageReturn == null) {

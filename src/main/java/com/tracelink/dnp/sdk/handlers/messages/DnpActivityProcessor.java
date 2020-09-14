@@ -100,14 +100,15 @@ public class DnpActivityProcessor extends DnpBaseActivityProcessor {
                         .processMessage(dnpContext , mpfContext, mpfIntermidateMessage.getPayload())
         ).mapException(err -> new MessageProcessException(err.getMessage(), err))
                 .flatMap(activityMessageReturn -> {
-            if (!activityMessageReturn.isError()) {
-                return Try.success(activityMessageReturn)
-                        .map(TLActivityMessageReturnSuccess.class::cast);
-            } else {
-                TLMessageErrorResponse errorResponse
-                        = ((TLActivityMessageReturnError)activityMessageReturn).getErrorResponse();
-                return Try.failure(MPFErrorHandlingUtil.createDnpExceptionFromTLMessageErrorResponse((errorResponse)));
-            }
-        });
+                    if (!activityMessageReturn.isError()) {
+                        return Try.success(activityMessageReturn)
+                                .map(TLActivityMessageReturnSuccess.class::cast);
+                    } else {
+                        TLMessageErrorResponse errorResponse
+                                = ((TLActivityMessageReturnError)activityMessageReturn).getErrorResponse();
+                        return Try.failure(MPFErrorHandlingUtil
+                                .createDnpExceptionFromTLMessageErrorResponse((errorResponse)));
+                    }
+                });
     }
 }

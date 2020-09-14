@@ -89,6 +89,12 @@ public class MessageUtils {
         }
     }
 
+    /**
+     * create Kafka producer record for error message internal
+     * @param errKafkaMessageInternal   - error message internal
+     * @param deadletterQueueTopicFQN   - deadletter queue topic name
+     * @return  Kafka producer record
+     */
     public static Single<KafkaProducerRecord> getKafkaProducerRecordForError(MPFKafkaMessageInternal
                                                                                      errKafkaMessageInternal,
                                                                              String deadletterQueueTopicFQN) {

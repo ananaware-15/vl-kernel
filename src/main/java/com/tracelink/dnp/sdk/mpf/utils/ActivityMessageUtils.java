@@ -43,7 +43,7 @@ public class ActivityMessageUtils {
                                                                         TLActivityMessageReturnSuccess successMsg) {
 
         return Single.fromCallable(() -> {
-            if (StringUtils.isEmpty(successMsg.getMessageType()) || successMsg.getResponsePayload() == null ) {
+            if (StringUtils.isEmpty(successMsg.getMessageType()) || successMsg.getResponsePayload() == null) {
                 String errMsg = "Invalid TLActivityMessageReturnSuccess, message type or payload is empty";
                 throw new MPFBadRequestException(errMsg);
             } else {
@@ -90,6 +90,10 @@ public class ActivityMessageUtils {
                 });
     }
 
+    /**
+     * Function to handle Activity Message return
+     * @return  - TLActivityMessageReturnSuccess or the corresponding single error if its an error return
+     */
     public static Function handleActivityMessageReturn() {
         return activityMessageReturn -> {
             if (activityMessageReturn == null) {

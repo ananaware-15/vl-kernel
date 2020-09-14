@@ -103,14 +103,15 @@ public class DnpDeciderProcessor extends DnpBaseDeciderProcessor {
                         .processMessage(dnpContext , mpfContext, mpfIntermidateMessage.getPayload())
         ).mapException(err -> new MessageProcessException(err.getMessage(), err))
                 .flatMap(deciderMessageReturn -> {
-            if (!deciderMessageReturn.isError()) {
-                return Try.success(deciderMessageReturn)
-                        .map(TLDeciderMessageReturnSuccess.class::cast);
-            } else {
-                TLMessageErrorResponse errorResponse
-                        = ((TLDeciderMessageReturnError)deciderMessageReturn).getErrorResponse();
-                return Try.failure(MPFErrorHandlingUtil.createDnpExceptionFromTLMessageErrorResponse((errorResponse)));
-            }
-        });
+                    if (!deciderMessageReturn.isError()) {
+                        return Try.success(deciderMessageReturn)
+                                .map(TLDeciderMessageReturnSuccess.class::cast);
+                    } else {
+                        TLMessageErrorResponse errorResponse
+                                = ((TLDeciderMessageReturnError)deciderMessageReturn).getErrorResponse();
+                        return Try.failure(MPFErrorHandlingUtil
+                                .createDnpExceptionFromTLMessageErrorResponse((errorResponse)));
+                    }
+                });
     }
 }

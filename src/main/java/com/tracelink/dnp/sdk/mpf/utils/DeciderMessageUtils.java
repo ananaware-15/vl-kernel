@@ -240,6 +240,10 @@ public class DeciderMessageUtils {
         }
     }
 
+    /**
+     * Function to handle Decider Message return
+     * @return  - TLDeciderMessageReturnSuccess or the corresponding single error if its an error return
+     */
     public static Function handleDeciderMessageReturn() {
         return deciderMessageReturn -> {
             if (deciderMessageReturn == null) {

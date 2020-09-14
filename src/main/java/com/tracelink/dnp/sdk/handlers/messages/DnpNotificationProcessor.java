@@ -110,14 +110,15 @@ public class DnpNotificationProcessor extends DnpBaseNotificationProcessor {
                         .processMessage(dnpContext , mpfContext, mpfIntermidateMessage.getPayload())
         ).mapException(err -> new MessageProcessException(err.getMessage(), err))
                 .flatMap(notificationMessageReturn -> {
-            if (!notificationMessageReturn.isError()) {
-                return Try.success(notificationMessageReturn)
-                        .map(TLNotificationMessageReturnSuccess.class::cast);
-            } else {
-                TLMessageErrorResponse errorResponse
-                        = ((TLNotificationMessageReturnError)notificationMessageReturn).getErrorResponse();
-                return Try.failure(MPFErrorHandlingUtil.createDnpExceptionFromTLMessageErrorResponse((errorResponse)));
-            }
-        });
+                    if (!notificationMessageReturn.isError()) {
+                        return Try.success(notificationMessageReturn)
+                                .map(TLNotificationMessageReturnSuccess.class::cast);
+                    } else {
+                        TLMessageErrorResponse errorResponse
+                                = ((TLNotificationMessageReturnError)notificationMessageReturn).getErrorResponse();
+                        return Try.failure(MPFErrorHandlingUtil
+                                .createDnpExceptionFromTLMessageErrorResponse((errorResponse)));
+                    }
+                });
     }
 }

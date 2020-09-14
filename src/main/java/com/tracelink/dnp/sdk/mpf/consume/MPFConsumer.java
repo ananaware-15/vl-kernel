@@ -257,7 +257,7 @@ public class MPFConsumer {
         }
     }
 
-    public MessageWrapper decodeInputKafkaMessage(String recordValue) {
+    private MessageWrapper decodeInputKafkaMessage(String recordValue) {
 
         MessageWrapper messageErrorWrapper = new MessageWrapper();
 
@@ -272,7 +272,8 @@ public class MPFConsumer {
                 });
     }
 
-    public Single<MessageWrapper> retrieveS3Object(MessageWrapper messageErrorWrapper) {
+
+    private Single<MessageWrapper> retrieveS3Object(MessageWrapper messageErrorWrapper) {
 
         contextLogger.info("retrieving message from s3 with object id: "
                 + messageErrorWrapper.inputKafkaMessage.getS3ObjectId());

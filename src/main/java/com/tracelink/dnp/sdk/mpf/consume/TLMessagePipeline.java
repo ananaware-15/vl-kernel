@@ -43,10 +43,11 @@ public class TLMessagePipeline {
 
     /**
      * The constructor for TLMessagePipeline
-     * @param vertx             - vertx
-     * @param moduleContext     - module context
-     * @param config            - MessagePipeline config
-     * @param contextLogger     - context logger
+     * @param vertx                     - vertx
+     * @param moduleContext             - module context
+     * @param config                    - MessagePipeline config
+     * @param deadletterQueueTopicName  - the deadletter queue topic name
+     * @param contextLogger             - context logger
      */
     public TLMessagePipeline(Vertx vertx, ModuleContext moduleContext,
                              MessagePipeline config, String deadletterQueueTopicName, ContextLogger contextLogger) {

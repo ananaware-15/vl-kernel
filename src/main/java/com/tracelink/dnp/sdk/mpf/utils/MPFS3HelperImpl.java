@@ -18,6 +18,7 @@ import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
+import io.vertx.reactivex.core.Vertx;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 
 /**
@@ -31,16 +32,19 @@ public class MPFS3HelperImpl implements MPFS3Helper {
             "MPFS3Helper returned an empty response.";
     private final ContextLogger contextLogger;
     private final ModuleContext moduleContext;
+    private final Vertx vertx;
 
     /**
      * Parameterized Constructor.
      *
      * @param contextLogger the context logger.
      * @param moduleContext the moduleContext.
+     * @param vertx the vertx instance.
      */
-    public MPFS3HelperImpl(ContextLogger contextLogger, ModuleContext moduleContext) {
+    public MPFS3HelperImpl(ContextLogger contextLogger, ModuleContext moduleContext, Vertx vertx) {
         this.moduleContext = moduleContext;
         this.contextLogger = contextLogger;
+        this.vertx = vertx;
     }
 
     /**
@@ -50,7 +54,7 @@ public class MPFS3HelperImpl implements MPFS3Helper {
      * @return  a Single message internal from s3.
      */
     public Single<MessageInternal> getMPFMessageFromS3(MPFKafkaMessageInternal mpfKafkaMessageInternal) {
-        S3ClientRx s3Client = AwsHubRx.getInstance(contextLogger, moduleContext)
+        S3ClientRx s3Client = AwsHubRx.getInstance(vertx, contextLogger, moduleContext)
                 .getS3ClientRx(mpfKafkaMessageInternal.getDnpMessageHeaderInternal());
 
         String s3ObjectId = mpfKafkaMessageInternal.getS3ObjectId();
@@ -73,7 +77,7 @@ public class MPFS3HelperImpl implements MPFS3Helper {
      * @return a Single containing the put object response as a string
      */
     public Single<MPFKafkaMessageInternal> saveMPFMessageToS3(MessageInternal messageInternal) {
-        S3ClientRx s3Client = AwsHubRx.getInstance(contextLogger, moduleContext)
+        S3ClientRx s3Client = AwsHubRx.getInstance(vertx, contextLogger, moduleContext)
                 .getS3ClientRx(messageInternal.getDnpMessageHeaderInternal());
         String s3ObjectId = generateS3ObjectId(messageInternal.getMpfContextInternal());
         return s3Client.putString(S3TypeEnum.DYNAMIC, s3ObjectId, Json.encode(messageInternal))

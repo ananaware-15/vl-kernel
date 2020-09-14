@@ -23,6 +23,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFS3HelperImpl;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.core.json.JsonObject;
+import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
 import java.util.Map;
@@ -75,6 +76,7 @@ public class MessageClientRxImplTest extends MPFBaseTest {
     private static MessageClientRxImpl messageClientRx;
     private static MessageClientRxImpl spiedMessageClientRx;
     private static MPFConfigRetriever mpfConfigRetriever;
+    private static Vertx vertx;
 
     @BeforeClass
     public static void before() {
@@ -133,8 +135,13 @@ public class MessageClientRxImplTest extends MPFBaseTest {
         mockStatic(MPFConfigRetrieverRegistry.class);
         when(MPFConfigRetrieverRegistry.getInstance()).thenReturn(mpfConfigRetrieverRegistry);
 
-        messageClientRx = new MessageClientRxImpl(contextLogger, createMockHeadersInternalRequestHeaderV2(), moduleContext);
+        vertx = mock(Vertx.class);
+        messageClientRx = new MessageClientRxImpl(contextLogger,
+                createMockHeadersInternalRequestHeaderV2(),
+                moduleContext,
+                vertx);
         spiedMessageClientRx = spy(messageClientRx);
+
     }
 
     @Test

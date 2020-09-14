@@ -98,7 +98,7 @@ public class MPFConsumer {
         this.notificationHandlersRepo = TLNotificationHandlersRepo.getInstance();
         this.prefixLookupManager = PrefixLookupRegistry.getPrefixLookupManager();
         this.mpfConfigRetriever = MPFConfigRetrieverRegistry.getInstance().getTlMpfConfigRetriever();
-        this.mpfs3Helper = new MPFS3HelperImpl(contextLogger, moduleContext);
+        this.mpfs3Helper = new MPFS3HelperImpl(contextLogger, moduleContext, vertx);
     }
 
     /**

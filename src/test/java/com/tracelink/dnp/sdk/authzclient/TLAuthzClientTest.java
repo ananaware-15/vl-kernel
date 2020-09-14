@@ -4,8 +4,10 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyClientImpl;
+import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.authzclient.policy.TLRxPolicyClientImpl;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
+import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.exceptions.InternalKeyMismatchException;
 import com.tracelink.dnp.utils.functional.Try;
 import io.jsonwebtoken.Claims;
@@ -19,6 +21,7 @@ import io.jsonwebtoken.security.Keys;
 import io.jsonwebtoken.security.SignatureException;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
+import io.vertx.reactivex.core.Vertx;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -44,6 +47,7 @@ import static org.hamcrest.Matchers.nullValue;
 import static org.junit.Assert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.powermock.api.mockito.PowerMockito.mock;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
@@ -60,15 +64,19 @@ public class TLAuthzClientTest {
     private VaultKeyLoader vaultKeyLoader;
 
     @Mock
+    private TLOpaClient opaClient;
+
+    @Mock
     private Jws<Claims> jwsClaims;
+
+    private DnpContextBuilder ctxBuilder;
 
     @SuppressWarnings("unchecked")
     @Before
     public void beforeEach() throws Exception {
         logger = PowerMockito.mock(ContextLogger.class);
 
-        TLOpaClient tlOpaClient = PowerMockito.mock(TLOpaClient.class);
-        PowerMockito.whenNew(TLOpaClient.class).withAnyArguments().thenReturn(tlOpaClient);
+        opaClient = PowerMockito.mock(TLOpaClient.class);
 
         TLPolicyClientImpl policyClient = PowerMockito.mock(TLPolicyClientImpl.class);
         PowerMockito.whenNew(TLPolicyClientImpl.class).withAnyArguments().thenReturn(policyClient);
@@ -89,6 +97,13 @@ public class TLAuthzClientTest {
 
         jwsClaims = PowerMockito.mock(Jws.class);
         PowerMockito.when(jwtParser.parseClaimsJws(anyString())).thenReturn(jwsClaims);
+
+        ctxBuilder = DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
+                .withVertx(Vertx.vertx())
+                .withVaultKeyLoader(vaultKeyLoader)
+                .withPolicyLoader(mock(TLPolicyLoader.class))
+                .withOpaClient(opaClient)
+                .withLogger(logger);
     }
 
     @Test
@@ -96,7 +111,7 @@ public class TLAuthzClientTest {
         Claims claims = new DefaultClaims(Map.of("exp", 1591198212, "iat", 1591194612));
         PowerMockito.when(jwsClaims.getBody()).thenReturn(claims);
 
-        Maybe<TLAuthzClient> authzClientTry = new TLAuthzClient(logger, vaultKeyLoader)
+        Maybe<TLAuthzClient> authzClientTry = new TLAuthzClient(logger, ctxBuilder)
                 .initialize("token", "src");
 
         authzClientTry
@@ -113,7 +128,7 @@ public class TLAuthzClientTest {
     public void testInitializeFailExpired() {
         PowerMockito.when(jwsClaims.getBody()).thenThrow(new ExpiredJwtException(null, null, "Expected"));
 
-        Maybe<TLAuthzClient> authzClientTry = new TLAuthzClient(logger, vaultKeyLoader)
+        Maybe<TLAuthzClient> authzClientTry = new TLAuthzClient(logger, ctxBuilder)
                     .initialize("token", "src");
 
         authzClientTry
@@ -130,7 +145,7 @@ public class TLAuthzClientTest {
         Claims claims = new DefaultClaims(Map.of("exp", 1591198212, "iat", 1591194612));
         PowerMockito.when(jwsClaims.getBody()).thenThrow(new SignatureException("Expected")).thenReturn(claims);
 
-        Maybe<TLAuthzClient> authzClientTry = new TLAuthzClient(logger, vaultKeyLoader)
+        Maybe<TLAuthzClient> authzClientTry = new TLAuthzClient(logger, ctxBuilder)
                     .initialize("token", "src");
 
         authzClientTry
@@ -154,7 +169,7 @@ public class TLAuthzClientTest {
     public void testInitializeFailSignatureTwice() {
         PowerMockito.when(jwsClaims.getBody()).thenThrow(new SignatureException("Expected")).thenThrow(new SignatureException("Expected"));
 
-        Maybe<TLAuthzClient> authzClientTry = new TLAuthzClient(logger, vaultKeyLoader)
+        Maybe<TLAuthzClient> authzClientTry = new TLAuthzClient(logger, ctxBuilder)
                     .initialize("token", "src");
 
         authzClientTry

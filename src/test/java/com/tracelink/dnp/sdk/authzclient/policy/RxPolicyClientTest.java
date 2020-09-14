@@ -26,11 +26,12 @@ import java.util.Map;
 
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
+import static org.powermock.api.mockito.PowerMockito.mock;
 
 @RunWith(PowerMockRunner.class)
 @PrepareForTest({TLPolicyLoader.class, TLOpaClient.class, TLOpaInput.class, System.class, OpaUtils.class})
 public class RxPolicyClientTest {
-    TLOpaClient mockOpaClient = PowerMockito.mock(TLOpaClient.class);
+    TLOpaClient mockOpaClient = mock(TLOpaClient.class);
 
     Context testingContext = new Context() {
         @Override
@@ -96,7 +97,7 @@ public class RxPolicyClientTest {
     };
 
     String authzToken = "{\"User\":\"Authz\"}";
-    ContextLogger logger  = PowerMockito.mock(ContextLogger.class);
+    ContextLogger logger  = mock(ContextLogger.class);
 
     private TLRxPolicyClientImpl setupPolicyMock(String systemResult, String applicationResult, String policyName) {
         PowerMockito.mockStatic(System.class);
@@ -106,6 +107,7 @@ public class RxPolicyClientTest {
                 "testEnv:testApp:tesApp:TestMethod:v1"))
                 .toJson().toString();
 
+        TLPolicyLoader loader = mock(TLPolicyLoader.class);
 
         PowerMockito.when(
                 mockOpaClient.getDataWithInput("system."+ policyName + ".allow", tlOpaInput))
@@ -121,6 +123,7 @@ public class RxPolicyClientTest {
 
         TLRxPolicyClientImpl policyClient = new TLRxPolicyClientImpl(
                 mockOpaClient,
+                loader,
                 authzToken,
                 "testEnv:testApp:tesApp:TestMethod:v1",logger
         );
@@ -130,8 +133,7 @@ public class RxPolicyClientTest {
                 "application." + policyName
         );
 
-        PowerMockito.mockStatic(TLPolicyLoader.class);
-        BDDMockito.given(TLPolicyLoader.searchPolicyEndWith(policyName))
+        BDDMockito.given(loader.searchPolicyEndWith(policyName))
                 .willReturn(mockPolicies);
 
         return policyClient;
@@ -140,11 +142,12 @@ public class RxPolicyClientTest {
     @Test
     public void testVerifyWithoutNonExistPolicy() throws HttpCodedException {
 
-        TLPolicyLoader loader = TLPolicyLoader.init(Vertx.vertx(),
-                8181, "testId", 12L, logger, "testApp");
+        TLPolicyLoader loader = TLPolicyLoader.create(Vertx.vertx(),
+                8181, "testId", 12L, logger, "testApp", mockOpaClient);
 
         TLPolicyClientImpl policyClient = new TLPolicyClientImpl(
                 mockOpaClient,
+                loader,
                 "{\"User\": \"Authz\"}", "testEnv:testApp:tesApp:TestMethod:v1",logger
         );
 

@@ -27,9 +27,9 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.
 import com.tracelink.dnp.sdk.authzclient.TLAuthzClient;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
-import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
+import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.context.timer.rx.TimerClientRxImpl;
@@ -47,7 +47,6 @@ import com.tracelink.dnp.sdk.mpf.message.MPFKafkaMessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLDecidersRepo;
-import com.tracelink.dnp.sdk.mpf.utils.MPFBaseTest;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3HelperImpl;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
@@ -58,6 +57,7 @@ import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
+import io.vertx.core.json.Json;
 import io.vertx.kafka.client.consumer.impl.KafkaConsumerRecordsImpl;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumer;
@@ -82,7 +82,6 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import software.amazon.awssdk.awscore.exception.AwsServiceException;
 
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -94,6 +93,25 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.AWS_SERVICE_EXCEPTION;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CONSUMER_GROUP_NAME;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CONSUMER_MAX_POLL_RECORDS;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CONSUMER_POLL_INTERVAL_MS;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_SERVICE;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.KAFKA_ERROR_THROWN;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.KEY;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.LICENSE_PLATE;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MAX_MESSAGE_PROCESSING_TIME_IN_MINS;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MPF_DEFAULT_DECIDER_NOTATION;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MPF_DELIMITER;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.TOPIC;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMPFKafkaMessageInternal;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessageInternal;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockRecordMetadata;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -129,17 +147,15 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
         TLAuthzClient.class, EventUtils.class, DnpContextRxImpl.class, TimerClientRxImpl.class,
         TransportClientRxImpl.class,
         KafkaProducer.class, KafkaConsumer.class, Producer.class, PrefixLookupRegistry.class})
-public class MPFConsumerTest extends MPFBaseTest {
+public class MPFConsumerTest extends MPFTestBaseHelper {
 
     private static final String PREFIX = "prefix";
-    public static final int TIME_TO_SLEEP = 6000;
+    public static final int TIME_TO_SLEEP = 2000;
     public static final long TIME_TO_AWAIT = 6L;
 
     private static ModuleContext moduleContext;
     private static ContextLogger contextLogger;
     private static MPFS3HelperImpl mpfs3HelperImpl;
-    private static MPFConfigRetrieverRegistry mpfConfigRetrieverRegistry;
-    private static MPFConfigRetriever mpfConfigRetriever;
 
     private static ProducerRegistry producerRegistry;
     private static PrefixLookupManager prefixLookupManager;
@@ -189,16 +205,16 @@ public class MPFConsumerTest extends MPFBaseTest {
         }
 
         @Override
-        protected Single<TLDeciderMessageReturn> handleMessage(MPFIntermidateMessage intermidateMessage) {
+        protected Single<TLDeciderMessageReturnSuccess> handleMessage(MPFIntermidateMessage intermidateMessage) {
             System.out.println("DeciderTestProcessor.handleMessage.");
             TLFactMessage factMessage = new TLFactMessage();
-            factMessage.setMessageType(MESSAGE_TYPE);
+            factMessage.setMessageType(FACT_MESSAGE_TYPE);
             factMessage.setPayload(new HelloResponse());
             List<TLFactMessage> facts = new ArrayList<>();
             facts.add(factMessage);
             TLDeciderMessage deciderMessage = new TLEndProcessingMessage();
-            deciderMessage.setMessageType(MESSAGE_TYPE);
-            deciderMessage.setMessageService(MESSAGE_SERVICE);
+            deciderMessage.setMessageType(DECIDER_MESSAGE_TYPE);
+            deciderMessage.setMessageService(DECIDER_MESSAGE_SERVICE);
             deciderMessage.setPayload(new HelloResponse());
             TLDeciderMessageReturnSuccess deciderMessageReturn = new TLDeciderMessageReturnSuccess();
             deciderMessageReturn.setFacts(facts);
@@ -218,7 +234,7 @@ public class MPFConsumerTest extends MPFBaseTest {
     }
 
     @BeforeClass
-    public static void before() throws Exception {
+    public static void before() {
         System.out.println("*************************************************************");
         System.out.println(String.format("**** Begin Test %s", MPFConsumerTest.class));
         System.out.println("**** Any warning and errors after this point are expected");
@@ -233,13 +249,14 @@ public class MPFConsumerTest extends MPFBaseTest {
 
         DnpBaseDeciderProcessor dnpBaseDeciderProcessor1 =
                 new MPFConsumerTest.DeciderTestProcessor(vertx, threadPool, moduleConfig,
-                        moduleContext, LICENSE_PLATE, PREFIX + MESSAGE_SERVICE + MPF_DELIMITER + MESSAGE_TYPE);
+                        moduleContext, LICENSE_PLATE, PREFIX + DECIDER_MESSAGE_SERVICE + MPF_DELIMITER + DECIDER_MESSAGE_TYPE);
         DnpBaseDeciderProcessor dnpBaseDeciderProcessor2 =
                 new MPFConsumerTest.DeciderTestProcessor(vertx, threadPool, moduleConfig,
-                        moduleContext, LICENSE_PLATE, PREFIX + MESSAGE_SERVICE + MPF_DEFAULT_DECIDER_NOTATION);
+                        moduleContext, LICENSE_PLATE, PREFIX + DECIDER_MESSAGE_SERVICE + MPF_DEFAULT_DECIDER_NOTATION);
 
         decidersRepo.addDecider(dnpBaseDeciderProcessor1);
         decidersRepo.addDecider(dnpBaseDeciderProcessor2);
+        decidersRepo.addDeciderMessageService(DECIDER_MESSAGE_SERVICE, DECIDER_MESSAGE_TYPE);
     }
 
     @AfterClass
@@ -251,6 +268,8 @@ public class MPFConsumerTest extends MPFBaseTest {
 
     @Before
     public void beforeEach() throws Exception {
+
+        init();
 
         Vertx vertx = Vertx.vertx();
 
@@ -321,8 +340,12 @@ public class MPFConsumerTest extends MPFBaseTest {
         when(PrefixLookupRegistry.getPrefixLookupManager()).thenReturn(prefixLookupManager);
 
         mpfs3HelperImpl = mock(MPFS3HelperImpl.class);
-        when(mpfs3HelperImpl.saveMPFMessageToS3(any(MessageInternal.class))).thenReturn(Single.just(createMockMPFKafkaMessageInternal()));
-        when(mpfs3HelperImpl.getMPFMessageFromS3(any(MPFKafkaMessageInternal.class))).thenReturn(Single.just(createMockMessageInternal()));
+        MPFKafkaMessageInternal kafkaMessageInternal = createMockDeciderMPFKafkaMessageInternal();
+        MessageInternal messageInternal = createMockDeciderMessageInternal();
+        when(mpfs3HelperImpl.saveMPFMessageToS3(any(MessageInternal.class)))
+                .thenReturn(Single.just(kafkaMessageInternal));
+        when(mpfs3HelperImpl.getMPFMessageFromS3(any(MPFKafkaMessageInternal.class)))
+                .thenReturn(Single.just(messageInternal));
 
         mockStatic(MPFS3HelperImpl.class);
         whenNew(MPFS3HelperImpl.class).withAnyArguments().thenReturn(mpfs3HelperImpl);
@@ -330,7 +353,6 @@ public class MPFConsumerTest extends MPFBaseTest {
         consumerRecordObservable = Observable.defer(() -> Observable.just(getMockKafkaConsumerRecord()));
 
         kafkaConsumer = mock(KafkaConsumer.class);
-        when(kafkaConsumer.rxPoll(any(Duration.class))).thenReturn(Single.just(getMockKafkaConsumerRecords()));
         when(kafkaConsumer.rxSubscribe(anySet())).thenReturn(Completable.complete());
         when(kafkaConsumer.rxUnsubscribe()).thenReturn(Completable.complete());
         when(kafkaConsumer.rxCommit()).thenReturn(Completable.complete());
@@ -360,17 +382,6 @@ public class MPFConsumerTest extends MPFBaseTest {
         when(producerRegistry.getKafkaProducer()).thenReturn(Single.just(kafkaProducer));
         mockStatic(ProducerRegistry.class);
         when(ProducerRegistry.getInstance()).thenReturn(producerRegistry);
-
-        mpfConfigRetriever = mock(MPFConfigRetriever.class);
-        when(mpfConfigRetriever.getConfigForAppMesssageInfo(anyString())).thenReturn(Single.just(getMockAppMessageInfo()));
-        when(mpfConfigRetriever.getConfigForMessageType(anyString())).thenReturn(Single.just(getMockMessageType()));
-        when(mpfConfigRetriever.getConfigForMessageService(anyString())).thenReturn(Single.just(getMockMessageService()));
-
-        mpfConfigRetrieverRegistry = mock(MPFConfigRetrieverRegistry.class);
-        when(mpfConfigRetrieverRegistry.getTlMpfConfigRetriever()).thenReturn(mpfConfigRetriever);
-
-        mockStatic(MPFConfigRetrieverRegistry.class);
-        when(MPFConfigRetrieverRegistry.getInstance()).thenReturn(mpfConfigRetrieverRegistry);
 
         Set<String> topicsToPoll = new HashSet<>(Collections.singletonList(TOPIC));
         MPFConsumer.MPFConsumerConfig consumerConfig = new MPFConsumer.MPFConsumerConfig()
@@ -507,7 +518,8 @@ public class MPFConsumerTest extends MPFBaseTest {
 
     private KafkaConsumerRecords getMockKafkaConsumerRecords() {
         TopicPartition topicPartition = new TopicPartition(TOPIC, PARTITION);
-        ConsumerRecord consumerRecord = new ConsumerRecord(TOPIC, PARTITION, 0L, KEY, kafkaMessageInternal);
+        ConsumerRecord consumerRecord = new ConsumerRecord(TOPIC, PARTITION, 0L, KEY,
+                Json.encode(createMockDeciderMPFKafkaMessageInternal()));
         List<ConsumerRecord> consumerRecordList = new ArrayList<>();
         consumerRecordList.add(consumerRecord);
         Map<TopicPartition, List<ConsumerRecord>> consumerRecordsMap = new HashMap<>();

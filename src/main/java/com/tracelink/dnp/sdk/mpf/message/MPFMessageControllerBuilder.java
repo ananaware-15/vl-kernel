@@ -11,6 +11,10 @@ package com.tracelink.dnp.sdk.mpf.message;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.messages.MPFContext;
+import com.tracelink.dnp.api.exceptions.DnpException;
+import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
+import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
+import com.tracelink.dnp.api.exceptions.MPFInvalidConfigurationException;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.DnpActivityProcessor;
@@ -25,7 +29,9 @@ import com.tracelink.dnp.sdk.utils.PojoSchemaUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import io.reactivex.Completable;
 import io.reactivex.Maybe;
+import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.createLoggerForHandler;
@@ -74,18 +80,20 @@ public  class MPFMessageControllerBuilder {
      * The method to build MPFMessageController
      * @return      - a MPFMessageController instance for the incoming message
      */
-    public MPFMessageController build() {
-
-        preflightCheck();
-        this.moduleConfig = JsonObject.of(moduleContext.getConfigMap());
-        this.context = buildContext();
-        this.mpfContext = buildMpfContext();
-        this.payload = decodePayload();
-
-        MPFIntermidateMessage mpfIntermidateMessage = new MPFIntermidateMessage(messageInternal, context,
-                mpfContext, payload);
-
-        return new MPFMessageController(mpfIntermidateMessage, messageProcessor);
+    public Single<MPFMessageController> build() {
+        return preflightCheck()
+                .andThen(decodePayload())
+                .map(payload -> {
+                    this.moduleConfig = JsonObject.of(moduleContext.getConfigMap());
+                    this.context = buildContext();
+                    this.mpfContext = buildMpfContext();
+                    this.payload = payload;
+                    return this;
+                }).map(mpfMessageControllerBuilder -> {
+                    MPFIntermidateMessage mpfIntermidateMessage =
+                            new MPFIntermidateMessage(messageInternal, context, mpfContext, payload);
+                    return new MPFMessageController(mpfIntermidateMessage, messageProcessor);
+                });
     }
 
     private Maybe<TLContext> buildContext() {
@@ -127,16 +135,22 @@ public  class MPFMessageControllerBuilder {
         return MessageUtils.buildMpfContext(messageInternal);
     }
 
-    private TLObject decodePayload() {
-        return Try.ofNullable(messageInternal.getMpfHeaderInternal().getPayloadSchemaName())
+    private Single<TLObject> decodePayload() {
+
+        return Single.fromCallable(() -> messageInternal.getMpfHeaderInternal().getPayloadSchemaName())
                 .map(PojoSchemaUtils::getFullClassName)
-                .flatMap(className -> Try.of(() -> moduleContext.getModuleClassLoader().loadClass(className)))
-                .flatMap(clazz -> Json.decodeValue(messageInternal.getPayload(), clazz))
-                .map(tlObject -> (TLObject) tlObject)
-                .orElseThrow(RuntimeException::new);
+                .map(moduleContext.getModuleClassLoader()::loadClass)
+                .onErrorResumeNext(err ->
+                        Single.error(new MPFInternalServerErrorException("Failed to load payload class", err)))
+                .flatMap(payloadClazz -> Json.decodeValue(messageInternal.getPayload(), payloadClazz).toSingle())
+                .map(TLObject.class::cast)
+                .onErrorResumeNext(err ->
+                        Single.error(new MPFBadRequestException("Payload schema doesn't match configured schema"))
+                );
+
     }
 
-    private void preflightCheck() {
+    private Completable preflightCheck() {
         StringBuilder missing = new StringBuilder();
         if (isNull(messageInternal)) {
             missing.append(" messageInternal");
@@ -152,7 +166,8 @@ public  class MPFMessageControllerBuilder {
         }
         if (missing.length() != 0) {
             String errMsg = "Missing" + missing.toString();
-            throw new IllegalArgumentException(errMsg);
+            return Completable.error(new MPFInternalServerErrorException(errMsg));
         }
+        return Completable.complete();
     }
 }

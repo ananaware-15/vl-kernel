@@ -75,25 +75,10 @@ public class MPFS3HelperImpl implements MPFS3Helper {
     public Single<MPFKafkaMessageInternal> saveMPFMessageToS3(MessageInternal messageInternal) {
         S3ClientRx s3Client = AwsHubRx.getInstance(contextLogger, moduleContext)
                 .getS3ClientRx(messageInternal.getDnpMessageHeaderInternal());
-        String s3ObjectId = generateS3ObjectId(messageInternal.getMpfContextInternal());
-        return s3Client.putString(S3TypeEnum.DYNAMIC, s3ObjectId, Json.encode(messageInternal))
-                .flatMap(putObjectResponse -> {
-                    MPFKafkaMessageInternal kafkaMessageInternal = new MPFKafkaMessageInternal();
-                    kafkaMessageInternal.setS3ObjectId(s3ObjectId);
-                    // TODO will use s3 object version parameter once multi version support is introduced.
-                    // kafkaMessageInternal.setS3ObjectVersion();
-                    kafkaMessageInternal.setMpfHeaderInternal(messageInternal.getMpfHeaderInternal());
-                    kafkaMessageInternal.setDnpMessageHeaderInternal(messageInternal.getDnpMessageHeaderInternal());
-                    return Single.just(kafkaMessageInternal);
-                });
-    }
-
-    /**
-     * Generates a unique relative key for s3 using a combination of message processing id and the version
-     * @param mpfContextInternal    - mpfContextInternal
-     * @return  the generated s3 object id.
-     */
-    private static String generateS3ObjectId(MPFContextInternal mpfContextInternal) {
-        return String.format("%s-%s", mpfContextInternal.getMessageProcessingId(), mpfContextInternal.getVersion());
+        MPFKafkaMessageInternal kafkaMessageInternal =
+                MessageUtils.createMpfKafkaMessageFromMessageInternal(messageInternal);
+        return s3Client
+                .putString(S3TypeEnum.DYNAMIC, kafkaMessageInternal.getS3ObjectId(), Json.encode(messageInternal))
+                .flatMap(putObjectResponse -> Single.fromCallable(() -> kafkaMessageInternal));
     }
 }

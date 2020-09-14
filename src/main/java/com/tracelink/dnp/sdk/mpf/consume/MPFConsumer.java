@@ -11,6 +11,8 @@ package com.tracelink.dnp.sdk.mpf.consume;
 import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
+import com.tracelink.dnp.api.exceptions.DnpException;
+import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -25,6 +27,7 @@ import com.tracelink.dnp.sdk.mpf.repo.TLDecidersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLNotificationHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.utils.DeciderMessageUtils;
+import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3HelperImpl;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
@@ -50,6 +53,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
+
 import org.apache.commons.lang3.StringUtils;
 import org.apache.kafka.clients.consumer.OffsetAndMetadata;
 import org.apache.kafka.common.TopicPartition;
@@ -78,6 +82,7 @@ public class MPFConsumer {
     private volatile boolean processing = false;
     private String transactionalId;
     private Observable<KafkaConsumerRecord> consumerRecordObservable;
+    private String errorMessageType;
 
     /**
      * Constructor for MPFConsumer
@@ -99,6 +104,7 @@ public class MPFConsumer {
         this.prefixLookupManager = PrefixLookupRegistry.getPrefixLookupManager();
         this.mpfConfigRetriever = MPFConfigRetrieverRegistry.getInstance().getTlMpfConfigRetriever();
         this.mpfs3Helper = new MPFS3HelperImpl(contextLogger, moduleContext);
+        this.errorMessageType = MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName());
     }
 
     /**
@@ -250,52 +256,95 @@ public class MPFConsumer {
         }
     }
 
+    private MessageWrapper decodeInputKafkaMessage(String recordValue) {
+
+        MessageWrapper messageErrorWrapper = new MessageWrapper();
+
+        return Json.decodeValue(recordValue, MPFKafkaMessageInternal.class)
+                .map(mpfKafkaMessageInternal ->
+                        messageErrorWrapper.withInputKafkaMessage(mpfKafkaMessageInternal)
+                )
+                .getOrElseGet(err -> {
+                    String errMsg = "Fail to decode MPFKafkaMessageInternal";
+                    return messageErrorWrapper.withThrowable(MPFErrorHandlingUtil
+                            .createMPFInternalServerError(errMsg, err));
+                });
+    }
+
+
+    private Single<MessageWrapper> retrieveS3Object(MessageWrapper messageErrorWrapper) {
+
+        contextLogger.info("retrieving message from s3 with object id: "
+                + messageErrorWrapper.inputKafkaMessage.getS3ObjectId());
+        String errMsg = "Fail to retrieve/decode MPFKafkaMessageInternal";
+
+        return mpfs3Helper.getMPFMessageFromS3(messageErrorWrapper.inputKafkaMessage)
+                .map(messageInternal -> messageErrorWrapper.withInputMessageInternal(messageInternal))
+                .onErrorResumeNext(err -> Single.just(messageErrorWrapper.withThrowable(MPFErrorHandlingUtil
+                            .createMPFInternalServerError(errMsg, err))));
+    }
+
     private Completable processConsumerRecord(KafkaConsumerRecord<String, String> consumerRecord) {
         // TODO Change info to debug after wrapping up
         return Try.ofNullable(consumerRecord.value())
-                .flatMap(recordValue -> {
+                .map(recordValue -> {
                     contextLogger.info("message is {}", recordValue);
-                    return Json.decodeValue(recordValue, MPFKafkaMessageInternal.class);
+                    return decodeInputKafkaMessage(recordValue);
                 })
-                .onFailure(err -> contextLogger.error("Fail to decode MPFKafkaMessageInternal", err))
-                .map(mpfKafkaMessageInternal -> {
-                    contextLogger.info("retrieving message from s3 with object id: "
-                            + mpfKafkaMessageInternal.getS3ObjectId());
-                    return mpfs3Helper.getMPFMessageFromS3(mpfKafkaMessageInternal);
-                })
-                .get()
+                .toSingle()
+                .flatMap(this::retrieveS3Object)
                 .map(this::checkIfNeedToBeSkipped)
-                .flatMapCompletable(mpfMessageInternal -> {
+                .flatMapCompletable(messageWrapper -> {
+                    MessageInternal mpfMessageInternal = messageWrapper.inputMessageInternal;
                     if (mpfMessageInternal.getMpfHeaderInternal().getNeedSkip()) {
                         // skip the record
                         contextLogger.debug("message being skipped.");
                         return kafkaConsumer.rxCommit();
                     } else {
                         mpfMessageInternal.getMpfHeaderInternal().setConsumedTime(getTimeNow());
-                        return processRecord(mpfMessageInternal, consumerRecord);
+                        return processRecord(messageWrapper, consumerRecord);
                     }
                 })
                 .doOnComplete(() -> contextLogger.info("Successfully processed message"))
-                .doOnError(err -> contextLogger.error("Fail to processed message"))
                 .onErrorResumeNext(err -> {
-                    // TODO make sure handled all errors and commit messages before this
+                    contextLogger.error("Fail to processed message");
                     // TODO For notification handlers, only retry those failed ones
                     contextLogger.error("Something wrong, committing the message with exception.", err);
                     return kafkaConsumer.rxCommit();
                 });
     }
 
-    private MessageInternal checkIfNeedToBeSkipped(MessageInternal messageInternal) {
-        //TODO If destination message service is not belong to the current message pipeline,
-        // will skip this message.
-        return messageInternal;
+    private MessageWrapper checkIfNeedToBeSkipped(MessageWrapper messageWrapper) {
+
+        String messageService = messageWrapper.inputMessageInternal
+                .getMpfHeaderInternal().getDestinationMessageService();
+        // If destination message service doesn't exist, skip the message.
+        if (!StringUtils.isEmpty(messageService)
+                && !decidersRepo.doesMessageServiceExist(messageService)
+                && !activityHandlersRepo.doesMessageServiceExist(messageService)) {
+            contextLogger.info("No message service found for request/response");
+            messageWrapper.inputMessageInternal.getMpfHeaderInternal().setNeedSkip(true);
+        }
+        return messageWrapper;
     }
 
-    private Completable processRecord(MessageInternal messageInternal,
+    private Completable processRecord(MessageWrapper messageWrapper,
                                       KafkaConsumerRecord<String, String> consumerRecord) {
-        return buildMPFMessageControllers(messageInternal)
+
+        // Clone the input message for processing,
+        // if any error happens later, the original inputMessageInternal will be put to
+        // the configured dead letter queue
+        return Single.fromCallable(() -> messageWrapper.inputMessageInternal.clone())
+                .flatMap(this::buildMPFMessageControllers)
                 .flatMapObservable(Observable::fromIterable)
                 .flatMapSingle(MPFMessageController::processMessage)
+                .onErrorResumeNext(err -> {
+                    // If exception happened, mark the message with error message type
+                    contextLogger.error("Marking message failed", err);
+                    MessageInternal errMessageInternal = messageWrapper.inputMessageInternal;
+                    errMessageInternal.getMpfHeaderInternal().setInputMessageType(errorMessageType);
+                    return Observable.just(List.of(errMessageInternal));
+                })
                 .flatMapSingle(this::uploadTos3)
                 .flatMapCompletable(kafkaInternalList -> handleKafkaTransaction(kafkaInternalList, consumerRecord));
     }
@@ -308,7 +357,14 @@ public class MPFConsumer {
      */
     private Single<List<MPFKafkaMessageInternal>> uploadTos3(List<MessageInternal> messageInternals) {
         return Observable.fromIterable(messageInternals)
-                .flatMapSingle(messageInternal -> mpfs3Helper.saveMPFMessageToS3(messageInternal))
+                .flatMapSingle(messageInternal -> {
+                    if (!isErrorMessageType(messageInternal.getMpfHeaderInternal().getInputMessageType())) {
+                        return mpfs3Helper.saveMPFMessageToS3(messageInternal);
+                    } else {
+                        return Single.fromCallable(() ->
+                                MessageUtils.createMpfKafkaMessageFromMessageInternal(messageInternal));
+                    }
+                })
                 .toList();
     }
 
@@ -326,10 +382,27 @@ public class MPFConsumer {
         if (outputMessages.isEmpty()) {
             contextLogger.debug("outputMessages is empty.");
             return kafkaConsumer.rxCommit();
+        } else {
+            String messageType = outputMessages.get(0).getMpfHeaderInternal().getInputMessageType();
+            if (isErrorMessageType(messageType) && StringUtils.isEmpty(config.getDeadletterQueueTopicName())) {
+                contextLogger.warn("No dead letter has been configured, the message will be just committed");
+                return kafkaConsumer.rxCommit();
+            }
         }
         return kafkaProducer.rxBeginTransaction().andThen(Completable.defer(() -> Single.just(outputMessages)
                 .flatMapObservable(Observable::fromIterable)
-                .flatMapSingle(MessageUtils::getKafkaProducerRecord)
+                .flatMapSingle(mpfKafkaMessageInternal -> {
+                    String inputMessageType = mpfKafkaMessageInternal.getMpfHeaderInternal().getInputMessageType();
+                    String deadLetterQueueName = config.getDeadletterQueueTopicName();
+                    if (isErrorMessageType(inputMessageType)) {
+                        contextLogger.info(String.format("Moving failed message to dead letter queue : %s",
+                                deadLetterQueueName));
+                        return MessageUtils.getKafkaProducerRecordForError(mpfKafkaMessageInternal,
+                                config.getDeadletterQueueTopicName());
+                    } else {
+                        return MessageUtils.getKafkaProducerRecord(mpfKafkaMessageInternal);
+                    }
+                })
                 .flatMapSingle(kafkaProducer::rxSend)
                 .toList()
                 .flatMapCompletable(recordMetadataList -> sendOffsetsToTransaction(consumerRecord))
@@ -346,6 +419,13 @@ public class MPFConsumer {
                                 contextLogger.debug("rxAbortTransaction completed.");
                             });
                 })));
+    }
+
+    private boolean isErrorMessageType(String messageType) {
+        if (messageType != null && messageType.equals(errorMessageType)) {
+            return true;
+        }
+        return false;
     }
 
     /**
@@ -394,6 +474,7 @@ public class MPFConsumer {
                                 contextLogger.debug("rxAbortTransaction completed.");
                             });
                 })
+                .andThen(kafkaConsumer.rxCommit())
                 .doOnComplete(() -> {
                     contextLogger.debug("rxCommitTransaction sdk completed.");
                 });
@@ -403,13 +484,14 @@ public class MPFConsumer {
 
         return getMessageProcessors(messageInternal)
                 .flatMapObservable(Observable::fromIterable)
-                .map(messageProcessor -> buildMPFMessageController(messageInternal, messageProcessor))
+                .flatMapSingle(messageProcessor -> buildMPFMessageController(messageInternal, messageProcessor))
                 .toList();
 
     }
 
-    private MPFMessageController buildMPFMessageController(MessageInternal messageInternal,
+    private Single<MPFMessageController> buildMPFMessageController(MessageInternal messageInternal,
                                                            TLMessageProcessor messageProcessor) {
+
         return MPFMessageController
                 .builder()
                 .withTLMessageProcessor(messageProcessor)
@@ -442,7 +524,8 @@ public class MPFConsumer {
                                     return getMessageProcessorsFromRepo(msgHandlerFQNs, decidersRepo,
                                             mpfHeader.getInputMessageType());
                                 } else {
-                                    throw new IllegalArgumentException("Invalid message class: " + messageClass);
+                                    String errMsg = "Invalid message class: " + messageClass;
+                                    return Single.error(new MPFInternalServerErrorException(errMsg));
                                 }
                             });
                 });
@@ -479,6 +562,8 @@ public class MPFConsumer {
             String owner = dnpMessageHeaderInternal.getOwnerId();
             boolean isDecider = DeciderMessageUtils.isDeciderMessageClass(mpfHeader.getMessageClass());
             return prefixLookupManager.getMsgHandlerPrefix(appName, owner, messageServiceName, messageType, isDecider)
+                    .onErrorResumeNext(err
+                            -> Single.error(new MPFInternalServerErrorException("Failed to lookup prefix", err)))
                     .map(prefix -> prefix + StringUtils.joinWith(":", messageServiceName, messageType));
         }
     }
@@ -518,6 +603,16 @@ public class MPFConsumer {
         private int maxMessageProcessingTimeInMins;
         private String consumerGroupName;
         private Set<String> topicsToPoll;
+        private String deadletterQueueTopicName;
+
+        public String getDeadletterQueueTopicName() {
+            return deadletterQueueTopicName;
+        }
+
+        public MPFConsumerConfig withDeadletterQueueTopicName(String deadletterQueueTopicName) {
+            this.deadletterQueueTopicName = deadletterQueueTopicName;
+            return this;
+        }
 
         public int getConsumerPollIntervalMs() {
             return consumerPollIntervalMs;
@@ -569,6 +664,28 @@ public class MPFConsumer {
         @Override
         public String toString() {
             return Json.encode(this).orElse("InvalidConfig");
+        }
+    }
+
+
+    static class MessageWrapper {
+        MPFKafkaMessageInternal inputKafkaMessage;
+        MessageInternal inputMessageInternal;
+        Throwable throwable;
+
+        public MessageWrapper withInputKafkaMessage(MPFKafkaMessageInternal inputKafkaMessage) {
+            this.inputKafkaMessage = inputKafkaMessage;
+            return this;
+        }
+
+        public MessageWrapper withInputMessageInternal(MessageInternal inputMessageInternal) {
+            this.inputMessageInternal = inputMessageInternal;
+            return this;
+        }
+
+        public MessageWrapper withThrowable(Throwable throwable) {
+            this.throwable = throwable;
+            return this;
         }
     }
 }

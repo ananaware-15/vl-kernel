@@ -4,6 +4,8 @@ import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.handlers.events.DnpEventHandler;
 import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
+import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.graal.GraalContextPool;
 import com.tracelink.dnp.sdk.handlers.events.DnpEventProcessor;
@@ -36,6 +38,9 @@ public class DnpEventProcessorBuilder {
     private GraalContextPool jsContextPool;
     private ModuleContext moduleContext;
     private VaultKeyLoader vaultKeyLoader;
+    private TLOpaClient opaClient;
+    private TLPolicyLoader policyLoader;
+    private String prefix;
 
     /**
      * Construct a new builder for the given event handler.
@@ -118,9 +123,71 @@ public class DnpEventProcessorBuilder {
         return this;
     }
 
+    public DnpEventProcessorBuilder withPolicyLoader(TLPolicyLoader policyLoader) {
+        this.policyLoader = policyLoader;
+        return this;
+    }
+
     public DnpEventProcessorBuilder withModuleContext(ModuleContext moduleContext) {
         this.moduleContext = moduleContext;
         return this;
+    }
+
+    public DnpEventProcessorBuilder withOpaClient(TLOpaClient opaClient) {
+        this.opaClient = opaClient;
+        return this;
+    }
+
+    public Vertx getVertx() {
+        return vertx;
+    }
+
+    public ExecutorService getThreadPool() {
+        return threadPool;
+    }
+
+    public JsonObject getConfig() {
+        return config;
+    }
+
+    public String getLicensePlate() {
+        return licensePlate;
+    }
+
+    public DnpEventHandler getEventHandler() {
+        return eventHandler;
+    }
+
+    public DnpEventHandlerRx getEventHandlerRx() {
+        return eventHandlerRx;
+    }
+
+    public DnpJsYml.JsHandlerInfo getJsHandlerInfo() {
+        return jsHandlerInfo;
+    }
+
+    public GraalContextPool getJsContextPool() {
+        return jsContextPool;
+    }
+
+    public ModuleContext getModuleContext() {
+        return moduleContext;
+    }
+
+    public VaultKeyLoader getVaultKeyLoader() {
+        return vaultKeyLoader;
+    }
+
+    public TLOpaClient getOpaClient() {
+        return opaClient;
+    }
+
+    public TLPolicyLoader getPolicyLoader() {
+        return policyLoader;
+    }
+
+    public String getPrefix() {
+        return prefix;
     }
 
     /**
@@ -143,6 +210,7 @@ public class DnpEventProcessorBuilder {
      * @return DNP event processor
      */
     public Single<DnpEventProcessorRx> buildRx(String prefix) {
+        this.prefix = prefix;
         return preflightCheck()
                 .flatMap(x -> preflightCheckHandlerRx())
                 .flatMap(x -> buildProcessorRx(prefix))
@@ -156,6 +224,7 @@ public class DnpEventProcessorBuilder {
      * @return DNP event processor
      */
     public Single<DnpEventProcessorJs> buildJs(String prefix) {
+        this.prefix = prefix;
         return preflightCheck()
                 .flatMap(x -> preflightCheckHandlerJs())
                 .flatMap(x -> buildProcessorJs(prefix))
@@ -169,6 +238,7 @@ public class DnpEventProcessorBuilder {
      * @return Event processor
      */
     public Single<? extends TLEventProcessor> build(String prefix) {
+        this.prefix = prefix;
         return preflightCheck()
                 .flatMap(x -> isNull(eventHandler) ? buildProcessorRx(prefix) : buildProcessor(prefix))
                 .toSingle();
@@ -198,7 +268,12 @@ public class DnpEventProcessorBuilder {
                 if (isNull(vaultKeyLoader)) {
                     missing.add("vaultKeyLoader");
                 }
-
+                if (isNull(opaClient)) {
+                    missing.add("opaClient");
+                }
+                if (isNull(policyLoader)) {
+                    missing.add("opaClient");
+                }
                 throw new IllegalArgumentException("Builder missing required components: " + missing);
             }
         });
@@ -232,18 +307,17 @@ public class DnpEventProcessorBuilder {
     }
 
     private Try<DnpEventProcessor> buildProcessor(String prefix) {
-        return Try.of(() -> new DnpEventProcessor(vertx, threadPool, config, licensePlate, prefix,
-                moduleContext, vaultKeyLoader, eventHandler));
+        this.prefix = prefix;
+        return Try.of(() -> new DnpEventProcessor(this));
     }
 
     private Try<DnpEventProcessorRx> buildProcessorRx(String prefix) {
-        return Try.of(() -> new DnpEventProcessorRx(vertx, threadPool, config, licensePlate, prefix,
-                moduleContext, vaultKeyLoader, eventHandlerRx));
+        this.prefix = prefix;
+        return Try.of(() -> new DnpEventProcessorRx(this));
     }
 
     private Try<DnpEventProcessorJs> buildProcessorJs(String prefix) {
-        return Try.of(() -> new DnpEventProcessorJs<JsTLObject, JsTLObject>(
-                vertx, threadPool, config, licensePlate, prefix, vaultKeyLoader,
-                moduleContext, jsHandlerInfo, jsContextPool));
+        this.prefix = prefix;
+        return Try.of(() -> new DnpEventProcessorJs<JsTLObject, JsTLObject>(this));
     }
 }

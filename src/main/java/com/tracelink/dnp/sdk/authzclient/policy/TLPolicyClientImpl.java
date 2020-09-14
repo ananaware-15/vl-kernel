@@ -21,19 +21,23 @@ public class TLPolicyClientImpl implements PolicyClient {
     private String authzToken;
 
     private String fromMethod = null;
+    private TLPolicyLoader policyLoader;
 
     /**
      *
      * @param opaClient opa client
+     * @param policyLoader The policy loader
      * @param authzToken authz token
      * @param src source method
      * @param logger logger
      */
-    public TLPolicyClientImpl(TLOpaClient opaClient, String authzToken, String src, ContextLogger logger) {
+    public TLPolicyClientImpl(TLOpaClient opaClient, TLPolicyLoader policyLoader,
+            String authzToken, String src, ContextLogger logger) {
         this.defaultLogger = logger;
         this.fromMethod = src;
         this.policyUtils = new PolicyUtils(opaClient,logger);
         this.authzToken = authzToken;
+        this.policyLoader = policyLoader;
     }
 
     @Override
@@ -54,7 +58,7 @@ public class TLPolicyClientImpl implements PolicyClient {
         defaultLogger.debug("NonRx-verifyMultiplePolicies(): policy to verify {}", policyName);
         defaultLogger.debug("NonRx-verifyMultiplePolicies(): input to  verify {}", opaInputJson.toJson().toString());
         List<String> availablePolicies
-                = policyUtils.sortAvailablePolicies(TLPolicyLoader.searchPolicyEndWith(policyName));
+                = policyUtils.sortAvailablePolicies(policyLoader.searchPolicyEndWith(policyName));
 
         defaultLogger.debug("Available policies {} ", availablePolicies.size());
 

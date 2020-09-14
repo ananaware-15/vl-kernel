@@ -1,7 +1,6 @@
 package com.tracelink.dnp.sdk.context;
 
 import com.tracelink.dnp.api.context.DnpContext;
-import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.handlers.events.DnpEventHandler;
@@ -9,6 +8,8 @@ import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
+import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.context.worldview.TLDBClientsCache;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientsRxCache;
@@ -18,7 +19,6 @@ import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
-import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.EventBus;
@@ -66,6 +66,12 @@ public class DnpContextBuilderTest extends ContextTestHelper {
 
     @Mock
     protected EventBus eventBus;
+    
+    @Mock
+    protected TLOpaClient opaClient;
+
+    @Mock
+    protected TLPolicyLoader policyLoader;
 
     protected VaultKeyLoader vaultKeyLoader;
 
@@ -83,6 +89,8 @@ public class DnpContextBuilderTest extends ContextTestHelper {
         vertx = mock(Vertx.class);
         eventBus = mock(EventBus.class);
         vaultKeyLoader = mock(VaultKeyLoader.class);
+        policyLoader = mock(TLPolicyLoader.class);
+        opaClient = mock(TLOpaClient.class);
         PowerMockito.when(vertx.eventBus()).thenReturn(eventBus);
 
         defaultConfig = new JsonObject();
@@ -208,7 +216,9 @@ public class DnpContextBuilderTest extends ContextTestHelper {
                 .withHeader(header)
                 .withLogger(contextLogger)
                 .withModuleContext(moduleContext)
-                .withVertx(vertx);
+                .withVertx(vertx)
+                .withPolicyLoader(policyLoader)
+                .withOpaClient(opaClient);
     }
 
     private TLEventProcessor buildProcessor(DnpEventProcessorBuilder builder) {
@@ -218,6 +228,9 @@ public class DnpContextBuilderTest extends ContextTestHelper {
                 .withThreadPool(threadPool)
                 .withVertx(vertx)
                 .withVaultKeyLoader(vaultKeyLoader)
+                .withOpaClient(opaClient)
+                .withPolicyLoader(policyLoader)
+                .withModuleConfig(defaultConfig)
                 .build("test")
                 .blockingGet();
     }

@@ -177,6 +177,8 @@ public class DnpEventProcessorTest extends ProcessorTestBase {
                 .withLogger(contextLogger)
                 .withModuleContext(moduleContext)
                 .withVertx(vertx)
+                .withOpaClient(opaClient)
+                .withPolicyLoader(policyLoader)
                 .buildNonRx()
                 .map(DnpContext.class::cast)
                 .blockingGet();
@@ -242,6 +244,8 @@ public class DnpEventProcessorTest extends ProcessorTestBase {
                 .withLogger(contextLogger)
                 .withModuleContext(moduleContext)
                 .withVertx(vertx)
+                .withOpaClient(opaClient)
+                .withPolicyLoader(policyLoader)
                 .buildNonRx()
                 .map(DnpContext.class::cast)
                 .blockingGet();
@@ -390,6 +394,8 @@ public class DnpEventProcessorTest extends ProcessorTestBase {
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(vaultKeyLoader)
                 .withVertx(vertx)
+                .withOpaClient(opaClient)
+                .withPolicyLoader(policyLoader)
                 .buildNonRx()
                 .map(DnpContext.class::cast)
                 .blockingGet();

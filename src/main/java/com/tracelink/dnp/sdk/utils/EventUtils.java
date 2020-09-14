@@ -17,6 +17,8 @@ import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRe
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
 import com.tracelink.dnp.sdk.authzclient.TLAuthzClient;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
+import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.awsclient.TLAwsRegistry;
 import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.DefaultClients;
@@ -24,6 +26,7 @@ import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
 import com.tracelink.dnp.sdk.events.client.TLEventClient;
 import com.tracelink.dnp.sdk.exceptions.DnpContextInitializationException;
+import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
 import com.tracelink.dnp.sdk.healthcheck.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
@@ -54,10 +57,27 @@ public class EventUtils {
     private final Vertx vertx;
     private final ContextLogger defaultLogger;
     private static final String ENVIRONMENT = EnvironmentUtils.getNamespace();
+    private final DnpContextBuilder builder;
 
-    public EventUtils(Vertx vertx, ContextLogger defaultLogger) {
-        this.vertx = vertx;
-        this.defaultLogger = defaultLogger;
+    /**
+     * Constructor
+     * @param builder - The context builder
+     */
+    public EventUtils(DnpContextBuilder builder) {
+        this.vertx = builder.getVertx();
+        this.defaultLogger = builder.getLogger();
+        this.builder = builder;
+    }
+
+    /**
+     * Constructor
+     * @param builder - The context builder
+     * @param logger  - override logger
+     */
+    public EventUtils(DnpContextBuilder builder, ContextLogger logger) {
+        this.vertx = builder.getVertx();
+        this.defaultLogger = logger;
+        this.builder = builder;
     }
 
     /**
@@ -304,15 +324,15 @@ public class EventUtils {
      * Create clients from internal headers
      *
      * @param headers       - internal headers
-     * @param vaultKeyLoader - vaultKeyLoader
      * @param wvClients     - wv client pool cache
      * @param contextLogger - logger
      * @return Clients for context
      */
-    public Maybe<DefaultClients> createClients(HeadersInternalRequestHeaderV2 headers, VaultKeyLoader vaultKeyLoader,
+    public Maybe<DefaultClients> createClients(HeadersInternalRequestHeaderV2 headers,
                                         WorldviewClientsCache wvClients, ContextLogger contextLogger) {
         var builder = DefaultClients.builder();
-        Try.of(() -> new TLEventClient(vertx, PrefixLookupRegistry.getPrefixLookupManager(), headers, contextLogger))
+        Try.of(() ->
+                new TLEventClient(this.builder, PrefixLookupRegistry.getPrefixLookupManager(), headers, contextLogger))
                 .onSuccess(builder::withEvents);
 
         TLAwsRegistry.getClient(contextLogger)
@@ -343,7 +363,7 @@ public class EventUtils {
                 .map(bld -> builder.withSecretClientRx(SMClientRxFactory.getSecretClientRx()));
 
         Maybe<DefaultClients.DefaultClientsBuilder> authzBuilder =
-                    createTLAuthzClient(headers, contextLogger, vaultKeyLoader)
+                    createTLAuthzClient(headers, contextLogger)
                                 .map(builder::withAuthzClient)
                                 .doOnError(e -> contextLogger.error("Failed to construct authz client", e))
                                 .onErrorResumeNext((Function<? super Throwable,
@@ -366,13 +386,13 @@ public class EventUtils {
      * @param headers       - internal headers
      * @param wvDatabase    - wv existing database
      * @param contextLogger - logger
-     * @param vaultKeyLoader - the secret key loader
      * @return Clients for context
      */
     public Maybe<DefaultClients> createClients(HeadersInternalRequestHeaderV2 headers, Database wvDatabase,
-                                        ContextLogger contextLogger, VaultKeyLoader vaultKeyLoader) {
+                                        ContextLogger contextLogger) {
         var builder = DefaultClients.builder();
-        Try.of(() -> new TLEventClient(vertx, PrefixLookupRegistry.getPrefixLookupManager(), headers, contextLogger))
+        Try.of(() -> new TLEventClient(this.builder, PrefixLookupRegistry.getPrefixLookupManager(),
+                headers, contextLogger))
                 .onSuccess(builder::withEvents);
 
         TLAwsRegistry.getClient(contextLogger)
@@ -382,7 +402,7 @@ public class EventUtils {
             builder.withDatabase(wvDatabase);
         }
 
-        return createTLAuthzClient(headers, contextLogger, vaultKeyLoader)
+        return createTLAuthzClient(headers, contextLogger)
                     .map(builder::withAuthzClient)
                     .map(b -> builder.build());
 
@@ -393,19 +413,18 @@ public class EventUtils {
      *
      * @param headers       - internal headers
      * @param contextLogger - logger
-     * @param vaultKeyLoader - the secret key loader
      * @return Clients for context
      */
-    public Maybe<DefaultClients> createClients(HeadersInternalRequestHeaderV2 headers, ContextLogger contextLogger,
-                VaultKeyLoader vaultKeyLoader) {
+    public Maybe<DefaultClients> createClients(HeadersInternalRequestHeaderV2 headers, ContextLogger contextLogger) {
         var builder = DefaultClients.builder();
-        Try.of(() -> new TLEventClient(vertx, PrefixLookupRegistry.getPrefixLookupManager(), headers, contextLogger))
+        Try.of(() ->
+                new TLEventClient(this.builder, PrefixLookupRegistry.getPrefixLookupManager(), headers, contextLogger))
                 .onSuccess(builder::withEvents);
 
         TLAwsRegistry.getClient(contextLogger)
                 .onSuccess(builder::withAWSClient);
 
-        return createTLAuthzClient(headers, contextLogger, vaultKeyLoader)
+        return createTLAuthzClient(headers, contextLogger)
                     .map(builder::withAuthzClient)
                     .map(b -> builder.build());
     }
@@ -456,8 +475,8 @@ public class EventUtils {
     }
 
     private Maybe<TLAuthzClient> createTLAuthzClient(HeadersInternalRequestHeaderV2 headers,
-                ContextLogger contextLogger, VaultKeyLoader vaultKeyLoader) {
-        var client = new TLAuthzClient(contextLogger, vaultKeyLoader);
+                ContextLogger contextLogger) {
+        var client = new TLAuthzClient(contextLogger, this.builder);
         return client.initialize(defaultIfEmpty(headers.getContext().getAuthzToken(), "Authz"),
                 defaultIfEmpty(headers.getFromMethod(),
                         createFromMethod(headers.getContext().getAppName(), headers.getEventName())));

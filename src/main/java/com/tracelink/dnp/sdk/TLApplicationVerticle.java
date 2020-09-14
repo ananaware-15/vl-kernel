@@ -125,7 +125,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         return "";
     }
 
-
     private Observable<Pair<InternalDelegate, ScanResultHelper>> setupDelegate(Pair<InternalDelegate,
             ScanResultHelper> pair) {
 

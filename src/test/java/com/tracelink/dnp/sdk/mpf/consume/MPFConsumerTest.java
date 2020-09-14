@@ -256,6 +256,7 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
 
         decidersRepo.addDecider(dnpBaseDeciderProcessor1);
         decidersRepo.addDecider(dnpBaseDeciderProcessor2);
+        decidersRepo.addDeciderMessageService(DECIDER_MESSAGE_SERVICE, DECIDER_MESSAGE_TYPE);
     }
 
     @AfterClass

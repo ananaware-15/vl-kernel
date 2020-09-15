@@ -2,20 +2,15 @@ package com.tracelink.dnp.kernel;
 
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
-import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.kernel.cofigs.ApplicationConfig;
 import com.tracelink.dnp.kernel.cofigs.DeployConfigUtil;
 import com.tracelink.dnp.kernel.cofigs.DeploymentConfig;
-import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.TLBaseVerticle;
 import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
 import com.tracelink.dnp.sdk.config.TLConfigRetriever;
-import com.tracelink.dnp.sdk.context.DefaultContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
-import com.tracelink.dnp.sdk.events.client.TLEventClient;
-import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.TLThreadHelper;
 import com.tracelink.dnp.sdk.utils.Utils;
@@ -162,8 +157,6 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
         router.get("/applications").handler(this::getApplications);
 
-        router.get("/events").handler(this::sendEvent);
-
         router.get("/reload").handler(this::sendReload);
 
         HttpServer server = vertx.createHttpServer();
@@ -219,47 +212,6 @@ public class TLKernelVerticle extends TLBaseVerticle {
             configChangeItem.setNewConfiguration(jo);
             onConfigChange(configChangeItem);
             routingContext.response().end("reload processed for " + name);
-        }
-    }
-
-    private void sendEvent(RoutingContext routingContext) {
-        final String eventName = routingContext.request().getParam("eventName");
-        final Optional<String> message = Optional.ofNullable(routingContext.request().getParam("message"));
-        if (eventName == null) {
-            routingContext.response().end("an eventName is required");
-        } else {
-
-            TLObjectMessage tlmessage = new TLObjectMessage();
-            tlmessage.setMessage(message.orElse("Tracelink"));
-            var result = Try.of(() -> {
-                        EventSupport eventSupport = new EventSupport();
-                        HeadersInternalRequestHeaderV2 headers = eventSupport.createHeaders(eventName);
-                        Context context = DefaultContext.builder()
-                                .withEventHeaders(headers)
-                                .withLogger(kernelLogger)
-                                .withVertx(vertx)
-                                .build();
-                        TLEventClient tlEventClient = new TLEventClient(vertx,
-                                PrefixLookupRegistry.getPrefixLookupManager(), headers, kernelLogger);
-                        return Try.of(() -> tlEventClient.sendRx(eventName, context, tlmessage, TLObjectMessage.class)
-                                .subscribe(
-                                        (rslt) -> {
-                                            routingContext.response()
-                                                    .end("Message from application: " + rslt.getMessage());
-                                        },
-                                        (fail) -> {
-                                            fail.printStackTrace();
-                                            routingContext.response()
-                                                    .setStatusCode(404)
-                                                    .end("Error sending message: " + fail.getMessage());
-                                        }));
-                    }
-            );
-
-            if (result.isFailure()) {
-                routingContext.response().setStatusCode(404).end("Error sending message: "
-                        + result.getCause().getMessage());
-            }
         }
     }
 

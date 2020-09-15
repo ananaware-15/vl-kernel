@@ -23,6 +23,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import io.reactivex.Completable;
 import io.reactivex.Single;
+import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
 import org.apache.commons.lang3.StringUtils;
@@ -44,14 +45,15 @@ public class MessageClientBase {
      * @param logger        - logger
      * @param header        - internal header
      * @param moduleContext - the module context
+     * @param vertx         - vertx instance
      */
     public MessageClientBase(ContextLogger logger, HeadersInternalRequestHeaderV2 header,
-                             ModuleContext moduleContext) {
+                             ModuleContext moduleContext, Vertx vertx) {
         this.logger = logger;
         this.mpfConfigRetriever = MPFConfigRetrieverRegistry.getInstance().getTlMpfConfigRetriever();
         this.header = header;
         this.kafkaProducer = ProducerRegistry.getInstance().getKafkaProducer();
-        this.mpfs3Helper = new MPFS3HelperImpl(logger, moduleContext);
+        this.mpfs3Helper = new MPFS3HelperImpl(logger, moduleContext, vertx);
     }
 
     /**

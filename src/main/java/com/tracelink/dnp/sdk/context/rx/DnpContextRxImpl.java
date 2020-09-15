@@ -24,11 +24,12 @@ import com.tracelink.dnp.sdk.context.js.rx.JavaScriptClientRxImpl;
 import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
 import com.tracelink.dnp.sdk.context.timer.rx.TimerClientRxImpl;
 import com.tracelink.dnp.sdk.context.transport.rx.TransportClientRxImpl;
+import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
-import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewClientRxImpl;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import io.reactivex.Maybe;
@@ -41,7 +42,7 @@ public class DnpContextRxImpl implements DnpContextRx {
     private final ContextLogger logger;
     private PolicyClientRx policyClient;
     private final TimerClientRx timerClient;
-    private final SecretClientRx secretClient;
+    private SecretClientRx secretClient;
     private final TransportClientRx transportClient;
     private WorldviewClientRx worldviewClient;
     private final MetricClient metricClient;
@@ -57,7 +58,6 @@ public class DnpContextRxImpl implements DnpContextRx {
         this.logger = builder.getLogger();
         this.timerClient = new TimerClientRxImpl(builder);
         this.transportClient = new TransportClientRxImpl(builder);
-        this.secretClient = null;       // TODO
         this.metricClient = DefaultMetricRegistry.instance();
         this.javaScriptClient = new JavaScriptClientRxImpl(builder);
     }
@@ -79,6 +79,11 @@ public class DnpContextRxImpl implements DnpContextRx {
                 .map(wv -> {
                     this.worldviewClient = wv;
                     return this;
+                })
+                .flatMap(dnpContextRx -> SMClientRxFactory.getInstance(builder, transportClient, configurationClient))
+                .map(smClient -> {
+                    this.secretClient = smClient;
+                    return this;
                 });
     }
 
@@ -88,11 +93,11 @@ public class DnpContextRxImpl implements DnpContextRx {
             return getTldb(vertx, headers, tokenClient)
                     .map(tldb -> WorldviewClientRxImpl.builder()
                             .withTLDB(tldb)
-                            .withS3(getS3(headers.event(), logger, moduleContext))
+                            .withS3(getS3(vertx, headers.event(), logger, moduleContext))
                             .build());
         } else {
             return Maybe.fromCallable(() -> WorldviewClientRxImpl.builder()
-                    .withS3(getS3(headers.event(), logger, moduleContext))
+                    .withS3(getS3(vertx, headers.event(), logger, moduleContext))
                     .build());
         }
 
@@ -114,8 +119,11 @@ public class DnpContextRxImpl implements DnpContextRx {
     }
 
 
-    private static S3ClientRx getS3(EventHeaders eventHeaders, ContextLogger logger, ModuleContext moduleContext) {
-        return AwsHub.getInstance(logger, moduleContext).getS3ClientRx(eventHeaders);
+    private static S3ClientRx getS3(Vertx vertx,
+                                    EventHeaders eventHeaders,
+                                    ContextLogger logger,
+                                    ModuleContext moduleContext) {
+        return AwsHub.getInstance(vertx, logger, moduleContext).getS3ClientRx(eventHeaders);
     }
 
     @Override

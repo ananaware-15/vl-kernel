@@ -12,6 +12,9 @@ import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
+import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
+import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.events.client.models.HeaderInfo;
 import com.tracelink.dnp.sdk.events.client.models.TopicAndDeliveryOptions;
 import com.tracelink.dnp.sdk.events.client.models.VertxEvent;
@@ -50,16 +53,14 @@ public class EventClientBase {
     private final PropertiesUtils propertiesUtils = new PropertiesUtils();
     private final ErrorHandlingUtils errorUtils = new ErrorHandlingUtils();
 
-    protected EventClientBase(Vertx vertx,
-                              PrefixLookupManager prefixLookupManager,
-                              HeadersInternalRequestHeaderV2 header,
-                              ContextLogger logger) {
+    protected EventClientBase(DnpContextBuilder builder,
+                              PrefixLookupManager prefixLookupManager) {
 
-        this.vertx = vertx;
+        this.vertx = builder.getVertx();
         this.prefixLookupManager = prefixLookupManager;
-        this.header = header;
-        this.logger = logger;
-        this.utils = new EventUtils(vertx, logger);
+        this.header = builder.getHeader();
+        this.logger = builder.getLogger();
+        this.utils = new EventUtils(builder);
     }
 
     protected Single<String> getAppName(String topic) {

@@ -11,32 +11,27 @@ import io.vertx.reactivex.ext.web.codec.BodyCodec;
 
 public class TLOpaClient {
 
-    private static volatile boolean initialized = false;
+    private boolean initialized = false;
     private WebClient httpClient;
     private Integer portNumber;
     private static final String VERSION_PREFIX = "/v1";
     private static final String POLICY_OPERATION = "/policies";
     private static final String DATA_OPERATION = "/data";
-    private static final TLOpaClient INSTANCE = new TLOpaClient();
+    private final Vertx vertx;
 
-    private TLOpaClient() {
-
+    public TLOpaClient(Vertx vertx) {
+        this.vertx = vertx;
     }
 
     /**
-     * Initial a loading cache for TLDBclients
-     * @param vertx         - vertx
+     * Initial a loading cache for TLDBclient
      */
-    public synchronized void init(Vertx vertx) {
+    public synchronized void init() {
         if (!initialized) {
             httpClient = WebClient.create(vertx);
             portNumber = OpaConfigurationConstants.OPA_CLIENT_PORT;
             initialized = true;
         }
-    }
-
-    public static TLOpaClient getInstance() {
-        return INSTANCE;
     }
 
     /**

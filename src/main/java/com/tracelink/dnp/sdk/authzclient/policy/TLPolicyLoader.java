@@ -23,22 +23,20 @@ import java.util.Map;
 import java.util.stream.Collectors;
 
 public class TLPolicyLoader {
-
-    private static TLPolicyLoader tlPolicyLoader = null;
-    private static TLOpaClient opaClient = null;
-    private static Vertx vertx = null;
+    
+    private TLOpaClient opaClient = null;
+    private Vertx vertx = null;
+    private final String applicationId;
+    private final Map<String, String> currentPolicies = new HashMap<>();
+    private final Map<String, Integer> policyDataVersionMap = new HashMap<>();
+    private final Long loadingInterval;
+    private final ContextLogger defaultLogger;
+    private final String applicationName;
+    private final Map<String, Policy> currentlyLoadedPolicies = new HashMap<>();
     private static final String GET_ALL_POLICY_ADDR = "authorization-manager:get-policies-for-application:v1";
-    private static String applicationId;
-    private static Map<String, String> currentPolicies = new HashMap<>();
-    private static Map<String, Integer> policyDataVersionMap = new HashMap<>();
-    private static Long loadingInterval;
-    private static ContextLogger defaultLogger;
     private static final String NAME_DELIMITER = ".";
     private static final String AUTHORIZATION_MANAGER_APP_NAME = "authorization-manager";
-    private static String applicationName;
-    private static Map<String, Policy> currentlyLoadedPolicies = new HashMap<>();
-
-
+    
     private enum OpaOperation {
         CREATE,
         UPDATE,
@@ -52,22 +50,22 @@ public class TLPolicyLoader {
     }
 
     private TLPolicyLoader(Vertx ver, String appId, Long interval,
-                           ContextLogger logger, String appName) {
+                           ContextLogger logger, String appName, TLOpaClient opa) {
         defaultLogger = logger;
         vertx = ver;
-        opaClient = TLOpaClient.getInstance();
+        opaClient = opa;
         applicationId = appId;
         loadingInterval = interval;
         applicationName = appName;
     }
 
-    public static Map<String, String> getCurrentPolicies() {
+    public Map<String, String> getCurrentPolicies() {
         return currentPolicies;
     }
 
-    public static void addCurrentPolicies(Map<String, String> currentPolicies) {
+    public void addCurrentPolicies(Map<String, String> currentPolicies) {
         defaultLogger.info("Currently setting the policies: " + currentPolicies.size());
-        TLPolicyLoader.currentPolicies.putAll(currentPolicies);
+        currentPolicies.putAll(currentPolicies);
     }
 
     /**
@@ -78,24 +76,12 @@ public class TLPolicyLoader {
      * @param delay time interval between polling calls to authorization-manager for policy updates
      * @param defaultLogger default logger
      * @param appName application name
+     * @param tlOpaClient opa client
      * @return policyLoader instance
      */
-    public static TLPolicyLoader init(Vertx vertx, Integer opaClientPort, String appId, Long delay,
-                                      ContextLogger defaultLogger, String appName) {
-        tlPolicyLoader = new TLPolicyLoader(vertx, appId, delay, defaultLogger, appName);
-        return tlPolicyLoader;
-    }
-
-    /**
-     *
-     * @return policyloader
-     */
-    public static TLPolicyLoader getTlPolicyLoader() {
-        if (tlPolicyLoader == null) {
-            defaultLogger.error("PolicyLoader not initialized");
-            return null;
-        }
-        return tlPolicyLoader;
+    public static TLPolicyLoader create(Vertx vertx, Integer opaClientPort, String appId, Long delay, 
+            ContextLogger defaultLogger, String appName, TLOpaClient tlOpaClient) {
+        return new TLPolicyLoader(vertx, appId, delay, defaultLogger, appName, tlOpaClient);
     }
 
     /**
@@ -103,7 +89,7 @@ public class TLPolicyLoader {
      * @param policyName specific policy name
      * @return list of policy that end with specific name
      */
-    public static List<String> searchPolicyEndWith(String policyName) {
+    public List<String> searchPolicyEndWith(String policyName) {
         //TODO: this mapping might change during the future impl of policyLoader
         // but there should be a function that supports "searchPolicyEndWith" feature
         return currentPolicies
@@ -130,13 +116,13 @@ public class TLPolicyLoader {
      */
     private void periodicPolling(Context context) {
         getAllPolicies(applicationId, context)
-                .flatMapCompletable(TLPolicyLoader::buildResult)
+                .flatMapCompletable(this::buildResult)
                 .subscribe(
                         () -> defaultLogger.trace("Successfully polled authorization-manager for policies"),
                         err -> defaultLogger.error("Error in polling for policy updates", err));
     }
 
-    private static Single<AuthorizationManagerGetPoliciesForApplicationResponseV1> getAllPolicies(
+    private Single<AuthorizationManagerGetPoliciesForApplicationResponseV1> getAllPolicies(
             String applicationIdentifier, Context context) {
         defaultLogger.debug("Get policy for application: " + applicationIdentifier);
 
@@ -152,7 +138,7 @@ public class TLPolicyLoader {
                 .getOrElseGet(Single::error);
     }
 
-    private static Completable buildResult(AuthorizationManagerGetPoliciesForApplicationResponseV1 getPolicyResponse) {
+    private Completable buildResult(AuthorizationManagerGetPoliciesForApplicationResponseV1 getPolicyResponse) {
         defaultLogger.debug("buildResult(): total policies" + getPolicyResponse.getPolicies().size());
         List<Policy> policies = getPolicyResponse.getPolicies();
         if (!policies.isEmpty()) {
@@ -176,7 +162,7 @@ public class TLPolicyLoader {
 
 
 
-    private static Map<String, Pair<Integer,OpaOperation>> buildPolicyOperationMap(Policy policy) {
+    private Map<String, Pair<Integer,OpaOperation>> buildPolicyOperationMap(Policy policy) {
         int policyVersion = policy.getDataVersion();
         String policyStatus = policy.getPolicy().getStatus().value();
         String policyId = policy.getId();
@@ -211,8 +197,8 @@ public class TLPolicyLoader {
      * @param opaOperationMap Map of operation to be performed on loaded policies.
      * @return Completable
      */
-    private static Completable updateOpa(Map<String, Policy> policies,
-                                         Map<String,Pair<Integer,OpaOperation>> opaOperationMap) {
+    private Completable updateOpa(Map<String, Policy> policies, 
+            Map<String,Pair<Integer,OpaOperation>> opaOperationMap) {
 
         if (opaOperationMap.size() == 0) {
             defaultLogger.debug("No policies to update");
@@ -240,7 +226,7 @@ public class TLPolicyLoader {
      * Create if doesn't exist in OPA or update the existing with new content.
      * @param policy policy object
      */
-    private static Single<JsonObject> createUpdatePolicy(Policy policy) {
+    private Single<JsonObject> createUpdatePolicy(Policy policy) {
         defaultLogger.debug("createUpdatePolicy(): for policy {}", policy.getId());
         String packageName = policy.getPolicy().getPolicyType() + "." + policy.getPolicy().getName();
         return opaClient.createUpdatePolicy(packageName, policy.getPolicy().getContent())
@@ -256,7 +242,7 @@ public class TLPolicyLoader {
      * Delete the policy from OPA.
      * @param policy policy object
      */
-    private static Single<JsonObject> deletePolicy(Policy policy) {
+    private Single<JsonObject> deletePolicy(Policy policy) {
         Assert.notNull(policy);
         defaultLogger.debug("deletePolicy(): for policy id {}", policy.getId());
         String packageName = policy.getPolicy().getPolicyType() + "." + policy.getPolicy().getName();
@@ -273,7 +259,7 @@ public class TLPolicyLoader {
      *
      * @return completable
      */
-    public static Completable initializePolicyMapFromOpa() {
+    public Completable initializePolicyMapFromOpa() {
         defaultLogger.debug("Initial size of currentPolicyMap", currentPolicies.size());
         if (applicationName.equalsIgnoreCase("authorization-manager") && currentPolicies.size() == 0) {
             defaultLogger.debug("Going to fetch policies from OPA");
@@ -283,7 +269,7 @@ public class TLPolicyLoader {
                     .doOnError(err -> defaultLogger.error("Failed to fetch policies from OPA", err))
                     .doOnSuccess(resp -> {
                         defaultLogger.debug("loaded policies from OPA: " + resp.size());
-                        TLPolicyLoader.addCurrentPolicies(resp);
+                        addCurrentPolicies(resp);
                     })
                     .ignoreElement();
         } else {

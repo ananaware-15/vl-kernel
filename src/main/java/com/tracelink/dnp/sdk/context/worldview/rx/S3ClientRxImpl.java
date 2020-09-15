@@ -315,8 +315,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                 .bucket(bucket)
                                 .key(fullKey)
                                 .build();
-                        return Try.of(() -> s3Client.deleteObject(request)).map(resp -> true)
-                                .toSingle();
+                        return Single.fromCallable(() -> s3Client.deleteObject(request))
+                                .map(resp -> true);
                     } else {
                         return Single.error(createNotFoundException(bucket, fullKey));
                     }

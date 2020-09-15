@@ -1,7 +1,10 @@
 package com.tracelink.dnp.sdk.context;
 
+import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.transport.TransportClient;
+import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.S3Client;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
@@ -10,9 +13,12 @@ import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
+import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
+import com.tracelink.dnp.sm.VaultClient;
 import com.tracelink.dnp.utils.functional.Try;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Timer;
+import io.reactivex.Maybe;
 import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
@@ -24,7 +30,7 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 
 @PrepareForTest({DnpContextImpl.class, DnpContextRxImpl.class, BackendRegistries.class, DefaultMetricRegistry.class,
         MPFConfigRetrieverRegistry.class, ProducerRegistry.class,
-        KafkaProducer.class, MPFMessagePipelineManagerRegistry.class})
+        KafkaProducer.class, MPFMessagePipelineManagerRegistry.class, SMClientRxFactory.class})
 public class ContextTestHelper {
 
     protected MetricTestUtils metricTestUtils;
@@ -44,6 +50,8 @@ public class ContextTestHelper {
 
         mockS3Client();
         mockS3ClientRx();
+
+        mockSecretClientRx();
 
         processEventSuccess = PowerMockito.mock(Counter.class);
         processEventFailed = PowerMockito.mock(Counter.class);
@@ -84,5 +92,19 @@ public class ContextTestHelper {
                         ArgumentMatchers.any(EventHeaders.class),
                         ArgumentMatchers.any(ContextLogger.class),
                         ArgumentMatchers.any(ModuleContext.class)));
+    }
+
+    public static void mockSecretClientRx() {
+        mockSecretClientRx(PowerMockito.mock(VaultClient.class));
+    }
+
+    public static void mockSecretClientRx(VaultClient vaultClientRx) {
+        PowerMockito.spy(SMClientRxFactory.class);
+        Try.run(() ->
+                PowerMockito.doReturn(Maybe.just(vaultClientRx)).when(SMClientRxFactory.class,
+                        "getInstance",
+                        ArgumentMatchers.any(DnpContextBuilder.class),
+                        ArgumentMatchers.any(TransportClientRx.class),
+                        ArgumentMatchers.any(ConfigurationClient.class)));
     }
 }

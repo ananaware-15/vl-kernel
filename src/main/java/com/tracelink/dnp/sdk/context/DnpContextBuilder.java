@@ -6,6 +6,8 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
+import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.exceptions.DnpContextInitializationException;
@@ -27,6 +29,8 @@ public class DnpContextBuilder {
     private ContextLogger logger;
     private ModuleContext moduleContext;
     private VaultKeyLoader vaultKeyLoader;
+    private TLPolicyLoader policyLoader;
+    private TLOpaClient opaClient;
     private Vertx vertx;
 
     public enum BuilderType {
@@ -92,6 +96,8 @@ public class DnpContextBuilder {
                 .withHeader(getHeader())
                 .withLogger(getLogger())
                 .withVaultKeyLoader(getVaultKeyLoader())
+                .withOpaClient(getOpaClient())
+                .withPolicyLoader(getPolicyLoader())
                 .withVertx(getVertx());
     }
 
@@ -139,6 +145,15 @@ public class DnpContextBuilder {
         this.vertx = vertx;
         return this;
     }
+    
+    public DnpContextBuilder withOpaClient(TLOpaClient opaClient) {
+        this.opaClient = opaClient;
+        return this;
+    }
+
+    public TLOpaClient getOpaClient() {
+        return opaClient;
+    }
 
     public VaultKeyLoader getVaultKeyLoader() {
         return vaultKeyLoader;
@@ -146,6 +161,15 @@ public class DnpContextBuilder {
 
     public DnpContextBuilder withVaultKeyLoader(VaultKeyLoader vaultKeyLoader) {
         this.vaultKeyLoader = vaultKeyLoader;
+        return this;
+    }
+
+    public TLPolicyLoader getPolicyLoader() {
+        return policyLoader;
+    }
+
+    public DnpContextBuilder withPolicyLoader(TLPolicyLoader policyLoader) {
+        this.policyLoader = policyLoader;
         return this;
     }
 

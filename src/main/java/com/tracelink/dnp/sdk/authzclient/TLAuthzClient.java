@@ -6,7 +6,9 @@ import com.tracelink.dnp.api.context.RxPolicyClient;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyClientImpl;
+import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.authzclient.policy.TLRxPolicyClientImpl;
+import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.exceptions.InternalKeyMismatchException;
 import com.tracelink.dnp.sdk.exceptions.UnauthorizedException;
 import com.tracelink.dnp.utils.functional.Try;
@@ -30,16 +32,18 @@ public class TLAuthzClient implements AuthzClient {
     private PolicyClient policyClient;
     private RxPolicyClient rxPolicyClient;
     private VaultKeyLoader vaultKeyLoader;
+    private TLPolicyLoader policyLoader;
 
     /**
      * Constructor initialize values
      * @param logger logger
-     * @param vaultKeyLoader - the secret key loader
+     * @param builder builder
      */
-    public TLAuthzClient(ContextLogger logger, VaultKeyLoader vaultKeyLoader) {
+    public TLAuthzClient(ContextLogger logger, DnpContextBuilder builder) {
         this.defaultLogger = logger;
-        opaClient = TLOpaClient.getInstance();
-        this.vaultKeyLoader = vaultKeyLoader;
+        this.opaClient = builder.getOpaClient();
+        this.vaultKeyLoader = builder.getVaultKeyLoader();
+        this.policyLoader = builder.getPolicyLoader();
     }
 
     /**
@@ -52,8 +56,8 @@ public class TLAuthzClient implements AuthzClient {
     public Maybe<TLAuthzClient> initialize(String jwtAuthzToken, String src) {
         return validateAndDecodeToken(jwtAuthzToken)
                 .doOnSuccess(authzToken -> {
-                    policyClient = new TLPolicyClientImpl(opaClient, authzToken, src, defaultLogger);
-                    rxPolicyClient = new TLRxPolicyClientImpl(opaClient, authzToken, src, defaultLogger);
+                    policyClient = new TLPolicyClientImpl(opaClient, policyLoader, authzToken, src, defaultLogger);
+                    rxPolicyClient = new TLRxPolicyClientImpl(opaClient, policyLoader, authzToken, src, defaultLogger);
                 })
                 .map(x -> this);
     }

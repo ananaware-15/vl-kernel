@@ -1,11 +1,11 @@
 package com.tracelink.dnp.kernel.cofigs;
 
-import com.google.common.base.Strings;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.utils.Yaml;
+import com.tracelink.dnp.utils.parser.Yaml;
 import io.vertx.core.json.JsonObject;
 import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.ListUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -33,8 +33,10 @@ public class DeployConfigUtil {
         deploymentConfig.setDeploymentName(deploymentName);
         deploymentConfig.setDeploymentTag(deploymentTag);
 
-        if (!Strings.isNullOrEmpty(apps)) {
-            AppsConfig appsConfig = Yaml.decodeValue(apps, AppsConfig.class);
+        if (StringUtils.isNotEmpty(apps)) {
+            AppsConfig appsConfig = Yaml.IMPL.decodeValueRelaxed(apps, AppsConfig.class)
+                    .onFailure(err -> LOGGER.error("Failed to decode appConfig", err))
+                    .getOrElseGet(ign -> new AppsConfig());
             deploymentConfig.setAppsConfig(appsConfig);
         }
         return deploymentConfig;
@@ -52,8 +54,8 @@ public class DeployConfigUtil {
      */
     public static boolean deploymentConfigCheckNull(DeploymentConfig deploymentConfig) {
 
-        boolean notNull = !Strings.isNullOrEmpty(deploymentConfig.getDeploymentName())
-                && !Strings.isNullOrEmpty(deploymentConfig.getDeploymentTag())
+        boolean notNull = StringUtils.isNotEmpty(deploymentConfig.getDeploymentName())
+                && StringUtils.isNotEmpty(deploymentConfig.getDeploymentTag())
                 && deploymentConfig.getAppsConfig() != null
                 && deploymentConfig.getAppsConfig().getApps() != null;
         if (!notNull) {
@@ -97,32 +99,15 @@ public class DeployConfigUtil {
      */
     public static boolean moduleConfigCheckNull(ModuleConfig moduleConfig) {
 
-        boolean notNull = !Strings.isNullOrEmpty(moduleConfig.getName())
-                && !Strings.isNullOrEmpty(moduleConfig.getBuildName())
-                && !Strings.isNullOrEmpty(moduleConfig.getProvider());
+        boolean notNull = StringUtils.isNotEmpty(moduleConfig.getName())
+                && StringUtils.isNotEmpty(moduleConfig.getBuildName())
+                && StringUtils.isNotEmpty(moduleConfig.getProvider());
 
         if (!notNull) {
             LOGGER.warn(String.format("invalid ModuleConfig: %s", moduleConfig.toString()));
         }
 
         return notNull;
-    }
-
-    /**
-     * Make up Jar file based on context(if jar file is not given)
-     *
-     * @param moduleConfig - ModuleConfig
-     * @return ModuleConfig that contains jar file name
-     */
-    public static ModuleConfig getJarForModule(ModuleConfig moduleConfig) {
-        String moduleName = moduleConfig.getName();
-        String buildName = moduleConfig.getBuildName();
-
-        if (Strings.isNullOrEmpty(moduleConfig.getJarfile())) {
-            String jarFile = String.format("%s-%s.jar", moduleName, buildName);
-            moduleConfig.setJarfile(jarFile);
-        }
-        return moduleConfig;
     }
 
     /**
@@ -155,8 +140,10 @@ public class DeployConfigUtil {
                                         .withApplicationId(applicationConfig.getApplicationId())
                                         .withAppversionId(versionConfig.getApplicationVersionIdentifier())
                                         .withModuleName(moduleConfig.getName())
+                                        .withModuleType(moduleConfig.getModuleType())
                                         .withBuildName(moduleConfig.getBuildName())
                                         .withJar(moduleConfig.getJarfile())
+                                        .withJsFile(moduleConfig.getJsFile())
                                         .withProvider(moduleConfig.getProvider())
                                         .withAws(moduleConfig.getAws())
                                         .withConfigs(moduleConfig.getConfigs())
@@ -179,8 +166,10 @@ public class DeployConfigUtil {
                                         .withApplicationId(applicationConfig.getApplicationId())
                                         .withManifestId(manifestConfig.getManifestIdentifier())
                                         .withModuleName(moduleConfig.getName())
+                                        .withModuleType(moduleConfig.getModuleType())
                                         .withBuildName(moduleConfig.getBuildName())
                                         .withJar(moduleConfig.getJarfile())
+                                        .withJsFile(moduleConfig.getJsFile())
                                         .withProvider(moduleConfig.getProvider())
                                         .withAws(moduleConfig.getAws())
                                         .withConfigs(moduleConfig.getConfigs())

@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.graal.pool;
 
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.graal.GraalContextPool;
 import com.tracelink.dnp.sdk.graal.GraalEngine;
 import com.tracelink.dnp.utils.functional.Try;
@@ -19,7 +20,7 @@ public class SingletonContextPool implements GraalContextPool {
     private final Map<String, Object> configMap;
     private final Object lock = new Object();
     private final String deployedAt;
-    private Try<Context> context = null;
+    private Try<GraalContext> context = null;
 
     /**
      * Construct a GraalContextPool that creates a single Context that is never closed.
@@ -52,7 +53,7 @@ public class SingletonContextPool implements GraalContextPool {
      * @return Pooled context
      */
     @Override
-    public Try<Context> borrowContext() {
+    public Try<GraalContext> borrowContext() {
         if (context == null) {
             synchronized (lock) {
                 if (context == null) {
@@ -70,7 +71,7 @@ public class SingletonContextPool implements GraalContextPool {
      * @return Void on success, Exception on error
      */
     @Override
-    public Try<Void> returnContext(Context context) {
+    public Try<Void> returnContext(GraalContext context) {
         return Try.success(null);
     }
 

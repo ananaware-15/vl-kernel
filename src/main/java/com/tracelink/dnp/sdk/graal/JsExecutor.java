@@ -16,7 +16,6 @@ import com.tracelink.dnp.utils.parser.TypeReferences;
 import io.reactivex.Single;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.MapUtils;
-import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.PolyglotException;
 import org.graalvm.polyglot.Source;
 import org.graalvm.polyglot.Value;
@@ -92,7 +91,7 @@ public class JsExecutor {
      * @param funcArgs   the java script args of the function to be executed.
      * @return returns a Try with graal Value of the execution result.
      */
-    private static Try<Value> execute(Source sourceCode, Context context, String funcName, Object... funcArgs) {
+    private static Try<Value> execute(Source sourceCode, GraalContext context, String funcName, Object... funcArgs) {
         return Try.of(() -> {
             context.eval(sourceCode);//this is evaluated the first time then it is used from cache.
             Value jsBinding = context.getBindings(JsUtils.LANG);
@@ -177,7 +176,7 @@ public class JsExecutor {
                                               GraalContextPool graalContextPool,
                                               String funcName,
                                               Object... funcArgs) {
-        final AtomicReference<Context> graalContextHolder = new AtomicReference<>();
+        final AtomicReference<GraalContext> graalContextHolder = new AtomicReference<>();
         return graalContextPool.borrowContext()
                 .peek(graalContextHolder::set)
                 .toSingle()
@@ -200,7 +199,7 @@ public class JsExecutor {
      * @return returns a Single with graal Value as a String of the execution result.
      */
     private static Single<String> asyncExecute(Source sourceCode,
-                                               Context context,
+                                               GraalContext context,
                                                String funcName,
                                                Object... funcArgs) {
         return RxUtils.fromFuture(asyncExecuteAsFuture(sourceCode, context, funcName, funcArgs));
@@ -217,7 +216,7 @@ public class JsExecutor {
      * @return a CompletableFuture with graal Value as a String of the execution result.
      */
     private static CompletableFuture<String> asyncExecuteAsFuture(Source sourceCode,
-                                                                  Context context,
+                                                                  GraalContext context,
                                                                   String funcName,
                                                                   Object... funcArgs) {
         final CompletableFuture<String> future = new CompletableFuture<>();

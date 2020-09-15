@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.graal.pool;
 
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
+import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.graal.GraalContextPool;
 import com.tracelink.dnp.sdk.graal.GraalEngine;
 import com.tracelink.dnp.utils.functional.Try;
@@ -58,7 +59,7 @@ public class BottomlessContextPool implements GraalContextPool {
      * @return Pooled context
      */
     @Override
-    public Try<Context> borrowContext() {
+    public Try<GraalContext> borrowContext() {
         return Try.success(borrowCount.get())
                 .filter(cnt -> cnt < maxTotal)
                 .map(cnt -> engine.newContext(contextOptions, deployedAt))
@@ -73,7 +74,7 @@ public class BottomlessContextPool implements GraalContextPool {
      * @return Void on success, Exception on error
      */
     @Override
-    public Try<Void> returnContext(Context context) {
+    public Try<Void> returnContext(GraalContext context) {
         return Try.run(context::close)
                 .onSuccess(borrowCount::decrementAndGet);
     }

@@ -11,7 +11,9 @@ import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.graal.FileMonitor;
+import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.graal.GraalContextPool;
+import com.tracelink.dnp.sdk.graal.GraalContextPoolBuilder;
 import com.tracelink.dnp.sdk.graal.GraalEngine;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
@@ -148,14 +150,14 @@ public class JsTestBase extends ContextTestHelper {
     @AfterClass
     public static void afterAll() {
         Map<String, Object> stats = contextPool.getStats();
-        assertThat(stats.get("numActive"), is(0));
+        assertThat(stats.get("numActive"), is(0L));
     }
 
-    protected Context createContext() {
+    protected GraalContext createContext() {
         return contextPool.borrowContext().orElseThrow(RuntimeException::new);
     }
 
-    protected void returnContext(Context context) {
+    protected void returnContext(GraalContext context) {
         contextPool.returnContext(context);
     }
 
@@ -212,6 +214,9 @@ public class JsTestBase extends ContextTestHelper {
     protected static GraalContextPool createGraalContextPool(ContextLogger logger) {
         GraalEngine graalEngine = new GraalEngine(vertx, logger);
         ModuleContext moduleContext = ModuleContext.builder().withApplicationId(uuid()).withAppName("test").withDeployedAt(".").build();
-        return GraalContextPool.builder().withEngine(graalEngine).withModuleContext(moduleContext).build();
+        return GraalContextPool.builder()
+                .withEngine(graalEngine)
+                .withModuleContext(moduleContext)
+                .build(GraalContextPoolBuilder.PoolType.BOTTOMLESS);
     }
 }

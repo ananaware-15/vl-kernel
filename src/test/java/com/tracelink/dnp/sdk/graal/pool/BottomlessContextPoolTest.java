@@ -2,12 +2,12 @@ package com.tracelink.dnp.sdk.graal.pool;
 
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.graal.GraalContextPool;
 import com.tracelink.dnp.sdk.graal.GraalEngine;
 import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.Vertx;
-import org.graalvm.polyglot.Context;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -45,9 +45,9 @@ public class BottomlessContextPoolTest {
         GraalContextPool pool = new BottomlessContextPool(graalEngine, Maps.newHashMap(), "test");
 
         // Borrow a context
-        Try<Context> contextTry = pool.borrowContext();
+        Try<GraalContext> contextTry = pool.borrowContext();
         assertThat(contextTry.isSuccess(), is(true));
-        Context context = contextTry.get();
+        GraalContext context = contextTry.get();
         assertThat(pool.getStats().get("numActive"), is(1L));
 
         // Return

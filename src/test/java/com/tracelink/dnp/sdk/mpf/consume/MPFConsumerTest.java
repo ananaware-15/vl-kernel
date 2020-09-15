@@ -330,7 +330,7 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
         awsHubRx = mock(AwsHubRx.class);
         when(awsHubRx.getS3ClientRx(any(EventHeaders.class))).thenReturn(s3ClientRx);
         mockStatic(AwsHubRx.class);
-        when(AwsHubRx.getInstance(any(ContextLogger.class), any(ModuleContext.class))).thenReturn(awsHubRx);
+        when(AwsHubRx.getInstance(any(Vertx.class), any(ContextLogger.class), any(ModuleContext.class))).thenReturn(awsHubRx);
 
         prefixLookupManager = mock(PrefixLookupManager.class);
         when(prefixLookupManager.getMsgHandlerPrefix(anyString(), anyString(), anyString(),

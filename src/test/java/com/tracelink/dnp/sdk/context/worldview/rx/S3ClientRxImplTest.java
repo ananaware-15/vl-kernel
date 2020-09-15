@@ -16,6 +16,8 @@ import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import io.vertx.core.json.JsonObject;
 import java.util.HashMap;
 import java.util.Map;
+
+import io.vertx.reactivex.core.Vertx;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -93,6 +95,7 @@ public class S3ClientRxImplTest {
     private static S3AsyncClient s3AsyncClient;
     private static S3ClientBuilder s3ClientBuilder;
     private static S3AsyncClientBuilder s3AsyncClientBuilder;
+    private static Vertx vertx;
 
     @BeforeClass
     public static void before() {
@@ -146,7 +149,8 @@ public class S3ClientRxImplTest {
 
         AwsClientConfiguration awsClientConfig = AwsClientConfigRegistry.getConfig(contextLogger,
                 ModuleContext.fromConfig(new JsonObject()));
-        s3ClientRxImpl = new S3ClientRxImpl(DATASPACE, APP_NAME, awsClientConfig, contextLogger);
+        vertx = mock(Vertx.class);
+        s3ClientRxImpl = new S3ClientRxImpl(vertx, DATASPACE, APP_NAME, awsClientConfig, contextLogger);
         spiedS3ClientRxImpl = spy(s3ClientRxImpl);
     }
     @Ignore

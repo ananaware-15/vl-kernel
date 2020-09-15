@@ -19,17 +19,16 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 public class DnpApplicationModuleHolderJsTest extends JsTestBase {
 
-    private final DnpApplicationModuleHolderJs jsModule = new DnpApplicationModuleHolderJs(
-            "module1",
-            JsUtils.getJarResourceFullPath("js/module1/"),
-            createGraalContextPool());
-
     private Context context;
+    private DnpApplicationModuleHolderJs jsModule;
 
     @Before
     public void beforeEach() throws Exception {
         super.beforeEach();
         context = createContext();
+        jsModule = new DnpApplicationModuleHolderJs("module1",
+                JsUtils.getJarResourceFullPath("js/module1/"),
+                createGraalContextPool());
     }
 
     @After
@@ -42,14 +41,14 @@ public class DnpApplicationModuleHolderJsTest extends JsTestBase {
 
     @Test
     public void onStart() {
-        DnpContextJs dnpContextJs = Mockito.spy(new DnpContextJs(dnpContext).init(context));
+        DnpContextJs dnpContextJs = Mockito.spy(new DnpContextJs(dnpContext, moduleContext).init(context));
         jsModule.onStart(dnpContextJs).test().assertNoErrors();
         Mockito.verify(dnpContextJs, Mockito.times(1)).transport();
     }
 
     @Test
     public void onFinish() {
-        DnpContextJs dnpContextJs = Mockito.spy(new DnpContextJs(dnpContext).init(context));
+        DnpContextJs dnpContextJs = Mockito.spy(new DnpContextJs(dnpContext, moduleContext).init(context));
         jsModule.onFinish(dnpContextJs).test().assertNoErrors();
         Mockito.verify(dnpContextJs, Mockito.times(1)).headers();
     }

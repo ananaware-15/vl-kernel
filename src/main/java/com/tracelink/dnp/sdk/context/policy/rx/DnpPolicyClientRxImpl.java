@@ -25,6 +25,7 @@ public class DnpPolicyClientRxImpl implements PolicyClientRx {
     private final JsonObject tokenJson;
     private final Map<String, Object> moduleConfig;
     private TLOpaClient opaClient;
+    private TLPolicyLoader policyLoader;
 
     /**
      *
@@ -38,6 +39,8 @@ public class DnpPolicyClientRxImpl implements PolicyClientRx {
                 .withRequestDataspace(builder.getHeader().getDataspace()).build();
         this.tokenJson = tokenClient.getAuthzClaims();
         this.moduleConfig = builder.getModuleContext().getConfigMap();
+        this.opaClient = builder.getOpaClient();
+        this.policyLoader = builder.getPolicyLoader();
     }
 
     @Override
@@ -64,7 +67,7 @@ public class DnpPolicyClientRxImpl implements PolicyClientRx {
         PolicyUtils policyUtils = initialize();
 
         List<String> availablePolicies
-                = policyUtils.sortAvailablePolicies(TLPolicyLoader.searchPolicyEndWith(policyName));
+                = policyUtils.sortAvailablePolicies(policyLoader.searchPolicyEndWith(policyName));
 
         logger.debug("Available policies {} ", availablePolicies.size());
 
@@ -93,7 +96,6 @@ public class DnpPolicyClientRxImpl implements PolicyClientRx {
 
     private PolicyUtils initialize() {
         logger.debug("initialize the OPA Client ..");
-        opaClient = TLOpaClient.getInstance();
         return new PolicyUtils(opaClient,logger);
     }
 }

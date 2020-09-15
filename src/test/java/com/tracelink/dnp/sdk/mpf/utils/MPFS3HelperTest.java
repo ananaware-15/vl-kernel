@@ -35,6 +35,8 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+
+import io.vertx.reactivex.core.Vertx;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -100,6 +102,7 @@ public class MPFS3HelperTest {
     private static MPFS3HelperImpl spiedMpfs3Helper;
     private static S3ClientRx s3ClientRx;
     private static AwsHubRx awsHubRx;
+    private static Vertx vertx;
 
     @BeforeClass
     public static void before() {
@@ -121,6 +124,7 @@ public class MPFS3HelperTest {
         JsonObject config = new JsonObject(getMockDefaultConfigMap());
         moduleContext = ModuleContext.fromConfig(config);
         contextLogger = mock(ContextLogger.class);
+        vertx = mock(Vertx.class);
         doNothing().when(contextLogger).info(anyString(), any(Object.class));
 
         s3ClientRx = mock(S3ClientRxImpl.class);
@@ -132,9 +136,9 @@ public class MPFS3HelperTest {
         awsHubRx = mock(AwsHubRx.class);
         when(awsHubRx.getS3ClientRx(any(DNPMessageHeaderInternal.class))).thenReturn(s3ClientRx);
         mockStatic(AwsHubRx.class);
-        when(AwsHubRx.getInstance(any(ContextLogger.class), any(ModuleContext.class))).thenReturn(awsHubRx);
+        when(AwsHubRx.getInstance(any(Vertx.class), any(ContextLogger.class), any(ModuleContext.class))).thenReturn(awsHubRx);
 
-        mpfs3Helper = new MPFS3HelperImpl(contextLogger, moduleContext);
+        mpfs3Helper = new MPFS3HelperImpl(contextLogger, moduleContext, vertx);
         spiedMpfs3Helper = spy(mpfs3Helper);
     }
 
@@ -210,7 +214,7 @@ public class MPFS3HelperTest {
         JsonObject config = new JsonObject(getMockDefaultConfigMap());
         ModuleContext moduleContext = ModuleContext.fromConfig(config);
         ContextLogger contextLogger = Utils.createStartUpLogger(MPFS3HelperTest.class, moduleContext);
-        MPFS3HelperImpl mpfs3Helper = new MPFS3HelperImpl(contextLogger, moduleContext);
+        MPFS3HelperImpl mpfs3Helper = new MPFS3HelperImpl(contextLogger, moduleContext, vertx);
 
         MessageInternal messageInternal = createMockMessageInternal();
 
@@ -237,7 +241,7 @@ public class MPFS3HelperTest {
         JsonObject config = new JsonObject(getMockDefaultConfigMap());
         ModuleContext moduleContext = ModuleContext.fromConfig(config);
         ContextLogger contextLogger = Utils.createStartUpLogger(MPFS3HelperTest.class, moduleContext);
-        MPFS3HelperImpl mpfs3Helper = new MPFS3HelperImpl(contextLogger, moduleContext);
+        MPFS3HelperImpl mpfs3Helper = new MPFS3HelperImpl(contextLogger, moduleContext, vertx);
 
         mpfs3Helper.saveMPFMessageToS3(createMockMessageInternal())
                 .flatMap(Single::just)

@@ -64,7 +64,7 @@ public class PolicyClientJsTest extends JsTestBase {
         contextSpy = Mockito.spy(dnpContext);
         PowerMockito.when(contextSpy.policy()).thenReturn(policyClient);
 
-        jsEntity = createEntity(new DnpContextJs(contextSpy));
+        jsEntity = createEntity(new DnpContextJs(contextSpy, moduleContext));
     }
 
     @Test(timeout = TIMEOUT)
@@ -121,7 +121,7 @@ public class PolicyClientJsTest extends JsTestBase {
 
         AtomicBoolean complete = new AtomicBoolean(false);
 
-        jsEntity = createEntity(new DnpContextJs(contextSpy), "handleEventForData");
+        jsEntity = createEntity(new DnpContextJs(contextSpy, moduleContext), "handleEventForData");
         asyncExecute(request)
                 .doOnSuccess(data -> {
                     assertThat(data, is(not(emptyOrNullString())));

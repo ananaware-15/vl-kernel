@@ -336,18 +336,20 @@ public class TLAuthzTokenClientTest {
         String app2 = uuid();
         String networkNodeId1 = uuid();
         String networkNodeId2 = uuid();
+        String appName1 = RandomStringUtils.randomAlphabetic(5);
+        String appName2 = RandomStringUtils.randomAlphabetic(5);
         // membership 1 - owner of app 1
-        Map<String, Object> m1 = generateMembership(app1, app1, true);
+        Map<String, Object> m1 = generateMembership(app1, app1, true, appName1);
         // membership 2 - partner of app 1
-        Map<String, Object> m2 = generateMembership(app1, networkNodeId1, true);
+        Map<String, Object> m2 = generateMembership(app1, networkNodeId1, true, appName1);
         // membership 3 - owner of app 2
-        Map<String, Object> m3 = generateMembership(app2, app2, true);
+        Map<String, Object> m3 = generateMembership(app2, app2, true, appName2);
         // membership 4 - partner 1 of app 2
-        Map<String, Object> m4 = generateMembership(app2, networkNodeId1, true);
+        Map<String, Object> m4 = generateMembership(app2, networkNodeId1, true, appName2);
         // membership 5 - partner 2 of app 2
-        Map<String, Object> m5 = generateMembership(app2, networkNodeId2, true);
+        Map<String, Object> m5 = generateMembership(app2, networkNodeId2, true, appName2);
         // membership 6 - inactive owner for app 2
-        Map<String, Object> m6 = generateMembership(app2, app2, false);
+        Map<String, Object> m6 = generateMembership(app2, app2, false, appName2);
 
         // user 1 - owner of app 1, 2 partner of app 2
         String jwt1 = Jwts.builder()
@@ -361,10 +363,8 @@ public class TLAuthzTokenClientTest {
         createTokenClient(vaultKeyLoader).initialize(jwt1)
                 .test()
                 .assertNoErrors()
-                .assertValue(client -> verifyMemberships(client, app1, Sets.newHashSet(app1))
-                        && verifyMemberships(client, app2, Sets.newHashSet(networkNodeId1, networkNodeId2))
-                        && verifyOwnerIdPartnerIdPairs(client, Sets.newHashSet(Pair.of(app1, app1),
-                        Pair.of(app2, networkNodeId1), Pair.of(app2, networkNodeId2)))
+                .assertValue(client -> verifyMemberships(client, app1, appName1, Sets.newHashSet(app1))
+                        && verifyMemberships(client, app2, appName2, Sets.newHashSet(networkNodeId1, networkNodeId2))
                 )
                 .awaitDone(10, TimeUnit.SECONDS);
 
@@ -380,10 +380,8 @@ public class TLAuthzTokenClientTest {
         createTokenClient(vaultKeyLoader).initialize(jwt2)
                 .test()
                 .assertNoErrors()
-                .assertValue(client -> verifyMemberships(client, app1, Sets.newHashSet(networkNodeId1))
-                        && verifyMemberships(client, app2, Sets.newHashSet(networkNodeId1, networkNodeId2))
-                        && verifyOwnerIdPartnerIdPairs(client, Sets.newHashSet(Pair.of(app1, networkNodeId1),
-                        Pair.of(app2, networkNodeId1), Pair.of(app2, networkNodeId2)))
+                .assertValue(client -> verifyMemberships(client, app1, appName1, Sets.newHashSet(networkNodeId1))
+                        && verifyMemberships(client, app2, appName2, Sets.newHashSet(networkNodeId1, networkNodeId2))
                 )
                 .awaitDone(10, TimeUnit.SECONDS);
 
@@ -399,9 +397,8 @@ public class TLAuthzTokenClientTest {
         createTokenClient(vaultKeyLoader).initialize(jwt3)
                 .test()
                 .assertNoErrors()
-                .assertValue(client -> verifyMemberships(client, app1, Sets.newHashSet())
-                            && verifyMemberships(client, app2, Sets.newHashSet(networkNodeId1))
-                            && verifyOwnerIdPartnerIdPairs(client, Sets.newHashSet(Pair.of(app2, networkNodeId1)))
+                .assertValue(client -> verifyMemberships(client, app1, appName1, Sets.newHashSet())
+                            && verifyMemberships(client, app2, appName2, Sets.newHashSet(networkNodeId1))
                 )
                 .awaitDone(10, TimeUnit.SECONDS);
 
@@ -416,9 +413,8 @@ public class TLAuthzTokenClientTest {
         createTokenClient(vaultKeyLoader).initialize(jwt4)
                 .test()
                 .assertNoErrors()
-                .assertValue(client -> verifyMemberships(client, app1, Sets.newHashSet())
-                        && verifyMemberships(client, app2, Sets.newHashSet())
-                        && verifyOwnerIdPartnerIdPairs(client, Sets.newHashSet())
+                .assertValue(client -> verifyMemberships(client, app1, appName1, Sets.newHashSet())
+                        && verifyMemberships(client, app2, appName2, Sets.newHashSet())
                 )
                 .awaitDone(10, TimeUnit.SECONDS);
 
@@ -434,10 +430,8 @@ public class TLAuthzTokenClientTest {
         createTokenClient(vaultKeyLoader).initialize(jwt5)
                 .test()
                 .assertNoErrors()
-                .assertValue(client -> verifyMemberships(client, app1, Sets.newHashSet(app1))
-                        && verifyMemberships(client, app2, Sets.newHashSet(app2))
-                        && verifyOwnerIdPartnerIdPairs(client, Sets.newHashSet(Pair.of(app1, app1),
-                        Pair.of(app2, app2)))
+                .assertValue(client -> verifyMemberships(client, app1, appName1, Sets.newHashSet(app1))
+                        && verifyMemberships(client, app2, appName2, Sets.newHashSet(app2))
                 )
                 .awaitDone(10, TimeUnit.SECONDS);
 
@@ -453,19 +447,14 @@ public class TLAuthzTokenClientTest {
         createTokenClient(vaultKeyLoader).initialize(jwt6)
                 .test()
                 .assertNoErrors()
-                .assertValue(client -> verifyMemberships(client, app1, Sets.newHashSet())
-                        && verifyMemberships(client, app2, Sets.newHashSet(networkNodeId1))
-                        && verifyOwnerIdPartnerIdPairs(client, Sets.newHashSet(Pair.of(app2, networkNodeId1)))
+                .assertValue(client -> verifyMemberships(client, app1, appName1, Sets.newHashSet())
+                        && verifyMemberships(client, app2, appName2, Sets.newHashSet(networkNodeId1))
                 )
                 .awaitDone(10, TimeUnit.SECONDS);
     }
 
-    private boolean verifyMemberships(TLAuthzTokenClient client, String appOwnerId, Set<String> expectedMemberships) {
-        return client.getMembershipNetworkNodeId(appOwnerId).equals(expectedMemberships);
-    }
-
-    private boolean verifyOwnerIdPartnerIdPairs(TLAuthzTokenClient client, Set<Pair<String, String>> ownerIdPartnerIdPairs) {
-        return client.getOwnerIdPartnerNodeIdPairs().containsAll(ownerIdPartnerIdPairs);
+    private boolean verifyMemberships(TLAuthzTokenClient client, String appOwnerId, String appName, Set<String> expectedMemberships) {
+        return client.getMembershipNetworkNodeId(appOwnerId, appName).equals(expectedMemberships);
     }
 
     private TLAuthzTokenClient createTokenClient(VaultKeyLoader vaultKeyLoader) {
@@ -486,11 +475,12 @@ public class TLAuthzTokenClientTest {
         return user;
     }
 
-    private Map<String, Object> generateMembership(String applicationOwner, String networkNodeId, boolean isActive) {
+    private Map<String, Object> generateMembership(String applicationOwner, String networkNodeId, boolean isActive, String applicationName) {
         Map<String, Object> membership = Maps.newHashMap();
         membership.put(TLAuthzTokenClient.MEMBERSHIP_APP_OWNER, applicationOwner);
         membership.put(TLAuthzTokenClient.MEMBERSHIP_NETWORK_NODE_ID, networkNodeId);
         membership.put(TLAuthzTokenClient.MEMBERSHIP_ACTIVE, isActive);
+        membership.put(TLAuthzTokenClient.MEMBERSHIP_APP_NAME, applicationName);
         return membership;
     }
 

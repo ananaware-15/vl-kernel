@@ -38,6 +38,9 @@ async function handleEvent(context, event) {
         case 'presigned':
             return await presigned(s3, event);
 
+        case 'createMultipartUpload':
+            return await createMultipartUpload(s3, event);
+
         default:
             throw new Error('Invalid event type: ' + event.type);
     }
@@ -169,5 +172,14 @@ async function presigned(s3, event) {
         'url': url,
         'obj': JSON.stringify(obj),
         'name': obj.name
+    };
+}
+
+async function createMultipartUpload(s3, event) {
+    let good = await s3.createMultipartUpload(event.s3Type, event.key);
+ //   let bad = await s3.createMultipartUpload(event.s3Type, event.key + 'blah')
+    return {
+        'good': JSON.stringify(good),
+   //     'bad': JSON.stringify(bad)
     };
 }

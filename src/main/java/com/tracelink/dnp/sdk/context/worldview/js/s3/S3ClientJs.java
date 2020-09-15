@@ -368,4 +368,30 @@ public class S3ClientJs {
                 .map(JsonObject::getMap);
         return jsPromisify.toPromiseJson(result);
     }
+
+    /**
+     * Create an S3 multipart upload response.
+     *
+     * @param s3Type      - S3 compartment type
+     * @param keyRelative - Message specific suffix string to be appended to keyPrefix
+     * @return The S3 create multipart upload response.
+     */
+    @JsFunction(description = "Create an S3 multipart upload response",
+            parameters = {
+                    @JsParameter(type = JsS3Type.class,
+                            name = "s3Type",
+                            description = "S3 compartment type"),
+                    @JsParameter(type = String.class,
+                            name = "keyRelative",
+                            description = "Message specific suffix string to be appended to keyPrefix")
+            },
+            returnType = @JsReturnType(type = JsCreateMultipartUploadResponse.class,
+                    description = "The S3 create multipart upload response"))
+    @HostAccess.Export
+    public Value createMultipartUpload(String s3Type, String keyRelative) {
+        S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
+        var result = delegate.createMultipartUpload(s3TypeEnum, keyRelative)
+                .map(JsCreateMultipartUploadResponse::fromAwsResponse);
+        return jsPromisify.toPromiseJson(result);
+    }
 }

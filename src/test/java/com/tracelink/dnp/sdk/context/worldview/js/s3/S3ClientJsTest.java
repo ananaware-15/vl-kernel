@@ -27,12 +27,14 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.services.s3.model.CommonPrefix;
+import software.amazon.awssdk.services.s3.model.CreateMultipartUploadResponse;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
 import software.amazon.awssdk.services.s3.model.Owner;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 import software.amazon.awssdk.services.s3.model.RequestCharged;
 import software.amazon.awssdk.services.s3.model.S3Object;
+import software.amazon.awssdk.services.s3.model.ServerSideEncryption;
 
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
@@ -194,8 +196,8 @@ public class S3ClientJsTest extends JsTestBase {
         PowerMockito.when(s3Client.updateString(any(), anyString(), anyString())).thenAnswer(inv -> {
             String key = inv.getArgument(1);
             return key.equals(eventKey)
-                    ? Single.just(putObjectResponse)
-                    : Single.error(new NotFoundException("Not found"));
+                   ? Single.just(putObjectResponse)
+                   : Single.error(new NotFoundException("Not found"));
         });
 
         String event = createEvent("updateObject", myTestData);
@@ -219,8 +221,8 @@ public class S3ClientJsTest extends JsTestBase {
         PowerMockito.when(s3Client.updateString(any(), anyString(), anyString())).thenAnswer(inv -> {
             String key = inv.getArgument(1);
             return key.equals(eventKey)
-                    ? Single.just(putObjectResponse)
-                    : Single.error(new NotFoundException("Not found"));
+                   ? Single.just(putObjectResponse)
+                   : Single.error(new NotFoundException("Not found"));
         });
 
         String event = createEvent("updateString", myTestData.toString());
@@ -244,16 +246,16 @@ public class S3ClientJsTest extends JsTestBase {
         PowerMockito.when(s3Client.listObjects(any(), anyString())).thenAnswer(inv -> {
             String key = inv.getArgument(1);
             return key.equals(eventKey)
-                    ? Maybe.just(response1)
-                    : Maybe.empty();
+                   ? Maybe.just(response1)
+                   : Maybe.empty();
         });
 
         ListObjectsV2Response response2 = createListObjectsV2Response();
         PowerMockito.when(s3Client.listNextBatchOfObjects(any(), anyString(), anyString())).thenAnswer(inv -> {
             String token = inv.getArgument(2);
             return token.equals(response1.continuationToken())
-                    ? Maybe.just(response2)
-                    : Maybe.empty();
+                   ? Maybe.just(response2)
+                   : Maybe.empty();
         });
 
         String event = createEvent("list", myTestData);
@@ -320,6 +322,46 @@ public class S3ClientJsTest extends JsTestBase {
                 .assertNoErrors();
     }
 
+    @Test
+    public void createMultipartUploadTest() {
+        CreateMultipartUploadResponse createMultipartUploadResponse = createMultipartUploadResponse();
+
+        PowerMockito.when(s3Client.createMultipartUpload(any(), anyString())).thenAnswer(inv -> {
+            String key = inv.getArgument(1);
+            return key.equals(eventKey) ? Single.just(createMultipartUploadResponse)
+                                        : Single.error(new RuntimeException("BadKey"));
+        });
+
+        String event = createEvent("createMultipartUpload");
+        jsEntity.asyncExecute(event)
+                .doOnSuccess(resp -> {
+                    assertThat(resp, is(not(emptyOrNullString())));
+                    var result = respToMap(resp);
+                    var jsUploadResponse = respToMap((String) result.get("good"));
+                    assertThat(jsUploadResponse.get("abortDate"), is(createMultipartUploadResponse.abortDate().toString()));
+                    assertThat(jsUploadResponse.get("abortRuleId"), is(createMultipartUploadResponse.abortRuleId()));
+                    assertThat(jsUploadResponse.get("bucket"), is(createMultipartUploadResponse.bucket()));
+                    assertThat(jsUploadResponse.get("key"), is(createMultipartUploadResponse.key()));
+                    assertThat(jsUploadResponse.get("requestCharged"), is(createMultipartUploadResponse.requestChargedAsString()));
+                    assertThat(jsUploadResponse.get("serverSideEncryption"), is(createMultipartUploadResponse.serverSideEncryptionAsString()));
+                    assertThat(jsUploadResponse.get("sseCustomerAlgorithm"), is(createMultipartUploadResponse.sseCustomerAlgorithm()));
+                    assertThat(jsUploadResponse.get("sseCustomerKeyMD5"), is(createMultipartUploadResponse.sseCustomerKeyMD5()));
+                    assertThat(jsUploadResponse.get("uploadId"), is(createMultipartUploadResponse.uploadId()));
+                })
+                .test()
+                .assertNoErrors();
+    }
+
+    private String createEvent(String type) {
+        Map<String, Object> event = Map.of(
+                "type", type,
+                "s3Type", "EPHEMERAL",
+                "key", eventKey
+        );
+
+        return Json.encode(event).orElse("");
+    }
+
     private String createEvent(String type, Object data) {
         Map<String, Object> event = Map.of(
                 "type", type,
@@ -377,6 +419,20 @@ public class S3ClientJsTest extends JsTestBase {
                 .continuationToken(uuid())
                 .nextContinuationToken(uuid())
                 .startAfter(uuid())
+                .build();
+    }
+
+    private CreateMultipartUploadResponse createMultipartUploadResponse() {
+        return CreateMultipartUploadResponse.builder()
+                .abortDate(Instant.now())
+                .abortRuleId("abortRuleTest")
+                .bucket("EPHEMERAL")
+                .key(eventKey)
+                .requestCharged(RequestCharged.REQUESTER)
+                .serverSideEncryption(ServerSideEncryption.AES256)
+                .sseCustomerAlgorithm("AES256")
+                .sseCustomerKeyMD5("my_key")
+                .uploadId(uuid())
                 .build();
     }
 

@@ -338,7 +338,8 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
     @Override
     public Try<String> getPresignedUrl(S3TypeEnum s3TypeEnum, String keyRelative, int signatureDurationInMinutes) {
         return Try.of(() ->
-                super.getPresignedUrlInternal(s3TypeEnum, keyRelative, signatureDurationInMinutes).blockingGet());
+                super.getPresignedUrlInternal(s3TypeEnum, keyRelative, signatureDurationInMinutes).blockingGet())
+                .mapException(Throwable::getCause);
     }
 
     /**

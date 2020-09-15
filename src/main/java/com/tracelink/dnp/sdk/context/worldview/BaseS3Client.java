@@ -174,7 +174,7 @@ public abstract class BaseS3Client {
         return doesObjectExist(bucket, fullKey)
                 .flatMap(existed -> {
                     if (existed) {
-                        return Try.of(() -> {
+                        return Single.fromCallable(() -> {
                             GetObjectRequest getObjectRequest =
                                     GetObjectRequest.builder()
                                             .bucket(bucket)
@@ -192,7 +192,7 @@ public abstract class BaseS3Client {
                                     presigner.presignGetObject(getObjectPresignRequest);
 
                             return presignedRequest.url().toURI().toString();
-                        }).toSingle();
+                        });
                     } else {
                         return Single.error(new NotFoundException(
                                 String.format("Cannot get presigned URL since the bucket %s, key %s does not exist",

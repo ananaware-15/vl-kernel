@@ -5,6 +5,7 @@ import com.tracelink.dnp.api.context.worldview.S3Client;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.utils.functional.Try;
+import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import software.amazon.awssdk.core.BytesWrapper;
@@ -47,14 +48,18 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
 
     /**
      * Non-Rx Concrete S3Client Constructor
+     * @param vertx Vertx instance
      * @param dataspace DNP dataspace
      * @param application DNP Application
      * @param clientConfig {@link AwsClientConfiguration}
      * @param contextLogger Shared Logger {@link ContextLogger}
      */
-    public S3ClientImpl(
-            String dataspace, String application, AwsClientConfiguration clientConfig, ContextLogger contextLogger) {
-        super(dataspace, application, clientConfig, contextLogger);
+    public S3ClientImpl(Vertx vertx,
+                        String dataspace,
+                        String application,
+                        AwsClientConfiguration clientConfig,
+                        ContextLogger contextLogger) {
+        super(vertx, dataspace, application, clientConfig, contextLogger);
     }
 
     /**
@@ -62,7 +67,8 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
      */
     @Override
     public Boolean doesObjectExist(S3TypeEnum s3TypeEnum, String keyRelative) {
-        return super.doesObjectExistInternal(s3TypeEnum, keyRelative);
+        return super.doesObjectExistBlocking(getBucketByType(s3TypeEnum), keyRelative);
+
     }
 
     /**
@@ -83,7 +89,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
         }
         Long contentLength = available.get();
 
-        if (!doesObjectExist(bucket, fullKey) || update) {
+        if (!this.doesObjectExistBlocking(bucket, fullKey) || update) {
             return Try.of(() -> {
                 Builder builderRequest = PutObjectRequest.builder()
                         .bucket(bucket)
@@ -172,7 +178,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
         String bucket = getBucketByType(s3TypeEnum);
         String fullKey = generateKey(s3TypeEnum, keyRelative);
 
-        if (doesObjectExist(bucket, fullKey)) {
+        if (doesObjectExistBlocking(bucket, fullKey)) {
             return getObject(bucket, fullKey)
                     .map(BytesWrapper::asInputStream)
                     .mapTry(is -> IOUtils.toString(is, Charset.defaultCharset()));
@@ -189,7 +195,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
         String bucket = getBucketByType(s3TypeEnum);
         String fullKey = generateKey(s3TypeEnum, keyRelative);
 
-        if (doesObjectExist(bucket, fullKey)) {
+        if (doesObjectExistBlocking(bucket, fullKey)) {
             return getObject(bucket, fullKey).map(BytesWrapper::asInputStream);
         }
         return Try.failure(createNotFoundException(bucket, fullKey));
@@ -206,7 +212,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
     private Try<PutObjectResponse> updateObject(
             String bucket, String fullKey, InputStream inputStream, String contentEncoding) {
         if (!isEmpty(fullKey)) {
-            if (doesObjectExist(bucket, fullKey)) {
+            if (doesObjectExistBlocking(bucket, fullKey)) {
                 return putObject(bucket, fullKey, inputStream, contentEncoding, true);
             }
             return Try.failure(createNotFoundException(bucket, fullKey));
@@ -285,7 +291,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
         if (!isEmpty(keyRelative)) {
             String bucket = getBucketByType(s3TypeEnum);
             String fullKey = generateKey(s3TypeEnum, keyRelative);
-            if (doesObjectExist(bucket, fullKey)) {
+            if (doesObjectExistBlocking(bucket, fullKey)) {
                 DeleteObjectRequest request = DeleteObjectRequest.builder()
                         .bucket(bucket)
                         .key(fullKey)
@@ -331,7 +337,9 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
      */
     @Override
     public Try<String> getPresignedUrl(S3TypeEnum s3TypeEnum, String keyRelative, int signatureDurationInMinutes) {
-        return Try.of(() -> super.getPresignedUrlInternal(s3TypeEnum, keyRelative, signatureDurationInMinutes));
+        return Try.of(() ->
+                super.getPresignedUrlInternal(s3TypeEnum, keyRelative, signatureDurationInMinutes).blockingGet())
+                .mapException(Throwable::getCause);
     }
 
     /**

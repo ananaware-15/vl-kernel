@@ -20,6 +20,7 @@ import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Maybe;
 import io.vertx.micrometer.backends.BackendRegistries;
+import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
 import org.junit.Before;
 import org.mockito.ArgumentMatchers;
@@ -72,6 +73,7 @@ public class ContextTestHelper {
         Try.run(() ->
                 PowerMockito.doReturn(s3Client).when(DnpContextImpl.class,
                         "getS3",
+                        ArgumentMatchers.any(Vertx.class),
                         ArgumentMatchers.any(EventHeaders.class),
                         ArgumentMatchers.any(ContextLogger.class),
                         ArgumentMatchers.any(ModuleContext.class)));
@@ -86,6 +88,7 @@ public class ContextTestHelper {
         Try.run(() ->
                 PowerMockito.doReturn(s3ClientRx).when(DnpContextRxImpl.class,
                         "getS3",
+                        ArgumentMatchers.any(Vertx.class),
                         ArgumentMatchers.any(EventHeaders.class),
                         ArgumentMatchers.any(ContextLogger.class),
                         ArgumentMatchers.any(ModuleContext.class)));

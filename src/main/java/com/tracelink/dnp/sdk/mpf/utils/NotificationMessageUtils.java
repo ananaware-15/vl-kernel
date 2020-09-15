@@ -10,6 +10,11 @@ package com.tracelink.dnp.sdk.mpf.utils;
 
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
+import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
+import com.tracelink.dnp.api.messages.TLMessageErrorResponse;
+import com.tracelink.dnp.api.messages.TLNotificationMessageReturn;
+import com.tracelink.dnp.api.messages.TLNotificationMessageReturnError;
+import com.tracelink.dnp.api.messages.TLNotificationMessageReturnSuccess;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFContextInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFHeaderInternal;
@@ -19,6 +24,8 @@ import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackInternal;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.wv.common.util.Guid;
 import io.reactivex.Single;
+import io.reactivex.functions.Function;
+import org.jetbrains.annotations.NotNull;
 
 import java.util.UUID;
 
@@ -39,8 +46,9 @@ public class NotificationMessageUtils {
      */
     public static Single<MessageInternal> createFactMessageInternal(DNPMessageHeaderInternal dnpMessageHeaderInternal,
                                                                     String messageType, TLObject payload) {
-        //TODO Null check and messageType config check
-        return Single.just(messageType)
+
+        return MPFErrorHandlingUtil.validatePublishFactRequest(messageType, payload)
+                .andThen(Single.fromCallable(() -> messageType))
                 .flatMap(NotificationMessageUtils::generateMPFHeaderForFact)
                 .map(mpfHeaderInternal -> {
                     MessageInternal messageInternal = new MessageInternal();
@@ -78,5 +86,24 @@ public class NotificationMessageUtils {
                     mpfHeaderInternal.setPublishTime(getTimeNow());
                     return mpfHeaderInternal;
                 });
+    }
+
+    /**
+     * Function to handle Notification handler message return
+     * @return  - TLNotificationMessageReturnSuccess or the corresponding single error if its an error return
+     */
+    public static Function handleNotificationMessageReturn() {
+        return notificationMessageReturn -> {
+            if (notificationMessageReturn == null) {
+                return Single.error(new MPFBadRequestException("TLNotificationMessageReturn is empty"));
+            } else if (((TLNotificationMessageReturn) notificationMessageReturn).isError()) {
+                TLMessageErrorResponse errorResponse
+                        = ((TLNotificationMessageReturnError)notificationMessageReturn).getErrorResponse();
+                return Single.error(MPFErrorHandlingUtil
+                        .createDnpExceptionFromTLMessageErrorResponse((errorResponse)));
+            } else {
+                return Single.fromCallable(() -> (TLNotificationMessageReturnSuccess)notificationMessageReturn);
+            }
+        };
     }
 }

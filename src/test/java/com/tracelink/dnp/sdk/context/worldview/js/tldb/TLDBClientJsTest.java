@@ -39,6 +39,7 @@ import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
+import org.mockito.Spy;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.modules.junit4.PowerMockRunner;
@@ -63,14 +64,17 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 
+@SuppressWarnings("unchecked")
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 public class TLDBClientJsTest extends JsTestBase  {
     private static final String scriptLocation = "src/test/resources/js/context/worldview/tldb/tldbClientTest.js";
 
-    private TLDBClientRx tldbClient;
+    @Spy
     private DnpContextRx contextSpy;
+
+    private TLDBClientRx tldbClient;
     private JsTestEntity jsEntity;
 
     public TLDBClientJsTest() {
@@ -90,7 +94,7 @@ public class TLDBClientJsTest extends JsTestBase  {
 
         PowerMockito.when(contextSpy.worldview()).thenReturn(worldview);
 
-        jsEntity = createEntity(new DnpContextJs(contextSpy));
+        jsEntity = createEntity(new DnpContextJs(contextSpy, moduleContext));
     }
 
     @Test
@@ -185,8 +189,8 @@ public class TLDBClientJsTest extends JsTestBase  {
                     List<String> actualPath = (List<String>) actualFacet.get("path");
                     assertEquals(facetPath, actualPath.get(0));
 
-                    assertEquals(facetMatchedDocsCount, (long) Long.valueOf(actualFacet.get("matchedDocsCount").toString()));
-                    assertEquals(facetChildFacetsCount, (long) Long.valueOf(actualFacet.get("childFacetsCount").toString()));
+                    assertEquals(facetMatchedDocsCount, Long.parseLong(actualFacet.get("matchedDocsCount").toString()));
+                    assertEquals(facetChildFacetsCount, Long.parseLong(actualFacet.get("childFacetsCount").toString()));
 
                     List<Map<String, Object>> actualChildFacets = (List<Map<String, Object>>) actualFacet.get("childFacets");
                     assertEquals(1, actualChildFacets.size());
@@ -194,7 +198,7 @@ public class TLDBClientJsTest extends JsTestBase  {
                     Map<String, Object> actualChildFacet = actualChildFacets.get(0);
 
                     assertEquals(childFacetedName, actualChildFacet.get("facetedName").toString());
-                    assertEquals(childMatchedDocsCount, (long) Long.valueOf(actualChildFacet.get("matchedDocsCount").toString()));
+                    assertEquals(childMatchedDocsCount, Long.parseLong(actualChildFacet.get("matchedDocsCount").toString()));
 
                     // Assert documents
                     List<Map<String, Object>> actualDocuments = (List<Map<String, Object>>) response.get("documents");
@@ -206,11 +210,11 @@ public class TLDBClientJsTest extends JsTestBase  {
 
                     Map<String, Object> actualDocumentMetadata = (Map<String, Object>) actualDocument.get("metadata");
 
-                    assertEquals(metadataSchemaVersion, (long) Long.valueOf(actualDocumentMetadata.get("schemaVersion").toString()));
-                    assertEquals(metadataDataVersion, (int) Integer.valueOf(actualDocumentMetadata.get("dataVersion").toString()));
+                    assertEquals(metadataSchemaVersion, Long.parseLong(actualDocumentMetadata.get("schemaVersion").toString()));
+                    assertEquals(metadataDataVersion, Integer.parseInt(actualDocumentMetadata.get("dataVersion").toString()));
 
                     assertEquals(metadataSchemaId, actualDocumentMetadata.get("schemaId").toString());
-                    assertEquals(metadataDbTxId, (long) Long.valueOf(actualDocumentMetadata.get("dbTxId").toString()));
+                    assertEquals(metadataDbTxId, Long.parseLong(actualDocumentMetadata.get("dbTxId").toString()));
                     assertEquals(metadataIndexTarget, actualDocumentMetadata.get("indexTarget").toString());
                     assertEquals(metadataKey, actualDocumentMetadata.get("primaryKey").toString());
 
@@ -605,11 +609,11 @@ public class TLDBClientJsTest extends JsTestBase  {
 
                     Map<String, Object> actualDocumentMetadata = (Map<String, Object>) actualDocument.get("metadata");
 
-                    assertEquals(metadataSchemaVersion, (long) Long.valueOf(actualDocumentMetadata.get("schemaVersion").toString()));
-                    assertEquals(metadataDataVersion, (int) Integer.valueOf(actualDocumentMetadata.get("dataVersion").toString()));
+                    assertEquals(metadataSchemaVersion, Long.parseLong(actualDocumentMetadata.get("schemaVersion").toString()));
+                    assertEquals(metadataDataVersion, Integer.parseInt(actualDocumentMetadata.get("dataVersion").toString()));
 
                     assertEquals(metadataSchemaId, actualDocumentMetadata.get("schemaId").toString());
-                    assertEquals(metadataDbTxId, (long) Long.valueOf(actualDocumentMetadata.get("dbTxId").toString()));
+                    assertEquals(metadataDbTxId, Long.parseLong(actualDocumentMetadata.get("dbTxId").toString()));
                     assertEquals(metadataIndexTarget, actualDocumentMetadata.get("indexTarget").toString());
                     assertEquals(metadataKey, actualDocumentMetadata.get("primaryKey").toString());
 
@@ -1046,11 +1050,11 @@ public class TLDBClientJsTest extends JsTestBase  {
 
                     Map<String, Object> actualDocumentMetadata = (Map<String, Object>) actualDocument.get("metadata");
 
-                    assertEquals(metadataSchemaVersion, (long) Long.valueOf(actualDocumentMetadata.get("schemaVersion").toString()));
-                    assertEquals(metadataDataVersion, (int) Integer.valueOf(actualDocumentMetadata.get("dataVersion").toString()));
+                    assertEquals(metadataSchemaVersion, Long.parseLong(actualDocumentMetadata.get("schemaVersion").toString()));
+                    assertEquals(metadataDataVersion, Integer.parseInt(actualDocumentMetadata.get("dataVersion").toString()));
 
                     assertEquals(metadataSchemaId, actualDocumentMetadata.get("schemaId").toString());
-                    assertEquals(metadataDbTxId, (long) Long.valueOf(actualDocumentMetadata.get("dbTxId").toString()));
+                    assertEquals(metadataDbTxId, Long.parseLong(actualDocumentMetadata.get("dbTxId").toString()));
                     assertEquals(metadataIndexTarget, actualDocumentMetadata.get("indexTarget").toString());
                     assertEquals(metadataKey, actualDocumentMetadata.get("primaryKey").toString());
 
@@ -1083,7 +1087,7 @@ public class TLDBClientJsTest extends JsTestBase  {
         return jsEntity.asyncExecute(event);
     }
 
-    class MockTLDBReadResult implements ReadResult {
+    static class MockTLDBReadResult implements ReadResult {
         List<ReadResultEntry> documents = new ArrayList<>();
         List<Facet> facets = new ArrayList<>();
         String pagingInfo;
@@ -1111,7 +1115,7 @@ public class TLDBClientJsTest extends JsTestBase  {
         }
     }
 
-    class MockTLDBWriteResult implements WriteResult {
+    static class MockTLDBWriteResult implements WriteResult {
         List<WriteResultEntry> documents = new ArrayList<>();
         long dbTxId;
 
@@ -1126,7 +1130,7 @@ public class TLDBClientJsTest extends JsTestBase  {
         }
     }
 
-    class MockTLDBDeleteResult implements DeleteResult {
+    static class MockTLDBDeleteResult implements DeleteResult {
         long dbTxId;
         List<String> keys = new ArrayList<>();
 

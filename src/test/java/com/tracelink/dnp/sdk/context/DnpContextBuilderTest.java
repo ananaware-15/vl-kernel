@@ -1,7 +1,6 @@
 package com.tracelink.dnp.sdk.context;
 
 import com.tracelink.dnp.api.context.DnpContext;
-import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.handlers.events.DnpEventHandler;
@@ -9,16 +8,18 @@ import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
-import com.tracelink.dnp.sdk.context.worldview.TLDBClientsCache;
-import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
-import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientsRxCache;
+import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
+import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
+import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
+import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
+import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
+import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
-import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.EventBus;
@@ -32,6 +33,7 @@ import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
+import org.powermock.reflect.Whitebox;
 
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -49,7 +51,7 @@ import static org.powermock.api.mockito.PowerMockito.mock;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
-@PrepareForTest({TLDBClientRxImpl.class})
+@PrepareForTest({TLDBDelegator.class})
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 public class DnpContextBuilderTest extends ContextTestHelper {
 
@@ -66,6 +68,12 @@ public class DnpContextBuilderTest extends ContextTestHelper {
 
     @Mock
     protected EventBus eventBus;
+    
+    @Mock
+    protected TLOpaClient opaClient;
+
+    @Mock
+    protected TLPolicyLoader policyLoader;
 
     protected VaultKeyLoader vaultKeyLoader;
 
@@ -83,7 +91,11 @@ public class DnpContextBuilderTest extends ContextTestHelper {
         vertx = mock(Vertx.class);
         eventBus = mock(EventBus.class);
         vaultKeyLoader = mock(VaultKeyLoader.class);
+        policyLoader = mock(TLPolicyLoader.class);
+        opaClient = mock(TLOpaClient.class);
         PowerMockito.when(vertx.eventBus()).thenReturn(eventBus);
+        Whitebox.setInternalState(MPFConfigRetrieverRegistry.getInstance(), "initialized", true);
+        Whitebox.setInternalState(ProducerRegistry.getInstance(), "initialized", true);
 
         defaultConfig = new JsonObject();
         defaultConfig.put("initialOwner", "test");
@@ -92,8 +104,7 @@ public class DnpContextBuilderTest extends ContextTestHelper {
 
         header = buildHeader();
         mockTLDBClientRxInit();
-        TLDBClientsCache.getInstance().init(vertx);
-        TLDBClientsRxCache.getInstance().init(vertx);
+        TLDBDelegatorsCache.getInstance().init(vertx);
 
         moduleContext = buildModuleContext();
     }
@@ -208,7 +219,9 @@ public class DnpContextBuilderTest extends ContextTestHelper {
                 .withHeader(header)
                 .withLogger(contextLogger)
                 .withModuleContext(moduleContext)
-                .withVertx(vertx);
+                .withVertx(vertx)
+                .withPolicyLoader(policyLoader)
+                .withOpaClient(opaClient);
     }
 
     private TLEventProcessor buildProcessor(DnpEventProcessorBuilder builder) {
@@ -218,6 +231,9 @@ public class DnpContextBuilderTest extends ContextTestHelper {
                 .withThreadPool(threadPool)
                 .withVertx(vertx)
                 .withVaultKeyLoader(vaultKeyLoader)
+                .withOpaClient(opaClient)
+                .withPolicyLoader(policyLoader)
+                .withModuleConfig(defaultConfig)
                 .build("test")
                 .blockingGet();
     }

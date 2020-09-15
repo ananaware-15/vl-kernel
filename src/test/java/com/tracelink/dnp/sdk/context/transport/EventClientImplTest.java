@@ -8,6 +8,10 @@ import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
+import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
+import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
+import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
 import com.tracelink.dnp.utils.functional.Try;
@@ -33,6 +37,7 @@ import static org.hamcrest.Matchers.nullValue;
 import static org.junit.Assert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.powermock.api.mockito.PowerMockito.mock;
 
 public class EventClientImplTest {
 
@@ -52,17 +57,21 @@ public class EventClientImplTest {
 
     @Mock
     private ContextLogger logger;
+    
+    @Mock
+    private TLOpaClient opaClient;
 
     @Before
     public void beforeEach() {
-        eventBus = PowerMockito.mock(EventBus.class);
+        eventBus = mock(EventBus.class);
 
-        vertx = PowerMockito.mock(Vertx.class);
+        vertx = mock(Vertx.class);
+        opaClient = mock(TLOpaClient.class);
         PowerMockito.when(vertx.eventBus()).thenReturn(eventBus);
 
-        logger = PowerMockito.mock(ContextLogger.class);
+        logger = mock(ContextLogger.class);
 
-        prefixLookupManager = PowerMockito.mock(PrefixLookupManager.class);
+        prefixLookupManager = mock(PrefixLookupManager.class);
         PowerMockito.when(prefixLookupManager.getPrefix(anyString(), anyString(), anyString())).thenReturn(Single.just("prefix:"));
     }
 
@@ -197,7 +206,7 @@ public class EventClientImplTest {
         MultiMap headerMap = MultiMap.caseInsensitiveMultiMap();
         headerMap.add("headerJson", headerStr);
 
-        Message<Object> response = PowerMockito.mock(Message.class);
+        Message<Object> response = mock(Message.class);
         PowerMockito.when(response.headers()).thenReturn(headerMap);
         PowerMockito.when(response.body()).thenReturn(Json.encode(new HelloResponse(RESP_MSG)));
 
@@ -237,6 +246,18 @@ public class EventClientImplTest {
     }
 
     private EventClient createClient(HeadersInternalRequestHeaderV2 header) {
-        return new EventClientImpl(vertx, prefixLookupManager, header, logger);
+        DnpContextBuilder ctxBuilder = DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
+                .withVertx(vertx)
+                .withVaultKeyLoader(mock(VaultKeyLoader.class))
+                .withPolicyLoader(mock(TLPolicyLoader.class))
+                .withOpaClient(opaClient)
+                .withLogger(logger)
+                .withHeader(header);
+        return createClient(ctxBuilder, prefixLookupManager);
+    }
+
+    public static EventClient createClient(DnpContextBuilder ctxBuilder,
+                                           PrefixLookupManager prefixLookupManager) {
+        return new EventClientImpl(ctxBuilder, prefixLookupManager);
     }
 }

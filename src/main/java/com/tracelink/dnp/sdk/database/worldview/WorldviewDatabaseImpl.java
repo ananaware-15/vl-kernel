@@ -1,6 +1,5 @@
 package com.tracelink.dnp.sdk.database.worldview;
 
-import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.database.Database;
 import com.tracelink.dnp.api.database.context.ReadContext;
@@ -51,8 +50,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
-import static com.tracelink.dnp.sdk.TLApplicationVerticle.RELATIONSHIPS_KEY;
-import static com.tracelink.dnp.sdk.TLApplicationVerticle.TYPES_KEY;
+import static com.tracelink.dnp.sdk.context.SchemasRepo.RELATIONSHIPS_KEY;
+import static com.tracelink.dnp.sdk.context.SchemasRepo.TYPES_KEY;
 import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveKey;
 import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveKeys;
 
@@ -61,21 +60,19 @@ public class WorldviewDatabaseImpl implements Database, SchemaRepoObserver {
 
     private TLDatabase internalDatabase;
 
-    private String appName;
+    private final String appName;
 
-    private String dbName;
+    private final String dbName;
 
-    private String dataspace;
+    private final String dataspace;
 
-    private Vertx vertx;
+    private final Vertx vertx;
 
-    private Map<String, String> topicToSchemaMap = Maps.newHashMap();
-
-    private ContextLogger defaultLogger;
+    private final ContextLogger defaultLogger;
 
     /**
      * Constructor for WorldviewDatabaseImpl.
-     *
+     * <p>
      * keep it public for testing purpose
      *
      * @param builder builder of WorldviewDatabaseImpl
@@ -100,11 +97,12 @@ public class WorldviewDatabaseImpl implements Database, SchemaRepoObserver {
                             .getListOfTypesAndRelationshipsSchemasForApp(appName);
 
             return schemasList.flatMapSingle(schemas -> {
-                if (schemas == null || schemas.isEmpty()) {
+                if (schemas.isEmpty()) {
                     logger.warn("schemas is not found for {}. Will skip schema loading.", appName);
                     return Single.just(db);
                 } else {
                     defaultLogger.info("Schemas to insert {}", schemas.size());
+                    defaultLogger.debug("SchemaInfo: {}", schemas);
                     return insertSchema(db, schemas)
                             // propagate the exception from Try to Single
                             .map(Try::get)
@@ -147,9 +145,15 @@ public class WorldviewDatabaseImpl implements Database, SchemaRepoObserver {
                     })
                     .flatMap(db -> loadSchema(db, logger))
                     .doOnSuccess(item -> logger.info("Finished registering TLDB client"))
+                    .onErrorResumeNext(e -> handleInitDbError(e, logger))
                     .blockingGet();
         }
         return this;
+    }
+
+    private Single<TLDatabase> handleInitDbError(Throwable th, ContextLogger logger) {
+        logger.error("Failed to initialize TLDB client.", th);
+        return Single.error(toDnpException(th));
     }
 
     private Single<TLDatabase> getDbInstance() {
@@ -242,10 +246,11 @@ public class WorldviewDatabaseImpl implements Database, SchemaRepoObserver {
                 .onErrorResumeNext(e -> Single.just(Try.failure(new BadRequestException("client error.", e))));
     }
 
-    private Single<Try<BatchWriteResult>> batchWriteWithDb(TLDatabase db,
-                            Pair<WriteBatch, com.tracelink.wv.common.model.context.WriteContext> params) {
+    private Single<Try<BatchWriteResult>> batchWriteWithDb(
+            TLDatabase db,
+            Pair<WriteBatch, com.tracelink.wv.common.model.context.WriteContext> params) {
         return db.saveMany(((WriteBatchImpl) params.getLeft()).toTLDBWriteBatch(),
-                            ContextUtils.getChildWriteContext(params.getRight()))
+                ContextUtils.getChildWriteContext(params.getRight()))
                 .map(res -> res.map(WorldviewBatchWriteResultImpl::new)
                         .map(r -> (BatchWriteResult) r)
                         .mapException(WorldviewDatabaseImpl::toDnpException)
@@ -257,8 +262,8 @@ public class WorldviewDatabaseImpl implements Database, SchemaRepoObserver {
             com.tracelink.wv.common.model.context.ReadContext> params) {
         Pair<String, Integer> scanInfo = params.getLeft();
         return db.scan(toEffectiveKey(scanInfo.getLeft()),
-                        scanInfo.getRight(),
-                        ContextUtils.getChildReadContext(params.getRight()))
+                scanInfo.getRight(),
+                ContextUtils.getChildReadContext(params.getRight()))
                 .map(res -> res.map(WorldviewReadResultImpl::new)
                         .map(r -> (ReadResult) r)
                         .mapException(WorldviewDatabaseImpl::toDnpException)
@@ -382,17 +387,18 @@ public class WorldviewDatabaseImpl implements Database, SchemaRepoObserver {
         if (appName.equalsIgnoreCase(this.appName)) {
             defaultLogger.info("Updating TLDB schema repo {}", newItems.size());
             var schemas = newItems.entrySet().stream()
-                        .filter(entry -> entry.getKey().startsWith(TYPES_KEY)
-                                    || entry.getKey().startsWith(RELATIONSHIPS_KEY))
-                        .map(Map.Entry::getValue)
-                        .collect(Collectors.toList());
+                    .filter(entry -> entry.getKey().startsWith(TYPES_KEY)
+                            || entry.getKey().startsWith(RELATIONSHIPS_KEY))
+                    .map(Map.Entry::getValue)
+                    .collect(Collectors.toList());
 
             defaultLogger.info("Schemas to insert {}", schemas.size());
+            defaultLogger.debug("SchemaInfo: {}", schemas);
             insertSchema(internalDatabase, schemas)
-                        .subscribe(x -> defaultLogger.info("Loaded {} schemas to TLDB for app {} in dataspace {}",
-                                schemas.size(), appName, dataspace),
-                                e -> defaultLogger.error("error in loading schema for app {} in dataspace {}.",
-                                        appName, dataspace, e));
+                    .subscribe(x -> defaultLogger.info("Loaded {} schemas to TLDB for app {} in dataspace {}",
+                            schemas.size(), appName, dataspace),
+                            e -> defaultLogger.error("error in loading schema for app {} in dataspace {}.",
+                                    appName, dataspace, e));
         }
     }
 
@@ -552,7 +558,8 @@ public class WorldviewDatabaseImpl implements Database, SchemaRepoObserver {
         private Vertx vertx;
         private ContextLogger defaultLogger;
 
-        public Builder() {}
+        public Builder() {
+        }
 
         public Builder withAppName(String val) {
             appName = val;

@@ -1,0 +1,111 @@
+/*
+ *
+ *  * Copyright (C) 2020. TraceLink Inc.
+ *  * All rights reserved.
+ *  * www.tracelink.com
+ *
+ */
+
+package com.tracelink.dnp.sdk.mpf.utils;
+
+import com.tracelink.dnp.api.context.messages.MPFMessageClass;
+import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
+import com.tracelink.dnp.api.messages.TLActivityMessageReturn;
+import com.tracelink.dnp.api.messages.TLActivityMessageReturnError;
+import com.tracelink.dnp.api.messages.TLActivityMessageReturnSuccess;
+import com.tracelink.dnp.api.messages.TLMessageErrorResponse;
+import com.tracelink.dnp.sdk.mpf.message.MPFContextInternal;
+import com.tracelink.dnp.sdk.mpf.message.MPFHeaderInternal;
+import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
+import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackEntryInternal;
+import com.tracelink.dnp.utils.parser.Json;
+import io.reactivex.Single;
+import io.reactivex.functions.Function;
+import org.apache.commons.lang3.StringUtils;
+import org.jetbrains.annotations.NotNull;
+
+import java.util.Comparator;
+import java.util.List;
+
+/**
+ * Util class for activity message
+ */
+public class ActivityMessageUtils {
+
+    /**
+     * The method to create a new MessageInternal instance according to the previous MessageInternal
+     * and the TLActivityMessageReturnSuccess
+     * @param preMessageInternal    - the previous MessageInternal instance
+     * @param successMsg            - TLActivityMessageReturnSuccess
+     * @return  a new MessageInternal instance
+     */
+    public static Single<MessageInternal> createActivityMessageInternal(MessageInternal preMessageInternal,
+                                                                        TLActivityMessageReturnSuccess successMsg) {
+
+        return Single.fromCallable(() -> {
+            if (StringUtils.isEmpty(successMsg.getMessageType()) || successMsg.getResponsePayload() == null) {
+                String errMsg = "Invalid TLActivityMessageReturnSuccess, message type or payload is empty";
+                throw new MPFBadRequestException(errMsg);
+            } else {
+                return MessageUtils.updateMPFContextForHistory(preMessageInternal);
+            }
+        }).flatMap(messageInternal -> generateMPFHeaderForActivity(messageInternal, successMsg.getMessageType()))
+                .map(mpfHeaderInternal -> {
+                    MessageInternal messageInternal = new MessageInternal();
+                    messageInternal.setMpfHeaderInternal(mpfHeaderInternal);
+                    messageInternal.setDnpMessageHeaderInternal(preMessageInternal.getDnpMessageHeaderInternal());
+                    messageInternal.setPayload(Json.encode(successMsg.getResponsePayload())
+                            .orElseThrow(IllegalArgumentException::new));
+                    messageInternal.setMpfContextInternal(preMessageInternal.getMpfContextInternal());
+                    return messageInternal;
+                });
+    }
+
+    /**
+     * The method to create MPF header from activity return
+     * @param messageInternal   - MessageInternal
+     * @param messageType       - message type
+     * @return  Single of a new MPFHeaderInternal object
+     */
+    private static Single<MPFHeaderInternal> generateMPFHeaderForActivity(MessageInternal messageInternal,
+                                                                          String messageType) {
+        MPFContextInternal mpfContextInternal = messageInternal.getMpfContextInternal();
+        MessageUtils.bumpUpMessageVersion(mpfContextInternal);
+        // Pop the latest entry from stack for the caller
+        List<MPFStackEntryInternal> stack = mpfContextInternal.getMpfStackInternal().getStack();
+        stack.sort(Comparator.comparingInt(MPFStackEntryInternal::getSequenceNumber));
+        MPFStackEntryInternal latestEntry = stack.remove(stack.size() - 1);
+
+        MPFHeaderInternal oldHeader = messageInternal.getMpfHeaderInternal();
+        return MessageUtils.getPayloadSchemaNameForMessageType(messageType)
+                .map(payloadSchema -> {
+                    MPFHeaderInternal mpfHeaderInternal = new MPFHeaderInternal();
+                    mpfHeaderInternal.setPayloadSchemaName(payloadSchema);
+                    mpfHeaderInternal.setMessageKeyId(oldHeader.getMessageKeyId());
+                    mpfHeaderInternal.setDestinationMessageService(latestEntry.getReturnMessageService());
+                    mpfHeaderInternal.setInputMessageType(messageType);
+                    mpfHeaderInternal.setMessageClass(MPFMessageClass.RESPONSE);
+                    mpfHeaderInternal.setPublishTime(MessageUtils.getTimeNow());
+                    return mpfHeaderInternal;
+                });
+    }
+
+    /**
+     * Function to handle Activity Message return
+     * @return  - TLActivityMessageReturnSuccess or the corresponding single error if its an error return
+     */
+    public static Function handleActivityMessageReturn() {
+        return activityMessageReturn -> {
+            if (activityMessageReturn == null) {
+                return Single.error(new MPFBadRequestException("TLActivityMessageReturn is empty"));
+            } else if (((TLActivityMessageReturn) activityMessageReturn).isError()) {
+                TLMessageErrorResponse errorResponse
+                        = ((TLActivityMessageReturnError)activityMessageReturn).getErrorResponse();
+                return Single.error(MPFErrorHandlingUtil
+                        .createDnpExceptionFromTLMessageErrorResponse((errorResponse)));
+            } else {
+                return Single.fromCallable(() -> (TLActivityMessageReturnSuccess)activityMessageReturn);
+            }
+        };
+    }
+}

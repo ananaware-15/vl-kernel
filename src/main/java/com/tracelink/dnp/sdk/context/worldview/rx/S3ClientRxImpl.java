@@ -7,8 +7,10 @@ import com.tracelink.dnp.sdk.context.worldview.BaseS3Client;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
+import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
+import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import software.amazon.awssdk.core.BytesWrapper;
@@ -54,14 +56,18 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
     /**
      * Rx Concrete S3Client Constructor
+     * @param vertx Vertx instance
      * @param dataspace DNP dataspace
      * @param application DNP Application
      * @param clientConfig {@link AwsClientConfiguration}
      * @param contextLogger Shared Logger {@link ContextLogger}
      */
-    public S3ClientRxImpl(
-            String dataspace, String application, AwsClientConfiguration clientConfig, ContextLogger contextLogger) {
-        super(dataspace, application, clientConfig, contextLogger);
+    public S3ClientRxImpl(Vertx vertx,
+                          String dataspace,
+                          String application,
+                          AwsClientConfiguration clientConfig,
+                          ContextLogger contextLogger) {
+        super(vertx, dataspace, application, clientConfig, contextLogger);
     }
 
     /**
@@ -69,7 +75,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
      */
     @Override
     public Single<Boolean> doesObjectExist(S3TypeEnum s3TypeEnum, String keyRelative) {
-        return Single.fromCallable(() -> super.doesObjectExistInternal(s3TypeEnum, keyRelative));
+        return doesObjectExist(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative));
     }
 
     /**
@@ -82,32 +88,38 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     private Single<PutObjectResponse> putObject(
             String bucket, String fullKey, InputStream inputStream, String contentEncoding, Boolean update) {
 
-        return Try.of(inputStream::available)
-                .map(Integer::toUnsignedLong)
-                .filter(nothing -> !isEmpty(fullKey))
-                .filter(nothing -> !doesObjectExist(bucket, fullKey) || update)
-                .map(contentLength -> {
-                    Builder builderRequest = PutObjectRequest.builder()
-                            .bucket(bucket)
-                            .key(fullKey)
-                            .contentLength(contentLength)
-                            .contentEncoding(contentEncoding);
+        return doesObjectExist(bucket, fullKey)
+                .flatMap(existed -> {
+                    if (!existed || (existed && update)) {
+                        return Try.of(inputStream::available)
+                                .map(Integer::toUnsignedLong)
+                                .map(contentLength -> {
+                                    Builder builderRequest = PutObjectRequest.builder()
+                                            .bucket(bucket)
+                                            .key(fullKey)
+                                            .contentLength(contentLength)
+                                            .contentEncoding(contentEncoding);
 
-                /*
-                    Handle special case for SSE
-                 */
-                    String bucketType = StringUtils.substringAfterLast(bucket, "-");
-                    if (bucketMap.get(bucketType).getServerSideEncryption()) {
-                        builderRequest
-                                .serverSideEncryption(ServerSideEncryption.AES256);
+                                    /*
+                                        Handle special case for SSE
+                                     */
+                                    String bucketType = StringUtils.substringAfterLast(bucket, "-");
+                                    if (bucketMap.get(bucketType).getServerSideEncryption()) {
+                                        builderRequest
+                                                .serverSideEncryption(ServerSideEncryption.AES256);
 
+                                    }
+                                    PutObjectRequest request = builderRequest.build();
+                                    RequestBody body = RequestBody.fromInputStream(inputStream, contentLength);
+
+                                    return s3Client.putObject(request, body);
+
+                                }).toSingle();
+                    } else {
+                        return Single.error(new IllegalArgumentException(
+                                "Object already existed. Please set the update flag to overwrite"));
                     }
-                    PutObjectRequest request = builderRequest.build();
-                    RequestBody body = RequestBody.fromInputStream(inputStream, contentLength);
-
-                    return s3Client.putObject(request, body);
-
-                }).toSingle();
+                });
     }
 
     /**
@@ -116,7 +128,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     @Override
     public Single<PutObjectResponse> putObject(S3TypeEnum s3TypeEnum, String keyRelative, InputStream inputStream) {
         return putObject(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative), inputStream,
-                 "application/octet-stream", false);
+                "application/octet-stream", false);
     }
 
     /**
@@ -170,13 +182,16 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         String bucket = getBucketByType(s3TypeEnum);
         String fullKey = generateKey(s3TypeEnum, keyRelative);
 
-        Maybe<String> retVal = Maybe.empty();
-        if (doesObjectExist(bucket, fullKey)) {
-            retVal = Try.ofNullable(getObject(bucket, fullKey)
-                .map(BytesWrapper::asInputStream)
-                .map(is -> IOUtils.toString(is, Charset.defaultCharset()))).get();
-        }
-        return retVal;
+        return doesObjectExist(bucket, fullKey)
+                .flatMapMaybe(existed -> {
+                    if (existed) {
+                        return Try.of(() -> getObject(bucket, fullKey)
+                                .map(BytesWrapper::asInputStream)
+                                .map(is -> IOUtils.toString(is, Charset.defaultCharset()))).get();
+                    } else {
+                        return Maybe.empty();
+                    }
+                });
     }
 
     /**
@@ -187,11 +202,15 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         String bucket = getBucketByType(s3TypeEnum);
         String fullKey = generateKey(s3TypeEnum, keyRelative);
 
-        Maybe<InputStream> retVal = Maybe.empty();
-        if (doesObjectExist(bucket, fullKey)) {
-            retVal = getObject(bucket, fullKey).map(BytesWrapper::asInputStream);
-        }
-        return retVal;
+        return doesObjectExist(bucket, fullKey)
+                .flatMapMaybe(existed -> {
+                    if (existed) {
+                        return Try.of(() -> getObject(bucket, fullKey)
+                                .map(BytesWrapper::asInputStream)).get();
+                    } else {
+                        return Maybe.empty();
+                    }
+                });
     }
 
     /**
@@ -199,13 +218,15 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
      */
     private Single<PutObjectResponse> updateObject(
             String bucket, String fullKey, InputStream inputStream, String contentEncoding) {
-        if (!isEmpty(fullKey)) {
-            if (doesObjectExist(bucket, fullKey)) {
-                return putObject(bucket, fullKey, inputStream, contentEncoding, true);
-            }
-            return Single.error(createNotFoundException(bucket, fullKey));
-        }
-        return Single.error(new IllegalArgumentException("fullKey cannot be empty"));
+
+        return doesObjectExist(bucket, fullKey)
+                .flatMap(existed -> {
+                    if (existed) {
+                        return putObject(bucket, fullKey, inputStream, contentEncoding, true);
+                    } else {
+                        return Single.error(createNotFoundException(bucket, fullKey));
+                    }
+                });
     }
 
     /**
@@ -258,7 +279,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
      */
     @Override
     public Maybe<ListObjectsV2Response> listNextBatchOfObjects(S3TypeEnum s3TypeEnum, String keyRelative,
-                                                                  String continuationToken) {
+                                                               String continuationToken) {
 
         Maybe<ListObjectsV2Response> retVal = Maybe.empty();
         if (continuationToken != null) {
@@ -284,22 +305,22 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
      */
     @Override
     public Single<Boolean> delObject(S3TypeEnum s3TypeEnum, String keyRelative) {
-        Single<Boolean> retVal = Single.just(false);
-        if (!isEmpty(keyRelative)) {
-            String bucket = getBucketByType(s3TypeEnum);
-            String fullKey = generateKey(s3TypeEnum, keyRelative);
-            if (doesObjectExist(bucket, fullKey)) {
-                DeleteObjectRequest request = DeleteObjectRequest.builder()
-                        .bucket(bucket)
-                        .key(fullKey)
-                        .build();
-                retVal = Try.of(() -> s3Client.deleteObject(request)).map(resp -> true)
-                        .toSingle();
-            } else {
-                return Single.error(createNotFoundException(bucket, fullKey));
-            }
-        }
-        return retVal;
+
+        String bucket = getBucketByType(s3TypeEnum);
+        String fullKey = generateKey(s3TypeEnum, keyRelative);
+        return doesObjectExist(bucket, fullKey)
+                .flatMap(existed -> {
+                    if (existed) {
+                        DeleteObjectRequest request = DeleteObjectRequest.builder()
+                                .bucket(bucket)
+                                .key(fullKey)
+                                .build();
+                        return Single.fromCallable(() -> s3Client.deleteObject(request))
+                                .map(resp -> true);
+                    } else {
+                        return Single.error(createNotFoundException(bucket, fullKey));
+                    }
+                });
     }
 
     /**
@@ -333,9 +354,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
      */
     @Override
     public Single<String> getPresignedUrl(S3TypeEnum s3TypeEnum, String keyRelative, int signatureDurationInMinutes) {
-        return Single.fromCallable(() -> super.getPresignedUrlInternal(s3TypeEnum,
-                keyRelative,
-                signatureDurationInMinutes));
+        return super.getPresignedUrlInternal(s3TypeEnum, keyRelative, signatureDurationInMinutes);
     }
 
     /**

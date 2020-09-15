@@ -7,9 +7,12 @@ import com.tracelink.dnp.api.context.transport.TransportClient;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.S3Client;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
+import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
+import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
+import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.sm.VaultClient;
 import com.tracelink.dnp.utils.functional.Try;
@@ -17,14 +20,17 @@ import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Maybe;
 import io.vertx.micrometer.backends.BackendRegistries;
+import io.vertx.reactivex.core.Vertx;
+import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
 import org.junit.Before;
 import org.mockito.ArgumentMatchers;
 import org.mockito.Mock;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 
-@PrepareForTest({DnpContextImpl.class, DnpContextRxImpl.class,
-        BackendRegistries.class, DefaultMetricRegistry.class, SMClientRxFactory.class})
+@PrepareForTest({DnpContextImpl.class, DnpContextRxImpl.class, BackendRegistries.class, DefaultMetricRegistry.class,
+        MPFConfigRetrieverRegistry.class, ProducerRegistry.class,
+        KafkaProducer.class, MPFMessagePipelineManagerRegistry.class, SMClientRxFactory.class})
 public class ContextTestHelper {
 
     protected MetricTestUtils metricTestUtils;
@@ -55,6 +61,7 @@ public class ContextTestHelper {
         metricTestUtils.addCounter(processEventSuccess, "success");
         metricTestUtils.addCounter(processEventFailed, "failed");
         metricTestUtils.addTimer(processEvent, "processEvent");
+        MPFTestBaseHelper.initMocks();
     }
 
     public static void mockS3Client() {
@@ -66,6 +73,7 @@ public class ContextTestHelper {
         Try.run(() ->
                 PowerMockito.doReturn(s3Client).when(DnpContextImpl.class,
                         "getS3",
+                        ArgumentMatchers.any(Vertx.class),
                         ArgumentMatchers.any(EventHeaders.class),
                         ArgumentMatchers.any(ContextLogger.class),
                         ArgumentMatchers.any(ModuleContext.class)));
@@ -80,6 +88,7 @@ public class ContextTestHelper {
         Try.run(() ->
                 PowerMockito.doReturn(s3ClientRx).when(DnpContextRxImpl.class,
                         "getS3",
+                        ArgumentMatchers.any(Vertx.class),
                         ArgumentMatchers.any(EventHeaders.class),
                         ArgumentMatchers.any(ContextLogger.class),
                         ArgumentMatchers.any(ModuleContext.class)));

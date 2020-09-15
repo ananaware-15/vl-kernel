@@ -17,31 +17,45 @@ public class JsUtilsTest {
                 .getModulesInfo(JsUtils.getJarResourceFullPath("js/"));
         assertTrue(moduleInfoMapTry.isSuccess());
         Map<String, DnpJsYml> moduleInfoMap = moduleInfoMapTry.get();
-        assertEquals(2, moduleInfoMap.size());
-        //asserting module1 info
+        assertEquals(3, moduleInfoMap.size());
+
+        // asserting module1 info
         assertTrue(moduleInfoMap.containsKey("module1"));
         DnpJsYml module1Info = moduleInfoMap.get("module1");
         assertEquals(2, module1Info.getHandlers().size());
-        //asserting module1 handler1
-        assertEquals("/handlers/handler1", module1Info.getHandlers().get(0).getHandler());
+        // asserting module1 handler1
+        assertEquals("/handlers/handler1.js", module1Info.getHandlers().get(0).getHandler());
         assertEquals("demo:hello-world:v1", module1Info.getHandlers().get(0).getInput());
         assertEquals("demo:hello-world-response:v1", module1Info.getHandlers().get(0).getOutput());
-        //asserting module1 handler2
-        assertEquals("/handlers/handler2", module1Info.getHandlers().get(1).getHandler());
+        // asserting module1 handler2
+        assertEquals("/handlers/handler2.js", module1Info.getHandlers().get(1).getHandler());
         assertEquals("demo:bye-world:v1", module1Info.getHandlers().get(1).getInput());
         assertEquals("demo:bye-world-response:v1", module1Info.getHandlers().get(1).getOutput());
 
-        //asserting module1 info
+        // asserting module2 info
         assertTrue(moduleInfoMap.containsKey("module2"));
         DnpJsYml module2Info = moduleInfoMap.get("module2");
         assertEquals(2, module1Info.getHandlers().size());
-        //asserting module1 handler1
-        assertEquals("/handlers/handler3", module2Info.getHandlers().get(0).getHandler());
-        assertEquals("demo:hello-world:v1", module2Info.getHandlers().get(0).getInput());
-        assertEquals("demo:hello-world-response:v1", module2Info.getHandlers().get(0).getOutput());
-        //asserting module1 handler2
-        assertEquals("/handlers/handler4", module2Info.getHandlers().get(1).getHandler());
-        assertEquals("demo:bye-world:v1", module2Info.getHandlers().get(1).getInput());
-        assertEquals("demo:bye-world-response:v1", module2Info.getHandlers().get(1).getOutput());
+        // asserting module2 handler1
+        assertEquals("/handlers/handler3.js", module2Info.getHandlers().get(0).getHandler());
+        assertEquals("demo:hello-world3:v1", module2Info.getHandlers().get(0).getInput());
+        assertEquals("demo:hello-world3-response:v1", module2Info.getHandlers().get(0).getOutput());
+        // asserting module2 handler2
+        assertEquals("/handlers/handler4.js", module2Info.getHandlers().get(1).getHandler());
+        assertEquals("demo:bye-world4:v1", module2Info.getHandlers().get(1).getInput());
+        assertEquals("demo:bye-world4-response:v1", module2Info.getHandlers().get(1).getOutput());
+
+        // asserting module-qe info
+        assertTrue(moduleInfoMap.containsKey("module-qe"));
+        DnpJsYml moduleQeInfo = moduleInfoMap.get("module-qe");
+        assertEquals(2, moduleQeInfo.getHandlers().size());
+        // asserting module-qe handler1
+        assertEquals("/handlers/hello-world-handler.js", moduleQeInfo.getHandlers().get(0).getHandler());
+        assertEquals("qe:hello-request:v1", moduleQeInfo.getHandlers().get(0).getInput());
+        assertEquals("qe:hello-response:v1", moduleQeInfo.getHandlers().get(0).getOutput());
+        // asserting module-qe handler2
+        assertEquals("/handlers/hello-world-handler-2.js", moduleQeInfo.getHandlers().get(1).getHandler());
+        assertEquals("qe:hello-request2:v1", moduleQeInfo.getHandlers().get(1).getInput());
+        assertEquals("qe:hello-response2:v1", moduleQeInfo.getHandlers().get(1).getOutput());
     }
 }

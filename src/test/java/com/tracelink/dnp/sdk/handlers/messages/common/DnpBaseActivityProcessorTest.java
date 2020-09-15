@@ -1,0 +1,140 @@
+/*
+ *
+ *  * Copyright (C) 2020. TraceLink Inc.
+ *  * All rights reserved.
+ *  * www.tracelink.com
+ *
+ */
+
+package com.tracelink.dnp.sdk.handlers.messages.common;
+
+import com.tracelink.dnp.api.annotation.TLMessageHandler;
+import com.tracelink.dnp.api.context.TLContext;
+import com.tracelink.dnp.api.messages.TLActivityMessageReturn;
+import com.tracelink.dnp.api.messages.TLActivityMessageReturnSuccess;
+import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
+import com.tracelink.dnp.sdk.mpf.repo.TLActivityHandlersRepo;
+import com.tracelink.dnp.sdk.mpf.repo.TLDecidersRepo;
+import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
+import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.JsonObject;
+import io.reactivex.Single;
+import io.vertx.reactivex.core.Vertx;
+import org.junit.After;
+import org.junit.AfterClass;
+import org.junit.Assert;
+import org.junit.Before;
+import org.junit.BeforeClass;
+import org.junit.Test;
+import org.mockito.Mockito;
+
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/**
+ * The test class for DnpBaseActivityProcessor
+ *
+ */
+public class DnpBaseActivityProcessorTest {
+
+    public TLActivityHandlersRepo activityHandlersRepo;
+    public Vertx vertx;
+    public ExecutorService threadPool;
+    public com.tracelink.dnp.utils.parser.JsonObject moduleConfig;
+    public ModuleContext moduleContext;
+    public String licensePlate;
+
+    @BeforeClass
+    public static void before() {
+        System.out.println("*************************************************************");
+        System.out.println(String.format("**** Begin Test %s", DnpBaseActivityProcessorTest.class));
+        System.out.println("**** Any warning and errors after this point are expected");
+        System.out.println("*************************************************************");
+    }
+    @AfterClass
+    public static void after() {
+        System.out.println("*************************************************************");
+        System.out.println(String.format("**** End Test %s", DnpBaseActivityProcessorTest.class));
+        System.out.println("*************************************************************");
+    }
+
+    @Before
+    public void init() {
+        activityHandlersRepo = TLActivityHandlersRepo.getInstance();
+        vertx = Vertx.vertx();
+        threadPool = Executors.newFixedThreadPool(1);
+        moduleContext = ConfigUtilsForTest.getGeneralModuleContext();
+        moduleConfig = new JsonObject(moduleContext.getConfigMap());
+        licensePlate = "default";
+    }
+
+    @After
+    public void clean() {}
+
+    static class ActivityTestProcessor extends DnpBaseActivityProcessor {
+
+        String name;
+        protected ActivityTestProcessor(Vertx vertx, ExecutorService threadPool, JsonObject moduleConfig, ModuleContext moduleContext, String licensePlate, String name) {
+            super(vertx, threadPool, moduleConfig, moduleContext, licensePlate);
+            this.name = name;
+        }
+
+        @Override
+        protected Single<TLActivityMessageReturnSuccess> handleMessage(MPFIntermidateMessage intermidateMessage) {
+            return null;
+        }
+
+        @Override
+        protected Try<TLMessageHandler> getAnnotationInformation() {
+            return null;
+        }
+
+        @Override
+        public String getName() {
+            return name;
+        }
+    }
+
+    @Test
+    public void registerUnregisterTest() {
+
+        TLContext tlContext = Mockito.mock(TLContext.class);
+
+        DnpBaseActivityProcessor dnpBaseActivityProcessor1 =
+                new DnpBaseActivityProcessorTest.ActivityTestProcessor(vertx, threadPool, moduleConfig,
+                        moduleContext, licensePlate, "a1");
+        DnpBaseActivityProcessor dnpBaseActivityProcessor2 =
+                new DnpBaseActivityProcessorTest.ActivityTestProcessor(vertx, threadPool, moduleConfig,
+                        moduleContext, licensePlate, "a2");
+
+        Assert.assertEquals(dnpBaseActivityProcessor1.getPrefix(), moduleContext.getPrefix());
+        dnpBaseActivityProcessor1.register(tlContext).test();
+        dnpBaseActivityProcessor2.register(tlContext).test();
+
+        Assert.assertEquals(2, TLActivityHandlersRepo.getInstance().getSize());
+        dnpBaseActivityProcessor1.unregister(tlContext).test();
+        Assert.assertEquals(1, TLActivityHandlersRepo.getInstance().getSize());
+    }
+
+    @Test
+    public void prefixFQNTest() {
+
+        DnpBaseActivityProcessor dnpBaseActivityProcessor1 =
+                new DnpBaseActivityProcessorTest.ActivityTestProcessor(vertx, threadPool, moduleConfig,
+                        moduleContext, licensePlate, "a1");
+
+        String prefix = dnpBaseActivityProcessor1.getPrefix();
+        String fqn = dnpBaseActivityProcessor1.getFQN();
+        String name = dnpBaseActivityProcessor1.getName();
+
+        Assert.assertEquals(prefix, moduleContext.getPrefix());
+        Assert.assertEquals(fqn, moduleContext.getPrefix() +  name);
+
+        System.setProperty("disableRouting", "true");
+
+        fqn = dnpBaseActivityProcessor1.getFQN();
+        Assert.assertEquals(fqn, name);
+
+    }
+}

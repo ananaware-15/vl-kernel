@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.context.worldview.result;
 
 import com.tracelink.dnp.api.context.worldview.tldb.result.Facet;
 import com.tracelink.wv.client.result.FacetedResult;
+import org.graalvm.polyglot.HostAccess;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -34,10 +35,12 @@ public class WorldviewFacetImpl implements Facet {
             this.matchedDocsCount = matchedDocsCount;
         }
 
+        @HostAccess.Export
         public String getFacetedName() {
             return facetedName;
         }
 
+        @HostAccess.Export
         public long getMatchedDocsCount() {
             return matchedDocsCount;
         }
@@ -62,26 +65,31 @@ public class WorldviewFacetImpl implements Facet {
         this.childFacetsCount = worldviewFacetedResult.getChildFacetsCount();
     }
 
+    @HostAccess.Export
     @Override
     public String getIndexName() {
         return indexName;
     }
 
+    @HostAccess.Export
     @Override
     public List<String> getPath() {
         return path;
     }
 
+    @HostAccess.Export
     @Override
     public long getMatchedDocsCount() {
         return matchedDocsCount;
     }
 
+    @HostAccess.Export
     @Override
     public long getChildFacetsCount() {
         return childFacetsCount;
     }
 
+    @HostAccess.Export
     @Override
     public List<FacetedCounter> getChildFacets() {
         return childFacets;

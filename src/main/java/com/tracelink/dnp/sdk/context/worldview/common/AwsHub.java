@@ -11,6 +11,7 @@ import com.tracelink.dnp.sdk.context.worldview.S3ClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
+import io.vertx.reactivex.core.Vertx;
 import software.amazon.awssdk.regions.Region;
 
 import java.util.Arrays;
@@ -24,6 +25,7 @@ public class AwsHub {
     private final AwsClientConfiguration clientConfig;
     private final ContextLogger contextLogger;
     private final AwsClientsCache clientsCache;
+    private final Vertx vertx;
 
     // supported client classes
     private static final List<Class<?>> SUPPORTED_CLASSES = Arrays.asList(
@@ -33,11 +35,12 @@ public class AwsHub {
 
     /**
      * AwsHub Constructor
-     *
+     * @param vertx Vertx instance
      * @param contextLogger Shared Logger {@link ContextLogger}
      * @param moduleContext Module context
      */
-    private AwsHub(ContextLogger contextLogger, ModuleContext moduleContext) {
+    private AwsHub(Vertx vertx, ContextLogger contextLogger, ModuleContext moduleContext) {
+        this.vertx = vertx;
         this.clientConfig = AwsClientConfigRegistry.getConfig(contextLogger, moduleContext);
         this.contextLogger = contextLogger;
         // (cache size: 50, time to live: 60 minutes)
@@ -46,15 +49,15 @@ public class AwsHub {
 
     /**
      * Static Factory for AwsHub.
-     *
+     * @param vertx Vertx instance
      * @param contextLogger Shared Logger {@link ContextLogger}
      * @param moduleContext Module context
      * @return AwsHub. This is just a control container to manage AWS clients.
      */
-    public static AwsHub getInstance(ContextLogger contextLogger, ModuleContext moduleContext) {
+    public static AwsHub getInstance(Vertx vertx, ContextLogger contextLogger, ModuleContext moduleContext) {
         String module = moduleContext.getModuleName();
         if (!CONCURRENT_HUBMAP.containsKey(module)) {
-            CONCURRENT_HUBMAP.put(module, new AwsHub(contextLogger, moduleContext));
+            CONCURRENT_HUBMAP.put(module, new AwsHub(vertx, contextLogger, moduleContext));
         }
         return CONCURRENT_HUBMAP.get(module);
     }
@@ -82,6 +85,7 @@ public class AwsHub {
                     return (S3Client) s3ClientFromCache2;
                 } else {
                     S3Client s3Client = new S3ClientImpl(
+                            vertx,
                             eventHeaders.dataSpace(),
                             eventHeaders.appName(),
                             clientConfig,
@@ -118,6 +122,7 @@ public class AwsHub {
                     return (S3ClientRx) s3ClientRxFromCache2;
                 } else {
                     S3ClientRx s3ClientRx = new S3ClientRxImpl(
+                            vertx,
                             eventHeaders.dataSpace(),
                             eventHeaders.appName(),
                             clientConfig,

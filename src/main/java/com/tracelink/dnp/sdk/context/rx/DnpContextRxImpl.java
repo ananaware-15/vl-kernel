@@ -37,6 +37,7 @@ import io.vertx.reactivex.core.Vertx;
 
 public class DnpContextRxImpl implements DnpContextRx {
 
+    private final ModuleContext moduleContext;
     private final ConfigurationClient configurationClient;
     private Headers headers;
     private final ContextLogger logger;
@@ -54,6 +55,7 @@ public class DnpContextRxImpl implements DnpContextRx {
      * @param builder - Builder to use for construction
      */
     public DnpContextRxImpl(DnpContextBuilder builder) {
+        this.moduleContext = builder.getModuleContext();
         this.configurationClient = new ConfigurationClientImpl(builder.getConfig());
         this.logger = builder.getLogger();
         this.timerClient = new TimerClientRxImpl(builder);

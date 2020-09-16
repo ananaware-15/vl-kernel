@@ -156,7 +156,7 @@ public class ElasticSearchClientRxImplTest {
         schemas.add(userSchemaStr);
         schemas.add(citySchemaStr);
 
-        schemaValidator.loadSchemas(schemas);
+        schemaValidator.loadSchema(schemaValidator.toRegistryInfoList(schemas).get());
         return schemaValidator;
     }
 
@@ -370,7 +370,7 @@ public class ElasticSearchClientRxImplTest {
     @Test
     public void testDelete() {
         BulkResponse deleteReponse = elasticsearchClientRx
-                .delete(ESTypeEnum.MUTABLE, List.of("user-schema.json#00001"))
+                .delete(ESTypeEnum.MUTABLE, List.of("user-schema.json00001"))
                 .blockingGet();
 
         Assert.assertEquals(RestStatus.OK,deleteReponse.getItems()[0].status());

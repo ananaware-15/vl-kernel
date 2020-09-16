@@ -3,19 +3,34 @@ package com.tracelink.dnp.sdk.context.worldview.factory;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.AwsClient;
+import com.tracelink.dnp.api.context.worldview.elasticsearch.ESTypeEnum;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.SchemasRepo;
+import com.tracelink.dnp.sdk.context.worldview.BaseElasticSearchClient;
 import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
+import com.tracelink.dnp.sdk.exceptions.ElasticSearchMappingLoadingException;
 import com.tracelink.dnp.sdk.utils.AWSRequestSigningInterceptor;
+import com.tracelink.dnp.utils.functional.Try;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.StringUtils;
+import org.elasticsearch.action.bulk.BulkResponse;
 import software.amazon.awssdk.auth.signer.Aws4Signer;
 import software.amazon.awssdk.auth.signer.params.Aws4PresignerParams;
+import org.elasticsearch.action.support.master.AcknowledgedResponse;
+import org.elasticsearch.client.RequestOptions;
+import org.elasticsearch.client.RestHighLevelClient;
+import org.elasticsearch.client.indices.PutMappingRequest;
+import org.elasticsearch.common.xcontent.XContentType;
 
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.stream.Collectors;
 
 /**
  * Abstract class that specifies common method to create different
@@ -101,5 +116,48 @@ public abstract class ClientFactory {
         }
         contextLogger.info("es endpoint configured to {}", esEndpoint);
         return esEndpoint;
+    }
+
+    /**
+     * Load elasticsearch mapping from the cache into ES cluster
+     *
+     * @param restHighLevelClient The rest high level api client
+     * @return Responses for mapping loading operations {@code Single<{@link AcknowledgedResponse}>}
+     */
+    protected List<AcknowledgedResponse> loadElasticsearchMapping(RestHighLevelClient restHighLevelClient) {
+        List<String> mappings = getElasticsearchMapping();
+
+        List<AcknowledgedResponse> responses = mappings.stream().flatMap(mapping ->
+                Arrays.stream(ESTypeEnum.values())
+                        .map(type -> this.makeMappingRequest(type, mapping, restHighLevelClient)))
+                .filter(Objects::nonNull)
+                .collect(Collectors.toList());
+
+        if (responses.size() != mappings.size() * ESTypeEnum.values().length) {
+            throw new ElasticSearchMappingLoadingException("Cannot initialize elasticsearch mappings");
+        }
+        return responses;
+    }
+
+    private AcknowledgedResponse makeMappingRequest(ESTypeEnum type,
+                                                    String mapping,
+                                                    RestHighLevelClient restHighLevelClient) {
+        return Try.of(() -> {
+            PutMappingRequest request = new PutMappingRequest(BaseElasticSearchClient.getIndexByType(type));
+            request.source(mapping, XContentType.JSON);
+            return restHighLevelClient.indices().putMapping(request, RequestOptions.DEFAULT);
+        }).getOrElseGet(ex -> {
+            contextLogger.error("Exception thrown when writing elasticsearch mapping " + mapping, ex);
+            return null;
+        });
+    }
+
+    private List<String> getElasticsearchMapping() {
+        return SchemasRepo
+                .getInstance(vertx, contextLogger)
+                .getESMappingsForApp(eventHeaders.appName())
+                .doOnError(err -> contextLogger.error("Failed to get mappings for elasticsearch", err))
+                .subscribeOn(Schedulers.io())
+                .blockingGet();
     }
 }

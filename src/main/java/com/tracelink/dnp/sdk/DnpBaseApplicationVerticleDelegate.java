@@ -28,6 +28,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
 
+import static com.tracelink.dnp.sdk.utils.AccessControlUtils.initModuleAccessControlContext;
+
 abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     TLContext startupContext;
     protected List<TLApplicationModuleHolder> appModuleHolders = Lists.newArrayList();
@@ -102,6 +104,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
 
         return registerApplicationModules(parent.moduleContext, modulesClasses)
                 .doOnError(err -> defaultLogger.error(errMsg, getType(), "modules", err))
+                .doOnComplete(() -> initModuleAccessControlContext(moduleContext, modulesClasses))
                 .andThen(Maybe.defer(() -> createStartupContext(moduleContext, configMapAsJson)))
                 .doOnSuccess(ctx -> startupContext = ctx)
                 .doOnError(err -> defaultLogger.error("fail to build startupContext"))

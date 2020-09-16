@@ -9,21 +9,35 @@ package com.tracelink.dnp.sdk.context.worldview.rx;
 import com.tracelink.dnp.api.context.Clients;
 import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.wv.utils.schema.SchemaValidator;
+import io.reactivex.Maybe;
+import io.reactivex.Observable;
+import io.reactivex.Single;
+import io.reactivex.observers.TestObserver;
 import io.vertx.core.json.JsonObject;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.NoSuchElementException;
+import java.util.concurrent.TimeUnit;
+
 import org.junit.AfterClass;
+import org.junit.Assert;
 import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
+import org.mockito.Mockito;
+import org.mockito.invocation.Invocation;
+import org.mockito.invocation.InvocationOnMock;
+import org.mockito.stubbing.Answer;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
@@ -48,6 +62,7 @@ import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 
+import static org.junit.Assert.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doReturn;
@@ -95,6 +110,8 @@ public class S3ClientRxImplTest {
     private static S3ClientBuilder s3ClientBuilder;
     private static S3AsyncClientBuilder s3AsyncClientBuilder;
     private static SchemaValidator schemaValidator;
+    private static DnpPolicyClientRxImpl dnpPolicyClientRxImplMock;
+    private static DnpContextRx dnpContextRxMock;
 
     @BeforeClass
     public static void before() {
@@ -148,8 +165,53 @@ public class S3ClientRxImplTest {
 
         AwsClientConfiguration awsClientConfig = AwsClientConfigRegistry.getConfig(contextLogger,
                 ModuleContext.fromConfig(new JsonObject()));
-        s3ClientRxImpl = new S3ClientRxImpl(DATASPACE, APP_NAME, s3Client, s3AsyncClient, awsClientConfig, contextLogger, schemaValidator);
+
+        dnpContextRxMock = Mockito.mock(DnpContextRx.class);
+        dnpPolicyClientRxImplMock = Mockito.mock(DnpPolicyClientRxImpl.class);
+
+        Mockito.when(dnpPolicyClientRxImplMock.verify("worldview.presignedURLpolicy")).thenReturn(Single.just(true));
+        Mockito.when(dnpPolicyClientRxImplMock.verify("policy that returns false")).thenReturn(Single.just(false));
+        Mockito.when(dnpContextRxMock.policy()).thenReturn(dnpPolicyClientRxImplMock);
+
+        s3ClientRxImpl = new S3ClientRxImpl(DATASPACE, APP_NAME, s3Client, s3AsyncClient, awsClientConfig,
+                                            contextLogger, schemaValidator, dnpContextRxMock);
+
         spiedS3ClientRxImpl = spy(s3ClientRxImpl);
+    }
+    @Test
+    public void verifyPolicyTest() {
+        s3ClientRxImpl.verifyPolicy("policy that returns false")
+                      .test()
+                      .assertNoErrors()
+                      .assertValue(false);
+        s3ClientRxImpl.verifyPolicy("worldview.presignedURLpolicy")
+                      .test()
+                      .assertNoErrors()
+                      .assertValue(true);
+    }
+
+    @Test
+    public void getPresignedUrlAuthorizedTest() {
+        Single<String> single = s3ClientRxImpl.getPresignedUrl3(S3TypeEnum.DYNAMIC, "abc", 10);
+        TestObserver<String> testObserver = single.test();
+        testObserver.awaitTerminalEvent();
+        testObserver.assertNoErrors();
+    }
+    @Test
+    public void getPresignedUrlUnAuthorizedTest() {
+        Mockito.when(dnpPolicyClientRxImplMock.verify("worldview.presignedURLpolicy")).thenReturn(Single.just(false));
+        Single<String> single = s3ClientRxImpl.getPresignedUrl3(S3TypeEnum.DYNAMIC, "abc", 10);
+        single.test().assertErrorMessage("caller is not authorized to run getPresignedUrl");
+    }
+    @Test
+    public void testEmptyMaybeToSingle1() {
+        Maybe.empty()
+             .flatMapSingle(o -> Single.just("result"))
+             .onErrorResumeNext(e -> {
+                 return Single.error(new RuntimeException("error getting presigned Url for {}",e));
+             })
+             .test().assertNoErrors();
+//             .assertError(NoSuchElementException.class);
     }
     @Ignore
     @Test
@@ -261,6 +323,24 @@ public class S3ClientRxImplTest {
         verify(s3Client, times(0)).putObject(any(PutObjectRequest.class), any(RequestBody.class));
     }
 
+    @Test
+    public void testGetPresignedUrl() throws Exception {
+        byte[] testBytes = "Test Data".getBytes();
+
+        String[] string = {null};
+        Throwable[] err = {null};
+        Single<String> single = s3ClientRxImpl.getPresignedUrl(S3TypeEnum.DYNAMIC, "testGetPresignedUrl", 10);
+        single.doOnSuccess(m -> string[0] = m)
+                .doOnError(t -> err[0] = t)
+                .test().awaitCount(1);
+        assertNotNull(string[0]);
+
+
+        Single<byte[]> bytes = s3ClientRxImpl.getPresignedObjectBytes(string[0]);
+        Assert.assertTrue(string[0].startsWith("https://devkubvir-devtest03-dnp-dynamic.s3.amazonaws.com/dynamic/default/s3ClientAppRx-Tester/testGetPresignedUrl?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Date="));
+        Assert.assertTrue(string[0].contains("X-Amz-Credential="));
+        Assert.assertTrue(string[0].contains("X-Amz-Signature="));
+    }
 
     /**************
      * Helper methods

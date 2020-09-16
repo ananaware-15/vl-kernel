@@ -1,14 +1,20 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
+import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.policy.rx.PolicyClientRx;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
+import com.tracelink.dnp.api.exceptions.ForbiddenException;
 import com.tracelink.dnp.sdk.context.worldview.BaseS3Client;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
+import com.tracelink.dnp.sdk.exceptions.UnauthorizedException;
 import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.reactivex.Maybe;
+import io.reactivex.Observable;
 import io.reactivex.Single;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -49,6 +55,8 @@ import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.util.Collection;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.apache.commons.lang3.StringUtils.isEmpty;
 
@@ -56,6 +64,8 @@ import static org.apache.commons.lang3.StringUtils.isEmpty;
 public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
     private SchemaValidator schemaValidator;
+    private DnpContextRx dnpContextRx;
+    private static final String PRESIGN_URL_POLICYNAME = "worldview.presignedURLpolicy";
 
     /**
      * Rx Concrete S3Client Constructor
@@ -66,6 +76,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
      * @param clientConfig {@link AwsClientConfiguration}
      * @param contextLogger Shared Logger {@link ContextLogger}
      * @param schemaValidator SchemaValidator instance to validate modeled objects against the provided schema
+     * @param dnpContextRx the DnpContextRx information to use for this instance
      */
     public S3ClientRxImpl(
             String dataspace,
@@ -74,9 +85,11 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             S3AsyncClient s3AsyncClient,
             AwsClientConfiguration clientConfig,
             ContextLogger contextLogger,
-            SchemaValidator schemaValidator) {
+            SchemaValidator schemaValidator,
+            DnpContextRx dnpContextRx) {
         super(dataspace, application, s3Client, s3AsyncClient, clientConfig, contextLogger);
         this.schemaValidator = schemaValidator;
+        this.dnpContextRx = dnpContextRx;
     }
 
     /**
@@ -348,9 +361,38 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
      */
     @Override
     public Single<String> getPresignedUrl(S3TypeEnum s3TypeEnum, String keyRelative, int signatureDurationInMinutes) {
-        return Single.fromCallable(() -> super.getPresignedUrlInternal(s3TypeEnum,
-                keyRelative,
-                signatureDurationInMinutes));
+        Single<Boolean> sBoolean = verifyPolicy(PRESIGN_URL_POLICYNAME);
+        return sBoolean
+                .timeout(6000, TimeUnit.MILLISECONDS)
+                .flatMapMaybe(isAuthorized -> {
+                    if (isAuthorized) {
+                        Maybe<String> maybe = Maybe.fromCallable(() -> super.getPresignedUrlInternal(s3TypeEnum,
+                                                                                       keyRelative,
+                                                                                       signatureDurationInMinutes));
+                        return maybe;
+                    } else {
+                        return Maybe.error(new ForbiddenException("caller is not authorized to run getPresignedUrl"));
+                    }
+                }).toSingle();
+    }
+
+    public Single<String> getPresignedUrl3(S3TypeEnum s3TypeEnum, String keyRelative, int signatureDurationInMinutes) {
+        return verifyPolicy(PRESIGN_URL_POLICYNAME)
+                .filter(b -> b)
+                .switchIfEmpty(Single.error(new ForbiddenException("caller is not authorized to run getPresignedUrl")))
+                .flatMap(x -> { System.out.println(x); return Single.fromCallable(() -> super.getPresignedUrlInternal(s3TypeEnum,
+                                                       keyRelative,
+                                                       signatureDurationInMinutes));});
+    }
+
+    public Single<Boolean> verifyPolicy(String policyName) {
+        if ( dnpContextRx == null ) {
+            throw new IllegalStateException("DnpContextRx is null but this operation is dependent on it");
+        }
+        if ( dnpContextRx.policy() != null ) {
+            return dnpContextRx.policy().verify(policyName);
+        }
+        return Single.just(false);
     }
 
     /**

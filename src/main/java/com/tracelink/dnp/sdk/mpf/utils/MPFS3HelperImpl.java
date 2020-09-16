@@ -62,7 +62,8 @@ public class MPFS3HelperImpl implements MPFS3Helper {
                 contextLogger,
                 new HeadersImpl(headers,null).event(),
                 moduleContext,
-                vertx)
+                vertx,
+                null)
                 .createClient();
 
         String s3ObjectId = mpfKafkaMessageInternal.getS3ObjectId();
@@ -89,7 +90,7 @@ public class MPFS3HelperImpl implements MPFS3Helper {
                 .getHeadersFromMessage(messageInternal.getDnpMessageHeaderInternal(), moduleContext);
         headers.getContext().setAppName(MPF_SYSTEM_NAME);
         S3ClientRx s3Client = new S3ClientRxFactory(contextLogger,
-                new HeadersImpl(headers,null).event(), moduleContext, vertx)
+                new HeadersImpl(headers,null).event(), moduleContext, vertx, null)
                 .createClient();
         String s3ObjectId = generateS3ObjectId(messageInternal.getMpfContextInternal());
         return s3Client.putString(S3TypeEnum.DYNAMIC, s3ObjectId, Json.encode(messageInternal))

@@ -11,6 +11,7 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.secret.rx.SecretClientRx;
 import com.tracelink.dnp.api.context.timer.rx.TimerClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
+import com.tracelink.dnp.api.context.worldview.S3Client;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticSearchClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
@@ -26,6 +27,7 @@ import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
 import com.tracelink.dnp.sdk.context.timer.rx.TimerClientRxImpl;
 import com.tracelink.dnp.sdk.context.transport.rx.TransportClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
+import com.tracelink.dnp.sdk.context.worldview.factory.ClientFactory;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.context.worldview.factory.ElasticSearchClientFactory;
@@ -93,12 +95,12 @@ public class DnpContextRxImpl implements DnpContextRx {
             return getTldb(vertx, headers, tokenClient)
                     .map(tldb -> WorldviewClientRxImpl.builder()
                             .withTLDB(tldb)
-                            .withS3(getS3(vertx, headers.event(), logger, moduleContext))
+                            .withS3(getS3(vertx, headers.event(), logger, moduleContext,this))
                             .withElasticsearch(getElasticSearch(vertx, headers.event(), logger, moduleContext))
                             .build());
         } else {
             return Maybe.fromCallable(() -> WorldviewClientRxImpl.builder()
-                    .withS3(getS3(vertx, headers.event(), logger, moduleContext))
+                    .withS3(getS3(vertx, headers.event(), logger, moduleContext, this))
                     .withElasticsearch(getElasticSearch(vertx, headers.event(), logger, moduleContext))
                     .build());
         }
@@ -124,8 +126,9 @@ public class DnpContextRxImpl implements DnpContextRx {
             Vertx vertx,
             EventHeaders eventHeaders,
             ContextLogger logger,
-            ModuleContext moduleContext) throws Exception {
-        return new S3ClientRxFactory(logger, eventHeaders, moduleContext, vertx).createClient();
+            ModuleContext moduleContext,
+            DnpContextRx dnpContextRx) throws Exception {
+        return new S3ClientRxFactory(logger,eventHeaders,moduleContext,vertx,dnpContextRx).createClient();
     }
 
     private static ElasticSearchClientRx getElasticSearch(

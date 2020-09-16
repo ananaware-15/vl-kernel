@@ -1,9 +1,11 @@
 package com.tracelink.dnp.sdk.context.worldview.factory;
 
+import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
 import io.vertx.reactivex.core.Vertx;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
@@ -16,13 +18,26 @@ import java.util.Arrays;
  */
 public class S3ClientRxFactory extends ClientFactory {
 
+    private final DnpContextRx dnpContextRx;
+
+    /**
+     *
+     * @param contextLogger
+     * @param eventHeaders
+     * @param moduleContext
+     * @param vertx
+     * @param dnpContextRx
+     */
     public S3ClientRxFactory(ContextLogger contextLogger,
                              EventHeaders eventHeaders,
                              ModuleContext moduleContext,
-                             Vertx vertx) {
+                             Vertx vertx,
+                             DnpContextRx dnpContextRx) {
         super(contextLogger, eventHeaders, moduleContext, vertx);
+        this.dnpContextRx = dnpContextRx;
         super.clientClasses = Arrays.asList(software.amazon.awssdk.services.s3.S3Client.class, S3AsyncClient.class);
     }
+
 
     /**
      * {@inheritDoc}
@@ -39,7 +54,8 @@ public class S3ClientRxFactory extends ClientFactory {
                 (S3AsyncClient) coreClients.get(S3AsyncClient.class),
                 clientConfig,
                 contextLogger,
-                awsHub.getSchemaValidator());
+                awsHub.getSchemaValidator(),
+                dnpContextRx);
     }
 
     /**

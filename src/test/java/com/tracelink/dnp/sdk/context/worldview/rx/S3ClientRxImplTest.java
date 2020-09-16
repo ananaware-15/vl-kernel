@@ -178,17 +178,6 @@ public class S3ClientRxImplTest {
 
         spiedS3ClientRxImpl = spy(s3ClientRxImpl);
     }
-    @Test
-    public void verifyPolicyTest() {
-        s3ClientRxImpl.verifyPolicy("policy that returns false")
-                      .test()
-                      .assertNoErrors()
-                      .assertValue(false);
-        s3ClientRxImpl.verifyPolicy("worldview.presignedURLpolicy")
-                      .test()
-                      .assertNoErrors()
-                      .assertValue(true);
-    }
 
     @Test
     public void getPresignedUrlAuthorizedTest() {

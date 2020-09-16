@@ -388,11 +388,11 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     }
 
 
-    public Single<Boolean> verifyPolicy(String policyName) {
-        if ( dnpContextRx == null ) {
+    private Single<Boolean> verifyPolicy(String policyName) {
+        if (dnpContextRx == null) {
             throw new IllegalStateException("DnpContextRx is null but this operation is dependent on it");
         }
-        if ( dnpContextRx.policy() != null ) {
+        if (dnpContextRx.policy() != null) {
             return dnpContextRx.policy().verify(policyName);
         }
         return Single.just(false);

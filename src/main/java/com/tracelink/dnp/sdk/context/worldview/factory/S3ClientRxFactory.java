@@ -22,11 +22,11 @@ public class S3ClientRxFactory extends ClientFactory {
 
     /**
      *
-     * @param contextLogger
-     * @param eventHeaders
-     * @param moduleContext
-     * @param vertx
-     * @param dnpContextRx
+     * @param contextLogger The logger to use when, well...logging
+     * @param eventHeaders The eventHeaders to use
+     * @param moduleContext the moduleContext to use
+     * @param vertx the vertx to use
+     * @param dnpContextRx The dnpContextRx to use in this client.
      */
     public S3ClientRxFactory(ContextLogger contextLogger,
                              EventHeaders eventHeaders,

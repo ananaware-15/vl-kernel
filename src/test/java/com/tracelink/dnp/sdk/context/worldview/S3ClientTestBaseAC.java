@@ -31,7 +31,7 @@ import static org.testcontainers.containers.localstack.LocalStackContainer.Servi
  * Sets up the LocalStack (stand-in for AWS s3) and the 2 AWS s3 clients that get
  * used by s3ClientImpl and s3ClientRxImpl.
  */
-//@Ignore("Ignored until localstack can run on cluster - TLNK-18542")
+@Ignore("Ignored until localstack can run on cluster - TLNK-18542")
 public class S3ClientTestBaseAC {
     @ClassRule
     public static LocalStackContainer localstack = new LocalStackContainer()

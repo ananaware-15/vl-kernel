@@ -52,7 +52,7 @@ import static org.junit.Assert.assertEquals;
 /**
  * Tests for the {@link ElasticSearchClientImpl} class
  */
-//@Ignore
+@Ignore
 public class ElasticSearchClientImplTest {
 
     private static ElasticSearchClientImpl elasticsearchClient;

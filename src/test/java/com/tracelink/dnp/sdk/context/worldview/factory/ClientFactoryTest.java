@@ -16,6 +16,7 @@ import com.tracelink.dnp.sdk.context.worldview.rx.ElasticSearchClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.ElasticSearchClientRxImplTest;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
+import com.tracelink.dnp.sdk.exceptions.ElasticSearchMappingLoadingException;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -155,7 +156,7 @@ public class ClientFactoryTest {
                 .getJsonObject("username").getString("type"));
     }
 
-    @Test(expected = Try.NonFatalException.class)
+    @Test(expected = ElasticSearchMappingLoadingException.class)
     public void testLoadMappingsFieldWithConflictingType() throws Exception {
 
         String dnpUserMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpUser.mapping.json");
@@ -167,8 +168,8 @@ public class ClientFactoryTest {
 
         try {
             List<AcknowledgedResponse> response = clientFactoryMock.loadElasticsearchMapping(restHighLevelClient);
-        } catch (Try.NonFatalException exception) {
-            assert(exception.getMessage().contains("ElasticsearchStatusException"));
+        } catch (ElasticSearchMappingLoadingException exception) {
+            assert(exception.getMessage().contains("Cannot initialize ES mappings"));
             throw exception;
         }
     }

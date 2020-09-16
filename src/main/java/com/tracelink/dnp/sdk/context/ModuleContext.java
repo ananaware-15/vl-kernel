@@ -63,7 +63,6 @@ public class ModuleContext {
         return builder()
                 .withDeploymentName(config.getString("deploymentName"))
                 .withProvider(config.getString("provider"))
-                .withApplicationId(config.getString("applicationId"))
                 .withModuleName(config.getString("moduleName"))
                 .withBuildName(config.getString("buildName"))
                 .withAppName(config.getString("appName"))

@@ -36,7 +36,6 @@ public class TLMessagePipeline {
     private int numberOfConsumers;
     private long shutdownCheckMaxWaitingTime;
     private MPFConsumerConfig consumerConfig;
-
     // List of mpfConsumers
     private List<MPFConsumer> mpfConsumers;
     // a 30 second buffer
@@ -44,13 +43,14 @@ public class TLMessagePipeline {
 
     /**
      * The constructor for TLMessagePipeline
-     * @param vertx             - vertx
-     * @param moduleContext     - module context
-     * @param config            - MessagePipeline config
-     * @param contextLogger     - context logger
+     * @param vertx                     - vertx
+     * @param moduleContext             - module context
+     * @param config                    - MessagePipeline config
+     * @param deadletterQueueTopicName  - the deadletter queue topic name
+     * @param contextLogger             - context logger
      */
     public TLMessagePipeline(Vertx vertx, ModuleContext moduleContext,
-                             MessagePipeline config, ContextLogger contextLogger) {
+                             MessagePipeline config, String deadletterQueueTopicName, ContextLogger contextLogger) {
         this.vertx = vertx;
         this.moduleContext = moduleContext;
         this.config = config;
@@ -59,14 +59,14 @@ public class TLMessagePipeline {
         //TODO Message pipeline is in scope of app,
         // number of consumers need to be divided by the number of modules
         this.numberOfConsumers = config.getNumberOfConsumers();
-        this.consumerConfig = createMPFConsumerConfig(config);
+        this.consumerConfig = createMPFConsumerConfig(config, deadletterQueueTopicName);
         this.shutdownCheckMaxWaitingTime = consumerConfig.getConsumerPollIntervalMs()
                 + consumerConfig.getMaxMessageProcessingTimeInMins() * 60 * 1000
                 + SHUTDOWN_WAIT_BUFFER_MS;
         this.mpfConsumers = new ArrayList<>();
     }
 
-    private MPFConsumerConfig createMPFConsumerConfig(MessagePipeline config) {
+    private MPFConsumerConfig createMPFConsumerConfig(MessagePipeline config, String deadletterQueueTopicName) {
         Set<String> kafkaTopics = config
                 .getTopicsToPoll()
                 .stream()
@@ -78,7 +78,8 @@ public class TLMessagePipeline {
                 .withConsumerPollIntervalMs(config.getConsumerPollIntervalMs())
                 .withMaxMessageProcessingTimeInMins(config.getMaxMessageProcessingTimeInMins())
                 .withConsumerGroupName(this.name)
-                .withTopicsToPoll(kafkaTopics);
+                .withTopicsToPoll(kafkaTopics)
+                .withDeadletterQueueTopicName(deadletterQueueTopicName);
     }
 
     /**

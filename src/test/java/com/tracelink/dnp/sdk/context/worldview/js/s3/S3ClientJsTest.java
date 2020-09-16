@@ -80,7 +80,7 @@ public class S3ClientJsTest extends JsTestBase {
         DnpContextRx contextSpy = Mockito.spy(dnpContext);
         PowerMockito.when(contextSpy.worldview()).thenReturn(worldviewClientRx);
 
-        jsEntity = createEntity(new DnpContextJs(contextSpy));
+        jsEntity = createEntity(new DnpContextJs(contextSpy, moduleContext));
 
         myTestData = new MyTestData(RandomUtils.nextInt(), uuid(), RandomStringUtils.randomAlphabetic(10));
     }

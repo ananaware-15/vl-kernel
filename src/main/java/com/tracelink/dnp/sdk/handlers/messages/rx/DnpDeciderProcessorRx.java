@@ -9,16 +9,22 @@
 package com.tracelink.dnp.sdk.handlers.messages.rx;
 
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
+import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
+import com.tracelink.dnp.api.exceptions.MessageProcessException;
 import com.tracelink.dnp.api.handlers.messages.rx.TLDeciderMessageHandlerRx;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturn;
+import com.tracelink.dnp.api.messages.TLDeciderMessageReturnSuccess;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseDeciderProcessor;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
+import com.tracelink.dnp.sdk.mpf.utils.DeciderMessageUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 
@@ -67,6 +73,14 @@ public class DnpDeciderProcessorRx extends DnpBaseDeciderProcessor {
                 });
     }
 
+    @Override
+    public Completable register(TLContext context) {
+        return super.register(context)
+                .andThen(Completable.fromRunnable(() ->
+                        decidersRepo.addDeciderMessageService(messageService, messageType))
+                );
+    }
+
     /**
      * Get annotation for non-reactive decider handler
      * @return  Try of TLMessageHandler
@@ -83,12 +97,15 @@ public class DnpDeciderProcessorRx extends DnpBaseDeciderProcessor {
 
 
     @Override
-    protected Single<TLDeciderMessageReturn> handleMessage(MPFIntermidateMessage mpfIntermidateMessage) {
+    protected Single<TLDeciderMessageReturnSuccess> handleMessage(MPFIntermidateMessage mpfIntermidateMessage) {
         MPFContext mpfContext = mpfIntermidateMessage.getMpfContext();
         return mpfIntermidateMessage.getContext()
-                .switchIfEmpty(Single.error(new IllegalStateException("Fail to get DnpContextRx")))
-                .map(ctx -> (DnpContextRx)ctx)
-                .flatMap(dnpContextRx -> deciderMessageHandler.processMessage(dnpContextRx, mpfContext,
-                        mpfIntermidateMessage.getPayload()));
+                .switchIfEmpty(Single.error(new MPFInternalServerErrorException("Fail to get DnpContextRx")))
+                .map(DnpContextRx.class::cast)
+                .flatMap(dnpContextRx -> Try.of(() -> deciderMessageHandler.processMessage(dnpContextRx, mpfContext,
+                        mpfIntermidateMessage.getPayload()))
+                        .getOrElseGet(err -> Single.error(new MessageProcessException(err.getMessage(), err)))
+                        .flatMap(DeciderMessageUtils.handleDeciderMessageReturn())
+                );
     }
 }

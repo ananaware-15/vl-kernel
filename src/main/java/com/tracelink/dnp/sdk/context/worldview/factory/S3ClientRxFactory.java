@@ -48,6 +48,7 @@ public class S3ClientRxFactory extends ClientFactory {
         loadClients(vertx, contextLogger, moduleContext, eventHeaders.dataSpace());
 
         return new S3ClientRxImpl(
+                vertx,
                 eventHeaders.dataSpace(),
                 eventHeaders.appName(),
                 (S3Client) coreClients.get(S3Client.class),

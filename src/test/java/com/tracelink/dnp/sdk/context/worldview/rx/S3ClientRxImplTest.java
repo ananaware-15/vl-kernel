@@ -23,9 +23,7 @@ import io.reactivex.observers.TestObserver;
 import io.vertx.core.json.JsonObject;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.NoSuchElementException;
-import java.util.concurrent.TimeUnit;
-
+import io.vertx.reactivex.core.Vertx;
 import org.junit.AfterClass;
 import org.junit.Assert;
 import org.junit.Before;
@@ -112,6 +110,8 @@ public class S3ClientRxImplTest {
     private static SchemaValidator schemaValidator;
     private static DnpPolicyClientRxImpl dnpPolicyClientRxImplMock;
     private static DnpContextRx dnpContextRxMock;
+    private static Vertx vertx;
+
 
     @BeforeClass
     public static void before() {
@@ -172,8 +172,8 @@ public class S3ClientRxImplTest {
         Mockito.when(dnpPolicyClientRxImplMock.verify("worldview.presignedURLpolicy")).thenReturn(Single.just(true));
         Mockito.when(dnpPolicyClientRxImplMock.verify("policy that returns false")).thenReturn(Single.just(false));
         Mockito.when(dnpContextRxMock.policy()).thenReturn(dnpPolicyClientRxImplMock);
-
-        s3ClientRxImpl = new S3ClientRxImpl(DATASPACE, APP_NAME, s3Client, s3AsyncClient, awsClientConfig,
+        vertx = mock(Vertx.class);
+        s3ClientRxImpl = new S3ClientRxImpl(vertx, DATASPACE, APP_NAME, s3Client, s3AsyncClient, awsClientConfig,
                                             contextLogger, schemaValidator, dnpContextRxMock);
 
         spiedS3ClientRxImpl = spy(s3ClientRxImpl);
@@ -192,15 +192,16 @@ public class S3ClientRxImplTest {
 
     @Test
     public void getPresignedUrlAuthorizedTest() {
-        Single<String> single = s3ClientRxImpl.getPresignedUrl3(S3TypeEnum.DYNAMIC, "abc", 10);
+        Single<String> single = s3ClientRxImpl.getPresignedUrl(S3TypeEnum.DYNAMIC, "abc", 10);
         TestObserver<String> testObserver = single.test();
         testObserver.awaitTerminalEvent();
         testObserver.assertNoErrors();
     }
+
     @Test
     public void getPresignedUrlUnAuthorizedTest() {
         Mockito.when(dnpPolicyClientRxImplMock.verify("worldview.presignedURLpolicy")).thenReturn(Single.just(false));
-        Single<String> single = s3ClientRxImpl.getPresignedUrl3(S3TypeEnum.DYNAMIC, "abc", 10);
+        Single<String> single = s3ClientRxImpl.getPresignedUrl(S3TypeEnum.DYNAMIC, "abc", 10);
         single.test().assertErrorMessage("caller is not authorized to run getPresignedUrl");
     }
     @Test

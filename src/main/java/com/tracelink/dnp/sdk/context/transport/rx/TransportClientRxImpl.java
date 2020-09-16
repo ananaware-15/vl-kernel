@@ -41,9 +41,6 @@ public class TransportClientRxImpl implements TransportClientRx {
     }
 
     private EventClientRx createEventClient(DnpContextBuilder builder) {
-        return new EventClientRxImpl(builder.getVertx(),
-                PrefixLookupRegistry.getPrefixLookupManager(),
-                builder.getHeader(),
-                builder.getLogger());
+        return new EventClientRxImpl(builder, PrefixLookupRegistry.getPrefixLookupManager());
     }
 }

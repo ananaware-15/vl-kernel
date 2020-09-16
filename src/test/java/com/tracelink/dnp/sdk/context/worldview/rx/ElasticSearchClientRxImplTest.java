@@ -28,6 +28,7 @@ import org.elasticsearch.action.search.SearchResponse;
 import org.elasticsearch.client.RestClient;
 import io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient;
 import org.elasticsearch.rest.RestStatus;
+import org.junit.Ignore;
 import org.mockito.Mockito;
 import org.junit.Assert;
 import org.junit.BeforeClass;
@@ -52,6 +53,7 @@ import static org.junit.Assert.assertEquals;
 /**
  * Tests for the {@link ElasticSearchClientRxImpl} class
  */
+@Ignore
 public class ElasticSearchClientRxImplTest {
 
     public static final String ELASTICSEARCH_DOCKER_IMAGE = "docker.elastic.co/elasticsearch/elasticsearch:7.4.0";

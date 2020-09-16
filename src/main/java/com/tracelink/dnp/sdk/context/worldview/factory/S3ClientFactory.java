@@ -31,6 +31,7 @@ public class S3ClientFactory extends ClientFactory {
         loadClients(vertx, contextLogger, moduleContext, eventHeaders.dataSpace());
 
         return new S3ClientImpl(
+                vertx,
                 eventHeaders.dataSpace(),
                 eventHeaders.appName(),
                 (software.amazon.awssdk.services.s3.S3Client)

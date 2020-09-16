@@ -134,7 +134,7 @@ public abstract class ClientFactory {
                 .collect(Collectors.toList());
 
         if (responses.size() != mappings.size() * ESTypeEnum.values().length) {
-            throw new ElasticSearchMappingLoadingException("Cannot initialize ES mappings");
+            throw new ElasticSearchMappingLoadingException("Cannot initialize elasticsearch mappings");
         }
         return responses;
     }
@@ -147,7 +147,7 @@ public abstract class ClientFactory {
             request.source(mapping, XContentType.JSON);
             return restHighLevelClient.indices().putMapping(request, RequestOptions.DEFAULT);
         }).getOrElseGet(ex -> {
-            contextLogger.error("Exception thrown when writing ES mapping " + mapping, ex);
+            contextLogger.error("Exception thrown when writing elasticsearch mapping " + mapping, ex);
             return null;
         });
     }

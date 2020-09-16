@@ -5,6 +5,7 @@ import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.Events;
 import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.exceptions.GatewayTimeoutException;
@@ -16,10 +17,13 @@ import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
+import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
+import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.events.client.models.HeaderInfo;
 import com.tracelink.dnp.sdk.events.client.models.TopicAndDeliveryOptions;
 import com.tracelink.dnp.sdk.events.client.models.VertxEvent;
 import com.tracelink.dnp.sdk.exceptions.TooManyRetriesException;
+import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
 import com.tracelink.dnp.sdk.metrics.EventBusMetrics;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.ErrorHandlingUtils;
@@ -63,19 +67,20 @@ public class TLEventClient implements Events {
 
     /**
      * Constructor for TLEventClient
-     * @param vertx                 - pass the vertx context
+     * @param builder                 - builder
      * @param prefixLookupManager   - pass the prefix lookup manager
-     * @param header                - header of incoming request
-     * @param contextLogger         - the context logger to use with the request
+     * @param header                - The event header
+     * @param logger                - the context logger
      */
-    public TLEventClient(Vertx vertx /*, JaegerTracer tracer*/, PrefixLookupManager prefixLookupManager,
-            HeadersInternalRequestHeaderV2 header, ContextLogger contextLogger) {
-        this.vertx = vertx;
+    public TLEventClient(DnpContextBuilder builder, PrefixLookupManager prefixLookupManager,
+            HeadersInternalRequestHeaderV2 header, ContextLogger logger) {
+        this.vertx = builder.getVertx();
         //this.tracer = tracer;
         this.prefixLookupManager = prefixLookupManager;
         this.header = header;
-        this.utils = new EventUtils(vertx, contextLogger);
-        this.contextLogger = contextLogger;
+        this.contextLogger = logger;
+        this.utils = new EventUtils(builder, logger);
+
     }
 
     @Override

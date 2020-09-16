@@ -9,6 +9,7 @@ public class EnvironmentUtils {
     private static final String NAMESPACE = getValue("NAMESPACE", "local");
     private static final boolean WV_ENABLE = getValue("WV_ENABLE", false);
     private static final int EVENT_RETRIES = getValue("EVENT_RETRIES", 5);
+    private static final int MESSAGE_RETRIES = getValue("MESSAGE_RETRIES", 5);
     private static final int EVENT_PROCESSOR_BUFFER_SIZE = getValue("EVENT_PROCESSOR_BUFFER_SIZE", 256);
 
 
@@ -36,6 +37,15 @@ public class EnvironmentUtils {
      */
     public static int getEventRetries() {
         return EVENT_RETRIES;
+    }
+
+    /**
+     * Gets the number of retries the MPF should use before putting message with TRANSIENT_ERROR to
+     * the dead letter queue topic
+     * @return Number of retry
+     */
+    public static int getMessageRetries() {
+        return MESSAGE_RETRIES;
     }
 
     /**

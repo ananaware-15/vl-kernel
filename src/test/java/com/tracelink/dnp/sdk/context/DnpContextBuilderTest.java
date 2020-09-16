@@ -8,6 +8,8 @@ import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
+import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
@@ -66,6 +68,12 @@ public class DnpContextBuilderTest extends ContextTestHelper {
 
     @Mock
     protected EventBus eventBus;
+    
+    @Mock
+    protected TLOpaClient opaClient;
+
+    @Mock
+    protected TLPolicyLoader policyLoader;
 
     protected VaultKeyLoader vaultKeyLoader;
 
@@ -83,6 +91,8 @@ public class DnpContextBuilderTest extends ContextTestHelper {
         vertx = mock(Vertx.class);
         eventBus = mock(EventBus.class);
         vaultKeyLoader = mock(VaultKeyLoader.class);
+        policyLoader = mock(TLPolicyLoader.class);
+        opaClient = mock(TLOpaClient.class);
         PowerMockito.when(vertx.eventBus()).thenReturn(eventBus);
         Whitebox.setInternalState(MPFConfigRetrieverRegistry.getInstance(), "initialized", true);
         Whitebox.setInternalState(ProducerRegistry.getInstance(), "initialized", true);
@@ -209,7 +219,9 @@ public class DnpContextBuilderTest extends ContextTestHelper {
                 .withHeader(header)
                 .withLogger(contextLogger)
                 .withModuleContext(moduleContext)
-                .withVertx(vertx);
+                .withVertx(vertx)
+                .withPolicyLoader(policyLoader)
+                .withOpaClient(opaClient);
     }
 
     private TLEventProcessor buildProcessor(DnpEventProcessorBuilder builder) {
@@ -219,6 +231,9 @@ public class DnpContextBuilderTest extends ContextTestHelper {
                 .withThreadPool(threadPool)
                 .withVertx(vertx)
                 .withVaultKeyLoader(vaultKeyLoader)
+                .withOpaClient(opaClient)
+                .withPolicyLoader(policyLoader)
+                .withModuleConfig(defaultConfig)
                 .build("test")
                 .blockingGet();
     }

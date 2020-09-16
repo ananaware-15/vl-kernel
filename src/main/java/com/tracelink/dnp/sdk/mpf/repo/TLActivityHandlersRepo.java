@@ -53,4 +53,13 @@ public class TLActivityHandlersRepo extends TLMessageHandlersRepo {
         return super.getMessageHandler(activityHandlerFQN)
                 .map(messageProcessor -> (DnpBaseActivityProcessor)messageProcessor);
     }
+
+    /**
+     * The method to add/update an activity message service with its messages types
+     * @param messageService    - message service FQN
+     * @param messageType       - message type FQN
+     */
+    public void addActivityMessageService(String messageService, String messageType) {
+        super.addMessageService(messageService, messageType);
+    }
 }

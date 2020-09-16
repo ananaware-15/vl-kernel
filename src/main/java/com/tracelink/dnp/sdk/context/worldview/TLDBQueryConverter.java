@@ -181,6 +181,7 @@ public class TLDBQueryConverter implements QueryBuilder {
                         term.getAttributeName(), (String) term.getConstants()[0]));
                 break;
             case LUCENE_FTS:
+            case LUCENE_FACETED:
                 Term.FtsInfo ftsInfo = term.getFtsInfo();
                 // For sort map in FtsInfo, true for ascending, false for descending.
                 // TLDB is taking isReversedSortMap, which is opposite to the sort map in FtsInfo. We need to convert it

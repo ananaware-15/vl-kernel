@@ -29,16 +29,11 @@ public class GraalContextPoolHub {
                 moduleContext.getModuleName(),
                 moduleContext.getBuildName(),
                 poolType.name());
-        if (!DEFAULT_POOLS_MAP.containsKey(key)) {
-            synchronized (DEFAULT_POOLS_MAP) {
-                if (!DEFAULT_POOLS_MAP.containsKey(key)) {
-                    DEFAULT_POOLS_MAP.put(key, GraalContextPool.builder()
-                            .withEngine(new GraalEngine(vertx, contextLogger))
-                            .withModuleContext(moduleContext)
-                            .build(poolType));
-                }
-            }
-        }
-        return DEFAULT_POOLS_MAP.get(key);
+
+        return DEFAULT_POOLS_MAP.computeIfAbsent(key, k ->
+                GraalContextPool.builder()
+                        .withEngine(new GraalEngine(vertx, contextLogger))
+                        .withModuleContext(moduleContext)
+                        .build(poolType));
     }
 }

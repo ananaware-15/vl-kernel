@@ -92,13 +92,13 @@ public class DnpContextImpl implements DnpContext {
                         .map(memcachedClient -> WorldviewClientImpl.builder()
                                 .withTLDB(tldb)
                                 .withMemcached(memcachedClient)
-                                .withS3(getS3(headers.event(), logger, moduleContext))
+                                .withS3(getS3(vertx, headers.event(), logger, moduleContext))
                                 .build()));
         } else {
             return getMemcached(vertx, headers)
                     .map(memcachedClient -> WorldviewClientImpl.builder()
                                 .withMemcached(memcachedClient)
-                                .withS3(getS3(headers.event(), logger, moduleContext))
+                                .withS3(getS3(vertx, headers.event(), logger, moduleContext))
                                 .build());
         }
 
@@ -119,6 +119,13 @@ public class DnpContextImpl implements DnpContext {
                 .map(tldb -> tldb.setTLAuthzTokenClient(tokenClient));
     }
 
+    private static S3Client getS3(Vertx vertx,
+                                  EventHeaders eventHeaders,
+                                  ContextLogger logger,
+                                  ModuleContext moduleContext) {
+        return AwsHub.getInstance(vertx, logger, moduleContext).getS3Client(eventHeaders);
+    }
+
     private Maybe<MemcachedClient> getMemcached(Vertx vertx, Headers headers) {
         String appName = headers.event().appName();
         String dataspace = headers.event().dataSpace();
@@ -133,10 +140,6 @@ public class DnpContextImpl implements DnpContext {
                 .map(memcachedClientDelegate -> new MemcachedClientImpl(memcachedClientDelegate, logger))
                 .map(memcachedClient -> (MemcachedClient) memcachedClient)
                 .toMaybe();
-    }
-
-    private static S3Client getS3(EventHeaders eventHeaders, ContextLogger logger, ModuleContext moduleContext) {
-        return AwsHub.getInstance(logger, moduleContext).getS3Client(eventHeaders);
     }
 
     @Override

@@ -21,7 +21,7 @@ public class TransportClientImpl implements TransportClient {
     public TransportClientImpl(DnpContextBuilder builder) {
         this.eventClient = createEventClient(builder);
         this.messageClient =  new MessageClientImpl(builder.getLogger(), builder.getHeader(),
-                builder.getModuleContext());
+                builder.getModuleContext(), builder.getVertx());
         this.sqsSubscriberClient = null;    // TODO
     }
 
@@ -41,9 +41,6 @@ public class TransportClientImpl implements TransportClient {
     }
 
     private EventClient createEventClient(DnpContextBuilder builder) {
-        return new EventClientImpl(builder.getVertx(),
-                PrefixLookupRegistry.getPrefixLookupManager(),
-                builder.getHeader(),
-                builder.getLogger());
+        return new EventClientImpl(builder, PrefixLookupRegistry.getPrefixLookupManager());
     }
 }

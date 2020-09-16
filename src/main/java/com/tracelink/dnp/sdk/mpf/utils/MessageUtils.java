@@ -50,6 +50,10 @@ import java.util.stream.Collectors;
  */
 public class MessageUtils {
 
+    public static final String DECIDER_MESSAGE_SERVICE_TYPE = "decider";
+    public static final String ACTIVITY_MESSAGE_SERVICE_TYPE = "activity";
+    public static final String NOTIFICATION_MESSAGE_SERVICE_TYPE = "notification";
+
     public static Single<String> getPayloadSchemaNameForMessageType(String messageType) {
         return MPFConfigRetrieverRegistry.getInstance().getTlMpfConfigRetriever().getConfigForMessageType(messageType)
                 .map(MessageType::getPayloadSchemaName);
@@ -64,23 +68,41 @@ public class MessageUtils {
     public static Single<KafkaProducerRecord> getKafkaProducerRecord(MPFKafkaMessageInternal
             kafkaMessageInternal) {
         MPFHeaderInternal mpfHeaderInternal = kafkaMessageInternal.getMpfHeaderInternal();
+
+        return getKafkaTopicForMessage(mpfHeaderInternal)
+                .map(topic -> KafkaProducerRecord
+                        .create(topic, Json.encode(kafkaMessageInternal)
+                                .orElseThrow(IllegalStateException::new)));
+    }
+
+    private static Single<String> getKafkaTopicForMessage(MPFHeaderInternal mpfHeaderInternal) {
         if (mpfHeaderInternal.getMessageClass().equals(MPFMessageClass.FACT)) {
             return MPFConfigRetrieverRegistry.getInstance().getTlMpfConfigRetriever()
                     .getConfigForMessageType(mpfHeaderInternal.getInputMessageType())
                     .map(MessageType::getDefaultTopicFqn)
-                    .map(TLMPFKafkaUtils::convertMPFTopicFQNToKafkaTopic)
-                    .map(topic -> KafkaProducerRecord
-                            .create(topic, Json.encode(kafkaMessageInternal)
-                                    .orElseThrow(IllegalStateException::new)));
+                    .map(TLMPFKafkaUtils::convertMPFTopicFQNToKafkaTopic);
         } else {
             return MPFConfigRetrieverRegistry.getInstance().getTlMpfConfigRetriever()
                     .getConfigForMessageService(mpfHeaderInternal.getDestinationMessageService())
                     .map(MessageService::getDefaultTopicFqn)
-                    .map(TLMPFKafkaUtils::convertMPFTopicFQNToKafkaTopic)
-                    .map(topic -> KafkaProducerRecord
-                            .create(topic, Json.encode(kafkaMessageInternal)
-                                    .orElseThrow(IllegalStateException::new)));
+                    .map(TLMPFKafkaUtils::convertMPFTopicFQNToKafkaTopic);
         }
+    }
+
+    /**
+     * create Kafka producer record for error message internal
+     * @param errKafkaMessageInternal   - error message internal
+     * @param deadletterQueueTopicFQN   - deadletter queue topic name
+     * @return  Kafka producer record
+     */
+    public static Single<KafkaProducerRecord> getKafkaProducerRecordForError(MPFKafkaMessageInternal
+                                                                                     errKafkaMessageInternal,
+                                                                             String deadletterQueueTopicFQN) {
+        return Single.just(deadletterQueueTopicFQN)
+                .map(TLMPFKafkaUtils::convertMPFTopicFQNToKafkaTopic)
+                .map(topic -> KafkaProducerRecord
+                        .create(topic, Json.encode(errKafkaMessageInternal)
+                                .orElseThrow(IllegalStateException::new)));
     }
 
     /**
@@ -267,6 +289,8 @@ public class MessageUtils {
         mpfContextInternal.setVersion(mpfContextInternal.getVersion() + 1);
     }
 
+
+
     /**
      * Get epoch mili from Instant.
      *
@@ -274,5 +298,28 @@ public class MessageUtils {
      */
     public static long getTimeNow() {
         return Instant.now().toEpochMilli();
+    }
+
+    /**
+     * Create MPFKafkaMessageInternal format with the corresponding MessageInternal
+     * @param messageInternal       - S3 message object MessageInternal
+     * @return                      - MPF kafka message format
+     */
+    public static MPFKafkaMessageInternal createMpfKafkaMessageFromMessageInternal(MessageInternal messageInternal) {
+        String s3ObjectId = generateS3ObjectId(messageInternal.getMpfContextInternal());
+        MPFKafkaMessageInternal kafkaMessageInternal = new MPFKafkaMessageInternal();
+        kafkaMessageInternal.setS3ObjectId(s3ObjectId);
+        kafkaMessageInternal.setMpfHeaderInternal(messageInternal.getMpfHeaderInternal());
+        kafkaMessageInternal.setDnpMessageHeaderInternal(messageInternal.getDnpMessageHeaderInternal());
+        return kafkaMessageInternal;
+    }
+
+    /**
+     * Generates a unique relative key for s3 using a combination of message processing id and the version
+     * @param mpfContextInternal    - mpfContextInternal
+     * @return  the generated s3 object id.
+     */
+    private static String generateS3ObjectId(MPFContextInternal mpfContextInternal) {
+        return String.format("%s-%s", mpfContextInternal.getMessageProcessingId(), mpfContextInternal.getVersion());
     }
 }

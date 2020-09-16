@@ -6,6 +6,10 @@ import com.tracelink.dnp.pojos.headers.externalrequestheaderv1.HeadersExternalRe
 import com.tracelink.dnp.pojos.headers.externalresponseheaderv1.HeadersExternalResponseHeaderV1;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
+import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
+import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
+import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.MultiMap;
@@ -34,6 +38,7 @@ import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.Assert.assertThat;
 import static org.junit.Assert.assertTrue;
+import static org.powermock.api.mockito.PowerMockito.mock;
 
 @SuppressWarnings("unchecked")
 @RunWith(PowerMockRunner.class)
@@ -48,15 +53,28 @@ public class EventUtilsTest {
     @Mock
     private Vertx vertx;
 
+    @Mock
+    private TLOpaClient opaClient;
+
+    private DnpContextBuilder ctxBuilder;
+
     @Before
     public void beforeEach() {
         contextLogger = PowerMockito.mock(ContextLogger.class);
         vertx = PowerMockito.mock(Vertx.class);
+        opaClient = PowerMockito.mock(TLOpaClient.class);
+
+        ctxBuilder = DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
+                .withVertx(vertx)
+                .withVaultKeyLoader(mock(VaultKeyLoader.class))
+                .withPolicyLoader(mock(TLPolicyLoader.class))
+                .withOpaClient(opaClient)
+                .withLogger(contextLogger);
     }
 
     @Test
     public void testConvertHeadersInternalToExternalV1SuccessEmptyErr() {
-        EventUtils eventUtils = new EventUtils(vertx, contextLogger);
+        EventUtils eventUtils = new EventUtils(ctxBuilder);
 
         HeadersInternalResponseHeaderV2 internalHeader = new HeadersInternalResponseHeaderV2()
                 .withIsErr(true)
@@ -69,7 +87,7 @@ public class EventUtilsTest {
 
     @Test
     public void testConvertHeadersInternalToExternalV1SuccessNullErr() {
-        EventUtils eventUtils = new EventUtils(vertx, contextLogger);
+        EventUtils eventUtils = new EventUtils(ctxBuilder);
 
         HeadersInternalResponseHeaderV2 internalHeader = new HeadersInternalResponseHeaderV2()
                 .withIsErr(true)
@@ -90,7 +108,7 @@ public class EventUtilsTest {
                 .withIsMock(false)
                 .withOwnerId(uuid());
 
-        EventUtils eventUtils = new EventUtils(vertx, contextLogger);
+        EventUtils eventUtils = new EventUtils(ctxBuilder);
         HeadersInternalRequestHeaderV2 internalHeader =
                 eventUtils.convertHeaderExternalToInternalV1(
                         externalHeader,
@@ -128,7 +146,7 @@ public class EventUtilsTest {
 
     @Test
     public void testGetHeadersFromEBSuccess() {
-        EventUtils eventUtils = new EventUtils(vertx, contextLogger);
+        EventUtils eventUtils = new EventUtils(ctxBuilder);
 
         // Create dummy header
         HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2();
@@ -194,7 +212,7 @@ public class EventUtilsTest {
                 .assertNoErrors()
                 .await(5, TimeUnit.SECONDS);
 
-        EventUtils eventUtils = new EventUtils(vertx, contextLogger);
+        EventUtils eventUtils = new EventUtils(ctxBuilder);
         var resultMaybe = eventUtils.getHeadersFromEB(event);
 
         try {

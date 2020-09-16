@@ -18,6 +18,8 @@ import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRe
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
 import com.tracelink.dnp.sdk.authzclient.TLAuthzClient;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
+import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.context.DefaultContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
@@ -103,6 +105,9 @@ public class TLEventProcessorTest {
 
     @Mock
     private ContextLogger contextLogger;
+    
+    @Mock
+    private TLOpaClient opaClient;
 
     @Mock
     private Counter processEventSuccess;
@@ -135,6 +140,7 @@ public class TLEventProcessorTest {
         processEventFailed = PowerMockito.mock(Counter.class);
 
         vaultKeyLoader = mock(VaultKeyLoader.class);
+        opaClient = mock(TLOpaClient.class);
 
         MetricTestUtils metricTestUtils = new MetricTestUtils();
         metricTestUtils.addCounter(processEventSuccess, "success");
@@ -162,6 +168,8 @@ public class TLEventProcessorTest {
                 .withModuleConfigMap(moduleConfigMap)
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(vaultKeyLoader)
+                .withPolicyLoader(mock(TLPolicyLoader.class))
+                .withOpaClient(opaClient)
                 .build()
                 .blockingGet();
 
@@ -178,6 +186,8 @@ public class TLEventProcessorTest {
                 .withThreadPool(threadPool)
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(vaultKeyLoader)
+                .withOpaClient(opaClient)
+                .withPolicyLoader(mock(TLPolicyLoader.class))
                 .build()
                 .blockingGet();
 
@@ -207,6 +217,8 @@ public class TLEventProcessorTest {
                 .withThreadPool(threadPool)
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(vaultKeyLoader)
+                .withPolicyLoader(mock(TLPolicyLoader.class))
+                .withOpaClient(opaClient)
                 .build()
                 .blockingGet();
 
@@ -235,6 +247,8 @@ public class TLEventProcessorTest {
                 .withThreadPool(threadPool)
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(vaultKeyLoader)
+                .withPolicyLoader(mock(TLPolicyLoader.class))
+                .withOpaClient(opaClient)
                 .build()
                 .blockingGet();
 
@@ -301,6 +315,8 @@ public class TLEventProcessorTest {
                 .withThreadPool(threadPool)
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(vaultKeyLoader)
+                .withPolicyLoader(mock(TLPolicyLoader.class))
+                .withOpaClient(opaClient)
                 .build()
                 .blockingGet();
 
@@ -367,6 +383,8 @@ public class TLEventProcessorTest {
                 .withThreadPool(threadPool)
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(vaultKeyLoader)
+                .withPolicyLoader(mock(TLPolicyLoader.class))
+                .withOpaClient(opaClient)
                 .build()
                 .blockingGet();
 
@@ -418,6 +436,8 @@ public class TLEventProcessorTest {
                 .withThreadPool(threadPool)
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(vaultKeyLoader)
+                .withPolicyLoader(mock(TLPolicyLoader.class))
+                .withOpaClient(opaClient)
                 .build()
                 .blockingGet();
 
@@ -478,6 +498,8 @@ public class TLEventProcessorTest {
                 .withThreadPool(threadPool)
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(vaultKeyLoader)
+                .withPolicyLoader(mock(TLPolicyLoader.class))
+                .withOpaClient(opaClient)
                 .build()
                 .blockingGet();
 
@@ -547,6 +569,8 @@ public class TLEventProcessorTest {
                 .withModuleConfigMap(configObj.getMap())
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(vaultKeyLoader)
+                .withOpaClient(opaClient)
+                .withPolicyLoader(mock(TLPolicyLoader.class))
                 .build()
                 .blockingGet();
 
@@ -645,6 +669,8 @@ public class TLEventProcessorTest {
                 .withModuleConfigMap(moduleConfig)
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(vaultKeyLoader)
+                .withOpaClient(opaClient)
+                .withPolicyLoader(mock(TLPolicyLoader.class))
                 .build()
                 .blockingGet();
 
@@ -730,6 +756,8 @@ public class TLEventProcessorTest {
                 .withThreadPool(threadPool)
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(vaultKeyLoader)
+                .withOpaClient(opaClient)
+                .withPolicyLoader(mock(TLPolicyLoader.class))
                 .build()
                 .blockingGet();
 
@@ -804,6 +832,8 @@ public class TLEventProcessorTest {
                 .withThreadPool(threadPool)
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(vaultKeyLoader)
+                .withOpaClient(opaClient)
+                .withPolicyLoader(mock(TLPolicyLoader.class))
                 .build()
                 .blockingGet();
 
@@ -893,6 +923,8 @@ public class TLEventProcessorTest {
                 .withThreadPool(threadPool)
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(vaultKeyLoader)
+                .withPolicyLoader(mock(TLPolicyLoader.class))
+                .withOpaClient(opaClient)
                 .build()
                 .blockingGet();
 
@@ -978,6 +1010,8 @@ public class TLEventProcessorTest {
                 .withThreadPool(threadPool)
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(vaultKeyLoader)
+                .withOpaClient(opaClient)
+                .withPolicyLoader(mock(TLPolicyLoader.class))
                 .build()
                 .blockingGet();
 
@@ -1069,6 +1103,8 @@ public class TLEventProcessorTest {
                 .withThreadPool(threadPool)
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(vaultKeyLoader)
+                .withPolicyLoader(mock(TLPolicyLoader.class))
+                .withOpaClient(opaClient)
                 .build()
                 .blockingGet();
 

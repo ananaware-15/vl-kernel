@@ -12,6 +12,7 @@ import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.backends.BackendRegistries;
+import io.vertx.reactivex.core.Vertx;
 import org.junit.Assert;
 import org.junit.BeforeClass;
 import org.junit.Ignore;
@@ -35,7 +36,7 @@ import static org.junit.Assert.assertNotNull;
 /**
  * Tests for the S3ClientImpl class
  */
-@Ignore("Ignored until localstack can run on cluster - TLNK-18542")
+//@Ignore("Ignored until localstack can run on cluster - TLNK-18542")
 public class S3ClientImplTest extends S3ClientTestBase {
     static S3ClientImpl s3ClientUnderTest;
     static String appName = "s3ClientApp-Tester";
@@ -79,6 +80,7 @@ public class S3ClientImplTest extends S3ClientTestBase {
         });
 
         s3ClientUnderTest = new S3ClientImpl(
+                Vertx.vertx(),
                 eventHeadersMock,
                 awsClientConfiguration,
                 awsS3Client,

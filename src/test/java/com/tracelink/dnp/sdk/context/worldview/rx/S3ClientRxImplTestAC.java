@@ -14,6 +14,7 @@ import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.backends.BackendRegistries;
+import io.vertx.reactivex.core.Vertx;
 import org.junit.Assert;
 import org.junit.BeforeClass;
 import org.junit.Ignore;
@@ -26,7 +27,7 @@ import java.util.List;
 /**
  * Tests for the S3ClientImpl class with Access Controls enabled
  */
-@Ignore("Ignored until localstack can run on cluster - TLNK-18542")
+//@Ignore("Ignored until localstack can run on cluster - TLNK-18542")
 public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
 
     static String appName = "s3ClientApp-Tester";
@@ -65,7 +66,9 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
         Mockito.when(eventHeadersMock.dataSpace()).thenReturn(dataspace);
         Mockito.when(eventHeadersMock.ownerId()).thenReturn(client1_networkNodeId1);
 
-        S3ClientRxImpl client = new S3ClientRxImpl(eventHeadersMock,
+        S3ClientRxImpl client = new S3ClientRxImpl(
+                Vertx.vertx(),
+                eventHeadersMock,
                 awsClientConfiguration,
                 awsS3Client,
                 awsAsyncS3Client,

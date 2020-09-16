@@ -1,0 +1,124 @@
+package com.tracelink.dnp.sdk.context.worldview.common;
+
+import com.google.common.cache.Cache;
+import com.tracelink.dnp.sdk.cache.TLCache;
+import software.amazon.awssdk.regions.Region;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.TimeUnit;
+
+public class CoreClientsCache implements TLCache {
+
+    private Cache<String, Object> cache;
+    private List<Class<?>> supportedClients;
+
+    /**
+     * Constructor
+     *
+     * @param size             Cache size
+     * @param time             Time to live (#of units)
+     * @param timeUnit         Time to live unit
+     * @param supportedClients List of supported clients
+     */
+    public CoreClientsCache(int size, int time, TimeUnit timeUnit, List<Class<?>> supportedClients) {
+        this.cache = getCache(size, time, timeUnit);
+        this.supportedClients = supportedClients;
+    }
+
+    /**
+     * Get client from cache
+     *
+     * @param key key
+     * @param clientClass Client class
+     * @param <T> Generic type for the client
+     * @return client instance
+     */
+    public <T> T getClient(String key, Class<T> clientClass) {
+        return clientClass.cast(cache.getIfPresent(key));
+    }
+
+    /**
+     * Put client to cache
+     *
+     * @param region      AwsRegion
+     * @param dataspace   Dataspace
+     * @param clientClass Client class
+     * @param genericClient   Generic client instance
+     * @param <T> Generic type for the client
+     */
+    public <T> void putClient(Region region, String dataspace, Class<T> clientClass, T genericClient) {
+        // construct cache key -> region::dataspace::clientClass
+        String key = String.format("%s::%s::%s", region, dataspace, clientClass.getName());
+
+        // check if the client is supported
+        boolean isSupported = supportedClients.stream().anyMatch(cls -> cls.isInstance(genericClient));
+        if (isSupported) {
+            cache.put(key, genericClient);
+        } else {
+            String message = String.format("Only clients of type = %s are allowed", supportedClients);
+            throw new IllegalArgumentException(message);
+        }
+    }
+
+    /**
+     * Evict client with key
+     *
+     * @param key hashKey
+     */
+    public void evictClientWithKey(String key) {
+        cache.invalidate(key);
+    }
+
+    /**
+     * Evict client by region
+     *
+     * @param region region
+     * @return evictedKeys
+     */
+    public List<String> evictClientByRegion(Region region) {
+        return evict(String.valueOf(region), 0);
+    }
+
+    /**
+     * Evict client by Dataspace name
+     *
+     * @param dataspaceName dataspaceName
+     * @return evictedKeys
+     */
+    public List<String> evictClientByDataspace(String dataspaceName) {
+        return evict(dataspaceName, 1);
+    }
+
+    /**
+     * Evict client by Class name
+     *
+     * @param clientClass clientClass
+     * @return evictedKeys
+     */
+    public List<String> evictClientByClass(Class<?> clientClass) {
+        return evict(clientClass.getName(), 2);
+    }
+
+    /**
+     * Util function to evict a client
+     *
+     * @param cacheKey cacheKey used to store the client
+     * @param index    index to match in cacheKey (Region -> 0, Dataspace -> 1, Class -> 2)
+     * @return evictedKeys
+     */
+    private List<String> evict(String cacheKey, int index) {
+        Set<String> keys = cache.asMap().keySet();
+        List<String> evictedKeys = new ArrayList<>();
+        for (String key : keys) {
+            if (key.split("::")[index].equalsIgnoreCase(cacheKey)) {
+                cache.invalidate(key);
+                evictedKeys.add(key);
+            }
+        }
+        return evictedKeys;
+    }
+}
+
+

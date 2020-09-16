@@ -15,6 +15,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 import io.reactivex.Single;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.backends.BackendRegistries;
+import io.vertx.reactivex.core.Vertx;
 import org.junit.Assert;
 import org.junit.BeforeClass;
 import org.junit.Ignore;
@@ -40,12 +41,14 @@ import static org.junit.Assert.assertNotNull;
 /**
  * Tests for the S3ClientRxImpl class
  */
-@Ignore("Ignored until localstack can run on cluster - TLNK-18542")
+//@Ignore("Ignored until localstack can run on cluster - TLNK-18542")
 public class S3ClientRxImplTest extends S3ClientTestBase {
     static S3ClientRxImpl s3ClientRxUnderTest;
     static String appName = "s3ClientAppRx-Tester";
     static String dataspace = "default";
     static String ownerId = "tracelink";
+
+    public static final String AWS_SERVICE_EXCEPTION = "aws service exception.";
 
     private static MeterRegistry registry;
 
@@ -86,6 +89,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         });
 
         s3ClientRxUnderTest = new S3ClientRxImpl(
+                Vertx.vertx(),
                 eventHeadersMock,
                 awsClientConfiguration,
                 awsS3Client,

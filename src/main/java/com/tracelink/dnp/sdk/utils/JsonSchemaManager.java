@@ -28,7 +28,6 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import io.micrometer.core.instrument.Timer;
 
-import static com.tracelink.dnp.sdk.TLApplicationVerticle.EVENTS_KEY;
 import static java.lang.String.format;
 import static org.apache.commons.collections4.IteratorUtils.toList;
 import static org.apache.commons.lang3.StringUtils.isEmpty;
@@ -36,7 +35,7 @@ import static org.apache.commons.lang3.StringUtils.join;
 import static org.apache.commons.lang3.StringUtils.splitByWholeSeparatorPreserveAllTokens;
 
 public class JsonSchemaManager {
-
+    private static final String EVENTS_KEY = "events";
     private static final JsonSchemaManager INSTANCE = new JsonSchemaManager();
     private JsonSchemaFactory jsonSchemaFactory = JsonSchemaFactory.getInstance(SpecVersion.VersionFlag.V4);
     private Map<String, JsonSchema> topicToHeadersMap;

@@ -42,7 +42,7 @@ public class TLLauncher extends Launcher {
         final String clusterIgnitePath = "/usr/src/app/config/ignite.xml";
         final String localIgnitePath = "/ignite.xml";
         URL url;
-        options.setEventLoopPoolSize(10);
+        options.setEventLoopPoolSize(20);
         super.beforeStartingVertx(options);
 
         /*
@@ -88,17 +88,19 @@ public class TLLauncher extends Launcher {
 
     @Override
     public void afterStartingVertx(Vertx vertx) {
-        UUID localNodeId = UUID.fromString(clusterManager.getNodeId());
-        vertx.setPeriodic(2000L, aLong -> {
-            boolean active = Try.success(true)
-                    .map(() -> clusterManager.getIgniteInstance().cluster().pingNode(localNodeId))
-                    .orElse(false);
-            if (!active) {
-                System.out.printf("%s with nodeId %s has left the cluster and is not active any more. "
-                                + "Initiating Vertx shutdown...\n",
-                        clusterManager.getNodeInfo().toString(), localNodeId);
-                vertx.close(closeResult -> System.exit(1));
-            }
-        });
+        if (!new PropertiesUtils().isLocal()) {
+            UUID localNodeId = UUID.fromString(clusterManager.getNodeId());
+            vertx.setPeriodic(2000L, aLong -> {
+                boolean active = Try.success(true)
+                        .map(() -> clusterManager.getIgniteInstance().cluster().pingNode(localNodeId))
+                        .orElse(false);
+                if (!active) {
+                    System.out.printf("%s with nodeId %s has left the cluster and is not active any more. "
+                                    + "Initiating Vertx shutdown...\n",
+                            clusterManager.getNodeInfo().toString(), localNodeId);
+                    vertx.close(closeResult -> System.exit(1));
+                }
+            });
+        }
     }
 }

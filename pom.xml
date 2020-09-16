@@ -92,7 +92,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
-            <version>2.2.1-integration-s3-api-enhancement-SNAPSHOT</version>
+           <version>2.4.0-integration-s3-api-enhancement-SNAPSHOT</version>
         </dependency>
 
         <dependency>
@@ -110,7 +110,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-logging</artifactId>
-            <version>1.2.1</version>
+            <version>1.3.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>
@@ -123,6 +123,12 @@
             <groupId>com.tracelink</groupId>
             <artifactId>lib-redis</artifactId>
             <version>2.5.2</version>
+        </dependency>
+
+        <dependency>
+            <groupId>com.tracelink</groupId>
+            <artifactId>lib-kafka-client</artifactId>
+            <version>1.1.0</version>
         </dependency>
 
         <dependency>
@@ -239,14 +245,24 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>dnp-vertx-ignite</artifactId>
-            <version>4.1.0-milestone5-tl</version>
+            <version>4.1.1-milestone5-tl</version>
+        </dependency>
+
+        <dependency>
+            <groupId> com.github.java-json-tools</groupId>
+            <artifactId>json-schema-validator</artifactId>
+            <version>2.2.14</version>
         </dependency>
 
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-client</artifactId>
-            <version>5.1.3</version>
+            <version>5.2.0</version>
             <exclusions>
+                <exclusion>
+                    <groupId>com.github.java-json-tools</groupId>
+                    <artifactId>json-schema-validator</artifactId>
+                </exclusion>
                 <exclusion>
                     <groupId>com.hazelcast</groupId>
                     <artifactId>hazelcast</artifactId>
@@ -393,6 +409,37 @@
             <version>0.1.12</version>
             <scope>test</scope>
         </dependency>
+        <dependency>
+            <groupId>org.elasticsearch.test</groupId>
+            <artifactId>framework</artifactId>
+            <version>7.4.0</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.logging.log4j</groupId>
+            <artifactId>log4j-core</artifactId>
+            <version>2.11.1</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>testcontainers</artifactId>
+            <version>1.14.3</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>localstack</artifactId>
+            <version>1.14.3</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>elasticsearch</artifactId>
+            <version>1.14.3</version>
+            <scope>test</scope>
+        </dependency>
+
         <!--JJWT Dependencies-->
         <dependency>
             <groupId>io.jsonwebtoken</groupId>
@@ -422,16 +469,29 @@
             <scope>test</scope>
         </dependency>
         <dependency>
-            <groupId>org.testcontainers</groupId>
-            <artifactId>localstack</artifactId>
-            <version>1.14.3</version>
-            <scope>test</scope>
+            <groupId>org.elasticsearch.client</groupId>
+            <artifactId>elasticsearch-rest-high-level-client</artifactId>
+            <version>7.4.0</version>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.lucene</groupId>
+            <artifactId>lucene-core</artifactId>
+            <version>8.2.0</version>
+        </dependency>
+        <dependency>
+            <groupId>org.elasticsearch.client</groupId>
+            <artifactId>elasticsearch-rest-client</artifactId>
+            <version>7.4.0</version>
         </dependency>
         <dependency>
             <groupId>cloud.localstack</groupId>
             <artifactId>localstack-utils</artifactId>
             <version>0.2.1</version>
-            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.reactiverse</groupId>
+            <artifactId>elasticsearch-client-rxjava2</artifactId>
+            <version>0.7.0ec7.4.2</version>
         </dependency>
 
 
@@ -545,18 +605,18 @@
                         </configuration>
                     </execution>
                     <!--<execution>-->
-                    <!--<id>add-generated-resources-to-test</id>-->
-                    <!--<phase>generate-test-resources</phase>-->
-                    <!--<goals>-->
-                    <!--<goal>add-test-resource</goal>-->
-                    <!--</goals>-->
-                    <!--<configuration>-->
-                    <!--<resources>-->
-                    <!--<resource>-->
-                    <!--<directory>${basedir}/target/generated-resources</directory>-->
-                    <!--</resource>-->
-                    <!--</resources>-->
-                    <!--</configuration>-->
+                        <!--<id>add-generated-resources-to-test</id>-->
+                        <!--<phase>generate-test-resources</phase>-->
+                        <!--<goals>-->
+                            <!--<goal>add-test-resource</goal>-->
+                        <!--</goals>-->
+                        <!--<configuration>-->
+                            <!--<resources>-->
+                                <!--<resource>-->
+                                    <!--<directory>${basedir}/target/generated-resources</directory>-->
+                                <!--</resource>-->
+                            <!--</resources>-->
+                        <!--</configuration>-->
                     <!--</execution>-->
                 </executions>
             </plugin>
@@ -567,7 +627,7 @@
             <plugin>
                 <groupId>com.tracelink</groupId>
                 <artifactId>dnpplugin-maven-plugin</artifactId>
-                <version>2.3.3</version>
+                <version>2.4.3</version>
                 <configuration>
                     <sourceDirectory>${basedir}</sourceDirectory>
                     <schemas>
@@ -578,6 +638,11 @@
                         <param>headers/headers:internal-response-header:v2</param>
                         <param>schemas/events/authorization-manager:get-policies-for-application:v1</param>
                         <param>schemas/events/authorization-manager:get-policies-for-application-response:v1</param>
+
+                        <param>schemas/events/application-manager:fetch-message-services-response:v1</param>
+                        <param>schemas/events/application-manager:fetch-message-types-response:v1</param>
+                        <param>schemas/events/application-manager:fetch-message-topics-response:v1</param>
+                        <param>schemas/events/application-manager:fetch-app-message-info-response:v1</param>
                     </schemas>
                 </configuration>
                 <executions>

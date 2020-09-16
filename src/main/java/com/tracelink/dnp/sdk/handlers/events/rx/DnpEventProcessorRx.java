@@ -10,10 +10,12 @@ import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpBaseEventProcessor;
+import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpIntermediateRequest;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.utils.TypeReferenceWrapper;
@@ -38,26 +40,12 @@ public class DnpEventProcessorRx<T extends TLObject, V extends TLObject>
     /**
      * Construct DnpEventProcessorRx.
      *
-     * @param vertx         - VertX instance
-     * @param threadPool    - Executor thread pool
-     * @param moduleConfig  - Module configuration
-     * @param licensePlate  - License plate
-     * @param prefix        - Prefix
-     * @param moduleContext - Module context
-     * @param vaultKeyLoader - The secret vault key loader
-     * @param handler       - Event handler
+     * @param builder - Builder
      */
-    public DnpEventProcessorRx(Vertx vertx,
-                               ExecutorService threadPool,
-                               JsonObject moduleConfig,
-                               String licensePlate,
-                               String prefix,
-                               ModuleContext moduleContext,
-                               VaultKeyLoader vaultKeyLoader,
-                               DnpEventHandlerRx<T, V> handler) {
-        super(vertx, threadPool, moduleConfig, licensePlate, prefix, moduleContext, vaultKeyLoader);
+    public DnpEventProcessorRx(DnpEventProcessorBuilder builder) {
+        super(builder);
 
-        this.handler = handler;
+        this.handler = builder.getEventHandlerRx();
         this.requestClass = new TypeReferenceWrapper<>(handler.getRequestType());
         this.responseClass = new TypeReferenceWrapper<>(handler.getResponseType());
 
@@ -114,6 +102,8 @@ public class DnpEventProcessorRx<T extends TLObject, V extends TLObject>
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(vaultKeyLoader)
                 .withVertx(vertx)
+                .withOpaClient(opaClient)
+                .withPolicyLoader(policyLoader)
                 .build();
     }
 
@@ -135,10 +125,9 @@ public class DnpEventProcessorRx<T extends TLObject, V extends TLObject>
     }
 
     private Single<Boolean> verifyPolicy(DnpIntermediateRequest<String> input, T request) {
-        boolean handlerEnforcement = moduleConfig.getBoolean("enableHandlerEnforcement", false);
         JsonObject payload = JsonObject.mapFrom(request).orElse(new JsonObject());
         if (handlerEnforcement) {
-            String policyName = input.context().headers().event().appName().replace("-", ".");
+            String policyName = getPolicyName(input);
             return getContext(input.context())
                     .flatMap(ctx -> ctx.policy().verify(policyName,payload))
                     .doOnError(ex ->

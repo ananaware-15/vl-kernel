@@ -10,19 +10,22 @@ import com.tracelink.dnp.api.context.policy.PolicyClient;
 import com.tracelink.dnp.api.context.secret.SecretClient;
 import com.tracelink.dnp.api.context.timer.TimerClient;
 import com.tracelink.dnp.api.context.transport.TransportClient;
+import com.tracelink.dnp.api.context.worldview.ElasticSearchClient;
 import com.tracelink.dnp.api.context.worldview.S3Client;
 import com.tracelink.dnp.api.context.worldview.TLDBClient;
 import com.tracelink.dnp.api.context.worldview.WorldviewClient;
-import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
 import com.tracelink.dnp.sdk.context.configuration.ConfigurationClientImpl;
 import com.tracelink.dnp.sdk.context.headers.HeadersImpl;
 import com.tracelink.dnp.sdk.context.policy.DnpPolicyClientImpl;
 import com.tracelink.dnp.sdk.context.timer.TimerClientImpl;
 import com.tracelink.dnp.sdk.context.transport.TransportClientImpl;
-import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
-import com.tracelink.dnp.sdk.context.worldview.TLDBClientsCache;
+import com.tracelink.dnp.sdk.context.worldview.TLDBClientImpl;
+import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.context.worldview.WorldviewClientImpl;
+import com.tracelink.dnp.sdk.context.worldview.factory.ElasticSearchClientFactory;
+import com.tracelink.dnp.sdk.context.worldview.factory.S3ClientFactory;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.wv.common.model.tcp.DbConfig;
@@ -67,7 +70,7 @@ public class DnpContextImpl implements DnpContext {
                 .flatMap(tokenClient -> {
                     this.headers = new HeadersImpl(builder.getHeader(), tokenClient);
                     this.policyClient = new DnpPolicyClientImpl(builder, tokenClient);
-                    return initWorldview(builder.getVertx(), this.headers, builder.getModuleContext());
+                    return initWorldview(builder.getVertx(), this.headers, builder.getModuleContext(), tokenClient);
                 })
                 .map(wv -> {
                     this.worldviewClient = wv;
@@ -75,39 +78,54 @@ public class DnpContextImpl implements DnpContext {
                 });
     }
 
-    private Maybe<WorldviewClient> initWorldview(Vertx vertx, Headers headers, ModuleContext moduleContext) {
+    private Maybe<WorldviewClient> initWorldview(Vertx vertx, Headers headers, ModuleContext moduleContext,
+                                                 TLAuthzTokenClient tokenClient) {
         if (EnvironmentUtils.isWvEnabled()) {
-            return getTldb(vertx, headers)
+            return getTldb(vertx, headers, tokenClient)
                     .map(tldb -> WorldviewClientImpl.builder()
                             .withTLDB(tldb)
                             .withS3(getS3(vertx, headers.event(), logger, moduleContext))
+                            .withElasticsearch(getElasticSearch(vertx, headers.event(), logger, moduleContext))
                             .build());
         } else {
             return Maybe.fromCallable(() -> WorldviewClientImpl.builder()
                     .withS3(getS3(vertx, headers.event(), logger, moduleContext))
+                    .withElasticsearch(getElasticSearch(vertx, headers.event(), logger, moduleContext))
                     .build());
         }
 
     }
 
-    private Maybe<TLDBClient> getTldb(Vertx vertx, Headers headers) {
+    private Maybe<TLDBClient> getTldb(Vertx vertx, Headers headers, TLAuthzTokenClient tokenClient) {
         String appName = headers.event().appName();
         String dataspace = headers.event().dataSpace();
         String dbName = String.format("%s-%s-db", appName, dataspace);
-        return TLDBClientsCache.getInstance().getClient(vertx, DbConfig.builder()
-                .setDbName(dbName)
-                .setAppName(appName)
-                .setDataspace(dataspace)
-                .build());
+        return TLDBDelegatorsCache.getInstance()
+                .getClient(vertx, DbConfig.builder()
+                        .setDbName(dbName)
+                        .setAppName(appName)
+                        .setDataspace(dataspace)
+                        .build())
+                .map(TLDBClientImpl::new)
+                .map(tldb -> tldb.setContext(this))
+                .map(tldb -> tldb.setTLAuthzTokenClient(tokenClient));
     }
 
     private static S3Client getS3(
             Vertx vertx,
             EventHeaders eventHeaders,
             ContextLogger logger,
-            ModuleContext moduleContext)
-            throws Exception {
-        return AwsHub.getInstance(vertx, logger, moduleContext).getS3Client(eventHeaders);
+            ModuleContext moduleContext) throws Exception {
+        return new S3ClientFactory(logger, eventHeaders, moduleContext, vertx).createClient();
+
+    }
+
+    private static ElasticSearchClient getElasticSearch(
+            Vertx vertx,
+            EventHeaders eventHeaders,
+            ContextLogger logger,
+            ModuleContext moduleContext) throws Exception {
+        return new ElasticSearchClientFactory(logger, eventHeaders, moduleContext, vertx).createClient();
     }
 
     @Override

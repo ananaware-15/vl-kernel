@@ -156,7 +156,7 @@ public class ElasticSearchClientRxImplTest {
         schemas.add(userSchemaStr);
         schemas.add(citySchemaStr);
 
-        schemaValidator.loadSchemas(schemas);
+        schemaValidator.loadSchema(schemaValidator.toRegistryInfoList(schemas).get());
         return schemaValidator;
     }
 

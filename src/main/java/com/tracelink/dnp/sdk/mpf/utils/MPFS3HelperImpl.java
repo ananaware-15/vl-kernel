@@ -59,7 +59,7 @@ public class MPFS3HelperImpl implements MPFS3Helper {
         headers.getContext().setAppName(MPF_SYSTEM_NAME);
         S3ClientRx s3Client = new S3ClientRxFactory(
                 contextLogger,
-                new HeadersImpl(headers,null).event(),
+                new HeadersImpl(headers, null).event(),
                 moduleContext,
                 vertx)
                 .createClient();
@@ -88,7 +88,7 @@ public class MPFS3HelperImpl implements MPFS3Helper {
         headers.getContext().setAppName(MPF_SYSTEM_NAME);
         S3ClientRx s3Client = new S3ClientRxFactory(
                 contextLogger,
-                new HeadersImpl(headers,null).event(),
+                new HeadersImpl(headers, null).event(),
                 moduleContext,
                 vertx)
                 .createClient();
@@ -97,6 +97,6 @@ public class MPFS3HelperImpl implements MPFS3Helper {
         return s3Client
                 .putString(S3TypeEnum.DYNAMIC, kafkaMessageInternal.getS3ObjectId(), Json.encode(messageInternal))
                 .flatMap(putObjectResponse -> Single.fromCallable(() -> kafkaMessageInternal));
-   }
+    }
 
 }

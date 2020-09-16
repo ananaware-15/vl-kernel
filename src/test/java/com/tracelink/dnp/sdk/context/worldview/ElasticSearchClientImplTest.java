@@ -28,6 +28,7 @@ import org.elasticsearch.client.RestHighLevelClient;
 import org.elasticsearch.rest.RestStatus;
 import org.junit.Assert;
 import org.junit.BeforeClass;
+import org.junit.Ignore;
 import org.junit.Test;
 import org.mockito.Mockito;
 import org.testcontainers.elasticsearch.ElasticsearchContainer;
@@ -51,6 +52,7 @@ import static org.junit.Assert.assertEquals;
 /**
  * Tests for the {@link ElasticSearchClientImpl} class
  */
+@Ignore
 public class ElasticSearchClientImplTest {
 
     private static ElasticSearchClientImpl elasticsearchClient;

@@ -1,6 +1,5 @@
 package com.tracelink.dnp.sdk.database.worldview;
 
-import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.database.Database;
 import com.tracelink.dnp.api.database.context.ReadContext;
@@ -61,17 +60,15 @@ public class WorldviewDatabaseImpl implements Database, SchemaRepoObserver {
 
     private TLDatabase internalDatabase;
 
-    private String appName;
+    private final String appName;
 
-    private String dbName;
+    private final String dbName;
 
-    private String dataspace;
+    private final String dataspace;
 
-    private Vertx vertx;
+    private final Vertx vertx;
 
-    private Map<String, String> topicToSchemaMap = Maps.newHashMap();
-
-    private ContextLogger defaultLogger;
+    private final ContextLogger defaultLogger;
 
     /**
      * Constructor for WorldviewDatabaseImpl.
@@ -100,11 +97,12 @@ public class WorldviewDatabaseImpl implements Database, SchemaRepoObserver {
                             .getListOfTypesAndRelationshipsSchemasForApp(appName);
 
             return schemasList.flatMapSingle(schemas -> {
-                if (schemas == null || schemas.isEmpty()) {
+                if (schemas.isEmpty()) {
                     logger.warn("schemas is not found for {}. Will skip schema loading.", appName);
                     return Single.just(db);
                 } else {
                     defaultLogger.info("Schemas to insert {}", schemas.size());
+                    defaultLogger.debug("SchemaInfo: {}", schemas);
                     return insertSchema(db, schemas)
                             // propagate the exception from Try to Single
                             .map(Try::get)
@@ -395,6 +393,7 @@ public class WorldviewDatabaseImpl implements Database, SchemaRepoObserver {
                     .collect(Collectors.toList());
 
             defaultLogger.info("Schemas to insert {}", schemas.size());
+            defaultLogger.debug("SchemaInfo: {}", schemas);
             insertSchema(internalDatabase, schemas)
                     .subscribe(x -> defaultLogger.info("Loaded {} schemas to TLDB for app {} in dataspace {}",
                             schemas.size(), appName, dataspace),

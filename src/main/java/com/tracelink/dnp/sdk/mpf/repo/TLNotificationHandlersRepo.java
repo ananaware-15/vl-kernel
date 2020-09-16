@@ -26,8 +26,6 @@ public class TLNotificationHandlersRepo extends TLMessageHandlersRepo {
     private TLNotificationHandlersRepo() {
     }
 
-    private final Map<String, Set<String>> notificationMessageServices = new ConcurrentHashMap<>();
-
     private static class TLNotificationHandlersRepoHelper {
         private static final TLNotificationHandlersRepo INSTANCE = new TLNotificationHandlersRepo();
     }
@@ -69,7 +67,7 @@ public class TLNotificationHandlersRepo extends TLMessageHandlersRepo {
      */
     public Set<String> getNotificationMessageServicesForMessageType(String messageType) {
         Set<String> foundMessageServices = new HashSet<>();
-        notificationMessageServices.forEach((messageService, messageTypeSet) -> {
+        messageServices.forEach((messageService, messageTypeSet) -> {
             if (messageTypeSet.contains(messageType)) {
                 foundMessageServices.add(messageService);
             }
@@ -83,12 +81,6 @@ public class TLNotificationHandlersRepo extends TLMessageHandlersRepo {
      * @param messageType       - message type FQN
      */
     public void addNotificationMessageService(String messageService, String messageType) {
-        if (StringUtils.isEmpty(messageService) || StringUtils.isEmpty(messageType)) {
-            String errMsg =
-                    String.format("messageService: %s or messageType: %s is empty", messageService, messageType);
-            throw new IllegalArgumentException(errMsg);
-        }
-        notificationMessageServices.putIfAbsent(messageService, ConcurrentHashMap.newKeySet());
-        notificationMessageServices.get(messageService).add(messageType);
+        super.addMessageService(messageService, messageType);
     }
 }

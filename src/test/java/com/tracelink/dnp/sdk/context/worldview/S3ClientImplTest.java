@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.worldview;
 
+import org.junit.Ignore;
 import org.junit.Rule;
 import org.junit.Test;
 import org.testcontainers.containers.localstack.LocalStackContainer;
@@ -12,7 +13,7 @@ import software.amazon.awssdk.services.s3.model.ListBucketsRequest;
 
 import static org.junit.Assert.assertEquals;
 import static org.testcontainers.containers.localstack.LocalStackContainer.Service.S3;
-
+@Ignore
 public class S3ClientImplTest {
     @Rule
     public LocalStackContainer localstack = new LocalStackContainer()

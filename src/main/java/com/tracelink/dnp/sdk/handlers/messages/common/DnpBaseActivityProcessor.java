@@ -11,31 +11,44 @@ package com.tracelink.dnp.sdk.handlers.messages.common;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.exceptions.DnpException;
+import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
+import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
+import com.tracelink.dnp.api.exceptions.MessageProcessException;
 import com.tracelink.dnp.api.messages.TLActivityMessageReturn;
 import com.tracelink.dnp.api.messages.TLActivityMessageReturnError;
 import com.tracelink.dnp.api.messages.TLActivityMessageReturnSuccess;
+import com.tracelink.dnp.api.messages.TLMessageErrorResponse;
+import com.tracelink.dnp.api.messages.TLMessageErrorType;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.repo.TLActivityHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.utils.ActivityMessageUtils;
+import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
+import io.reactivex.Flowable;
 import io.reactivex.Single;
+import io.reactivex.functions.Function;
 import io.vertx.reactivex.core.Vertx;
+import org.jetbrains.annotations.NotNull;
+import org.reactivestreams.Publisher;
 
 import java.util.List;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * The class for BaseActivityProcessor that has common methods for both rx and non-rx ActivityProcessor
  */
 public abstract class DnpBaseActivityProcessor implements TLMessageProcessor {
 
-    private TLActivityHandlersRepo activityHandlersRepo;
+    protected TLActivityHandlersRepo activityHandlersRepo;
     protected ContextLogger defaultLogger;
 
     protected final Vertx vertx;
@@ -87,7 +100,7 @@ public abstract class DnpBaseActivityProcessor implements TLMessageProcessor {
         return moduleContext.getPrefix();
     }
 
-    protected abstract Single<TLActivityMessageReturn> handleMessage(MPFIntermidateMessage intermidateMessage);
+    protected abstract Single<TLActivityMessageReturnSuccess> handleMessage(MPFIntermidateMessage intermidateMessage);
 
     /**
      * Abstract method to get annotations for reactive or nonreactive activity handlers
@@ -111,6 +124,7 @@ public abstract class DnpBaseActivityProcessor implements TLMessageProcessor {
         return Single.just(mpfIntermidateMessage)
                 .map(this::preProcess)
                 .flatMap(this::handleMessage)
+                .retryWhen(MPFErrorHandlingUtil.mpfRetryFunction(defaultLogger))
                 .flatMap(activityMessageReturn -> postProcess(mpfIntermidateMessage, activityMessageReturn))
                 .map(List::of);
     }
@@ -119,20 +133,10 @@ public abstract class DnpBaseActivityProcessor implements TLMessageProcessor {
         return mpfIntermidateMessage;
     }
 
+    // A place holder method that can be extended to have more logic, like marking metrics
     private Single<MessageInternal> postProcess(MPFIntermidateMessage mpfIntermidateMessage,
-                                                TLActivityMessageReturn activityMessageReturn) {
-        if (activityMessageReturn.isError()) {
-            return handleErrorReturn(mpfIntermidateMessage, (TLActivityMessageReturnError)activityMessageReturn);
-        } else {
-            return handleSuccessReturn(mpfIntermidateMessage, (TLActivityMessageReturnSuccess)activityMessageReturn);
-        }
-    }
-
-    // TODO handle error
-    protected Single<MessageInternal> handleErrorReturn(MPFIntermidateMessage mpfIntermidateMessage,
-                                                        TLActivityMessageReturnError activityMessageReturnError) {
-
-        return Single.just(mpfIntermidateMessage.getMessageInternal());
+                                                TLActivityMessageReturnSuccess activityMessageReturnSuccess) {
+        return handleSuccessReturn(mpfIntermidateMessage, activityMessageReturnSuccess);
     }
 
     protected Single<MessageInternal> handleSuccessReturn(MPFIntermidateMessage mpfIntermidateMessage,

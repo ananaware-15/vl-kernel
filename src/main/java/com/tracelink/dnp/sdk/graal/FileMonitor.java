@@ -23,6 +23,7 @@ public class FileMonitor {
     private static final FileMonitor INSTANCE = new FileMonitor();
     private final Map<String, UpdateNotificationCallback> watchedFiles = Maps.newHashMap();
     private FileAlterationObserver fileAlterationObserver;
+    private ContextLogger logger;
     private Vertx vertx;
     private long taskId;
 
@@ -51,6 +52,7 @@ public class FileMonitor {
             fileAlterationObserver.addListener(new FileMonitorListener(watchedFiles, logger));
 
             // Setup periodic polling
+            this.logger = logger;
             this.vertx = vertx;
             this.taskId = vertx.setPeriodic(2000L, (id) -> poll());
 
@@ -82,6 +84,8 @@ public class FileMonitor {
      * @param callback - Callback to invoke on change
      */
     public void notifyOnUpdate(String filename, UpdateNotificationCallback callback) {
+        filename = Path.of(filename).toAbsolutePath().normalize().toString();
+        logger.info("Adding file '{}' to watch list", filename);
         watchedFiles.put(filename, callback);
     }
 
@@ -121,10 +125,13 @@ public class FileMonitor {
 
         @Override
         public void onFileChange(File file) {
-            String name = file.getPath();
+            Path path = file.toPath().toAbsolutePath().normalize();
+            String name = path.toString();
             if (watchedFiles.containsKey(name)) {
                 logger.info("Notified JavaScript file '{}' modified, reloading", name);
                 Try.run(() -> watchedFiles.get(name).accept());
+            } else {
+                logger.info("Ignoring change to unwatched file '{}'", name);
             }
         }
 

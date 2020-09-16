@@ -126,6 +126,7 @@ public class MPFS3HelperTest {
         JsonObject config = new JsonObject(getMockDefaultConfigMap());
         moduleContext = ModuleContext.fromConfig(config);
         contextLogger = mock(ContextLogger.class);
+        vertx = mock(Vertx.class);
         doNothing().when(contextLogger).info(anyString(), any(Object.class));
 
         s3ClientRx = mock(S3ClientRxImpl.class);

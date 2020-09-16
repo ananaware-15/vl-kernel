@@ -1,0 +1,209 @@
+/*
+ *
+ *  * Copyright (C) 2020. TraceLink Inc.
+ *  * All rights reserved.
+ *  * www.tracelink.com
+ *
+ */
+
+package com.tracelink.dnp.sdk.mpf.utils;
+
+import com.tracelink.dnp.api.TLObject;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.exceptions.DnpException;
+import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
+import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
+import com.tracelink.dnp.api.exceptions.MessageProcessException;
+import com.tracelink.dnp.api.messages.TLDeciderMessage;
+import com.tracelink.dnp.api.messages.TLMessageErrorResponse;
+import com.tracelink.dnp.api.messages.TLMessageErrorType;
+import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
+import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
+import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
+import com.tracelink.dnp.sdk.utils.PropertiesUtils;
+import io.reactivex.Completable;
+import io.reactivex.Flowable;
+import io.reactivex.Single;
+import io.reactivex.functions.BiFunction;
+import io.reactivex.functions.Function;
+import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.tuple.Pair;
+import org.jetbrains.annotations.NotNull;
+import org.reactivestreams.Publisher;
+
+import javax.annotation.Nonnull;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.ACTIVITY_MESSAGE_SERVICE_TYPE;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.DECIDER_MESSAGE_SERVICE_TYPE;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.NOTIFICATION_MESSAGE_SERVICE_TYPE;
+
+public class MPFErrorHandlingUtil {
+
+    public static final String ERROR_MESSAGE_TYPE_LOGICAL_NAME = "ERROR-MESSAGE-TYPE";
+    public static final String ERROR_MESSAGE_TYPE_VERSION = "v1";
+
+    public static MPFInternalServerErrorException createMPFInternalServerError(@Nonnull Throwable throwable) {
+        return new MPFInternalServerErrorException(throwable.getMessage(), throwable);
+    }
+
+    public static MPFInternalServerErrorException createMPFInternalServerError(String errMsg,
+                                                                               @Nonnull Throwable throwable) {
+        return new MPFInternalServerErrorException(errMsg, throwable);
+    }
+
+    public static String getErrorMessageTypeFQN(@Nonnull String appName) {
+        return String.format("%s:%s:%s", appName, ERROR_MESSAGE_TYPE_LOGICAL_NAME, ERROR_MESSAGE_TYPE_VERSION);
+    }
+
+    /**
+     * Create the corresponding DnpException according to the TLMessageErrorResponse
+     * @param errorResponse     - TLMessageErrorResponse from the error message return
+     * @return  DnpException
+     */
+    public static DnpException createDnpExceptionFromTLMessageErrorResponse(TLMessageErrorResponse errorResponse) {
+
+        if (errorResponse == null) {
+            return new MPFBadRequestException("ErrorReturn has an empty ErrorResponse");
+        }
+
+        if (errorResponse.getType() == null) {
+            return new MPFBadRequestException("ErrorReturn has an empty TLMessageErrorType");
+        }
+
+        int errCode = errorResponse.getErrorCode();
+
+        if (errCode < 400 || errCode > 599) {
+            return new MPFBadRequestException("Invalid code, error code must be in range of [400, 599]");
+        }
+
+        TLMessageErrorType errorType = errorResponse.getType();
+        String errInfo = errorResponse.getErrorInfo();
+
+        return new MessageProcessException(errInfo, errCode, errorType);
+    }
+
+    /**
+     * A retry function to handle the retry logic for all different types of message handlers
+     * @param logger    - context logger
+     * @return  A Publish to control retry or not
+     */
+    public static Function<Flowable<Throwable>, Publisher<?>> mpfRetryFunction(ContextLogger logger) {
+        AtomicInteger counter = new AtomicInteger(1);
+        return errors -> errors
+                    .flatMap(err -> {
+                        logger.error("Failure response count:{} ex:{}",
+                                counter.get(), err.getClass().getSimpleName());
+                        if (MPFErrorHandlingUtil.shouldRetryMpfException(err, counter)) {
+                            // Below can be easily changed to exponential retry if we want
+                            return Flowable.timer(counter.get(), TimeUnit.MILLISECONDS);
+                        } else {
+                            return Flowable.error(err);
+                        }
+                    });
+    }
+
+    public static boolean shouldRetryMpfException(Throwable throwable, AtomicInteger count) {
+        return isRetryAbleMpfException(throwable)
+                && count.incrementAndGet() <= EnvironmentUtils.getMessageRetries();
+    }
+
+    private static boolean isRetryAbleMpfException(Throwable throwable) {
+        if (throwable instanceof MessageProcessException) {
+            return ((MessageProcessException)throwable).getErrorType() == TLMessageErrorType.TRANSIENT_ERROR;
+        }
+        return false;
+    }
+
+    /**
+     * Validate the deciderMessage that returned by DeciderMessageReturnSuccess
+     * @param deciderMessage    - deciderMessage from DeciderMessageReturnSuccess
+     * @return  Completable
+     */
+    public static Completable validateDeciderMessage(TLDeciderMessage deciderMessage) {
+        if (deciderMessage == null) {
+            return Completable.error(new MPFBadRequestException("deciderMessage is null"));
+        } else if (StringUtils.isEmpty(deciderMessage.getMessageType())) {
+            return Completable.error(new MPFBadRequestException("message type from deciderMessage is empty"));
+        } else if (StringUtils.isEmpty(deciderMessage.getMessageService())) {
+            return Completable.error(new MPFBadRequestException("message service from deciderMessage is empty"));
+        } else if (deciderMessage.getPayload() == null) {
+            return Completable.error(new MPFBadRequestException("payload from deciderMessage is empty"));
+        }
+        MPFConfigRetriever configRetriever = MPFConfigRetrieverRegistry.getInstance().getTlMpfConfigRetriever();
+
+        return configRetriever.getConfigForMessageType(deciderMessage.getMessageType())
+                .flatMap(messageType -> configRetriever.getConfigForMessageService(deciderMessage.getMessageService()))
+                .flatMapCompletable(messageService -> {
+                    String messageServiceType = messageService.getMessageServiceType();
+                    if (PropertiesUtils.isLocal()
+                            || DECIDER_MESSAGE_SERVICE_TYPE.equalsIgnoreCase(messageServiceType)
+                            || ACTIVITY_MESSAGE_SERVICE_TYPE.equalsIgnoreCase(messageServiceType)) {
+                        return Completable.complete();
+                    } else {
+
+                        if (NOTIFICATION_MESSAGE_SERVICE_TYPE.equalsIgnoreCase(messageServiceType)) {
+                            String errMsg = "decider message can't send message to notification message service, "
+                                    + "please use facts";
+                            return Completable.error(new MPFBadRequestException(errMsg));
+                        } else {
+                            String errMsg = String.format("Invalid message service type: %s", messageServiceType);
+                            return Completable.error(new MPFInternalServerErrorException(errMsg));
+                        }
+                    }
+                });
+    }
+
+    /**
+     * Validate start message processing request
+     * @param messageType       - message type
+     * @param messageService    - destination message service
+     * @param payload           - payload
+     * @return  Completable
+     */
+    public static Completable validateStartMessageProcessingRequest(String messageType, String messageService,
+                                                                    TLObject payload) {
+
+        if (StringUtils.isEmpty(messageType) || StringUtils.isEmpty(messageService)) {
+            String errMsg = String.format("Empty messageType: %s or messageService: %s", messageType, messageService);
+            return Completable.error(new MPFBadRequestException(errMsg));
+        } else if (payload == null) {
+            return Completable.error(new MPFBadRequestException("empty payload"));
+        }
+
+        MPFConfigRetriever mpfConfigRetriever = MPFConfigRetrieverRegistry.getInstance().getTlMpfConfigRetriever();
+        return mpfConfigRetriever.getConfigForMessageType(messageType)
+                .flatMap(existedMessageType -> mpfConfigRetriever.getConfigForMessageService(messageService))
+                .flatMapCompletable(existedMessageService -> {
+                    String messageServiceType = existedMessageService.getMessageServiceType();
+                    if (!PropertiesUtils.isLocal()
+                            && !DECIDER_MESSAGE_SERVICE_TYPE.equalsIgnoreCase(messageServiceType)) {
+                        String errMsg = String.format("Message service to start message processing: %s is not valid, "
+                                + "should be decider message service", messageServiceType);
+                        return Completable.error(new MPFBadRequestException(errMsg));
+                    } else {
+                        return Completable.complete();
+                    }
+                });
+    }
+
+    /**
+     * Validate the publish fact request
+     * @param messageType   - message type
+     * @param payload       - payload
+     * @return  Completable
+     */
+    public static Completable validatePublishFactRequest(String messageType, TLObject payload) {
+        if (StringUtils.isEmpty(messageType)) {
+            String errMsg = String.format("Empty messageType: %s", messageType);
+            return Completable.error(new MPFBadRequestException(errMsg));
+        } else if (payload == null) {
+            return Completable.error(new MPFBadRequestException("empty payload"));
+        }
+        return MPFConfigRetrieverRegistry.getInstance()
+                .getTlMpfConfigRetriever()
+                .getConfigForMessageType(messageType)
+                .ignoreElement();
+    }
+}

@@ -86,28 +86,31 @@ async function scanLatest(context, event) {
 async function query(context, event) {
     const readContext = context.worldview().tldb().createReadContext();
 
-    const tldbTerm = context.worldview().tldb().createQueryTerm()
-        .withComparisonOperator('EQ')
-        .withSchemaId('schemaId')
-        .withAttributeName('attributeName')
-        .withConstants(['constant']);
-
-    const tldbFtsInfo = tldbTerm.createTLDBFtsInfo()
-        .withValue('value')
-        .withPageIndex(1)
-        .withSortFields({ 'sortField': 'ASCENDING'});
-
-    tldbTerm.setFtsInfo(tldbFtsInfo);
-
-    const tldbPredicate = context.worldview().tldb().createQueryPredicate()
-        .withLogicalOperator('AND')
-        .withClauses([tldbTerm]);
-
-    const tldbQuery = context.worldview().tldb().createQuery()
-        .withMaximumResults(50)
-        .withKeyFormat('PRIMARY_KEY')
-        .withPagingInfo('pagingInfo')
-        .withPredicates([tldbPredicate]);
+    const tldbQuery = {
+        'maximumResults': 50,
+        'keyFormat': 'PRIMARY_KEY',
+        'pagingInfo': 'pagingInfo',
+        'predicates': [{
+            'type': 'PREDICATE',
+            'logicalOperator': 'AND',
+            'clauses': [{
+                'type': 'TERM',
+                'comparisonOperator': 'EQ',
+                'schemaId': 'schemaId',
+                'attributeName': 'attributeName',
+                'constants': ['constant'],
+                'ftsInfo': {
+                    'value': 'value',
+                    'pageIndex': 1,
+                    'sortField': {
+                        'sortFieldMap': {
+                            'sortField': 'ASCENDING'
+                        }
+                    }
+                }
+            }]
+        }]
+    };
 
     return await context.worldview().tldb().query(tldbQuery, readContext);
 }
@@ -116,28 +119,31 @@ async function query(context, event) {
 async function queryLatest(context, event) {
     const readContext = context.worldview().tldb().createReadContext();
 
-    const tldbTerm = context.worldview().tldb().createQueryTerm();
-    tldbTerm.setComparisonOperator('GE');
-    tldbTerm.setSchemaId('schemaId');
-    tldbTerm.setAttributeName('attributeName');
-    tldbTerm.setConstants(['constant']);
-
-    const tldbFtsInfo = tldbTerm.createTLDBFtsInfo();
-    tldbFtsInfo.setValue('value');
-    tldbFtsInfo.setPageIndex(1);
-    tldbFtsInfo.setSortFields({ 'sortField': 'DESCENDING'});
-
-    tldbTerm.setFtsInfo(tldbFtsInfo);
-
-    const tldbPredicate = context.worldview().tldb().createQueryPredicate();
-    tldbPredicate.setLogicalOperator('OR');
-    tldbPredicate.addClause(tldbTerm);
-
-    const tldbQuery = context.worldview().tldb().createQuery();
-    tldbQuery.setMaximumResults(50);
-    tldbQuery.setKeyFormat('PRIMARY_KEY');
-    tldbQuery.setPagingInfo('pagingInfo');
-    tldbQuery.addPredicate(tldbPredicate);
+    const tldbQuery = {
+        'maximumResults': 50,
+        'pagingInfo': 'pagingInfo',
+        'keyFormat': 'PRIMARY_KEY',
+        'predicates': [{
+            'type': 'PREDICATE',
+            'logicalOperator': 'OR',
+            'clauses': [{
+                'type': 'TERM',
+                'comparisonOperator': 'GE',
+                'schemaId': 'schemaId',
+                'attributeName': 'attributeName',
+                'constants': ['constant'],
+                'ftsInfo': {
+                    'value': 'value',
+                    'pageIndex': 1,
+                    'sortField': {
+                        'sortFieldMap': {
+                            'sortField': 'DESCENDING'
+                        }
+                    }
+                }
+            }]
+        }]
+    };
 
     return await context.worldview().tldb().queryLatest(tldbQuery, readContext);
 }

@@ -38,6 +38,21 @@ public class S3ClientRxFactory extends ClientFactory {
         super.clientClasses = Arrays.asList(software.amazon.awssdk.services.s3.S3Client.class, S3AsyncClient.class);
     }
 
+    /**
+     *
+     * @param contextLogger the contextlogger
+     * @param eventHeaders the event headers
+     * @param moduleContext the moduleContext
+     * @param vertx the vertx to use
+     */
+    public S3ClientRxFactory(ContextLogger contextLogger,
+                             EventHeaders eventHeaders,
+                             ModuleContext moduleContext,
+                             Vertx vertx) {
+        super(contextLogger, eventHeaders, moduleContext, vertx);
+        this.dnpContextRx = null;
+        super.clientClasses = Arrays.asList(software.amazon.awssdk.services.s3.S3Client.class, S3AsyncClient.class);
+    }
 
     /**
      * {@inheritDoc}

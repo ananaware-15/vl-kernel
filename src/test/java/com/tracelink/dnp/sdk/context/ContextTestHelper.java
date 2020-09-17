@@ -103,7 +103,8 @@ public class ContextTestHelper {
                     ArgumentMatchers.any(Vertx.class),
                     ArgumentMatchers.any(EventHeaders.class),
                     ArgumentMatchers.any(ContextLogger.class),
-                    ArgumentMatchers.any(ModuleContext.class));
+                    ArgumentMatchers.any(ModuleContext.class),
+                    ArgumentMatchers.any());
             PowerMockito.doReturn(elasticSearchClientRx).when(DnpContextRxImpl.class,
                     "getElasticSearch",
                     ArgumentMatchers.any(Vertx.class),

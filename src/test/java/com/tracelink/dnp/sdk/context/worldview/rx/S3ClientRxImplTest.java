@@ -5,13 +5,11 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.s3.ListS3ObjectsResponse;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
-import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.ForbiddenException;
 import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientTestBase;
 import com.tracelink.dnp.sdk.context.worldview.common.S3MetricRegistry;
-import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -19,12 +17,12 @@ import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.reactivex.Single;
 import io.reactivex.observers.TestObserver;
-import io.vertx.reactivex.core.Vertx;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.backends.BackendRegistries;
+import io.vertx.reactivex.core.Vertx;
 import org.junit.Assert;
-import org.junit.Before;
 import org.junit.BeforeClass;
+import org.junit.Ignore;
 import org.junit.Test;
 import org.mockito.Mock;
 import org.mockito.Mockito;
@@ -47,6 +45,7 @@ import static org.junit.Assert.assertNotNull;
 /**
  * Tests for the S3ClientRxImpl class
  */
+@Ignore("Ignored until localstack can run on cluster - TLNK-18542")
 public class S3ClientRxImplTest extends S3ClientTestBase {
     static S3ClientRxImpl s3ClientRxUnderTest;
     static String appName = "s3ClientAppRx-Tester";
@@ -168,12 +167,10 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         Assert.assertNull(err2[0]);
     }
 
-    @Before
-    public void beforeEach() {
-    }
-
     @Test
-    public void getPresignedUrlAuthorizedTest() {
+    public void testGetPresignedUrl_Authorized() {
+        // make opa return true (approving the action)
+        Mockito.when(dnpPolicyClientRxImplMock.verify("worldview.presignedURLpolicy")).thenReturn(Single.just(true));
         Single<String> single = s3ClientRxUnderTest.getPresignedUrl(S3TypeEnum.DYNAMIC, "test-json-object", 10);
         TestObserver<String> testObserver = single.test();
         testObserver.awaitTerminalEvent();
@@ -184,7 +181,8 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
     }
 
     @Test
-    public void getPresignedUrlUnAuthorizedTest() {
+    public void testGetPresignedUrl_UnAuthorized() {
+        // make opa return false (disapproving the action)
         Mockito.when(dnpPolicyClientRxImplMock.verify("worldview.presignedURLpolicy")).thenReturn(Single.just(false));
         Single<String> single = s3ClientRxUnderTest.getPresignedUrl(S3TypeEnum.DYNAMIC, "test-json-object", 10);
         TestObserver<String> testObserver = single.test();
@@ -1237,26 +1235,6 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
               .doOnError(t -> err[0] = t)
               .test().awaitCount(1);
         Assert.assertEquals(204, abortMultipartUploadResponse[0].sdkHttpResponse().statusCode());
-    }
-
-    @Test
-    public void testGetPresignedUrl() throws Exception {
-        byte[] testBytes = "Test Data".getBytes();
-        putObjectForTesting(testBytes, s3OptionsMock);
-
-        String[] string = {null};
-        Throwable[] err = {null};
-        Single<String> single = s3ClientRxUnderTest.getPresignedUrl(S3TypeEnum.DYNAMIC, testName.getMethodName(), 10);
-        single.doOnSuccess(m -> string[0] = m)
-              .doOnError(t -> err[0] = t)
-              .test().awaitCount(1);
-        assertNotNull(string[0]);
-
-
-        Single<byte[]> bytes = s3ClientRxUnderTest.getPresignedObjectBytes(string[0]);
-        Assert.assertTrue(string[0].startsWith("https://devkubvir-devtest03-dnp-dynamic.s3.amazonaws.com/dynamic/default/s3ClientAppRx-Tester/testGetPresignedUrl?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Date="));
-        Assert.assertTrue(string[0].contains("X-Amz-Credential="));
-        Assert.assertTrue(string[0].contains("X-Amz-Signature="));
     }
 
     // helpers

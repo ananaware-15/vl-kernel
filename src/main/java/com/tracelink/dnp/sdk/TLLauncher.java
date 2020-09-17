@@ -18,9 +18,11 @@ import java.io.InputStream;
 import java.net.URL;
 import java.nio.file.Paths;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public class TLLauncher extends Launcher {
     private IgniteClusterManager clusterManager;
+    private static AtomicBoolean shutdownInitiated = new AtomicBoolean();
 
     /**
      * Main entrypoint for program
@@ -90,15 +92,25 @@ public class TLLauncher extends Launcher {
     public void afterStartingVertx(Vertx vertx) {
         if (!new PropertiesUtils().isLocal()) {
             UUID localNodeId = UUID.fromString(clusterManager.getNodeId());
+            String nodeInfo = clusterManager.getNodeInfo().toString();
             vertx.setPeriodic(2000L, aLong -> {
                 boolean active = Try.success(true)
                         .map(() -> clusterManager.getIgniteInstance().cluster().pingNode(localNodeId))
                         .orElse(false);
                 if (!active) {
-                    System.out.printf("%s with nodeId %s has left the cluster and is not active any more. "
-                                    + "Initiating Vertx shutdown...\n",
-                            clusterManager.getNodeInfo().toString(), localNodeId);
-                    vertx.close(closeResult -> System.exit(1));
+                    if (shutdownInitiated.getAndSet(true)) {
+                        //if shutdownInitiated is true no need to invoke System.exit(1). Here just close the vertex.
+                        vertx.close();
+                    } else {
+                        //if shutdownInitiated is false invoke System.exit(1);
+                        System.out.printf("%s with nodeId %s has left the cluster and is not active any more. "
+                                        + "Thread [%s] Initiating Vertx shutdown...\n",
+                                nodeInfo, localNodeId, Thread.currentThread().getName());
+                        vertx.close(closeResult -> {
+                            System.out.println("Exiting the system");
+                            System.exit(1);
+                        });
+                    }
                 }
             });
         }

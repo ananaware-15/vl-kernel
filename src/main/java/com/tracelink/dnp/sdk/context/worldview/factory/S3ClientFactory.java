@@ -7,6 +7,8 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.api.context.worldview.S3Client;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientImpl;
+import com.tracelink.dnp.sdk.context.worldview.common.S3MetricRegistry;
+import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
 import io.vertx.reactivex.core.Vertx;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
 
@@ -30,16 +32,20 @@ public class S3ClientFactory extends ClientFactory {
 
         loadClients(vertx, contextLogger, moduleContext, eventHeaders.dataSpace());
 
+        // init s3 metric registry
+        S3MetricRegistry s3MetricRegistry =
+                new S3MetricRegistry(S3ClientImpl.class, eventHeaders.appName());
+
         return new S3ClientImpl(
                 vertx,
-                eventHeaders.dataSpace(),
-                eventHeaders.appName(),
+                eventHeaders,
+                clientConfig,
                 (software.amazon.awssdk.services.s3.S3Client)
                         coreClients.get(software.amazon.awssdk.services.s3.S3Client.class),
                 (S3AsyncClient) coreClients.get(S3AsyncClient.class),
-                clientConfig,
-                contextLogger,
-                awsHub.getSchemaValidator());
+                s3MetricRegistry,
+                awsHub.getSchemaValidator(),
+                contextLogger);
     }
 
     /**

@@ -1,0 +1,105 @@
+package com.tracelink.dnp.sdk.context.worldview;
+
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
+import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
+import com.tracelink.dnp.sdk.utils.Utils;
+import com.tracelink.dnp.utils.ResourceUtils;
+import io.vertx.core.json.JsonObject;
+import org.junit.BeforeClass;
+import org.junit.ClassRule;
+import org.junit.Ignore;
+import org.junit.Rule;
+import org.junit.rules.TestName;
+import org.testcontainers.containers.localstack.LocalStackContainer;
+import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
+import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider;
+import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
+import software.amazon.awssdk.regions.Region;
+import software.amazon.awssdk.services.s3.S3AsyncClient;
+import software.amazon.awssdk.services.s3.S3Client;
+
+import static java.lang.String.format;
+import static org.testcontainers.containers.localstack.LocalStackContainer.Service.S3;
+
+/**
+ * Base class for s3Client unit test classes.
+ * Sets up the LocalStack (stand-in for AWS s3) and the 2 AWS s3 clients that get
+ * used by s3ClientImpl and s3ClientRxImpl.
+ */
+
+@Ignore("Ignored until localstack can run on cluster - TLNK-18542")
+public class S3ClientTestBase {
+    @ClassRule
+    public static LocalStackContainer localstack = new LocalStackContainer()
+            .withServices(S3);
+
+    //these are used by each s3 client
+    public static ModuleContext moduleContext;
+    public static ContextLogger contextLogger;
+    public static AwsClientConfiguration awsClientConfiguration;
+
+    //AWS s3 clients
+    protected static S3Client awsS3Client; //synchronous s3Client is used by s3ClientRxImpl in few cases
+    protected static S3AsyncClient awsAsyncS3Client;
+
+    @BeforeClass
+    public static void before() {
+        System.out.println("*************************************************************");
+        System.out.println(format("**** Begin Test %s", S3ClientTestBase.class.getSimpleName()));
+        System.out.println("**** Any warning and errors after this point are expected");
+        System.out.println("*************************************************************");
+        AwsCredentialsProvider awsCredsProvider = StaticCredentialsProvider.create(AwsBasicCredentials.create(
+                localstack.getAccessKey(), localstack.getSecretKey()
+        ));
+        java.net.URI awsEndpointOverride = localstack.getEndpointOverride(S3);
+        String awsRegion = localstack.getRegion();
+
+        //create an asynchronous AWS S3 Client that talks to LocalStack instance
+        awsAsyncS3Client = S3AsyncClient
+                .builder()
+                .endpointOverride(awsEndpointOverride)
+                .credentialsProvider(awsCredsProvider)
+                .region(Region.of(awsRegion))
+                .build();
+
+        //create a synchronous AWS s3 client that talks to localstack
+        awsS3Client = S3Client
+                .builder()
+                .endpointOverride(awsEndpointOverride)
+                .credentialsProvider(awsCredsProvider)
+                .region(Region.of(awsRegion))
+                .build();
+
+        //in the LocalStack instance create the bucket for these tests
+        awsAsyncS3Client.createBucket((b) -> b.bucket("devkubvir-devtest03-dnp-dynamic"));
+
+        //load the s3 config
+        String s3config = ResourceUtils.loadResource("/unittest-s3-config.json");
+        JsonObject moduleContextConfig = new JsonObject();
+        moduleContextConfig.put("aws", s3config);
+
+        //create the module context
+        moduleContext = ModuleContext.fromConfig(moduleContextConfig);
+        //create ContextLogger
+        contextLogger = Utils.createStartUpLogger(S3ClientImplTest.class, moduleContext);
+        //create the AwsClientConfiguration
+        awsClientConfiguration = AwsClientConfigRegistry.getConfig(contextLogger, moduleContext);
+
+        boolean isAccessControlEnabled = awsClientConfiguration.getS3Configuration().getEnableAccessControl();
+        System.out.println("isAccessControlEnabled = " + isAccessControlEnabled);
+    }
+
+    @Rule
+    public TestName testName = new TestName();
+
+    /**
+     * returns the name of the currently executing test method
+     *
+     * @return
+     */
+    public String getTestName() {
+        return testName.getMethodName();
+    }
+}

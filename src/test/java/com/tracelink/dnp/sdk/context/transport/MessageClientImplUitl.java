@@ -41,7 +41,6 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import software.amazon.awssdk.awscore.exception.AwsServiceException;
 
-import static com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImplTest.AWS_SERVICE_EXCEPTION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.KAFKA_ERROR_THROWN;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessageInternal;
@@ -78,6 +77,9 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
         ProducerRegistry.class, MPFConfigRetrieverRegistry.class, Producer.class, Object.class})
 public class MessageClientImplUitl extends MPFTestBaseHelper {
 
+    public static final String APP_NAME = "app-name";
+    public static final String AWS_SERVICE_EXCEPTION = "aws service exception.";
+    public static final String NO_SUCH_ELEMENT_EXCEPTION = "Predicate does not hold for ";
     private static ModuleContext moduleContext;
     private static ContextLogger contextLogger;
     private static MPFS3HelperImpl mpfs3HelperImpl;

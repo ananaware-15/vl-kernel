@@ -50,7 +50,9 @@ public class AwsHub {
 
         // fetch the app schemas
         schemasRepo.getListOfTypesAndRelationshipsSchemasForApp(moduleContext.getAppName())
-                .doOnSuccess(schemas -> this.schemaValidator.loadSchemas(schemas))
+                .filter(schemas -> schemas.size() > 0)
+                .doOnSuccess(schemas -> this.schemaValidator.loadSchema(
+                        schemaValidator.toRegistryInfoList(schemas).get()))
                 .doOnError(throwable -> contextLogger.error("Failed to initialize SchemaValidator", throwable))
                 .subscribeOn(Schedulers.io())
                 .blockingGet();
@@ -82,10 +84,10 @@ public class AwsHub {
      * Returns S3ClientRx if exists in the clients
      * Creates, stores and returns S3ClientRx w/ preconfigured DnpContext attributes if it does not exists in cache
      *
-     * @param dataspace dataspace
+     * @param dataspace     dataspace
      * @param clientFactory Factory class that has details on how to build the client
-     * @param clientClass clientClass
-     * @param <T> generic type for client
+     * @param clientClass   clientClass
+     * @param <T>           generic type for client
      * @param contextLogger context logger {@link ContextLogger}
      * @return Client client
      */
@@ -129,10 +131,10 @@ public class AwsHub {
     /**
      * Get client from cache
      *
-     * @param region    AwsRegion
-     * @param dataspace dataspace
-     * @param clientClass clientClass
-     * @param <T> generic type for client
+     * @param region        AwsRegion
+     * @param dataspace     dataspace
+     * @param clientClass   clientClass
+     * @param <T>           generic type for client
      * @param contextLogger context logger {@link ContextLogger}
      * @return Client instance
      */

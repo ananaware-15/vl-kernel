@@ -13,7 +13,6 @@ import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Single;
 import org.junit.Before;
 import org.junit.Test;
@@ -51,16 +50,8 @@ public class DnpContextBuilderTest extends ContextTestHelper {
         Whitebox.setInternalState(MPFConfigRetrieverRegistry.getInstance(), "initialized", true);
         Whitebox.setInternalState(ProducerRegistry.getInstance(), "initialized", true);
 
-        defaultConfig = new JsonObject();
-        defaultConfig.put("initialOwner", "test");
-        defaultConfig.put("initialInternalDataSpace", "test");
-        defaultConfig.put("initialOutboundDataSpace", "test");
-
-        header = createRequestHeader("foo:foo-bar:v1");
         mockTLDBClientRxInit();
         TLDBDelegatorsCache.getInstance().init(vertx);
-
-        moduleContext = buildModuleContext(defaultConfig);
     }
 
     @Test

@@ -1,9 +1,7 @@
 package com.tracelink.dnp.sdk.context;
 
-import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
@@ -24,6 +22,8 @@ import io.reactivex.Maybe;
 import io.reactivex.MaybeSource;
 import io.reactivex.functions.Function;
 import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.lang3.builder.EqualsBuilder;
+import org.apache.commons.lang3.builder.HashCodeBuilder;
 
 @SuppressWarnings("rawtypes")
 public class DnpContextBuilder {
@@ -101,6 +101,7 @@ public class DnpContextBuilder {
                 .withConfig(getConfig())
                 .withHeader(getHeader())
                 .withLogger(getLogger())
+                .withModuleContext(getModuleContext())
                 .withVaultKeyLoader(getVaultKeyLoader())
                 .withOpaClient(getOpaClient())
                 .withPolicyLoader(getPolicyLoader())
@@ -232,5 +233,56 @@ public class DnpContextBuilder {
                 .map(TLContext.class::cast)
                 .onErrorResumeNext((Function<? super Throwable, ? extends MaybeSource<? extends TLContext>>) ex ->
                         Maybe.error(new DnpContextInitializationException(BuilderType.JS, ex)));
+    }
+
+    /**
+     * Indicates whether some other object is "equal to" this one.
+     *
+     * @param other - The reference object with which to compare
+     * @return {@code true} if this object is the same as the obj argument; {@code false} otherwise
+     */
+    @Override
+    public boolean equals(Object other) {
+        if (this == other) {
+            return true;
+        }
+
+        if (!(other instanceof DnpContextBuilder)) {
+            return false;
+        }
+
+        DnpContextBuilder builder = (DnpContextBuilder) other;
+
+        return new EqualsBuilder()
+                .append(builderType, builder.builderType)
+                .append(config, builder.config)
+                .append(header, builder.header)
+                .append(logger, builder.logger)
+                .append(moduleContext, builder.moduleContext)
+                .append(vaultKeyLoader, builder.vaultKeyLoader)
+                .append(policyLoader, builder.policyLoader)
+                .append(opaClient, builder.opaClient)
+                .append(vertx, builder.vertx)
+                .isEquals();
+    }
+
+    /**
+     * Returns a hash code value for the object.
+     *
+     * @return A hash code value for this object
+     */
+    @Override
+    public int hashCode() {
+        return new HashCodeBuilder(17, 37)
+                .append(builderType)
+                .append(config)
+                .append(header)
+                .append(logger)
+                .append(moduleContext)
+                .append(vaultKeyLoader)
+                .append(policyLoader)
+                .append(opaClient)
+                .append(vertx)
+                .toHashCode();
     }
 }

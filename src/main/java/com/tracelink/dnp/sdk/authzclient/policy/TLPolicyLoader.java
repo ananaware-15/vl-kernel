@@ -15,6 +15,7 @@ import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.HashMap;
@@ -64,8 +65,8 @@ public class TLPolicyLoader {
     }
 
     public void addCurrentPolicies(Map<String, String> currentPolicies) {
-        defaultLogger.info("Currently setting the policies: " + currentPolicies.size());
-        currentPolicies.putAll(currentPolicies);
+        defaultLogger.debug("Currently setting the policies: {}", currentPolicies.size());
+        this.currentPolicies.putAll(currentPolicies);
     }
 
     /**
@@ -260,8 +261,10 @@ public class TLPolicyLoader {
      * @return completable
      */
     public Completable initializePolicyMapFromOpa() {
-        defaultLogger.debug("Initial size of currentPolicyMap", currentPolicies.size());
-        if (applicationName.equalsIgnoreCase("authorization-manager") && currentPolicies.size() == 0) {
+        defaultLogger.debug("Initial size of currentPolicyMap: {}", currentPolicies.size());
+
+        if (StringUtils.equalsIgnoreCase(applicationName, AUTHORIZATION_MANAGER_APP_NAME)
+                && currentPolicies.size() == 0) {
             defaultLogger.debug("Going to fetch policies from OPA");
             return opaClient.getAllPolicies()
                     .doOnError(err -> defaultLogger.error("Error in calling OPA client", err))

@@ -3,10 +3,15 @@ package com.tracelink.dnp.sdk.context;
 import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.transport.TransportClient;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.S3Client;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
+import com.tracelink.dnp.pojos.headers.HeaderContextV2;
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
+import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
+import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
@@ -16,11 +21,13 @@ import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.sm.VaultClient;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.JsonObject;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Maybe;
 import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
+import io.vertx.reactivex.core.eventbus.EventBus;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
 import org.junit.Before;
 import org.mockito.ArgumentMatchers;
@@ -28,12 +35,37 @@ import org.mockito.Mock;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 
+import static com.tracelink.dnp.utils.DnpUtils.utcNow;
+import static com.tracelink.dnp.utils.DnpUtils.uuid;
+import static org.powermock.api.mockito.PowerMockito.mock;
+
 @PrepareForTest({DnpContextImpl.class, DnpContextRxImpl.class, BackendRegistries.class, DefaultMetricRegistry.class,
         MPFConfigRetrieverRegistry.class, ProducerRegistry.class,
         KafkaProducer.class, MPFMessagePipelineManagerRegistry.class, SMClientRxFactory.class})
 public class ContextTestHelper {
 
+    protected JsonObject defaultConfig;
+    protected HeadersInternalRequestHeaderV2 header;
+    protected ModuleContext moduleContext;
     protected MetricTestUtils metricTestUtils;
+
+    @Mock
+    protected ContextLogger contextLogger;
+
+    @Mock
+    protected Vertx vertx;
+
+    @Mock
+    protected EventBus eventBus;
+
+    @Mock
+    protected TLOpaClient opaClient;
+
+    @Mock
+    protected TLPolicyLoader policyLoader;
+
+    @Mock
+    protected VaultKeyLoader vaultKeyLoader;
 
     @Mock
     protected Counter processEventSuccess;
@@ -52,6 +84,22 @@ public class ContextTestHelper {
         mockS3ClientRx();
 
         mockSecretClientRx();
+
+        contextLogger = mock(ContextLogger.class);
+        vertx = mock(Vertx.class);
+        eventBus = mock(EventBus.class);
+        vaultKeyLoader = mock(VaultKeyLoader.class);
+        policyLoader = mock(TLPolicyLoader.class);
+        opaClient = mock(TLOpaClient.class);
+        PowerMockito.when(vertx.eventBus()).thenReturn(eventBus);
+
+        defaultConfig = new JsonObject();
+        defaultConfig.put("initialOwner", "test");
+        defaultConfig.put("initialInternalDataSpace", "test");
+        defaultConfig.put("initialOutboundDataSpace", "test");
+
+        header = createRequestHeader("foo:foo-bar:v1");
+        moduleContext = buildModuleContext(defaultConfig);
 
         processEventSuccess = PowerMockito.mock(Counter.class);
         processEventFailed = PowerMockito.mock(Counter.class);
@@ -106,5 +154,56 @@ public class ContextTestHelper {
                         ArgumentMatchers.any(DnpContextBuilder.class),
                         ArgumentMatchers.any(TransportClientRx.class),
                         ArgumentMatchers.any(ConfigurationClient.class)));
+    }
+
+    protected DnpContextBuilder fillContextBuilder(DnpContextBuilder builder) {
+        return builder.withConfig(defaultConfig)
+                .withHeader(header)
+                .withLogger(contextLogger)
+                .withModuleContext(moduleContext)
+                .withVaultKeyLoader(vaultKeyLoader)
+                .withOpaClient(opaClient)
+                .withPolicyLoader(policyLoader)
+                .withVertx(vertx);
+    }
+
+    protected ModuleContext buildModuleContext(JsonObject moduleConfig) {
+        io.vertx.core.json.JsonObject config = new io.vertx.core.json.JsonObject();
+        config.put("deploymentName", "dep1");
+        config.put("provider", "tracelink");
+        config.put("moduleName", "module-unit-test");
+        config.put("buildName", "build1");
+        config.put("appName", "test");
+        config.put("applicationId", uuid());
+        config.put("deployedAt", ".");
+        config.put("moduleConfigMap", new io.vertx.core.json.JsonObject(moduleConfig.getMap()));
+
+        return ModuleContext.fromConfig(config);
+    }
+
+    protected HeadersInternalRequestHeaderV2 createRequestHeader(String eventName) {
+        return new HeadersInternalRequestHeaderV2()
+                .withContext(createHeaderContext())
+                .withDataspace("default")
+                .withEventName(eventName)
+                .withLicensePlate("XXYY");
+    }
+
+    protected HeadersInternalResponseHeaderV2 createResponseHeader(String eventName) {
+        return new HeadersInternalResponseHeaderV2()
+                .withContext(createHeaderContext())
+                .withDataspace("default")
+                .withEventName(eventName)
+                .withLicensePlate("XXYY");
+    }
+
+    private HeaderContextV2 createHeaderContext() {
+        return new HeaderContextV2()
+                .withAuthzToken("Authz")
+                .withEventId(uuid())
+                .withOwnerId(uuid())
+                .withPublisher(uuid())
+                .withAppName("qe")
+                .withTimestamp(utcNow());
     }
 }

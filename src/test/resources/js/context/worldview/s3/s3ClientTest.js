@@ -41,6 +41,9 @@ async function handleEvent(context, event) {
         case 'createMultipartUpload':
             return await createMultipartUpload(s3, event);
 
+        case 'uploadPart':
+            return await uploadPart(s3, event);
+
         default:
             throw new Error('Invalid event type: ' + event.type);
     }
@@ -177,9 +180,14 @@ async function presigned(s3, event) {
 
 async function createMultipartUpload(s3, event) {
     let good = await s3.createMultipartUpload(event.s3Type, event.key);
- //   let bad = await s3.createMultipartUpload(event.s3Type, event.key + 'blah')
     return {
         'good': JSON.stringify(good),
-   //     'bad': JSON.stringify(bad)
+    };
+}
+
+async function uploadPart(s3, event) {
+    let good = await s3.uploadPart(event.s3Type, event.key, event.buffer, event.partNumber, event.uploadId);
+    return {
+        'good': JSON.stringify(good),
     };
 }

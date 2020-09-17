@@ -9,6 +9,8 @@
 package com.tracelink.dnp.sdk.config;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
+import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.AppMessageInfo;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.MessageService;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev1.MessageTopic;
@@ -48,11 +50,14 @@ public class MPFConfigRetrieverImpl implements MPFConfigRetriever {
     @Override
     public Single<MessageType> getConfigForMessageType(String messageTypeFQN) {
         return redisWrapper.rxGetHashFieldValue(MESSAGE_TYPE_CONFIG_TABLE, messageTypeFQN)
-                .doOnError(err -> {
+                .onErrorResumeNext(err -> {
+                    String errMsg;
                     if (err instanceof KeyNotFoundException) {
-                        throw new IllegalArgumentException(
-                                String.format("The config for Message Type: %s doesn't exist.", messageTypeFQN),
-                                err);
+                        errMsg = String.format("The config for Message Type: %s doesn't exist.", messageTypeFQN);
+                        return Single.error(new MPFBadRequestException(errMsg));
+                    } else {
+                        errMsg = String.format("Fail to get config for Message Type: %s", messageTypeFQN);
+                        return Single.error(new MPFInternalServerErrorException(errMsg));
                     }
                 })
                 .flatMap(messageType -> Json.decodeValue(messageType, MessageType.class)
@@ -62,11 +67,14 @@ public class MPFConfigRetrieverImpl implements MPFConfigRetriever {
     @Override
     public Single<MessageService> getConfigForMessageService(String messageServiceFQN) {
         return redisWrapper.rxGetHashFieldValue(MESSAGE_SERVICE_CONFIG_TABLE, messageServiceFQN)
-                .doOnError(err -> {
+                .onErrorResumeNext(err -> {
+                    String errMsg;
                     if (err instanceof KeyNotFoundException) {
-                        throw new IllegalArgumentException(
-                                String.format("The config for Message Service: %s doesn't exist.", messageServiceFQN),
-                                err);
+                        errMsg = String.format("The config for Message Service: %s doesn't exist.", messageServiceFQN);
+                        return Single.error(new MPFBadRequestException(errMsg));
+                    } else {
+                        errMsg = String.format("Fail to get config for Message Service: %s", messageServiceFQN);
+                        return Single.error(new MPFInternalServerErrorException(errMsg));
                     }
                 })
                 .flatMap(messageService -> Json.decodeValue(messageService, MessageService.class)
@@ -76,11 +84,14 @@ public class MPFConfigRetrieverImpl implements MPFConfigRetriever {
     @Override
     public Single<MessageTopic> getConfigForMessageTopic(String messageTopicFQN) {
         return redisWrapper.rxGetHashFieldValue(MESSAGE_TOPIC_CONFIG_TABLE, messageTopicFQN)
-                .doOnError(err -> {
+                .onErrorResumeNext(err -> {
+                    String errMsg;
                     if (err instanceof KeyNotFoundException) {
-                        throw new IllegalArgumentException(
-                                String.format("The config for Message Topic: %s doesn't exist.", messageTopicFQN),
-                                err);
+                        errMsg = String.format("The config for Message Topic: %s doesn't exist.", messageTopicFQN);
+                        return Single.error(new MPFBadRequestException(errMsg));
+                    } else {
+                        errMsg = String.format("Fail to get config for Message Topic: %s", messageTopicFQN);
+                        return Single.error(new MPFInternalServerErrorException(errMsg));
                     }
                 })
                 .flatMap(messageTopic -> Json.decodeValue(messageTopic, MessageTopic.class)
@@ -90,11 +101,14 @@ public class MPFConfigRetrieverImpl implements MPFConfigRetriever {
     @Override
     public Single<AppMessageInfo> getConfigForAppMesssageInfo(String appName) {
         return redisWrapper.rxGetHashFieldValue(APP_MESSAGE_INFO_TABLE, appName)
-                .doOnError(err -> {
+                .onErrorResumeNext(err -> {
+                    String errMsg;
                     if (err instanceof KeyNotFoundException) {
-                        throw new IllegalArgumentException(
-                                String.format("The Message config for App: %s doesn't exist.", appName),
-                                err);
+                        errMsg = String.format("The Message config for App: %s doesn't exist.", appName);
+                        return Single.error(new MPFBadRequestException(errMsg));
+                    } else {
+                        errMsg = String.format("Fail to get Message config for App: %s", appName);
+                        return Single.error(new MPFInternalServerErrorException(errMsg));
                     }
                 })
                 .flatMap(appMessageInfo -> Json.decodeValue(appMessageInfo, AppMessageInfo.class)

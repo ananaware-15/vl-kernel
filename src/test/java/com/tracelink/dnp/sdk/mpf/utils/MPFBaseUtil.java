@@ -1,0 +1,360 @@
+/*
+ * Copyright (C) 2020. TraceLink Inc.
+ * All rights reserved.
+ * www.tracelink.com
+ */
+
+package com.tracelink.dnp.sdk.mpf.utils;
+
+import com.tracelink.dnp.api.TLObject;
+import com.tracelink.dnp.api.context.messages.MPFMessageClass;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.AppMessageInfo;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.MessagePipeline;
+import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.MessageService;
+import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev1.MessageType;
+import com.tracelink.dnp.pojos.headers.HeaderContextV2;
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
+import com.tracelink.dnp.sdk.mpf.message.MPFContextInternal;
+import com.tracelink.dnp.sdk.mpf.message.MPFHeaderInternal;
+import com.tracelink.dnp.sdk.mpf.message.MPFKafkaMessageInternal;
+import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
+import com.tracelink.dnp.sdk.mpf.message.history.MPFHistoryEntryInternal;
+import com.tracelink.dnp.sdk.mpf.message.history.MPFHistoryInternal;
+import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackEntryInternal;
+import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackInternal;
+import io.vertx.kafka.client.producer.RecordMetadata;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Base Test class for MPF Test classes that share common helper methods, configs and constants.
+ *
+ * Create 08JUL2020
+ * @author jlaske
+ */
+public class MPFBaseUtil {
+    public static final String APP_NAME = "app-name";
+    public static final String MOCK_DEPLOYMENT_ID = "mockDeploymentId";
+    public static final String MOCK_MODULE_NAME = "ammodule";
+    public static final String MOCK_PROVIDER = "tracelink";
+    public static final String MOCK_BUILD_NAME = "ambuild";
+    public static final String MOCK_APPLICATION_NAME = "application-manager";
+
+    public static final String MOCK_S3_BUCKET = "platinum-olymtest01-dnp-dynamic";
+    public static final String MOCK_SEED_FILE_PATH = "seeddata/applicationmanagerdep-seed.json";
+    public static final String MOCK_INITIAL_OUTBOUND_DATASPACE = "default";
+    public static final String MOCK_INITIAL_OWNER = "prometheus";
+
+    public static final String FACT_MESSAGE_TYPE = APP_NAME +":fact:v1";
+    public static final String DECIDER_MESSAGE_TYPE = APP_NAME +":decider:v1";
+    public static final String ACTIVITY_MESSAGE_TYPE = APP_NAME +":activity:v1";
+
+    public static final String FACT_MESSAGE_SERVICE = APP_NAME +":fact-service:v1";
+    public static final String DECIDER_MESSAGE_SERVICE = APP_NAME +":decider-service:v1";
+    public static final String ACTIVITY_MESSAGE_SERVICE = APP_NAME +":activity-service:v1";
+
+    public static final String PAYLOAD_SCHEMA_NAME = APP_NAME +":payload:v1";
+
+    public static final String DATASPACE = "dataspace";
+    public static final String LICENSE_PLATE = "licensePlate";
+    public static final String LOCALIZATION_CODE = "localizationCode";
+    public static final String OWNER_ID = "ownerId";
+    public static final String NETWORK_NODE_ID = "networkNodeId";
+    public static final String MOCK_S3_OBJECT_ID = "mockS3ObjectId";
+    public static final String MOCK_S3_OBJECT_VERSION = "mockS3ObjectVersion";
+    public static final String AUTHZ_TOKEN = "authzToken";
+    public static final String PUBLISHER = "publisher";
+    public static final String EVENT_ID = "eventId";
+    public static final String PAYLOAD_URI = "payloadUri";
+    public static final long TIMESTAMP = 1000l;
+    public static final String EVENT_NAME = "eventName";
+    public static final String CORRELATION_ID = "correlationId";
+    public static final String FROM_METHOD = "fromMethod";
+    public static final boolean IS_MOCK = true;
+    public static final String DEAD_LETTER_QUEUE = "deadLetterQueue";
+    public static final String PROVIDER = "provider";
+    public static final String APPLICATION_TYPE = "applicationType";
+    public static final String TOPIC = "topic";
+    public static final String MESSAGE_PIPELINE_NAME = "messagePipelineName";
+    public static final int MAX_MESSAGE_PROCESSING_TIME_IN_MINS = 5;
+    public static final int CONSUMER_MAX_POLL_RECORDS = 100;
+    public static final int CONSUMER_POLL_INTERVAL_MS = 5000;
+    public static final int NUMBER_OF_CONSUMERS = 2;
+    public static final boolean IS_DELETED = false;
+    public static final String OBJECT_TYPE_ID = "objectTypeId";
+    public static final String PUBLIC = "public";
+    public static final int MESSAGE_TYPE_VERSION = 1;
+    public static final String MESSAGE_SERVICE_TYPE = "messageServiceType";
+    public static final String AWS_SERVICE_EXCEPTION = "AwsServiceException thrown";
+    public static final String CONSUMER_GROUP_NAME = "ConsumerGroupName";
+    public static final int PARTITION = 0;
+    public static final String KEY = "key";
+    public static final String KAFKA_ERROR_THROWN = "Kafka error thrown";
+    public static final long CONSUMED_TIME = 1L;
+    public static final long PROCESS_TIME = 1L;
+    public static final long PUBLISH_TIME = 1L;
+    public static final String MPF_DELIMITER = ":";
+    public static final String MPF_DEFAULT_DECIDER_NOTATION = ":*";
+    public static String messageProcessingId = "123456789";
+    public static int historySize = 2;
+
+    public static final String PAYLOAD = "{\n"
+            + "  \"$schema\" : \"http://json-schema.org/draft-04/schema#\",\n"
+            + "  \"title\" : \"analytics:browse-analyticsTransactionIdentifierType-response:v1\",\n"
+            + "  \"type\" : \"object\",\n"
+            + "  \"javaInterfaces\" : [ \"com.tracelink.dnp.api.TLObject\" ],\n"
+            + "  \"properties\" : {\n"
+            + "    \"result\" : {\n"
+            + "      \"title\" : \"Result\",\n"
+            + "      \"description\" : \"String result\",\n"
+            + "      \"type\" : \"string\"\n"
+            + "    }\n"
+            + "  },\n"
+            + "  \"required\" : [ \"result\" ]\n"
+            + "}";
+
+    /**************
+     * Helper methods
+     */
+
+    public static Map<String, Object> getMockDefaultConfigMap() {
+        Map<String, Object> defaultConfigMap = new HashMap<>();
+        Map<String, Object> moduleConfigMap = new HashMap<>();
+        moduleConfigMap.put("s3bucket", MOCK_S3_BUCKET);
+        moduleConfigMap.put("seedFilePath", MOCK_SEED_FILE_PATH);
+        moduleConfigMap.put("initialOutboundDataSpace", MOCK_INITIAL_OUTBOUND_DATASPACE);
+        moduleConfigMap.put("initialOwner", MOCK_INITIAL_OWNER);
+        defaultConfigMap.put("deploymentId", MOCK_DEPLOYMENT_ID);
+        defaultConfigMap.put("moduleName", MOCK_MODULE_NAME);
+        defaultConfigMap.put("provider", MOCK_PROVIDER);
+        defaultConfigMap.put("buildName", MOCK_BUILD_NAME);
+        defaultConfigMap.put("appName", MOCK_APPLICATION_NAME);
+        defaultConfigMap.put("moduleConfigMap", moduleConfigMap);
+        return defaultConfigMap;
+    }
+
+    public static RecordMetadata getMockRecordMetadata() {
+        RecordMetadata recordMetadata = new RecordMetadata();
+        recordMetadata.setPartition(0);
+        recordMetadata.setOffset(0);
+        recordMetadata.setTopic(TOPIC);
+        recordMetadata.setTimestamp(0);
+        recordMetadata.setChecksum(0);
+        return recordMetadata;
+    }
+
+    public static MessageType getFactMessageType() {
+        return getMockMessageType()
+                .withMessageTypeFqn(FACT_MESSAGE_TYPE);
+    }
+
+    public static MessageType getActivityMessageType() {
+        return getMockMessageType()
+                .withMessageTypeFqn(ACTIVITY_MESSAGE_TYPE);
+    }
+
+    public static MessageType getDeciderMessageType() {
+        return getMockMessageType()
+                .withMessageTypeFqn(DECIDER_MESSAGE_TYPE);
+    }
+
+    public static MessageType getMockMessageType() {
+        MessageType messageType = new MessageType()
+                .withPayloadSchemaName(PAYLOAD_SCHEMA_NAME)
+                .withDefaultTopicFqn(TOPIC)
+                .withMessageTypeVersion(MESSAGE_TYPE_VERSION)
+                .withObjectTypeId(OBJECT_TYPE_ID)
+                .withIsDeleted(IS_DELETED)
+                .withReadAccess(PUBLIC)
+                .withWriteAccess(PUBLIC);
+        return messageType;
+    }
+
+    public static MessageService getFactMessageService() {
+        return getMockMessageService()
+                .withMessageServiceFqn(FACT_MESSAGE_SERVICE)
+                .withMessageServiceType("notification");
+    }
+
+    public static MessageService getActivityMessageService() {
+        return getMockMessageService()
+                .withMessageServiceFqn(ACTIVITY_MESSAGE_SERVICE)
+                .withMessageServiceType("activity");
+    }
+
+    public static MessageService getDeciderMessageService() {
+        return getMockMessageService()
+                .withMessageServiceFqn(DECIDER_MESSAGE_SERVICE)
+                .withMessageServiceType("decider");
+    }
+
+    public static MessageService getMockMessageService() {
+        MessageService messageService = new MessageService()
+                .withMessagePipeLineFqn(MESSAGE_PIPELINE_NAME)
+                .withApplicationName(APP_NAME)
+                .withDefaultTopicFqn(TOPIC)
+                .withReadAccess(PUBLIC)
+                .withWriteAccess(PUBLIC)
+                .withIsDeleted(IS_DELETED);
+        return messageService;
+    }
+
+    public static AppMessageInfo getMockAppMessageInfo(){
+        List<MessagePipeline> messagePipelines = new ArrayList<>();
+        messagePipelines.add(getMockMessagePipeline());
+
+        AppMessageInfo appMessageInfo = new AppMessageInfo()
+                .withMessagePipelineList(messagePipelines)
+                .withApplicationName(APP_NAME)
+                .withDeadLetterQueue(DEAD_LETTER_QUEUE)
+                .withProvider(PROVIDER)
+                .withApplicationType(APPLICATION_TYPE);
+        return appMessageInfo;
+    }
+
+    public static MessagePipeline getMockMessagePipeline() {
+        List<String> topicsList = new ArrayList<>();
+        topicsList.add(TOPIC);
+        MessagePipeline messagePipeline = new MessagePipeline()
+                .withMessagePipelineName(MESSAGE_PIPELINE_NAME)
+                .withMaxMessageProcessingTimeInMins(MAX_MESSAGE_PROCESSING_TIME_IN_MINS)
+                .withConsumerMaxPollRecords(CONSUMER_MAX_POLL_RECORDS)
+                .withConsumerPollIntervalMs(CONSUMER_POLL_INTERVAL_MS)
+                .withNumberOfConsumers(NUMBER_OF_CONSUMERS)
+                .withTopicsToPoll(topicsList)
+                .withIsDeleted(IS_DELETED);
+        return messagePipeline;
+    }
+
+    public static HeadersInternalRequestHeaderV2 createMockHeadersInternalRequestHeaderV2() {
+        HeaderContextV2 headerContextV2 = new HeaderContextV2();
+        headerContextV2.setAppName(APP_NAME);
+        headerContextV2.setOwnerId(OWNER_ID);
+        headerContextV2.setAuthzToken(AUTHZ_TOKEN);
+        headerContextV2.setPublisher(PUBLISHER);
+        headerContextV2.setTimestamp(TIMESTAMP);
+        headerContextV2.setEventId(EVENT_ID);
+        headerContextV2.setPayloadUri(PAYLOAD_URI);
+
+        HeadersInternalRequestHeaderV2 headersInternalRequestHeaderV2 = new HeadersInternalRequestHeaderV2();
+        headersInternalRequestHeaderV2.setDataspace(DATASPACE);
+        headersInternalRequestHeaderV2.setLicensePlate(LICENSE_PLATE);
+        headersInternalRequestHeaderV2.setLocalizationCode(LOCALIZATION_CODE);
+        headersInternalRequestHeaderV2.setContext(headerContextV2);
+        headersInternalRequestHeaderV2.setEventName(EVENT_NAME);
+        headersInternalRequestHeaderV2.setCorrelationId(CORRELATION_ID);
+        headersInternalRequestHeaderV2.setFromMethod(FROM_METHOD);
+        headersInternalRequestHeaderV2.setIsMock(IS_MOCK);
+        return headersInternalRequestHeaderV2;
+    }
+
+    public static MPFKafkaMessageInternal createMockDeciderMPFKafkaMessageInternal() {
+        return MessageUtils.createMpfKafkaMessageFromMessageInternal(createMockDeciderMessageInternal());
+    }
+
+    public static MPFKafkaMessageInternal createMockActivityRequestMPFKafkaMessageInternal() {
+        return MessageUtils.createMpfKafkaMessageFromMessageInternal(createMockActivityRequestMessageInternal());
+    }
+
+    public static MPFKafkaMessageInternal createMockFactMPFKafkaMessageInternal() {
+        return MessageUtils.createMpfKafkaMessageFromMessageInternal(createMockFactMessageInternal());
+    }
+
+    public static MessageInternal createMockDeciderMessageInternal() {
+        return DeciderMessageUtils.createStartMessageInternal(createMockDNPMessageHeaderInternal(),
+                DECIDER_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE, new MessagePayload()).blockingGet();
+    }
+
+    public static MessageInternal createMockActivityRequestMessageInternal() {
+        MessageInternal messageInternal = DeciderMessageUtils.createStartMessageInternal(createMockDNPMessageHeaderInternal(),
+                DECIDER_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE, new MessagePayload()).blockingGet();
+
+        MessageUtils.updateMPFContextForHistory(messageInternal);
+        MPFStackEntryInternal stackEntryInternal = new MPFStackEntryInternal();
+        stackEntryInternal.setSequenceNumber(1);
+        stackEntryInternal.setInputMessgeType(messageInternal.getMpfHeaderInternal().getInputMessageType());
+        stackEntryInternal.setMessageClass(MPFMessageClass.REQUEST);
+        stackEntryInternal.setReturnMessageService(messageInternal.getMpfHeaderInternal().getDestinationMessageService());
+        messageInternal.getMpfContextInternal().getMpfStackInternal().getStack().add(stackEntryInternal);
+
+        messageInternal.getMpfHeaderInternal().setInputMessageType(ACTIVITY_MESSAGE_TYPE);
+        messageInternal.getMpfHeaderInternal().setDestinationMessageService(ACTIVITY_MESSAGE_SERVICE);
+        return messageInternal;
+    }
+
+    public static MessageInternal createMockFactMessageInternal() {
+        return NotificationMessageUtils.createFactMessageInternal(createMockDNPMessageHeaderInternal(),
+                FACT_MESSAGE_TYPE, new MessagePayload()).blockingGet();
+    }
+
+    public static MPFHeaderInternal createMockDeciderMPFHeaderInternal() {
+        MPFHeaderInternal mpfHeaderInternal = new MPFHeaderInternal();
+        mpfHeaderInternal.setMessageClass(MPFMessageClass.START_MESSAGE_PROCESSING);
+        mpfHeaderInternal.setInputMessageType(DECIDER_MESSAGE_TYPE);
+        mpfHeaderInternal.setMessageKeyId("1");
+        mpfHeaderInternal.setDestinationMessageService(DECIDER_MESSAGE_SERVICE);
+        mpfHeaderInternal.setPayloadSchemaName(PAYLOAD_SCHEMA_NAME);
+        mpfHeaderInternal.setPublishTime(1l);
+        mpfHeaderInternal.setNeedSkip(false);
+        return mpfHeaderInternal;
+    }
+
+    public static MPFHeaderInternal createMockActivityRequestMPFHeaderInternal() {
+        MPFHeaderInternal mpfHeaderInternal = new MPFHeaderInternal();
+        mpfHeaderInternal.setMessageClass(MPFMessageClass.REQUEST);
+        mpfHeaderInternal.setInputMessageType(ACTIVITY_MESSAGE_TYPE);
+        mpfHeaderInternal.setMessageKeyId("1");
+        mpfHeaderInternal.setDestinationMessageService(ACTIVITY_MESSAGE_SERVICE);
+        mpfHeaderInternal.setPayloadSchemaName(PAYLOAD_SCHEMA_NAME);
+        mpfHeaderInternal.setPublishTime(1l);
+        mpfHeaderInternal.setNeedSkip(false);
+        return mpfHeaderInternal;
+    }
+
+    public static MPFHeaderInternal createMockFactMPFHeaderInternal() {
+        MPFHeaderInternal mpfHeaderInternal = new MPFHeaderInternal();
+        mpfHeaderInternal.setMessageClass(MPFMessageClass.FACT);
+        mpfHeaderInternal.setInputMessageType(FACT_MESSAGE_TYPE);
+        mpfHeaderInternal.setMessageKeyId("1");
+        mpfHeaderInternal.setDestinationMessageService(FACT_MESSAGE_SERVICE);
+        mpfHeaderInternal.setPayloadSchemaName(PAYLOAD_SCHEMA_NAME);
+        mpfHeaderInternal.setPublishTime(1l);
+        mpfHeaderInternal.setNeedSkip(false);
+        return mpfHeaderInternal;
+    }
+
+    public static DNPMessageHeaderInternal createMockDNPMessageHeaderInternal() {
+        DNPMessageHeaderInternal dnpMessageHeaderInternal = new DNPMessageHeaderInternal();
+        dnpMessageHeaderInternal.setDataSpace(DATASPACE);
+        dnpMessageHeaderInternal.setAppName(APP_NAME);
+        dnpMessageHeaderInternal.setLicensePlate(LICENSE_PLATE);
+        dnpMessageHeaderInternal.setLocalizationCode(LOCALIZATION_CODE);
+        dnpMessageHeaderInternal.setOwnerId(OWNER_ID);
+        dnpMessageHeaderInternal.setNetworkNodeId(NETWORK_NODE_ID);
+        return dnpMessageHeaderInternal;
+    }
+
+    public static class MessagePayload implements TLObject {
+        String id;
+        String name;
+
+        public String getId() {
+            return id;
+        }
+
+        public void setId(String id) {
+            this.id = id;
+        }
+
+        public String getName() {
+            return name;
+        }
+
+        public void setName(String name) {
+            this.name = name;
+        }
+    }
+}

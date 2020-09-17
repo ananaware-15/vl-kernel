@@ -43,6 +43,9 @@ import com.tracelink.dnp.sdk.utils.TypeReferenceWrapper;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wvcache.WVCacheConfigurationSettings;
+import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
+
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
@@ -108,6 +111,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     protected final VaultKeyLoader vaultKeyLoader;
     protected final TLOpaClient opaClient;
     protected final TLPolicyLoader policyLoader;
+    protected final Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap;
 
     private final String className;
     private MessageConsumer<String> messageConsumer;
@@ -124,6 +128,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
         this.vaultKeyLoader = builder.getVaultKeyLoader();
         this.opaClient = builder.getOpaClient();
         this.policyLoader = builder.getPolicyLoader();
+        this.memcachedClientDelegateMap = builder.getMemcachedClientDelegateMap();
 
         this.className = getClass().getSimpleName();
         this.eventBus = vertx.eventBus();

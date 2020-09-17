@@ -126,6 +126,7 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
                         .withModuleContext(parent.moduleContext)
                         .withThreadPool(TLBaseVerticle.threadPool)
                         .withVaultKeyLoader(parent.getVaultKeyLoader())
+                        .withMemcachedClientDelegateMap(parent.getMemcachedClientDelegateMap())
                         .withLicensePlate(defaultLogger.getLicensePlate())
                         .buildJs(parent.moduleContext.getPrefix()))
                 .doOnSuccess(eventProcessors::add)

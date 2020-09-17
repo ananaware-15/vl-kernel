@@ -46,8 +46,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     protected VaultKeyLoader vaultKeyLoader = null;
     private TLOpaClient opaClient;
     private TLPolicyLoader policyLoader;
-    private Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap = Maps
-            .newConcurrentMap();
+    private final Map<WVCacheConfigurationSettings, MemcachedClientDelegate>
+            memcachedClientDelegateMap = Maps.newConcurrentMap();
 
     @Override
     protected String getVerticleName() {

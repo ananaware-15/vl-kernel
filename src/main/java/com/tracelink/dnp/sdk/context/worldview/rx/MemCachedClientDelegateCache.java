@@ -8,6 +8,8 @@ import java.util.Map;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 
+import static java.util.Objects.isNull;
+
 public class MemCachedClientDelegateCache {
 
     /**
@@ -23,11 +25,15 @@ public class MemCachedClientDelegateCache {
                              Map<WVCacheConfigurationSettings, MemcachedClientDelegate>
                                                                            memcachedClientDelegateMap) {
         return Single.fromCallable(() -> {
+            if (isNull(memcachedClientDelegateMap)) {
+                throw new IllegalArgumentException("memcachedClientDelegateMap is null");
+            }
             if (!memcachedClientDelegateMap.containsKey(wvCacheConfigurationSettings)) {
-                memcachedClientDelegateMap.put(wvCacheConfigurationSettings, MemcachedClientDelegate.builder()
-                        .withWvCacheConfigurationSettings(wvCacheConfigurationSettings)
-                        .withVertx(vertx)
-                        .build());
+                memcachedClientDelegateMap.put(wvCacheConfigurationSettings,
+                        MemcachedClientDelegate.builder()
+                            .withWvCacheConfigurationSettings(wvCacheConfigurationSettings)
+                            .withVertx(vertx)
+                            .build());
             }
             return memcachedClientDelegateMap.get(wvCacheConfigurationSettings);
         });

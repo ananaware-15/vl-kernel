@@ -16,14 +16,19 @@ import com.tracelink.dnp.sdk.handlers.events.rx.DnpEventProcessorRx;
 import com.tracelink.dnp.sdk.models.js.DnpJsYml;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wvcache.WVCacheConfigurationSettings;
+import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
+
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.ObjectUtils;
 
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 
 import static java.util.Objects.isNull;
+import static java.util.Objects.requireNonNull;
 
 @SuppressWarnings("rawtypes")
 public class DnpEventProcessorBuilder {
@@ -40,6 +45,7 @@ public class DnpEventProcessorBuilder {
     private VaultKeyLoader vaultKeyLoader;
     private TLOpaClient opaClient;
     private TLPolicyLoader policyLoader;
+    private Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap;
     private String prefix;
 
     /**
@@ -138,6 +144,12 @@ public class DnpEventProcessorBuilder {
         return this;
     }
 
+    public DnpEventProcessorBuilder withMemcachedClientDelegateMap(
+            Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap) {
+        this.memcachedClientDelegateMap = memcachedClientDelegateMap;
+        return this;
+    }
+
     public Vertx getVertx() {
         return vertx;
     }
@@ -184,6 +196,10 @@ public class DnpEventProcessorBuilder {
 
     public TLPolicyLoader getPolicyLoader() {
         return policyLoader;
+    }
+
+    public Map<WVCacheConfigurationSettings, MemcachedClientDelegate> getMemcachedClientDelegateMap() {
+        return memcachedClientDelegateMap;
     }
 
     public String getPrefix() {
@@ -272,7 +288,10 @@ public class DnpEventProcessorBuilder {
                     missing.add("opaClient");
                 }
                 if (isNull(policyLoader)) {
-                    missing.add("opaClient");
+                    missing.add("policyLoader");
+                }
+                if (isNull(memcachedClientDelegateMap)) {
+                    missing.add("memcachedClientDelegateMap");
                 }
                 throw new IllegalArgumentException("Builder missing required components: " + missing);
             }

@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context;
 
+import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
@@ -31,6 +32,7 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
@@ -79,8 +81,9 @@ public class DnpContextBuilderTest extends ContextTestHelper {
     @Mock
     protected TLPolicyLoader policyLoader;
 
-    @Mock
-    protected Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap;
+    @Spy
+    protected Map<WVCacheConfigurationSettings, MemcachedClientDelegate>
+        memcachedClientDelegateMap = Maps.newConcurrentMap();
 
     protected VaultKeyLoader vaultKeyLoader;
 

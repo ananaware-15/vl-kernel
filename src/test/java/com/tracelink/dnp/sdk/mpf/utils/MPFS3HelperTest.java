@@ -139,6 +139,10 @@ public class MPFS3HelperTest {
         s3ClientRxFactory = mock(S3ClientRxFactory.class);
         whenNew(S3ClientRxFactory.class)
                 .withArguments(any(ContextLogger.class), any(EventHeaders.class), any(ModuleContext.class),
+                               any(Vertx.class))
+                .thenReturn(s3ClientRxFactory);
+        whenNew(S3ClientRxFactory.class)
+                .withArguments(any(ContextLogger.class), any(EventHeaders.class), any(ModuleContext.class),
                                any(Vertx.class), any())
                 .thenReturn(s3ClientRxFactory);
         when(s3ClientRxFactory.createClient()).thenReturn(s3ClientRx);

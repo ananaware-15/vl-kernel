@@ -3,11 +3,9 @@ package com.tracelink.dnp.sdk;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.handlers.events.DnpEventHandler;
 import com.tracelink.dnp.api.module.DnpApplicationModule;
-import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
-import com.tracelink.dnp.sdk.context.worldview.rx.MemCachedClientDelegateCache;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
@@ -44,6 +42,7 @@ final class DnpApplicationVerticleDelegate extends DnpBaseApplicationVerticleDel
                 .withVaultKeyLoader(parent.getVaultKeyLoader())
                 .withOpaClient(parent.getOpaClient())
                 .withPolicyLoader(parent.getPolicyLoader())
+                .withMemcachedClientDelegateMap(parent.getMemcachedClientDelegateMap())
                 .buildNonRx();
     }
 
@@ -107,12 +106,6 @@ final class DnpApplicationVerticleDelegate extends DnpBaseApplicationVerticleDel
                         TLDBDelegatorsCache.getInstance().removeClientsForApp(mdCtx.getAppName()))
                 .doOnSuccess(mdCtx ->
                         defaultLogger.info("Application {} successfully removed tldb client from cache ... ",
-                                mdCtx.getAppName()))
-                //removing memcached client from cache
-                .doOnSuccess(mdCtx ->
-                        MemCachedClientDelegateCache.getInstance().removeClientsForApp(mdCtx.getAppName()))
-                .doOnSuccess(mdCtx ->
-                        defaultLogger.info("Application {} successfully removed memcached client from cache ... ",
                                 mdCtx.getAppName()))
                 .flatMapCompletable(mdCtx -> super.rxUnRegisterConsumers());
     }

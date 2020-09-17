@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk;
 
 import com.google.common.collect.Lists;
+import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.annotations.ScanResultHelper;
@@ -20,6 +21,9 @@ import com.tracelink.dnp.sdk.utils.TestInjector;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.sdk.utils.VerticleHelper;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.wvcache.WVCacheConfigurationSettings;
+import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
+
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
@@ -31,6 +35,7 @@ import org.apache.commons.lang3.tuple.Pair;
 import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
@@ -41,6 +46,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     protected VaultKeyLoader vaultKeyLoader = null;
     private TLOpaClient opaClient;
     private TLPolicyLoader policyLoader;
+    private Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap = Maps
+            .newConcurrentMap();
 
     @Override
     protected String getVerticleName() {
@@ -61,6 +68,10 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
     public TLPolicyLoader getPolicyLoader() {
         return policyLoader;
+    }
+
+    public Map<WVCacheConfigurationSettings, MemcachedClientDelegate> getMemcachedClientDelegateMap() {
+        return memcachedClientDelegateMap;
     }
 
     /**

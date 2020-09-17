@@ -66,6 +66,7 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
                 .withVaultKeyLoader(parent.getVaultKeyLoader())
                 .withOpaClient(parent.getOpaClient())
                 .withPolicyLoader(parent.getPolicyLoader())
+                .withMemcachedClientDelegateMap(parent.getMemcachedClientDelegateMap())
                 .buildJs();
     }
 

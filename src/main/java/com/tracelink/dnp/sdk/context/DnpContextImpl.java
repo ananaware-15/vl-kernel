@@ -26,15 +26,18 @@ import com.tracelink.dnp.sdk.context.worldview.TLDBClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.context.worldview.WorldviewClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
-import com.tracelink.dnp.sdk.context.worldview.rx.MemCachedClientDelegateCache;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
+import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
+
+import java.util.Map;
 
 import io.reactivex.Maybe;
 import io.vertx.reactivex.core.Vertx;
 
+import static com.tracelink.dnp.sdk.context.worldview.rx.MemCachedClientDelegateCache.getMemCachedDelegate;
 import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.getNamespace;
 import static com.tracelink.wvcache.WVCacheConfigurationSettings.WVDataStoreType.MEMCACHED;
 
@@ -76,7 +79,8 @@ public class DnpContextImpl implements DnpContext {
                 .flatMap(tokenClient -> {
                     this.headers = new HeadersImpl(builder.getHeader(), tokenClient);
                     this.policyClient = new DnpPolicyClientImpl(builder, tokenClient);
-                    return initWorldview(builder.getVertx(), this.headers, builder.getModuleContext(), tokenClient);
+                    return initWorldview(builder.getVertx(), this.headers, builder.getModuleContext(),
+                        tokenClient, builder.getMemcachedClientDelegateMap());
                 })
                 .map(wv -> {
                     this.worldviewClient = wv;
@@ -84,18 +88,21 @@ public class DnpContextImpl implements DnpContext {
                 });
     }
 
-    private Maybe<WorldviewClient> initWorldview(Vertx vertx, Headers headers, ModuleContext moduleContext,
-                                                 TLAuthzTokenClient tokenClient) {
+    private Maybe<WorldviewClient> initWorldview(Vertx vertx, Headers headers,
+                                                 ModuleContext moduleContext,
+                                                 TLAuthzTokenClient tokenClient,
+                                                 Map<WVCacheConfigurationSettings, MemcachedClientDelegate>
+                                                     memcachedClientDelegateMap) {
         if (EnvironmentUtils.isWvEnabled()) {
             return getTldb(vertx, headers, tokenClient)
-                    .flatMap(tldb -> getMemcached(vertx, headers)
+                    .flatMap(tldb -> getMemcached(vertx, headers, memcachedClientDelegateMap)
                         .map(memcachedClient -> WorldviewClientImpl.builder()
                                 .withTLDB(tldb)
                                 .withMemcached(memcachedClient)
                                 .withS3(getS3(vertx, headers.event(), logger, moduleContext))
                                 .build()));
         } else {
-            return getMemcached(vertx, headers)
+            return getMemcached(vertx, headers, memcachedClientDelegateMap)
                     .map(memcachedClient -> WorldviewClientImpl.builder()
                                 .withMemcached(memcachedClient)
                                 .withS3(getS3(vertx, headers.event(), logger, moduleContext))
@@ -126,17 +133,16 @@ public class DnpContextImpl implements DnpContext {
         return AwsHub.getInstance(vertx, logger, moduleContext).getS3Client(eventHeaders);
     }
 
-    private Maybe<MemcachedClient> getMemcached(Vertx vertx, Headers headers) {
+    private Maybe<MemcachedClient> getMemcached(Vertx vertx, Headers headers,
+            Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap) {
         String appName = headers.event().appName();
         String dataspace = headers.event().dataSpace();
         String envName = getNamespace();
-        return MemCachedClientDelegateCache.getInstance()
-                .getClient(vertx, WVCacheConfigurationSettings
-                        .ofWVDataStore(MEMCACHED)
+        return getMemCachedDelegate(vertx, WVCacheConfigurationSettings.ofWVDataStore(MEMCACHED)
                         .setAppName(appName)
                         .setDataspace(dataspace)
                         .setEnvName(envName)
-                        .build())
+                        .build(), memcachedClientDelegateMap)
                 .map(memcachedClientDelegate -> new MemcachedClientImpl(memcachedClientDelegate, logger))
                 .map(memcachedClient -> (MemcachedClient) memcachedClient)
                 .toMaybe();

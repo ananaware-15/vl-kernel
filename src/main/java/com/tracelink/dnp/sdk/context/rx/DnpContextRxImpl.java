@@ -27,7 +27,6 @@ import com.tracelink.dnp.sdk.context.timer.rx.TimerClientRxImpl;
 import com.tracelink.dnp.sdk.context.transport.rx.TransportClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
-import com.tracelink.dnp.sdk.context.worldview.rx.MemCachedClientDelegateCache;
 import com.tracelink.dnp.sdk.context.worldview.rx.MemcachedClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewClientRxImpl;
@@ -36,11 +35,15 @@ import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
+import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
+
+import java.util.Map;
 
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 
+import static com.tracelink.dnp.sdk.context.worldview.rx.MemCachedClientDelegateCache.getMemCachedDelegate;
 import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.getNamespace;
 import static com.tracelink.wvcache.WVCacheConfigurationSettings.WVDataStoreType.MEMCACHED;
 
@@ -83,7 +86,8 @@ public class DnpContextRxImpl implements DnpContextRx {
                 .flatMap(tokenClient -> {
                     this.headers = new HeadersImpl(builder.getHeader(), tokenClient);
                     this.policyClient = new DnpPolicyClientRxImpl(builder, tokenClient);
-                    return initWorldview(builder.getVertx(), this.headers, builder.getModuleContext(), tokenClient);
+                    return initWorldview(builder.getVertx(), this.headers, builder.getModuleContext(),
+                        tokenClient, builder.getMemcachedClientDelegateMap());
                 })
                 .map(wv -> {
                     this.worldviewClient = wv;
@@ -96,11 +100,14 @@ public class DnpContextRxImpl implements DnpContextRx {
                 });
     }
 
-    private Maybe<WorldviewClientRx> initWorldview(Vertx vertx, Headers headers, ModuleContext moduleContext,
-                                                   TLAuthzTokenClient tokenClient) {
+    private Maybe<WorldviewClientRx> initWorldview(Vertx vertx, Headers headers,
+                                                   ModuleContext moduleContext,
+                                                   TLAuthzTokenClient tokenClient,
+                                                   Map<WVCacheConfigurationSettings, MemcachedClientDelegate>
+                                                       memcachedClientDelegateMap) {
         if (EnvironmentUtils.isWvEnabled()) {
             return getTldb(vertx, headers, tokenClient)
-                    .flatMapSingle(tldb -> getMemcachedRx(vertx, headers)
+                    .flatMapSingle(tldb -> getMemcachedRx(vertx, headers, memcachedClientDelegateMap)
                         .map(memcachedClientRx -> WorldviewClientRxImpl.builder()
                                 .withTLDB(tldb)
                                 .withMemcached(memcachedClientRx)
@@ -108,7 +115,7 @@ public class DnpContextRxImpl implements DnpContextRx {
                                 .build()))
                     .toMaybe();
         } else {
-            return getMemcachedRx(vertx, headers)
+            return getMemcachedRx(vertx, headers, memcachedClientDelegateMap)
                     .map(memcachedClientRx -> WorldviewClientRxImpl.builder()
                             .withMemcached(memcachedClientRx)
                             .withS3(getS3(vertx, headers.event(), logger, moduleContext))
@@ -133,16 +140,16 @@ public class DnpContextRxImpl implements DnpContextRx {
                 .map(tldb -> tldb.setTLAuthzTokenClient(tokenClient));
     }
 
-    private Single<MemcachedClientRx> getMemcachedRx(Vertx vertx, Headers headers) {
+    private Single<MemcachedClientRx> getMemcachedRx(Vertx vertx, Headers headers,
+             Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap) {
         String appName = headers.event().appName();
         String dataspace = headers.event().dataSpace();
         String envName = getNamespace();
-        return MemCachedClientDelegateCache.getInstance()
-                .getClient(vertx, WVCacheConfigurationSettings.ofWVDataStore(MEMCACHED)
+        return getMemCachedDelegate(vertx, WVCacheConfigurationSettings.ofWVDataStore(MEMCACHED)
                         .setAppName(appName)
                         .setDataspace(dataspace)
                         .setEnvName(envName)
-                        .build())
+                        .build(), memcachedClientDelegateMap)
                 .map(memcachedClientDelegate -> new MemcachedClientRxImpl(memcachedClientDelegate, logger));
     }
 

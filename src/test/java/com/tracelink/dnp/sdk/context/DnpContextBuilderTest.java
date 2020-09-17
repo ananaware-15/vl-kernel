@@ -20,6 +20,9 @@ import com.tracelink.dnp.sdk.models.HelloResponse;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wvcache.WVCacheConfigurationSettings;
+import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
+
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.EventBus;
@@ -35,6 +38,7 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
 
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -74,6 +78,9 @@ public class DnpContextBuilderTest extends ContextTestHelper {
 
     @Mock
     protected TLPolicyLoader policyLoader;
+
+    @Mock
+    protected Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap;
 
     protected VaultKeyLoader vaultKeyLoader;
 
@@ -221,7 +228,8 @@ public class DnpContextBuilderTest extends ContextTestHelper {
                 .withModuleContext(moduleContext)
                 .withVertx(vertx)
                 .withPolicyLoader(policyLoader)
-                .withOpaClient(opaClient);
+                .withOpaClient(opaClient)
+                .withMemcachedClientDelegateMap(memcachedClientDelegateMap);
     }
 
     private TLEventProcessor buildProcessor(DnpEventProcessorBuilder builder) {

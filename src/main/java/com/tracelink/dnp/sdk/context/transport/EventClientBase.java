@@ -279,8 +279,20 @@ public class EventClientBase {
             return String.join(":", condition.getData().getFromState().getBaseState(),
                 condition.getData().getToState().getBaseState(),
                 condition.getData().getObjectType());
-        }).flatMap(topic -> createHeaderInfo(topic, appName))
-                .onErrorResumeNext(ex ->
+        }).flatMap(topic -> {
+            HeadersInternalRequestHeaderV2 eventHeaderForPrefix = utils.createHeaderV2(header, appName, topic);
+            HeadersInternalRequestHeaderV2 eventHeader = utils
+                .createHeaderV2(header, appName, CONDITION_HANDLER_EVENT);
+            String decodedHeader = Json.encode(eventHeader).orElse("");
+            logger.trace("Decoded header: " + decodedHeader);
+            return getPrefix(eventHeaderForPrefix)
+                .map(prefix -> new HeaderInfo(CONDITION_HANDLER_EVENT,
+                    decodedHeader,
+                    eventHeader.getHeaderVersion(),
+                    eventHeader.getContext().getAppName(),
+                    eventHeader.getContext().getOwnerId(),
+                    prefix));
+        }).onErrorResumeNext(ex ->
                     Single.error(new BadRequestException(INVALID_EVENT, ex)));
     }
 
@@ -290,9 +302,21 @@ public class EventClientBase {
             return String.join(":", transition.getData().getFromState().getBaseState(),
                 transition.getData().getToState().getBaseState(),
                 transition.getData().getObjectType());
-        }).flatMap(topic -> createHeaderInfo(topic, appName))
-            .onErrorResumeNext(ex ->
-                Single.error(new BadRequestException(INVALID_EVENT, ex)));
+        }).flatMap(topic -> {
+            HeadersInternalRequestHeaderV2 eventHeaderForPrefix = utils.createHeaderV2(header, appName, topic);
+            HeadersInternalRequestHeaderV2 eventHeader = utils
+                .createHeaderV2(header, appName, TRANSITION_HANDLER_EVENT);
+            String decodedHeader = Json.encode(eventHeader).orElse("");
+            logger.trace("Decoded header: " + decodedHeader);
+            return getPrefix(eventHeaderForPrefix)
+                .map(prefix -> new HeaderInfo(TRANSITION_HANDLER_EVENT,
+                    decodedHeader,
+                    eventHeader.getHeaderVersion(),
+                    eventHeader.getContext().getAppName(),
+                    eventHeader.getContext().getOwnerId(),
+                    prefix));
+        }).onErrorResumeNext(ex ->
+            Single.error(new BadRequestException(INVALID_EVENT, ex)));
     }
 
     private Single<String> getPrefix(HeadersInternalRequestHeaderV2 headerV2) {

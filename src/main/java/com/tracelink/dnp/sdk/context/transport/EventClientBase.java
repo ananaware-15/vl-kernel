@@ -273,24 +273,60 @@ public class EventClientBase {
                         prefix));
     }
 
+    /**
+     * Creates a header using the eventName, but uses a topic of fromState:toState:objectType to get the prefix.
+     *
+     * @param topic     - fromState:toState:objectType
+     * @param appName   - application name
+     * @param eventName - name of the event
+     * @return Single of HeaderInfo
+     */
+    private Single<HeaderInfo> createHeaderInfoUsingAlteredPrefixKey(String topic, String appName, String eventName) {
+        HeadersInternalRequestHeaderV2 eventHeaderForPrefix = utils.createHeaderV2(header, appName, topic);
+        HeadersInternalRequestHeaderV2 eventHeader = utils.createHeaderV2(header, appName, eventName);
+        String decodedHeader = Json.encode(eventHeader).orElse("");
+        logger.trace("Decoded header: " + decodedHeader);
+        return getPrefix(eventHeaderForPrefix)
+            .map(prefix -> new HeaderInfo(eventName,
+                decodedHeader,
+                eventHeader.getHeaderVersion(),
+                eventHeader.getContext().getAppName(),
+                eventHeader.getContext().getOwnerId(),
+                prefix));
+    }
+
+    /**
+     * Creates header information for a condition event.
+     *
+     * @param appName - application name
+     * @param payload - payload of a condition event
+     * @return Single of HeaderInfo
+     */
     private Single<HeaderInfo> createHeaderInfoForCondition(String appName, TLObject payload) {
         return Single.fromCallable(() -> {
             CommonConditionV1 condition = (CommonConditionV1) payload;
             return String.join(":", condition.getData().getFromState().getBaseState(),
                 condition.getData().getToState().getBaseState(),
                 condition.getData().getObjectType());
-        }).flatMap(topic -> createHeaderInfo(topic, appName))
-                .onErrorResumeNext(ex ->
+        }).flatMap(topic -> createHeaderInfoUsingAlteredPrefixKey(topic, appName, CONDITION_HANDLER_EVENT))
+            .onErrorResumeNext(ex ->
                     Single.error(new BadRequestException(INVALID_EVENT, ex)));
     }
 
+    /**
+     * Creates header information for a transition event.
+     *
+     * @param appName - application name
+     * @param payload - payload of a transition event
+     * @return Single of HeaderInfo
+     */
     private Single<HeaderInfo> createHeaderInfoForTransition(String appName, TLObject payload) {
         return Single.fromCallable(() -> {
             CommonTransitionV1 transition = (CommonTransitionV1) payload;
             return String.join(":", transition.getData().getFromState().getBaseState(),
                 transition.getData().getToState().getBaseState(),
                 transition.getData().getObjectType());
-        }).flatMap(topic -> createHeaderInfo(topic, appName))
+        }).flatMap(topic -> createHeaderInfoUsingAlteredPrefixKey(topic, appName, TRANSITION_HANDLER_EVENT))
             .onErrorResumeNext(ex ->
                 Single.error(new BadRequestException(INVALID_EVENT, ex)));
     }

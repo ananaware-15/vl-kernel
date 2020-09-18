@@ -23,6 +23,13 @@ public class JsCompletedPart {
                 .withPartNumber(completedPart.partNumber());
     }
 
+    public static CompletedPart toAws(JsCompletedPart jsCompletedPart) {
+        return CompletedPart.builder()
+                .eTag(jsCompletedPart.getEtag())
+                .partNumber(jsCompletedPart.getPartNumber())
+                .build();
+    }
+
     @JsProperty(type = String.class,
             name = "eTag",
             description = "the complete part eTag")

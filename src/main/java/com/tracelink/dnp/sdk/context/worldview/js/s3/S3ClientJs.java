@@ -7,14 +7,20 @@ import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.context.js.JsPromisify;
 import com.tracelink.dnp.sdk.handlers.events.js.JsTLObject;
+import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Single;
 import io.vertx.core.json.JsonObject;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;
+import software.amazon.awssdk.services.s3.model.CompletedPart;
+import software.amazon.awssdk.services.s3.model.CreateMultipartUploadResponse;
 
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 import static org.apache.commons.lang3.StringUtils.EMPTY;
 
@@ -431,8 +437,8 @@ public class S3ClientJs {
                                     + "This id can be retrieved by calling uploadId() on CreateMultipartUploadResponse "
                                     + "returned by createMultipartUpload(S3TypeEnum, String)")
             },
-            returnType = @JsReturnType(type = JsCreateMultipartUploadResponse.class,
-                    description = "The S3 create multipart upload response"))
+            returnType = @JsReturnType(type = JsCompletedPart.class,
+                    description = "The S3 equivalent of CompletedPart"))
     @HostAccess.Export
     public Value uploadPart(String s3Type, String keyRelative, String buffer, Integer partNumber, String uploadId) {
         S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
@@ -442,6 +448,58 @@ public class S3ClientJs {
                 partNumber,
                 uploadId)
                 .map(JsCompletedPart::fromAws);
+        return jsPromisify.toPromiseJson(result);
+    }
+
+    /**
+     * Complete a multipart upload.
+     *
+     * @param s3Type      S3 compartment type
+     * @param keyRelative message specific suffix string to be appended to keyPrefix
+     * @param parts       Collection of CompletedPart data types.
+     * @param uploadId    Upload ID identifying the multipart upload whose part is being uploaded.
+     *                    This id can be retrieved by calling uploadId() on {@link CreateMultipartUploadResponse}
+     *                    returned by {@link #createMultipartUpload(String, String)}
+     * @return {@code Single<CompleteMultipartUploadResponse>} representing the response
+     */
+    @JsFunction(description = "Upload a single part into s3 as part of multipart upload",
+            parameters = {
+                    @JsParameter(type = JsS3Type.class,
+                            name = "s3Type",
+                            description = "S3 compartment type"),
+                    @JsParameter(type = String.class,
+                            name = "keyRelative",
+                            description = "Message specific suffix string to be appended to keyPrefix"),
+                    @JsParameter(type = List.class,
+                            name = "parts",
+                            description = "Collection of JsCompletedPart data types"),
+                    @JsParameter(type = Integer.class,
+                            name = "uploadId",
+                            description = "Upload ID identifying the multipart upload whose part is being uploaded. "
+                                    + "This id can be retrieved by calling uploadId() on "
+                                    + "{@link CreateMultipartUploadResponse} returned by "
+                                    + "{@link #createMultipartUpload(String, String)}")
+            },
+            returnType = @JsReturnType(type = JsCompleteMultipartUploadResponse.class,
+                    description = "The S3 equivalent of CompleteMultipartUploadResponse"))
+    @HostAccess.Export
+    public Value completeMultipartUpload(String s3Type,
+                                         String keyRelative,
+                                         List<JsonObject> parts,
+                                         String uploadId) {
+        S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
+
+        Single<List<CompletedPart>> singleWithParts = Try.of(() -> parts.stream()
+                .map(JsonObject::encode)
+                .map(val -> Json.decodeValue(val, JsCompletedPart.class).get())
+                .map(JsCompletedPart::toAws)
+                .collect(Collectors.toList()))
+                .toSingle();
+
+        var result =
+                singleWithParts.flatMap(awsParts ->
+                        delegate.completeMultipartUpload(s3TypeEnum, keyRelative, awsParts, uploadId))
+                        .map(JsCompleteMultipartUploadResponse::fromAwsResponse);
         return jsPromisify.toPromiseJson(result);
     }
 }

@@ -44,6 +44,9 @@ async function handleEvent(context, event) {
         case 'uploadPart':
             return await uploadPart(s3, event);
 
+        case 'completeMultipartUpload':
+            return await completeMultipartUpload(s3, event);
+
         default:
             throw new Error('Invalid event type: ' + event.type);
     }
@@ -182,6 +185,15 @@ async function createMultipartUpload(s3, event) {
     let good = await s3.createMultipartUpload(event.s3Type, event.key);
     return {
         'good': JSON.stringify(good),
+        'abortDate': good.abortDate,
+        'abortRuleId': good.abortRuleId,
+        'bucket': good.bucket,
+        'key': good.key,
+        'requestCharged': good.requestCharged,
+        'serverSideEncryption': good.serverSideEncryption,
+        'sseCustomerAlgorithm': good.sseCustomerAlgorithm,
+        'sseCustomerKeyMD5': good.sseCustomerKeyMD5,
+        'uploadId': good.uploadId,
     };
 }
 
@@ -189,5 +201,22 @@ async function uploadPart(s3, event) {
     let good = await s3.uploadPart(event.s3Type, event.key, event.buffer, event.partNumber, event.uploadId);
     return {
         'good': JSON.stringify(good),
+        'partNumber': good.partNumber,
+        'eTag': good.eTag,
+    };
+}
+
+async function completeMultipartUpload(s3, event) {
+    let good = await s3.completeMultipartUpload(event.s3Type, event.key, event.parts, event.uploadId);
+    return {
+        'good': JSON.stringify(good),
+        'location': good.location,
+        'key': good.key,
+        'expiration': good.expiration,
+        'eTag': good.eTag,
+        'serverSideEncryption': good.serverSideEncryption,
+        'versionId': good.versionId,
+        'ssekmsKeyId': good.ssekmsKeyId,
+        'requestCharged': good.requestCharged
     };
 }

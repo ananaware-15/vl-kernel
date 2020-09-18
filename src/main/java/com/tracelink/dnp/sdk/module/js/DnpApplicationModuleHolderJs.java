@@ -28,7 +28,7 @@ public class DnpApplicationModuleHolderJs implements TLApplicationModuleHolder {
                                         GraalContextPool graalContextPool) {
 
         this.applicationModuleName = applicationModuleName;
-        this.jsModule = new JsModule(StringUtils.join(deploymentLocation, "/", DEFAULT_JS_APP_MODULE));
+        this.jsModule = new JsModule(deploymentLocation);
         this.graalContextPool = graalContextPool;
     }
 

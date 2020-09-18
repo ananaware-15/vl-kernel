@@ -6,5 +6,6 @@ handlers:
   - input: "qe:hello-request2:v1"
     output: "qe:hello-response2:v1"
     handler: /handlers/hello-world-handler-2.js
-customActions:
-  - 'demo:bye-world:v1'
+moduleAnnotationData:
+  customActions:
+    - 'demo:bye-world:v1'

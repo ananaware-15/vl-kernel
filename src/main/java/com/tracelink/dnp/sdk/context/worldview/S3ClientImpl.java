@@ -543,7 +543,9 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                 .increment();
         return metricRegistry.getTimer(S3MetricRegistry.S3MetricsEnum.GET_METADATA).get()
                 .record(() -> Try.of(() -> {
-                    Map<String, String> metadataFromS3 = getObjectMetadataInternal(s3TypeEnum, keyRelative);
+                    Map<String, String> metadataFromS3 =
+                            getObjectMetadataBlocking(getBucketByType(s3TypeEnum),
+                                    generateKey(s3TypeEnum, keyRelative));
                     if (metadataFromS3 == null) {
                         contextLogger.error(String.format("Key:%s does not exists", keyRelative));
                         return null;
@@ -713,7 +715,9 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                     }
 
                     // check if object exists
-                    Map<String, String> metadataFromS3 = getObjectMetadataInternal(s3TypeEnum, keyRelative);
+                    Map<String, String> metadataFromS3 =
+                            getObjectMetadataBlocking(getBucketByType(s3TypeEnum),
+                                    generateKey(s3TypeEnum, keyRelative));
                     if (metadataFromS3 == null) {
                         throw keyRelativeNotFoundException(keyRelative);
                     }
@@ -810,7 +814,9 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                     }
 
                     // check if object exists
-                    Map<String, String> metadataFromS3 = getObjectMetadataInternal(s3TypeEnum, keyRelative);
+                    Map<String, String> metadataFromS3 =
+                            getObjectMetadataBlocking(getBucketByType(s3TypeEnum),
+                                    generateKey(s3TypeEnum, keyRelative));
                     if (metadataFromS3 == null) {
                         throw keyRelativeNotFoundException(keyRelative);
                     }
@@ -851,7 +857,9 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                     }
 
                     // check if object exists
-                    Map<String, String> metadataFromS3 = getObjectMetadataInternal(s3TypeEnum, keyRelative);
+                    Map<String, String> metadataFromS3 =
+                            getObjectMetadataBlocking(getBucketByType(s3TypeEnum),
+                                    generateKey(s3TypeEnum, keyRelative));
                     if (metadataFromS3 == null) {
                         throw keyRelativeNotFoundException(keyRelative);
                     }
@@ -885,7 +893,8 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
 
                                 // check if object exists
                                 Map<String, String> metadataFromS3 =
-                                        getObjectMetadataInternal(s3TypeEnum, keyRelative);
+                                        getObjectMetadataBlocking(getBucketByType(s3TypeEnum),
+                                                generateKey(s3TypeEnum, keyRelative));
                                 if (metadataFromS3 != null) {
 
                                     // access control

@@ -9,6 +9,7 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.micrometer.core.instrument.MeterRegistry;
+import io.reactivex.Maybe;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
@@ -17,10 +18,13 @@ import org.junit.BeforeClass;
 import org.junit.Ignore;
 import org.junit.Test;
 import org.mockito.Mockito;
+import org.powermock.api.mockito.PowerMockito;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Tests for the S3ClientImpl class with Access Controls enabled
@@ -37,7 +41,7 @@ public class S3ClientImplTestAC extends S3ClientTestBaseAC {
      * Create the s3Client to be tested
      */
     @BeforeClass
-    public static void createS3ClientsUnderTest() {
+    public static void createS3ClientsUnderTest() throws Exception {
         MeterRegistry registry = Mockito.mock(MeterRegistry.class);
         MicrometerMetricsOptions options = new MicrometerMetricsOptions(); //(MicrometerMetricsOptions.class);
         BackendRegistries.setupBackend(options);
@@ -74,11 +78,24 @@ public class S3ClientImplTestAC extends S3ClientTestBaseAC {
                 schemaValidator,
                 contextLogger);
 
+        Map<String, String> metadata = new HashMap<>();
+        metadata.put("schemaId", "user-schema.json");
+        metadata.put("schemaVersion", "1");
+        metadata.put("ownerId", "tracelink");
+        metadata.put("partnerId", client1_networkNodeId1);
+
         clientUnderTest1 = Mockito.spy(client);
         Mockito.when(clientUnderTest1.hasAccess(Mockito.any(), Mockito.any())).thenReturn(true);
+        PowerMockito.doReturn(true)
+                .when(clientUnderTest1, "hasAccess", Mockito.anyString(), Mockito.any());
+        PowerMockito.doReturn(Maybe.just(metadata))
+                .when(clientUnderTest1, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
 
         clientUnderTest2 = Mockito.spy(client);
-        Mockito.when(clientUnderTest2.hasAccess(Mockito.any(), Mockito.any())).thenReturn(false);
+        PowerMockito.doReturn(false)
+                .when(clientUnderTest2, "hasAccess", Mockito.anyString(), Mockito.any());
+        PowerMockito.doReturn(Maybe.just(metadata))
+                .when(clientUnderTest2, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
     }
 
     @Test

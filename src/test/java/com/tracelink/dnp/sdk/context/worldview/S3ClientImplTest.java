@@ -5,11 +5,13 @@ import com.tracelink.dnp.api.context.worldview.s3.ListS3ObjectsResponse;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.sdk.context.worldview.common.S3MetricRegistry;
+import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.micrometer.core.instrument.MeterRegistry;
+import io.reactivex.Maybe;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
@@ -18,6 +20,7 @@ import org.junit.BeforeClass;
 import org.junit.Ignore;
 import org.junit.Test;
 import org.mockito.Mockito;
+import org.powermock.api.mockito.PowerMockito;
 import software.amazon.awssdk.services.s3.model.AbortMultipartUploadResponse;
 import software.amazon.awssdk.services.s3.model.CompleteMultipartUploadResponse;
 import software.amazon.awssdk.services.s3.model.CompletedPart;
@@ -41,6 +44,7 @@ public class S3ClientImplTest extends S3ClientTestBase {
     static S3ClientImpl s3ClientUnderTest;
     static String appName = "s3ClientApp-Tester";
     static String dataspace = "default";
+    static String ownerId = "tracelink";
 
     private static MeterRegistry registry;
     private static S3Options s3Options;
@@ -51,7 +55,7 @@ public class S3ClientImplTest extends S3ClientTestBase {
      * Create the s3Client to be tested
      */
     @BeforeClass
-    public static void createS3ClientUnderTest() {
+    public static void createS3ClientUnderTest() throws Exception {
         registry = Mockito.mock(MeterRegistry.class);
         MicrometerMetricsOptions options = new MicrometerMetricsOptions(); //(MicrometerMetricsOptions.class);
         BackendRegistries.setupBackend(options);
@@ -59,6 +63,7 @@ public class S3ClientImplTest extends S3ClientTestBase {
         EventHeaders eventHeadersMock = Mockito.mock(EventHeaders.class);
         Mockito.when(eventHeadersMock.appName()).thenReturn(appName);
         Mockito.when(eventHeadersMock.dataSpace()).thenReturn(dataspace);
+        Mockito.when(eventHeadersMock.ownerId()).thenReturn(ownerId);
 
         // init s3 metric registry
         S3MetricRegistry s3MetricRegistry =
@@ -79,7 +84,7 @@ public class S3ClientImplTest extends S3ClientTestBase {
             System.out.println("Failed to initialize SchemaValidator");
         });
 
-        s3ClientUnderTest = new S3ClientImpl(
+        S3ClientImpl s3Client = new S3ClientImpl(
                 Vertx.vertx(),
                 eventHeadersMock,
                 awsClientConfiguration,
@@ -88,6 +93,16 @@ public class S3ClientImplTest extends S3ClientTestBase {
                 s3MetricRegistry,
                 schemaValidator,
                 contextLogger);
+
+        s3ClientUnderTest = PowerMockito.spy(s3Client);
+
+        Map<String, String> metadata = new HashMap<>();
+        metadata.put("ownerId", ownerId);
+        metadata.put("schemaId", "user-schema.json");
+        metadata.put("schemaVersion", "1");
+
+        PowerMockito.doReturn(Maybe.just(metadata))
+                .when(s3ClientUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
 
         // add a test modeled json object
         String testKey1 = "test-json-object";
@@ -244,9 +259,12 @@ public class S3ClientImplTest extends S3ClientTestBase {
     }
 
     @Test
-    public void testGetMetadata_InvalidKey() {
+    public void testGetMetadata_InvalidKey() throws Exception {
         System.out.println("-- testGetMetadata_InvalidKey --");
         String testKey = "testGetMetadata_InvalidKey";
+
+        PowerMockito.doReturn(Maybe.empty())
+                .when(s3ClientUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
 
         try {
             Map<String, String> result = s3ClientUnderTest.getMetadata(S3TypeEnum.DYNAMIC, testKey).get();
@@ -471,9 +489,17 @@ public class S3ClientImplTest extends S3ClientTestBase {
     }
 
     @Test
-    public void testUpdateModeledData_MultiVersionSchema() {
+    public void testUpdateModeledData_MultiVersionSchema() throws Exception {
         System.out.println("-- testUpdateModeledData_MultiVersionSchema --");
         String testKey = "test-json-object";
+
+        Map<String, String> metadata = new HashMap<>();
+        metadata.put("ownerId", ownerId);
+        metadata.put("schemaId", "user-schema.json");
+        metadata.put("schemaVersion", "2");
+        PowerMockito.doReturn(Maybe.just(metadata))
+                .when(s3ClientUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
+
         JsonObject jsonObjectV2 = new JsonObject()
                 .put("schemaId", "user-schema.json")
                 .put("schemaVersion", 2)
@@ -500,6 +526,13 @@ public class S3ClientImplTest extends S3ClientTestBase {
         } catch (Exception e) {
             Assert.fail();
         }
+
+        metadata = new HashMap<>();
+        metadata.put("ownerId", ownerId);
+        metadata.put("schemaId", "user-schema.json");
+        metadata.put("schemaVersion", "2");
+        PowerMockito.doReturn(Maybe.just(metadata))
+                .when(s3ClientUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
 
         JsonObject jsonObjectV1 = new JsonObject()
                 .put("schemaId", "user-schema.json")

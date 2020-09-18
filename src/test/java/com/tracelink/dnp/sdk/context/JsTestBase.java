@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context;
 
+import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
@@ -18,6 +19,9 @@ import com.tracelink.dnp.sdk.graal.GraalEngine;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wvcache.WVCacheConfigurationSettings;
+import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
+
 import io.reactivex.Single;
 import io.reactivex.plugins.RxJavaPlugins;
 import io.reactivex.schedulers.Schedulers;
@@ -31,6 +35,7 @@ import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
@@ -69,6 +74,10 @@ public class JsTestBase extends ContextTestHelper {
 
     @Mock
     protected static TLPolicyLoader policyLoader;
+
+    @Spy
+    protected static Map<WVCacheConfigurationSettings, MemcachedClientDelegate>
+        memcachedClientDelegateMap = Maps.newConcurrentMap();
 
     protected DnpContextJs dnpContextJs;
     protected DnpContextRx dnpContext;
@@ -151,6 +160,7 @@ public class JsTestBase extends ContextTestHelper {
                 .withVertx(vertx)
                 .withOpaClient(opaClient)
                 .withPolicyLoader(policyLoader)
+                .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
                 .buildRx()
                 .blockingGet();
         dnpContextJs = new DnpContextJs(dnpContext, moduleContext);

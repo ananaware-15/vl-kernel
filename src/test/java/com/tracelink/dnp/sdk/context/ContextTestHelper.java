@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context;
 
+import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -22,6 +23,9 @@ import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.sm.VaultClient;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wvcache.WVCacheConfigurationSettings;
+import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
+
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Maybe;
@@ -32,8 +36,11 @@ import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
 import org.junit.Before;
 import org.mockito.ArgumentMatchers;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PrepareForTest;
+
+import java.util.Map;
 
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
@@ -64,6 +71,9 @@ public class ContextTestHelper {
     @Mock
     protected TLPolicyLoader policyLoader;
 
+    @Spy
+    protected Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap;
+
     @Mock
     protected VaultKeyLoader vaultKeyLoader;
 
@@ -91,6 +101,7 @@ public class ContextTestHelper {
         vaultKeyLoader = mock(VaultKeyLoader.class);
         policyLoader = mock(TLPolicyLoader.class);
         opaClient = mock(TLOpaClient.class);
+        memcachedClientDelegateMap = Maps.newConcurrentMap();
         PowerMockito.when(vertx.eventBus()).thenReturn(eventBus);
 
         defaultConfig = new JsonObject();
@@ -164,6 +175,7 @@ public class ContextTestHelper {
                 .withVaultKeyLoader(vaultKeyLoader)
                 .withOpaClient(opaClient)
                 .withPolicyLoader(policyLoader)
+                .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
                 .withVertx(vertx);
     }
 

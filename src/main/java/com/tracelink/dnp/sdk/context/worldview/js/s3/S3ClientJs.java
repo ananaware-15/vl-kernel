@@ -462,7 +462,7 @@ public class S3ClientJs {
      *                    returned by {@link #createMultipartUpload(String, String)}
      * @return {@code Single<CompleteMultipartUploadResponse>} representing the response
      */
-    @JsFunction(description = "Upload a single part into s3 as part of multipart upload",
+    @JsFunction(description = "Complete a multipart upload.",
             parameters = {
                     @JsParameter(type = JsS3Type.class,
                             name = "s3Type",
@@ -500,6 +500,44 @@ public class S3ClientJs {
                 singleWithParts.flatMap(awsParts ->
                         delegate.completeMultipartUpload(s3TypeEnum, keyRelative, awsParts, uploadId))
                         .map(JsCompleteMultipartUploadResponse::fromAwsResponse);
+        return jsPromisify.toPromiseJson(result);
+    }
+
+    /**
+     * Abort a multipart upload.
+     *
+     * @param s3Type      S3 compartment type
+     * @param keyRelative message specific suffix string to be appended to keyPrefix
+     * @param uploadId    Upload ID identifying the multipart upload whose part is being uploaded.
+     *                    This id can be retrieved by calling uploadId() on {@link CreateMultipartUploadResponse}
+     *                    returned by {@link #createMultipartUpload(String, String)}
+     * @return {@code Single<CompleteMultipartUploadResponse>} representing the response
+     */
+    @JsFunction(description = "Abort a multipart upload.",
+            parameters = {
+                    @JsParameter(type = JsS3Type.class,
+                            name = "s3Type",
+                            description = "S3 compartment type"),
+                    @JsParameter(type = String.class,
+                            name = "keyRelative",
+                            description = "Message specific suffix string to be appended to keyPrefix"),
+                    @JsParameter(type = Integer.class,
+                            name = "uploadId",
+                            description = "Upload ID identifying the multipart upload whose part is being uploaded. "
+                                    + "This id can be retrieved by calling uploadId() on "
+                                    + "{@link CreateMultipartUploadResponse} returned by "
+                                    + "{@link #createMultipartUpload(String, String)}")
+            },
+            returnType = @JsReturnType(type = JsAbortMultipartUploadResponse.class,
+                    description = "The S3 equivalent of JsAbortMultipartUploadResponse"))
+    @HostAccess.Export
+    public Value abortMultipartUpload(String s3Type,
+                                      String keyRelative,
+                                      String uploadId) {
+        S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
+
+        var result = delegate.abortMultipartUpload(s3TypeEnum, keyRelative, uploadId)
+                .map(JsAbortMultipartUploadResponse::fromAwsResponse);
         return jsPromisify.toPromiseJson(result);
     }
 }

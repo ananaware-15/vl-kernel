@@ -29,6 +29,7 @@ import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import software.amazon.awssdk.core.ResponseBytes;
+import software.amazon.awssdk.services.s3.model.AbortMultipartUploadResponse;
 import software.amazon.awssdk.services.s3.model.CommonPrefix;
 import software.amazon.awssdk.services.s3.model.CompleteMultipartUploadResponse;
 import software.amazon.awssdk.services.s3.model.CompletedPart;
@@ -449,6 +450,32 @@ public class S3ClientJsTest extends JsTestBase {
                     assertThat(jsCompleteResponse.get("versionId"), is(completeResponse.versionId()));
                     assertThat(jsCompleteResponse.get("ssekmsKeyId"), is(completeResponse.ssekmsKeyId()));
                     assertThat(jsCompleteResponse.get("requestCharged"), is(completeResponse.requestChargedAsString()));
+                })
+                .test()
+                .assertNoErrors();
+    }
+
+    @Test
+    public void abortMultipartUploadTest() {
+        AbortMultipartUploadResponse abortMultipartUploadResponse = AbortMultipartUploadResponse.builder()
+                .requestCharged(RequestCharged.REQUESTER)
+                .build();
+
+        PowerMockito.when(s3Client.abortMultipartUpload(any(), anyString(), anyString())).thenAnswer(inv -> {
+            String key = inv.getArgument(1);
+            return key.equals(eventKey) ? Single.just(abortMultipartUploadResponse)
+                                        : Single.error(new RuntimeException("abortMultipartUpload BadKey"));
+        });
+
+        String event = createEvent("abortMultipartUpload",
+                Pair.of("uploadId", "testId"));
+        jsEntity.asyncExecute(event)
+                .doOnSuccess(resp -> {
+                    assertThat(resp, is(not(emptyOrNullString())));
+                    var result = respToMap(resp);
+                    assertThat(result.get("requestCharged"), is(abortMultipartUploadResponse.requestChargedAsString()));
+                    var jsUploadResponse = respToMap((String) result.get("good"));
+                    assertThat(jsUploadResponse.get("requestCharged"), is(abortMultipartUploadResponse.requestChargedAsString()));
                 })
                 .test()
                 .assertNoErrors();

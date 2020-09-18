@@ -47,6 +47,9 @@ async function handleEvent(context, event) {
         case 'completeMultipartUpload':
             return await completeMultipartUpload(s3, event);
 
+        case 'abortMultipartUpload':
+            return await abortMultipartUpload(s3, event);
+
         default:
             throw new Error('Invalid event type: ' + event.type);
     }
@@ -193,7 +196,7 @@ async function createMultipartUpload(s3, event) {
         'serverSideEncryption': good.serverSideEncryption,
         'sseCustomerAlgorithm': good.sseCustomerAlgorithm,
         'sseCustomerKeyMD5': good.sseCustomerKeyMD5,
-        'uploadId': good.uploadId,
+        'uploadId': good.uploadId
     };
 }
 
@@ -202,7 +205,7 @@ async function uploadPart(s3, event) {
     return {
         'good': JSON.stringify(good),
         'partNumber': good.partNumber,
-        'eTag': good.eTag,
+        'eTag': good.eTag
     };
 }
 
@@ -217,6 +220,14 @@ async function completeMultipartUpload(s3, event) {
         'serverSideEncryption': good.serverSideEncryption,
         'versionId': good.versionId,
         'ssekmsKeyId': good.ssekmsKeyId,
+        'requestCharged': good.requestCharged
+    };
+}
+
+async function abortMultipartUpload(s3, event) {
+    let good = await s3.abortMultipartUpload(event.s3Type, event.key, event.uploadId);
+    return {
+        'good': JSON.stringify(good),
         'requestCharged': good.requestCharged
     };
 }

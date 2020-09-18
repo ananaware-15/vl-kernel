@@ -28,13 +28,11 @@ public class MemCachedClientDelegateCache {
             if (isNull(memcachedClientDelegateMap)) {
                 throw new IllegalArgumentException("memcachedClientDelegateMap is null");
             }
-            if (!memcachedClientDelegateMap.containsKey(wvCacheConfigurationSettings)) {
-                memcachedClientDelegateMap.put(wvCacheConfigurationSettings,
-                        MemcachedClientDelegate.builder()
-                            .withWvCacheConfigurationSettings(wvCacheConfigurationSettings)
-                            .withVertx(vertx)
-                            .build());
-            }
+            memcachedClientDelegateMap.putIfAbsent(wvCacheConfigurationSettings,
+                    MemcachedClientDelegate.builder()
+                        .withWvCacheConfigurationSettings(wvCacheConfigurationSettings)
+                        .withVertx(vertx)
+                        .build());
             return memcachedClientDelegateMap.get(wvCacheConfigurationSettings);
         });
     }

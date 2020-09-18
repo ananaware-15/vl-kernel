@@ -100,10 +100,11 @@ public class JsUtils {
      * @return Application module location
      */
     public static Try<String> getAppModuleFile(String deploymentLocation) {
-        String opusModuleDef = StringUtils.join(deploymentLocation, OPUS_MODULE_DEF_YML);
+        String opusModuleDef = StringUtils.join(deploymentLocation, "/", OPUS_MODULE_DEF_YML);
         return Try.of(() -> FileUtils.readFileToString(new File(opusModuleDef), Charset.defaultCharset()))
                 .flatMap(yml -> Yaml.IMPL.decodeValueRelaxed(yml, DnpJsYml.class))
-                .map(module -> module.getModuleAnnotationData().getEntry());
+                .map(module -> module.getModuleAnnotationData().getEntry())
+                .map(module -> StringUtils.join(deploymentLocation, "/", module));
     }
 
     /**

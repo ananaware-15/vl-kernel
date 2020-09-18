@@ -86,4 +86,13 @@ public class JsUtilsTest {
         //asserting dataObjects is empty
         assertNull(moduleQeInfo.getModuleAnnotationData().getDataObjects());
     }
+
+    @Test
+    public void testGetJsAppModule() {
+        Try<String> appModuleFile = JsUtils.getAppModuleFile(JsUtils
+                .getJarResourceFullPath("js/module1"));
+        assertEquals(appModuleFile.get(), JsUtils.getJarResourceFullPath("js/module1")
+                + "/mod.js");
+
+    }
 }

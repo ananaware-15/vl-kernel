@@ -7,6 +7,9 @@ import com.tracelink.dnp.sdk.graal.JsEntity;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
+import org.apache.commons.lang3.StringUtils;
+
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_JS_APP_MODULE;
 
 public class DnpApplicationModuleHolderJs implements TLApplicationModuleHolder {
     private final String applicationModuleName;
@@ -25,7 +28,7 @@ public class DnpApplicationModuleHolderJs implements TLApplicationModuleHolder {
                                         GraalContextPool graalContextPool) {
 
         this.applicationModuleName = applicationModuleName;
-        this.jsModule = new JsModule(deploymentLocation + "/module.js");
+        this.jsModule = new JsModule(StringUtils.join(deploymentLocation, "/", DEFAULT_JS_APP_MODULE));
         this.graalContextPool = graalContextPool;
     }
 

@@ -6,7 +6,9 @@ import org.junit.Test;
 
 import java.util.Map;
 
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_JS_APP_MODULE;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 public class JsUtilsTest {
@@ -31,6 +33,18 @@ public class JsUtilsTest {
         assertEquals("/handlers/handler2.js", module1Info.getHandlers().get(1).getHandler());
         assertEquals("demo:bye-world:v1", module1Info.getHandlers().get(1).getInput());
         assertEquals("demo:bye-world-response:v1", module1Info.getHandlers().get(1).getOutput());
+        // asserting module1 entry
+        assertEquals("mod.js", module1Info.getEntry());
+        //asserting module1 uses
+        assertEquals("application-manager:create-application:v1", module1Info.getUses().get(0));
+        assertEquals("environment-manager:read-deployment-information:v1", module1Info.getUses().get(1));
+        //asserting module1 custom action
+        assertEquals("demo:bye-world:v1", module1Info.getCustomActions().get(0));
+        //asserting module1 data objects
+        assertEquals("demo:world:v1", module1Info.getDataObjects().get(0));
+        //asserting module1 policies
+        assertEquals("deny:user1", module1Info.getPolicies().get(0));
+        assertEquals("allow:user2", module1Info.getPolicies().get(1));
 
         // asserting module2 info
         assertTrue(moduleInfoMap.containsKey("module2"));
@@ -44,6 +58,13 @@ public class JsUtilsTest {
         assertEquals("/handlers/handler4.js", module2Info.getHandlers().get(1).getHandler());
         assertEquals("demo:bye-world4:v1", module2Info.getHandlers().get(1).getInput());
         assertEquals("demo:bye-world4-response:v1", module2Info.getHandlers().get(1).getOutput());
+        // asserting module1 entry
+        assertEquals(DEFAULT_JS_APP_MODULE, module2Info.getEntry());
+        //asserting module1 uses
+        assertEquals("application-manager:create-application:v1", module2Info.getUses().get(0));
+        assertEquals("environment-manager:read-deployment-information:v1", module2Info.getUses().get(1));
+        //asserting module1 custom action
+        assertEquals("demo:bye-world:v1", module2Info.getCustomActions().get(0));
 
         // asserting module-qe info
         assertTrue(moduleInfoMap.containsKey("module-qe"));
@@ -57,5 +78,11 @@ public class JsUtilsTest {
         assertEquals("/handlers/hello-world-handler-2.js", moduleQeInfo.getHandlers().get(1).getHandler());
         assertEquals("qe:hello-request2:v1", moduleQeInfo.getHandlers().get(1).getInput());
         assertEquals("qe:hello-response2:v1", moduleQeInfo.getHandlers().get(1).getOutput());
+        // asserting module1 entry
+        assertEquals(DEFAULT_JS_APP_MODULE, moduleQeInfo.getEntry());
+        //asserting module1 custom action
+        assertEquals("demo:bye-world:v1", moduleQeInfo.getCustomActions().get(0));
+        //asserting dataObjects is empty
+        assertNull(moduleQeInfo.getDataObjects());
     }
 }

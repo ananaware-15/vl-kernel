@@ -108,7 +108,7 @@ public class JsUtils {
                 //for each module get the YML file
                 Function<File, DnpJsYml> mapper = file ->
                         Try.of(() -> FileUtils.readFileToString(file, Charset.defaultCharset()))
-                                .flatMap(yml -> Yaml.decodeValue(yml, DnpJsYml.class))
+                                .flatMap(yml -> Yaml.IMPL.decodeValueRelaxed(yml, DnpJsYml.class))
                                 .onFailure(Throwable::printStackTrace)
                                 .orElseThrow(RuntimeException::new);
 

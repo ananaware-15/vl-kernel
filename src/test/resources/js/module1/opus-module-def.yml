@@ -6,3 +6,15 @@ handlers:
   - input: 'demo:bye-world:v1'
     output: 'demo:bye-world-response:v1'
     handler: /handlers/handler2.js
+moduleAnnotationData:
+  entry: mod.js
+  dataObjects:
+    - 'demo:world:v1'
+  uses:
+    - 'application-manager:create-application:v1'
+    - 'environment-manager:read-deployment-information:v1'
+  customActions:
+    - 'demo:bye-world:v1'
+  policies:
+    - 'deny:user1'
+    - 'allow:user2'

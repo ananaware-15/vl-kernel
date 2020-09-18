@@ -138,8 +138,10 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
     }
 
     protected Completable registerApplicationModules(ModuleContext moduleContext, List<Class> modulesClasses) {
-        return Single.fromCallable(() -> new DnpApplicationModuleHolderJs(moduleContext.getModuleName(),
-                        moduleContext.getDeployedAt(), createGraalContextPool()))
+        return JsUtils.getAppModuleFile(moduleContext.getDeployedAt())
+                .toSingle()
+                .map(appModuleFile -> new DnpApplicationModuleHolderJs(moduleContext.getModuleName(),
+                        appModuleFile, createGraalContextPool()))
                 .map(appModuleHolders::add)
                 .ignoreElement()
                 .doOnError(error -> defaultLogger.error("Failed to register JS module ", error))

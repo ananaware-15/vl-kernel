@@ -771,10 +771,52 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         Map<String, String> metadata = new HashMap<>();
         metadata.put("ownerId", ownerId);
         metadata.put("schemaId", "user-schema.json");
-        metadata.put("schemaVersion", "2");
+        metadata.put("schemaVersion", "1");
         PowerMockito.doReturn(Maybe.just(metadata))
                 .when(s3ClientRxUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
 
+        // same schema version
+        JsonObject jsonObjectV1 = new JsonObject()
+                .put("schemaId", "user-schema.json")
+                .put("schemaVersion", 1)
+                .put("data", new JsonObject()
+                        .put("firstName", "New Mickey")
+                        .put("lastName", "Mouse")
+                        .put("phone", "1234567890")
+                        .put("address", new JsonObject()
+                                .put("addressLine1", "123 New Street")
+                                .put("addressLine2", "Suite 100")
+                                .put("city", "Boston")
+                                .put("state", "Massachusetts")
+                                .put("country", "USA")
+                                .put("zip", 12345)
+                        )
+                );
+
+        // try to update the object with the same schema version 1
+        final Object[] out0 = {null};
+        final Throwable[] err0 = {null};
+        s3ClientRxUnderTest.updateModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObjectV1, S3Options.builder().build())
+                .doOnSuccess(response -> {
+                    out0[0] = response;
+                    System.out.println(String.format("Added %s, eTag = %s", testKey, response.eTag()));
+                })
+                .doOnError(throwable -> {
+                    err0[0] = throwable;
+                    System.out.println(String.format("Error in testUpdateModeledData_MultiVersionSchema, key:%s, error:%s", testKey, throwable));
+                })
+                .test().awaitCount(1);
+        Assert.assertNotNull(out0[0]);          // expecting the result
+        Assert.assertNull(err0[0]);
+
+        metadata = new HashMap<>();
+        metadata.put("ownerId", ownerId);
+        metadata.put("schemaId", "user-schema.json");
+        metadata.put("schemaVersion", "1");
+        PowerMockito.doReturn(Maybe.just(metadata))
+                .when(s3ClientRxUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
+
+        // higher schema version
         JsonObject jsonObjectV2 = new JsonObject()
                 .put("schemaId", "user-schema.json")
                 .put("schemaVersion", 2)
@@ -809,29 +851,13 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         Assert.assertNotNull(out1[0]);          // expecting the result
         Assert.assertNull(err1[0]);
 
+        // lower schema version
         metadata = new HashMap<>();
         metadata.put("ownerId", ownerId);
         metadata.put("schemaId", "user-schema.json");
         metadata.put("schemaVersion", "2");
         PowerMockito.doReturn(Maybe.just(metadata))
                 .when(s3ClientRxUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
-
-        JsonObject jsonObjectV1 = new JsonObject()
-                .put("schemaId", "user-schema.json")
-                .put("schemaVersion", 1)
-                .put("data", new JsonObject()
-                        .put("firstName", "New Mickey")
-                        .put("lastName", "Mouse")
-                        .put("phone", "1234567890")
-                        .put("address", new JsonObject()
-                                .put("addressLine1", "123 New Street")
-                                .put("addressLine2", "Suite 100")
-                                .put("city", "Boston")
-                                .put("state", "Massachusetts")
-                                .put("country", "USA")
-                                .put("zip", 12345)
-                        )
-                );
 
         // try to update the object with schema version 1 (must fail - cannot update to a lower version of the schema)
         final Object[] out2 = {null};
@@ -849,6 +875,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         Assert.assertNull(out2[0]);
         Assert.assertNotNull(err2[0]);             // expecting to fail
 
+        // invalid schema version
         metadata = new HashMap<>();
         metadata.put("ownerId", ownerId);
         metadata.put("schemaId", "user-schema.json");

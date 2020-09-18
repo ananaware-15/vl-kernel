@@ -811,7 +811,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                                 String dataStr = jsonObject.getMap().get("data").toString();
                                                 if (!(StringUtils.isEmpty(dataStr) && StringUtils.isBlank(dataStr))) {
                                                     String partnerNodeId =
-                                                            JsonObject.fromJson(dataStr).get().getString("partnerNodeId");
+                                                            JsonObject.fromJson(dataStr).get()
+                                                                    .getString("partnerNodeId");
                                                     // if found, add it to metadata
                                                     if (!(StringUtils.isEmpty(partnerNodeId)
                                                             && StringUtils.isBlank(partnerNodeId))) {
@@ -821,7 +822,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                             } else {
                                                 // add to metadata
                                                 // prefix with "schema-" to differentiate from system-defined metadata
-                                                metadata.put("schema-" + key, String.valueOf(jsonObject.getMap().get(key)));
+                                                metadata.put("schema-" + key,
+                                                        String.valueOf(jsonObject.getMap().get(key)));
                                             }
                                         });
 
@@ -952,8 +954,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                                 metadataFromS3 = convertMetadataKeysToCamelCase(metadataFromS3);
                                                 // throw exception if access control is enabled and user does not have
                                                 // delete access
-                                                if (isAccessControlEnabled() &&
-                                                        !hasAccess(keyRelative, metadataFromS3)) {
+                                                if (isAccessControlEnabled()
+                                                        && !hasAccess(keyRelative, metadataFromS3)) {
                                                     contextLogger.error(
                                                             String.format("User does not have access to delete a key "
                                                                             + "while deleting multiple objects "

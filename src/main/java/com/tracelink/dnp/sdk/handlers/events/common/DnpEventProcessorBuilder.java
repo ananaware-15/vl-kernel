@@ -337,6 +337,6 @@ public class DnpEventProcessorBuilder {
 
     private Try<DnpEventProcessorJs> buildProcessorJs(String prefix) {
         this.prefix = prefix;
-        return Try.of(() -> new DnpEventProcessorJs<JsTLObject, JsTLObject>(this));
+        return Try.of(() -> new DnpEventProcessorJs(this));
     }
 }

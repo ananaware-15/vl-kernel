@@ -52,6 +52,31 @@ public class DefaultMetricRegistry implements MetricClient {
     }
 
     /**
+     * Tracks a monotonically increasing value.
+     *
+     * @param owningClass - Class which owns the metric (class.getName())
+     * @param name        - The name of the metric
+     * @param tags        - Sequence of dimensions for breaking down the name
+     * @return A new or existing counter
+     */
+    @SafeVarargs
+    public final Counter counter(String owningClass, String name, Pair<String, String>... tags) {
+        return counter(owningClass, name, Arrays.asList(tags));
+    }
+
+    /**
+     * Tracks a monotonically increasing value.
+     *
+     * @param owningClass - Class which owns the metric (class.getName())
+     * @param name        - The name of the metric
+     * @param tags        - Sequence of dimensions for breaking down the name
+     * @return A new or existing counter
+     */
+    public Counter counter(String owningClass, String name, List<Pair<String, String>> tags) {
+        return registry.counter(name(owningClass, name), tags(tags));
+    }
+
+    /**
      * Register a gauge that reports the value of the object after the function
      * {@code valueFunction} is applied. The registration will keep a weak reference to the object so it will
      * not prevent garbage collection. Applying {@code valueFunction} on the object should be thread safe.
@@ -156,6 +181,31 @@ public class DefaultMetricRegistry implements MetricClient {
         return registry.timer(name(owningClass, name), tags(tags));
     }
 
+    /**
+     * Measures the time taken for short tasks and the count of these tasks.
+     *
+     * @param owningClass - Class which owns the metric (class.getName())
+     * @param name        - The name of the metric
+     * @param tags        - Sequence of dimensions for breaking down the name
+     * @return A new or existing timer
+     */
+    @SafeVarargs
+    public final Timer timer(String owningClass, String name, Pair<String, String>... tags) {
+        return timer(owningClass, name, Arrays.asList(tags));
+    }
+
+    /**
+     * Measures the time taken for short tasks and the count of these tasks.
+     *
+     * @param owningClass - Class which owns the metric (class.getName())
+     * @param name        - The name of the metric
+     * @param tags        - Sequence of dimensions for breaking down the name
+     * @return A new or existing timer
+     */
+    public Timer timer(String owningClass, String name, List<Pair<String, String>> tags) {
+        return registry.timer(name(owningClass, name), tags(tags));
+    }
+
     private static Tags tags(List<Pair<String, String>> tags) {
         Tags theTags = Tags.empty();
         for (Pair<String, String> tag : tags) {
@@ -167,5 +217,9 @@ public class DefaultMetricRegistry implements MetricClient {
 
     private static String name(Class<?> owningClass, String name) {
         return owningClass.getName() + "." + name;
+    }
+
+    private static String name(String className, String name) {
+        return className + "." + name;
     }
 }

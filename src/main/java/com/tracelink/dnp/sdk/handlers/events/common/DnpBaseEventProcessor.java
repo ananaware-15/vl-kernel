@@ -35,6 +35,7 @@ import com.tracelink.dnp.sdk.exceptions.HandlerException;
 import com.tracelink.dnp.sdk.exceptions.TooManyRetriesException;
 import com.tracelink.dnp.sdk.handlers.events.DnpEventProcessor;
 import com.tracelink.dnp.sdk.logging.ContextKeys;
+import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.ErrorHandlingUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
@@ -98,15 +99,15 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     protected TypeReferenceWrapper<T> requestClass;
     protected TypeReferenceWrapper<V> responseClass;
     protected ContextLogger defaultLogger;
-    protected Counter processEventSuccess;
-    protected Counter processEventFailed;
+    protected Counter handleEventSuccess;
+    protected Counter handleEventFailed;
+    protected Timer handleEventTimer;
     protected Timer processEventTimer;
     protected boolean handlerEnforcement;
 
     private final EventBus eventBus;
     private final EventUtils eventUtils;
     private final ErrorHandlingUtils exceptionUtils;
-    private final PropertiesUtils propertiesUtils = new PropertiesUtils();
     private final String prefix;
     protected final VaultKeyLoader vaultKeyLoader;
     protected final TLOpaClient opaClient;
@@ -197,6 +198,15 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
         return prefix;
     }
 
+    protected void setupMetrics(String handlerClass) {
+        DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance();
+
+        this.handleEventSuccess = metricRegistry.counter(handlerClass, "handleEvent.success");
+        this.handleEventFailed = metricRegistry.counter(handlerClass, "handleEvent.failed");
+        this.handleEventTimer = metricRegistry.timer(handlerClass, "handleEvent");
+        this.processEventTimer = metricRegistry.timer(handlerClass, "processEvent");
+    }
+
     protected Completable baseRegister() {
         return registerTry().toSingle().ignoreElement();
     }
@@ -232,7 +242,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
 
                     String addressFQN = prefix + topic;
                     final String address;
-                    if (!propertiesUtils.disableRouting()) {
+                    if (!PropertiesUtils.disableRouting()) {
                         defaultLogger.info("prefix is {}, topic is {}, the FQN is {}", prefix, topic, addressFQN);
                         address = addressFQN;
                     } else {
@@ -258,7 +268,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                             .doOnNext(s -> messageConsumer.pause())
                             .flatMapCompletable(request -> {
                                 messageConsumer.resume();
-                                return processEvent(request, topic, replyTopic);
+                                return processEventTimer.record(() -> processEvent(request, topic, replyTopic));
                             })
                             .subscribe(this::handleOnComplete, ex -> logExceptionForConsumer(ex, messageConsumer));
                     defaultLogger.info("Registered event handler [{}]", topic);
@@ -280,8 +290,9 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
         defaultLogger.error("Something went wrong with handler {" + consumer.address() + "}", ex);
     }
 
-    private Maybe<DnpIntermediateRequest<String>> failedExtraction(Message<String> request, String topic,
-                                                                   String replyTopic, Throwable exception) {
+    private Maybe<DnpIntermediateRequest<String>> failedExtraction(Message<String> request,
+                                                                   String topic,
+                                                                   Throwable exception) {
         defaultLogger.error("Error while extracting header information", exception);
         Throwable cause = exception instanceof DnpContextInitializationException
                           ? exception.getCause()
@@ -302,7 +313,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                 .onErrorResumeNext(
                         (Function<? super Throwable,
                                 ? extends MaybeSource<? extends DnpIntermediateRequest<String>>>) e ->
-                                failedExtraction(request, topic, replyTopic, e)
+                                failedExtraction(request, topic, e)
                 )
                 .flatMap(req -> eventUtils.verifyHealthCheck(req)
                         .mapException(ex -> exceptionUtils.createDnpError(
@@ -436,11 +447,11 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                 .flatMap(in -> handleEvent(in, request, topic))
                 .doOnSuccess(req -> {
                     logResponse(input.context().log(), topic, req.payload());
-                    processEventSuccess.increment();
+                    handleEventSuccess.increment();
                 })
                 .doOnError(ex -> {
                     logResponse(input.context().log(), topic, ex);
-                    processEventFailed.increment();
+                    handleEventFailed.increment();
                 });
     }
 
@@ -469,13 +480,11 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                     var details = splitMsg[1].split(", repliedAddress: ");
                     var msg = String.format("[%s] %s", details[1], splitMsg[0]);
                     var errOut = new GatewayTimeoutException(msg);
-                    return Single.error(exceptionUtils.createDnpError((DnpException) errOut,
-                            input.event(), topic));
+                    return Single.error(exceptionUtils.createDnpError(errOut, input.event(), topic));
                 }
                 case NO_HANDLERS: {
                     var errOut = new NotFoundException(replyException.getMessage());
-                    return Single.error(exceptionUtils.createDnpError((DnpException) errOut,
-                            input.event(), topic));
+                    return Single.error(exceptionUtils.createDnpError(errOut, input.event(), topic));
                 }
                 case RECIPIENT_FAILURE:
                 default:
@@ -570,21 +579,6 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
         options.addHeader("headerJson", Json.encode(responseHeaderV1));
 
         return Pair.of(options, Json.encode(input.payload()));
-    }
-
-    /**
-     * Helper method to call when the EventProcessor has a failure response
-     * This method replies the response on the event bus
-     *
-     * @param input          IntermediateRequest
-     * @param replyException Exception
-     * @return Completable
-     */
-    private Completable replyOnFailure(DnpIntermediateRequest<String> input,
-                                       Throwable replyException,
-                                       String topic,
-                                       String replyTopic) {
-        return replyOnFailure(input.event(), input.context().log(), replyException, topic, replyTopic);
     }
 
     private Completable replyOnFailure(Message<String> event,

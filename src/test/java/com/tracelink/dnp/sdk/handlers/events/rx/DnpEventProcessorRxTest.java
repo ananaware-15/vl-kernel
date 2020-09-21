@@ -466,9 +466,9 @@ public class DnpEventProcessorRxTest extends ProcessorTestBase {
         if (verifyMetrics) {
             int successTimes = isSuccess ? 1 : 0;
             int failureTimes = isSuccess ? 0 : 1;
-            Mockito.verify(processEventSuccess, Mockito.times(successTimes)).increment();
-            Mockito.verify(processEventFailed, Mockito.times(failureTimes)).increment();
-            Mockito.verify(processEvent).record(any(Supplier.class));
+            Mockito.verify(handleEventSuccess, Mockito.times(successTimes)).increment();
+            Mockito.verify(handleEventFailed, Mockito.times(failureTimes)).increment();
+            Mockito.verify(handleEvent).record(any(Supplier.class));
         }
 
         assertThat(reply.isPresent(), is(true));

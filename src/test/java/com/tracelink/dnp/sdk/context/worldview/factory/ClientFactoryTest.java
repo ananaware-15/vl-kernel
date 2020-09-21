@@ -171,7 +171,7 @@ public class ClientFactoryTest {
         try {
             List<AcknowledgedResponse> response = clientFactoryMock.loadElasticsearchMapping(restHighLevelClient);
         } catch (ElasticSearchMappingLoadingException exception) {
-            assert(exception.getMessage().contains("Cannot initialize ES mappings"));
+            assert(exception.getMessage().contains("Cannot initialize elasticsearch mappings"));
             throw exception;
         }
     }
@@ -194,7 +194,7 @@ public class ClientFactoryTest {
 
         List<String> payload = List.of(dnpUserData, dnpHikeData);
 
-        Single<BulkResponse> indexResponse = indexWithoutSchemaValidation(ESTypeEnum.MUTABLE, payload);
+        Single<BulkResponse> indexResponse = elasticsearchClientRx.index(ESTypeEnum.MUTABLE, payload);
         assertEquals(200, indexResponse.blockingGet().status().getStatus());
         Thread.sleep(3000);
 

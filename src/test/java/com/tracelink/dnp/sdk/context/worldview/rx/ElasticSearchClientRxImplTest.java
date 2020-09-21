@@ -153,8 +153,12 @@ public class ElasticSearchClientRxImplTest {
         // load the schemas for these tests
         String userSchemaStr = ResourceUtils.loadResource("/schemas/user-schema.json");
         String citySchemaStr = ResourceUtils.loadResource("/schemas/city-schema.json");
+        String dnpUserSchemaStr = ResourceUtils.loadResource("/elasticsearch/schemas/dnpUser.schema.json");
+        String dnpHikeSchemaStr = ResourceUtils.loadResource("/elasticsearch/schemas/dnpHike.schema.json");
         schemas.add(userSchemaStr);
         schemas.add(citySchemaStr);
+        schemas.add(dnpUserSchemaStr);
+        schemas.add(dnpHikeSchemaStr);
 
         schemaValidator.loadSchema(schemaValidator.toRegistryInfoList(schemas).get());
         return schemaValidator;

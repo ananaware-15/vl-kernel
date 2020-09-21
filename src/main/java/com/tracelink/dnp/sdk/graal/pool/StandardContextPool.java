@@ -18,8 +18,8 @@ import java.util.Map;
 public class StandardContextPool implements GraalContextPool {
 
     public static final int DEFAULT_MIN_IDLE = 1;
-    public static final int DEFAULT_MAX_IDLE = 4;
-    public static final int DEFAULT_MAX_TOTAL = 20;
+    public static final int DEFAULT_MAX_IDLE = 5;
+    public static final int DEFAULT_MAX_TOTAL = 30;
 
     private final GenericObjectPool<GraalContext> contextPool;
     private final Map<String, Object> configMap;

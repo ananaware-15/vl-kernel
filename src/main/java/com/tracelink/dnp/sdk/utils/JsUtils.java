@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.utils;
 
 import com.tracelink.dnp.sdk.models.js.DnpJsYml;
+import com.tracelink.dnp.sdk.module.js.DnpApplicationModuleHolderJs;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
@@ -26,6 +27,9 @@ import java.util.Objects;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_JS_APP_MODULE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.OPUS_MODULE_DEF_YML;
 
 public class JsUtils {
 
@@ -91,6 +95,19 @@ public class JsUtils {
     }
 
     /**
+     * Retrieve module.js file location from opus-module-def.yml
+     * @param deploymentLocation moduleContext.deployedAt()
+     * @return Application module location
+     */
+    public static Try<String> getAppModuleFile(String deploymentLocation) {
+        String opusModuleDef = StringUtils.join(deploymentLocation, "/", OPUS_MODULE_DEF_YML);
+        return Try.of(() -> FileUtils.readFileToString(new File(opusModuleDef), Charset.defaultCharset()))
+                .flatMap(yml -> Yaml.IMPL.decodeValueRelaxed(yml, DnpJsYml.class))
+                .map(module -> module.getModuleAnnotationData().getEntry())
+                .map(module -> StringUtils.join(deploymentLocation, "/", module));
+    }
+
+    /**
      * @param fromJsDirectory the directory where the java script module can be found.
      * @return the java script module info.
      */
@@ -98,7 +115,7 @@ public class JsUtils {
         String sourceDirectory = fromJsDirectory.endsWith("/")
                                  ? fromJsDirectory
                                  : fromJsDirectory + "/";
-        String fileExtension = "opus-module-def.yml";
+        String fileExtension = OPUS_MODULE_DEF_YML;
         String fileExtensionWithPath = "/" + fileExtension;
         try (Stream<Path> jsPaths = Files.walk(Paths.get(Objects.requireNonNull(sourceDirectory)))) {
             return Try.of(() -> {
@@ -108,7 +125,7 @@ public class JsUtils {
                 //for each module get the YML file
                 Function<File, DnpJsYml> mapper = file ->
                         Try.of(() -> FileUtils.readFileToString(file, Charset.defaultCharset()))
-                                .flatMap(yml -> Yaml.decodeValue(yml, DnpJsYml.class))
+                                .flatMap(yml -> Yaml.IMPL.decodeValueRelaxed(yml, DnpJsYml.class))
                                 .onFailure(Throwable::printStackTrace)
                                 .orElseThrow(RuntimeException::new);
 

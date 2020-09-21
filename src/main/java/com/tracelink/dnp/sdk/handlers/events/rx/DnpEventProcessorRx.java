@@ -104,6 +104,7 @@ public class DnpEventProcessorRx<T extends TLObject, V extends TLObject>
                 .withVertx(vertx)
                 .withOpaClient(opaClient)
                 .withPolicyLoader(policyLoader)
+                .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
                 .build();
     }
 

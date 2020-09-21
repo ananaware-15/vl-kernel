@@ -214,9 +214,18 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
     }
 
     @Override
+    protected String getAppName() {
+        return Optional.ofNullable(dnpContext)
+                .map(DnpContext::headers)
+                .map(Headers::event)
+                .map(EventHeaders::appName)
+                .orElse(null);
+    }
+
+    @Override
     protected Set<String> getRequesterMemberships() {
         return Try.ofNullable(tokenClient)
-                .map(client -> tokenClient.getMembershipNetworkNodeId(getOwnerId()))
+                .map(client -> tokenClient.getMembershipNetworkNodeId(getOwnerId(), getAppName()))
                 .filter(Objects::nonNull)
                 .orElse(Sets.newHashSet());
     }

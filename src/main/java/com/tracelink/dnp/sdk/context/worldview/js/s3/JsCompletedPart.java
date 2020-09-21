@@ -23,6 +23,19 @@ public class JsCompletedPart {
                 .withPartNumber(completedPart.partNumber());
     }
 
+    /**
+     * Build a new AWS CompletedPart from a JsCompletedPart object.
+     *
+     * @param jsCompletedPart - The JsCompletedPart object.
+     * @return a AWS CompletedPart.
+     */
+    public static CompletedPart toAws(JsCompletedPart jsCompletedPart) {
+        return CompletedPart.builder()
+                .eTag(jsCompletedPart.getEtag())
+                .partNumber(jsCompletedPart.getPartNumber())
+                .build();
+    }
+
     @JsProperty(type = String.class,
             name = "eTag",
             description = "the complete part eTag")

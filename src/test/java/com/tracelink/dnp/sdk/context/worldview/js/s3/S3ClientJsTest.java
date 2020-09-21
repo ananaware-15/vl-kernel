@@ -29,7 +29,9 @@ import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import software.amazon.awssdk.core.ResponseBytes;
+import software.amazon.awssdk.services.s3.model.AbortMultipartUploadResponse;
 import software.amazon.awssdk.services.s3.model.CommonPrefix;
+import software.amazon.awssdk.services.s3.model.CompleteMultipartUploadResponse;
 import software.amazon.awssdk.services.s3.model.CompletedPart;
 import software.amazon.awssdk.services.s3.model.CreateMultipartUploadResponse;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
@@ -342,6 +344,15 @@ public class S3ClientJsTest extends JsTestBase {
                 .doOnSuccess(resp -> {
                     assertThat(resp, is(not(emptyOrNullString())));
                     var result = respToMap(resp);
+                    assertThat(result.get("abortDate"), is(createMultipartUploadResponse.abortDate().toString()));
+                    assertThat(result.get("abortRuleId"), is(createMultipartUploadResponse.abortRuleId()));
+                    assertThat(result.get("bucket"), is(createMultipartUploadResponse.bucket()));
+                    assertThat(result.get("key"), is(createMultipartUploadResponse.key()));
+                    assertThat(result.get("requestCharged"), is(createMultipartUploadResponse.requestChargedAsString()));
+                    assertThat(result.get("serverSideEncryption"), is(createMultipartUploadResponse.serverSideEncryptionAsString()));
+                    assertThat(result.get("sseCustomerAlgorithm"), is(createMultipartUploadResponse.sseCustomerAlgorithm()));
+                    assertThat(result.get("sseCustomerKeyMD5"), is(createMultipartUploadResponse.sseCustomerKeyMD5()));
+                    assertThat(result.get("uploadId"), is(createMultipartUploadResponse.uploadId()));
                     var jsUploadResponse = respToMap((String) result.get("good"));
                     assertThat(jsUploadResponse.get("abortDate"), is(createMultipartUploadResponse.abortDate().toString()));
                     assertThat(jsUploadResponse.get("abortRuleId"), is(createMultipartUploadResponse.abortRuleId()));
@@ -378,9 +389,93 @@ public class S3ClientJsTest extends JsTestBase {
                 .doOnSuccess(resp -> {
                     assertThat(resp, is(not(emptyOrNullString())));
                     var result = respToMap(resp);
+                    assertThat(result.get("partNumber"), is(completedPart.partNumber()));
+                    assertThat(result.get("eTag"), is(completedPart.eTag()));
                     var jsUploadResponse = respToMap((String) result.get("good"));
                     assertThat(jsUploadResponse.get("partNumber"), is(completedPart.partNumber()));
                     assertThat(jsUploadResponse.get("eTag"), is(completedPart.eTag()));
+                })
+                .test()
+                .assertNoErrors();
+    }
+
+    @Test
+    public void completeMultipartUploadTest() {
+        CompleteMultipartUploadResponse completeResponse = CompleteMultipartUploadResponse.builder()
+                .location("my-location")
+                .key(eventKey)
+                .expiration("never")
+                .eTag("testTag")
+                .serverSideEncryption(ServerSideEncryption.AES256)
+                .versionId("1")
+                .ssekmsKeyId("just a key")
+                .requestCharged(RequestCharged.REQUESTER)
+                .build();
+
+        PowerMockito.when(s3Client.completeMultipartUpload(any(), anyString(), any(List.class), anyString())).thenAnswer(inv -> {
+            String key = inv.getArgument(1);
+            return key.equals(eventKey) ? Single.just(completeResponse)
+                                        : Single.error(new RuntimeException("completeMultipartUpload BadKey"));
+        });
+
+        JsCompletedPart completedPart1 = new JsCompletedPart()
+                .withPartNumber(1)
+                .withgetEtag("testTag");
+
+        JsCompletedPart completedPart2 = new JsCompletedPart()
+                .withPartNumber(2)
+                .withgetEtag("testTag");
+
+        String event = createEvent("completeMultipartUpload",
+                Pair.of("parts", Lists.newArrayList(completedPart1, completedPart2)),
+                Pair.of("uploadId", "testId"));
+        jsEntity.asyncExecute(event)
+                .doOnSuccess(resp -> {
+                    assertThat(resp, is(not(emptyOrNullString())));
+                    var result = respToMap(resp);
+                    assertThat(result.get("location"), is(completeResponse.location()));
+                    assertThat(result.get("key"), is(completeResponse.key()));
+                    assertThat(result.get("expiration"), is(completeResponse.expiration()));
+                    assertThat(result.get("eTag"), is(completeResponse.eTag()));
+                    assertThat(result.get("serverSideEncryption"), is(completeResponse.serverSideEncryptionAsString()));
+                    assertThat(result.get("versionId"), is(completeResponse.versionId()));
+                    assertThat(result.get("ssekmsKeyId"), is(completeResponse.ssekmsKeyId()));
+                    assertThat(result.get("requestCharged"), is(completeResponse.requestChargedAsString()));
+                    var jsCompleteResponse = respToMap((String) result.get("good"));
+                    assertThat(jsCompleteResponse.get("location"), is(completeResponse.location()));
+                    assertThat(jsCompleteResponse.get("key"), is(completeResponse.key()));
+                    assertThat(jsCompleteResponse.get("expiration"), is(completeResponse.expiration()));
+                    assertThat(jsCompleteResponse.get("eTag"), is(completeResponse.eTag()));
+                    assertThat(jsCompleteResponse.get("serverSideEncryption"), is(completeResponse.serverSideEncryptionAsString()));
+                    assertThat(jsCompleteResponse.get("versionId"), is(completeResponse.versionId()));
+                    assertThat(jsCompleteResponse.get("ssekmsKeyId"), is(completeResponse.ssekmsKeyId()));
+                    assertThat(jsCompleteResponse.get("requestCharged"), is(completeResponse.requestChargedAsString()));
+                })
+                .test()
+                .assertNoErrors();
+    }
+
+    @Test
+    public void abortMultipartUploadTest() {
+        AbortMultipartUploadResponse abortMultipartUploadResponse = AbortMultipartUploadResponse.builder()
+                .requestCharged(RequestCharged.REQUESTER)
+                .build();
+
+        PowerMockito.when(s3Client.abortMultipartUpload(any(), anyString(), anyString())).thenAnswer(inv -> {
+            String key = inv.getArgument(1);
+            return key.equals(eventKey) ? Single.just(abortMultipartUploadResponse)
+                                        : Single.error(new RuntimeException("abortMultipartUpload BadKey"));
+        });
+
+        String event = createEvent("abortMultipartUpload",
+                Pair.of("uploadId", "testId"));
+        jsEntity.asyncExecute(event)
+                .doOnSuccess(resp -> {
+                    assertThat(resp, is(not(emptyOrNullString())));
+                    var result = respToMap(resp);
+                    assertThat(result.get("requestCharged"), is(abortMultipartUploadResponse.requestChargedAsString()));
+                    var jsUploadResponse = respToMap((String) result.get("good"));
+                    assertThat(jsUploadResponse.get("requestCharged"), is(abortMultipartUploadResponse.requestChargedAsString()));
                 })
                 .test()
                 .assertNoErrors();

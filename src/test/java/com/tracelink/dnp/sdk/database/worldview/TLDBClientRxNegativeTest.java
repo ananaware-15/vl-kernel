@@ -195,6 +195,30 @@ public class TLDBClientRxNegativeTest {
     }
 
     @Test
+    public void saveOneValidationFailedNegativeTest_InvalidTransition() {
+        com.tracelink.wv.client.result.ReadResult result = TLDBTestUtils
+                .getMockInternalReadResult(TLDBTestUtils.jsonWithState("TestSecondState", "sub"));
+        doReturn(Single.just(result)).when(internalTLDB).getOne(any(), any());
+        WorkflowManagerReadWorkflowVersionResponseV1 response = new WorkflowManagerReadWorkflowVersionResponseV1()
+                .withData(new com.tracelink.dnp.pojos.workflowmanager.readworkflowversionresponsev1.Data()
+                        .withTransitions(Collections.singletonList(new Transition()
+                                .withFromState("TestInitialState")
+                                .withToState("TestSecondState"))));
+        WriteContext mockContext = mockWriteContext();
+        when(dnpContext.transport().events()
+                .send(anyString(), anyString(), any(), eq(WorkflowManagerReadWorkflowVersionResponseV1.class)))
+                .thenReturn(Single.just(response));
+        try {
+            clientRx.saveOne(TLDBTestUtils.jsonWithState("new", "newSub"), mockContext).blockingGet();
+            fail(FAILURE_MESSAGE);
+        } catch (Exception e) {
+            assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.INVALID_BASE_STATE_FOR_TRANSITION));
+        }
+        verify(dnpContext.transport().events(),
+                times(1)).send(anyString(), anyString(), any(), eq(WorkflowManagerReadWorkflowVersionResponseV1.class));
+    }
+
+    @Test
     public void insertOneValidationFailedNegativeTest() {
         com.tracelink.wv.client.result.ReadResult result = TLDBTestUtils
                 .getMockInternalReadResult(TLDBTestUtils.jsonWithState("Begin", "sub"));
@@ -249,7 +273,7 @@ public class TLDBClientRxNegativeTest {
     public void saveOneTransitionFailedNegativeTest() {
         doReturn(TLDBTestUtils.getPositiveDbSaveForNegativeTest()).when(internalTLDB).saveOne(anyString(), any());
         com.tracelink.wv.client.result.ReadResult result = TLDBTestUtils
-                .getMockInternalReadResult(TLDBTestUtils.jsonWithState("original", "originalSub"));
+                .getMockInternalReadResult(TLDBTestUtils.jsonWithState("TestInitialState", "originalSub"));
         doReturn(Single.just(result)).when(internalTLDB).getOne(any(), any());
         CommonConditionResponseV1 response = new CommonConditionResponseV1()
                 .withData(new Data().withIsConditionSuccess(true));

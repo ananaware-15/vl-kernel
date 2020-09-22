@@ -110,7 +110,7 @@ public class TLDBWorkflowHelper {
                     Completable result = Completable.complete();
                     if (!newObject.getJsonObject(DATA).getString(JsonAttributes.WORKFLOW_BASE_STATE)
                             .equals(existingObject.getJsonObject(DATA).getString(JsonAttributes.WORKFLOW_BASE_STATE))) {
-                        result = validateTransition(dnpContextRx, newObject)
+                        result = validateTransition(dnpContextRx, newObject, existingObject)
                                 .andThen(Completable.defer(() ->
                                         invokeConditionHandler(json, dnpContextRx, newObject, existingObject,
                                                 condition)));
@@ -119,14 +119,20 @@ public class TLDBWorkflowHelper {
                 });
     }
 
-    private static Completable validateTransition(DnpContextRx dnpContextRx, JsonObject newObject) {
+    private static Completable validateTransition(DnpContextRx dnpContextRx, JsonObject newObject,
+                                                  JsonObject existingObject) {
         return getWorkflowVersionResponse(dnpContextRx, newObject)
                 .map(response -> {
                     return response.getData().getTransitions().stream()
                             .filter(transition ->
                                     (StringUtils.equals(
                                             newObject.getJsonObject(DATA).getString(JsonAttributes.WORKFLOW_BASE_STATE),
-                                            transition.getToState()))).findAny();
+                                            transition.getToState()))
+                                            && StringUtils.equals(
+                                            existingObject.getJsonObject(DATA)
+                                                    .getString(JsonAttributes.WORKFLOW_BASE_STATE),
+                                            transition.getFromState())
+                            ).findAny();
                     //TODO When base schema for objects is updated to have the correct state fields, this will
                     //TODO need to be updated to use them.
                 }).flatMapCompletable(matchingTransition -> {

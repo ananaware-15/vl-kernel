@@ -45,6 +45,7 @@ import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
+import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 import software.amazon.awssdk.services.s3.model.ServerSideEncryption;
@@ -340,29 +341,24 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         metricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.LIST_OBJECTS).get()
                 .increment();
         return metricRegistry.getTimer(S3MetricRegistry.S3MetricsEnum.LIST_OBJECTS).get()
-                .record(() ->
-                        vertx.rxExecuteBlocking(promise -> {
-                            Try.of(() -> {
-                                int maxKeysToList = s3Options.getMaxKeysToList();
-                                if (maxKeysToList < 0 || maxKeysToList > 1000) {
-                                    maxKeysToList = 1000;
-                                }
+                .record(() -> {
+                    int maxKeysToList = s3Options.getMaxKeysToList();
+                    if (maxKeysToList < 0 || maxKeysToList > 1000) {
+                        maxKeysToList = 1000;
+                    }
 
-                                // handle empty relativeKey
-                                if (isEmpty(keyRelative)) {
-                                    throw emptyKeyRelativeException();
-                                }
+                    // handle empty relativeKey
+                    if (isEmpty(keyRelative)) {
+                        Maybe.error(emptyKeyRelativeException());
+                    }
 
-                                int finalMaxKeysToList = maxKeysToList;
-                                return listObjectsInternal(
-                                        s3TypeEnum,
-                                        keyRelative,
-                                        finalMaxKeysToList,
-                                        null);
-                            })
-                                    .onSuccess(response -> promise.complete(response))
-                                    .onFailure(throwable -> promise.fail(throwable));
-                        }));
+                    int finalMaxKeysToList = maxKeysToList;
+                    return listObjectsInternal(
+                            s3TypeEnum,
+                            keyRelative,
+                            finalMaxKeysToList,
+                            null).toMaybe();
+                });
     }
 
 
@@ -404,29 +400,24 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         metricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.LIST_NEXT_BATCH_OF_OBJECTS).get()
                 .increment();
         return metricRegistry.getTimer(S3MetricRegistry.S3MetricsEnum.LIST_NEXT_BATCH_OF_OBJECTS).get()
-                .record(() ->
-                        vertx.rxExecuteBlocking(promise -> {
-                            Try.of(() -> {
-                                int maxKeysToList = s3Options.getMaxKeysToList();
-                                if (maxKeysToList < 0 || maxKeysToList > 1000) {
-                                    maxKeysToList = 1000;
-                                }
+                .record(() -> {
+                    int maxKeysToList = s3Options.getMaxKeysToList();
+                    if (maxKeysToList < 0 || maxKeysToList > 1000) {
+                        maxKeysToList = 1000;
+                    }
 
-                                // handle empty relativeKey
-                                if (isEmpty(keyRelative)) {
-                                    throw emptyKeyRelativeException();
-                                }
+                    // handle empty relativeKey
+                    if (isEmpty(keyRelative)) {
+                        return Maybe.error(emptyKeyRelativeException());
+                    }
 
-                                int finalMaxKeysToList = maxKeysToList;
-                                return listObjectsInternal(
-                                        s3TypeEnum,
-                                        keyRelative,
-                                        finalMaxKeysToList,
-                                        continuationToken);
-                            })
-                                    .onSuccess(response -> promise.complete(response))
-                                    .onFailure(throwable -> promise.fail(throwable));
-                        }));
+                    int finalMaxKeysToList = maxKeysToList;
+                    return listObjectsInternal(
+                            s3TypeEnum,
+                            keyRelative,
+                            finalMaxKeysToList,
+                            continuationToken).toMaybe();
+                });
     }
 
     /**
@@ -580,12 +571,17 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 .increment();
         return metricRegistry.getTimer(S3MetricRegistry.S3MetricsEnum.GET_METADATA).get()
                 .record(() -> getObjectMetadata(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative))
-                        .flatMap(metadataFromS3 -> {
-                            if (metadataFromS3 == null) {
-                                contextLogger.error(String.format("Key:%s does not exists", keyRelative));
+                        .toMaybe()
+                        .onErrorResumeNext(ex -> {
+                            contextLogger.error(
+                                    String.format("Error when getting metadata for key relative %s", keyRelative), ex);
+                            if (ex instanceof NoSuchKeyException) {
                                 return Maybe.empty();
+                            } else {
+                                return Maybe.error(ex);
                             }
-
+                        })
+                        .flatMap(metadataFromS3 -> {
                             // access control
                             Map<String, String> metadataWithPrefix = convertMetadataKeysToCamelCase(metadataFromS3);
                             Map<String, String> metadata = new HashMap<>();
@@ -761,7 +757,6 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
                     // check if object exists
                     return getObjectMetadata(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative))
-                            .toSingle()
                             .flatMap(metadataFromS3 -> {
                                 if (metadataFromS3 == null) {
                                     return Single.error(keyRelativeNotFoundException(keyRelative));
@@ -866,7 +861,6 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
                     // check if object exists
                     return getObjectMetadata(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative))
-                            .toSingle()
                             .flatMap(metadataFromS3 -> {
                                 if (metadataFromS3 == null) {
                                     throw keyRelativeNotFoundException(keyRelative);
@@ -910,7 +904,6 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
                     // check if object exists
                     return getObjectMetadata(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative))
-                            .toSingle()
                             .flatMap(metadataFromS3 -> {
                                 if (metadataFromS3 == null) {
                                     throw keyRelativeNotFoundException(keyRelative);

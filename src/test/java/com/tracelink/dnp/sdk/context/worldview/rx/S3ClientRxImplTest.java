@@ -15,7 +15,6 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.micrometer.core.instrument.MeterRegistry;
-import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.reactivex.observers.TestObserver;
 import io.vertx.micrometer.MicrometerMetricsOptions;
@@ -32,6 +31,7 @@ import software.amazon.awssdk.services.s3.model.AbortMultipartUploadResponse;
 import software.amazon.awssdk.services.s3.model.CompleteMultipartUploadResponse;
 import software.amazon.awssdk.services.s3.model.CompletedPart;
 import software.amazon.awssdk.services.s3.model.CreateMultipartUploadResponse;
+import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 
 import java.nio.ByteBuffer;
@@ -119,7 +119,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         metadata.put("ownerId", ownerId);
         metadata.put("schemaId", "user-schema.json");
         metadata.put("schemaVersion", "1");
-        PowerMockito.doReturn(Maybe.just(metadata))
+        PowerMockito.doReturn(Single.just(metadata))
                 .when(s3ClientRxUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
 
         // add a test modeled json object
@@ -440,7 +440,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         System.out.println("-- testGetMetadata_InvalidKey --");
         String testKey = "testGetMetadata_InvalidKey";
 
-        PowerMockito.doReturn(Maybe.empty())
+        PowerMockito.doReturn(Single.error(NoSuchKeyException.builder().build()))
                 .when(s3ClientRxUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
 
         // try to get the metadata -> expected to return null (invalid key)
@@ -772,7 +772,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         metadata.put("ownerId", ownerId);
         metadata.put("schemaId", "user-schema.json");
         metadata.put("schemaVersion", "1");
-        PowerMockito.doReturn(Maybe.just(metadata))
+        PowerMockito.doReturn(Single.just(metadata))
                 .when(s3ClientRxUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
 
         // same schema version
@@ -813,7 +813,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         metadata.put("ownerId", ownerId);
         metadata.put("schemaId", "user-schema.json");
         metadata.put("schemaVersion", "1");
-        PowerMockito.doReturn(Maybe.just(metadata))
+        PowerMockito.doReturn(Single.just(metadata))
                 .when(s3ClientRxUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
 
         // higher schema version
@@ -856,7 +856,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         metadata.put("ownerId", ownerId);
         metadata.put("schemaId", "user-schema.json");
         metadata.put("schemaVersion", "2");
-        PowerMockito.doReturn(Maybe.just(metadata))
+        PowerMockito.doReturn(Single.just(metadata))
                 .when(s3ClientRxUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
 
         // try to update the object with schema version 1 (must fail - cannot update to a lower version of the schema)
@@ -880,7 +880,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         metadata.put("ownerId", ownerId);
         metadata.put("schemaId", "user-schema.json");
         metadata.put("schemaVersion", "2");
-        PowerMockito.doReturn(Maybe.just(metadata))
+        PowerMockito.doReturn(Single.just(metadata))
                 .when(s3ClientRxUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
 
         JsonObject jsonObjectV2WithInvalidSchemaId = new JsonObject()

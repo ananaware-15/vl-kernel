@@ -5,13 +5,12 @@ import com.tracelink.dnp.api.context.worldview.s3.ListS3ObjectsResponse;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.sdk.context.worldview.common.S3MetricRegistry;
-import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.micrometer.core.instrument.MeterRegistry;
-import io.reactivex.Maybe;
+import io.reactivex.Single;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
@@ -25,6 +24,7 @@ import software.amazon.awssdk.services.s3.model.AbortMultipartUploadResponse;
 import software.amazon.awssdk.services.s3.model.CompleteMultipartUploadResponse;
 import software.amazon.awssdk.services.s3.model.CompletedPart;
 import software.amazon.awssdk.services.s3.model.CreateMultipartUploadResponse;
+import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 
 import java.nio.ByteBuffer;
@@ -101,7 +101,7 @@ public class S3ClientImplTest extends S3ClientTestBase {
         metadata.put("schemaId", "user-schema.json");
         metadata.put("schemaVersion", "1");
 
-        PowerMockito.doReturn(Maybe.just(metadata))
+        PowerMockito.doReturn(Single.just(metadata))
                 .when(s3ClientUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
 
         // add a test modeled json object
@@ -263,7 +263,7 @@ public class S3ClientImplTest extends S3ClientTestBase {
         System.out.println("-- testGetMetadata_InvalidKey --");
         String testKey = "testGetMetadata_InvalidKey";
 
-        PowerMockito.doReturn(Maybe.empty())
+        PowerMockito.doReturn(Single.error(NoSuchKeyException.builder().build()))
                 .when(s3ClientUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
 
         try {
@@ -497,7 +497,7 @@ public class S3ClientImplTest extends S3ClientTestBase {
         metadata.put("ownerId", ownerId);
         metadata.put("schemaId", "user-schema.json");
         metadata.put("schemaVersion", "2");
-        PowerMockito.doReturn(Maybe.just(metadata))
+        PowerMockito.doReturn(Single.just(metadata))
                 .when(s3ClientUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
 
         JsonObject jsonObjectV2 = new JsonObject()
@@ -531,7 +531,7 @@ public class S3ClientImplTest extends S3ClientTestBase {
         metadata.put("ownerId", ownerId);
         metadata.put("schemaId", "user-schema.json");
         metadata.put("schemaVersion", "2");
-        PowerMockito.doReturn(Maybe.just(metadata))
+        PowerMockito.doReturn(Single.just(metadata))
                 .when(s3ClientUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
 
         JsonObject jsonObjectV1 = new JsonObject()

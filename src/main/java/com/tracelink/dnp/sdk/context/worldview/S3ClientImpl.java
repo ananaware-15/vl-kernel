@@ -344,7 +344,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                             s3TypeEnum,
                             keyRelative,
                             finalMaxKeysToList,
-                            null);
+                            null).blockingGet();
                 }));
     }
 
@@ -400,7 +400,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                             s3TypeEnum,
                             keyRelative,
                             finalMaxKeysToList,
-                            continuationToken);
+                            continuationToken).blockingGet();
                 }));
     }
 
@@ -546,10 +546,6 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                     Map<String, String> metadataFromS3 =
                             getObjectMetadataBlocking(getBucketByType(s3TypeEnum),
                                     generateKey(s3TypeEnum, keyRelative));
-                    if (metadataFromS3 == null) {
-                        contextLogger.error(String.format("Key:%s does not exists", keyRelative));
-                        return null;
-                    }
 
                     // access control
                     Map<String, String> metadataWithPrefix = convertMetadataKeysToCamelCase(metadataFromS3);
@@ -571,7 +567,12 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                     }
 
                     return metadata;
+                }).recover(ex -> {
+                    contextLogger.error(
+                            String.format("Error when getting metadata for key relative %s", keyRelative), ex);
+                    return null;
                 }));
+
     }
 
     /**

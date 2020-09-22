@@ -19,6 +19,7 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import java.util.Collections;
 import java.util.Map;
 
+import static com.tracelink.dnp.sdk.graal.GraalContextPoolBuilder.PoolType.STANDARD;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
@@ -41,7 +42,7 @@ public class GraalContextPoolBuilderTest {
 
     @Test
     public void buildWithDefaultConfigSuccess() {
-        GraalContextPool pool = GraalContextPool.builder().withEngine(graalEngine).build();
+        GraalContextPool pool = GraalContextPool.builder().withEngine(graalEngine).build(STANDARD);
         assertThat(pool, is(not(nullValue())));
 
         // Make sure config defaults are set
@@ -67,7 +68,7 @@ public class GraalContextPoolBuilderTest {
         ModuleContext context = PowerMockito.mock(ModuleContext.class);
         PowerMockito.when(context.getConfigMap()).thenReturn(configMap);
 
-        GraalContextPool pool = GraalContextPool.builder().withEngine(graalEngine).withModuleContext(context).build();
+        GraalContextPool pool = GraalContextPool.builder().withEngine(graalEngine).withModuleContext(context).build(STANDARD);
         assertThat(pool, is(not(nullValue())));
 
         // Make sure config overrides are set
@@ -95,7 +96,7 @@ public class GraalContextPoolBuilderTest {
                 "jsContextOptions", Json.encode(options)
         );
 
-        GraalContextPool pool = GraalContextPool.builder().withEngine(graalEngine).withConfig(configMap).build();
+        GraalContextPool pool = GraalContextPool.builder().withEngine(graalEngine).withConfig(configMap).build(STANDARD);
         assertThat(pool, is(not(nullValue())));
 
         // Make sure config overrides are set
@@ -108,6 +109,6 @@ public class GraalContextPoolBuilderTest {
 
     @Test(expected = IllegalArgumentException.class)
     public void buildFailMissingEngine() {
-        GraalContextPool.builder().build();
+        GraalContextPool.builder().build(STANDARD);
     }
 }

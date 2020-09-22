@@ -22,6 +22,7 @@ public class FileMonitor {
 
     private static final FileMonitor INSTANCE = new FileMonitor();
     private final Map<String, UpdateNotificationCallback> watchedFiles = Maps.newHashMap();
+    private boolean init = false;
     private FileAlterationObserver fileAlterationObserver;
     private ContextLogger logger;
     private Vertx vertx;
@@ -55,6 +56,7 @@ public class FileMonitor {
             this.logger = logger;
             this.vertx = vertx;
             this.taskId = vertx.setPeriodic(2000L, (id) -> poll());
+            this.init = true;
 
             // Poll once to get a baseline
             poll();
@@ -84,9 +86,11 @@ public class FileMonitor {
      * @param callback - Callback to invoke on change
      */
     public void notifyOnUpdate(String filename, UpdateNotificationCallback callback) {
-        filename = Path.of(filename).toAbsolutePath().normalize().toString();
-        logger.info("Adding file '{}' to watch list", filename);
-        watchedFiles.put(filename, callback);
+        if (init) {
+            filename = Path.of(filename).toAbsolutePath().normalize().toString();
+            logger.info("Adding file '{}' to watch list", filename);
+            watchedFiles.put(filename, callback);
+        }
     }
 
     private void poll() {

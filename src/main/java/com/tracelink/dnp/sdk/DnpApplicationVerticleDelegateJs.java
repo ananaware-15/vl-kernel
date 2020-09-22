@@ -15,6 +15,7 @@ import com.tracelink.dnp.sdk.models.js.DnpJsYml;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.module.js.DnpApplicationModuleHolderJs;
 import com.tracelink.dnp.sdk.utils.JsUtils;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
@@ -30,9 +31,19 @@ import static com.tracelink.dnp.sdk.utils.JsUtils.JS_DIRECTORY;
 
 public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticleDelegate {
 
+    private GraalContextPoolBuilder.PoolType poolType = GraalContextPoolBuilder.PoolType.STANDARD;
+
     DnpApplicationVerticleDelegateJs(TLApplicationVerticle parent) {
         super(parent);
-        FileMonitor.getInstance().initialize(parent.getVertx(), JS_DIRECTORY, parent.baseLogger);
+
+        boolean hotReload = isEnableHotReload(parent.moduleContext.getConfigMap());
+        if (hotReload) {
+            poolType = GraalContextPoolBuilder.PoolType.BOTTOMLESS;
+            FileMonitor.getInstance().initialize(parent.getVertx(), JS_DIRECTORY, defaultLogger);
+        }
+
+        defaultLogger.info("JS application verticle configured : hotReload=[{}] contextPoolType=[{}]",
+                hotReload, poolType);
     }
 
     @Override
@@ -47,7 +58,7 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
         return GraalContextPool.builder()
                 .withEngine(new GraalEngine(getVertex(), defaultLogger))
                 .withModuleContext(parent.moduleContext)
-                .build(GraalContextPoolBuilder.PoolType.STANDARD);
+                .build(poolType);
     }
 
     @Override
@@ -147,5 +158,22 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
                 .doOnError(error -> defaultLogger.error("Failed to register JS module ", error))
                 .doOnComplete(() -> defaultLogger.debug("Registered {} {} Application Modules for module {}",
                         appModuleHolders.size(), getType(), moduleContext.getModuleName()));
+    }
+
+    private boolean isEnableHotReload(Map<String, Object> config) {
+        final String key = "enableHotReload";
+        final boolean defaultValue = true;
+        return Try.ofNullable(config.get(key))
+                .map(obj -> obj instanceof String ? Boolean.valueOf((String) obj) : obj)
+                .map(obj -> {
+                    if (obj instanceof Boolean) {
+                        return (Boolean) obj;
+                    } else {
+                        defaultLogger.error("Invalid format '{}' for 'enableHotReload' (expecting Boolean)."
+                                + " Using default value: {}", obj.getClass().getName(), defaultValue);
+                        return defaultValue;
+                    }
+                })
+                .orElse(defaultValue);
     }
 }

@@ -67,15 +67,6 @@ public class GraalContextPoolBuilder {
     /**
      * Create the context pool.
      *
-     * @return Newly created context pool
-     */
-    public GraalContextPool build() {
-        return build(PoolType.STANDARD);
-    }
-
-    /**
-     * Create the context pool.
-     *
      * @param poolType - Pool type
      * @return Newly created context pool
      */

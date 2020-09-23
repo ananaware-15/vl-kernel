@@ -4,13 +4,13 @@ import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.graal.GraalContextPool;
+import com.tracelink.dnp.sdk.graal.GraalContextPoolBuilder;
 import com.tracelink.dnp.sdk.graal.GraalEngine;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
-import org.graalvm.polyglot.Context;
 
 import java.util.Map;
 import java.util.NoSuchElementException;
@@ -21,7 +21,7 @@ public class BottomlessContextPool implements GraalContextPool {
     private static final int DEFAULT_MAX_TOTAL = 2000;
 
     private final GraalEngine engine;
-    private final long maxTotal;
+    private final int maxTotal;
     private final Map<String, String> contextOptions;
     private final Map<String, Object> configMap;
     private final AtomicLong borrowCount = new AtomicLong();
@@ -46,10 +46,9 @@ public class BottomlessContextPool implements GraalContextPool {
         this.deployedAt = deployedAt;
 
         this.configMap = Map.of(
-                "jsContextMinIdle", 0,
-                "jsContextMaxIdle", 0,
-                "jsContextMaxTotal", maxTotal,
-                "jsContextOptions", contextOptions
+                "type", GraalContextPoolBuilder.PoolType.BOTTOMLESS,
+                "poolConfig", Map.of("maxTotal", maxTotal),
+                "contextOptions", contextOptions
         );
     }
 
@@ -89,7 +88,7 @@ public class BottomlessContextPool implements GraalContextPool {
         return Map.of(
                 "numActive", borrowCount.get(),
                 "numIdle", 0,
-                "maxTotal", configMap.get("jsContextMaxTotal")
+                "maxTotal", maxTotal
         );
     }
 

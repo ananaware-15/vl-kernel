@@ -21,6 +21,7 @@ import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
+import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.NotImplementedException;
 
 import java.util.List;
@@ -49,7 +50,7 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
     }
 
     private void processConfigChange(Map<String, Object> configMap) {
-        boolean hotReload = isEnableHotReload(configMap);
+        boolean hotReload = MapUtils.getBoolean(configMap, "enableHotReload", true);
         if (hotReload) {
             poolType = GraalContextPoolBuilder.PoolType.BOTTOMLESS;
         } else {
@@ -174,22 +175,5 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
                 .doOnError(error -> defaultLogger.error("Failed to register JS module ", error))
                 .doOnComplete(() -> defaultLogger.debug("Registered {} {} Application Modules for module {}",
                         appModuleHolders.size(), getType(), moduleContext.getModuleName()));
-    }
-
-    private boolean isEnableHotReload(Map<String, Object> config) {
-        final String key = "enableHotReload";
-        final boolean defaultValue = true;
-        return Try.ofNullable(config.get(key))
-                .map(obj -> obj instanceof String ? Boolean.valueOf((String) obj) : obj)
-                .map(obj -> {
-                    if (obj instanceof Boolean) {
-                        return (Boolean) obj;
-                    } else {
-                        defaultLogger.error("Invalid format '{}' for 'enableHotReload' (expecting Boolean)."
-                                + " Using default value: {}", obj.getClass().getName(), defaultValue);
-                        return defaultValue;
-                    }
-                })
-                .orElse(defaultValue);
     }
 }

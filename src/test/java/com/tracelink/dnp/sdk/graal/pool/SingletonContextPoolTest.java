@@ -4,6 +4,7 @@ import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.graal.GraalContextPool;
+import com.tracelink.dnp.sdk.graal.GraalContextPoolBuilder;
 import com.tracelink.dnp.sdk.graal.GraalEngine;
 import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.core.json.Json;
@@ -80,13 +81,7 @@ public class SingletonContextPoolTest {
 
         Map<String, Object> cfg = pool.getConfig();
         assertThat(cfg, is(not(nullValue())));
-
-        // min/max/total config values are ignored
-        assertThat(cfg.get("jsContextMinIdle"), is(0));
-        assertThat(cfg.get("jsContextMaxIdle"), is(1));
-        assertThat(cfg.get("jsContextMaxTotal"), is(1));
-
-        // context config options should be the same as configured
-        assertThat(cfg.get("jsContextOptions"), is(jsContextOptions));
+        assertThat(cfg.get("type"), is(GraalContextPoolBuilder.PoolType.SINGLETON));
+        assertThat(cfg.get("contextOptions"), is(jsContextOptions));
     }
 }

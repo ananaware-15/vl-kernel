@@ -47,10 +47,15 @@ public class GraalContextPoolBuilderTest {
 
         // Make sure config defaults are set
         var config = pool.getConfig();
-        assertThat(config.get("jsContextMinIdle"), is(StandardContextPool.DEFAULT_MIN_IDLE));
-        assertThat(config.get("jsContextMaxIdle"), is(StandardContextPool.DEFAULT_MAX_IDLE));
-        assertThat(config.get("jsContextMaxTotal"), is(StandardContextPool.DEFAULT_MAX_TOTAL));
-        assertThat(config.get("jsContextOptions"), is(Collections.emptyMap()));
+        assertThat(config.get("type"), is(STANDARD));
+        assertThat(config.get("contextOptions"), is(Collections.emptyMap()));
+
+        var poolConfig = getPoolConfig(config);
+        assertThat(poolConfig.get("minIdle"), is(StandardContextPool.DEFAULT_MIN_IDLE));
+        assertThat(poolConfig.get("maxIdle"), is(StandardContextPool.DEFAULT_MAX_IDLE));
+        assertThat(poolConfig.get("maxTotal"), is(StandardContextPool.DEFAULT_MAX_TOTAL));
+        assertThat(poolConfig.get("softMinEvictableIdleTimeMillis"), is(StandardContextPool.DEFAULT_SOFT_IDLE_TIME_MS));
+        assertThat(poolConfig.get("minEvictableIdleTimeMillis"), is(StandardContextPool.DEFAULT_IDLE_TIME_MS));
     }
 
     @Test
@@ -73,10 +78,15 @@ public class GraalContextPoolBuilderTest {
 
         // Make sure config overrides are set
         var config = pool.getConfig();
-        assertThat(config.get("jsContextMinIdle"), is(minIdle));
-        assertThat(config.get("jsContextMaxIdle"), is(maxIdle));
-        assertThat(config.get("jsContextMaxTotal"), is(maxTotal));
-        assertThat(config.get("jsContextOptions"), is(Collections.emptyMap()));
+        assertThat(config.get("type"), is(STANDARD));
+        assertThat(config.get("contextOptions"), is(Collections.emptyMap()));
+
+        var poolConfig = getPoolConfig(config);
+        assertThat(poolConfig.get("minIdle"), is(minIdle));
+        assertThat(poolConfig.get("maxIdle"), is(maxIdle));
+        assertThat(poolConfig.get("maxTotal"), is(maxTotal));
+        assertThat(poolConfig.get("softMinEvictableIdleTimeMillis"), is(StandardContextPool.DEFAULT_SOFT_IDLE_TIME_MS));
+        assertThat(poolConfig.get("minEvictableIdleTimeMillis"), is(StandardContextPool.DEFAULT_IDLE_TIME_MS));
     }
 
     @Test
@@ -84,6 +94,8 @@ public class GraalContextPoolBuilderTest {
         int minIdle = StandardContextPool.DEFAULT_MIN_IDLE + 1;
         int maxIdle = StandardContextPool.DEFAULT_MAX_IDLE + 2;
         int maxTotal = StandardContextPool.DEFAULT_MAX_TOTAL * 2;
+        long softIdleTime = StandardContextPool.DEFAULT_SOFT_IDLE_TIME_MS * 2;
+        long idleTime = StandardContextPool.DEFAULT_IDLE_TIME_MS * 2;
         Map<String, String> options = Map.of(
                 "inspect", "4242",
                 "inspect.Path", "/path/to/my/thing"
@@ -93,6 +105,8 @@ public class GraalContextPoolBuilderTest {
                 "jsContextMinIdle", minIdle,
                 "jsContextMaxIdle", maxIdle,
                 "jsContextMaxTotal", maxTotal,
+                "jsContextSoftIdleEvictMs", softIdleTime,
+                "jsContextIdleEvictMs", idleTime,
                 "jsContextOptions", Json.encode(options)
         );
 
@@ -101,14 +115,24 @@ public class GraalContextPoolBuilderTest {
 
         // Make sure config overrides are set
         var config = pool.getConfig();
-        assertThat(config.get("jsContextMinIdle"), is(minIdle));
-        assertThat(config.get("jsContextMaxIdle"), is(maxIdle));
-        assertThat(config.get("jsContextMaxTotal"), is(maxTotal));
-        assertThat(config.get("jsContextOptions"), is(options));
+        assertThat(config.get("type"), is(STANDARD));
+        assertThat(config.get("contextOptions"), is(options));
+
+        var poolConfig = getPoolConfig(config);
+        assertThat(poolConfig.get("minIdle"), is(minIdle));
+        assertThat(poolConfig.get("maxIdle"), is(maxIdle));
+        assertThat(poolConfig.get("maxTotal"), is(maxTotal));
+        assertThat(poolConfig.get("softMinEvictableIdleTimeMillis"), is(softIdleTime));
+        assertThat(poolConfig.get("minEvictableIdleTimeMillis"), is(idleTime));
     }
 
     @Test(expected = IllegalArgumentException.class)
     public void buildFailMissingEngine() {
         GraalContextPool.builder().build(STANDARD);
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> getPoolConfig(Map<String, Object> config) {
+        return (Map<String, Object>) config.get("poolConfig");
     }
 }

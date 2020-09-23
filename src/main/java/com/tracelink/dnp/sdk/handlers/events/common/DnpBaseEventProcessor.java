@@ -66,6 +66,7 @@ import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.EventBus;
 import io.vertx.reactivex.core.eventbus.Message;
 import io.vertx.reactivex.core.eventbus.MessageConsumer;
+import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
@@ -175,19 +176,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     private boolean isEnableHandlerEnforcement() {
         final String key = "enableHandlerEnforcement";
         final boolean defaultValue = false;
-        return Try.ofNullable(moduleConfig.getValue(key))
-                .map(obj -> obj instanceof String ? Boolean.valueOf((String) obj) : obj)
-                .map(obj -> {
-                    if (obj instanceof Boolean) {
-                        return (Boolean) obj;
-                    } else {
-                        defaultLogger.error(
-                                "Invalid format '{}' for 'enableHandlerEnforcement' (expecting Boolean)."
-                                        + " Using default value: {}", obj.getClass().getName(), defaultValue);
-                        return defaultValue;
-                    }
-                })
-                .orElse(defaultValue);
+        return MapUtils.getBoolean(moduleConfig.getMap(), key, defaultValue);
     }
 
     /**

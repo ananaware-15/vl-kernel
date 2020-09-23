@@ -3,13 +3,13 @@ package com.tracelink.dnp.sdk.graal.pool;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.graal.GraalContextPool;
+import com.tracelink.dnp.sdk.graal.GraalContextPoolBuilder;
 import com.tracelink.dnp.sdk.graal.GraalEngine;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
-import org.graalvm.polyglot.Context;
 
 import java.util.Map;
 
@@ -40,10 +40,8 @@ public class SingletonContextPool implements GraalContextPool {
         this.deployedAt = deployedAt;
 
         this.configMap = Map.of(
-                "jsContextMinIdle", 0,
-                "jsContextMaxIdle", 1,
-                "jsContextMaxTotal", 1,
-                "jsContextOptions", contextOptions
+                "type", GraalContextPoolBuilder.PoolType.SINGLETON,
+                "contextOptions", contextOptions
         );
     }
 

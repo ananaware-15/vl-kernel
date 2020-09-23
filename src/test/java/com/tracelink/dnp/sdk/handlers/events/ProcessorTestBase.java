@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.handlers.events;
 
+import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
@@ -12,6 +13,9 @@ import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.healthcheck.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.utils.ErrorHandlingUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wvcache.WVCacheConfigurationSettings;
+import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
+
 import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.MultiMap;
 import io.vertx.reactivex.core.Vertx;
@@ -19,8 +23,11 @@ import io.vertx.reactivex.core.eventbus.EventBus;
 import io.vertx.reactivex.core.eventbus.Message;
 import org.junit.Before;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PrepareForTest;
+
+import java.util.Map;
 
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
@@ -52,6 +59,10 @@ public class ProcessorTestBase extends ContextTestHelper {
 
     @Mock
     protected TLPolicyLoader policyLoader;
+
+    @Spy
+    protected Map<WVCacheConfigurationSettings, MemcachedClientDelegate>
+        memcachedClientDelegateMap = Maps.newConcurrentMap();
 
     protected VaultKeyLoader vaultKeyLoader;
 
@@ -86,7 +97,7 @@ public class ProcessorTestBase extends ContextTestHelper {
         defaultConfig.put("initialOutboundDataSpace", "test");
 
         TLDBDelegatorsCache.getInstance().init(vertx);
-        ProcessorTestHelper.init(vertx, defaultConfig, vaultKeyLoader, opaClient);
+        ProcessorTestHelper.init(vertx, defaultConfig, vaultKeyLoader, opaClient, memcachedClientDelegateMap);
 
     }
 

@@ -116,6 +116,7 @@ public class DnpEventProcessorJs<T extends TLObject, V extends TLObject>
                 .withVaultKeyLoader(vaultKeyLoader)
                 .withOpaClient(opaClient)
                 .withPolicyLoader(policyLoader)
+                .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
                 .buildJs();
     }
 

@@ -91,6 +91,12 @@
 
         <dependency>
             <groupId>com.tracelink</groupId>
+            <artifactId>lib-wvcache-client</artifactId>
+            <version>1.0.0</version>
+        </dependency>
+
+        <dependency>
+            <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
            <version>2.4.0-integration-s3-api-enhancement-SNAPSHOT</version>
         </dependency>
@@ -257,7 +263,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-client</artifactId>
-            <version>5.2.0</version>
+            <version>5.3.0-integration-5.3.0-SNAPSHOT</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.github.java-json-tools</groupId>

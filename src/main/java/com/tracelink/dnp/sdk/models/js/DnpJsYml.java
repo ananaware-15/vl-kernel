@@ -1,10 +1,15 @@
 package com.tracelink.dnp.sdk.models.js;
 
+import org.apache.commons.lang3.StringUtils;
+
 import java.util.List;
+
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_JS_APP_MODULE;
 
 public class DnpJsYml {
 
     private List<JsHandlerInfo> handlers;
+    private JsTLApplicationModuleAnnotation moduleAnnotationData;
 
     public DnpJsYml() {
     }
@@ -15,6 +20,15 @@ public class DnpJsYml {
 
     public void setHandlers(List<JsHandlerInfo> handlers) {
         this.handlers = handlers;
+    }
+
+    public JsTLApplicationModuleAnnotation getModuleAnnotationData() {
+        return moduleAnnotationData;
+    }
+
+    public void setModuleAnnotationData(
+            JsTLApplicationModuleAnnotation moduleAnnotationData) {
+        this.moduleAnnotationData = moduleAnnotationData;
     }
 
     public static class JsHandlerInfo {
@@ -47,6 +61,66 @@ public class DnpJsYml {
 
         public void setHandler(String handler) {
             this.handler = handler;
+        }
+    }
+
+    public static class JsTLApplicationModuleAnnotation {
+        private String entry;
+        private List<String> dataObjects;
+        private List<String> nonPersistentObject;
+        private List<String> customActions;
+        private List<String>  uses;
+        private List<String>  policies;
+
+        public JsTLApplicationModuleAnnotation() {
+        }
+
+        public String getEntry() {
+            return StringUtils.defaultIfEmpty(entry, DEFAULT_JS_APP_MODULE);
+        }
+
+        public void setEntry(String entry) {
+            this.entry = entry;
+        }
+
+        public List<String> getDataObjects() {
+            return dataObjects;
+        }
+
+        public void setDataObjects(List<String> dataObjects) {
+            this.dataObjects = dataObjects;
+        }
+
+        public List<String> getNonPersistentObject() {
+            return nonPersistentObject;
+        }
+
+        public void setNonPersistentObject(List<String> nonPersistentObject) {
+            this.nonPersistentObject = nonPersistentObject;
+        }
+
+        public List<String> getCustomActions() {
+            return customActions;
+        }
+
+        public void setCustomActions(List<String> customActions) {
+            this.customActions = customActions;
+        }
+
+        public List<String>  getUses() {
+            return uses;
+        }
+
+        public void setUses(List<String>  uses) {
+            this.uses = uses;
+        }
+
+        public List<String>  getPolicies() {
+            return policies;
+        }
+
+        public void setPolicies(List<String>  policies) {
+            this.policies = policies;
         }
     }
 }

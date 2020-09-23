@@ -1,0 +1,47 @@
+package com.tracelink.dnp.sdk.context.worldview.rx;
+
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
+import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
+
+import java.util.Map;
+import java.util.Set;
+
+import io.reactivex.Completable;
+import io.reactivex.Single;
+
+public class MemcachedClientRxImpl implements MemcachedClientRx {
+    MemcachedClientDelegate memcachedClientDelegate;
+    ContextLogger logger;
+
+    public MemcachedClientRxImpl(MemcachedClientDelegate memcachedClientDelegate,
+                                 ContextLogger logger) {
+        this.memcachedClientDelegate = memcachedClientDelegate;
+        this.logger = logger;
+    }
+
+    @Override
+    public Single<String> get(String key) {
+        return memcachedClientDelegate.get(key, logger);
+    }
+
+    @Override
+    public Single<Map<String, String>> get(Set<String> keys) {
+        return memcachedClientDelegate.get(keys, logger);
+    }
+
+    @Override
+    public Single<Boolean> set(String key, String val) {
+        return memcachedClientDelegate.set(key, val, logger);
+    }
+
+    @Override
+    public Completable delete(String key) {
+        return memcachedClientDelegate.delete(key, logger);
+    }
+
+    @Override
+    public Completable delete(Set<String> keys) {
+        return memcachedClientDelegate.delete(keys, logger);
+    }
+}

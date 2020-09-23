@@ -27,7 +27,7 @@ public class DnpApplicationModuleHolderJsTest extends JsTestBase {
         super.beforeEach();
         context = createContext();
         jsModule = new DnpApplicationModuleHolderJs("module1",
-                JsUtils.getJarResourceFullPath("js/module1/"),
+                JsUtils.getJarResourceFullPath("js/module1/") + "mod.js",
                 createGraalContextPool());
     }
 

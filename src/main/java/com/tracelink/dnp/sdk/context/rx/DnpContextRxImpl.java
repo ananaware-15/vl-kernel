@@ -12,6 +12,7 @@ import com.tracelink.dnp.api.context.secret.rx.SecretClientRx;
 import com.tracelink.dnp.api.context.timer.rx.TimerClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticSearchClientRx;
+import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
@@ -28,14 +29,26 @@ import com.tracelink.dnp.sdk.context.transport.rx.TransportClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.context.worldview.factory.ElasticSearchClientRxFactory;
 import com.tracelink.dnp.sdk.context.worldview.factory.S3ClientRxFactory;
+import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
+import com.tracelink.dnp.sdk.context.worldview.rx.MemcachedClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewClientRxImpl;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.wv.common.model.tcp.DbConfig;
+import com.tracelink.wvcache.WVCacheConfigurationSettings;
+import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
+
+import java.util.Map;
+
 import io.reactivex.Maybe;
+import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
+
+import static com.tracelink.dnp.sdk.context.worldview.rx.MemCachedClientDelegateCache.getMemCachedDelegate;
+import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.getNamespace;
+import static com.tracelink.wvcache.WVCacheConfigurationSettings.WVDataStoreType.MEMCACHED;
 
 public class DnpContextRxImpl implements DnpContextRx {
 
@@ -76,7 +89,8 @@ public class DnpContextRxImpl implements DnpContextRx {
                 .flatMap(tokenClient -> {
                     this.headers = new HeadersImpl(builder.getHeader(), tokenClient);
                     this.policyClient = new DnpPolicyClientRxImpl(builder, tokenClient);
-                    return initWorldview(builder.getVertx(), this.headers, builder.getModuleContext(), tokenClient);
+                    return initWorldview(builder.getVertx(), this.headers, builder.getModuleContext(),
+                        tokenClient, builder.getMemcachedClientDelegateMap());
                 })
                 .map(wv -> {
                     this.worldviewClient = wv;
@@ -89,20 +103,29 @@ public class DnpContextRxImpl implements DnpContextRx {
                 });
     }
 
-    private Maybe<WorldviewClientRx> initWorldview(Vertx vertx, Headers headers, ModuleContext moduleContext,
-                                                   TLAuthzTokenClient tokenClient) {
+    private Maybe<WorldviewClientRx> initWorldview(Vertx vertx, Headers headers,
+                                                   ModuleContext moduleContext,
+                                                   TLAuthzTokenClient tokenClient,
+                                                   Map<WVCacheConfigurationSettings, MemcachedClientDelegate>
+                                                       memcachedClientDelegateMap) {
         if (EnvironmentUtils.isWvEnabled()) {
             return getTldb(vertx, headers, tokenClient)
-                    .map(tldb -> WorldviewClientRxImpl.builder()
-                            .withTLDB(tldb)
-                            .withS3(getS3(vertx, headers.event(), logger, moduleContext,this))
-                            .withElasticsearch(getElasticSearch(vertx, headers.event(), logger, moduleContext))
-                            .build());
+                    .flatMapSingle(tldb -> getMemcachedRx(vertx, headers, memcachedClientDelegateMap)
+                        .map(memcachedClientRx -> WorldviewClientRxImpl.builder()
+                                .withTLDB(tldb)
+                                .withMemcached(memcachedClientRx)
+                                .withS3(getS3(vertx, headers.event(), logger, moduleContext,this))
+                                .withElasticsearch(getElasticSearch(vertx, headers.event(), logger, moduleContext))
+                                .build()))
+                    .toMaybe();
         } else {
-            return Maybe.fromCallable(() -> WorldviewClientRxImpl.builder()
-                    .withS3(getS3(vertx, headers.event(), logger, moduleContext, this))
-                    .withElasticsearch(getElasticSearch(vertx, headers.event(), logger, moduleContext))
-                    .build());
+            return getMemcachedRx(vertx, headers, memcachedClientDelegateMap)
+                    .map(memcachedClientRx -> WorldviewClientRxImpl.builder()
+                            .withMemcached(memcachedClientRx)
+                            .withS3(getS3(vertx, headers.event(), logger, moduleContext, this))
+                            .withElasticsearch(getElasticSearch(vertx, headers.event(), logger, moduleContext))
+                            .build())
+                    .toMaybe();
         }
 
     }
@@ -130,6 +153,20 @@ public class DnpContextRxImpl implements DnpContextRx {
             DnpContextRx dnpContextRx) throws Exception {
         return new S3ClientRxFactory(logger,eventHeaders,moduleContext,vertx,dnpContextRx).createClient();
     }
+
+    private Single<MemcachedClientRx> getMemcachedRx(Vertx vertx, Headers headers,
+             Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap) {
+        String appName = headers.event().appName();
+        String dataspace = headers.event().dataSpace();
+        String envName = getNamespace();
+        return getMemCachedDelegate(vertx, WVCacheConfigurationSettings.ofWVDataStore(MEMCACHED)
+                        .setAppName(appName)
+                        .setDataspace(dataspace)
+                        .setEnvName(envName)
+                        .build(), memcachedClientDelegateMap)
+                .map(memcachedClientDelegate -> new MemcachedClientRxImpl(memcachedClientDelegate, logger));
+    }
+
 
     private static ElasticSearchClientRx getElasticSearch(
             Vertx vertx,

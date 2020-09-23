@@ -17,6 +17,7 @@ import io.jsonwebtoken.UnsupportedJwtException;
 import io.jsonwebtoken.security.SignatureException;
 import io.reactivex.Single;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.tuple.Pair;
 
 import java.security.PublicKey;
 import java.util.ArrayList;
@@ -25,6 +26,7 @@ import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -43,6 +45,7 @@ public class TLAuthzTokenClient {
     static final String MEMBERSHIPS = "Memberships";
     static final String MEMBERSHIP_NETWORK_NODE_ID = "networkNodeId";
     static final String MEMBERSHIP_APP_OWNER = "applicationOwner";
+    static final String MEMBERSHIP_APP_NAME = "applicationName";
     static final String MEMBERSHIP_ACTIVE = "active";
 
     private final ContextLogger defaultLogger;
@@ -51,10 +54,8 @@ public class TLAuthzTokenClient {
     private String userId = StringUtils.EMPTY;
     private String userEmail = StringUtils.EMPTY;
     private String networkNodeId = StringUtils.EMPTY;
-    private Set<String> partnerIds = new HashSet<>();
-    private Set<String> ownerIds = new HashSet<>();
-    // map for app owner to network node id set
-    private Map<String, Set<String>> membershipMap = new ConcurrentHashMap<>();
+    // map for app owner and app name to network node id set
+    private Map<Pair<String, String>, Set<String>> appOwnerAppNameNetworkNodeIdsMap = new ConcurrentHashMap<>();
     private JsonObject authzClaims = new JsonObject();
     private VaultKeyLoader vaultKeyLoader;
 
@@ -120,31 +121,11 @@ public class TLAuthzTokenClient {
      * Get network node id set by app owner from the Authz token claims.
      *
      * @param appOwnerId application owner id
+     * @param appName application name
      * @return Network node id set for the app owner.
      */
-    public Set<String> getMembershipNetworkNodeId(String appOwnerId) {
-        return Try.ofNullable(appOwnerId)
-                .map(membershipMap::get)
-                .filter(Objects::nonNull)
-                .orElse(Sets.newHashSet());
-    }
-
-    /**
-     * Get partner ids from AuthZ token membership.
-     *
-     * @return list of partner ids
-     */
-    public Set<String> getPartnerNodeIds() {
-        return partnerIds;
-    }
-
-    /**
-     * Get application owner ids from AuthZ token membership
-     *
-     * @return list of app owner ids.
-     */
-    public Set<String> getOwnerIds() {
-        return ownerIds;
+    public Set<String> getMembershipNetworkNodeId(String appOwnerId, String appName) {
+        return appOwnerAppNameNetworkNodeIdsMap.getOrDefault(Pair.of(appOwnerId, appName), new HashSet<>());
     }
 
     /**
@@ -242,21 +223,14 @@ public class TLAuthzTokenClient {
                                 membership -> {
                                     JsonObject membershipObj = (JsonObject) membership;
                                     if (membershipObj.getBoolean(MEMBERSHIP_ACTIVE, false)) {
-                                        String appOwnerId = null;
-                                        if (membershipObj.containsKey(MEMBERSHIP_APP_OWNER)) {
-                                            appOwnerId = membershipObj.getString(MEMBERSHIP_APP_OWNER);
-                                            ownerIds.add(appOwnerId);
-                                        }
-
-                                        if (membershipObj.containsKey(MEMBERSHIP_NETWORK_NODE_ID)) {
-                                            String partnerId = membershipObj.getString(MEMBERSHIP_NETWORK_NODE_ID);
-                                            partnerIds.add(partnerId);
-
-                                            if (appOwnerId != null) {
-                                                Set<String> nwkNodeIdSet = membershipMap.computeIfAbsent(appOwnerId,
-                                                        key -> Sets.newHashSet());
-                                                nwkNodeIdSet.add(partnerId);
-                                            }
+                                        String appOwnerId = membershipObj.getString(MEMBERSHIP_APP_OWNER, null);
+                                        String appName = membershipObj.getString(MEMBERSHIP_APP_NAME, null);
+                                        String partnerNodeId
+                                                = membershipObj.getString(MEMBERSHIP_NETWORK_NODE_ID, null);
+                                        if (appOwnerId != null && appName != null && partnerNodeId != null) {
+                                            Set<String> nwkNodeIdSet = appOwnerAppNameNetworkNodeIdsMap.computeIfAbsent(
+                                                    Pair.of(appOwnerId, appName), key -> Sets.newHashSet());
+                                            nwkNodeIdSet.add(partnerNodeId);
                                         }
                                     }
                                 }

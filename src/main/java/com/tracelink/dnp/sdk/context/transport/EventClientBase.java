@@ -23,6 +23,7 @@ import com.tracelink.dnp.sdk.metrics.EventBusMetrics;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.ErrorHandlingUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
+import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
@@ -228,7 +229,8 @@ public class EventClientBase {
     }
 
     private Single<String> getPrefix(HeadersInternalRequestHeaderV2 headerV2) {
-        if (propertiesUtils.disableRouting()) {
+        //todo: remove the check for COMMON_EVENT_TOPICS once the routes are created as part of TLNK-18688
+        if (propertiesUtils.disableRouting() || GlobalConstants.COMMON_EVENT_TOPICS.contains(headerV2.getEventName())) {
             return Single.just("");
         } else {
             logger.trace(String.format("Looking up prefix [%s:%s:%s]", headerV2.getContext().getAppName(),

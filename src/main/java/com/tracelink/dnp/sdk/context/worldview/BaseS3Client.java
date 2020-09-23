@@ -432,9 +432,8 @@ public abstract class BaseS3Client {
 
         return responseFromS3.flatMap(resp -> responseFromS3.map(ListObjectsV2Response::contents)
                 .flattenAsObservable(items -> items)
-                .flatMap(s3Object -> hasAccessToS3Object(s3TypeEnum, s3Object)
-                        .map(hasAccess -> Pair.of(s3Object, hasAccess))
-                        .toObservable())
+                .flatMapSingle(s3Object -> hasAccessToS3Object(s3TypeEnum, s3Object)
+                        .map(hasAccess -> Pair.of(s3Object, hasAccess)))
                 .filter(Pair::getRight)
                 .map(Pair::getLeft)
                 .toList()

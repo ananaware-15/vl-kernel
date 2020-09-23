@@ -91,6 +91,12 @@
 
         <dependency>
             <groupId>com.tracelink</groupId>
+            <artifactId>lib-wvcache-client</artifactId>
+            <version>1.0.0</version>
+        </dependency>
+
+        <dependency>
+            <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
            <version>2.4.0-integration-wv-es-api-SNAPSHOT</version>
         </dependency>
@@ -257,7 +263,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-client</artifactId>
-            <version>5.2.0</version>
+            <version>5.3.0-integration-5.3.0-SNAPSHOT</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.github.java-json-tools</groupId>
@@ -638,11 +644,16 @@
                         <param>headers/headers:internal-response-header:v2</param>
                         <param>schemas/events/authorization-manager:get-policies-for-application:v1</param>
                         <param>schemas/events/authorization-manager:get-policies-for-application-response:v1</param>
+                        <param>schemas/events/workflow-manager:read-workflow-version:v1</param>
+                        <param>schemas/events/workflow-manager:read-workflow-version-response:v1</param>
 
                         <param>schemas/events/application-manager:fetch-message-services-response:v1</param>
                         <param>schemas/events/application-manager:fetch-message-types-response:v1</param>
                         <param>schemas/events/application-manager:fetch-message-topics-response:v1</param>
                         <param>schemas/events/application-manager:fetch-app-message-info-response:v1</param>
+                        <param>schemas/types/workflow-manager:actionTransitionMessage:v1</param>
+                        <param>schemas/events/workflow-manager:read-workflow-version:v1</param>
+                        <param>schemas/events/workflow-manager:read-workflow-version-response:v1</param>
                     </schemas>
                 </configuration>
                 <executions>

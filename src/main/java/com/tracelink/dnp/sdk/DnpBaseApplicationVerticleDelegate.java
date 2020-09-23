@@ -2,13 +2,16 @@ package com.tracelink.dnp.sdk;
 
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.TLContext;
+import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.TLApplicationVerticle.InternalDelegate;
 import com.tracelink.dnp.sdk.annotations.ScanResultHelper;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
+import com.tracelink.dnp.sdk.handlers.conditions.CommonConditionEventHandler;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
+import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
@@ -17,7 +20,9 @@ import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLActivityHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLDecidersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLNotificationHandlersRepo;
+import com.tracelink.dnp.sdk.utils.CommonEventHandlerHelper;
 import com.tracelink.dnp.utils.parser.JsonObject;
+
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
@@ -25,8 +30,11 @@ import io.reactivex.Single;
 import org.apache.commons.collections4.CollectionUtils;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.stream.Collectors;
+
+import static com.tracelink.dnp.sdk.utils.AccessControlUtils.initModuleAccessControlContext;
 
 abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     TLContext startupContext;
@@ -37,6 +45,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     protected TLActivityHandlersRepo activityHandlersRepo = TLActivityHandlersRepo.getInstance();
     protected TLNotificationHandlersRepo notificationHandlersRepo = TLNotificationHandlersRepo.getInstance();
     private TLMessagePipelineManager messagePipelineManager;
+
 
     enum Type {
         Dnp,
@@ -102,6 +111,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
 
         return registerApplicationModules(parent.moduleContext, modulesClasses)
                 .doOnError(err -> defaultLogger.error(errMsg, getType(), "modules", err))
+                .doOnComplete(() -> initModuleAccessControlContext(moduleContext, modulesClasses))
                 .andThen(Maybe.defer(() -> createStartupContext(moduleContext, configMapAsJson)))
                 .doOnSuccess(ctx -> startupContext = ctx)
                 .doOnError(err -> defaultLogger.error("fail to build startupContext"))
@@ -109,7 +119,9 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .andThen(Completable.defer(() -> registerEventHandlers(configMapAsJson, eventHandlersClasses)))
                 .doOnError(err -> defaultLogger.error(errMsg, getType(), "event handlers", err))
                 .andThen(Completable.defer(() -> registerMessageHandlers(configMapAsJson, messageHandlersClasses)))
-                .doOnError(err -> defaultLogger.error(errMsg, getType(), "message handlers", err));
+                .doOnError(err -> defaultLogger.error(errMsg, getType(), "message handlers", err))
+                .andThen(Completable.defer(() -> postRegistration(moduleContext, scanResultHelper)))
+                .doOnError(err -> defaultLogger.error(errMsg, getType(), "post event handler registration", err));
     }
 
     protected Completable registerEventHandlers(JsonObject configMapAsJsonObject,
@@ -124,6 +136,8 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                         getType(), eventProcessors.size()));
     }
 
+
+
     private Completable createAndRegisterProcessor(Class clazz, JsonObject configMapAsJsonObject) {
         return createProcessor(clazz, configMapAsJsonObject)
                 .doOnSuccess(eventProcessors::add)
@@ -132,6 +146,18 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                         + " event handler, error: ", ex))
                 // ignore error if handler fails to register, we want to keep proceeding
                 .onErrorComplete();
+    }
+
+    /**
+     * Any application vertical delegate can execute specific functionality regarding registering services by
+     * overriding this method, called at the very end of the registration process.
+     *
+     * @param moduleContext    - module context
+     * @param scanResultHelper - scan result that carry event handlers, message handlers and application modules
+     * @return Completable
+     */
+    protected Completable postRegistration(ModuleContext moduleContext, ScanResultHelper scanResultHelper) {
+        return Completable.complete();
     }
 
     @Override

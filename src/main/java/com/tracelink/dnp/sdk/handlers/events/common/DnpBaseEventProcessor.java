@@ -38,11 +38,15 @@ import com.tracelink.dnp.sdk.logging.ContextKeys;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.ErrorHandlingUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
+import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.TypeReferenceWrapper;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wvcache.WVCacheConfigurationSettings;
+import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
+
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
@@ -108,6 +112,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     protected final VaultKeyLoader vaultKeyLoader;
     protected final TLOpaClient opaClient;
     protected final TLPolicyLoader policyLoader;
+    protected final Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap;
 
     private final String className;
     private MessageConsumer<String> messageConsumer;
@@ -124,6 +129,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
         this.vaultKeyLoader = builder.getVaultKeyLoader();
         this.opaClient = builder.getOpaClient();
         this.policyLoader = builder.getPolicyLoader();
+        this.memcachedClientDelegateMap = builder.getMemcachedClientDelegateMap();
 
         this.className = getClass().getSimpleName();
         this.eventBus = vertx.eventBus();
@@ -227,7 +233,8 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
 
                     String addressFQN = prefix + topic;
                     final String address;
-                    if (!propertiesUtils.disableRouting()) {
+                    //todo: remove the check for checkCommonEventTopic once the routes are created as part of TLNK-18688
+                    if (!propertiesUtils.disableRouting() && !checkCommonEventTopic(topic)) {
                         defaultLogger.info("prefix is {}, topic is {}, the FQN is {}", prefix, topic, addressFQN);
                         address = addressFQN;
                     } else {
@@ -265,6 +272,16 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                     defaultLogger.error(msg, ex);
                     return Try.failure(new InternalServerErrorException(msg, ex));
                 });
+    }
+
+    /**
+     * Checks if the topic being registered belongs to a common event handler.
+     *
+     * @param topic name of the request
+     * @return true if the topic is in the list of known common topics
+     */
+    private boolean checkCommonEventTopic(String topic) {
+        return GlobalConstants.COMMON_EVENT_TOPICS.contains(topic);
     }
 
     private void handleOnComplete() {

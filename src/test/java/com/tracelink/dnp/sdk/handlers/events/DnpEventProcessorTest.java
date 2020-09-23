@@ -203,6 +203,7 @@ public class DnpEventProcessorTest extends ProcessorTestBase {
                 .withVertx(vertx)
                 .withOpaClient(opaClient)
                 .withPolicyLoader(policyLoader)
+                .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
                 .buildNonRx()
                 .map(DnpContext.class::cast)
                 .blockingGet();
@@ -270,6 +271,7 @@ public class DnpEventProcessorTest extends ProcessorTestBase {
                 .withVertx(vertx)
                 .withOpaClient(opaClient)
                 .withPolicyLoader(policyLoader)
+                .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
                 .buildNonRx()
                 .map(DnpContext.class::cast)
                 .blockingGet();
@@ -420,6 +422,7 @@ public class DnpEventProcessorTest extends ProcessorTestBase {
                 .withVertx(vertx)
                 .withOpaClient(opaClient)
                 .withPolicyLoader(policyLoader)
+                .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
                 .buildNonRx()
                 .map(DnpContext.class::cast)
                 .blockingGet();

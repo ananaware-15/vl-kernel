@@ -22,11 +22,11 @@ public class FileMonitor {
 
     private static final FileMonitor INSTANCE = new FileMonitor();
     private final Map<String, UpdateNotificationCallback> watchedFiles = Maps.newHashMap();
-    private boolean init = false;
     private FileAlterationObserver fileAlterationObserver;
     private ContextLogger logger;
     private Vertx vertx;
     private long taskId;
+    private boolean enabled = false;
 
     private FileMonitor() {
     }
@@ -56,7 +56,6 @@ public class FileMonitor {
             this.logger = logger;
             this.vertx = vertx;
             this.taskId = vertx.setPeriodic(2000L, (id) -> poll());
-            this.init = true;
 
             // Poll once to get a baseline
             poll();
@@ -80,13 +79,22 @@ public class FileMonitor {
     }
 
     /**
+     * Enable the FileMonitor.
+     *
+     * @param enabled - True to enable, false to disable
+     */
+    public void enable(boolean enabled) {
+        this.enabled = enabled;
+    }
+
+    /**
      * Get a notification if the given file is modified.
      *
      * @param filename - Filename to monitor
      * @param callback - Callback to invoke on change
      */
     public void notifyOnUpdate(String filename, UpdateNotificationCallback callback) {
-        if (init) {
+        if (enabled) {
             filename = Path.of(filename).toAbsolutePath().normalize().toString();
             logger.info("Adding file '{}' to watch list", filename);
             watchedFiles.put(filename, callback);

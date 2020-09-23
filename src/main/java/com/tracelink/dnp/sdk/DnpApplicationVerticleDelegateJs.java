@@ -31,19 +31,35 @@ import static com.tracelink.dnp.sdk.utils.JsUtils.JS_DIRECTORY;
 
 public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticleDelegate {
 
-    private GraalContextPoolBuilder.PoolType poolType = GraalContextPoolBuilder.PoolType.STANDARD;
+    private GraalContextPoolBuilder.PoolType poolType;
 
     DnpApplicationVerticleDelegateJs(TLApplicationVerticle parent) {
         super(parent);
 
-        boolean hotReload = isEnableHotReload(parent.moduleContext.getConfigMap());
+        FileMonitor.getInstance().initialize(parent.getVertx(), JS_DIRECTORY, defaultLogger);
+        processConfigChange(parent.moduleContext.getConfigMap());
+    }
+
+    @Override
+    protected void onConfigChange(Map<String, Object> configMap) {
+        // Local config update needs to be done first
+        processConfigChange(configMap);
+        // Base config update will also call onConfigChange for all delegates
+        super.onConfigChange(configMap);
+    }
+
+    private void processConfigChange(Map<String, Object> configMap) {
+        boolean hotReload = isEnableHotReload(configMap);
         if (hotReload) {
             poolType = GraalContextPoolBuilder.PoolType.BOTTOMLESS;
-            FileMonitor.getInstance().initialize(parent.getVertx(), JS_DIRECTORY, defaultLogger);
+        } else {
+            poolType = GraalContextPoolBuilder.PoolType.STANDARD;
         }
 
+        FileMonitor.getInstance().enable(hotReload);
         defaultLogger.info("JS application verticle configured : hotReload=[{}] contextPoolType=[{}]",
                 hotReload, poolType);
+
     }
 
     @Override
@@ -130,7 +146,7 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
         return Single.just(handlerInfo)
                 .flatMap(hInfo -> new DnpEventProcessorBuilder()
                         .withJsHandlerInfo(hInfo)
-                        .withJsContextPool(createGraalContextPool())
+                        .withJsContextPoolSupplier(this::createGraalContextPool)
                         .withVertx(getVertex())
                         .withOpaClient(parent.getOpaClient())
                         .withModuleConfig(configMapAsJsonObject)

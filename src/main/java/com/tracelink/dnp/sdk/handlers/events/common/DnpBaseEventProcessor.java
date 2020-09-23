@@ -149,7 +149,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
         ModuleConfigMonitor.register(moduleContext.getModuleName(), this::onConfigChange);
     }
 
-    private void onConfigChange(Map<String, Object> configMap) {
+    protected void onConfigChange(Map<String, Object> configMap) {
         defaultLogger.info("{} onConfigChange : new  : {}", getLoggerName(), Json.encode(configMap));
         defaultLogger.info("{} onConfigChange : prev : {}", getLoggerName(), moduleConfig.toString());
 

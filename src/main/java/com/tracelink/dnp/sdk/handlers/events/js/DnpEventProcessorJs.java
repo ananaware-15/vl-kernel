@@ -29,6 +29,8 @@ import io.vertx.core.json.jackson.JacksonCodec;
 import org.apache.commons.lang3.StringUtils;
 
 import java.lang.annotation.Annotation;
+import java.util.Map;
+import java.util.function.Supplier;
 
 import static com.tracelink.dnp.sdk.utils.PojoSchemaUtils.pascalCase;
 import static java.util.Objects.nonNull;
@@ -49,9 +51,9 @@ public class DnpEventProcessorJs
         super(builder);
         var handlerInfo = builder.getJsHandlerInfo();
         var moduleContext = builder.getModuleContext();
-        var graalContextPool = builder.getJsContextPool();
+        var poolSupplier = builder.getJsContextPoolSupplier();
 
-        this.handler = new JsHandler<>(moduleContext, handlerInfo, graalContextPool) {};
+        this.handler = new JsHandler<>(moduleContext, handlerInfo, poolSupplier) {};
         this.requestClass = handler.getRequestType();
         this.responseClass = handler.getResponseType();
 
@@ -64,6 +66,12 @@ public class DnpEventProcessorJs
         setupMetrics(className);
     }
 
+    @Override
+    protected void onConfigChange(Map<String, Object> configMap) {
+        super.onConfigChange(configMap);
+        handler.reloadGraalContextPool();
+    }
+    
     /**
      * Register with the event bus.
      *
@@ -152,7 +160,8 @@ public class DnpEventProcessorJs
 
     private static class JsHandler<T extends TLObject, V extends TLObject> extends JsEntity {
         private final DnpJsYml.JsHandlerInfo handlerInfo;
-        private final GraalContextPool graalContextPool;
+        private final Supplier<GraalContextPool> poolSupplier;
+        private GraalContextPool graalContextPool;
         private final TLHandler annotationData;
 
         /**
@@ -160,10 +169,11 @@ public class DnpEventProcessorJs
          */
         public JsHandler(ModuleContext moduleContext,
                          DnpJsYml.JsHandlerInfo handlerInfo,
-                         GraalContextPool graalContextPool) {
+                         Supplier<GraalContextPool> poolSupplier) {
             super(StringUtils.joinWith("/", moduleContext.getDeployedAt(), handlerInfo.getHandler()));
             this.handlerInfo = handlerInfo;
-            this.graalContextPool = graalContextPool;
+            this.poolSupplier = poolSupplier;
+            this.graalContextPool = poolSupplier.get();
             this.annotationData = new TLHandler() {
                 @Override
                 public Class<? extends Annotation> annotationType() {
@@ -195,6 +205,10 @@ public class DnpEventProcessorJs
                     return new String[0];
                 }
             };
+        }
+
+        void reloadGraalContextPool() {
+            graalContextPool = poolSupplier.get();
         }
 
         String getName() {

@@ -51,8 +51,14 @@ public class AwsHub {
         // fetch the app schemas
         schemasRepo.getListOfTypesAndRelationshipsSchemasForApp(moduleContext.getAppName())
                 .filter(schemas -> schemas.size() > 0)
-                .doOnSuccess(schemas -> this.schemaValidator.loadSchema(
-                        schemaValidator.toRegistryInfoList(schemas).get()))
+                .doOnSuccess(schemas -> {
+                    this.schemaValidator.loadSchema(
+                            schemaValidator.toRegistryInfoList(schemas).get());
+                    contextLogger.info("Loaded schemas into SchemaValidator : " + schemas.size());
+                    schemaValidator.getAllSchemas().forEach(schema -> {
+                        contextLogger.info("id:" + schema.getSchemaId() + ",version:" + schema.getSchemaVersion());
+                    });
+                })
                 .doOnError(throwable -> contextLogger.error("Failed to initialize SchemaValidator", throwable))
                 .subscribeOn(Schedulers.io())
                 .blockingGet();

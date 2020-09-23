@@ -12,6 +12,8 @@ import org.junit.ClassRule;
 import org.junit.Ignore;
 import org.junit.Rule;
 import org.junit.rules.TestName;
+import org.mockito.Mock;
+import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.testcontainers.containers.localstack.LocalStackContainer;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider;
@@ -41,7 +43,9 @@ public class S3ClientTestBase {
     public static AwsClientConfiguration awsClientConfiguration;
 
     //AWS s3 clients
+    @Mock
     protected static S3Client awsS3Client; //synchronous s3Client is used by s3ClientRxImpl in few cases
+    @Mock
     protected static S3AsyncClient awsAsyncS3Client;
 
     @BeforeClass

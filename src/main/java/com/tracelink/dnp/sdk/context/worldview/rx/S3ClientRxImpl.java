@@ -19,6 +19,7 @@ import com.tracelink.wv.utils.schema.SchemaValidator;
 import com.tracelink.wv.utils.util.json.JsonUtils;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -44,6 +45,7 @@ import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
+import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 import software.amazon.awssdk.services.s3.model.ServerSideEncryption;
@@ -339,25 +341,24 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         metricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.LIST_OBJECTS).get()
                 .increment();
         return metricRegistry.getTimer(S3MetricRegistry.S3MetricsEnum.LIST_OBJECTS).get()
-                .record(() ->
-                        Try.of(() -> {
-                            int maxKeysToList = s3Options.getMaxKeysToList();
-                            if (maxKeysToList < 0 || maxKeysToList > 1000) {
-                                maxKeysToList = 1000;
-                            }
+                .record(() -> {
+                    int maxKeysToList = s3Options.getMaxKeysToList();
+                    if (maxKeysToList < 0 || maxKeysToList > 1000) {
+                        maxKeysToList = 1000;
+                    }
 
-                            // handle empty relativeKey
-                            if (isEmpty(keyRelative)) {
-                                throw emptyKeyRelativeException();
-                            }
+                    // handle empty relativeKey
+                    if (isEmpty(keyRelative)) {
+                        Maybe.error(emptyKeyRelativeException());
+                    }
 
-                            int finalMaxKeysToList = maxKeysToList;
-                            return Maybe.just(listObjectsInternal(
-                                    s3TypeEnum,
-                                    keyRelative,
-                                    finalMaxKeysToList,
-                                    null));
-                        }).get());
+                    int finalMaxKeysToList = maxKeysToList;
+                    return listObjectsInternal(
+                            s3TypeEnum,
+                            keyRelative,
+                            finalMaxKeysToList,
+                            null).toMaybe();
+                });
     }
 
 
@@ -399,25 +400,24 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         metricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.LIST_NEXT_BATCH_OF_OBJECTS).get()
                 .increment();
         return metricRegistry.getTimer(S3MetricRegistry.S3MetricsEnum.LIST_NEXT_BATCH_OF_OBJECTS).get()
-                .record(() ->
-                        Try.of(() -> {
-                            int maxKeysToList = s3Options.getMaxKeysToList();
-                            if (maxKeysToList < 0 || maxKeysToList > 1000) {
-                                maxKeysToList = 1000;
-                            }
+                .record(() -> {
+                    int maxKeysToList = s3Options.getMaxKeysToList();
+                    if (maxKeysToList < 0 || maxKeysToList > 1000) {
+                        maxKeysToList = 1000;
+                    }
 
-                            // handle empty relativeKey
-                            if (isEmpty(keyRelative)) {
-                                throw emptyKeyRelativeException();
-                            }
+                    // handle empty relativeKey
+                    if (isEmpty(keyRelative)) {
+                        return Maybe.error(emptyKeyRelativeException());
+                    }
 
-                            int finalMaxKeysToList = maxKeysToList;
-                            return Maybe.just(listObjectsInternal(
-                                    s3TypeEnum,
-                                    keyRelative,
-                                    finalMaxKeysToList,
-                                    continuationToken));
-                        }).get());
+                    int finalMaxKeysToList = maxKeysToList;
+                    return listObjectsInternal(
+                            s3TypeEnum,
+                            keyRelative,
+                            finalMaxKeysToList,
+                            continuationToken).toMaybe();
+                });
     }
 
     /**
@@ -570,34 +570,39 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         metricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.GET_METADATA).get()
                 .increment();
         return metricRegistry.getTimer(S3MetricRegistry.S3MetricsEnum.GET_METADATA).get()
-                .record(() -> {
-                    Map<String, String> metadataFromS3 = getObjectMetadataInternal(s3TypeEnum, keyRelative);
-                    if (metadataFromS3 == null) {
-                        contextLogger.error(String.format("Key:%s does not exists", keyRelative));
-                        return Maybe.empty();
-                    }
+                .record(() -> getObjectMetadata(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative))
+                        .toMaybe()
+                        .onErrorResumeNext(ex -> {
+                            contextLogger.error(
+                                    String.format("Error when getting metadata for key relative %s", keyRelative), ex);
+                            if (ex instanceof NoSuchKeyException) {
+                                return Maybe.empty();
+                            } else {
+                                return Maybe.error(ex);
+                            }
+                        })
+                        .flatMap(metadataFromS3 -> {
+                            // access control
+                            Map<String, String> metadataWithPrefix = convertMetadataKeysToCamelCase(metadataFromS3);
+                            Map<String, String> metadata = new HashMap<>();
+                            for (String key : metadataWithPrefix.keySet()) {
+                                // schema-defined attributes will have "schema" prefix
+                                // need to remove the prefix before returning
+                                if (key.startsWith("schema-")) {
+                                    String keyWithoutPrefix = key.substring("schema-".length());
+                                    metadata.put(keyWithoutPrefix, metadataWithPrefix.get(key));
+                                } else {
+                                    metadata.put(key, metadataWithPrefix.get(key));
+                                }
+                            }
 
-                    // access control
-                    Map<String, String> metadataWithPrefix = convertMetadataKeysToCamelCase(metadataFromS3);
-                    Map<String, String> metadata = new HashMap<>();
-                    for (String key : metadataWithPrefix.keySet()) {
-                        // schema-defined attributes will have "schema" prefix
-                        // need to remove the prefix before returning
-                        if (key.startsWith("schema-")) {
-                            String keyWithoutPrefix = key.substring("schema-".length());
-                            metadata.put(keyWithoutPrefix, metadataWithPrefix.get(key));
-                        } else {
-                            metadata.put(key, metadataWithPrefix.get(key));
-                        }
-                    }
+                            // return empty if access control is enabled and user does not have read access
+                            if (isAccessControlEnabled() && !hasAccess(keyRelative, metadata)) {
+                                return Maybe.empty();
+                            }
 
-                    // return empty if access control is enabled and user does not have read access
-                    if (isAccessControlEnabled() && !hasAccess(keyRelative, metadata)) {
-                        return Maybe.empty();
-                    }
-
-                    return Maybe.just(metadata);
-                });
+                            return Maybe.just(metadata);
+                        }));
     }
 
     /**
@@ -751,79 +756,86 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     }
 
                     // check if object exists
-                    Map<String, String> metadataFromS3 = getObjectMetadataInternal(s3TypeEnum, keyRelative);
-                    if (metadataFromS3 == null) {
-                        return Single.error(keyRelativeNotFoundException(keyRelative));
-                    }
-
-                    // access control
-                    metadataFromS3 = convertMetadataKeysToCamelCase(metadataFromS3);
-                    // throw exception if access control is enabled and user does not have update access
-                    if (isAccessControlEnabled() && !hasAccess(keyRelative, metadataFromS3)) {
-                        return Single.error(accessDeniedException());
-                    }
-
-                    // need to remove the prefix "schema" in schema-defined attributes
-                    Map<String, String> metadataFromS3WithPrefix = convertMetadataKeysToCamelCase(metadataFromS3);
-                    metadataFromS3 = removeSchemaPrefixFromMetadata(metadataFromS3WithPrefix);
-
-                    // validate jsonObject
-                    String schemaId;
-                    int schemaVersion;
-                    try {
-                        schemaId = getSchemaIdFromJsonObject(jsonObject);
-                        schemaVersion = getSchemaVersionFromJsonObject(jsonObject);
-
-                        // check if this is a valid schemaId and schemaVersion to update
-                        isValidSchemaIdAndVersionForUpdate(schemaId, schemaVersion, metadataFromS3);
-
-                        Schema schema = schemaValidator.getSchema(schemaId, schemaVersion);
-                        if (schema == null) {
-                            return Single.error(schemaNotFoundException(schemaId, schemaVersion));
-                        }
-                        schemaValidator.validateData(schema, JsonUtils.fromString(jsonObject.toString())).get();
-
-                    } catch (Exception e) {
-                        contextLogger.error(String.format("Schema validation failed for key:%s", keyRelative), e);
-                        return Single.error(e);
-                    }
-
-                    // extract metadata
-                    Map<String, String> metadata = new HashMap<>();
-                    jsonObject.getMap().keySet()
-                            .forEach(key -> {
-                                if (key.equals("data")) {
-                                    // try to search for partnerNodeId in "data" element
-                                    String dataStr = jsonObject.getMap().get("data").toString();
-                                    if (!(StringUtils.isEmpty(dataStr) && StringUtils.isBlank(dataStr))) {
-                                        String partnerNodeId =
-                                                JsonObject.fromJson(dataStr).get().getString("partnerNodeId");
-                                        // if found, add it to metadata
-                                        if (!(StringUtils.isEmpty(partnerNodeId)
-                                                && StringUtils.isBlank(partnerNodeId))) {
-                                            metadata.put("partnerNodeId", partnerNodeId);
-                                        }
-                                    }
-                                } else {
-                                    // add to metadata
-                                    // prefix with "schema-" to differentiate from system-defined metadata
-                                    metadata.put("schema-" + key, String.valueOf(jsonObject.getMap().get(key)));
+                    return getObjectMetadata(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative))
+                            .flatMap(metadataFromS3 -> {
+                                if (metadataFromS3 == null) {
+                                    return Single.error(keyRelativeNotFoundException(keyRelative));
                                 }
+
+                                // access control
+                                metadataFromS3 = convertMetadataKeysToCamelCase(metadataFromS3);
+                                // throw exception if access control is enabled and user does not have update access
+                                if (isAccessControlEnabled() && !hasAccess(keyRelative, metadataFromS3)) {
+                                    return Single.error(accessDeniedException());
+                                }
+
+                                // need to remove the prefix "schema" in schema-defined attributes
+                                Map<String, String> metadataFromS3WithPrefix =
+                                        convertMetadataKeysToCamelCase(metadataFromS3);
+                                metadataFromS3 = removeSchemaPrefixFromMetadata(metadataFromS3WithPrefix);
+
+                                // validate jsonObject
+                                String schemaId;
+                                int schemaVersion;
+                                try {
+                                    schemaId = getSchemaIdFromJsonObject(jsonObject);
+                                    schemaVersion = getSchemaVersionFromJsonObject(jsonObject);
+
+                                    // check if this is a valid schemaId and schemaVersion to update
+                                    isValidSchemaIdAndVersionForUpdate(schemaId, schemaVersion, metadataFromS3);
+
+                                    Schema schema = schemaValidator.getSchema(schemaId, schemaVersion);
+                                    if (schema == null) {
+                                        return Single.error(schemaNotFoundException(schemaId, schemaVersion));
+                                    }
+                                    schemaValidator.validateData(schema, JsonUtils.fromString(jsonObject.toString()))
+                                            .get();
+
+                                } catch (Exception e) {
+                                    contextLogger.error(
+                                            String.format("Schema validation failed for key:%s", keyRelative), e);
+                                    return Single.error(e);
+                                }
+
+                                // extract metadata
+                                Map<String, String> metadata = new HashMap<>();
+                                jsonObject.getMap().keySet()
+                                        .forEach(key -> {
+                                            if (key.equals("data")) {
+                                                // try to search for partnerNodeId in "data" element
+                                                String dataStr = jsonObject.getMap().get("data").toString();
+                                                if (!(StringUtils.isEmpty(dataStr) && StringUtils.isBlank(dataStr))) {
+                                                    String partnerNodeId =
+                                                            JsonObject.fromJson(dataStr).get()
+                                                                    .getString("partnerNodeId");
+                                                    // if found, add it to metadata
+                                                    if (!(StringUtils.isEmpty(partnerNodeId)
+                                                            && StringUtils.isBlank(partnerNodeId))) {
+                                                        metadata.put("partnerNodeId", partnerNodeId);
+                                                    }
+                                                }
+                                            } else {
+                                                // add to metadata
+                                                // prefix with "schema-" to differentiate from system-defined metadata
+                                                metadata.put("schema-" + key,
+                                                        String.valueOf(jsonObject.getMap().get(key)));
+                                            }
+                                        });
+
+                                // put ownerId
+                                metadata.put("ownerId", ownerId);
+
+                                // prepare metadata to store in s3
+                                Map<String, String> metadataToS3 = convertMetadataKeysToSnakeCase(metadata);
+
+                                // get bytes
+                                byte[] bytes = jsonObject.getJsonObject("data") != null
+                                        ? jsonObject.getJsonObject("data").toBytes().get()
+                                        : new JsonObject().toBytes().get();
+
+                                return putObjectInternal(s3TypeEnum, keyRelative, bytes,
+                                        "application/octet-stream", metadataToS3, true);
                             });
-
-                    // put ownerId
-                    metadata.put("ownerId", ownerId);
-
-                    // prepare metadata to store in s3
-                    Map<String, String> metadataToS3 = convertMetadataKeysToSnakeCase(metadata);
-
-                    // get bytes
-                    byte[] bytes = jsonObject.getJsonObject("data") != null
-                            ? jsonObject.getJsonObject("data").toBytes().get()
-                            : new JsonObject().toBytes().get();
-
-                    return putObjectInternal(s3TypeEnum, keyRelative, bytes,
-                            "application/octet-stream", metadataToS3, true);
                 });
     }
 
@@ -848,27 +860,29 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     }
 
                     // check if object exists
-                    Map<String, String> metadataFromS3 = getObjectMetadataInternal(s3TypeEnum, keyRelative);
-                    if (metadataFromS3 == null) {
-                        throw keyRelativeNotFoundException(keyRelative);
-                    }
+                    return getObjectMetadata(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative))
+                            .flatMap(metadataFromS3 -> {
+                                if (metadataFromS3 == null) {
+                                    throw keyRelativeNotFoundException(keyRelative);
+                                }
 
-                    // access control
-                    metadataFromS3 = convertMetadataKeysToCamelCase(metadataFromS3);
-                    // throw exception if access control is enabled and user does not have update access
-                    if (isAccessControlEnabled() && !hasAccess(keyRelative, metadataFromS3)) {
-                        throw accessDeniedException();
-                    }
+                                // access control
+                                metadataFromS3 = convertMetadataKeysToCamelCase(metadataFromS3);
+                                // throw exception if access control is enabled and user does not have update access
+                                if (isAccessControlEnabled() && !hasAccess(keyRelative, metadataFromS3)) {
+                                    throw accessDeniedException();
+                                }
 
-                    // create metadata and add ownerId
-                    Map<String, String> metadata = new HashMap<>();
-                    metadata.put("ownerId", ownerId);
+                                // create metadata and add ownerId
+                                Map<String, String> metadata = new HashMap<>();
+                                metadata.put("ownerId", ownerId);
 
-                    // prepare metadata to store in s3
-                    Map<String, String> metadataToS3 = convertMetadataKeysToSnakeCase(metadata);
+                                // prepare metadata to store in s3
+                                Map<String, String> metadataToS3 = convertMetadataKeysToSnakeCase(metadata);
 
-                    return putObjectInternal(s3TypeEnum, keyRelative, bytes,
-                            "application/octet-stream", metadataToS3, true);
+                                return putObjectInternal(s3TypeEnum, keyRelative, bytes,
+                                        "application/octet-stream", metadataToS3, true);
+                            });
                 }).get());
     }
 
@@ -889,19 +903,21 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     }
 
                     // check if object exists
-                    Map<String, String> metadataFromS3 = getObjectMetadataInternal(s3TypeEnum, keyRelative);
-                    if (metadataFromS3 == null) {
-                        throw keyRelativeNotFoundException(keyRelative);
-                    }
+                    return getObjectMetadata(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative))
+                            .flatMap(metadataFromS3 -> {
+                                if (metadataFromS3 == null) {
+                                    throw keyRelativeNotFoundException(keyRelative);
+                                }
 
-                    // access control
-                    metadataFromS3 = convertMetadataKeysToCamelCase(metadataFromS3);
-                    // throw exception if access control is enabled and user does not have delete access
-                    if (isAccessControlEnabled() && !hasAccess(keyRelative, metadataFromS3)) {
-                        throw accessDeniedException();
-                    }
+                                // access control
+                                metadataFromS3 = convertMetadataKeysToCamelCase(metadataFromS3);
+                                // throw exception if access control is enabled and user does not have delete access
+                                if (isAccessControlEnabled() && !hasAccess(keyRelative, metadataFromS3)) {
+                                    throw accessDeniedException();
+                                }
 
-                    return deleteObjectInternal(s3TypeEnum, keyRelative);
+                                return deleteObjectInternal(s3TypeEnum, keyRelative);
+                            });
                 }).get());
     }
 
@@ -922,38 +938,44 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                             if (!isEmpty(keyRelative)) {
 
                                 // check if object exists
-                                Map<String, String> metadataFromS3 = getObjectMetadataInternal(s3TypeEnum, keyRelative);
-                                if (metadataFromS3 != null) {
+                                getObjectMetadata(
+                                        getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative))
+                                        .doOnSuccess(metadataFromS3 -> {
+                                            if (metadataFromS3 != null) {
 
-                                    // access control
-                                    metadataFromS3 = convertMetadataKeysToCamelCase(metadataFromS3);
-                                    // throw exception if access control is enabled and user does not have delete access
-                                    if (isAccessControlEnabled() && !hasAccess(keyRelative, metadataFromS3)) {
-                                        contextLogger.error(
-                                                String.format("User does not have access to delete a key while "
-                                                                + "deleting multiple objects (deleteObjects). "
-                                                                + "Key:%s",
+                                                // access control
+                                                metadataFromS3 = convertMetadataKeysToCamelCase(metadataFromS3);
+                                                // throw exception if access control is enabled and user does not have
+                                                // delete access
+                                                if (isAccessControlEnabled()
+                                                        && !hasAccess(keyRelative, metadataFromS3)) {
+                                                    contextLogger.error(
+                                                            String.format("User does not have access to delete a key "
+                                                                            + "while deleting multiple objects "
+                                                                            + "(deleteObjects). Key:%s",
+                                                                    keyRelative));
+                                                    throw new AccessDeniedException("Access Denied! "
+                                                            + "Failed to delete key:" + keyRelative);
+                                                } else {
+                                                    // delete the object
+                                                    boolean deleteStatus = deleteObjectInternal(s3TypeEnum, keyRelative)
+                                                            .blockingGet();
+                                                    if (deleteStatus) {
+                                                        deletedKeys.add(keyRelative);
+                                                    } else {
+                                                        contextLogger.error(
+                                                                String.format("Failed to delete a key in S3 while "
+                                                                                + "deleting multiple objects "
+                                                                                + "(deleteObjects). Key:%s",
+                                                                        keyRelative));
+                                                    }
+                                                }
+                                            } else {
+                                                contextLogger.error(String.format("Key not found while deleting "
+                                                                + "multiple objects (deleteObjects). Key:%s",
                                                         keyRelative));
-                                        throw new AccessDeniedException("Access Denied! "
-                                                + "Failed to delete key:" + keyRelative);
-                                    } else {
-                                        // delete the object
-                                        boolean deleteStatus = deleteObjectInternal(s3TypeEnum, keyRelative)
-                                                .blockingGet();
-                                        if (deleteStatus) {
-                                            deletedKeys.add(keyRelative);
-                                        } else {
-                                            contextLogger.error(
-                                                    String.format("Failed to delete a key in S3 while deleting "
-                                                                    + "multiple objects (deleteObjects). Key:%s",
-                                                            keyRelative));
-                                        }
-                                    }
-
-                                } else {
-                                    contextLogger.error(String.format("Key not found "
-                                            + "while deleting multiple objects (deleteObjects). Key:%s", keyRelative));
-                                }
+                                            }
+                                        }).subscribeOn(Schedulers.io()).blockingGet();
                             }
                         }
                         return deletedKeys;
@@ -979,12 +1001,12 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
 
     private Single<String> getPresignedUrlWithAuthzCheck(S3TypeEnum s3TypeEnum, String keyRelative,
-                                             int signatureDurationInMinutes) {
+                                                         int signatureDurationInMinutes) {
         return verifyPolicy(PRESIGN_URL_POLICYNAME)
                 .filter(b -> b)
                 .switchIfEmpty(Single.error(new ForbiddenException("caller is not authorized to run getPresignedUrl")))
                 .flatMap(x -> super.getPresignedUrlInternal(s3TypeEnum, keyRelative,
-                                                            signatureDurationInMinutes));
+                        signatureDurationInMinutes));
     }
 
 

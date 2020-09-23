@@ -18,18 +18,18 @@ import com.tracelink.dnp.sdk.models.s3.S3BucketConfiguration;
 import com.tracelink.dnp.sdk.models.s3.S3Configuration;
 import com.tracelink.dnp.sdk.models.s3.StaticS3;
 import com.tracelink.dnp.sdk.utils.CaseUtils;
+import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
-import io.reactivex.Completable;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.tuple.Pair;
+import software.amazon.awssdk.core.async.AsyncResponseTransformer;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
-import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
-import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
@@ -39,15 +39,14 @@ import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PresignedGetObjectRequest;
 
-import java.net.URISyntaxException;
 import java.time.Duration;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -373,6 +372,25 @@ public abstract class BaseS3Client {
         return doesObjectExist(bucket, fullKey).blockingGet();
     }
 
+    protected Single<Map<String, String>> getObjectMetadata(String bucket, String fullKey) {
+        if (!isEmpty(fullKey)) {
+            GetObjectRequest request = GetObjectRequest.builder()
+                    .bucket(bucket)
+                    .key(fullKey)
+                    .range("bytes=0-0")
+                    .build();
+
+            return RxUtils.fromFuture(s3AsyncClient.getObject(request, AsyncResponseTransformer.toBytes()))
+                    .map(response -> response.response().metadata());
+        } else {
+            return Single.error(new IllegalArgumentException("keyRelative cannot be empty"));
+        }
+    }
+
+    protected Map<String, String> getObjectMetadataBlocking(String bucket, String fullKey) {
+        return getObjectMetadata(bucket, fullKey).blockingGet();
+    }
+
     protected void gorBuilder(String bucketName, String key, GetObjectRequest.Builder gor) {
         gor.key(key).bucket(bucketName);
     }
@@ -380,62 +398,6 @@ public abstract class BaseS3Client {
     protected void porBuilder(String bucketName, String key, PutObjectRequest.Builder por) {
         por.key(key).bucket(bucketName);
     }
-
-    /**
-     * Internal implementation to get the object's metadata
-     *
-     * @param s3TypeEnum  s3TypeEnum
-     * @param keyRelative keyRelative
-     * @return metadata map
-     */
-    protected Map<String, String> getObjectMetadataInternal(S3TypeEnum s3TypeEnum, String keyRelative) {
-        if (isEmpty(keyRelative)) {
-            return null;
-        }
-
-        String bucket = getBucketByType(s3TypeEnum);
-        String fullKey = generateKey(s3TypeEnum, keyRelative);
-        HeadObjectRequest request = HeadObjectRequest.builder()
-                .bucket(bucket)
-                .key(fullKey)
-                .build();
-        try {
-            HeadObjectResponse response = s3Client.headObject(request);
-            return response.metadata();
-        } catch (NoSuchKeyException e) {
-            contextLogger.info(
-                    String.format("Trying to get metadata for object, which does not exists (bucket=%s, key=%s)",
-                            bucket, fullKey));
-            return null;
-        }
-    }
-
-    /**
-     * Internal implementation to get the object's metadata with fullKey
-     *
-     * @param s3TypeEnum s3TypeEnum
-     * @param fullKey    fullKey
-     * @return metadata map
-     */
-    protected Map<String, String> getObjectMetadataInternalWithFullKey(S3TypeEnum s3TypeEnum, String fullKey) {
-        if (!isEmpty(fullKey)) {
-            String bucket = getBucketByType(s3TypeEnum);
-            HeadObjectRequest request = HeadObjectRequest.builder()
-                    .bucket(bucket)
-                    .key(fullKey)
-                    .build();
-            try {
-                HeadObjectResponse response = s3Client.headObject(request);
-                return response.metadata();
-            } catch (NoSuchKeyException e) {
-                contextLogger.info(
-                        String.format("Trying to get metadata for object, which does not exists (bucket=%s, key=%s)",
-                                bucket, fullKey));
-            }
-        }
-        return null;
-    }
-
 
     /**
      * internal implementation of listObjects (should be used for internal calls)
@@ -446,7 +408,7 @@ public abstract class BaseS3Client {
      * @param continuationToken continuationToken (null for listObjects)
      * @return {@code ListS3ObjectsResponse}
      */
-    protected ListS3ObjectsResponse listObjectsInternal(
+    protected Single<ListS3ObjectsResponse> listObjectsInternal(
             S3TypeEnum s3TypeEnum,
             String keyRelative,
             int maxKeys,
@@ -464,31 +426,22 @@ public abstract class BaseS3Client {
         }
 
         // response from s3
-        ListObjectsV2Response responseFromS3 = s3Client.listObjectsV2(requestBuilder.build());
+        CompletableFuture<ListObjectsV2Response> responseFromS3Future =
+                s3AsyncClient.listObjectsV2(requestBuilder.build());
+        Single<ListObjectsV2Response> responseFromS3 = RxUtils.fromFuture(responseFromS3Future);
 
-        // access control
-        List<S3Object> filteredObjects = new ArrayList<>();
-        for (S3Object s3Object : responseFromS3.contents()) {
-            Map<String, String> metadata =
-                    convertMetadataKeysToCamelCase(
-                            getObjectMetadataInternalWithFullKey(s3TypeEnum, s3Object.key()));
+        return responseFromS3.flatMap(resp -> responseFromS3.map(ListObjectsV2Response::contents)
+                .flattenAsObservable(items -> items)
+                .flatMapSingle(s3Object -> hasAccessToS3Object(s3TypeEnum, s3Object)
+                        .map(hasAccess -> Pair.of(s3Object, hasAccess)))
+                .filter(Pair::getRight)
+                .map(Pair::getLeft)
+                .toList()
+                .map(filteredObjects -> ListS3ObjectsResponse.builder()
+                        .withContinuationToken(resp.nextContinuationToken())
+                        .withS3Objects(filteredObjects) // adding only filtered objects
+                        .build()));
 
-            // if access control is enabled and user does not have read access
-            if (isAccessControlEnabled() && !hasAccess(s3Object.key(), metadata)) {
-                // do not add to list
-                contextLogger.info("User does not have READ access to key:{}, not adding to ListS3ObjectsResponse",
-                        s3Object.key());
-                continue;
-            } else {
-                // add to list
-                filteredObjects.add(s3Object);
-            }
-        }
-
-        return ListS3ObjectsResponse.builder()
-                .withContinuationToken(responseFromS3.nextContinuationToken())
-                .withS3Objects(filteredObjects) // adding only filtered objects
-                .build();
     }
 
     /**
@@ -549,7 +502,7 @@ public abstract class BaseS3Client {
      * @param metadata    S3 metadata
      * @return true if has access, else false
      */
-    public boolean hasAccess(String keyRelative, Map<String, String> metadata) {
+    protected boolean hasAccess(String keyRelative, Map<String, String> metadata) {
         // this is just a place holder for now
         // TODO: Use the logic below to check for access once finalized
 //        boolean result = AccessControlHelper.hasAccess(
@@ -698,5 +651,22 @@ public abstract class BaseS3Client {
         return new NotFoundException(String.format("S3 object in bucket %s with fullKey %s does not exist",
                 bucket,
                 fullKey));
+    }
+
+    private Single<Boolean> hasAccessToS3Object(S3TypeEnum s3TypeEnum, S3Object s3Object) {
+        return getObjectMetadata(getBucketByType(s3TypeEnum), s3Object.key())
+                .map(this::convertMetadataKeysToCamelCase)
+                .map(camelCaseMetadata -> {
+                    // if access control is enabled and user does not have read access
+                    if (isAccessControlEnabled() && !hasAccess(s3Object.key(), camelCaseMetadata)) {
+                        // do not add to list
+                        contextLogger.info("User does not have READ access to key:{}, "
+                                        + "not adding to ListS3ObjectsResponse",
+                                s3Object.key());
+                        return false;
+                    } else {
+                        return true;
+                    }
+                });
     }
 }

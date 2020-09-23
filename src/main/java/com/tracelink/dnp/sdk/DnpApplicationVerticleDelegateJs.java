@@ -64,6 +64,9 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
                 .withHeader(createStartupHeaders(moduleContext, configMapAsJsonObject))
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(parent.getVaultKeyLoader())
+                .withOpaClient(parent.getOpaClient())
+                .withPolicyLoader(parent.getPolicyLoader())
+                .withMemcachedClientDelegateMap(parent.getMemcachedClientDelegateMap())
                 .buildJs();
     }
 
@@ -118,10 +121,12 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
                         .withJsHandlerInfo(hInfo)
                         .withJsContextPool(createGraalContextPool())
                         .withVertx(getVertex())
+                        .withOpaClient(parent.getOpaClient())
                         .withModuleConfig(configMapAsJsonObject)
                         .withModuleContext(parent.moduleContext)
                         .withThreadPool(TLBaseVerticle.threadPool)
                         .withVaultKeyLoader(parent.getVaultKeyLoader())
+                        .withMemcachedClientDelegateMap(parent.getMemcachedClientDelegateMap())
                         .withLicensePlate(defaultLogger.getLicensePlate())
                         .buildJs(parent.moduleContext.getPrefix()))
                 .doOnSuccess(eventProcessors::add)
@@ -133,8 +138,10 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
     }
 
     protected Completable registerApplicationModules(ModuleContext moduleContext, List<Class> modulesClasses) {
-        return Single.fromCallable(() -> new DnpApplicationModuleHolderJs(moduleContext.getModuleName(),
-                        moduleContext.getDeployedAt(), createGraalContextPool()))
+        return JsUtils.getAppModuleFile(moduleContext.getDeployedAt())
+                .toSingle()
+                .map(appModuleFile -> new DnpApplicationModuleHolderJs(moduleContext.getModuleName(),
+                        appModuleFile, createGraalContextPool()))
                 .map(appModuleHolders::add)
                 .ignoreElement()
                 .doOnError(error -> defaultLogger.error("Failed to register JS module ", error))

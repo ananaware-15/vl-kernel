@@ -8,9 +8,12 @@ import com.tracelink.dnp.utils.parser.TypeReferences;
 import io.vertx.core.json.JsonObject;
 import org.apache.commons.lang3.StringUtils;
 
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 public class ModuleContext {
 
@@ -30,6 +33,9 @@ public class ModuleContext {
     private final List<ModuleVerticleConfig> configs;
     private final Map<String, Object> configMap;
     private final ClassLoader moduleClassLoader;
+    // for access control
+    private boolean linking = false;
+    private Set<String> linkingOff = new HashSet<>();
 
     private ModuleContext(ModuleContextBuilder moduleContextBuilder) {
         String appName = StringUtils.defaultString(moduleContextBuilder.appName);
@@ -69,7 +75,6 @@ public class ModuleContext {
         return builder()
                 .withDeploymentName(config.getString("deploymentName"))
                 .withProvider(config.getString("provider"))
-                .withApplicationId(config.getString("applicationId"))
                 .withModuleName(config.getString("moduleName"))
                 .withModuleType(config.getString("moduleType"))
                 .withBuildName(config.getString("buildName"))
@@ -185,6 +190,22 @@ public class ModuleContext {
         return moduleClassLoader;
     }
 
+
+    public boolean isLinking() {
+        return linking;
+    }
+
+    public void setLinking(boolean linking) {
+        this.linking = linking;
+    }
+
+    public Set<String> getLinkingOff() {
+        return linkingOff;
+    }
+
+    public void setLinkingOff(Set<String> linkingOff) {
+        this.linkingOff = linkingOff;
+    }
 
     /**
      * Get the prefix for event handlers of the module

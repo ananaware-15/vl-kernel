@@ -25,7 +25,10 @@ import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
+import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
+import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.exceptions.DnpContextInitializationException;
 import com.tracelink.dnp.sdk.exceptions.HandlerException;
@@ -41,6 +44,9 @@ import com.tracelink.dnp.sdk.utils.TypeReferenceWrapper;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wvcache.WVCacheConfigurationSettings;
+import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
+
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
@@ -104,33 +110,41 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     private final PropertiesUtils propertiesUtils = new PropertiesUtils();
     private final String prefix;
     protected final VaultKeyLoader vaultKeyLoader;
+    protected final TLOpaClient opaClient;
+    protected final TLPolicyLoader policyLoader;
+    protected final Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap;
 
     private final String className;
     private MessageConsumer<String> messageConsumer;
     private Disposable consumerDisposable;
     private BusinessContextConfiguration businessContextCfg;
 
-    protected DnpBaseEventProcessor(Vertx vertx,
-                                    ExecutorService threadPool,
-                                    JsonObject moduleConfig,
-                                    String licensePlate,
-                                    String prefix,
-                                    ModuleContext moduleContext,
-                                    VaultKeyLoader vaultKeyLoader) {
-        this.vertx = vertx;
-        this.threadPool = threadPool;
-        this.moduleConfig = JsonObject.of(moduleConfig.getMap());
-        this.prefix = prefix;
-        this.moduleContext = moduleContext;
-        this.defaultLogger = createLogger(licensePlate);
-        this.vaultKeyLoader = vaultKeyLoader;
+    protected DnpBaseEventProcessor(DnpEventProcessorBuilder builder) {
+        this.vertx = builder.getVertx();
+        this.threadPool = builder.getThreadPool();
+        this.moduleConfig = JsonObject.of(builder.getConfig().getMap());
+        this.prefix = builder.getPrefix();
+        this.moduleContext = builder.getModuleContext();
+        this.defaultLogger = createLogger(builder.getLicensePlate());
+        this.vaultKeyLoader = builder.getVaultKeyLoader();
+        this.opaClient = builder.getOpaClient();
+        this.policyLoader = builder.getPolicyLoader();
+        this.memcachedClientDelegateMap = builder.getMemcachedClientDelegateMap();
 
         this.className = getClass().getSimpleName();
         this.eventBus = vertx.eventBus();
-        this.eventUtils = new EventUtils(vertx, defaultLogger);
         this.exceptionUtils = new ErrorHandlingUtils();
         this.businessContextCfg = parseBusinessContextConfiguration(moduleConfig);
         this.handlerEnforcement = isEnableHandlerEnforcement();
+
+        DnpContextBuilder ctxBuilder = DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
+                .withVertx(vertx)
+                .withVaultKeyLoader(builder.getVaultKeyLoader())
+                .withPolicyLoader(builder.getPolicyLoader())
+                .withOpaClient(builder.getOpaClient())
+                .withLogger(defaultLogger);
+        this.eventUtils = new EventUtils(ctxBuilder);
+
 
         ModuleConfigMonitor.register(moduleContext.getModuleName(), this::onConfigChange);
     }

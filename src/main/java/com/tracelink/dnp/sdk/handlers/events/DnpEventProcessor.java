@@ -10,9 +10,11 @@ import com.tracelink.dnp.api.handlers.events.DnpEventHandler;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpBaseEventProcessor;
+import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpIntermediateRequest;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.utils.TypeReferenceWrapper;
@@ -38,26 +40,12 @@ public class DnpEventProcessor<T extends TLObject, V extends TLObject>
     /**
      * Construct DnpEventProcessor.
      *
-     * @param vertx         - VertX instance
-     * @param threadPool    - Executor thread pool
-     * @param moduleConfig  - Module configuration
-     * @param licensePlate  - License plate
-     * @param prefix        - Prefix
-     * @param moduleContext - Module context
-     * @param vaultKeyLoader - the secrets key loader
-     * @param handler       - Event handler
+     * @param builder - Builder
      */
-    public DnpEventProcessor(Vertx vertx,
-                             ExecutorService threadPool,
-                             JsonObject moduleConfig,
-                             String licensePlate,
-                             String prefix,
-                             ModuleContext moduleContext,
-                             VaultKeyLoader vaultKeyLoader,
-                             DnpEventHandler<T, V> handler) {
-        super(vertx, threadPool, moduleConfig, licensePlate, prefix, moduleContext, vaultKeyLoader);
+    public DnpEventProcessor(DnpEventProcessorBuilder builder) {
+        super(builder);
 
-        this.handler = handler;
+        this.handler = builder.getEventHandler();
         this.requestClass = new TypeReferenceWrapper<>(handler.getRequestType());
         this.responseClass = new TypeReferenceWrapper<>(handler.getResponseType());
 
@@ -113,7 +101,10 @@ public class DnpEventProcessor<T extends TLObject, V extends TLObject>
                 .withLogger(logger)
                 .withModuleContext(moduleContext)
                 .withVertx(vertx)
+                .withOpaClient(opaClient)
+                .withPolicyLoader(policyLoader)
                 .withVaultKeyLoader(vaultKeyLoader)
+                .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
                 .build();
     }
 

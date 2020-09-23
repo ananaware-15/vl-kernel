@@ -15,6 +15,8 @@ public abstract class TLDBClientBase {
 
     protected abstract String getOwnerId();
 
+    protected abstract String getAppName();
+
     protected abstract Set<String> getRequesterMemberships();
 
     protected TLDBDelegator.WriteContextPack packContext(WriteContext writeContext) {

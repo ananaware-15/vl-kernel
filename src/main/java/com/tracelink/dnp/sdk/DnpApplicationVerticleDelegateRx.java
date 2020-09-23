@@ -4,7 +4,6 @@ import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
 import com.tracelink.dnp.api.module.rx.DnpApplicationModuleRx;
 import com.tracelink.dnp.sdk.annotations.ScanResultHelper;
-import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
@@ -30,7 +29,6 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
         //All singletons, caches specific to this type are initialized here
         // and uninitialized in rxUnRegisterConsumers method
         TLDBDelegatorsCache.getInstance().init(getVertex());
-        TLOpaClient.getInstance().init(getVertex());
     }
 
     @Override
@@ -47,6 +45,9 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
                 .withHeader(createStartupHeaders(moduleContext, configMapAsJsonObject))
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(parent.getVaultKeyLoader())
+                .withOpaClient(parent.getOpaClient())
+                .withPolicyLoader(parent.getPolicyLoader())
+                .withMemcachedClientDelegateMap(parent.getMemcachedClientDelegateMap())
                 .buildRx();
     }
 
@@ -57,6 +58,9 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
                 .doOnError(ex -> defaultLogger.error(
                         "The class " + clazz.getSimpleName() + " is not a valid event handler", ex))
                 .flatMap(handler -> buildDnpProcessor(configMapAsJsonObject, handler));
+                                .withOpaClient(parent.getOpaClient())
+                                .withPolicyLoader(parent.getPolicyLoader())
+                                .withMemcachedClientDelegateMap(parent.getMemcachedClientDelegateMap())
     }
 
     /**

@@ -107,6 +107,8 @@ public class PolicyClientTest {
                 "testEnv:testApp:tesApp:TestMethod:v1"))
                 .toJson().toString();
 
+        var loader = PowerMockito.mock(TLPolicyLoader.class);
+
         PowerMockito.when(
                 mockOpaClient.getDataWithInput("system."+ policyName + ".allow", tlOpaInput))
                 .thenAnswer((Answer<Single<String>>) invocationOnMock -> {
@@ -126,12 +128,12 @@ public class PolicyClientTest {
 
         TLPolicyClientImpl policyClient = new TLPolicyClientImpl(
                 mockOpaClient,
+                loader,
                 authzToken,
                 "testEnv:testApp:tesApp:TestMethod:v1",logger
         );
 
-        PowerMockito.mockStatic(TLPolicyLoader.class);
-        BDDMockito.given(TLPolicyLoader.searchPolicyEndWith(policyName))
+        BDDMockito.given(loader.searchPolicyEndWith(policyName))
                 .willReturn(mockPolicies);
 
         return policyClient;
@@ -139,11 +141,12 @@ public class PolicyClientTest {
 
     @Test
     public void testVerifyWithoutNonExistPolicy() throws HttpCodedException {
-        TLPolicyLoader loader = TLPolicyLoader.init(Vertx.vertx(),
-                8181, "testId", 12L, logger, "testApp");
+        TLPolicyLoader loader = TLPolicyLoader.create(Vertx.vertx(),
+                8181, "testId", 12L, logger, "testApp", mockOpaClient);
 
         TLPolicyClientImpl policyClient = new TLPolicyClientImpl(
                 mockOpaClient,
+                loader,
                 "{\"User\":\"Authz\"}", "testEnv:testApp:tesApp:TestMethod:v1",logger
         );
 

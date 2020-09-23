@@ -6,7 +6,6 @@ import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.TLApplicationVerticle.InternalDelegate;
 import com.tracelink.dnp.sdk.annotations.ScanResultHelper;
-import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
@@ -35,6 +34,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.stream.Collectors;
 
+import static com.tracelink.dnp.sdk.utils.AccessControlUtils.initModuleAccessControlContext;
 
 abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     TLContext startupContext;
@@ -111,6 +111,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
 
         return registerApplicationModules(parent.moduleContext, modulesClasses)
                 .doOnError(err -> defaultLogger.error(errMsg, getType(), "modules", err))
+                .doOnComplete(() -> initModuleAccessControlContext(moduleContext, modulesClasses))
                 .andThen(Maybe.defer(() -> createStartupContext(moduleContext, configMapAsJson)))
                 .doOnSuccess(ctx -> startupContext = ctx)
                 .doOnError(err -> defaultLogger.error("fail to build startupContext"))
@@ -255,7 +256,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .collect(Collectors.toList());
 
         return Completable.merge(appStarters)
-                .andThen(Completable.defer(TLPolicyLoader::initializePolicyMapFromOpa))
+                .andThen(Completable.defer(() -> parent.getPolicyLoader().initializePolicyMapFromOpa()))
                 .doOnComplete(() -> defaultLogger.info("Successfully started all {} application modules", getType()));
     }
 

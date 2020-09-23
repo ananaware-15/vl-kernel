@@ -103,7 +103,7 @@ public class DnpContextImpl implements DnpContext {
                                     .withMemcached(memcachedClient)
                                     .withS3(getS3(vertx, headers.event(), logger, moduleContext))
                                     .withElasticsearch(getElasticSearch(vertx, headers.event(), logger, moduleContext))
-                                    .build());
+                                    .build()));
         } else {
             return getMemcached(vertx, headers, memcachedClientDelegateMap)
                     .map(memcachedClient -> WorldviewClientImpl.builder()

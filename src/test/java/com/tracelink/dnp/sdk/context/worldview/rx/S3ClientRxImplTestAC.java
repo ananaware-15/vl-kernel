@@ -12,7 +12,7 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.micrometer.core.instrument.MeterRegistry;
-import io.reactivex.Maybe;
+import io.reactivex.Single;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
@@ -90,14 +90,14 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
         clientUnderTest1 = PowerMockito.spy(client);
         PowerMockito.doReturn(true)
                 .when(clientUnderTest1, "hasAccess", Mockito.anyString(), Mockito.any());
-        PowerMockito.doReturn(Maybe.just(metadata))
+        PowerMockito.doReturn(Single.just(metadata))
                 .when(clientUnderTest1, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
 
 
         clientUnderTest2 = PowerMockito.spy(client);
         PowerMockito.doReturn(false)
                 .when(clientUnderTest2, "hasAccess", Mockito.anyString(), Mockito.any());
-        PowerMockito.doReturn(Maybe.just(metadata))
+        PowerMockito.doReturn(Single.just(metadata))
                 .when(clientUnderTest2, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
     }
 

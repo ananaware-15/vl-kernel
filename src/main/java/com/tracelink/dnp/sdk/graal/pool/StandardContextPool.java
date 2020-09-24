@@ -6,6 +6,7 @@ import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.graal.GraalContextPool;
 import com.tracelink.dnp.sdk.graal.GraalContextPoolBuilder;
 import com.tracelink.dnp.sdk.graal.GraalEngine;
+import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
@@ -69,6 +70,9 @@ public class StandardContextPool implements GraalContextPool {
                 "poolConfig", JsonObject.mapFrom(config).getMap(),
                 "contextOptions", contextOptions
         );
+
+        DefaultMetricRegistry.instance()
+                .gauge(getClass(), "numActive", contextPool, GenericObjectPool::getNumActive);
     }
 
     /**

@@ -6,6 +6,7 @@ import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.graal.GraalContextPool;
 import com.tracelink.dnp.sdk.graal.GraalContextPoolBuilder;
 import com.tracelink.dnp.sdk.graal.GraalEngine;
+import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
@@ -50,6 +51,9 @@ public class BottomlessContextPool implements GraalContextPool {
                 "poolConfig", Map.of("maxTotal", maxTotal),
                 "contextOptions", contextOptions
         );
+
+        DefaultMetricRegistry.instance()
+                .gauge(getClass(), "numActive", borrowCount, AtomicLong::doubleValue);
     }
 
     /**

@@ -18,6 +18,7 @@ import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.graal.GraalContextPool;
 import com.tracelink.dnp.sdk.graal.GraalContextPoolBuilder;
 import com.tracelink.dnp.sdk.graal.GraalEngine;
+import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -58,7 +59,7 @@ import static org.powermock.api.mockito.PowerMockito.mockStatic;
 
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
-@PrepareForTest({MPFConfigRetrieverRegistry.class, ProducerRegistry.class, KafkaProducer.class})
+@PrepareForTest({MPFConfigRetrieverRegistry.class, ProducerRegistry.class, KafkaProducer.class, DefaultMetricRegistry.class})
 public class JsTestBase extends ContextTestHelper {
     protected static final long TIMEOUT = 10000;
 
@@ -97,6 +98,10 @@ public class JsTestBase extends ContextTestHelper {
 
     @BeforeClass
     public static void beforeAll() {
+        DefaultMetricRegistry metricRegistry = PowerMockito.mock(DefaultMetricRegistry.class);
+        PowerMockito.mockStatic(DefaultMetricRegistry.class);
+        PowerMockito.when(DefaultMetricRegistry.instance()).thenReturn(metricRegistry);
+
         eventBus = PowerMockito.mock(EventBus.class);
 
         vertx = PowerMockito.mock(Vertx.class);

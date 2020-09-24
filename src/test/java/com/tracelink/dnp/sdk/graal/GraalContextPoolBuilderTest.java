@@ -3,9 +3,11 @@ package com.tracelink.dnp.sdk.graal;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.graal.pool.StandardContextPool;
+import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.pool2.impl.GenericObjectPoolConfig;
+import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -28,7 +30,7 @@ import static org.junit.Assert.assertThat;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
-@PrepareForTest({GenericObjectPoolConfig.class})
+@PrepareForTest({GenericObjectPoolConfig.class, DefaultMetricRegistry.class})
 public class GraalContextPoolBuilderTest {
 
     private static GraalEngine graalEngine;
@@ -38,6 +40,13 @@ public class GraalContextPoolBuilderTest {
         Vertx vertx = PowerMockito.mock(Vertx.class);
         ContextLogger logger = PowerMockito.mock(ContextLogger.class);
         graalEngine = new GraalEngine(vertx, logger);
+    }
+
+    @Before
+    public void beforeEach() {
+        DefaultMetricRegistry metricRegistry = PowerMockito.mock(DefaultMetricRegistry.class);
+        PowerMockito.mockStatic(DefaultMetricRegistry.class);
+        PowerMockito.when(DefaultMetricRegistry.instance()).thenReturn(metricRegistry);
     }
 
     @Test

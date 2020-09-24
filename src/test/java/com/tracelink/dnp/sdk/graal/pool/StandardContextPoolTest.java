@@ -6,6 +6,7 @@ import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.graal.GraalContextPool;
 import com.tracelink.dnp.sdk.graal.GraalEngine;
+import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.reactivex.core.Vertx;
@@ -17,6 +18,7 @@ import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
+import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
@@ -36,6 +38,7 @@ import static org.junit.Assert.assertThat;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
+@PrepareForTest({DefaultMetricRegistry.class})
 public class StandardContextPoolTest {
 
     private static final String scriptLocationBase = "src/test/resources/js/pool/";
@@ -50,6 +53,10 @@ public class StandardContextPoolTest {
         ContextLogger contextLogger = PowerMockito.mock(ContextLogger.class);
 
         graalEngine = new GraalEngine(vertx, contextLogger);
+
+        DefaultMetricRegistry metricRegistry = PowerMockito.mock(DefaultMetricRegistry.class);
+        PowerMockito.mockStatic(DefaultMetricRegistry.class);
+        PowerMockito.when(DefaultMetricRegistry.instance()).thenReturn(metricRegistry);
     }
 
     @Test

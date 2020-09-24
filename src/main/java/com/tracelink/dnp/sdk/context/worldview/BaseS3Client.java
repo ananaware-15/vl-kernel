@@ -472,8 +472,9 @@ public abstract class BaseS3Client {
         }
 
         // check if schemaId and is blank
-        if (!StringUtils.isBlank(jsonObject.getString(SCHEMA_ID))) {
-            return jsonObject.getString(SCHEMA_ID);
+        String schemaId = jsonObject.getString(SCHEMA_ID);
+        if (!StringUtils.isBlank(schemaId)) {
+            return schemaId;
         } else {
             throw new BadRequestException("schemaId is blank");
         }

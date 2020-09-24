@@ -62,7 +62,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
-import java.util.function.Supplier;
 
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils.mockTLDBClientRxInit;
 import static com.tracelink.dnp.sdk.handlers.events.ProcessorTestHelper.buildProcessor;
@@ -74,6 +73,7 @@ import static org.hamcrest.Matchers.nullValue;
 import static org.junit.Assert.assertThat;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 
 @SuppressWarnings({"rawtypes", "unchecked"})
@@ -468,7 +468,7 @@ public class DnpEventProcessorRxTest extends ProcessorTestBase {
             int failureTimes = isSuccess ? 0 : 1;
             Mockito.verify(handleEventSuccess, Mockito.times(successTimes)).increment();
             Mockito.verify(handleEventFailed, Mockito.times(failureTimes)).increment();
-            Mockito.verify(handleEvent).record(any(Supplier.class));
+            Mockito.verify(handleEvent).record(anyLong(), any(TimeUnit.class));
         }
 
         assertThat(reply.isPresent(), is(true));

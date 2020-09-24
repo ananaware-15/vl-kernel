@@ -24,6 +24,7 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import software.amazon.awssdk.core.async.AsyncResponseTransformer;
@@ -471,8 +472,8 @@ public abstract class BaseS3Client {
         }
 
         // check if schemaId and is blank
-        if (!StringUtils.isBlank(jsonObject.getMap().get(SCHEMA_ID).toString())) {
-            return jsonObject.getMap().get(SCHEMA_ID).toString();
+        if (!StringUtils.isBlank(jsonObject.getString(SCHEMA_ID))) {
+            return jsonObject.getString(SCHEMA_ID);
         } else {
             throw new BadRequestException("schemaId is blank");
         }
@@ -492,11 +493,11 @@ public abstract class BaseS3Client {
         }
 
         // check if schemaVersion and is blank
-        if (!StringUtils.isBlank(jsonObject.getMap().get(SCHEMA_VERSION).toString())) {
-            return Integer.parseInt(jsonObject.getMap().get(SCHEMA_VERSION).toString());
-        } else {
+        Integer schemaVersion = MapUtils.getInteger(jsonObject.getMap(), SCHEMA_VERSION);
+        if (schemaVersion == null) {
             throw new BadRequestException("schemaVersion is blank");
         }
+        return schemaVersion;
     }
 
     /**
@@ -551,7 +552,6 @@ public abstract class BaseS3Client {
             result = result && hasPartnerAccess(keyRelative, partnerNodeId);
         }
 
-        contextLogger.info("Checking if the user has access on key:{}, result:{}", keyRelative, result);
         return result;
     }
 
@@ -559,7 +559,7 @@ public abstract class BaseS3Client {
         // this is just a place holder for now
         // TODO: Need to compute result based on AuthZ token
         boolean result = true;
-        contextLogger.info("Checking if the user has owner access on key:{}, result:{}", keyRelative, result);
+        contextLogger.debug("Checking if the user has owner access on key:{}, result:{}", keyRelative, result);
         return result;
     }
 
@@ -567,7 +567,7 @@ public abstract class BaseS3Client {
         // this is just a place holder for now
         // TODO: Need to compute result based on AuthZ token
         boolean result = true;
-        contextLogger.info("Checking if the user has partner access on key:{}, result:{}", keyRelative, result);
+        contextLogger.debug("Checking if the user has partner access on key:{}, result:{}", keyRelative, result);
         return result;
     }
 

@@ -114,6 +114,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         super(vertx, headers, s3Client, s3AsyncClient, clientConfig, contextLogger, isLinkingOn, linkingOffObjectTypes);
         this.metricRegistry = metricRegistry;
         this.schemaValidator = schemaValidator;
+        this.dnpContextRx = dnpContextRx; //TODO: grab headers from here if possible
     }
 
     /**

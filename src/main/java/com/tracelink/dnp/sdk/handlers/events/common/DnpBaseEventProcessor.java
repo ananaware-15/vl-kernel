@@ -257,9 +257,10 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                             .observeOn(RxHelper.scheduler(vertx.getDelegate()),
                                     false, EnvironmentUtils.getEventProcessorBufferSize())
                             .doOnNext(s -> messageConsumer.pause())
-                            .flatMapCompletable(request -> {
+                            .flatMapSingle(request -> {
                                 messageConsumer.resume();
-                                return processEventTimer.record(() -> processEvent(request, topic, replyTopic));
+                                var timerStart = Timer.start();
+                                return processEvent(request, topic, replyTopic).toSingleDefault(timerStart);
                             })
                             .subscribe(this::handleOnComplete, ex -> logExceptionForConsumer(ex, messageConsumer));
                     defaultLogger.info("Registered event handler [{}]", topic);
@@ -283,8 +284,8 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
         return GlobalConstants.COMMON_EVENT_TOPICS.contains(topic);
     }
 
-    private void handleOnComplete() {
-        defaultLogger.debug("Closing EventConsumer");
+    private void handleOnComplete(Timer.Sample processTimer) {
+        processTimer.stop(processEventTimer);
     }
 
     private void logExceptionForConsumer(Throwable ex, MessageConsumer<String> consumer) {

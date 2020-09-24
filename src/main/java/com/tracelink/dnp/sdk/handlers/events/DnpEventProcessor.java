@@ -117,7 +117,9 @@ public class DnpEventProcessor<T extends TLObject, V extends TLObject>
                 .filter(val -> val)
                 .switchIfEmpty(Single.error(new ForbiddenException("Unauthorized to execute the action")))
                 .flatMap(x -> getContext(input.context())
-                        .flatMap(ctx -> handleEventTimer.record(() -> handler.processEvent(ctx, request)))
+                        .flatMap(ctx -> input.startTimerTry()
+                                .flatMap(in -> handler.processEvent(ctx, request))
+                                .andFinally(() -> input.recordTimer(handleEventTimer)))
                         .flatMap(resp -> buildResponse(input.event(), input.context(), resp))
                         .toSingle())
                 .blockingGet();

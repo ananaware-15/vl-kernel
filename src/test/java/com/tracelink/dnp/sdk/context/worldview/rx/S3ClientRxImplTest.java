@@ -38,9 +38,11 @@ import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.Set;
 
 import static org.junit.Assert.assertNotNull;
 
@@ -102,6 +104,10 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         Mockito.when(dnpPolicyClientRxImplMock.verify("worldview.presignedURLpolicy")).thenReturn(Single.just(true));
         Mockito.when(dnpPolicyClientRxImplMock.verify("policy that returns false")).thenReturn(Single.just(false));
         Mockito.when(dnpContextRxMock.policy()).thenReturn(dnpPolicyClientRxImplMock);
+
+        boolean isLinkingOn = false;
+        Set<String> linkingOffObjectTypes = new HashSet<>();
+
         S3ClientRxImpl s3ClientRx = new S3ClientRxImpl(
                 Vertx.vertx(),
                 eventHeadersMock,
@@ -111,7 +117,9 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 s3MetricRegistry,
                 schemaValidator,
                 contextLogger,
-                dnpContextRxMock);
+                dnpContextRxMock,
+                isLinkingOn,
+                linkingOffObjectTypes);
 
         s3ClientRxUnderTest = PowerMockito.spy(s3ClientRx);
 

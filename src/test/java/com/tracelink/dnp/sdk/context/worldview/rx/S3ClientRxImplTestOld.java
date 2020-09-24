@@ -48,7 +48,9 @@ import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -162,8 +164,12 @@ public class S3ClientRxImplTestOld {
         AwsClientConfiguration awsClientConfig = AwsClientConfigRegistry.getConfig(contextLogger,
                 ModuleContext.fromConfig(new JsonObject()));
         vertx = mock(Vertx.class);
+
+        boolean isLinkingOn = false;
+        Set<String> linkingOffObjectTypes = new HashSet<>();
+
         s3ClientRxImpl = new S3ClientRxImpl(vertx, eventHeadersMock, awsClientConfig, s3Client, s3AsyncClient,
-                                            s3MetricRegistry, new SchemaValidator(), contextLogger, null);
+                s3MetricRegistry, new SchemaValidator(), contextLogger, null, isLinkingOn, linkingOffObjectTypes);
         spiedS3ClientRxImpl = spy(s3ClientRxImpl);
     }
 

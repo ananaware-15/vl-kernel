@@ -13,6 +13,7 @@ import io.vertx.reactivex.core.Vertx;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
 
 import java.util.Arrays;
+import java.util.Set;
 
 public class S3ClientFactory extends ClientFactory {
 
@@ -36,6 +37,10 @@ public class S3ClientFactory extends ClientFactory {
         S3MetricRegistry s3MetricRegistry =
                 new S3MetricRegistry(S3ClientImpl.class, eventHeaders.appName());
 
+        // isLinking ON for module? If yes, get the list of object types where linking is OFF
+        boolean isLinkingOn = moduleContext.isLinking();
+        Set<String> linkingOffObjectTypes = moduleContext.getLinkingOff();
+
         return new S3ClientImpl(
                 vertx,
                 eventHeaders,
@@ -45,7 +50,9 @@ public class S3ClientFactory extends ClientFactory {
                 (S3AsyncClient) coreClients.get(S3AsyncClient.class),
                 s3MetricRegistry,
                 awsHub.getSchemaValidator(),
-                contextLogger);
+                contextLogger,
+                isLinkingOn,
+                linkingOffObjectTypes);
     }
 
     /**

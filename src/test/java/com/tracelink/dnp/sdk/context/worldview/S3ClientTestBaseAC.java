@@ -50,9 +50,6 @@ public class S3ClientTestBaseAC {
     protected static S3AsyncClient awsAsyncS3Client;
 
     protected static final String client1_networkNodeId1 = Guid.type1();
-    protected static final String client1_networkNodeId2 = Guid.type1();
-
-    protected static final String client2_networkNodeId1 = Guid.type1();
 
     @BeforeClass
     public static void before() {

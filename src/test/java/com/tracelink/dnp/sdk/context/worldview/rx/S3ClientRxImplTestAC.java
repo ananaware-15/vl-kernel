@@ -4,6 +4,7 @@ import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.worldview.s3.ListS3ObjectsResponse;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
+import com.tracelink.dnp.sdk.context.worldview.BaseS3Client;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientTestBaseAC;
 import com.tracelink.dnp.sdk.context.worldview.common.S3MetricRegistry;
@@ -25,8 +26,10 @@ import org.powermock.api.mockito.PowerMockito;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Tests for the S3ClientImpl class with Access Controls enabled
@@ -70,6 +73,9 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
         Mockito.when(eventHeadersMock.dataSpace()).thenReturn(dataspace);
         Mockito.when(eventHeadersMock.ownerId()).thenReturn(client1_networkNodeId1);
 
+        boolean isLinkingOn = true;
+        Set<String> linkingOffObjectTypes = new HashSet<>();
+
         S3ClientRxImpl client = new S3ClientRxImpl(
                 Vertx.vertx(),
                 eventHeadersMock,
@@ -79,24 +85,30 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
                 s3MetricRegistry,
                 schemaValidator,
                 contextLogger,
-                null);
+                null,
+                isLinkingOn,
+                linkingOffObjectTypes);
 
         Map<String, String> metadata = new HashMap<>();
         metadata.put("schemaId", "user-schema.json");
         metadata.put("schemaVersion", "1");
         metadata.put("ownerId", "tracelink");
-        metadata.put("partnerId", client1_networkNodeId1);
+        metadata.put("partnerNodeId", client1_networkNodeId1);
 
         clientUnderTest1 = PowerMockito.spy(client);
         PowerMockito.doReturn(true)
-                .when(clientUnderTest1, "hasAccess", Mockito.anyString(), Mockito.any());
+                .when((BaseS3Client) clientUnderTest1, "hasOwnerAccess", Mockito.anyString(), Mockito.any());
+        PowerMockito.doReturn(true)
+                .when((BaseS3Client) clientUnderTest1, "hasPartnerAccess", Mockito.anyString(), Mockito.any());
         PowerMockito.doReturn(Single.just(metadata))
                 .when(clientUnderTest1, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
 
 
         clientUnderTest2 = PowerMockito.spy(client);
         PowerMockito.doReturn(false)
-                .when(clientUnderTest2, "hasAccess", Mockito.anyString(), Mockito.any());
+                .when((BaseS3Client) clientUnderTest2, "hasOwnerAccess", Mockito.anyString(), Mockito.any());
+        PowerMockito.doReturn(false)
+                .when((BaseS3Client) clientUnderTest2, "hasPartnerAccess", Mockito.anyString(), Mockito.any());
         PowerMockito.doReturn(Single.just(metadata))
                 .when(clientUnderTest2, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
     }
@@ -713,7 +725,7 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
                 })
                 .test().awaitCount(1);
         Assert.assertNotNull(out2[0]);          // expecting list objects response, but empty
-        Assert.assertEquals(((ListS3ObjectsResponse) out2[0]).getS3Objects().size(), 0); // expecting 0 objects
+        Assert.assertEquals(0, ((ListS3ObjectsResponse) out2[0]).getS3Objects().size()); // expecting 0 objects
         Assert.assertNull(err2[0]);
     }
 
@@ -723,7 +735,7 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
                 .put("schemaId", "user-schema.json")
                 .put("schemaVersion", 1)
                 .put("data", new JsonObject()
-                        .put("partnerId", client1_networkNodeId1)
+                        .put("partnerNodeId", client1_networkNodeId1)
                         .put("firstName", "Mickey")
                         .put("lastName", "Mouse")
                         .put("phone", "1234567890")

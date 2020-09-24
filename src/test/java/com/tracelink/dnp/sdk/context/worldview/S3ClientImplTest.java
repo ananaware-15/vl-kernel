@@ -30,9 +30,11 @@ import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.Set;
 
 import static org.junit.Assert.assertNotNull;
 
@@ -84,6 +86,9 @@ public class S3ClientImplTest extends S3ClientTestBase {
             System.out.println("Failed to initialize SchemaValidator");
         });
 
+        boolean isLinkingOn = false;
+        Set<String> linkingOffObjectTypes = new HashSet<>();
+
         S3ClientImpl s3Client = new S3ClientImpl(
                 Vertx.vertx(),
                 eventHeadersMock,
@@ -92,7 +97,9 @@ public class S3ClientImplTest extends S3ClientTestBase {
                 awsAsyncS3Client,
                 s3MetricRegistry,
                 schemaValidator,
-                contextLogger);
+                contextLogger,
+                isLinkingOn,
+                linkingOffObjectTypes);
 
         s3ClientUnderTest = PowerMockito.spy(s3Client);
 

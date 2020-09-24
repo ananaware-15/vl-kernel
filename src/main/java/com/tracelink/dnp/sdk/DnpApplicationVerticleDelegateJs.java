@@ -15,12 +15,12 @@ import com.tracelink.dnp.sdk.models.js.DnpJsYml;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.module.js.DnpApplicationModuleHolderJs;
 import com.tracelink.dnp.sdk.utils.JsUtils;
-import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
+import io.vertx.core.json.Json;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.NotImplementedException;
 
@@ -33,6 +33,7 @@ import static com.tracelink.dnp.sdk.utils.JsUtils.JS_DIRECTORY;
 public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticleDelegate {
 
     private GraalContextPoolBuilder.PoolType poolType;
+    private boolean logPoolCreate = true;
 
     DnpApplicationVerticleDelegateJs(TLApplicationVerticle parent) {
         super(parent);
@@ -61,6 +62,16 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
         defaultLogger.info("JS application verticle configured : hotReload=[{}] contextPoolType=[{}]",
                 hotReload, poolType);
 
+        var poolOverrides = configMap.entrySet().stream()
+                .filter(es -> es.getKey().startsWith("jsContext"))
+                .map(es -> String.format("%s=[%s]", es.getKey(), es.getValue()))
+                .collect(Collectors.toList());
+
+        if (!poolOverrides.isEmpty()) {
+            defaultLogger.info("Using JS context pool config overrides: " + String.join(", ", poolOverrides));
+        }
+
+        logPoolCreate = true;
     }
 
     @Override
@@ -72,10 +83,17 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
     }
 
     private GraalContextPool createGraalContextPool() {
-        return GraalContextPool.builder()
+        var pool = GraalContextPool.builder()
                 .withEngine(new GraalEngine(getVertex(), defaultLogger))
                 .withModuleContext(parent.moduleContext)
                 .build(poolType);
+
+        if (logPoolCreate) {
+            defaultLogger.info("Created context pool with config: {}", Json.encode(pool.getConfig()));
+            logPoolCreate = false;
+        }
+
+        return pool;
     }
 
     @Override

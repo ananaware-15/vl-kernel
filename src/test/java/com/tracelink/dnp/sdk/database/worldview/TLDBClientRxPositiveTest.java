@@ -227,7 +227,7 @@ public class TLDBClientRxPositiveTest {
     @Test
     public void saveOneConditionSuccessfulPositiveTest() {
         com.tracelink.wv.client.result.ReadResult result = TLDBTestUtils
-                .getMockInternalReadResult(TLDBTestUtils.jsonWithState("original", "originalSub"));
+                .getMockInternalReadResult(TLDBTestUtils.jsonWithState("TestInitialState", "originalSub"));
         doReturn(Single.just(result)).when(internalTLDB).getOne(any(), any());
         CommonConditionResponseV1 response = new CommonConditionResponseV1().withData(new Data().withIsConditionSuccess(true));
         WriteContext mockContext = mockWriteContext();

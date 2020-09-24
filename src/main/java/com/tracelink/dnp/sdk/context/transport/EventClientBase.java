@@ -29,6 +29,8 @@ import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
+import com.tracelink.redisclient.exception.KeyNotFoundException;
+
 import io.reactivex.Flowable;
 import io.reactivex.Single;
 import io.reactivex.functions.BiFunction;
@@ -109,7 +111,17 @@ public class EventClientBase {
             .flatMap(appName -> createConditionEvent(appName, data)
             .flatMap(this::sendMsg)
             .flatMap(response -> Json.decodeValue(response, CommonConditionResponseV1.class).toSingle())
-            .onErrorResumeNext(ex -> Single.error(mapException(ex, CONDITION_HANDLER_EVENT, appName))));
+            .onErrorResumeNext(ex -> {
+                Single<CommonConditionResponseV1> resp;
+                // check if error is the key not found, if so return successful response
+                if (ex instanceof KeyNotFoundException) {
+                    resp = Single.just(new CommonConditionResponseV1().withData(
+                        new com.tracelink.dnp.pojos.common.conditionresponsev1.Data().withIsConditionSuccess(true)));
+                } else {
+                    resp = Single.error(mapException(ex, CONDITION_HANDLER_EVENT, appName));
+                }
+                return resp;
+            }));
     }
 
     protected Single<TLObject> sendTransitionRx(TLObject data) {
@@ -117,7 +129,18 @@ public class EventClientBase {
             .flatMap(appName -> createTransitionEvent(appName, data)
             .flatMap(this::sendMsg)
             .flatMap(response -> Json.decodeValue(response, CommonTransitionResponseV1.class).toSingle())
-            .onErrorResumeNext(ex -> Single.error(mapException(ex, TRANSITION_HANDLER_EVENT, appName))));
+            .onErrorResumeNext(ex -> {
+                Single<CommonTransitionResponseV1> resp;
+                // check if error is the key not found, if so return successful response
+                if (ex instanceof KeyNotFoundException) {
+                    resp = Single.just(new CommonTransitionResponseV1().withData(
+                        new com.tracelink.dnp.pojos.common.transitionresponsev1.Data().withIsTransitionSuccess(true)));
+                } else {
+                    resp = Single.error(mapException(ex, TRANSITION_HANDLER_EVENT, appName));
+                }
+                return resp;
+            }));
+
     }
 
     private Single<VertxEvent> createEvent(String topic, String appName, TLObject payload) {
@@ -309,8 +332,13 @@ public class EventClientBase {
                 condition.getData().getToState().getBaseState(),
                 condition.getData().getObjectType());
         }).flatMap(topic -> createHeaderInfoUsingAlteredPrefixKey(topic, appName, CONDITION_HANDLER_EVENT))
-            .onErrorResumeNext(ex ->
-                    Single.error(new BadRequestException(INVALID_EVENT, ex)));
+            .onErrorResumeNext(ex -> {
+                Single<HeaderInfo> error = Single.error(new BadRequestException(INVALID_EVENT, ex));
+                if (ex instanceof KeyNotFoundException) {
+                    error = Single.error(ex);
+                }
+                return error;
+            });
     }
 
     /**
@@ -327,8 +355,13 @@ public class EventClientBase {
                 transition.getData().getToState().getBaseState(),
                 transition.getData().getObjectType());
         }).flatMap(topic -> createHeaderInfoUsingAlteredPrefixKey(topic, appName, TRANSITION_HANDLER_EVENT))
-            .onErrorResumeNext(ex ->
-                Single.error(new BadRequestException(INVALID_EVENT, ex)));
+            .onErrorResumeNext(ex -> {
+                Single<HeaderInfo> error = Single.error(new BadRequestException(INVALID_EVENT, ex));
+                if (ex instanceof KeyNotFoundException) {
+                    error = Single.error(ex);
+                }
+                return error;
+            });
     }
 
     private Single<String> getPrefix(HeadersInternalRequestHeaderV2 headerV2) {

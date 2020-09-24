@@ -66,6 +66,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 
 import static org.apache.commons.lang3.StringUtils.isEmpty;
@@ -86,15 +87,17 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     /**
      * Constructor
      *
-     * @param vertx           Vertx instance
-     * @param headers         event headers
-     * @param clientConfig    {@link AwsClientConfiguration}
-     * @param s3Client        Aws S3 client
-     * @param s3AsyncClient   Aws S3 async client
-     * @param metricRegistry  S3 Metric Registry
-     * @param schemaValidator SchemaValidator instance to validate modeled objects against the provided schema
-     * @param contextLogger   context logger {@link ContextLogger}
-     * @param dnpContextRx    the DnpContextRx information to use for this instance
+     * @param vertx                 Vertx instance
+     * @param headers               event headers
+     * @param clientConfig          {@link AwsClientConfiguration}
+     * @param s3Client              Aws S3 client
+     * @param s3AsyncClient         Aws S3 async client
+     * @param metricRegistry        S3 Metric Registry
+     * @param schemaValidator       SchemaValidator instance to validate modeled objects against the provided schema
+     * @param contextLogger         context logger {@link ContextLogger}
+     * @param dnpContextRx          the DnpContextRx information to use for this instance
+     * @param isLinkingOn           is linking enabled at module level
+     * @param linkingOffObjectTypes objects types for which linking is turned off
      */
     public S3ClientRxImpl(
             Vertx vertx,
@@ -105,8 +108,10 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             S3MetricRegistry metricRegistry,
             SchemaValidator schemaValidator,
             ContextLogger contextLogger,
-            DnpContextRx dnpContextRx) {
-        super(vertx, headers, s3Client, s3AsyncClient, clientConfig, contextLogger);
+            DnpContextRx dnpContextRx,
+            boolean isLinkingOn,
+            Set<String> linkingOffObjectTypes) {
+        super(vertx, headers, s3Client, s3AsyncClient, clientConfig, contextLogger, isLinkingOn, linkingOffObjectTypes);
         this.metricRegistry = metricRegistry;
         this.schemaValidator = schemaValidator;
         this.dnpContextRx = dnpContextRx; //TODO: grab headers from here if possible
@@ -507,8 +512,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                 // access control
                                 Map<String, String> metadata =
                                         convertMetadataKeysToCamelCase(getObjectResponse.response().metadata());
-                                // return empty if access control is enabled and user does not have read access
-                                if (isAccessControlEnabled() && !hasAccess(keyRelative, metadata)) {
+                                // return empty if user does not have access
+                                if (!hasAccess(keyRelative, metadata)) {
                                     return Maybe.empty();
                                 }
 
@@ -551,8 +556,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                 // access control
                                 Map<String, String> metadata =
                                         convertMetadataKeysToCamelCase(getObjectResponse.response().metadata());
-                                // return empty if access control is enabled and user does not have read access
-                                if (isAccessControlEnabled() && !hasAccess(keyRelative, metadata)) {
+                                // return empty if user does not have access
+                                if (!hasAccess(keyRelative, metadata)) {
                                     return Maybe.empty();
                                 }
                                 return Maybe.just(getObjectResponse.asByteArray());
@@ -596,8 +601,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                 }
                             }
 
-                            // return empty if access control is enabled and user does not have read access
-                            if (isAccessControlEnabled() && !hasAccess(keyRelative, metadata)) {
+                            // return empty if user does not have access
+                            if (!hasAccess(keyRelative, metadata)) {
                                 return Maybe.empty();
                             }
 
@@ -661,11 +666,11 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                                 if (!(StringUtils.isEmpty(dataStr) && StringUtils.isBlank(dataStr))) {
                                                     String partnerNodeId =
                                                             JsonObject.fromJson(dataStr).get()
-                                                                    .getString("partnerNodeId");
+                                                                    .getString(PARTNER_NODE_ID);
                                                     // if found, add it to metadata
                                                     if (!(StringUtils.isEmpty(partnerNodeId)
                                                             && StringUtils.isBlank(partnerNodeId))) {
-                                                        metadata.put("partnerNodeId", partnerNodeId);
+                                                        metadata.put(PARTNER_NODE_ID, partnerNodeId);
                                                     }
                                                 }
                                             } else {
@@ -677,7 +682,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                         });
 
                                 // put ownerId
-                                metadata.put("ownerId", ownerId);
+                                metadata.put(OWNER_ID, ownerId);
 
                                 // prepare metadata to store in s3
                                 Map<String, String> metadataToS3 = convertMetadataKeysToSnakeCase(metadata);
@@ -725,7 +730,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                         ? s3Options.getMetadataForUnmodeledObject()
                                         : new HashMap<>();
                                 // put ownerId
-                                metadata.put("ownerId", ownerId);
+                                metadata.put(OWNER_ID, ownerId);
 
                                 return putObjectInternal(s3TypeEnum, keyRelative, bytes,
                                         "application/octet-stream",
@@ -764,8 +769,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
                                 // access control
                                 metadataFromS3 = convertMetadataKeysToCamelCase(metadataFromS3);
-                                // throw exception if access control is enabled and user does not have update access
-                                if (isAccessControlEnabled() && !hasAccess(keyRelative, metadataFromS3)) {
+                                // throw exception if user does not have access
+                                if (!hasAccess(keyRelative, metadataFromS3)) {
                                     return Single.error(accessDeniedException());
                                 }
 
@@ -807,11 +812,11 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                                 if (!(StringUtils.isEmpty(dataStr) && StringUtils.isBlank(dataStr))) {
                                                     String partnerNodeId =
                                                             JsonObject.fromJson(dataStr).get()
-                                                                    .getString("partnerNodeId");
+                                                                    .getString(PARTNER_NODE_ID);
                                                     // if found, add it to metadata
                                                     if (!(StringUtils.isEmpty(partnerNodeId)
                                                             && StringUtils.isBlank(partnerNodeId))) {
-                                                        metadata.put("partnerNodeId", partnerNodeId);
+                                                        metadata.put(PARTNER_NODE_ID, partnerNodeId);
                                                     }
                                                 }
                                             } else {
@@ -823,7 +828,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                         });
 
                                 // put ownerId
-                                metadata.put("ownerId", ownerId);
+                                metadata.put(OWNER_ID, ownerId);
 
                                 // prepare metadata to store in s3
                                 Map<String, String> metadataToS3 = convertMetadataKeysToSnakeCase(metadata);
@@ -868,14 +873,14 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
                                 // access control
                                 metadataFromS3 = convertMetadataKeysToCamelCase(metadataFromS3);
-                                // throw exception if access control is enabled and user does not have update access
-                                if (isAccessControlEnabled() && !hasAccess(keyRelative, metadataFromS3)) {
+                                // throw exception if user does not have access
+                                if (!hasAccess(keyRelative, metadataFromS3)) {
                                     throw accessDeniedException();
                                 }
 
                                 // create metadata and add ownerId
                                 Map<String, String> metadata = new HashMap<>();
-                                metadata.put("ownerId", ownerId);
+                                metadata.put(OWNER_ID, ownerId);
 
                                 // prepare metadata to store in s3
                                 Map<String, String> metadataToS3 = convertMetadataKeysToSnakeCase(metadata);
@@ -911,8 +916,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
                                 // access control
                                 metadataFromS3 = convertMetadataKeysToCamelCase(metadataFromS3);
-                                // throw exception if access control is enabled and user does not have delete access
-                                if (isAccessControlEnabled() && !hasAccess(keyRelative, metadataFromS3)) {
+                                // throw exception if user does not have access
+                                if (!hasAccess(keyRelative, metadataFromS3)) {
                                     throw accessDeniedException();
                                 }
 
@@ -945,10 +950,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
                                                 // access control
                                                 metadataFromS3 = convertMetadataKeysToCamelCase(metadataFromS3);
-                                                // throw exception if access control is enabled and user does not have
-                                                // delete access
-                                                if (isAccessControlEnabled()
-                                                        && !hasAccess(keyRelative, metadataFromS3)) {
+                                                // throw exception if user does not have access
+                                                if (!hasAccess(keyRelative, metadataFromS3)) {
                                                     contextLogger.error(
                                                             String.format("User does not have access to delete a key "
                                                                             + "while deleting multiple objects "

@@ -12,6 +12,7 @@ import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.S3Client;
 
 import java.util.Arrays;
+import java.util.Set;
 
 /**
  * Factory class for creating rx S3Client
@@ -21,12 +22,11 @@ public class S3ClientRxFactory extends ClientFactory {
     private final DnpContextRx dnpContextRx;
 
     /**
-     *
      * @param contextLogger The logger to use when, well...logging
-     * @param eventHeaders The eventHeaders to use
+     * @param eventHeaders  The eventHeaders to use
      * @param moduleContext the moduleContext to use
-     * @param vertx the vertx to use
-     * @param dnpContextRx The dnpContextRx to use in this client.
+     * @param vertx         the vertx to use
+     * @param dnpContextRx  The dnpContextRx to use in this client.
      */
     public S3ClientRxFactory(ContextLogger contextLogger,
                              EventHeaders eventHeaders,
@@ -39,11 +39,10 @@ public class S3ClientRxFactory extends ClientFactory {
     }
 
     /**
-     *
      * @param contextLogger the contextlogger
-     * @param eventHeaders the event headers
+     * @param eventHeaders  the event headers
      * @param moduleContext the moduleContext
-     * @param vertx the vertx to use
+     * @param vertx         the vertx to use
      */
     public S3ClientRxFactory(ContextLogger contextLogger,
                              EventHeaders eventHeaders,
@@ -66,6 +65,10 @@ public class S3ClientRxFactory extends ClientFactory {
         S3MetricRegistry s3MetricRegistry =
                 new S3MetricRegistry(S3ClientRxImpl.class, eventHeaders.appName());
 
+        // isLinking ON for module? If yes, get the list of object types where linking is OFF
+        boolean isLinkingOn = moduleContext.isLinking();
+        Set<String> linkingOffObjectTypes = moduleContext.getLinkingOff();
+
         return new S3ClientRxImpl(
                 vertx,
                 eventHeaders,
@@ -75,7 +78,9 @@ public class S3ClientRxFactory extends ClientFactory {
                 s3MetricRegistry,
                 awsHub.getSchemaValidator(),
                 contextLogger,
-                dnpContextRx);
+                dnpContextRx,
+                isLinkingOn,
+                linkingOffObjectTypes);
 
     }
 

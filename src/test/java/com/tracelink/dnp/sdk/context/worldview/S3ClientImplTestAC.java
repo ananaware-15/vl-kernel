@@ -23,8 +23,10 @@ import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Tests for the S3ClientImpl class with Access Controls enabled
@@ -68,6 +70,9 @@ public class S3ClientImplTestAC extends S3ClientTestBaseAC {
         Mockito.when(eventHeadersMock.dataSpace()).thenReturn(dataspace);
         Mockito.when(eventHeadersMock.ownerId()).thenReturn(client1_networkNodeId1);
 
+        boolean isLinkingOn = true;
+        Set<String> linkingOffObjectTypes = new HashSet<>();
+
         S3ClientImpl client = new S3ClientImpl(
                 Vertx.vertx(),
                 eventHeadersMock,
@@ -76,24 +81,29 @@ public class S3ClientImplTestAC extends S3ClientTestBaseAC {
                 awsAsyncS3Client,
                 s3MetricRegistry,
                 schemaValidator,
-                contextLogger);
+                contextLogger,
+                isLinkingOn,
+                linkingOffObjectTypes);
 
         Map<String, String> metadata = new HashMap<>();
         metadata.put("schemaId", "user-schema.json");
         metadata.put("schemaVersion", "1");
         metadata.put("ownerId", "tracelink");
-        metadata.put("partnerId", client1_networkNodeId1);
+        metadata.put("partnerNodeId", client1_networkNodeId1);
 
         clientUnderTest1 = Mockito.spy(client);
-        Mockito.when(clientUnderTest1.hasAccess(Mockito.any(), Mockito.any())).thenReturn(true);
         PowerMockito.doReturn(true)
-                .when(clientUnderTest1, "hasAccess", Mockito.anyString(), Mockito.any());
+                .when((BaseS3Client) clientUnderTest1, "hasOwnerAccess", Mockito.anyString(), Mockito.any());
+        PowerMockito.doReturn(true)
+                .when((BaseS3Client) clientUnderTest1, "hasPartnerAccess", Mockito.anyString(), Mockito.any());
         PowerMockito.doReturn(Single.just(metadata))
                 .when(clientUnderTest1, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
 
         clientUnderTest2 = Mockito.spy(client);
         PowerMockito.doReturn(false)
-                .when(clientUnderTest2, "hasAccess", Mockito.anyString(), Mockito.any());
+                .when((BaseS3Client) clientUnderTest2, "hasOwnerAccess", Mockito.anyString(), Mockito.any());
+        PowerMockito.doReturn(false)
+                .when((BaseS3Client) clientUnderTest2, "hasPartnerAccess", Mockito.anyString(), Mockito.any());
         PowerMockito.doReturn(Single.just(metadata))
                 .when(clientUnderTest2, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
     }
@@ -161,7 +171,7 @@ public class S3ClientImplTestAC extends S3ClientTestBaseAC {
                 .put("schemaId", "user-schema.json")
                 .put("schemaVersion", 1)
                 .put("data", new JsonObject()
-                        .put("partnerId", client1_networkNodeId1)
+                        .put("partnerNodeId", client1_networkNodeId1)
                         .put("firstName", "Mickey")
                         .put("lastName", "Mouse")
                         .put("phone", "1234567890")

@@ -24,6 +24,7 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import software.amazon.awssdk.core.async.AsyncResponseTransformer;
@@ -59,6 +60,12 @@ import static org.apache.commons.lang3.StringUtils.join;
  */
 public abstract class BaseS3Client {
 
+    protected static final String OWNER_ID = "ownerId";
+    protected static final String PARTNER_NODE_ID = "partnerNodeId";
+    protected static final String SCHEMA_ID = "schemaId";
+    protected static final String SCHEMA_VERSION = "schemaVersion";
+    protected static final String OBJECT_TYPE = "objectType";
+
     protected Map<String, S3BucketConfiguration> bucketMap;
     protected Map<Class<? extends IS3Category>, List<String>> s3TypeToBucketMap;
     protected String defaultBucketName;
@@ -75,6 +82,8 @@ public abstract class BaseS3Client {
     protected final S3AsyncClient s3AsyncClient;
     protected final Vertx vertx;
 
+    boolean isLinkingOn;
+    Set<String> linkingOffObjectTypes;
     protected Set<String> networkNodeIds;
 
     // type of buckets supported
@@ -86,7 +95,9 @@ public abstract class BaseS3Client {
                            S3Client s3Client,
                            S3AsyncClient s3AsyncClient,
                            AwsClientConfiguration clientConfig,
-                           ContextLogger contextLogger) {
+                           ContextLogger contextLogger,
+                           boolean isLinkingOn,
+                           Set<String> linkingOffObjectTypes) {
 
         this.vertx = vertx;
         this.ownerId = eventHeaders.ownerId();
@@ -96,6 +107,9 @@ public abstract class BaseS3Client {
         this.s3Configuration = clientConfig.getS3Configuration();
         this.s3Client = s3Client;
         this.s3AsyncClient = s3AsyncClient;
+
+        this.isLinkingOn = isLinkingOn;
+        this.linkingOffObjectTypes = linkingOffObjectTypes;
 
         this.presigner = S3Presigner.builder()
                 .credentialsProvider(clientConfig.getCredentialsProvider())
@@ -453,13 +467,14 @@ public abstract class BaseS3Client {
      */
     protected String getSchemaIdFromJsonObject(JsonObject jsonObject) throws BadRequestException {
         // check if null
-        if (jsonObject == null || !jsonObject.containsKey("schemaId")) {
+        if (jsonObject == null || !jsonObject.containsKey(SCHEMA_ID)) {
             throw new BadRequestException("jsonObject or schemaId in jsonObject is null");
         }
 
         // check if schemaId and is blank
-        if (!StringUtils.isBlank(jsonObject.getMap().get("schemaId").toString())) {
-            return jsonObject.getMap().get("schemaId").toString();
+        String schemaId = jsonObject.getString(SCHEMA_ID);
+        if (!StringUtils.isBlank(schemaId)) {
+            return schemaId;
         } else {
             throw new BadRequestException("schemaId is blank");
         }
@@ -474,16 +489,16 @@ public abstract class BaseS3Client {
      */
     protected int getSchemaVersionFromJsonObject(JsonObject jsonObject) throws BadRequestException {
         // check if null
-        if (jsonObject == null || !jsonObject.containsKey("schemaVersion")) {
+        if (jsonObject == null || !jsonObject.containsKey(SCHEMA_VERSION)) {
             throw new BadRequestException("jsonObject or schemaVersion in jsonObject is null");
         }
 
         // check if schemaVersion and is blank
-        if (!StringUtils.isBlank(jsonObject.getMap().get("schemaVersion").toString())) {
-            return Integer.parseInt(jsonObject.getMap().get("schemaVersion").toString());
-        } else {
+        Integer schemaVersion = MapUtils.getInteger(jsonObject.getMap(), SCHEMA_VERSION);
+        if (schemaVersion == null) {
             throw new BadRequestException("schemaVersion is blank");
         }
+        return schemaVersion;
     }
 
     /**
@@ -503,14 +518,57 @@ public abstract class BaseS3Client {
      * @return true if has access, else false
      */
     protected boolean hasAccess(String keyRelative, Map<String, String> metadata) {
+        // metadata should not be null
+        if (isNull(metadata)) {
+            return false;
+        }
+
+        final String ownerId = metadata.getOrDefault(OWNER_ID, null);
+        final String partnerNodeId = metadata.getOrDefault(PARTNER_NODE_ID, null);
+        final String objectType = metadata.getOrDefault(OBJECT_TYPE, null);
+
+        // keyRelative, ownerId should not be empty
+        if (isEmpty(keyRelative) || isEmpty(ownerId)) {
+            return false;
+        }
+
+        // check if the user has ownerAccess (this is needed regardless of whether linking is ON or OFF)
+        boolean result = hasOwnerAccess(keyRelative, ownerId);
+
+        // if linking is OFF, return ownerAccess result
+        if (!isLinkingOn) {
+            return result;
+        }
+
+        // if partnerNodeId does not exist, return ownerAccess result
+        if (isEmpty(partnerNodeId)) {
+            return result;
+        }
+
+        // if the objectType belongs to objectTypes for which linking is turned off, skip checking for partnerAccess
+        if (!isEmpty(objectType) && !isNull(linkingOffObjectTypes) && linkingOffObjectTypes.contains(objectType)) {
+            return result;
+        } else {
+            // else, check for partnerAccess
+            result = result && hasPartnerAccess(keyRelative, partnerNodeId);
+        }
+
+        return result;
+    }
+
+    protected boolean hasOwnerAccess(String keyRelative, String ownerId) {
         // this is just a place holder for now
-        // TODO: Use the logic below to check for access once finalized
-//        boolean result = AccessControlHelper.hasAccess(
-//                metadata.get("ownerId),
-//                networkNodeIds,
-//                metadata.get("partnerId));
+        // TODO: Need to compute result based on AuthZ token
         boolean result = true;
-        contextLogger.info("Checking if the user has access on key:{}, result:{}", keyRelative, result);
+        contextLogger.debug("Checking if the user has owner access on key:{}, result:{}", keyRelative, result);
+        return result;
+    }
+
+    protected boolean hasPartnerAccess(String keyRelative, String partnerNodeId) {
+        // this is just a place holder for now
+        // TODO: Need to compute result based on AuthZ token
+        boolean result = true;
+        contextLogger.debug("Checking if the user has partner access on key:{}, result:{}", keyRelative, result);
         return result;
     }
 
@@ -596,7 +654,7 @@ public abstract class BaseS3Client {
             Map<String, String> metadata) throws BadRequestException {
 
         // check schemaId
-        String schemaIdFromMetadata = metadata.get("schemaId");
+        String schemaIdFromMetadata = metadata.get(SCHEMA_ID);
         if (isEmpty(schemaId) || isEmpty(schemaIdFromMetadata)) {
             throw new BadRequestException("Invalid schemaId=" + schemaId
                     + " : either the schemaId that was passed or fetched from metadata is empty");
@@ -607,7 +665,7 @@ public abstract class BaseS3Client {
         }
 
         // check schemaVersion
-        if (isNull(schemaVersion) || isEmpty(metadata.get("schemaVersion"))) {
+        if (isNull(schemaVersion) || isEmpty(metadata.get(SCHEMA_VERSION))) {
             throw new BadRequestException("Invalid schemaVersion=" + schemaId
                     + " : either the schemaVersion that was passed or fetched from metadata is empty");
         }
@@ -657,10 +715,10 @@ public abstract class BaseS3Client {
         return getObjectMetadata(getBucketByType(s3TypeEnum), s3Object.key())
                 .map(this::convertMetadataKeysToCamelCase)
                 .map(camelCaseMetadata -> {
-                    // if access control is enabled and user does not have read access
-                    if (isAccessControlEnabled() && !hasAccess(s3Object.key(), camelCaseMetadata)) {
+                    // if user does not have access
+                    if (!hasAccess(s3Object.key(), camelCaseMetadata)) {
                         // do not add to list
-                        contextLogger.info("User does not have READ access to key:{}, "
+                        contextLogger.info("User does not have access to key:{}, "
                                         + "not adding to ListS3ObjectsResponse",
                                 s3Object.key());
                         return false;

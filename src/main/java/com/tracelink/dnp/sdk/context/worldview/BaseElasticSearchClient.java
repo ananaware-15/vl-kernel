@@ -67,7 +67,7 @@ public abstract class BaseElasticSearchClient {
             if (!jsonObject.get().containsKey("schemaId")) {
                 throw new NoSuchFieldException("field schemaId not found");
             }
-            schemaValidator.validateData(jsonObject.get().getString("schemaId"), doc);
+            schemaValidator.validateData(jsonObject.get().getString("schemaId"), doc).get();
             return new ElasticSearchValidationResult(doc, jsonObject);
         } catch (Throwable t) {
             return new ElasticSearchValidationResult(doc, Try.failure(t));

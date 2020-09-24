@@ -7,6 +7,7 @@ import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.worldview.factory.ClientFactory;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
@@ -17,6 +18,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 
 public class AwsHub {
 
@@ -49,13 +51,17 @@ public class AwsHub {
         this.schemaValidator = new SchemaValidator();
 
         // fetch the app schemas
-        schemasRepo.getListOfTypesAndRelationshipsSchemasForApp(moduleContext.getAppName())
-                .filter(schemas -> schemas.size() > 0)
-                .doOnSuccess(schemas -> this.schemaValidator.loadSchema(
-                        schemaValidator.toRegistryInfoList(schemas).get()))
-                .doOnError(throwable -> contextLogger.error("Failed to initialize SchemaValidator", throwable))
-                .subscribeOn(Schedulers.io())
-                .blockingGet();
+        vertx.rxExecuteBlocking(promise ->
+                Try.of(() -> schemasRepo
+                        .getListOfTypesAndRelationshipsSchemasForApp(moduleContext.getAppName())
+                        .filter(schemas -> schemas.size() > 0)
+                        .doOnSuccess(schemas -> this.schemaValidator.loadSchema(
+                                schemaValidator.toRegistryInfoList(schemas).get()))
+                        .doOnError(throwable ->
+                                contextLogger.error("Failed to initialize SchemaValidator", throwable))
+                        .blockingGet())
+                        .onSuccess((Consumer<List<String>>) promise::complete)
+                        .onFailure(promise::fail));
     }
 
     /**

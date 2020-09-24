@@ -309,7 +309,7 @@ public class EventClientBase {
         HeadersInternalRequestHeaderV2 eventHeader = utils.createHeaderV2(header, appName, eventName);
         String decodedHeader = Json.encode(eventHeader).orElse("");
         logger.trace("Decoded header: " + decodedHeader);
-        return getPrefix(eventHeaderForPrefix) //if error is key not found, throw new error
+        return getPrefix(eventHeaderForPrefix)
             .map(prefix -> new HeaderInfo(eventName,
                 decodedHeader,
                 eventHeader.getHeaderVersion(),

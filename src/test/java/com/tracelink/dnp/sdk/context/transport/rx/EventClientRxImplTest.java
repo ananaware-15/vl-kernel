@@ -14,6 +14,8 @@ import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRe
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
+import com.tracelink.redisclient.exception.KeyNotFoundException;
+
 import io.reactivex.Single;
 import io.vertx.core.eventbus.DeliveryOptions;
 import io.vertx.core.json.Json;
@@ -211,6 +213,32 @@ public class EventClientRxImplTest {
     }
 
     @Test
+    public void testSendConditionSuccessWithPrefixNotFound() {
+        PowerMockito.when(prefixLookupManager.getPrefix(anyString(), anyString(), anyString()))
+            .thenReturn(Single.error(new KeyNotFoundException()));
+
+        CommonConditionV1 condition = mockCommonConditionEvent();
+        HeadersInternalRequestHeaderV2 headerRequest = createRequestHeader(CONDITION_HANDLER_EVENT);
+
+        HeadersInternalResponseHeaderV2 headerResponse = createResponseHeader(CONDITION_HANDLER_EVENT).withIsErr(false);
+        String headerStr = Json.encode(headerResponse);
+        MultiMap headerMap = MultiMap.caseInsensitiveMultiMap();
+        headerMap.add("headerJson", headerStr);
+
+        Message<Object> response = PowerMockito.mock(Message.class);
+        PowerMockito.when(response.headers()).thenReturn(headerMap);
+        PowerMockito.when(response.body()).thenReturn(Json.encode(new HelloResponse(RESP_MSG)));
+
+        PowerMockito.when(eventBus.rxRequest(anyString(), any(), any(DeliveryOptions.class)))
+            .thenReturn(Single.just(response));
+
+        EventClientRx eventClient = createClient(headerRequest);
+        eventClient.sendCondition(condition)
+            .test()
+            .assertNoErrors();
+    }
+
+    @Test
     public void testSendConditionMissingPayloadFailure() {
         HeadersInternalRequestHeaderV2 headerRequest = createRequestHeader(CONDITION_HANDLER_EVENT);
 
@@ -284,6 +312,32 @@ public class EventClientRxImplTest {
 
     @Test
     public void testSendTransitionSuccess() {
+        CommonTransitionV1 transition = mockCommonTransitionEvent();
+        HeadersInternalRequestHeaderV2 headerRequest = createRequestHeader(TRANSITION_HANDLER_EVENT);
+
+        HeadersInternalResponseHeaderV2 headerResponse = createResponseHeader(TRANSITION_HANDLER_EVENT).withIsErr(false);
+        String headerStr = Json.encode(headerResponse);
+        MultiMap headerMap = MultiMap.caseInsensitiveMultiMap();
+        headerMap.add("headerJson", headerStr);
+
+        Message<Object> response = PowerMockito.mock(Message.class);
+        PowerMockito.when(response.headers()).thenReturn(headerMap);
+        PowerMockito.when(response.body()).thenReturn(Json.encode(new HelloResponse(RESP_MSG)));
+
+        PowerMockito.when(eventBus.rxRequest(anyString(), any(), any(DeliveryOptions.class)))
+            .thenReturn(Single.just(response));
+
+        EventClientRx eventClient = createClient(headerRequest);
+        eventClient.sendTransition(transition)
+            .test()
+            .assertNoErrors();
+    }
+
+    @Test
+    public void testSendTransitionSuccessWithPrefixNotFound() {
+        PowerMockito.when(prefixLookupManager.getPrefix(anyString(), anyString(), anyString()))
+            .thenReturn(Single.error(new KeyNotFoundException()));
+
         CommonTransitionV1 transition = mockCommonTransitionEvent();
         HeadersInternalRequestHeaderV2 headerRequest = createRequestHeader(TRANSITION_HANDLER_EVENT);
 

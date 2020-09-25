@@ -391,6 +391,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
         // Only update if load is for current app
         if (appName.equalsIgnoreCase(this.appName)) {
             defaultLogger.info("Updating TLDB schema repo {}", newItems.size());
+            newItems.forEach((key,value) -> defaultLogger.info(String.format("key:%s, value:%s;", key, value)));
             var schemas = newItems.entrySet().stream()
                         .filter(entry -> entry.getKey().startsWith(TYPES_KEY)
                                     || entry.getKey().startsWith(RELATIONSHIPS_KEY))

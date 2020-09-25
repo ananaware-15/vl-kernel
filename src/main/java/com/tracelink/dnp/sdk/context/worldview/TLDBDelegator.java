@@ -96,9 +96,14 @@ public class TLDBDelegator implements SchemaRepoObserver {
     private Single<TLDatabaseRx> loadSchema(TLDatabaseRx db, ContextLogger logger) {
         if (appName != null) {
             logger.info("loading schemas of app {} to db {}", appName, dbName);
-            var schemasList =
-                    SchemasRepo.getInstance(vertx, logger)
-                            .getListOfTypesAndRelationshipsSchemasForApp(appName);
+
+            var schemasList = SchemasRepo.getInstance(vertx, logger).getSchemasForApp(appName)
+                    .map(schemaMap -> {
+                        schemaMap.forEach((k,v) -> logger.info(String.format("key:{}, value:{};", k, v)));
+                        return schemaMap;
+                    })
+                    .flatMap(schemaMap2 -> SchemasRepo.getInstance(vertx, logger)
+                            .getListOfTypesAndRelationshipsSchemasForApp(appName));
 
             return schemasList.flatMapSingle(schemas -> {
                 if (schemas == null || schemas.isEmpty()) {

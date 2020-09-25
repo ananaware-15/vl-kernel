@@ -229,16 +229,4 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
                 .filter(Objects::nonNull)
                 .orElse(Sets.newHashSet());
     }
-
-    @Override
-    protected WriteContext addDnpContext(WriteContext writeContext) {
-        return dnpContext != null
-                ? copyWriteContext(WriteContext.builder(dnpContext), writeContext).build() : writeContext;
-    }
-
-    @Override
-    protected ReadContext addDnpContext(ReadContext readContext) {
-        return dnpContext != null
-                ? copyReadContext(ReadContext.builder(dnpContext), readContext).build() : readContext;
-    }
 }

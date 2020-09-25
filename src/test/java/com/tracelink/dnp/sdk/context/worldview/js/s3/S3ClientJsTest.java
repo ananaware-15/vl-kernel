@@ -11,6 +11,7 @@ import com.tracelink.dnp.sdk.context.JsTestEntity;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
+import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
@@ -121,21 +122,24 @@ public class S3ClientJsTest extends JsTestBase {
                 ResponseBytes.fromByteArray(getObjectResponse,
                         myTestData.toString().getBytes(Charset.defaultCharset()));
 
-        PowerMockito.when(s3Client.getObject(any(), anyString())).thenAnswer(inv -> {
+        JsonObject getObjectJson = JsonObject.mapFrom(responseBytes.response().metadata())
+                .map(json -> json.put("data", responseBytes.asUtf8String()))
+                .get();
+
+        PowerMockito.when(s3Client.getModeledObject(any(), anyString())).thenAnswer(inv -> {
             String key = inv.getArgument(1);
-            return key.equals(eventKey) ? Maybe.just(responseBytes) : Maybe.empty();
+            return key.equals(eventKey) ? Maybe.just(getObjectJson) : Maybe.empty();
         });
 
-        String event = createEventWithData("getObject", myTestData);
+        String event = createEventWithData("getModeledObject", myTestData);
         jsEntity.asyncExecute(event)
                 .doOnSuccess(resp -> {
                     assertThat(resp, is(not(emptyOrNullString())));
                     var result = respToMap(resp);
                     assertThat(result.get("good.metadata.contentEncoding"), is(getObjectResponse.contentEncoding()));
-                    assertThat(result.get("good.metadata.contentLength"),
-                            is(getObjectResponse.contentLength().intValue()));
+                    assertThat(result.get("good.metadata.contentLength"), is(getObjectResponse.contentLength().toString()));
                     assertThat(result.get("good.metadata.eTag"), is(getObjectResponse.eTag()));
-                    assertThat(result.get("good.content.name"), is(myTestData.name));
+                    assertThat(respToMap((String) result.get("good.data")).get("name"), is(myTestData.name));
                 })
                 .test()
                 .assertNoErrors();
@@ -502,8 +506,14 @@ public class S3ClientJsTest extends JsTestBase {
         return Json.encode(event).orElse("");
     }
 
-    private GetObjectResponse createGetObjectResponse() {
-        return GetObjectResponse.builder()
+    private static GetObjectResponse createGetObjectResponse() {
+        Map<String, String> meta = Map.of("deleteMarker", "false",
+                "contentEncoding", "application/json",
+                "contentLanguage", "en-us",
+                "contentLength", "45",
+                "eTag", "my-tag"
+        );
+        GetObjectResponse response = GetObjectResponse.builder()
                 .deleteMarker(false)
                 .contentEncoding("application/json")
                 .contentLanguage("en-us")
@@ -512,7 +522,9 @@ public class S3ClientJsTest extends JsTestBase {
                 .expiration(Instant.now().toString())
                 .requestCharged(RequestCharged.REQUESTER)
                 .versionId(uuid())
+                .metadata(meta)
                 .build();
+        return response;
     }
 
     private PutObjectResponse createPutObjectResponse() {

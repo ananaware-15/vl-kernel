@@ -99,7 +99,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
 
             var schemasList = SchemasRepo.getInstance(vertx, logger).getSchemasForApp(appName)
                     .map(schemaMap -> {
-                        schemaMap.forEach((key,value) -> logger.info(String.format("key:{}, value:{};", key, value)));
+                        schemaMap.forEach((key,value) -> logger.info(String.format("key:%s, value:%s;", key, value)));
                         return schemaMap;
                     })
                     .flatMap(schemaMap2 -> SchemasRepo.getInstance(vertx, logger)

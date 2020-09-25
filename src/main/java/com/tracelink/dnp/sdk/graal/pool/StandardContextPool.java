@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.graal.pool;
 
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.api.context.metric.MetricClient;
 import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.graal.GraalContextPool;
@@ -23,12 +24,13 @@ import static org.apache.commons.collections4.MapUtils.getLong;
 
 public class StandardContextPool implements GraalContextPool {
 
-    public static final int DEFAULT_MIN_IDLE = 2;
-    public static final int DEFAULT_MAX_IDLE = 30;
     public static final int DEFAULT_MAX_TOTAL = 30;
-    public static final long DEFAULT_SOFT_IDLE_TIME_MS = 4L * 60L * 1000L;  // 4 minutes
-    public static final long DEFAULT_IDLE_TIME_MS = 10L * 60L * 1000L;      // 10 minutes
-    private static final long EVICTION_RUNS_PERIOD_MS = 60L * 1000L;        // 1 minute
+    public static final int DEFAULT_MIN_IDLE = 5;
+    public static final int DEFAULT_MAX_IDLE = DEFAULT_MAX_TOTAL;
+    public static final long DEFAULT_SOFT_IDLE_TIME_MS = 10L * 60L * 1000L;     // 10 minutes
+    public static final long DEFAULT_IDLE_TIME_MS = 30L * 60L * 1000L;          // 30 minutes
+    private static final long EVICTION_RUNS_PERIOD_MS = 5L * 60L * 1000L;       // 5 minutes
+    private static final long BORROW_BLOCK_TIMEOUT_MS = 5000;
 
     private final GenericObjectPool<GraalContext> contextPool;
     private final Map<String, Object> configMap;
@@ -41,12 +43,13 @@ public class StandardContextPool implements GraalContextPool {
      * @param configMap  - Configuration
      * @param deployedAt - Location of the module's deployment
      */
+    @SuppressWarnings("unchecked")
     public StandardContextPool(GraalEngine engine, Map<String, Object> configMap, String deployedAt) {
 
         this.maxTotal = getInteger(configMap, "jsContextMaxTotal", DEFAULT_MAX_TOTAL);
 
         GenericObjectPoolConfig<GraalContext> config = new GenericObjectPoolConfig<>();
-        config.setBlockWhenExhausted(false);
+        config.setBlockWhenExhausted(true);
         config.setTimeBetweenEvictionRunsMillis(EVICTION_RUNS_PERIOD_MS);
         config.setMinIdle(getInteger(configMap, "jsContextMinIdle", DEFAULT_MIN_IDLE));
         config.setMaxIdle(getInteger(configMap, "jsContextMaxIdle", DEFAULT_MAX_IDLE));
@@ -71,8 +74,14 @@ public class StandardContextPool implements GraalContextPool {
                 "contextOptions", contextOptions
         );
 
-        DefaultMetricRegistry.instance()
-                .gauge(getClass(), "numActive", contextPool, GenericObjectPool::getNumActive);
+        MetricClient metricClient = DefaultMetricRegistry.instance();
+        metricClient.gauge(getClass(), "numActive", contextPool, GenericObjectPool::getNumActive);
+        metricClient.gauge(getClass(), "numIdle", contextPool, GenericObjectPool::getNumIdle);
+        metricClient.gauge(getClass(), "numWaiters", contextPool, GenericObjectPool::getNumWaiters);
+        metricClient.gauge(getClass(), "borrowedCount", contextPool, GenericObjectPool::getBorrowedCount);
+        metricClient.gauge(getClass(), "returnedCount", contextPool, GenericObjectPool::getReturnedCount);
+        metricClient.gauge(getClass(), "createdCount", contextPool, GenericObjectPool::getCreatedCount);
+        metricClient.gauge(getClass(), "destroyedCount", contextPool, GenericObjectPool::getDestroyedCount);
     }
 
     /**
@@ -82,7 +91,7 @@ public class StandardContextPool implements GraalContextPool {
      */
     @Override
     public Try<GraalContext> borrowContext() {
-        return Try.of(() -> contextPool.borrowObject(0))
+        return Try.of(() -> contextPool.borrowObject(BORROW_BLOCK_TIMEOUT_MS))
                 .mapException(ex -> new ServiceTemporaryUnavailableException("Unable to allocate JS context", ex));
     }
 

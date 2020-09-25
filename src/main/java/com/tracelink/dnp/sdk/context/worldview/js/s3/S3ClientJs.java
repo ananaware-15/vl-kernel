@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.worldview.js.s3;
 
+import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
@@ -75,15 +76,15 @@ public class S3ClientJs {
                             name = "keyRelative",
                             description = "Message specific suffix string to be appended to keyPrefix")
             },
-            returnType = @JsReturnType(type = JsGetObjectResponse.class,
-                    description = "An object containing the metadata and contents of the object in S3;"
+            returnType = @JsReturnType(type = JsTLObject.class,
+                    description = "An object containing the metadata fields and data of the object in S3 as a String;"
                             + " empty if object is not found"))
     @HostAccess.Export
-    public Value getObject(String s3Type, String keyRelative) {
+    public Value getModeledObject(String s3Type, String keyRelative) {
         S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
-        var result = delegate.getObject(s3TypeEnum, keyRelative)
-                .map(JsGetObjectResponse::fromAwsResponse)
-                .defaultIfEmpty(new JsGetObjectResponse())
+        var result = delegate.getModeledObject(s3TypeEnum, keyRelative)
+                .map(com.tracelink.dnp.utils.parser.JsonObject::getMap)
+                .defaultIfEmpty(Maps.newHashMap())
                 .flatMapSingle(resp -> Single.fromCallable(() -> resp));
         return jsPromisify.toPromiseJson(result);
     }

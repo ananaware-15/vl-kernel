@@ -13,7 +13,7 @@ import org.apache.commons.lang3.StringUtils;
 
 import java.util.Map;
 
-public class SingletonContextPool implements GraalContextPool {
+public class SingletonContextPool extends ContextPoolBase implements GraalContextPool {
 
     private final GraalEngine engine;
     private final Map<String, String> contextOptions;
@@ -26,11 +26,12 @@ public class SingletonContextPool implements GraalContextPool {
      * Construct a GraalContextPool that creates a single Context that is never closed.
      * (Technically not a pool.)
      *
+     * @param name       - Pool name
      * @param engine     - Graal engine used to create context
      * @param configMap  - Configuration
      * @param deployedAt - Location of the module's deployment
      */
-    public SingletonContextPool(GraalEngine engine, Map<String, Object> configMap, String deployedAt) {
+    public SingletonContextPool(String name, GraalEngine engine, Map<String, Object> configMap, String deployedAt) {
 
         this.engine = engine;
         this.contextOptions = Try.ofNullable(MapUtils.getString(configMap, "jsContextOptions"))
@@ -41,6 +42,7 @@ public class SingletonContextPool implements GraalContextPool {
 
         this.configMap = Map.of(
                 "type", GraalContextPoolBuilder.PoolType.SINGLETON,
+                "name", name,
                 "contextOptions", contextOptions
         );
     }

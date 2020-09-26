@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.graal;
 
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.utils.functional.Try;
 
 import java.util.Map;
@@ -34,6 +35,13 @@ public interface GraalContextPool {
      * @return Pool configuration
      */
     Map<String, Object> getConfig();
+
+    /**
+     * Log the current pool stats.
+     *
+     * @param logger - Logger
+     */
+    void logInfo(ContextLogger logger);
 
     /**
      * Create a new pool builder.

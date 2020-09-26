@@ -63,7 +63,6 @@ public class GraalContextPoolBuilderTest {
         assertThat(poolConfig.get("minIdle"), is(StandardContextPool.DEFAULT_MIN_IDLE));
         assertThat(poolConfig.get("maxIdle"), is(StandardContextPool.DEFAULT_MAX_IDLE));
         assertThat(poolConfig.get("maxTotal"), is(StandardContextPool.DEFAULT_MAX_TOTAL));
-        assertThat(poolConfig.get("softMinEvictableIdleTimeMillis"), is(StandardContextPool.DEFAULT_SOFT_IDLE_TIME_MS));
         assertThat(poolConfig.get("minEvictableIdleTimeMillis"), is(StandardContextPool.DEFAULT_IDLE_TIME_MS));
     }
 
@@ -94,7 +93,6 @@ public class GraalContextPoolBuilderTest {
         assertThat(poolConfig.get("minIdle"), is(minIdle));
         assertThat(poolConfig.get("maxIdle"), is(maxIdle));
         assertThat(poolConfig.get("maxTotal"), is(maxTotal));
-        assertThat(poolConfig.get("softMinEvictableIdleTimeMillis"), is(StandardContextPool.DEFAULT_SOFT_IDLE_TIME_MS));
         assertThat(poolConfig.get("minEvictableIdleTimeMillis"), is(StandardContextPool.DEFAULT_IDLE_TIME_MS));
     }
 
@@ -103,7 +101,6 @@ public class GraalContextPoolBuilderTest {
         int minIdle = StandardContextPool.DEFAULT_MIN_IDLE + 1;
         int maxIdle = StandardContextPool.DEFAULT_MAX_IDLE + 2;
         int maxTotal = StandardContextPool.DEFAULT_MAX_TOTAL * 2;
-        long softIdleTime = StandardContextPool.DEFAULT_SOFT_IDLE_TIME_MS * 2;
         long idleTime = StandardContextPool.DEFAULT_IDLE_TIME_MS * 2;
         Map<String, String> options = Map.of(
                 "inspect", "4242",
@@ -114,7 +111,6 @@ public class GraalContextPoolBuilderTest {
                 "jsContextMinIdle", minIdle,
                 "jsContextMaxIdle", maxIdle,
                 "jsContextMaxTotal", maxTotal,
-                "jsContextSoftIdleEvictMs", softIdleTime,
                 "jsContextIdleEvictMs", idleTime,
                 "jsContextOptions", Json.encode(options)
         );
@@ -131,7 +127,6 @@ public class GraalContextPoolBuilderTest {
         assertThat(poolConfig.get("minIdle"), is(minIdle));
         assertThat(poolConfig.get("maxIdle"), is(maxIdle));
         assertThat(poolConfig.get("maxTotal"), is(maxTotal));
-        assertThat(poolConfig.get("softMinEvictableIdleTimeMillis"), is(softIdleTime));
         assertThat(poolConfig.get("minEvictableIdleTimeMillis"), is(idleTime));
     }
 

@@ -82,10 +82,11 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
                 .doOnComplete(() -> defaultLogger.info("Successfully loaded {} schemas", getType()));
     }
 
-    private GraalContextPool createGraalContextPool() {
+    private GraalContextPool createGraalContextPool(String name) {
         var pool = GraalContextPool.builder()
                 .withEngine(new GraalEngine(getVertex(), defaultLogger))
                 .withModuleContext(parent.moduleContext)
+                .withName(name)
                 .build(poolType);
 
         if (logPoolCreate) {
@@ -187,7 +188,7 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
         return JsUtils.getAppModuleFile(moduleContext.getDeployedAt())
                 .toSingle()
                 .map(appModuleFile -> new DnpApplicationModuleHolderJs(moduleContext.getModuleName(),
-                        appModuleFile, createGraalContextPool()))
+                        appModuleFile, createGraalContextPool(moduleContext.getModuleName())))
                 .map(appModuleHolders::add)
                 .ignoreElement()
                 .doOnError(error -> defaultLogger.error("Failed to register JS module ", error))

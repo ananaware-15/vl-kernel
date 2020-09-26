@@ -30,7 +30,7 @@ import org.apache.commons.lang3.StringUtils;
 
 import java.lang.annotation.Annotation;
 import java.util.Map;
-import java.util.function.Supplier;
+import java.util.function.Function;
 
 import static com.tracelink.dnp.sdk.utils.PojoSchemaUtils.pascalCase;
 import static java.util.Objects.nonNull;
@@ -161,8 +161,8 @@ public class DnpEventProcessorJs
     }
 
     private static class JsHandler<T extends TLObject, V extends TLObject> extends JsEntity {
-        private final DnpJsYml.JsHandlerInfo handlerInfo;
-        private final Supplier<GraalContextPool> poolSupplier;
+        private final String name;
+        private final Function<String, GraalContextPool> poolSupplier;
         private GraalContextPool graalContextPool;
         private final TLHandler annotationData;
 
@@ -171,11 +171,11 @@ public class DnpEventProcessorJs
          */
         public JsHandler(ModuleContext moduleContext,
                          DnpJsYml.JsHandlerInfo handlerInfo,
-                         Supplier<GraalContextPool> poolSupplier) {
+                         Function<String, GraalContextPool> poolSupplier) {
             super(StringUtils.joinWith("/", moduleContext.getDeployedAt(), handlerInfo.getHandler()));
-            this.handlerInfo = handlerInfo;
+            this.name = createName(handlerInfo);
             this.poolSupplier = poolSupplier;
-            this.graalContextPool = poolSupplier.get();
+            this.graalContextPool = poolSupplier.apply(name);
             this.annotationData = new TLHandler() {
                 @Override
                 public Class<? extends Annotation> annotationType() {
@@ -210,11 +210,11 @@ public class DnpEventProcessorJs
         }
 
         void reloadGraalContextPool() {
-            graalContextPool = poolSupplier.get();
+            graalContextPool = poolSupplier.apply(name);
         }
 
         String getName() {
-            return handlerInfo.getHandler();
+            return name;
         }
 
         Try<TLHandler> getAnnotationData() {
@@ -258,6 +258,11 @@ public class DnpEventProcessorJs
         TypeReferenceWrapper<V> getResponseType() {
             TypeToken clazzToken = TypeToken.of(this.getClass());
             return new TypeReferenceWrapper<>(clazzToken.resolveType(JsHandler.class.getTypeParameters()[1]));
+        }
+
+        private static String createName(DnpJsYml.JsHandlerInfo handlerInfo) {
+            String[] parts = handlerInfo.getHandler().split("/");
+            return parts[parts.length - 1].replace(".js", "");
         }
     }
 }

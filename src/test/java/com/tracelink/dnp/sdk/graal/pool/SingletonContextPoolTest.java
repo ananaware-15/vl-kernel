@@ -43,7 +43,7 @@ public class SingletonContextPoolTest {
 
     @Test
     public void borrowReturnContextTest() {
-        GraalContextPool pool = new SingletonContextPool(graalEngine, Maps.newHashMap(), "test");
+        GraalContextPool pool = new SingletonContextPool("std", graalEngine, Maps.newHashMap(), ".");
 
         // Borrow a context
         Try<GraalContext> contextTry = pool.borrowContext();
@@ -76,7 +76,7 @@ public class SingletonContextPoolTest {
         configMap.put("jsContextMaxTotal", 30);
         configMap.put("jsContextOptions", Json.encode(jsContextOptions));
 
-        GraalContextPool pool = new SingletonContextPool(graalEngine, configMap, "test");
+        GraalContextPool pool = new SingletonContextPool("std", graalEngine, configMap, ".");
         assertThat(pool.borrowContext().isSuccess(), is(true));
 
         Map<String, Object> cfg = pool.getConfig();

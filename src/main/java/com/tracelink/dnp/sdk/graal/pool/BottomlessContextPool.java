@@ -12,12 +12,13 @@ import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.Map;
 import java.util.NoSuchElementException;
-import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicInteger;
 
-public class BottomlessContextPool implements GraalContextPool {
+public class BottomlessContextPool extends ContextPoolBase implements GraalContextPool {
 
     private static final int DEFAULT_MAX_TOTAL = 2000;
 
@@ -25,18 +26,19 @@ public class BottomlessContextPool implements GraalContextPool {
     private final int maxTotal;
     private final Map<String, String> contextOptions;
     private final Map<String, Object> configMap;
-    private final AtomicLong borrowCount = new AtomicLong();
+    private final AtomicInteger borrowCount;
     private final String deployedAt;
 
     /**
      * Construct a GraalContextPool that creates a new Context every time.
      * (Technically not a pool.)
      *
+     * @param name       - Pool name
      * @param engine     - Graal engine used to create contexts
      * @param configMap  - Configuration
      * @param deployedAt - Location of the module's deployment
      */
-    public BottomlessContextPool(GraalEngine engine, Map<String, Object> configMap, String deployedAt) {
+    public BottomlessContextPool(String name, GraalEngine engine, Map<String, Object> configMap, String deployedAt) {
 
         this.engine = engine;
         this.maxTotal = MapUtils.getInteger(configMap, "jsContextMaxTotal", DEFAULT_MAX_TOTAL);
@@ -48,12 +50,14 @@ public class BottomlessContextPool implements GraalContextPool {
 
         this.configMap = Map.of(
                 "type", GraalContextPoolBuilder.PoolType.BOTTOMLESS,
+                "name", name,
                 "poolConfig", Map.of("maxTotal", maxTotal),
                 "contextOptions", contextOptions
         );
 
-        DefaultMetricRegistry.instance()
-                .gauge(getClass(), "numActive", borrowCount, AtomicLong::doubleValue);
+        borrowCount = DefaultMetricRegistry.instance()
+                .gauge(getClass(), "numActive", new AtomicInteger(), AtomicInteger::doubleValue,
+                        Pair.of("name", name));
     }
 
     /**
@@ -91,8 +95,7 @@ public class BottomlessContextPool implements GraalContextPool {
     public Map<String, Object> getStats() {
         return Map.of(
                 "numActive", borrowCount.get(),
-                "numIdle", 0,
-                "maxTotal", maxTotal
+                "numIdle", 0
         );
     }
 

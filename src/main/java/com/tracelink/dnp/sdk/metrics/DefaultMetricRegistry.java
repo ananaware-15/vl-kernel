@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.metrics;
 import com.tracelink.dnp.api.context.metric.MetricClient;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.DistributionSummary;
+import io.micrometer.core.instrument.FunctionCounter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Tags;
 import io.micrometer.core.instrument.Timer;
@@ -74,6 +75,45 @@ public class DefaultMetricRegistry implements MetricClient {
      */
     public Counter counter(String owningClass, String name, List<Pair<String, String>> tags) {
         return registry.counter(name(owningClass, name), tags(tags));
+    }
+
+    /**
+     * Tracks a monotonically increasing value, automatically incrementing the counter whenever the value is observed.
+     *
+     * @param owningClass   - Class which owns the metric (class.getName())
+     * @param name          - The name of the metric
+     * @param obj           - State object used to compute a value
+     * @param countFunction - Function that produces a monotonically increasing counter value from the state object
+     * @param tags          - Sequence of dimensions for breaking down the name
+     * @param <T>           - The type of the state object from which the counter value is extracted
+     * @return A new or existing function counter
+     */
+    @SafeVarargs
+    public final <T> FunctionCounter counter(Class<?> owningClass,
+                                             String name,
+                                             T obj,
+                                             ToDoubleFunction<T> countFunction,
+                                             Pair<String, String>... tags) {
+        return counter(owningClass, name, obj, countFunction, Arrays.asList(tags));
+    }
+
+    /**
+     * Tracks a monotonically increasing value, automatically incrementing the counter whenever the value is observed.
+     *
+     * @param owningClass   - Class which owns the metric (class.getName())
+     * @param name          - The name of the metric
+     * @param obj           - State object used to compute a value
+     * @param countFunction - Function that produces a monotonically increasing counter value from the state object
+     * @param tags          - Sequence of dimensions for breaking down the name
+     * @param <T>           - The type of the state object from which the counter value is extracted
+     * @return A new or existing function counter
+     */
+    public <T> FunctionCounter counter(Class<?> owningClass,
+                                       String name,
+                                       T obj,
+                                       ToDoubleFunction<T> countFunction,
+                                       List<Pair<String, String>> tags) {
+        return registry.more().counter(name(owningClass, name), tags(tags), obj, countFunction);
     }
 
     /**

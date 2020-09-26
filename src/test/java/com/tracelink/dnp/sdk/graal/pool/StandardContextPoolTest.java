@@ -65,7 +65,7 @@ public class StandardContextPoolTest {
         configMap.put("jsContextMaxIdle", 1);
         configMap.put("jsContextMaxTotal", 3);
 
-        GraalContextPool pool = new StandardContextPool(graalEngine, configMap, "pool");
+        GraalContextPool pool = new StandardContextPool("std", graalEngine, configMap, ".");
 
         // Borrow a context
         Try<GraalContext> contextTry = pool.borrowContext();
@@ -93,7 +93,7 @@ public class StandardContextPoolTest {
         configMap.put("jsContextMaxIdle", 1);
         configMap.put("jsContextMaxTotal", maxTotal);
 
-        GraalContextPool pool = new StandardContextPool(graalEngine, configMap, "pool");
+        GraalContextPool pool = new StandardContextPool("std", graalEngine, configMap, ".");
 
         List<Try<GraalContext>> contextTries =
                 IntStream.range(0, getTotal).mapToObj(i -> pool.borrowContext()).collect(Collectors.toList());
@@ -112,7 +112,7 @@ public class StandardContextPoolTest {
     @Test
     @Ignore
     public void testReuseContext() throws Throwable {
-        GraalContextPool pool = new StandardContextPool(graalEngine, configMap, "test");
+        GraalContextPool pool = new StandardContextPool("std", graalEngine, configMap, ".");
 
         // Borrow a context and run handler-1
         Try<GraalContext> contextTry = pool.borrowContext();
@@ -153,7 +153,7 @@ public class StandardContextPoolTest {
         configMap.put("jsContextMaxIdle", 2);
         configMap.put("jsContextMaxTotal", 4);
 
-        GraalContextPool pool = new StandardContextPool(graalEngine, configMap, "test");
+        GraalContextPool pool = new StandardContextPool("std", graalEngine, configMap, ".");
         Map<String, Object> stats = pool.getStats();
         assertThat(stats.containsKey("numActive"), is(true));
         assertThat(stats.containsKey("numIdle"), is(true));

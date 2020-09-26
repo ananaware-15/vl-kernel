@@ -24,7 +24,7 @@ import org.apache.commons.lang3.ObjectUtils;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
-import java.util.function.Supplier;
+import java.util.function.Function;
 
 import static java.util.Objects.isNull;
 
@@ -38,7 +38,7 @@ public class DnpEventProcessorBuilder {
     private DnpEventHandler eventHandler;
     private DnpEventHandlerRx eventHandlerRx;
     private DnpJsYml.JsHandlerInfo jsHandlerInfo;
-    private Supplier<GraalContextPool> jsContextPoolSupplier;
+    private Function<String, GraalContextPool> jsContextPoolSupplier;
     private ModuleContext moduleContext;
     private VaultKeyLoader vaultKeyLoader;
     private TLOpaClient opaClient;
@@ -117,8 +117,8 @@ public class DnpEventProcessorBuilder {
         return this;
     }
 
-    public DnpEventProcessorBuilder withJsContextPoolSupplier(Supplier<GraalContextPool> jsContextPool) {
-        this.jsContextPoolSupplier = jsContextPool;
+    public DnpEventProcessorBuilder withJsContextPoolSupplier(Function<String, GraalContextPool> poolSupplier) {
+        this.jsContextPoolSupplier = poolSupplier;
         return this;
     }
 
@@ -176,7 +176,7 @@ public class DnpEventProcessorBuilder {
         return jsHandlerInfo;
     }
 
-    public Supplier<GraalContextPool> getJsContextPoolSupplier() {
+    public Function<String, GraalContextPool> getJsContextPoolSupplier() {
         return jsContextPoolSupplier;
     }
 

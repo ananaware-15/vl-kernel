@@ -1,13 +1,19 @@
 package com.tracelink.dnp.sdk.database.worldview.util;
 
+import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Filters;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
+import com.tracelink.dnp.pojos.workflowmanager.readworkflowversionresponsev1.Transition;
+import com.tracelink.dnp.pojos.workflowmanager.readworkflowversionresponsev1.WorkflowManagerReadWorkflowVersionResponseV1;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.database.worldview.WorldviewDatabaseImpl;
 import com.tracelink.dnp.utils.ResourceUtils;
+import com.tracelink.wv.client.result.ReadResultEntry;
+import com.tracelink.wv.client.result.WriteResultEntry;
+import com.tracelink.wv.common.model.misc.Metadata;
 import com.tracelink.wv.common.util.Guid;
 import org.mockito.ArgumentMatchers;
 import org.powermock.api.mockito.PowerMockito;
@@ -17,6 +23,9 @@ import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.stream.Collectors;
 
+import io.reactivex.Single;
+
+import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.randomKey;
 import static org.junit.Assert.assertTrue;
 
 /**
@@ -123,7 +132,7 @@ public class TLDBTestUtils {
      * NOTE: This method is getting the version with fixed digits. Make sure the digits of version is correct
      * if test fails.
      * @param payload from WriteResult
-     * @param digits of the version    
+     * @param digits of the version
      * @return the version that is extracted from payload
      */
     public static int getVersionFromReadResultPayload(String payload, int digits) {
@@ -180,6 +189,15 @@ public class TLDBTestUtils {
         return s.replaceFirst("\"WEIGHT_PLACEHOLDER\"", age + "");
     }
 
+    public static com.tracelink.wv.client.result.ReadResult getMockInternalReadResult(String payload) {
+        ReadResultEntry entry = new ReadResultEntry(Guid.type1(), payload,
+                Metadata.builder().setDbTxId(1).setDataVersion(1).build());
+        com.tracelink.wv.client.result.ReadResult result =
+                com.tracelink.wv.client.result.ReadResult.builder().addPrimaryKey(Guid.type1()).build();
+        result.getDocuments().set(0, entry);
+        return result;
+    }
+
     public static void mockTLDBClientRxInit() {
         TLDBDelegator delegator = PowerMockito.mock(TLDBDelegator.class);
         PowerMockito.when(delegator.initDbInstance(ArgumentMatchers.any(ContextLogger.class))).thenReturn(delegator);
@@ -197,4 +215,35 @@ public class TLDBTestUtils {
         PowerMockito.mockStatic(WorldviewDatabaseImpl.class);
         PowerMockito.when(WorldviewDatabaseImpl.builder()).thenReturn(builder);
     }
+
+    public static Single<com.tracelink.wv.client.result.WriteResult> getPositiveDbSaveForNegativeTest() {
+        return Single.just(
+                com.tracelink.wv.client.result.WriteResult.builder().withEntry(WriteResultEntry.builder()
+                        .withPrimaryKey(Guid.type1())
+                        .withPayload(Guid.type1())
+                        .withMetadata(Metadata.builder().setDbTxId(1).setDataVersion(1).build())
+                        .build()).build());
+    }
+
+    //TODO remove once the state variables for objects are not inside a data object anymore
+    public static String getRegularJson() {
+        return "{\n"
+                + "\t\"id\": \"123\",\n"
+                + "    \"data\": {\n"
+                + "    \t\"stuff\": \"" + randomKey() + "\"\n"
+                + "    }\n"
+                + "}";
+    }
+
+    public static String jsonWithState(String baseState, String subState) {
+        return "{\n"
+                + "\t\"id\": \"123\",\n"
+                + "\t\"objectType\": \"workflow:object:v1\",\n"
+                + "    \"data\": {\n"
+                + "    \t\"testBaseState\": \"" + baseState + "\",\n"
+                + "    \t\"testSubState\": \"" + subState + "\"\n"
+                + "    }\n"
+                + "}";
+    }
+
 }

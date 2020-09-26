@@ -532,6 +532,7 @@ public abstract class BaseS3Client {
         if (isNull(metadata)) {
             return false;
         }
+        metadata = removeSchemaPrefixFromMetadata(metadata);
 
         final String ownerId = metadata.getOrDefault(OWNER_ID, null);
         final String partnerNodeId = metadata.getOrDefault(PARTNER_NODE_ID, null);

@@ -700,8 +700,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                                                  // try to search for partnerNodeId in "data" element
                                                                  String dataStr =
                                                                          jsonObject.getMap().get("data").toString();
-                                                                 if (!(StringUtils.isEmpty(dataStr) &&
-                                                                         StringUtils.isBlank(dataStr))) {
+                                                                 if (!(StringUtils.isEmpty(dataStr)
+                                                                         && StringUtils.isBlank(dataStr))) {
                                                                      String partnerNodeId =
                                                                              JsonObject.fromJson(dataStr).get()
                                                                                        .getString(PARTNER_NODE_ID);
@@ -861,8 +861,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                                                  // try to search for partnerNodeId in "data" element
                                                                  String dataStr =
                                                                          jsonObject.getMap().get("data").toString();
-                                                                 if (!(StringUtils.isEmpty(dataStr) &&
-                                                                         StringUtils.isBlank(dataStr))) {
+                                                                 if (!(StringUtils.isEmpty(dataStr)
+                                                                         && StringUtils.isBlank(dataStr))) {
                                                                      String partnerNodeId =
                                                                              JsonObject.fromJson(dataStr).get()
                                                                                        .getString(PARTNER_NODE_ID);
@@ -1015,19 +1015,18 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                                                if (!hasAccess(keyRelative, metadataFromS3)) {
                                                                    contextLogger.error(
                                                                            String.format(
-                                                                                   "User does not have access to " +
-                                                                                           "delete a key "
-                                                                                           +
-                                                                                           "while deleting multiple " +
-                                                                                           "objects "
+                                                                                   "User does not have access to "
+                                                                                           + "delete a key "
+                                                                                           + "while deleting multiple "
+                                                                                           + "objects "
                                                                                            + "(deleteObjects). Key:%s",
                                                                                    keyRelative));
-                                                                   throw new AccessDeniedException("Access Denied! "
-                                                                                                           +
-                                                                                                           "Failed to" +
-                                                                                                           " delete " +
-                                                                                                           "key:" +
-                                                                                                           keyRelative);
+                                                                   throw new
+                                                                           AccessDeniedException("Access Denied! "
+                                                                                                       + "Failed to"
+                                                                                                       + " delete "
+                                                                                                       + "key:"
+                                                                                                       + keyRelative);
                                                                } else {
                                                                    // delete the object
                                                                    boolean deleteStatus =
@@ -1038,23 +1037,20 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                                                    } else {
                                                                        contextLogger.error(
                                                                                String.format(
-                                                                                       "Failed to delete a key in S3 " +
-                                                                                               "while "
-                                                                                               +
-                                                                                               "deleting multiple " +
-                                                                                               "objects "
-                                                                                               +
-                                                                                               "(deleteObjects). " +
-                                                                                               "Key:%s",
+                                                                                       "Failed to delete a key in S3 "
+                                                                                               + "while "
+                                                                                               + "deleting multiple "
+                                                                                               + "objects "
+                                                                                               + "(deleteObjects). "
+                                                                                               + "Key:%s",
                                                                                        keyRelative));
                                                                    }
                                                                }
                                                            } else {
                                                                contextLogger.error(String.format(
                                                                        "Key not found while deleting "
-                                                                               +
-                                                                               "multiple objects (deleteObjects). " +
-                                                                               "Key:%s",
+                                                                               + "multiple objects (deleteObjects). "
+                                                                               + "Key:%s",
                                                                        keyRelative));
                                                            }
                                                        }).subscribeOn(Schedulers.io()).blockingGet();
@@ -1139,13 +1135,14 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         return s3MetricRegistry.getTimer(S3MetricRegistry.S3MetricsEnum.CREATE_MULTIPART_UPLOAD).get()
                                .record(() -> {
                                    CompletableFuture<CreateMultipartUploadResponse> response =
-                                           s3AsyncClient.createMultipartUpload(CreateMultipartUploadRequest.builder()
-                                                                                                           .bucket(getBucketByType(
-                                                                                                                   s3TypeEnum))
-                                                                                                           .key(generateKey(
-                                                                                                                   s3TypeEnum,
-                                                                                                                   keyRelative))
-                                                                                                           .build());
+                                           s3AsyncClient.createMultipartUpload(CreateMultipartUploadRequest
+                                                                                       .builder()
+                                                                                           .bucket(getBucketByType(
+                                                                                                   s3TypeEnum))
+                                                                                           .key(generateKey(
+                                                                                                   s3TypeEnum,
+                                                                                                   keyRelative))
+                                                                                           .build());
 
                                    return RxUtils.fromFuture(response);
                                });

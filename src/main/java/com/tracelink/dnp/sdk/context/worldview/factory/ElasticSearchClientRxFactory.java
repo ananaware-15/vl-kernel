@@ -32,7 +32,7 @@ public class ElasticSearchClientRxFactory extends ClientFactory {
     @Override
     public ElasticSearchClientRx createClient() {
 
-        loadClients(vertx, contextLogger, moduleContext, eventHeaders.dataSpace());
+        loadClients(contextLogger, eventHeaders.dataSpace());
         return new ElasticSearchClientRxImpl(contextLogger,
                 eventHeaders,
                 awsHub.getSchemaValidator(),

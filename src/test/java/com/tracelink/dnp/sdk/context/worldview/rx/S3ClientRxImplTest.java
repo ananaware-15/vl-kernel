@@ -1,15 +1,20 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.tracelink.dnp.api.context.headers.EventHeaders;
+import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.ListS3ObjectsResponse;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.ForbiddenException;
+import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientTestBase;
 import com.tracelink.dnp.sdk.context.worldview.common.S3MetricRegistry;
+import com.tracelink.dnp.sdk.context.worldview.factory.S3ClientRxFactory;
+import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -21,6 +26,7 @@ import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.Assert;
+import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Ignore;
 import org.junit.Test;
@@ -49,9 +55,9 @@ import static org.junit.Assert.assertNotNull;
 /**
  * Tests for the S3ClientRxImpl class
  */
-@Ignore("Ignored until localstack can run on cluster - TLNK-18542")
+//@Ignore("Ignored until localstack can run on cluster - TLNK-18542")
 public class S3ClientRxImplTest extends S3ClientTestBase {
-    static S3ClientRxImpl s3ClientRxUnderTest;
+    static S3ClientRx s3ClientRxUnderTest;
     static String appName = "s3ClientAppRx-Tester";
     static String dataspace = "default";
     static String ownerId = "tracelink";
@@ -100,14 +106,22 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
         dnpContextRxMock = Mockito.mock(DnpContextRx.class);
         dnpPolicyClientRxImplMock = Mockito.mock(DnpPolicyClientRxImpl.class);
+        Headers headersMock = Mockito.mock(Headers.class);
+        Mockito.when(dnpContextRxMock.headers()).thenReturn(headersMock);
+        Mockito.when(headersMock.event()).thenReturn(eventHeadersMock);
+        Mockito.when(dnpContextRxMock.log()).thenReturn(contextLogger);
 
         Mockito.when(dnpPolicyClientRxImplMock.verify("worldview.presignedURLpolicy")).thenReturn(Single.just(true));
         Mockito.when(dnpPolicyClientRxImplMock.verify("policy that returns false")).thenReturn(Single.just(false));
         Mockito.when(dnpContextRxMock.policy()).thenReturn(dnpPolicyClientRxImplMock);
 
+        TLAuthzTokenClient tokenClientMock = Mockito.mock(TLAuthzTokenClient.class);
         boolean isLinkingOn = false;
         Set<String> linkingOffObjectTypes = new HashSet<>();
 
+        WvAccessControls wvAccessControls = WvAccessControls.create(tokenClientMock,isLinkingOn, linkingOffObjectTypes);
+
+       // s3ClientRxUnderTest = new S3ClientRxFactory(dnpContextRxMock, moduleContext,Vertx.vertx()).createClient();
         S3ClientRxImpl s3ClientRx = new S3ClientRxImpl(
                 Vertx.vertx(),
                 eventHeadersMock,
@@ -116,10 +130,10 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 awsAsyncS3Client,
                 s3MetricRegistry,
                 schemaValidator,
-                contextLogger,
-                dnpContextRxMock,
-                isLinkingOn,
-                linkingOffObjectTypes);
+                dnpPolicyClientRxImplMock,
+                wvAccessControls,
+                contextLogger);
+
 
         s3ClientRxUnderTest = PowerMockito.spy(s3ClientRx);
 

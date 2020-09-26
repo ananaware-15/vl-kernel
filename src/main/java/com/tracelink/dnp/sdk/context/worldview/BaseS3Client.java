@@ -4,12 +4,15 @@ import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.policy.rx.PolicyClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.ListS3ObjectsResponse;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
+import com.tracelink.dnp.sdk.context.worldview.common.S3MetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
+import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.exceptions.WvConfigException;
 import com.tracelink.dnp.sdk.models.s3.DynamicS3;
 import com.tracelink.dnp.sdk.models.s3.EphemeralS3;
@@ -20,6 +23,7 @@ import com.tracelink.dnp.sdk.models.s3.StaticS3;
 import com.tracelink.dnp.sdk.utils.CaseUtils;
 import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.wv.utils.schema.SchemaValidator;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
@@ -76,11 +80,13 @@ public abstract class BaseS3Client {
     protected final String ownerId;
 
     protected final ContextLogger contextLogger;
-
+    protected final S3MetricRegistry s3MetricRegistry;
+    protected final SchemaValidator schemaValidator;
     protected final S3Configuration s3Configuration;
     protected final S3Client s3Client;
     protected final S3AsyncClient s3AsyncClient;
     protected final Vertx vertx;
+    protected final WvAccessControls wvAccessControls;
 
     boolean isLinkingOn;
     Set<String> linkingOffObjectTypes;
@@ -96,9 +102,9 @@ public abstract class BaseS3Client {
                            S3AsyncClient s3AsyncClient,
                            AwsClientConfiguration clientConfig,
                            ContextLogger contextLogger,
-                           boolean isLinkingOn,
-                           Set<String> linkingOffObjectTypes) {
-
+                           SchemaValidator schemaValidator,
+                           S3MetricRegistry s3MetricRegistry,
+                           WvAccessControls wvAccessControls) {
         this.vertx = vertx;
         this.ownerId = eventHeaders.ownerId();
         this.dataspace = eventHeaders.dataSpace();
@@ -107,9 +113,13 @@ public abstract class BaseS3Client {
         this.s3Configuration = clientConfig.getS3Configuration();
         this.s3Client = s3Client;
         this.s3AsyncClient = s3AsyncClient;
+        this.schemaValidator = schemaValidator;
+        this.s3MetricRegistry = s3MetricRegistry;
+        this.wvAccessControls = wvAccessControls;
 
-        this.isLinkingOn = isLinkingOn;
-        this.linkingOffObjectTypes = linkingOffObjectTypes;
+        //TODO
+//        this.isLinkingOn = isLinkingOn;
+//        this.linkingOffObjectTypes = linkingOffObjectTypes;
 
         this.presigner = S3Presigner.builder()
                 .credentialsProvider(clientConfig.getCredentialsProvider())
@@ -240,11 +250,11 @@ public abstract class BaseS3Client {
     }
 
 
-    public Map<Class<? extends IS3Category>, List<String>> getS3TypeToBucketMap() {
+    private Map<Class<? extends IS3Category>, List<String>> getS3TypeToBucketMap() {
         return s3TypeToBucketMap;
     }
 
-    public Map<String, S3BucketConfiguration> getBucketMap() {
+    private Map<String, S3BucketConfiguration> getBucketMap() {
         return bucketMap;
     }
 

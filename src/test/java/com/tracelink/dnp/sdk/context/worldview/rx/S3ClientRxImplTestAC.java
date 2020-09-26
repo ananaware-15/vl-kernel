@@ -1,13 +1,20 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.tracelink.dnp.api.context.headers.EventHeaders;
+import com.tracelink.dnp.api.context.headers.Headers;
+import com.tracelink.dnp.api.context.policy.rx.PolicyClientRx;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.s3.ListS3ObjectsResponse;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
+import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.worldview.BaseS3Client;
+import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientTestBaseAC;
 import com.tracelink.dnp.sdk.context.worldview.common.S3MetricRegistry;
+import com.tracelink.dnp.sdk.context.worldview.factory.S3ClientRxFactory;
+import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -73,8 +80,25 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
         Mockito.when(eventHeadersMock.dataSpace()).thenReturn(dataspace);
         Mockito.when(eventHeadersMock.ownerId()).thenReturn(client1_networkNodeId1);
 
+        Headers headersMock = Mockito.mock(Headers.class);
+
+        DnpContextRx dnpContextRxMock = Mockito.mock(DnpContextRx.class);
+        Mockito.when(dnpContextRxMock.headers()).thenReturn(headersMock);
+        PolicyClientRx dnpPolicyClientRxImplMock = Mockito.mock(DnpPolicyClientRxImpl.class);
+        Mockito.when(headersMock.event()).thenReturn(eventHeadersMock);
+        Mockito.when(dnpContextRxMock.log()).thenReturn(contextLogger);
+
+        Mockito.when(dnpPolicyClientRxImplMock.verify("worldview.presignedURLpolicy")).thenReturn(Single.just(true));
+        Mockito.when(dnpPolicyClientRxImplMock.verify("policy that returns false")).thenReturn(Single.just(false));
+        Mockito.when(dnpContextRxMock.policy()).thenReturn(dnpPolicyClientRxImplMock);
+
+
+        TLAuthzTokenClient tokenClientMock = Mockito.mock(TLAuthzTokenClient.class);
         boolean isLinkingOn = true;
         Set<String> linkingOffObjectTypes = new HashSet<>();
+
+        WvAccessControls wvAccessControls = WvAccessControls.create(tokenClientMock, isLinkingOn,
+                                                                    linkingOffObjectTypes);
 
         S3ClientRxImpl client = new S3ClientRxImpl(
                 Vertx.vertx(),
@@ -84,10 +108,10 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
                 awsAsyncS3Client,
                 s3MetricRegistry,
                 schemaValidator,
-                contextLogger,
-                null,
-                isLinkingOn,
-                linkingOffObjectTypes);
+                dnpPolicyClientRxImplMock,
+                wvAccessControls,
+                contextLogger);
+
 
         Map<String, String> metadata = new HashMap<>();
         metadata.put("schemaId", "user-schema.json");
@@ -111,6 +135,8 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
                 .when((BaseS3Client) clientUnderTest2, "hasPartnerAccess", Mockito.anyString(), Mockito.any());
         PowerMockito.doReturn(Single.just(metadata))
                 .when(clientUnderTest2, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
+
+
     }
 
     @Test

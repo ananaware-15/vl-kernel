@@ -170,13 +170,14 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         return Try.of(inputStream::available)
                                   .map(Integer::toUnsignedLong)
                                   .map(contentLength -> {
-                                      PutObjectRequest.Builder builderRequest = PutObjectRequest.builder()
-                                                                                                .bucket(bucket)
-                                                                                                .key(fullKey)
-                                                                                                .contentLength(
-                                                                                                        contentLength)
-                                                                                                .contentEncoding(
-                                                                                                        contentEncoding);
+                                      PutObjectRequest.Builder builderRequest = PutObjectRequest
+                                              .builder()
+                                                .bucket(bucket)
+                                                .key(fullKey)
+                                                .contentLength(
+                                                        contentLength)
+                                                .contentEncoding(
+                                                        contentEncoding);
 
                                     /*
                                         Handle special case for SSE

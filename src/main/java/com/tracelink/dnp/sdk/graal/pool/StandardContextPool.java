@@ -49,6 +49,8 @@ public class StandardContextPool extends ContextPoolBase implements GraalContext
 
         GenericObjectPoolConfig<GraalContext> config = new GenericObjectPoolConfig<>();
         config.setBlockWhenExhausted(true);
+        config.setLifo(false);
+        config.setFairness(true);
         config.setTimeBetweenEvictionRunsMillis(EVICTION_RUNS_PERIOD_MS);
         config.setMinIdle(getInteger(configMap, "jsContextMinIdle", DEFAULT_MIN_IDLE));
         config.setMaxIdle(getInteger(configMap, "jsContextMaxIdle", DEFAULT_MAX_IDLE));

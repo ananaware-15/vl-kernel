@@ -4,6 +4,8 @@ import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
 import io.vertx.micrometer.backends.BackendRegistries;
+import org.apache.commons.lang3.tuple.Pair;
+import org.mockito.Matchers;
 import org.powermock.api.mockito.PowerMockito;
 
 import java.util.Collections;
@@ -12,6 +14,7 @@ import java.util.concurrent.Callable;
 import java.util.function.Supplier;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.endsWith;
 
@@ -35,7 +38,10 @@ public class MetricTestUtils {
         PowerMockito.when(defaultMetricRegistry.summary(any(Class.class), anyString())).thenCallRealMethod();
         PowerMockito.when(defaultMetricRegistry.timer(any(Class.class), anyString())).thenCallRealMethod();
         PowerMockito.when(defaultMetricRegistry.timer(anyString(), anyString())).thenCallRealMethod();
-
+        PowerMockito.when(defaultMetricRegistry.gauge(any(Class.class), anyString(), any(), any())).thenCallRealMethod();
+        PowerMockito.when(defaultMetricRegistry.gauge(any(Class.class), anyString(), any(), any(), any(Pair.class))).thenCallRealMethod();
+        PowerMockito.when(defaultMetricRegistry.gauge(any(Class.class), anyString(), any(), any(), anyList()))
+                .thenAnswer(inv -> inv.getArgument(2));
         PowerMockito.mockStatic(DefaultMetricRegistry.class);
         PowerMockito.when(DefaultMetricRegistry.instance()).thenReturn(defaultMetricRegistry);
     }

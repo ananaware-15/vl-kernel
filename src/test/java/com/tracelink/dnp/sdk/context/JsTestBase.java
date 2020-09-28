@@ -19,6 +19,7 @@ import com.tracelink.dnp.sdk.graal.GraalContextPool;
 import com.tracelink.dnp.sdk.graal.GraalContextPoolBuilder;
 import com.tracelink.dnp.sdk.graal.GraalEngine;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -45,12 +46,14 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import java.util.Map;
+import java.util.function.ToDoubleFunction;
 
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
@@ -86,6 +89,8 @@ public class JsTestBase extends ContextTestHelper {
     protected DnpContextRx dnpContext;
     protected ModuleContext moduleContext;
 
+    @SuppressWarnings({"FieldCanBeLocal", "unused"})
+    private static MetricTestUtils metricTestUtils;
     private final String sourceCodeLocation;
 
     public JsTestBase() {
@@ -98,10 +103,7 @@ public class JsTestBase extends ContextTestHelper {
 
     @BeforeClass
     public static void beforeAll() {
-        DefaultMetricRegistry metricRegistry = PowerMockito.mock(DefaultMetricRegistry.class);
-        PowerMockito.mockStatic(DefaultMetricRegistry.class);
-        PowerMockito.when(DefaultMetricRegistry.instance()).thenReturn(metricRegistry);
-
+        metricTestUtils = new MetricTestUtils();
         eventBus = PowerMockito.mock(EventBus.class);
 
         vertx = PowerMockito.mock(Vertx.class);
@@ -176,7 +178,7 @@ public class JsTestBase extends ContextTestHelper {
     @AfterClass
     public static void afterAll() {
         Map<String, Object> stats = contextPool.getStats();
-        assertThat(stats.get("numActive"), is(0L));
+        assertThat(stats.get("numActive"), is(0));
     }
 
     protected GraalContext createContext() {
@@ -243,6 +245,7 @@ public class JsTestBase extends ContextTestHelper {
         return GraalContextPool.builder()
                 .withEngine(graalEngine)
                 .withModuleContext(moduleContext)
+                .withName("unit-test")
                 .build(GraalContextPoolBuilder.PoolType.BOTTOMLESS);
     }
 }

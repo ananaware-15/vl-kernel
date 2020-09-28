@@ -4,10 +4,11 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.graal.pool.StandardContextPool;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
 import io.vertx.core.json.Json;
+import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.pool2.impl.GenericObjectPoolConfig;
-import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -30,9 +31,11 @@ import static org.junit.Assert.assertThat;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
-@PrepareForTest({GenericObjectPoolConfig.class, DefaultMetricRegistry.class})
+@PrepareForTest({GenericObjectPoolConfig.class, DefaultMetricRegistry.class, BackendRegistries.class})
 public class GraalContextPoolBuilderTest {
 
+    @SuppressWarnings({"FieldCanBeLocal", "unused"})
+    private static MetricTestUtils metricTestUtils;
     private static GraalEngine graalEngine;
 
     @BeforeClass
@@ -40,18 +43,13 @@ public class GraalContextPoolBuilderTest {
         Vertx vertx = PowerMockito.mock(Vertx.class);
         ContextLogger logger = PowerMockito.mock(ContextLogger.class);
         graalEngine = new GraalEngine(vertx, logger);
-    }
-
-    @Before
-    public void beforeEach() {
-        DefaultMetricRegistry metricRegistry = PowerMockito.mock(DefaultMetricRegistry.class);
-        PowerMockito.mockStatic(DefaultMetricRegistry.class);
-        PowerMockito.when(DefaultMetricRegistry.instance()).thenReturn(metricRegistry);
+        metricTestUtils = new MetricTestUtils();
+        metricTestUtils.mockFunctionCounters();
     }
 
     @Test
     public void buildWithDefaultConfigSuccess() {
-        GraalContextPool pool = GraalContextPool.builder().withEngine(graalEngine).build(STANDARD);
+        GraalContextPool pool = getBuilder().withEngine(graalEngine).build(STANDARD);
         assertThat(pool, is(not(nullValue())));
 
         // Make sure config defaults are set
@@ -81,7 +79,7 @@ public class GraalContextPoolBuilderTest {
         ModuleContext context = PowerMockito.mock(ModuleContext.class);
         PowerMockito.when(context.getConfigMap()).thenReturn(configMap);
 
-        GraalContextPool pool = GraalContextPool.builder().withEngine(graalEngine).withModuleContext(context).build(STANDARD);
+        GraalContextPool pool = getBuilder().withEngine(graalEngine).withModuleContext(context).build(STANDARD);
         assertThat(pool, is(not(nullValue())));
 
         // Make sure config overrides are set
@@ -115,7 +113,7 @@ public class GraalContextPoolBuilderTest {
                 "jsContextOptions", Json.encode(options)
         );
 
-        GraalContextPool pool = GraalContextPool.builder().withEngine(graalEngine).withConfig(configMap).build(STANDARD);
+        GraalContextPool pool = getBuilder().withEngine(graalEngine).withConfig(configMap).build(STANDARD);
         assertThat(pool, is(not(nullValue())));
 
         // Make sure config overrides are set
@@ -132,7 +130,11 @@ public class GraalContextPoolBuilderTest {
 
     @Test(expected = IllegalArgumentException.class)
     public void buildFailMissingEngine() {
-        GraalContextPool.builder().build(STANDARD);
+        getBuilder().build(STANDARD);
+    }
+
+    private GraalContextPoolBuilder getBuilder() {
+        return GraalContextPool.builder().withName("test");
     }
 
     @SuppressWarnings("unchecked")

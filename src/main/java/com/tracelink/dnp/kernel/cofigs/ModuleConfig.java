@@ -11,11 +11,15 @@ public class ModuleConfig {
 
     private String name;
 
+    private String moduleType;
+
     private String buildName;
 
     private String provider;
 
     private String jarfile;
+
+    private String jsFile;
 
     private String aws;
 
@@ -29,6 +33,14 @@ public class ModuleConfig {
 
     public void setName(String name) {
         this.name = name;
+    }
+
+    public String getModuleType() {
+        return moduleType;
+    }
+
+    public void setModuleType(String moduleType) {
+        this.moduleType = moduleType;
     }
 
     public String getBuildName() {
@@ -53,6 +65,14 @@ public class ModuleConfig {
 
     public void setJarfile(String jarfile) {
         this.jarfile = jarfile;
+    }
+
+    public String getJsFile() {
+        return jsFile;
+    }
+
+    public void setJsFile(String jsFile) {
+        this.jsFile = jsFile;
     }
 
     public String getAws() {

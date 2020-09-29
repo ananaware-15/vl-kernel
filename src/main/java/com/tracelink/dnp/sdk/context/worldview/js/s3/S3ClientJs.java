@@ -90,6 +90,35 @@ public class S3ClientJs {
     }
 
     /**
+     * Gets an object from S3.
+     *
+     * @param s3Type      - S3 compartment type
+     * @param keyRelative - Message specific suffix string to be appended to keyPrefix
+     * @return An ArrayBuffer of the object from S3; empty if object is not found
+     */
+    @JsFunction(description = "Gets an object from S3 as an ArrayBuffer",
+            parameters = {
+                    @JsParameter(type = JsS3Type.class,
+                            name = "s3Type",
+                            description = "S3 compartment type"),
+                    @JsParameter(type = String.class,
+                            name = "keyRelative",
+                            description = "Message specific suffix string to be appended to keyPrefix")
+            },
+            returnType = @JsReturnType(type = JsTLObject.class,
+                    description = "An ArrayBuffer of the object from S3;"
+                            + " empty if object is not found"))
+    @HostAccess.Export
+    public Value getUnmodeledObjectAsBytes(String s3Type, String keyRelative) {
+        S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
+        var result = delegate.getUnmodeledObjectAsBytes(s3TypeEnum, keyRelative)
+                .map(ByteBuffer::wrap)
+                .defaultIfEmpty(ByteBuffer.allocate(0))
+                .flatMapSingle(resp -> Single.fromCallable(() -> resp));
+        return jsJava.toPromiseArrayBuffer(result);
+    }
+
+    /**
      * Retrieves and decodes the contents of an S3 object to a String.
      *
      * @param s3Type      - S3 compartment type
@@ -111,7 +140,8 @@ public class S3ClientJs {
     @HostAccess.Export
     public Value getString(String s3Type, String keyRelative) {
         S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
-        var result = delegate.getString(s3TypeEnum, keyRelative)
+        var result = delegate.getUnmodeledObjectAsBytes(s3TypeEnum, keyRelative)
+                .map(String::new)
                 .defaultIfEmpty(EMPTY)
                 .flatMapSingle(str -> Single.fromCallable(() -> str));
         return jsJava.toPromiseString(result);

@@ -14,6 +14,9 @@ async function handleEvent(context, event) {
         case 'getModeledObject':
             return await getModeledObject(s3, event);
 
+        case 'getUnmodeledObjectAsBytes':
+            return await getUnmodeledObjectAsBytes(s3, event);
+
         case 'getString':
             return await getString(s3, event);
 
@@ -73,6 +76,18 @@ async function getModeledObject(s3, event) {
         'good.metadata.contentLength': good.contentLength,
         'good.metadata.eTag': good.eTag,
         'good.data': good.data
+    };
+}
+
+async function getUnmodeledObjectAsBytes(s3, event) {
+    let buf = await s3.getUnmodeledObjectAsBytes(event.s3Type, event.key);
+    let good = new Uint8Array(buf);
+    let bad = await s3.getUnmodeledObjectAsBytes(event.s3Type, event.key + 'blah')
+    return {
+        'good': good,
+        'good.contentAsString': String.fromCharCode.apply(null, good),
+        'good.contentLength': buf.byteLength,
+        'bad': String.fromCharCode.apply(null, new Uint8Array(bad))
     };
 }
 

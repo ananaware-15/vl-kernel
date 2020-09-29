@@ -49,6 +49,7 @@ public class GraalEngine {
             Source.create(JsUtils.LANG, loadResource("/js/polyfill/date.js")),
             Source.create(JsUtils.LANG, loadResource("/js/polyfill/console.js")),
             Source.create(JsUtils.LANG, loadResource("/js/polyfill/createPromise.js")),
+            Source.create(JsUtils.LANG, loadResource("/js/polyfill/javaToJsConversionUtil.js")),
             Source.create(JsUtils.LANG, loadResource("/js/polyfill/error/BadRequestError.js")),
             Source.create(JsUtils.LANG, loadResource("/js/polyfill/error/NotFoundError.js"))
     );

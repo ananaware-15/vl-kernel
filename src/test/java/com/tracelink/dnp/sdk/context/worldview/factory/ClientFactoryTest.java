@@ -22,6 +22,7 @@ import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.schema.SchemaValidator;
+import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.http.HttpHost;
@@ -139,11 +140,11 @@ public class ClientFactoryTest {
 
         String dnpUserMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpUser.mapping.json");
         String dnpHikeMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpHike.mapping.json");
-        List<String> mappings = List.of(dnpUserMapping, dnpHikeMapping);
+        Maybe<List<String>> mappings = Maybe.just(List.of(dnpUserMapping, dnpHikeMapping));
         PowerMockito.doReturn(mappings).when(clientFactoryMock, "getElasticsearchMapping");
 
-        List<AcknowledgedResponse> response = clientFactoryMock.loadElasticsearchMapping(restHighLevelClient);
-        assertEquals(true, response.get(0).isAcknowledged());
+        Single<List<AcknowledgedResponse>> response = clientFactoryMock.loadElasticsearchMapping(restHighLevelClient);
+        assertEquals(true, response.blockingGet().get(0).isAcknowledged());
 
         Request mappingRequest = new Request("GET",
                 BaseElasticSearchClient.getIndexByType(ESTypeEnum.MUTABLE) + "/_mapping");
@@ -165,11 +166,12 @@ public class ClientFactoryTest {
         String dnpHikeMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpHike.mapping.json");
         String schemaIdTypeConflictMapping = ResourceUtils
                 .loadResource("/elasticsearch/mappings/schemaIdTypeConflict.mapping.json");
-        List<String> mappings = List.of(dnpUserMapping, dnpHikeMapping, schemaIdTypeConflictMapping);
+        Maybe<List<String>> mappings = Maybe.just(List.of(dnpUserMapping, dnpHikeMapping, schemaIdTypeConflictMapping));
         PowerMockito.doReturn(mappings).when(clientFactoryMock, "getElasticsearchMapping");
 
         try {
-            List<AcknowledgedResponse> response = clientFactoryMock.loadElasticsearchMapping(restHighLevelClient);
+            List<AcknowledgedResponse> response = clientFactoryMock
+                    .loadElasticsearchMapping(restHighLevelClient).blockingGet();
         } catch (ElasticSearchMappingLoadingException exception) {
             assert(exception.getMessage().contains("Cannot initialize elasticsearch mappings"));
             throw exception;
@@ -182,11 +184,12 @@ public class ClientFactoryTest {
         // Step #1: Loading mappings
         String dnpUserMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpUser.mapping.json");
         String dnpHikeMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpHike.mapping.json");
-        List<String> mappings = List.of(dnpUserMapping, dnpHikeMapping);
+        Maybe<List<String>> mappings = Maybe.just(List.of(dnpUserMapping, dnpHikeMapping));
         PowerMockito.doReturn(mappings).when(clientFactoryMock, "getElasticsearchMapping");
 
-        List<AcknowledgedResponse> loadResponse = clientFactoryMock.loadElasticsearchMapping(restHighLevelClient);
-        assertEquals(true, loadResponse.get(0).isAcknowledged());
+        Single<List<AcknowledgedResponse>> loadResponse = clientFactoryMock
+                .loadElasticsearchMapping(restHighLevelClient);
+        assertEquals(true, loadResponse.blockingGet().get(0).isAcknowledged());
 
         // Step #2: Index documents
         String dnpUserData = ResourceUtils.loadResource("/elasticsearch/data/dnpUser.data.json");

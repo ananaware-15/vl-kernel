@@ -6,12 +6,16 @@ import com.tracelink.dnp.api.context.worldview.rx.ElasticSearchClientRx;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.rx.ElasticSearchClientRxImpl;
 import com.tracelink.dnp.sdk.utils.AWSRequestSigningInterceptor;
+import com.tracelink.dnp.utils.functional.Try;
 import io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.http.HttpHost;
+import org.elasticsearch.action.support.master.AcknowledgedResponse;
 import org.elasticsearch.client.RestClient;
 
 import java.util.Collections;
+import java.util.List;
+import java.util.function.Consumer;
 
 /**
  * Factory class to create rx Elasticsearch client
@@ -32,7 +36,7 @@ public class ElasticSearchClientRxFactory extends ClientFactory {
     @Override
     public ElasticSearchClientRx createClient() {
 
-        loadClients(vertx, contextLogger, moduleContext, eventHeaders.dataSpace());
+        loadClients();
         return new ElasticSearchClientRxImpl(contextLogger,
                 eventHeaders,
                 awsHub.getSchemaValidator(),
@@ -57,7 +61,10 @@ public class ElasticSearchClientRxFactory extends ClientFactory {
                             RestClient.builder(HttpHost.create(esEndpoint))
                                     .setHttpClientConfigCallback(hacb -> hacb.addInterceptorLast(interceptor)));
 
-            loadElasticsearchMapping(restHighLevelClient);
+            vertx.rxExecuteBlocking(promise ->
+                    Try.of(() -> loadElasticsearchMapping(restHighLevelClient).blockingGet())
+                            .onSuccess((Consumer<List<AcknowledgedResponse>>) promise::complete)
+                            .onFailure(promise::fail));
             return clientClass.cast(restHighLevelClientRx);
         } else {
             throw createUnknownClassRuntimeException(clientClass);

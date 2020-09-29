@@ -26,7 +26,7 @@ public class S3ClientFactory extends ClientFactory {
     @Override
     public S3Client createClient() {
 
-        loadClients(vertx, contextLogger, moduleContext, eventHeaders.dataSpace());
+        loadClients();
 
         return new S3ClientImpl(
                 vertx,

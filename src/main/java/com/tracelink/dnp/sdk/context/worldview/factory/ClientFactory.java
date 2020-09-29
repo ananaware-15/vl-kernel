@@ -13,6 +13,9 @@ import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.exceptions.ElasticSearchMappingLoadingException;
 import com.tracelink.dnp.sdk.utils.AWSRequestSigningInterceptor;
 import com.tracelink.dnp.utils.functional.Try;
+import io.reactivex.Maybe;
+import io.reactivex.Observable;
+import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.StringUtils;
@@ -30,6 +33,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
 /**
@@ -74,21 +78,12 @@ public abstract class ClientFactory {
 
     /**
      * Load clients into local cache/map
-     *
-     * @param vertx Vertx
-     * @param contextLogger logger
-     * @param moduleContext moduleContext
-     * @param dataspace dataspace
      */
-    protected void loadClients(Vertx vertx,
-                               ContextLogger contextLogger,
-                               ModuleContext moduleContext,
-                               String dataspace) {
-
+    protected void loadClients() {
         clientClasses.forEach(clientClass -> {
             coreClients.put(
                     clientClass,
-                    awsHub.getClient(dataspace, this, clientClass, contextLogger));
+                    awsHub.getClient(eventHeaders.dataSpace(), this, clientClass, contextLogger));
         });
     }
 
@@ -124,19 +119,12 @@ public abstract class ClientFactory {
      * @param restHighLevelClient The rest high level api client
      * @return Responses for mapping loading operations {@code Single<{@link AcknowledgedResponse}>}
      */
-    protected List<AcknowledgedResponse> loadElasticsearchMapping(RestHighLevelClient restHighLevelClient) {
-        List<String> mappings = getElasticsearchMapping();
-
-        List<AcknowledgedResponse> responses = mappings.stream().flatMap(mapping ->
-                Arrays.stream(ESTypeEnum.values())
+    protected Single<List<AcknowledgedResponse>> loadElasticsearchMapping(RestHighLevelClient restHighLevelClient) {
+        return getElasticsearchMapping().flattenAsObservable(items -> items)
+                .flatMap(mapping ->
+                        Observable.fromArray(ESTypeEnum.values())
                         .map(type -> this.makeMappingRequest(type, mapping, restHighLevelClient)))
-                .filter(Objects::nonNull)
-                .collect(Collectors.toList());
-
-        if (responses.size() != mappings.size() * ESTypeEnum.values().length) {
-            throw new ElasticSearchMappingLoadingException("Cannot initialize elasticsearch mappings");
-        }
-        return responses;
+                .toList();
     }
 
     private AcknowledgedResponse makeMappingRequest(ESTypeEnum type,
@@ -148,16 +136,14 @@ public abstract class ClientFactory {
             return restHighLevelClient.indices().putMapping(request, RequestOptions.DEFAULT);
         }).getOrElseGet(ex -> {
             contextLogger.error("Exception thrown when writing elasticsearch mapping " + mapping, ex);
-            return null;
+            throw new ElasticSearchMappingLoadingException("Cannot initialize elasticsearch mappings");
         });
     }
 
-    private List<String> getElasticsearchMapping() {
+    private Maybe<List<String>> getElasticsearchMapping() {
         return SchemasRepo
                 .getInstance(vertx, contextLogger)
                 .getESMappingsForApp(eventHeaders.appName())
-                .doOnError(err -> contextLogger.error("Failed to get mappings for elasticsearch", err))
-                .subscribeOn(Schedulers.io())
-                .blockingGet();
+                .doOnError(err -> contextLogger.error("Failed to get mappings for elasticsearch", err));
     }
 }

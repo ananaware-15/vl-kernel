@@ -30,7 +30,7 @@ public class S3ClientRxFactory extends ClientFactory {
     @Override
     public S3ClientRx createClient() {
 
-        loadClients(vertx, contextLogger, moduleContext, eventHeaders.dataSpace());
+        loadClients();
 
         return new S3ClientRxImpl(
                 vertx,

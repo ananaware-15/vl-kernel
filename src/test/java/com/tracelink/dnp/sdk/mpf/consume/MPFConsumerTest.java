@@ -11,7 +11,6 @@ import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.Clients;
 import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.PrefixLookupManager;
-import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
@@ -35,7 +34,6 @@ import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.context.timer.rx.TimerClientRxImpl;
 import com.tracelink.dnp.sdk.context.transport.rx.TransportClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
-import com.tracelink.dnp.sdk.context.worldview.rx.AwsHubRx;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewClientRxImpl;
@@ -143,7 +141,7 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
         "javax.xml.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
 @PrepareForTest({Context.class, Clients.class, MPFS3HelperImpl.class, MPFConsumer.class,
         ProducerRegistry.class, MPFConfigRetrieverRegistry.class, WorldviewClientRxImpl.class,
-        TLDBDelegatorsCache.class, AwsHubRx.class, ClassLoader.class, TLAuthzTokenFactory.class,
+        TLDBDelegatorsCache.class, ClassLoader.class, TLAuthzTokenFactory.class,
         TLAuthzClient.class, EventUtils.class, DnpContextRxImpl.class, TimerClientRxImpl.class,
         TransportClientRxImpl.class,
         KafkaProducer.class, KafkaConsumer.class, Producer.class, PrefixLookupRegistry.class})
@@ -165,7 +163,6 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
     private static TLDBDelegatorsCache tldbDelegatorCache;
     private static TLDBDelegator tldbDelegator;
     private static S3ClientRx s3ClientRx;
-    private static AwsHubRx awsHubRx;
     private static TLAuthzTokenFactory tlAuthzTokenFactory;
     private static TLAuthzClient tlAuthzClient;
     private static TLAuthzTokenClient tlAuthzTokenClient;
@@ -326,11 +323,6 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
         when(TLDBDelegatorsCache.getInstance()).thenReturn(tldbDelegatorCache);
 
         s3ClientRx = mock(S3ClientRxImpl.class);
-
-        awsHubRx = mock(AwsHubRx.class);
-        when(awsHubRx.getS3ClientRx(any(EventHeaders.class))).thenReturn(s3ClientRx);
-        mockStatic(AwsHubRx.class);
-        when(AwsHubRx.getInstance(any(Vertx.class), any(ContextLogger.class), any(ModuleContext.class))).thenReturn(awsHubRx);
 
         prefixLookupManager = mock(PrefixLookupManager.class);
         when(prefixLookupManager.getMsgHandlerPrefix(anyString(), anyString(), anyString(),

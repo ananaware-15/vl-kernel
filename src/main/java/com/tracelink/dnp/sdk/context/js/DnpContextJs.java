@@ -31,7 +31,7 @@ public class DnpContextJs implements TLContext {
         Value create(JsPromise jsPromise);
     }
 
-    private final JsPromisify jsPromisify;
+    private final JsJava jsJava;
     private final ConfigurationClientJs configuration;
     private final Headers headers;
     private final ContextLogger logger;
@@ -39,7 +39,6 @@ public class DnpContextJs implements TLContext {
     private final TransportClientJs transportClient;
     private final WorldviewClientJs worldviewClient;
     private final ModuleContext moduleContext;
-    private Value createPromiseFunction;
     private Context context;
 
     /**
@@ -49,13 +48,13 @@ public class DnpContextJs implements TLContext {
      * @param moduleContext - Module context
      */
     public DnpContextJs(DnpContextRx delegate, ModuleContext moduleContext) {
-        this.jsPromisify = new JsPromisify(this::createPromise);
+        this.jsJava = new JsJava();
         this.configuration = new ConfigurationClientJs(delegate.configuration());
         this.headers = delegate.headers();
         this.logger = new ContextLoggerJs(delegate.log());
-        this.policyClient = new PolicyClientJs(delegate.policy(), this::createPromise);
-        this.transportClient = new TransportClientJs(delegate.transport(), this::createPromise);
-        this.worldviewClient = new WorldviewClientJs(delegate.worldview(), jsPromisify);
+        this.policyClient = new PolicyClientJs(delegate.policy(), jsJava);
+        this.transportClient = new TransportClientJs(delegate.transport(), jsJava);
+        this.worldviewClient = new WorldviewClientJs(delegate.worldview(), jsJava);
         this.moduleContext = moduleContext;
     }
 
@@ -68,8 +67,7 @@ public class DnpContextJs implements TLContext {
     public DnpContextJs init(Context context) {
         context.getBindings(JsUtils.LANG).putMember("log", logger);
         context.eval(Source.create(JsUtils.LANG, loadResource("/js/polyfill/console.js")));
-
-        this.createPromiseFunction = context.getBindings(JsUtils.LANG).getMember("_tlAwaitExecutor");
+        this.jsJava.init(context);
         this.context = context;
         return this;
     }
@@ -101,7 +99,7 @@ public class DnpContextJs implements TLContext {
             returnType = @JsReturnType(type = LocalizationHelperJs.class))
     @HostAccess.Export
     public LocalizationHelperJs localizationHelper(Map<String, String> config) {
-        return new LocalizationHelperJs(config, moduleContext, jsPromisify);
+        return new LocalizationHelperJs(config, moduleContext, jsJava);
     }
 
     @HostAccess.Export
@@ -122,10 +120,5 @@ public class DnpContextJs implements TLContext {
     @HostAccess.Export
     public WorldviewClientJs worldview() {
         return worldviewClient;
-    }
-
-    // TODO: Move to JsPromisify
-    private Value createPromise(JsPromise jsPromise) {
-        return createPromiseFunction.execute(jsPromise);
     }
 }

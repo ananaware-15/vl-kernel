@@ -10,6 +10,7 @@ import com.tracelink.dnp.api.context.policy.PolicyClient;
 import com.tracelink.dnp.api.context.secret.SecretClient;
 import com.tracelink.dnp.api.context.timer.TimerClient;
 import com.tracelink.dnp.api.context.transport.TransportClient;
+import com.tracelink.dnp.api.context.worldview.ElasticSearchClient;
 import com.tracelink.dnp.api.context.worldview.MemcachedClient;
 import com.tracelink.dnp.api.context.worldview.S3Client;
 import com.tracelink.dnp.api.context.worldview.TLDBClient;
@@ -25,7 +26,8 @@ import com.tracelink.dnp.sdk.context.worldview.MemcachedClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.TLDBClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.context.worldview.WorldviewClientImpl;
-import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
+import com.tracelink.dnp.sdk.context.worldview.factory.ElasticSearchClientFactory;
+import com.tracelink.dnp.sdk.context.worldview.factory.S3ClientFactory;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.wv.common.model.tcp.DbConfig;
@@ -100,12 +102,14 @@ public class DnpContextImpl implements DnpContext {
                                 .withTLDB(tldb)
                                 .withMemcached(memcachedClient)
                                 .withS3(getS3(vertx, headers.event(), logger, moduleContext))
+                                .withElasticsearch(getElasticSearch(vertx, headers.event(), logger, moduleContext))
                                 .build()));
         } else {
             return getMemcached(vertx, headers, memcachedClientDelegateMap)
                     .map(memcachedClient -> WorldviewClientImpl.builder()
                                 .withMemcached(memcachedClient)
                                 .withS3(getS3(vertx, headers.event(), logger, moduleContext))
+                                .withElasticsearch(getElasticSearch(vertx, headers.event(), logger, moduleContext))
                                 .build());
         }
 
@@ -126,11 +130,21 @@ public class DnpContextImpl implements DnpContext {
                 .map(tldb -> tldb.setTLAuthzTokenClient(tokenClient));
     }
 
-    private static S3Client getS3(Vertx vertx,
-                                  EventHeaders eventHeaders,
-                                  ContextLogger logger,
-                                  ModuleContext moduleContext) {
-        return AwsHub.getInstance(vertx, logger, moduleContext).getS3Client(eventHeaders);
+    private static S3Client getS3(
+            Vertx vertx,
+            EventHeaders eventHeaders,
+            ContextLogger logger,
+            ModuleContext moduleContext) throws Exception {
+        return new S3ClientFactory(logger, eventHeaders, moduleContext, vertx).createClient();
+
+    }
+
+    private static ElasticSearchClient getElasticSearch(
+            Vertx vertx,
+            EventHeaders eventHeaders,
+            ContextLogger logger,
+            ModuleContext moduleContext) throws Exception {
+        return new ElasticSearchClientFactory(logger, eventHeaders, moduleContext, vertx).createClient();
     }
 
     private Maybe<MemcachedClient> getMemcached(Vertx vertx, Headers headers,

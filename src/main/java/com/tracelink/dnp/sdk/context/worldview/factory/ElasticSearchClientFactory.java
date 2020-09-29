@@ -1,0 +1,59 @@
+package com.tracelink.dnp.sdk.context.worldview.factory;
+
+import com.tracelink.dnp.api.context.headers.EventHeaders;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.worldview.ElasticSearchClient;
+import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.worldview.ElasticSearchClientImpl;
+import com.tracelink.dnp.sdk.utils.AWSRequestSigningInterceptor;
+import io.vertx.reactivex.core.Vertx;
+import org.apache.http.HttpHost;
+import org.elasticsearch.client.RestClient;
+import org.elasticsearch.client.RestHighLevelClient;
+
+import java.util.Collections;
+
+/**
+ * Factory class to create non-rx Elasticsearch client
+ */
+public class ElasticSearchClientFactory extends ClientFactory {
+
+    public ElasticSearchClientFactory(ContextLogger contextLogger,
+                                      EventHeaders eventHeaders,
+                                      ModuleContext moduleContext,
+                                      Vertx vertx) {
+        super(contextLogger, eventHeaders, moduleContext, vertx);
+        super.clientClasses = Collections.singletonList(RestHighLevelClient.class);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public ElasticSearchClient createClient() {
+
+        loadClients(vertx, contextLogger, moduleContext, eventHeaders.dataSpace());
+        return new ElasticSearchClientImpl(contextLogger,
+                eventHeaders,
+                awsHub.getSchemaValidator(),
+                (RestHighLevelClient) coreClients.get(RestHighLevelClient.class));
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public <T> T createCoreClient(Class<T> clientClass) {
+        if (clientClass == RestHighLevelClient.class) {
+            AWSRequestSigningInterceptor interceptor = getAwsSigningInterceptor();
+            String esEndpoint = getElasticsearchEndpoint();
+
+            contextLogger.info("es endpoint configured to {}", esEndpoint);
+            return clientClass.cast(new RestHighLevelClient(
+                    RestClient.builder(HttpHost.create(esEndpoint))
+                            .setHttpClientConfigCallback(hacb -> hacb.addInterceptorLast(interceptor))));
+        } else {
+            throw createUnknownClassRuntimeException(clientClass);
+        }
+    }
+}

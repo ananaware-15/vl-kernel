@@ -1,11 +1,12 @@
 package com.tracelink.dnp.sdk.context.worldview.js.s3;
 
+import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
-import com.tracelink.dnp.sdk.context.js.JsPromisify;
+import com.tracelink.dnp.sdk.context.js.JsJava;
 import com.tracelink.dnp.sdk.handlers.events.js.JsTLObject;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
@@ -27,11 +28,11 @@ import static org.apache.commons.lang3.StringUtils.EMPTY;
 public class S3ClientJs {
 
     private final S3ClientRx delegate;
-    private final JsPromisify jsPromisify;
+    private final JsJava jsJava;
 
-    public S3ClientJs(S3ClientRx delegate, JsPromisify jsPromisify) {
+    public S3ClientJs(S3ClientRx delegate, JsJava jsJava) {
         this.delegate = delegate;
-        this.jsPromisify = jsPromisify;
+        this.jsJava = jsJava;
     }
 
     /**
@@ -56,7 +57,7 @@ public class S3ClientJs {
     public Value doesObjectExist(String s3Type, String keyRelative) {
         S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
         var result = delegate.doesObjectExist(s3TypeEnum, keyRelative);
-        return jsPromisify.toPromiseBoolean(result);
+        return jsJava.toPromiseBoolean(result);
     }
 
     /**
@@ -75,17 +76,17 @@ public class S3ClientJs {
                             name = "keyRelative",
                             description = "Message specific suffix string to be appended to keyPrefix")
             },
-            returnType = @JsReturnType(type = JsGetObjectResponse.class,
-                    description = "An object containing the metadata and contents of the object in S3;"
+            returnType = @JsReturnType(type = JsTLObject.class,
+                    description = "An object containing the metadata fields and data of the object in S3 as a String;"
                             + " empty if object is not found"))
     @HostAccess.Export
-    public Value getObject(String s3Type, String keyRelative) {
+    public Value getModeledObject(String s3Type, String keyRelative) {
         S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
-        var result = delegate.getObject(s3TypeEnum, keyRelative)
-                .map(JsGetObjectResponse::fromAwsResponse)
-                .defaultIfEmpty(new JsGetObjectResponse())
+        var result = delegate.getModeledObject(s3TypeEnum, keyRelative)
+                .map(com.tracelink.dnp.utils.parser.JsonObject::getMap)
+                .defaultIfEmpty(Maps.newHashMap())
                 .flatMapSingle(resp -> Single.fromCallable(() -> resp));
-        return jsPromisify.toPromiseJson(result);
+        return jsJava.toPromiseJson(result);
     }
 
     /**
@@ -113,7 +114,7 @@ public class S3ClientJs {
         var result = delegate.getString(s3TypeEnum, keyRelative)
                 .defaultIfEmpty(EMPTY)
                 .flatMapSingle(str -> Single.fromCallable(() -> str));
-        return jsPromisify.toPromiseString(result);
+        return jsJava.toPromiseString(result);
     }
 
     /**
@@ -170,7 +171,7 @@ public class S3ClientJs {
         S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
         var result = delegate.putString(s3TypeEnum, keyRelative, data)
                 .map(JsPutObjectResponse::fromAwsResponse);
-        return jsPromisify.toPromiseJson(result);
+        return jsJava.toPromiseJson(result);
     }
 
     /**
@@ -229,7 +230,7 @@ public class S3ClientJs {
         S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
         var result = delegate.updateString(s3TypeEnum, keyRelative, data)
                 .map(JsPutObjectResponse::fromAwsResponse);
-        return jsPromisify.toPromiseJson(result);
+        return jsJava.toPromiseJson(result);
     }
 
     /**
@@ -261,7 +262,7 @@ public class S3ClientJs {
                 .map(JsListObjectsResponse::fromAwsResponse)
                 .defaultIfEmpty(new JsListObjectsResponse())
                 .flatMapSingle(resp -> Single.fromCallable(() -> resp));
-        return jsPromisify.toPromiseJson(result);
+        return jsJava.toPromiseJson(result);
     }
 
     /**
@@ -296,7 +297,7 @@ public class S3ClientJs {
                 .map(JsListObjectsResponse::fromAwsResponse)
                 .defaultIfEmpty(new JsListObjectsResponse())
                 .flatMapSingle(resp -> Single.fromCallable(() -> resp));
-        return jsPromisify.toPromiseJson(result);
+        return jsJava.toPromiseJson(result);
     }
 
     /**
@@ -321,7 +322,7 @@ public class S3ClientJs {
     public Value deleteObject(String s3Type, String keyRelative) {
         S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
         var result = delegate.delObject(s3TypeEnum, keyRelative);
-        return jsPromisify.toPromiseBoolean(result);
+        return jsJava.toPromiseBoolean(result);
     }
 
     /**
@@ -350,7 +351,7 @@ public class S3ClientJs {
     public Value getPresignedUrl(String s3Type, String keyRelative, int signatureDurationInMinutes) {
         S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
         var result = delegate.getPresignedUrl(s3TypeEnum, keyRelative, signatureDurationInMinutes);
-        return jsPromisify.toPromiseString(result);
+        return jsJava.toPromiseString(result);
     }
 
     /**
@@ -373,7 +374,7 @@ public class S3ClientJs {
                 .map(bytes -> new String(bytes, StandardCharsets.UTF_8))
                 .map(JsonObject::new)
                 .map(JsonObject::getMap);
-        return jsPromisify.toPromiseJson(result);
+        return jsJava.toPromiseJson(result);
     }
 
     /**
@@ -399,7 +400,7 @@ public class S3ClientJs {
         S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
         var result = delegate.createMultipartUpload(s3TypeEnum, keyRelative)
                 .map(JsCreateMultipartUploadResponse::fromAwsResponse);
-        return jsPromisify.toPromiseJson(result);
+        return jsJava.toPromiseJson(result);
     }
 
     /**
@@ -448,7 +449,7 @@ public class S3ClientJs {
                 partNumber,
                 uploadId)
                 .map(JsCompletedPart::fromAws);
-        return jsPromisify.toPromiseJson(result);
+        return jsJava.toPromiseJson(result);
     }
 
     /**
@@ -500,7 +501,7 @@ public class S3ClientJs {
                 singleWithParts.flatMap(awsParts ->
                         delegate.completeMultipartUpload(s3TypeEnum, keyRelative, awsParts, uploadId))
                         .map(JsCompleteMultipartUploadResponse::fromAwsResponse);
-        return jsPromisify.toPromiseJson(result);
+        return jsJava.toPromiseJson(result);
     }
 
     /**
@@ -538,6 +539,6 @@ public class S3ClientJs {
 
         var result = delegate.abortMultipartUpload(s3TypeEnum, keyRelative, uploadId)
                 .map(JsAbortMultipartUploadResponse::fromAwsResponse);
-        return jsPromisify.toPromiseJson(result);
+        return jsJava.toPromiseJson(result);
     }
 }

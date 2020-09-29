@@ -24,6 +24,7 @@ public class GraalContextPoolBuilder {
     private GraalEngine engine;
     private String deployedAt;
     private Map<String, Object> config = Maps.newHashMap();
+    private String name;
 
     GraalContextPoolBuilder() {
     }
@@ -65,12 +66,14 @@ public class GraalContextPoolBuilder {
     }
 
     /**
-     * Create the context pool.
+     * Configure the pool name.
      *
-     * @return Newly created context pool
+     * @param name - Pool name
+     * @return The current builder instance, for chaining
      */
-    public GraalContextPool build() {
-        return build(PoolType.STANDARD);
+    public GraalContextPoolBuilder withName(String name) {
+        this.name = name;
+        return this;
     }
 
     /**
@@ -90,15 +93,15 @@ public class GraalContextPoolBuilder {
         switch (poolType) {
             case STANDARD:
             default:
-                pool = new StandardContextPool(engine, config, deployedAt);
+                pool = new StandardContextPool(name, engine, config, deployedAt);
                 break;
 
             case BOTTOMLESS:
-                pool = new BottomlessContextPool(engine, config, deployedAt);
+                pool = new BottomlessContextPool(name, engine, config, deployedAt);
                 break;
 
             case SINGLETON:
-                pool = new SingletonContextPool(engine, config, deployedAt);
+                pool = new SingletonContextPool(name, engine, config, deployedAt);
                 break;
         }
 

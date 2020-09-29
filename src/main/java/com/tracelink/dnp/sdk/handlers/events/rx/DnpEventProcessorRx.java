@@ -9,24 +9,17 @@ import com.tracelink.dnp.api.exceptions.ForbiddenException;
 import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
-import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
-import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
-import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpBaseEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpIntermediateRequest;
-import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.utils.TypeReferenceWrapper;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
-import io.vertx.reactivex.core.Vertx;
-
-import java.util.concurrent.ExecutorService;
 
 import static java.util.Objects.nonNull;
 
@@ -49,12 +42,7 @@ public class DnpEventProcessorRx<T extends TLObject, V extends TLObject>
         this.requestClass = new TypeReferenceWrapper<>(handler.getRequestType());
         this.responseClass = new TypeReferenceWrapper<>(handler.getResponseType());
 
-        this.processEventSuccess =
-                DefaultMetricRegistry.instance().counter(handler.getClass(), "processEvent.success");
-        this.processEventFailed =
-                DefaultMetricRegistry.instance().counter(handler.getClass(), "processEvent.failed");
-        this.processEventTimer =
-                DefaultMetricRegistry.instance().timer(handler.getClass(), "processEvent");
+        setupMetrics(this.handler.getClass().getName());
     }
 
     /**
@@ -116,7 +104,9 @@ public class DnpEventProcessorRx<T extends TLObject, V extends TLObject>
                 .filter(val -> val)
                 .switchIfEmpty(Single.error(new ForbiddenException("Unauthorized to execute the action")))
                 .flatMap(x -> getContext(input.context()))
-                .flatMap(ctx -> processEventTimer.record(() -> handler.processEvent(ctx, request)))
+                .flatMap(ctx -> input.startTimer()
+                        .flatMap(in -> handler.processEvent(ctx, request))
+                        .doFinally(() -> input.recordTimer(handleEventTimer)))
                 .flatMap(resp -> buildResponse(input.event(), input.context(), resp).toSingle());
     }
 

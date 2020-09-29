@@ -20,6 +20,8 @@ import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
+import io.vertx.core.json.Json;
+import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.NotImplementedException;
 
 import java.util.List;
@@ -30,9 +32,46 @@ import static com.tracelink.dnp.sdk.utils.JsUtils.JS_DIRECTORY;
 
 public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticleDelegate {
 
+    private GraalContextPoolBuilder.PoolType poolType;
+    private boolean logPoolCreate = true;
+
     DnpApplicationVerticleDelegateJs(TLApplicationVerticle parent) {
         super(parent);
-        FileMonitor.getInstance().initialize(parent.getVertx(), JS_DIRECTORY, parent.baseLogger);
+
+        FileMonitor.getInstance().initialize(parent.getVertx(), JS_DIRECTORY, defaultLogger);
+        processConfigChange(parent.moduleContext.getConfigMap());
+    }
+
+    @Override
+    protected void onConfigChange(Map<String, Object> configMap) {
+        // Local config update needs to be done first
+        processConfigChange(configMap);
+        // Base config update will also call onConfigChange for all delegates
+        super.onConfigChange(configMap);
+    }
+
+    private void processConfigChange(Map<String, Object> configMap) {
+        boolean hotReload = MapUtils.getBoolean(configMap, "enableHotReload", true);
+        if (hotReload) {
+            poolType = GraalContextPoolBuilder.PoolType.BOTTOMLESS;
+        } else {
+            poolType = GraalContextPoolBuilder.PoolType.STANDARD;
+        }
+
+        FileMonitor.getInstance().enable(hotReload);
+        defaultLogger.info("JS application verticle configured : hotReload=[{}] contextPoolType=[{}]",
+                hotReload, poolType);
+
+        var poolOverrides = configMap.entrySet().stream()
+                .filter(es -> es.getKey().startsWith("jsContext"))
+                .map(es -> String.format("%s=[%s]", es.getKey(), es.getValue()))
+                .collect(Collectors.toList());
+
+        if (!poolOverrides.isEmpty()) {
+            defaultLogger.info("Using JS context pool config overrides: " + String.join(", ", poolOverrides));
+        }
+
+        logPoolCreate = true;
     }
 
     @Override
@@ -43,11 +82,19 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
                 .doOnComplete(() -> defaultLogger.info("Successfully loaded {} schemas", getType()));
     }
 
-    private GraalContextPool createGraalContextPool() {
-        return GraalContextPool.builder()
+    private GraalContextPool createGraalContextPool(String name) {
+        var pool = GraalContextPool.builder()
                 .withEngine(new GraalEngine(getVertex(), defaultLogger))
                 .withModuleContext(parent.moduleContext)
-                .build(GraalContextPoolBuilder.PoolType.BOTTOMLESS);
+                .withName(name)
+                .build(poolType);
+
+        if (logPoolCreate) {
+            defaultLogger.info("Created context pool with config: {}", Json.encode(pool.getConfig()));
+            logPoolCreate = false;
+        }
+
+        return pool;
     }
 
     @Override
@@ -119,7 +166,7 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
         return Single.just(handlerInfo)
                 .flatMap(hInfo -> new DnpEventProcessorBuilder()
                         .withJsHandlerInfo(hInfo)
-                        .withJsContextPool(createGraalContextPool())
+                        .withJsContextPoolSupplier(this::createGraalContextPool)
                         .withVertx(getVertex())
                         .withOpaClient(parent.getOpaClient())
                         .withModuleConfig(configMapAsJsonObject)
@@ -141,7 +188,7 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
         return JsUtils.getAppModuleFile(moduleContext.getDeployedAt())
                 .toSingle()
                 .map(appModuleFile -> new DnpApplicationModuleHolderJs(moduleContext.getModuleName(),
-                        appModuleFile, createGraalContextPool()))
+                        appModuleFile, createGraalContextPool(moduleContext.getModuleName())))
                 .map(appModuleHolders::add)
                 .ignoreElement()
                 .doOnError(error -> defaultLogger.error("Failed to register JS module ", error))

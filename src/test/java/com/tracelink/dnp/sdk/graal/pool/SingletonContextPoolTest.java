@@ -2,12 +2,13 @@ package com.tracelink.dnp.sdk.graal.pool;
 
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.graal.GraalContextPool;
+import com.tracelink.dnp.sdk.graal.GraalContextPoolBuilder;
 import com.tracelink.dnp.sdk.graal.GraalEngine;
 import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.Vertx;
-import org.graalvm.polyglot.Context;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -42,12 +43,12 @@ public class SingletonContextPoolTest {
 
     @Test
     public void borrowReturnContextTest() {
-        GraalContextPool pool = new SingletonContextPool(graalEngine, Maps.newHashMap(), "test");
+        GraalContextPool pool = new SingletonContextPool("std", graalEngine, Maps.newHashMap(), ".");
 
         // Borrow a context
-        Try<Context> contextTry = pool.borrowContext();
+        Try<GraalContext> contextTry = pool.borrowContext();
         assertThat(contextTry.isSuccess(), is(true));
-        Context context = contextTry.get();
+        GraalContext context = contextTry.get();
         assertThat(pool.getStats().get("numActive"), is(1));
 
         // Return
@@ -75,18 +76,12 @@ public class SingletonContextPoolTest {
         configMap.put("jsContextMaxTotal", 30);
         configMap.put("jsContextOptions", Json.encode(jsContextOptions));
 
-        GraalContextPool pool = new SingletonContextPool(graalEngine, configMap, "test");
+        GraalContextPool pool = new SingletonContextPool("std", graalEngine, configMap, ".");
         assertThat(pool.borrowContext().isSuccess(), is(true));
 
         Map<String, Object> cfg = pool.getConfig();
         assertThat(cfg, is(not(nullValue())));
-
-        // min/max/total config values are ignored
-        assertThat(cfg.get("jsContextMinIdle"), is(0));
-        assertThat(cfg.get("jsContextMaxIdle"), is(1));
-        assertThat(cfg.get("jsContextMaxTotal"), is(1));
-
-        // context config options should be the same as configured
-        assertThat(cfg.get("jsContextOptions"), is(jsContextOptions));
+        assertThat(cfg.get("type"), is(GraalContextPoolBuilder.PoolType.SINGLETON));
+        assertThat(cfg.get("contextOptions"), is(jsContextOptions));
     }
 }

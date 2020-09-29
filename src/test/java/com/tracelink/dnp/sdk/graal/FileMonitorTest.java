@@ -78,6 +78,7 @@ public class FileMonitorTest {
         ContextLogger logger = PowerMockito.mock(ContextLogger.class);
         Try<Void> initialize = FileMonitor.getInstance().initialize(vertx, targetDirectory.toString(), logger);
         assertThat(initialize.isSuccess(), is(true));
+        FileMonitor.getInstance().enable(true);
     }
 
     @After

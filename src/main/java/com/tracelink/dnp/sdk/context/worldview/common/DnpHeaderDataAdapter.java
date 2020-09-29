@@ -77,7 +77,7 @@ public class DnpHeaderDataAdapter implements DnpHeaderData {
 
     @Override
     public String getAppName() {
-        return notNull(eventHeaders) ? eventHeaders.networkNodeId() :
+        return notNull(eventHeaders) ? eventHeaders.appName() :
                 messageHeaderInternal.getAppName();
     }
 

@@ -110,7 +110,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
      */
     @Override
     public Boolean doesObjectExist(S3TypeEnum s3TypeEnum, String keyRelative) {
-        contextLogger.info("Invoked doesObjectExist on S3Client, s3TypeEnum:{}, keyRelative:{}",
+        contextLogger.debug("Invoked doesObjectExist on S3Client, s3TypeEnum:{}, keyRelative:{}",
                 s3TypeEnum, keyRelative);
         metricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.DOES_OBJECT_EXISTS).get()
                 .increment();
@@ -328,15 +328,18 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
      */
     @Override
     public Try<ListS3ObjectsResponse> listObjects(S3TypeEnum s3TypeEnum, String keyRelative, S3Options s3Options) {
-        contextLogger.info("Invoked listObjects on S3Client, s3TypeEnum:{}, keyRelative:{}",
+        contextLogger.debug("Invoked listObjects on S3Client, s3TypeEnum:{}, keyRelative:{}",
                 s3TypeEnum, keyRelative);
         metricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.LIST_OBJECTS).get()
                 .increment();
         return metricRegistry.getTimer(S3MetricRegistry.S3MetricsEnum.LIST_OBJECTS).get()
                 .record(() -> Try.of(() -> {
-                    int maxKeysToList = s3Options.getMaxKeysToList();
-                    if (maxKeysToList < 0 || maxKeysToList > 1000) {
-                        maxKeysToList = 1000;
+                    int maxKeysToList = 1000; // default value
+                    if (s3Options != null) {
+                        int maxKeysToListFromS3Options = s3Options.getMaxKeysToList();
+                        if (maxKeysToListFromS3Options > 0 && maxKeysToListFromS3Options < 1000) {
+                            maxKeysToList = maxKeysToListFromS3Options;
+                        }
                     }
 
                     // handle empty relativeKey
@@ -384,15 +387,18 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
             String keyRelative,
             String continuationToken,
             S3Options s3Options) {
-        contextLogger.info("Invoked listNextBatchOfObjects on S3Client, s3TypeEnum:{}, keyRelative:{}",
+        contextLogger.debug("Invoked listNextBatchOfObjects on S3Client, s3TypeEnum:{}, keyRelative:{}",
                 s3TypeEnum, keyRelative);
         metricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.LIST_NEXT_BATCH_OF_OBJECTS).get()
                 .increment();
         return metricRegistry.getTimer(S3MetricRegistry.S3MetricsEnum.LIST_NEXT_BATCH_OF_OBJECTS).get()
                 .record(() -> Try.of(() -> {
-                    int maxKeysToList = s3Options.getMaxKeysToList();
-                    if (maxKeysToList < 0 || maxKeysToList > 1000) {
-                        maxKeysToList = 1000;
+                    int maxKeysToList = 1000; // default value
+                    if (s3Options != null) {
+                        int maxKeysToListFromS3Options = s3Options.getMaxKeysToList();
+                        if (maxKeysToListFromS3Options > 0 && maxKeysToListFromS3Options < 1000) {
+                            maxKeysToList = maxKeysToListFromS3Options;
+                        }
                     }
 
                     // handle empty relativeKey
@@ -466,7 +472,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
      */
     @Override
     public Try<JsonObject> getModeledObject(S3TypeEnum s3TypeEnum, String keyRelative) {
-        contextLogger.info("Invoked getObject on S3Client, s3TypeEnum:{}, keyRelative:{}",
+        contextLogger.debug("Invoked getObject on S3Client, s3TypeEnum:{}, keyRelative:{}",
                 s3TypeEnum, keyRelative);
         metricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.GET_OBJECT).get()
                 .increment();
@@ -505,7 +511,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
      */
     @Override
     public Try<byte[]> getUnmodeledObjectAsBytes(S3TypeEnum s3TypeEnum, String keyRelative) {
-        contextLogger.info("Invoked getObjectAsBytes on S3Client, s3TypeEnum:{}, keyRelative:{}",
+        contextLogger.debug("Invoked getObjectAsBytes on S3Client, s3TypeEnum:{}, keyRelative:{}",
                 s3TypeEnum, keyRelative);
         metricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.GET_OBJECT_AS_BYTES).get()
                 .increment();
@@ -543,7 +549,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
      */
     @Override
     public Try<Map<String, String>> getMetadata(S3TypeEnum s3TypeEnum, String keyRelative) {
-        contextLogger.info("Invoked getMetadata on S3Client, s3TypeEnum:{}, keyRelative:{}",
+        contextLogger.debug("Invoked getMetadata on S3Client, s3TypeEnum:{}, keyRelative:{}",
                 s3TypeEnum, keyRelative);
         metricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.GET_METADATA).get()
                 .increment();
@@ -590,7 +596,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
             String keyRelative,
             JsonObject jsonObject,
             S3Options s3Options) {
-        contextLogger.info("Invoked putObject on S3Client, s3TypeEnum:{}, keyRelative:{}",
+        contextLogger.debug("Invoked putObject on S3Client, s3TypeEnum:{}, keyRelative:{}",
                 s3TypeEnum, keyRelative);
         metricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.PUT_OBJECT).get()
                 .increment();
@@ -671,7 +677,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
             String keyRelative,
             byte[] bytes,
             S3Options s3Options) {
-        contextLogger.info("Invoked putObjectAsBytes on S3Client, s3TypeEnum:{} keyRelative:{}",
+        contextLogger.debug("Invoked putObjectAsBytes on S3Client, s3TypeEnum:{} keyRelative:{}",
                 s3TypeEnum, keyRelative);
         metricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.PUT_OBJECT_AS_BYTES).get()
                 .increment();
@@ -690,9 +696,10 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                     }
 
                     // prepare metadata to store in s3
-                    Map<String, String> metadata = s3Options.getMetadataForUnmodeledObject() != null
-                            ? s3Options.getMetadataForUnmodeledObject()
-                            : new HashMap<>();
+                    Map<String, String> metadata = new HashMap<>();
+                    if (s3Options != null && s3Options.getMetadataForUnmodeledObject() != null) {
+                        metadata = s3Options.getMetadataForUnmodeledObject();
+                    }
                     // put ownerId
                     metadata.put(OWNER_ID, ownerId);
 
@@ -710,7 +717,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
             String keyRelative,
             JsonObject jsonObject,
             S3Options s3Options) {
-        contextLogger.info("Invoked updateObject on S3Client, s3TypeEnum:{}, keyRelative:{}",
+        contextLogger.debug("Invoked updateObject on S3Client, s3TypeEnum:{}, keyRelative:{}",
                 s3TypeEnum, keyRelative);
         metricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.UPDATE_OBJECT).get()
                 .increment();
@@ -809,7 +816,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
             String keyRelative,
             byte[] bytes,
             S3Options s3Options) {
-        contextLogger.info("Invoked updateObjectAsBytes on S3Client, s3TypeEnum:{}, keyRelative:{}",
+        contextLogger.debug("Invoked updateObjectAsBytes on S3Client, s3TypeEnum:{}, keyRelative:{}",
                 s3TypeEnum, keyRelative);
         metricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.UPDATE_OBJECT_AS_BYTES).get()
                 .increment();
@@ -837,6 +844,9 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
 
                     // create metadata and add ownerId
                     Map<String, String> metadata = new HashMap<>();
+                    if (s3Options != null && s3Options.getMetadataForUnmodeledObject() != null) {
+                        metadata = s3Options.getMetadataForUnmodeledObject();
+                    }
                     metadata.put(OWNER_ID, ownerId);
 
                     // prepare metadata to store in s3
@@ -852,7 +862,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
      */
     @Override
     public Try<Boolean> deleteObject(S3TypeEnum s3TypeEnum, String keyRelative) {
-        contextLogger.info("Invoked deleteObject on S3Client, s3TypeEnum:{}, keyRelative:{}",
+        contextLogger.debug("Invoked deleteObject on S3Client, s3TypeEnum:{}, keyRelative:{}",
                 s3TypeEnum, keyRelative);
         metricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.DELETE_OBJECT).get()
                 .increment();
@@ -887,7 +897,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
      */
     @Override
     public Try<List<String>> deleteObjects(S3TypeEnum s3TypeEnum, List<String> keyRelatives) {
-        contextLogger.info("Invoked deleteObjects on S3Client, s3TypeEnum:{}, keyRelatives:{}",
+        contextLogger.debug("Invoked deleteObjects on S3Client, s3TypeEnum:{}, keyRelatives:{}",
                 s3TypeEnum, keyRelatives);
         metricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.DELETE_OBJECTS).get()
                 .increment();
@@ -943,7 +953,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
      */
     @Override
     public Try<String> getPresignedUrl(S3TypeEnum s3TypeEnum, String keyRelative, int signatureDurationInMinutes) {
-        contextLogger.info("Invoked getPresignedUrl on S3Client, s3TypeEnum:{}, keyRelative:{}",
+        contextLogger.debug("Invoked getPresignedUrl on S3Client, s3TypeEnum:{}, keyRelative:{}",
                 s3TypeEnum, keyRelative);
         metricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.GET_PRE_SIGNED_URL).get()
                 .increment();
@@ -957,7 +967,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
      */
     @Override
     public Try<byte[]> getPresignedObjectBytes(String presignedUrl) {
-        contextLogger.info("Invoked getPresignedObjectBytes on S3Client, presignedUrl:{}", presignedUrl);
+        contextLogger.debug("Invoked getPresignedObjectBytes on S3Client, presignedUrl:{}", presignedUrl);
         metricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.GET_PRE_SIGNED_OBJECT_AS_BYTES).get()
                 .increment();
         return metricRegistry.getTimer(S3MetricRegistry.S3MetricsEnum.GET_PRE_SIGNED_OBJECT_AS_BYTES).get()

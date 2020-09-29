@@ -218,8 +218,6 @@ public abstract class BaseS3Client {
         if (!s3Configuration.getS3Category2BucketMap().isEmpty()) {
             return s3Configuration.getS3Category2BucketMap();
         } else {
-            // TODO: Would like to convert to remove the mutable hashmap, but need to figure out
-            //  how to get the above to compile
             Map<Class<? extends IS3Category>, List<String>> mapping = Maps.newHashMap();
 
             s3Configuration.getS3Category2BucketMappings().forEach(m -> {
@@ -714,6 +712,10 @@ public abstract class BaseS3Client {
 
     private Single<Boolean> hasAccessToS3Object(S3TypeEnum s3TypeEnum, S3Object s3Object) {
         return getObjectMetadata(getBucketByType(s3TypeEnum), s3Object.key())
+                .map(metadata -> {
+                    System.out.println(metadata);
+                    return metadata;
+                })
                 .map(this::convertMetadataKeysToCamelCase)
                 .map(camelCaseMetadata -> {
                     // if user does not have access

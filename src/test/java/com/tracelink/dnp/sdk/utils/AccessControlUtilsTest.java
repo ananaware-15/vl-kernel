@@ -1,9 +1,7 @@
 package com.tracelink.dnp.sdk.utils;
 
 import com.tracelink.dnp.api.annotation.TLApplicationModule;
-import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
-import com.tracelink.dnp.api.module.DnpApplicationModule;
 import com.tracelink.dnp.api.module.rx.DnpApplicationModuleRx;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import org.junit.Test;
@@ -43,7 +41,7 @@ public class AccessControlUtilsTest {
     @TLApplicationModule(
             dataObjects = {"wv:test1:v1", "wv:test2:v1", "wv:test3:v1"}
     )
-    static class ModuleNoLinkNoLinkOff implements DnpApplicationModuleRx {
+    public static class ModuleNoLinkNoLinkOff implements DnpApplicationModuleRx {
         @Override
         public void onStart(DnpContextRx context) {}
 
@@ -55,7 +53,7 @@ public class AccessControlUtilsTest {
             linking = false,
             dataObjects = {"wv:test1:v1", "wv:test2:v1", "wv:test3:v1"}
     )
-    static class ModuleLinkDisableNoLinkOff implements DnpApplicationModuleRx {
+    public static class ModuleLinkDisableNoLinkOff implements DnpApplicationModuleRx {
         @Override
         public void onStart(DnpContextRx context) {}
 
@@ -68,7 +66,7 @@ public class AccessControlUtilsTest {
             linkingOff = {},
             dataObjects = {"wv:test1:v1", "wv:test2:v1", "wv:test3:v1"}
     )
-    static class ModuleLinkEnableWithEmptyLinkOff implements DnpApplicationModuleRx {
+    public static class ModuleLinkEnableWithEmptyLinkOff implements DnpApplicationModuleRx {
         @Override
         public void onStart(DnpContextRx context) {}
 
@@ -81,7 +79,7 @@ public class AccessControlUtilsTest {
             linkingOff = {"wv:test1:v1", "wv:test2:v1"},
             dataObjects = {"wv:test1:v1", "wv:test2:v1", "wv:test3:v1"}
     )
-    static class ModuleLinkEnableWithLinkOff implements DnpApplicationModuleRx {
+    public static class ModuleLinkEnableWithLinkOff implements DnpApplicationModuleRx {
         @Override
         public void onStart(DnpContextRx context) {}
 

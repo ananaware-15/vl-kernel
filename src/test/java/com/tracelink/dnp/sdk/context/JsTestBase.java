@@ -241,6 +241,7 @@ public class JsTestBase extends ContextTestHelper {
                 .withEngine(graalEngine)
                 .withModuleContext(moduleContext)
                 .withName("unit-test")
+                .withLogger(logger)
                 .build(GraalContextPoolBuilder.PoolType.BOTTOMLESS);
     }
 }

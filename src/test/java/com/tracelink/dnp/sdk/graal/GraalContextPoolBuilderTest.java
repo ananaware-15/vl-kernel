@@ -37,11 +37,12 @@ public class GraalContextPoolBuilderTest {
     @SuppressWarnings({"FieldCanBeLocal", "unused"})
     private static MetricTestUtils metricTestUtils;
     private static GraalEngine graalEngine;
+    private static ContextLogger logger;
 
     @BeforeClass
     public static void beforeAll() {
         Vertx vertx = PowerMockito.mock(Vertx.class);
-        ContextLogger logger = PowerMockito.mock(ContextLogger.class);
+        logger = PowerMockito.mock(ContextLogger.class);
         graalEngine = new GraalEngine(vertx, logger);
         metricTestUtils = new MetricTestUtils();
         metricTestUtils.mockFunctionCounters();
@@ -61,7 +62,7 @@ public class GraalContextPoolBuilderTest {
         assertThat(poolConfig.get("minIdle"), is(StandardContextPool.DEFAULT_MIN_IDLE));
         assertThat(poolConfig.get("maxIdle"), is(StandardContextPool.DEFAULT_MAX_IDLE));
         assertThat(poolConfig.get("maxTotal"), is(StandardContextPool.DEFAULT_MAX_TOTAL));
-        assertThat(poolConfig.get("minEvictableIdleTimeMillis"), is(StandardContextPool.DEFAULT_IDLE_TIME_MS));
+        assertThat(poolConfig.get("softMinEvictableIdleTimeMillis"), is(StandardContextPool.DEFAULT_IDLE_TIME_MS));
     }
 
     @Test
@@ -91,7 +92,7 @@ public class GraalContextPoolBuilderTest {
         assertThat(poolConfig.get("minIdle"), is(minIdle));
         assertThat(poolConfig.get("maxIdle"), is(maxIdle));
         assertThat(poolConfig.get("maxTotal"), is(maxTotal));
-        assertThat(poolConfig.get("minEvictableIdleTimeMillis"), is(StandardContextPool.DEFAULT_IDLE_TIME_MS));
+        assertThat(poolConfig.get("softMinEvictableIdleTimeMillis"), is(StandardContextPool.DEFAULT_IDLE_TIME_MS));
     }
 
     @Test
@@ -125,7 +126,7 @@ public class GraalContextPoolBuilderTest {
         assertThat(poolConfig.get("minIdle"), is(minIdle));
         assertThat(poolConfig.get("maxIdle"), is(maxIdle));
         assertThat(poolConfig.get("maxTotal"), is(maxTotal));
-        assertThat(poolConfig.get("minEvictableIdleTimeMillis"), is(idleTime));
+        assertThat(poolConfig.get("softMinEvictableIdleTimeMillis"), is(idleTime));
     }
 
     @Test(expected = IllegalArgumentException.class)
@@ -134,7 +135,7 @@ public class GraalContextPoolBuilderTest {
     }
 
     private GraalContextPoolBuilder getBuilder() {
-        return GraalContextPool.builder().withName("test");
+        return GraalContextPool.builder().withName("test").withLogger(logger);
     }
 
     @SuppressWarnings("unchecked")

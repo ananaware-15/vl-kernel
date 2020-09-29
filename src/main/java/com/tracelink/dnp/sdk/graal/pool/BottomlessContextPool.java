@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.graal.pool;
 
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.graal.GraalContextPool;
@@ -37,8 +38,14 @@ public class BottomlessContextPool extends ContextPoolBase implements GraalConte
      * @param engine     - Graal engine used to create contexts
      * @param configMap  - Configuration
      * @param deployedAt - Location of the module's deployment
+     * @param logger     - Context logger
      */
-    public BottomlessContextPool(String name, GraalEngine engine, Map<String, Object> configMap, String deployedAt) {
+    public BottomlessContextPool(String name,
+                                 GraalEngine engine,
+                                 Map<String, Object> configMap,
+                                 String deployedAt,
+                                 ContextLogger logger) {
+        super(logger);
 
         this.engine = engine;
         this.maxTotal = MapUtils.getInteger(configMap, "jsContextMaxTotal", DEFAULT_MAX_TOTAL);

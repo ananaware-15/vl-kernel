@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.graal.pool;
 
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.graal.GraalContextPool;
 import com.tracelink.dnp.sdk.graal.GraalContextPoolBuilder;
@@ -30,8 +31,14 @@ public class SingletonContextPool extends ContextPoolBase implements GraalContex
      * @param engine     - Graal engine used to create context
      * @param configMap  - Configuration
      * @param deployedAt - Location of the module's deployment
+     * @param logger     - Context logger
      */
-    public SingletonContextPool(String name, GraalEngine engine, Map<String, Object> configMap, String deployedAt) {
+    public SingletonContextPool(String name,
+                                GraalEngine engine,
+                                Map<String, Object> configMap,
+                                String deployedAt,
+                                ContextLogger logger) {
+        super(logger);
 
         this.engine = engine;
         this.contextOptions = Try.ofNullable(MapUtils.getString(configMap, "jsContextOptions"))

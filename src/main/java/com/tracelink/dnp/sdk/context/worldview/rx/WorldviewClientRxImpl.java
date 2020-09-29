@@ -133,6 +133,11 @@ public class WorldviewClientRxImpl implements WorldviewClientRx {
             return this;
         }
 
+        public WALRxClientBuilder withElasticsearch(ElasticSearchClientRx esClient) {
+            this.esClient = esClient;
+            return this;
+        }
+
         public WALRxClientBuilder withTLDB(TLDBClientRx tldb) {
             this.tldbClient = tldb;
             return this;

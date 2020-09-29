@@ -5,7 +5,9 @@ import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
+import com.tracelink.dnp.api.context.worldview.ElasticSearchClient;
 import com.tracelink.dnp.api.context.worldview.S3Client;
+import com.tracelink.dnp.api.context.worldview.rx.ElasticSearchClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
@@ -93,8 +95,8 @@ public class ContextTestHelper {
     public void beforeEach() throws Exception {
         System.setProperty("local", "true");
 
-        mockS3Client();
-        mockS3ClientRx();
+        mockAWSClient();
+        mockAWSClientRx();
 
         mockSecretClientRx();
 
@@ -128,34 +130,53 @@ public class ContextTestHelper {
         MPFTestBaseHelper.initMocks();
     }
 
-    public static void mockS3Client() {
-        mockS3Client(PowerMockito.mock(S3Client.class));
+    public static void mockAWSClient() {
+        mockAWSClient(PowerMockito.mock(S3Client.class),
+                PowerMockito.mock(ElasticSearchClient.class));
     }
 
-    public static void mockS3Client(S3Client s3Client) {
+    public static void mockAWSClient(S3Client s3Client,
+                                     ElasticSearchClient elasticSearchClient) {
         PowerMockito.spy(DnpContextImpl.class);
-        Try.run(() ->
-                PowerMockito.doReturn(s3Client).when(DnpContextImpl.class,
-                        "getS3",
-                        ArgumentMatchers.any(Vertx.class),
-                        ArgumentMatchers.any(EventHeaders.class),
-                        ArgumentMatchers.any(ContextLogger.class),
-                        ArgumentMatchers.any(ModuleContext.class)));
+        Try.run(() -> {
+            PowerMockito.doReturn(s3Client).when(DnpContextImpl.class,
+                    "getS3",
+                    ArgumentMatchers.any(Vertx.class),
+                    ArgumentMatchers.any(EventHeaders.class),
+                    ArgumentMatchers.any(ContextLogger.class),
+                    ArgumentMatchers.any(ModuleContext.class));
+            PowerMockito.doReturn(elasticSearchClient).when(DnpContextImpl.class,
+                    "getElasticSearch",
+                    ArgumentMatchers.any(Vertx.class),
+                    ArgumentMatchers.any(EventHeaders.class),
+                    ArgumentMatchers.any(ContextLogger.class),
+                    ArgumentMatchers.any(ModuleContext.class));
+        });
     }
 
-    public static void mockS3ClientRx() {
-        mockS3ClientRx(PowerMockito.mock(S3ClientRx.class));
+    public static void mockAWSClientRx() {
+        mockAWSClientRx(PowerMockito.mock(S3ClientRx.class),
+                PowerMockito.mock(ElasticSearchClientRx.class));
     }
 
-    public static void mockS3ClientRx(S3ClientRx s3ClientRx) {
+    public static void mockAWSClientRx(S3ClientRx s3ClientRx,
+                                       ElasticSearchClientRx elasticSearchClientRx) {
         PowerMockito.spy(DnpContextRxImpl.class);
-        Try.run(() ->
-                PowerMockito.doReturn(s3ClientRx).when(DnpContextRxImpl.class,
-                        "getS3",
-                        ArgumentMatchers.any(Vertx.class),
-                        ArgumentMatchers.any(EventHeaders.class),
-                        ArgumentMatchers.any(ContextLogger.class),
-                        ArgumentMatchers.any(ModuleContext.class)));
+        Try.run(() -> {
+            PowerMockito.doReturn(s3ClientRx).when(DnpContextRxImpl.class,
+                    "getS3",
+                    ArgumentMatchers.any(Vertx.class),
+                    ArgumentMatchers.any(EventHeaders.class),
+                    ArgumentMatchers.any(ContextLogger.class),
+                    ArgumentMatchers.any(ModuleContext.class),
+                    ArgumentMatchers.any());
+            PowerMockito.doReturn(elasticSearchClientRx).when(DnpContextRxImpl.class,
+                    "getElasticSearch",
+                    ArgumentMatchers.any(Vertx.class),
+                    ArgumentMatchers.any(EventHeaders.class),
+                    ArgumentMatchers.any(ContextLogger.class),
+                    ArgumentMatchers.any(ModuleContext.class));
+        });
     }
 
     public static void mockSecretClientRx() {

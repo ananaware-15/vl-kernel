@@ -11,8 +11,8 @@ async function handleEvent(context, event) {
         case 'doesObjectExist':
             return await doesObjectExist(s3, event);
 
-        case 'getObject':
-            return await getObject(s3, event);
+        case 'getModeledObject':
+            return await getModeledObject(s3, event);
 
         case 'getString':
             return await getString(s3, event);
@@ -63,16 +63,16 @@ async function doesObjectExist(s3, event) {
     };
 }
 
-async function getObject(s3, event) {
-    let good = await s3.getObject(event.s3Type, event.key);
-    let bad = await s3.getObject(event.s3Type, event.key + 'blah')
+async function getModeledObject(s3, event) {
+    let good = await s3.getModeledObject(event.s3Type, event.key);
+    let bad = await s3.getModeledObject(event.s3Type, event.key + 'blah')
     return {
         'good': JSON.stringify(good),
         'bad': JSON.stringify(bad),
-        'good.metadata.contentEncoding': good.metadata.contentEncoding,
-        'good.metadata.contentLength': good.metadata.contentLength,
-        'good.metadata.eTag': good.metadata.eTag,
-        'good.content.name': good.content.name
+        'good.metadata.contentEncoding': good.contentEncoding,
+        'good.metadata.contentLength': good.contentLength,
+        'good.metadata.eTag': good.eTag,
+        'good.data': good.data
     };
 }
 

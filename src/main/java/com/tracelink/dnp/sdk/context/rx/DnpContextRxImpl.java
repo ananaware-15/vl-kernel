@@ -11,6 +11,7 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.secret.rx.SecretClientRx;
 import com.tracelink.dnp.api.context.timer.rx.TimerClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
+import com.tracelink.dnp.api.context.worldview.rx.ElasticSearchClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
@@ -26,6 +27,8 @@ import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
 import com.tracelink.dnp.sdk.context.timer.rx.TimerClientRxImpl;
 import com.tracelink.dnp.sdk.context.transport.rx.TransportClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
+import com.tracelink.dnp.sdk.context.worldview.factory.ElasticSearchClientRxFactory;
+import com.tracelink.dnp.sdk.context.worldview.factory.S3ClientRxFactory;
 import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
 import com.tracelink.dnp.sdk.context.worldview.rx.MemcachedClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
@@ -111,14 +114,16 @@ public class DnpContextRxImpl implements DnpContextRx {
                         .map(memcachedClientRx -> WorldviewClientRxImpl.builder()
                                 .withTLDB(tldb)
                                 .withMemcached(memcachedClientRx)
-                                .withS3(getS3(vertx, headers.event(), logger, moduleContext))
+                                .withS3(getS3(vertx, headers.event(), logger, moduleContext,this))
+                                .withElasticsearch(getElasticSearch(vertx, headers.event(), logger, moduleContext))
                                 .build()))
                     .toMaybe();
         } else {
             return getMemcachedRx(vertx, headers, memcachedClientDelegateMap)
                     .map(memcachedClientRx -> WorldviewClientRxImpl.builder()
                             .withMemcached(memcachedClientRx)
-                            .withS3(getS3(vertx, headers.event(), logger, moduleContext))
+                            .withS3(getS3(vertx, headers.event(), logger, moduleContext, this))
+                            .withElasticsearch(getElasticSearch(vertx, headers.event(), logger, moduleContext))
                             .build())
                     .toMaybe();
         }
@@ -140,6 +145,15 @@ public class DnpContextRxImpl implements DnpContextRx {
                 .map(tldb -> tldb.setTLAuthzTokenClient(tokenClient));
     }
 
+    private static S3ClientRx getS3(
+            Vertx vertx,
+            EventHeaders eventHeaders,
+            ContextLogger logger,
+            ModuleContext moduleContext,
+            DnpContextRx dnpContextRx) throws Exception {
+        return new S3ClientRxFactory(logger,eventHeaders,moduleContext,vertx,dnpContextRx).createClient();
+    }
+
     private Single<MemcachedClientRx> getMemcachedRx(Vertx vertx, Headers headers,
              Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap) {
         String appName = headers.event().appName();
@@ -154,11 +168,12 @@ public class DnpContextRxImpl implements DnpContextRx {
     }
 
 
-    private static S3ClientRx getS3(Vertx vertx,
-                                    EventHeaders eventHeaders,
-                                    ContextLogger logger,
-                                    ModuleContext moduleContext) {
-        return AwsHub.getInstance(vertx, logger, moduleContext).getS3ClientRx(eventHeaders);
+    private static ElasticSearchClientRx getElasticSearch(
+            Vertx vertx,
+            EventHeaders eventHeaders,
+            ContextLogger logger,
+            ModuleContext moduleContext) throws Exception {
+        return new ElasticSearchClientRxFactory(logger, eventHeaders, moduleContext, vertx).createClient();
     }
 
     @Override

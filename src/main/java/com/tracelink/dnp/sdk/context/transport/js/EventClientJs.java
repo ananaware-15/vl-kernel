@@ -1,7 +1,7 @@
 package com.tracelink.dnp.sdk.context.transport.js;
 
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
-import com.tracelink.dnp.sdk.context.js.DnpContextJs.CreatePromiseFunction;
+import com.tracelink.dnp.sdk.context.js.JsJava;
 import com.tracelink.dnp.sdk.context.js.JsPromise;
 import com.tracelink.dnp.sdk.context.js.JsPromiseJson;
 import io.reactivex.Single;
@@ -12,11 +12,11 @@ import org.graalvm.polyglot.Value;
 public class EventClientJs {
 
     private final EventClientRx delegate;
-    private final CreatePromiseFunction createPromiseFunction;
+    private final JsJava jsJava;
 
-    EventClientJs(EventClientRx delegate, CreatePromiseFunction createPromiseFunction) {
+    EventClientJs(EventClientRx delegate, JsJava jsJava) {
         this.delegate = delegate;
-        this.createPromiseFunction = createPromiseFunction;
+        this.jsJava = jsJava;
     }
 
     /**
@@ -50,6 +50,6 @@ public class EventClientJs {
 
     private Value createPromise(Single<String> sendResult) {
         JsPromise executor = new JsPromiseJson(sendResult);
-        return createPromiseFunction.create(executor);
+        return jsJava.createPromise((executor));
     }
 }

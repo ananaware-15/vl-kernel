@@ -17,7 +17,7 @@ import static java.util.Objects.isNull;
 /**
  * Abstract Client builder carrying fields needed by all client builders.
  *
- * @param <T>
+ * @param <T> instance extending BaseClientBuilder
  */
 public abstract class BaseClientBuilder<T extends BaseClientBuilder<T>> {
     //following fields provided by consuming client

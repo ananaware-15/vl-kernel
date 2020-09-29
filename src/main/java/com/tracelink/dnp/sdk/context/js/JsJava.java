@@ -45,6 +45,18 @@ public class JsJava {
     }
 
     /**
+     * Converts {@code Single<ByteBuffer>} result to Value.
+     *
+     * @param result - Rx API result
+     * @return Encoded javascript promise
+     */
+    public Value toPromiseArrayBuffer(Single<ByteBuffer> result) {
+        Single<Value> encodedResult = result.map(this::toArrayBuffer);
+        JsPromiseValue executor = new JsPromiseValue(encodedResult);
+        return this.createPromise(executor);
+    }
+
+    /**
      * Converts {@code Single<T>} result to Value.
      *
      * @param result - Rx API result

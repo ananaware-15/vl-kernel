@@ -5,8 +5,10 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.AwsClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.worldview.BaseClientBuilder;
 import com.tracelink.dnp.sdk.context.worldview.BaseS3ClientBuilder;
 import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
+import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.utils.AWSRequestSigningInterceptor;
@@ -29,7 +31,7 @@ public abstract class ClientFactory {
     protected static final String DEFAULT_ES_ENDPOINT = "https://general-worldview-es";
     //externally provided
     protected final ContextLogger contextLogger;
-    protected final EventHeaders eventHeaders;
+    protected final DnpHeaderData dnpHeaderData;
     protected final ModuleContext moduleContext;
     protected final Vertx vertx;
     //internally constructed
@@ -39,22 +41,22 @@ public abstract class ClientFactory {
     protected List<Class<?>> clientClasses;
 
     protected ClientFactory(ContextLogger contextLogger,
-                            EventHeaders eventHeaders,
+                            DnpHeaderData dnpHeaderData,
                             ModuleContext moduleContext,
                             Vertx vertx) {
         this.contextLogger = contextLogger;
-        this.eventHeaders = eventHeaders;
+        this.dnpHeaderData = dnpHeaderData;
         this.moduleContext = moduleContext;
         this.vertx = vertx;
         this.awsClientConfiguration = AwsClientConfigRegistry.getConfig(contextLogger, moduleContext);
         this.awsHub = AwsHub.getInstance(vertx, moduleContext, contextLogger);
     }
 
-    protected ClientFactory(BaseS3ClientBuilder<? extends BaseS3ClientBuilder<?>> s3ClientBuilder)    {
-        this.contextLogger = s3ClientBuilder.getContextLogger();
-        this.eventHeaders = s3ClientBuilder.getEventHeaders();
-        this.moduleContext = s3ClientBuilder.getModuleContext();
-        this.vertx = s3ClientBuilder.getVertx();
+    protected ClientFactory(BaseClientBuilder<? extends BaseS3ClientBuilder<?>> clientBuilder)    {
+        this.contextLogger = clientBuilder.getContextLogger();
+        this.dnpHeaderData = clientBuilder.getDnpHeaderData();
+        this.moduleContext = clientBuilder.getModuleContext();
+        this.vertx = clientBuilder.getVertx();
         this.awsClientConfiguration = AwsClientConfigRegistry.getConfig(contextLogger, moduleContext);
         this.awsHub = AwsHub.getInstance(vertx, moduleContext, contextLogger);
     }

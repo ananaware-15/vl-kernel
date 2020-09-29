@@ -12,6 +12,7 @@ import com.tracelink.dnp.sdk.context.worldview.BaseS3Client;
 import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientTestBaseAC;
+import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.common.S3MetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.factory.S3ClientRxFactory;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
@@ -102,7 +103,7 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
 
         S3ClientRxImpl client = new S3ClientRxImpl(
                 Vertx.vertx(),
-                eventHeadersMock,
+                DnpHeaderDataAdapter.from(eventHeadersMock),
                 awsClientConfiguration,
                 awsS3Client,
                 awsAsyncS3Client,

@@ -8,10 +8,13 @@ import com.tracelink.dnp.api.context.worldview.S3Client;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.policy.DnpPolicyClientImpl;
+import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
+import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.common.S3MetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
+import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.models.s3.S3Configuration;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.wv.utils.schema.SchemaValidator;
@@ -58,6 +61,7 @@ public class S3ClientBuilderTest {
     private static software.amazon.awssdk.services.s3.S3Client awsS3ClientMock;
     private static S3AsyncClient s3AsyncClientMock;
     private static ModuleContext moduleContextMock;
+    private static WvAccessControls wvAccessControlsMock;
 
     /**
      * Create the s3ClientRxBuilder to be tested
@@ -82,6 +86,7 @@ public class S3ClientBuilderTest {
         s3AsyncClientMock = mock(S3AsyncClient.class);
         s3ConfigurationMock = mock(S3Configuration.class);
         dnpPolicyClientImplMock = mock(DnpPolicyClientImpl.class);
+        wvAccessControlsMock = mock(WvAccessControls.class);
 
         when(dnpContextMock.headers()).thenReturn(headersMock);
         when(headersMock.event()).thenReturn(eventHeadersMock);
@@ -103,11 +108,12 @@ public class S3ClientBuilderTest {
         Assert.assertEquals(false, temp.isReady());
 
         temp = s3ClientBuilderUnderTest.withPolicyClient(dnpPolicyClientImplMock);
-        Assert.assertEquals(temp.getPolicyClient(),dnpContextMock);
+        Assert.assertEquals(temp.getPolicyClient(),dnpPolicyClientImplMock);
         Assert.assertEquals(false, temp.isReady());
 
-        temp = s3ClientBuilderUnderTest.withEventHeaders(eventHeadersMock);
-        Assert.assertEquals(temp.getEventHeaders(), eventHeadersMock);
+        DnpHeaderData headerData = DnpHeaderDataAdapter.from(eventHeadersMock);
+        temp = s3ClientBuilderUnderTest.withDnpHeaderData(headerData);
+        Assert.assertEquals(temp.getDnpHeaderData(), headerData);
         Assert.assertEquals(false, temp.isReady());
 
         temp = s3ClientBuilderUnderTest.withContextLogger(loggerMock);
@@ -128,6 +134,14 @@ public class S3ClientBuilderTest {
 
         temp = s3ClientBuilderUnderTest.withAwsClientConfiguration(awsClientConfigurationMock);
         Assert.assertEquals(temp.getAwsClientConfiguration(),awsClientConfigurationMock);
+        Assert.assertEquals(false, temp.isReady());
+
+        temp = s3ClientBuilderUnderTest.withModuleContext(moduleContextMock);
+        Assert.assertEquals(temp.getModuleContext(),moduleContextMock);
+        Assert.assertEquals(false, temp.isReady());
+
+        temp = s3ClientBuilderUnderTest.withWvAccessControls(wvAccessControlsMock);
+        Assert.assertEquals(temp.getWvAccessControls(),wvAccessControlsMock);
         Assert.assertEquals(false, temp.isReady());
 
         temp = s3ClientBuilderUnderTest.withVertx(vertxMock);
@@ -175,7 +189,7 @@ public class S3ClientBuilderTest {
         } catch (Exception e) {
             Assert.assertTrue(e instanceof IllegalStateException);
             Assert.assertTrue(e.getMessage().startsWith("Cannot build S3ClientImpl,"));
-            Assert.assertTrue(temp.toString().startsWith("S3ClientBuilder{dnpContext=null,"));
+            Assert.assertTrue(temp.toString().startsWith("S3ClientBuilder{ contextLogger=null"));
         }
     }
 
@@ -188,8 +202,10 @@ public class S3ClientBuilderTest {
                .withAwsClientConfiguration(awsClientConfigurationMock)
                .withVertx(vertxMock)
                .withContextLogger(loggerMock)
-               .withEventHeaders(eventHeadersMock)
-               .withPolicyClient(dnpPolicyClientImplMock);
+               .withDnpHeaderData(DnpHeaderDataAdapter.from(eventHeadersMock))
+               .withPolicyClient(dnpPolicyClientImplMock)
+               .withModuleContext(moduleContextMock)
+                .withWvAccessControls(wvAccessControlsMock);
         return bldr;
     }
 }

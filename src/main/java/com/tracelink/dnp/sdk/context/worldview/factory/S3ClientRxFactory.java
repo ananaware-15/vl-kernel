@@ -44,13 +44,15 @@ public class S3ClientRxFactory extends ClientFactory {
     @Override
     public S3ClientRx createClient() {
         loadClients(s3ClientRxBuilder.getContextLogger(),
-                    s3ClientRxBuilder.getEventHeaders().dataSpace());
+                    s3ClientRxBuilder.getDnpHeaderData().getDataSpace());
 
         // init s3 metric registry
         S3MetricRegistry s3MetricRegistry =
-                new S3MetricRegistry(S3ClientRxImpl.class,  s3ClientRxBuilder.getEventHeaders().appName());
+                new S3MetricRegistry(S3ClientRxImpl.class,  s3ClientRxBuilder.getDnpHeaderData().getAppName());
 
-        return s3ClientRxBuilder.withS3MetricRegistry(s3MetricRegistry).build();
+        return s3ClientRxBuilder.withS3MetricRegistry(s3MetricRegistry)
+                                .withSchemaValidator(this.awsHub.getSchemaValidator())
+                                .build();
     }
 
     /**

@@ -2,14 +2,13 @@ package com.tracelink.dnp.sdk.context.worldview;
 
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
-import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.policy.rx.PolicyClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.ListS3ObjectsResponse;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
+import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.S3MetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
@@ -23,8 +22,8 @@ import com.tracelink.dnp.sdk.models.s3.StaticS3;
 import com.tracelink.dnp.sdk.utils.CaseUtils;
 import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.wv.utils.schema.SchemaValidator;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
@@ -97,7 +96,7 @@ public abstract class BaseS3Client {
             Lists.newArrayList(DynamicS3.class, StaticS3.class, EphemeralS3.class);
 
     protected BaseS3Client(Vertx vertx,
-                           EventHeaders eventHeaders,
+                           DnpHeaderData dnpHeaderData,
                            S3Client s3Client,
                            S3AsyncClient s3AsyncClient,
                            AwsClientConfiguration clientConfig,
@@ -106,9 +105,9 @@ public abstract class BaseS3Client {
                            S3MetricRegistry s3MetricRegistry,
                            WvAccessControls wvAccessControls) {
         this.vertx = vertx;
-        this.ownerId = eventHeaders.ownerId();
-        this.dataspace = eventHeaders.dataSpace();
-        this.application = eventHeaders.appName();
+        this.ownerId = dnpHeaderData.getOwnerId();
+        this.dataspace = dnpHeaderData.getDataSpace();
+        this.application = dnpHeaderData.getAppName();
         this.contextLogger = contextLogger;
         this.s3Configuration = clientConfig.getS3Configuration();
         this.s3Client = s3Client;

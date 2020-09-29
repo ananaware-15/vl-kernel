@@ -1,55 +1,55 @@
 package com.tracelink.dnp.sdk.context.worldview;
 
-import com.tracelink.dnp.api.context.headers.EventHeaders;
+import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.AwsClient;
-import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.S3MetricRegistry;
-import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxBuilder;
-import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
-import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
-import com.tracelink.wv.utils.schema.SchemaValidator;
-import io.vertx.reactivex.core.Context;
 import io.vertx.reactivex.core.Vertx;
-import jdk.jfr.Event;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.S3Client;
 
-import java.lang.reflect.InvocationTargetException;
+import java.util.Set;
 
-public abstract class BaseS3ClientBuilder<T extends BaseS3ClientBuilder<T>> {
-    private ModuleContext moduleContext;
-    private ContextLogger contextLogger;
-    private EventHeaders eventHeaders;
-    private Vertx vertx;
-    private SchemaValidator schemaValidator;
+/**
+ * Base Class for S3ClientBuilder objects.
+ *
+ * @param <T> the subclass type
+ */
+public abstract class BaseS3ClientBuilder<T extends BaseS3ClientBuilder<T>> extends BaseClientBuilder<T> {
+    //fields specific to S3 Clients
     private S3MetricRegistry s3MetricRegistry;
     private S3Client s3Client;
     private S3AsyncClient s3AsyncClient;
-    private AwsClientConfiguration awsClientConfiguration;
-    private WvAccessControls wvAccessControls;
+    private static final Set<String> REQUIRED_FIELDS = Sets.newHashSet("s3MetricRegistry", "s3Client", "s3AsyncClient");
 
-
-    protected BaseS3ClientBuilder() {}
-
-    protected BaseS3ClientBuilder(Vertx vertx, ModuleContext moduleContext,
-                                  EventHeaders eventHeaders, ContextLogger contextLogger) {
+    /**
+     * Construct an S3Client builder.
+     * These fields are minimally required to create a valid builder instance.
+     *
+     * @param vertx the vertx
+     * @param moduleContext the moduleContext
+     * @param dnpHeaderData the dnpHeaderData
+     * @param contextLogger the contextLogger
+     * @param wvAccessControls the wvAccessControls
+     */
+    protected BaseS3ClientBuilder(Vertx vertx,
+                                  ModuleContext moduleContext,
+                                  DnpHeaderData dnpHeaderData,
+                                  ContextLogger contextLogger,
+                                  WvAccessControls wvAccessControls) {
         this.vertx = vertx;
         this.contextLogger = contextLogger;
         this.moduleContext = moduleContext;
-        this.eventHeaders = eventHeaders;
+        this.dnpHeaderData = dnpHeaderData;
+        this.wvAccessControls = wvAccessControls;
+        this.getRequiredFields().addAll(REQUIRED_FIELDS);
     }
 
-    public T withVertx(Vertx vertx) {
-        this.vertx = vertx;
-        return (T) this;
-    }
-
-    public T withSchemaValidator(SchemaValidator schemaValidator) {
-        this.schemaValidator = schemaValidator;
-        return (T) this;
+    protected BaseS3ClientBuilder() {
+        this.getRequiredFields().addAll(REQUIRED_FIELDS);
     }
 
     public T withS3Client(S3Client awsS3Client) {
@@ -67,57 +67,7 @@ public abstract class BaseS3ClientBuilder<T extends BaseS3ClientBuilder<T>> {
         return (T) this;
     }
 
-    public T withAwsClientConfiguration(AwsClientConfiguration awsClientConfiguration) {
-        this.awsClientConfiguration = awsClientConfiguration;
-        return (T) this;
-    }
-
-    public T withWvAccessControls(WvAccessControls wvAccessControls) {
-        this.wvAccessControls = wvAccessControls;
-        return (T) this;
-    }
-
-    public T withModuleContext(ModuleContext moduleContext) {
-        this.moduleContext = moduleContext;
-        return (T) this;
-    }
-
-    public T withEventHeaders(EventHeaders eventHeaders) {
-        this.eventHeaders = eventHeaders;
-        return (T) this;
-    }
-
-    public T withContextLogger(ContextLogger contextLogger) {
-        this.contextLogger = contextLogger;
-        return (T) this;
-    }
-
     public abstract AwsClient build();
-
-    /**
-     * Is the builder fully populated.
-     * @return boolean
-     */
-    public boolean isReady() {
-        return this.getContextLogger() != null
-            && this.getSchemaValidator() != null
-            && this.getS3MetricRegistry() != null
-            && this.getAwsClientConfiguration() != null
-            && this.getVertx() != null
-            && this.getS3Client() != null
-            && this.getS3AsyncClient() != null
-            && this.getEventHeaders() != null
-            && this.getModuleContext() != null;
-    }
-
-    //getters
-    public Vertx getVertx() {
-        return vertx;
-    }
-
-    public SchemaValidator getSchemaValidator() {
-        return schemaValidator;
-    }
 
     public S3MetricRegistry getS3MetricRegistry() {
         return s3MetricRegistry;
@@ -131,23 +81,5 @@ public abstract class BaseS3ClientBuilder<T extends BaseS3ClientBuilder<T>> {
         return s3AsyncClient;
     }
 
-    public AwsClientConfiguration getAwsClientConfiguration() {
-        return awsClientConfiguration;
-    }
 
-    public WvAccessControls getWvAccessControls() {
-        return wvAccessControls;
-    }
-
-    public ModuleContext getModuleContext() {
-        return moduleContext;
-    }
-
-    public EventHeaders getEventHeaders() {
-        return eventHeaders;
-    }
-
-    public ContextLogger getContextLogger() {
-        return contextLogger;
-    }
 }

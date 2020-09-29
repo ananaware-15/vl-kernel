@@ -5,6 +5,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.ElasticSearchClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.ElasticSearchClientImpl;
+import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.utils.AWSRequestSigningInterceptor;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.http.HttpHost;
@@ -19,10 +20,10 @@ import java.util.Collections;
 public class ElasticSearchClientFactory extends ClientFactory {
 
     public ElasticSearchClientFactory(ContextLogger contextLogger,
-                                      EventHeaders eventHeaders,
+                                      DnpHeaderData dnpHeaderData,
                                       ModuleContext moduleContext,
                                       Vertx vertx) {
-        super(contextLogger, eventHeaders, moduleContext, vertx);
+        super(contextLogger, dnpHeaderData, moduleContext, vertx);
         super.clientClasses = Collections.singletonList(RestHighLevelClient.class);
     }
 
@@ -32,9 +33,9 @@ public class ElasticSearchClientFactory extends ClientFactory {
     @Override
     public ElasticSearchClient createClient() {
 
-        loadClients(contextLogger, eventHeaders.dataSpace());
+        loadClients(contextLogger, dnpHeaderData.getDataSpace());
         return new ElasticSearchClientImpl(contextLogger,
-                eventHeaders,
+                dnpHeaderData,
                 awsHub.getSchemaValidator(),
                 (RestHighLevelClient) coreClients.get(RestHighLevelClient.class));
     }

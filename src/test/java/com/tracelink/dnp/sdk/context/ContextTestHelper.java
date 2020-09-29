@@ -1,9 +1,11 @@
 package com.tracelink.dnp.sdk.context;
 
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.ElasticSearchClient;
 import com.tracelink.dnp.api.context.worldview.S3Client;
@@ -15,6 +17,7 @@ import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalR
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
+import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
@@ -136,10 +139,10 @@ public class ContextTestHelper {
         Try.run(() -> {
             PowerMockito.doReturn(s3Client).when(DnpContextImpl.class,
                     "getS3",
-                    ArgumentMatchers.any(Vertx.class),
-                    ArgumentMatchers.any(EventHeaders.class),
-                    ArgumentMatchers.any(ContextLogger.class),
-                    ArgumentMatchers.any(ModuleContext.class));
+                                 ArgumentMatchers.any(Vertx.class),
+                                 ArgumentMatchers.any(ModuleContext.class),
+                                 ArgumentMatchers.any(TLAuthzTokenClient.class),
+                                 ArgumentMatchers.any(DnpContext.class));
             PowerMockito.doReturn(elasticSearchClient).when(DnpContextImpl.class,
                     "getElasticSearch",
                     ArgumentMatchers.any(Vertx.class),
@@ -160,11 +163,10 @@ public class ContextTestHelper {
         Try.run(() -> {
             PowerMockito.doReturn(s3ClientRx).when(DnpContextRxImpl.class,
                     "getS3",
-                    ArgumentMatchers.any(Vertx.class),
-                    ArgumentMatchers.any(EventHeaders.class),
-                    ArgumentMatchers.any(ContextLogger.class),
-                    ArgumentMatchers.any(ModuleContext.class),
-                    ArgumentMatchers.any());
+                       ArgumentMatchers.any(Vertx.class),
+                       ArgumentMatchers.any(ModuleContext.class),
+                       ArgumentMatchers.any(TLAuthzTokenClient.class),
+                       ArgumentMatchers.any(DnpContextRx.class));
             PowerMockito.doReturn(elasticSearchClientRx).when(DnpContextRxImpl.class,
                     "getElasticSearch",
                     ArgumentMatchers.any(Vertx.class),
@@ -173,7 +175,10 @@ public class ContextTestHelper {
                     ArgumentMatchers.any(ModuleContext.class));
         });
     }
-
+//    Vertx vertx,
+//    ModuleContext moduleContext,
+//    TLAuthzTokenClient tokenClient,
+//    DnpContextRx dnpContextRx
     public static void mockSecretClientRx() {
         mockSecretClientRx(PowerMockito.mock(VaultClient.class));
     }

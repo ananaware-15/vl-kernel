@@ -11,6 +11,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.policy.DnpPolicyClientImpl;
 import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
+import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.common.S3MetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.utils.ResourceUtils;
@@ -106,7 +107,7 @@ public class S3ClientImplTestAC extends S3ClientTestBaseAC {
 
         S3ClientImpl client = new S3ClientImpl(
                 Vertx.vertx(),
-                eventHeadersMock,
+                DnpHeaderDataAdapter.from(eventHeadersMock),
                 awsClientConfiguration,
                 awsS3Client,
                 awsAsyncS3Client,

@@ -13,6 +13,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.headers.HeadersImpl;
+import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.factory.S3ClientRxFactory;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxBuilder;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
@@ -57,16 +58,12 @@ public class MPFS3HelperImpl implements MPFS3Helper {
      * @return  a Single message internal from s3.
      */
     public Single<MessageInternal> getMPFMessageFromS3(MPFKafkaMessageInternal mpfKafkaMessageInternal) {
-        var headers = MessageUtils
-                .getHeadersFromMessage(mpfKafkaMessageInternal.getDnpMessageHeaderInternal(), moduleContext);
-        headers.getContext().setAppName(MPF_SYSTEM_NAME);
-
-        EventHeaders eventHeaders = new HeadersImpl(headers, null).event();
+        mpfKafkaMessageInternal.getDnpMessageHeaderInternal().setAppName(MPF_SYSTEM_NAME);
 
         S3ClientRxBuilder bldr = new S3ClientRxBuilder();
         bldr.withVertx(vertx)
             .withModuleContext(moduleContext)
-            .withEventHeaders(eventHeaders)
+            .withDnpHeaderData(DnpHeaderDataAdapter.from(mpfKafkaMessageInternal.getDnpMessageHeaderInternal()))
             .withContextLogger(contextLogger);
 //          TODO: find a way to get a policyClient and a tokenClient
 //            .withPolicyClientRx(dnpContextRx.policy())
@@ -96,15 +93,12 @@ public class MPFS3HelperImpl implements MPFS3Helper {
      * @return a Single containing the put object response as a string
      */
     public Single<MPFKafkaMessageInternal> saveMPFMessageToS3(MessageInternal messageInternal) {
-        var headers = MessageUtils
-                .getHeadersFromMessage(messageInternal.getDnpMessageHeaderInternal(), moduleContext);
-        headers.getContext().setAppName(MPF_SYSTEM_NAME);
-        EventHeaders eventHeaders = new HeadersImpl(headers, null).event();
+        messageInternal.getDnpMessageHeaderInternal().setAppName(MPF_SYSTEM_NAME);
 
         S3ClientRxBuilder bldr = new S3ClientRxBuilder();
         bldr.withVertx(vertx)
             .withModuleContext(moduleContext)
-            .withEventHeaders(eventHeaders)
+            .withDnpHeaderData(DnpHeaderDataAdapter.from(messageInternal.getDnpMessageHeaderInternal()))
             .withContextLogger(contextLogger);
 //          TODO: find a way to get a policyClient and a tokenClient
 //            .withPolicyClientRx(dnpContextRx.policy())

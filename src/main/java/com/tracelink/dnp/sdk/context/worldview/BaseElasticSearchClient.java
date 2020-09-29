@@ -5,6 +5,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESTypeEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryStringParamKey;
+import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.result.ElasticSearchValidationResult;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -24,14 +25,14 @@ import java.util.stream.Collectors;
 public abstract class BaseElasticSearchClient {
 
     protected final ContextLogger contextLogger;
-    protected final EventHeaders eventHeaders;
+    protected final DnpHeaderData dnpHeaderData;
     protected final SchemaValidator schemaValidator;
 
     protected BaseElasticSearchClient(ContextLogger contextLogger,
-                                      EventHeaders eventHeaders,
+                                      DnpHeaderData dnpHeaderData,
                                       SchemaValidator schemaValidator) {
         this.contextLogger = contextLogger;
-        this.eventHeaders = eventHeaders;
+        this.dnpHeaderData = dnpHeaderData;
         this.schemaValidator = schemaValidator;
     }
 

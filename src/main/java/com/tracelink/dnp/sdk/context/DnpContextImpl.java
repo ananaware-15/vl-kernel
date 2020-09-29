@@ -27,6 +27,8 @@ import com.tracelink.dnp.sdk.context.worldview.S3ClientBuilder;
 import com.tracelink.dnp.sdk.context.worldview.TLDBClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.context.worldview.WorldviewClientImpl;
+import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
+import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.factory.ElasticSearchClientFactory;
 import com.tracelink.dnp.sdk.context.worldview.factory.S3ClientFactory;
 import com.tracelink.dnp.sdk.context.worldview.factory.S3ClientRxFactory;
@@ -142,7 +144,7 @@ public class DnpContextImpl implements DnpContext {
         S3ClientBuilder bldr = new S3ClientBuilder();
         bldr.withVertx(vertx)
                 .withModuleContext(moduleContext)
-                .withEventHeaders(dnpContext.headers().event())
+                .withDnpHeaderData(DnpHeaderDataAdapter.from(dnpContext.headers().event()))
                 .withContextLogger(dnpContext.log())
                 .withPolicyClient(dnpContext.policy())
                 .withWvAccessControls(WvAccessControls.create(tokenClient,
@@ -157,7 +159,8 @@ public class DnpContextImpl implements DnpContext {
             EventHeaders eventHeaders,
             ContextLogger logger,
             ModuleContext moduleContext) throws Exception {
-        return new ElasticSearchClientFactory(logger, eventHeaders, moduleContext, vertx).createClient();
+        return new ElasticSearchClientFactory(logger, DnpHeaderDataAdapter.from(eventHeaders),
+                                              moduleContext, vertx).createClient();
     }
 
     private Maybe<MemcachedClient> getMemcached(Vertx vertx, Headers headers,

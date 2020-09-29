@@ -7,6 +7,7 @@ import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryStringParamKey;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESTypeEnum;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.result.ElasticSearchValidationResult;
 import com.tracelink.dnp.sdk.exceptions.ElasticSearchValidationException;
 import com.tracelink.dnp.sdk.utils.Utils;
@@ -88,10 +89,10 @@ public class ElasticSearchClientImplTest {
 
         SchemaValidator schemaValidator = loadSchemaValidator();
 
-        elasticsearchClient = new ElasticSearchClientImpl(contextLogger, 
-                eventHeadersMock, 
-                schemaValidator, 
-                restHighLevelClient);
+        elasticsearchClient = new ElasticSearchClientImpl(contextLogger,
+                                                          DnpHeaderDataAdapter.from(eventHeadersMock),
+                                                          schemaValidator,
+                                                          restHighLevelClient);
 
         String payloadToBeDeleted = ResourceUtils.loadResource("/data/user_1.json");
         String payloadToBeSearched1 = ResourceUtils.loadResource("/data/user_2.json");

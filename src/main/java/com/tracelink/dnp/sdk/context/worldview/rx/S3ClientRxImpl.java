@@ -9,6 +9,7 @@ import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.ForbiddenException;
 import com.tracelink.dnp.sdk.context.worldview.BaseS3Client;
+import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.S3MetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
@@ -87,12 +88,13 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
      * @param s3AsyncClient    Aws S3 async client
      * @param s3MetricRegistry S3 Metric Registry
      * @param schemaValidator  SchemaValidator instance to validate modeled objects against the provided schema
+     * @param policyClientRx   The policyClient to use when checking authz policies
      * @param wvAccessControls The access control parameters
      * @param contextLogger    context logger {@link ContextLogger}
      */
     S3ClientRxImpl(
             Vertx vertx,
-            EventHeaders headers,
+            DnpHeaderData headers,
             AwsClientConfiguration clientConfig,
             S3Client s3Client,
             S3AsyncClient s3AsyncClient,
@@ -128,7 +130,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     "Cannot build S3ClientRxImpl, Builder incompletely populated:" + builder.toString());
         }
         return new S3ClientRxImpl(builder.getVertx(),
-                                  builder.getEventHeaders(),
+                                  builder.getDnpHeaderData(),
                                   builder.getAwsClientConfiguration(),
                                   builder.getS3Client(),
                                   builder.getS3AsyncClient(),

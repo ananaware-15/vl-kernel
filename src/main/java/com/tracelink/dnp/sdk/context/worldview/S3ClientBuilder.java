@@ -1,13 +1,15 @@
 package com.tracelink.dnp.sdk.context.worldview;
 
-import com.tracelink.dnp.api.context.headers.EventHeaders;
+import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.policy.PolicyClient;
 import com.tracelink.dnp.api.context.worldview.S3Client;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxBuilder;
+import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
+import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import io.vertx.reactivex.core.Vertx;
 
+import java.util.Set;
 
 /**
  * Builder class to be used when building an instance of S3Client
@@ -15,26 +17,28 @@ import io.vertx.reactivex.core.Vertx;
  * @see S3ClientImpl::build
  */
 public class S3ClientBuilder extends BaseS3ClientBuilder<S3ClientBuilder> {
+    private static final Set<String> REQUIRED_FIELDS = Sets.newHashSet("policyClient");
     private PolicyClient policyClient;
 
-    public S3ClientBuilder(Vertx vertx, ModuleContext moduleContext, EventHeaders eventHeaders,
-                           ContextLogger contextLogger) {
-        super(vertx, moduleContext, eventHeaders, contextLogger);
-    }
-
-    public S3ClientBuilder() {}
-
     /**
-     * Returns true if this Builder object is ready to be used
-     * for building an S3Client instance.
+     * Constructor. Vertx, ModuleContext, Headers, ContextLogger, and WvAccessControls are required
+     * to construct a Builder.
      *
-     * @return true or false
+     * @param vertx The vertx instance
+     * @param moduleContext moduleContext instance
+     * @param dnpHeaderData dnpHeaderData
+     * @param contextLogger logger instance
+     * @param wvAccessControls the wvAccessControls to use
      */
-    public boolean isReady() {
-        return super.isReady()
-                && this.policyClient != null;
+    public S3ClientBuilder(Vertx vertx, ModuleContext moduleContext, DnpHeaderData dnpHeaderData,
+                           ContextLogger contextLogger, WvAccessControls wvAccessControls) {
+        super(vertx, moduleContext, dnpHeaderData, contextLogger, wvAccessControls);
+        this.addRequiredFields(REQUIRED_FIELDS);
     }
 
+    public S3ClientBuilder() {
+        this.addRequiredFields(REQUIRED_FIELDS);
+    }
 
     /**
      * Set the policyClient to use on this builder
@@ -76,7 +80,7 @@ public class S3ClientBuilder extends BaseS3ClientBuilder<S3ClientBuilder> {
                 + ", s3AsyncClient=" + this.getS3AsyncClient()
                 + ", awsClientConfiguration=" + this.getAwsClientConfiguration()
                 + ", moduleContext=" + this.getModuleContext()
-                + ", eventHeaders=" + this.getEventHeaders()
+                + ", dnpHeaders=" + this.getDnpHeaderData()
                 + ", wvAccessControls=" + this.getWvAccessControls()
                 + '}';
     }

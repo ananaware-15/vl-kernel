@@ -9,6 +9,7 @@ import com.tracelink.dnp.api.context.worldview.s3.ListS3ObjectsResponse;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.sdk.context.policy.DnpPolicyClientImpl;
+import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.S3MetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxBuilder;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
@@ -88,7 +89,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
      */
     S3ClientImpl(
             Vertx vertx,
-            EventHeaders headers,
+            DnpHeaderData headers,
             AwsClientConfiguration clientConfig,
             software.amazon.awssdk.services.s3.S3Client s3Client,
             S3AsyncClient s3AsyncClient,
@@ -124,7 +125,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                     "Cannot build S3ClientImpl, Builder incompletely populated:" + builder.toString());
         }
         return new S3ClientImpl(builder.getVertx(),
-                                  builder.getEventHeaders(),
+                                  builder.getDnpHeaderData(),
                                   builder.getAwsClientConfiguration(),
                                   builder.getS3Client(),
                                   builder.getS3AsyncClient(),

@@ -27,6 +27,7 @@ import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
 import com.tracelink.dnp.sdk.context.timer.rx.TimerClientRxImpl;
 import com.tracelink.dnp.sdk.context.transport.rx.TransportClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
+import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.factory.ElasticSearchClientRxFactory;
 import com.tracelink.dnp.sdk.context.worldview.factory.S3ClientRxFactory;
 import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
@@ -155,7 +156,7 @@ public class DnpContextRxImpl implements DnpContextRx {
         S3ClientRxBuilder bldr = new S3ClientRxBuilder();
         bldr.withVertx(vertx)
                 .withModuleContext(moduleContext)
-                .withEventHeaders(dnpContextRx.headers().event())
+                .withDnpHeaderData(DnpHeaderDataAdapter.from(dnpContextRx.headers().event()))
                 .withContextLogger(dnpContextRx.log())
                 .withPolicyClientRx(dnpContextRx.policy())
                 .withWvAccessControls(WvAccessControls.create(tokenClient,
@@ -184,7 +185,8 @@ public class DnpContextRxImpl implements DnpContextRx {
             EventHeaders eventHeaders,
             ContextLogger logger,
             ModuleContext moduleContext) throws Exception {
-        return new ElasticSearchClientRxFactory(logger, eventHeaders, moduleContext, vertx).createClient();
+        return new ElasticSearchClientRxFactory(logger, DnpHeaderDataAdapter.from(eventHeaders),
+                                                moduleContext, vertx).createClient();
     }
 
     @Override

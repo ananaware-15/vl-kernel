@@ -371,9 +371,12 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 .increment();
         return s3MetricRegistry.getTimer(S3MetricRegistry.S3MetricsEnum.LIST_OBJECTS).get()
                 .record(() -> {
-                    int maxKeysToList = s3Options.getMaxKeysToList();
-                    if (maxKeysToList < 0 || maxKeysToList > 1000) {
-                        maxKeysToList = 1000;
+                    int maxKeysToList = 1000; // default value
+                    if (s3Options != null) {
+                        int maxKeysToListFromS3Options = s3Options.getMaxKeysToList();
+                        if (maxKeysToListFromS3Options > 0 && maxKeysToListFromS3Options < 1000) {
+                            maxKeysToList = maxKeysToListFromS3Options;
+                        }
                     }
 
                     // handle empty relativeKey
@@ -430,9 +433,12 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 .increment();
         return s3MetricRegistry.getTimer(S3MetricRegistry.S3MetricsEnum.LIST_NEXT_BATCH_OF_OBJECTS).get()
                 .record(() -> {
-                    int maxKeysToList = s3Options.getMaxKeysToList();
-                    if (maxKeysToList < 0 || maxKeysToList > 1000) {
-                        maxKeysToList = 1000;
+                    int maxKeysToList = 1000; // default value
+                    if (s3Options != null) {
+                        int maxKeysToListFromS3Options = s3Options.getMaxKeysToList();
+                        if (maxKeysToListFromS3Options > 0 && maxKeysToListFromS3Options < 1000) {
+                            maxKeysToList = maxKeysToListFromS3Options;
+                        }
                     }
 
                     // handle empty relativeKey
@@ -750,9 +756,10 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                 }
 
                                 // prepare metadata to store in s3
-                                Map<String, String> metadata = s3Options.getMetadataForUnmodeledObject() != null
-                                        ? s3Options.getMetadataForUnmodeledObject()
-                                        : new HashMap<>();
+                                Map<String, String> metadata = new HashMap<>();
+                                if (s3Options != null && s3Options.getMetadataForUnmodeledObject() != null) {
+                                    metadata = s3Options.getMetadataForUnmodeledObject();
+                                }
                                 // put ownerId
                                 metadata.put(OWNER_ID, ownerId);
 
@@ -904,6 +911,9 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
                                 // create metadata and add ownerId
                                 Map<String, String> metadata = new HashMap<>();
+                                if (s3Options != null && s3Options.getMetadataForUnmodeledObject() != null) {
+                                    metadata = s3Options.getMetadataForUnmodeledObject();
+                                }
                                 metadata.put(OWNER_ID, ownerId);
 
                                 // prepare metadata to store in s3

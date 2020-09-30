@@ -998,7 +998,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
      */
     @Override
     public Try<byte[]> getPresignedObjectBytes(String presignedUrl) {
-        contextLogger.info("Invoked getPresignedObjectBytes on S3Client, presignedUrl:{}", presignedUrl);
+        contextLogger.debug("Invoked getPresignedObjectBytes on S3Client, presignedUrl:{}", presignedUrl);
         s3MetricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.GET_PRE_SIGNED_OBJECT_AS_BYTES).get()
                 .increment();
         return s3MetricRegistry.getTimer(S3MetricRegistry.S3MetricsEnum.GET_PRE_SIGNED_OBJECT_AS_BYTES).get()

@@ -98,6 +98,7 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
                 .withEngine(new GraalEngine(getVertex(), defaultLogger))
                 .withModuleContext(parent.moduleContext)
                 .withName(name)
+                .withLogger(defaultLogger)
                 .build(poolType);
 
         if (logPoolCreate) {

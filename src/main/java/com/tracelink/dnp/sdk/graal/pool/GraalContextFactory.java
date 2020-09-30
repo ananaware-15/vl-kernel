@@ -2,15 +2,13 @@ package com.tracelink.dnp.sdk.graal.pool;
 
 import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.graal.GraalEngine;
-import com.tracelink.dnp.utils.functional.Try;
+import org.apache.commons.pool2.BasePooledObjectFactory;
 import org.apache.commons.pool2.PooledObject;
-import org.apache.commons.pool2.PooledObjectFactory;
 import org.apache.commons.pool2.impl.DefaultPooledObject;
-import org.graalvm.polyglot.Context;
 
 import java.util.Map;
 
-class GraalContextFactory implements PooledObjectFactory<GraalContext> {
+class GraalContextFactory extends BasePooledObjectFactory<GraalContext> {
 
     private final GraalEngine engine;
     private final Map<String, String> contextOptions;
@@ -23,27 +21,12 @@ class GraalContextFactory implements PooledObjectFactory<GraalContext> {
     }
 
     @Override
-    public PooledObject<GraalContext> makeObject() {
-        return new DefaultPooledObject<>(engine.newContext(contextOptions, deployedAt));
+    public GraalContext create() {
+        return engine.newContext(contextOptions, deployedAt);
     }
 
     @Override
-    public void destroyObject(PooledObject<GraalContext> pooledObject) {
-        Try.run(() -> pooledObject.getObject().close());
-    }
-
-    @Override
-    public boolean validateObject(PooledObject<GraalContext> pooledObject) {
-        return true;
-    }
-
-    @Override
-    public void activateObject(PooledObject<GraalContext> pooledObject) {
-        // Nothing to do
-    }
-
-    @Override
-    public void passivateObject(PooledObject<GraalContext> pooledObject) {
-        //this will reset the context when context reset is available
+    public PooledObject<GraalContext> wrap(GraalContext context) {
+        return new DefaultPooledObject<>(context);
     }
 }

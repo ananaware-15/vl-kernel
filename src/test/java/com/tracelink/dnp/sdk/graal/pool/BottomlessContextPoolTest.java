@@ -40,6 +40,7 @@ public class BottomlessContextPoolTest {
     private static MetricTestUtils metricTestUtils;
 
     private GraalEngine graalEngine;
+    private ContextLogger logger;
     private final Map<String, Object> configMap = Maps.newHashMap();
 
     @BeforeClass
@@ -52,14 +53,14 @@ public class BottomlessContextPoolTest {
         metricTestUtils = new MetricTestUtils();
 
         Vertx vertx = PowerMockito.mock(Vertx.class);
-        ContextLogger contextLogger = PowerMockito.mock(ContextLogger.class);
+        logger = PowerMockito.mock(ContextLogger.class);
 
-        graalEngine = new GraalEngine(vertx, contextLogger);
+        graalEngine = new GraalEngine(vertx, logger);
     }
 
     @Test
     public void borrowReturnContextTest() {
-        GraalContextPool pool = new BottomlessContextPool("std", graalEngine, Maps.newHashMap(), ".");
+        GraalContextPool pool = new BottomlessContextPool("std", graalEngine, Maps.newHashMap(), ".", logger);
 
         // Borrow a context
         Try<GraalContext> contextTry = pool.borrowContext();
@@ -94,7 +95,7 @@ public class BottomlessContextPoolTest {
         configMap.put("jsContextMaxTotal", maxTotal);
         configMap.put("jsContextOptions", Json.encode(jsContextOptions));
 
-        BottomlessContextPool pool = new BottomlessContextPool("std", graalEngine, configMap, ".");
+        BottomlessContextPool pool = new BottomlessContextPool("std", graalEngine, configMap, ".", logger);
         assertThat(pool.borrowContext().isSuccess(), is(true));
 
         Map<String, Object> cfg = pool.getConfig();

@@ -1,12 +1,14 @@
 package com.tracelink.dnp.sdk.graal.pool;
 
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.graal.GraalContextPool;
 import com.tracelink.dnp.sdk.graal.GraalContextPoolBuilder;
 import com.tracelink.dnp.sdk.graal.GraalEngine;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.utils.ContextLoggerOutputStream;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
@@ -14,9 +16,11 @@ import io.vertx.core.json.JsonObject;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
+import org.apache.commons.pool2.impl.AbandonedConfig;
 import org.apache.commons.pool2.impl.GenericObjectPool;
 import org.apache.commons.pool2.impl.GenericObjectPoolConfig;
 
+import java.io.PrintWriter;
 import java.util.Map;
 import java.util.function.ToDoubleFunction;
 
@@ -26,11 +30,12 @@ import static org.apache.commons.collections4.MapUtils.getLong;
 public class StandardContextPool extends ContextPoolBase implements GraalContextPool {
 
     public static final int DEFAULT_MAX_TOTAL = 30;
-    public static final int DEFAULT_MIN_IDLE = 5;
+    public static final int DEFAULT_MIN_IDLE = 1;
     public static final int DEFAULT_MAX_IDLE = DEFAULT_MAX_TOTAL;
     public static final long DEFAULT_IDLE_TIME_MS = 30L * 60L * 1000L;          // 30 minutes
     private static final long EVICTION_RUNS_PERIOD_MS = 5L * 60L * 1000L;       // 5 minutes
     private static final long BORROW_BLOCK_TIMEOUT_MS = 1000;
+    private static final int ABANDON_TIMEOUT_SEC = 2 * 60;
 
     private final GenericObjectPool<GraalContext> contextPool;
     private final Map<String, Object> configMap;
@@ -42,8 +47,14 @@ public class StandardContextPool extends ContextPoolBase implements GraalContext
      * @param engine     - Graal engine
      * @param configMap  - Configuration
      * @param deployedAt - Location of the module's deployment
+     * @param logger     - Context logger
      */
-    public StandardContextPool(String name, GraalEngine engine, Map<String, Object> configMap, String deployedAt) {
+    public StandardContextPool(String name,
+                               GraalEngine engine,
+                               Map<String, Object> configMap,
+                               String deployedAt,
+                               ContextLogger logger) {
+        super(logger);
 
         int maxTotal = getInteger(configMap, "jsContextMaxTotal", DEFAULT_MAX_TOTAL);
 
@@ -55,7 +66,8 @@ public class StandardContextPool extends ContextPoolBase implements GraalContext
         config.setMinIdle(getInteger(configMap, "jsContextMinIdle", DEFAULT_MIN_IDLE));
         config.setMaxIdle(getInteger(configMap, "jsContextMaxIdle", DEFAULT_MAX_IDLE));
         config.setMaxTotal(maxTotal);
-        config.setMinEvictableIdleTimeMillis(
+        config.setMinEvictableIdleTimeMillis(DEFAULT_IDLE_TIME_MS * 20L);
+        config.setSoftMinEvictableIdleTimeMillis(
                 getLong(configMap, "jsContextIdleEvictMs", DEFAULT_IDLE_TIME_MS));
 
         Map<String, String> contextOptions =
@@ -73,6 +85,14 @@ public class StandardContextPool extends ContextPoolBase implements GraalContext
                 "poolConfig", JsonObject.mapFrom(config).getMap(),
                 "contextOptions", contextOptions
         );
+
+        AbandonedConfig abandonedConfig = new AbandonedConfig();
+        abandonedConfig.setLogAbandoned(true);
+        abandonedConfig.setLogWriter(new PrintWriter(new ContextLoggerOutputStream(logger)));
+        abandonedConfig.setRequireFullStackTrace(true);
+        abandonedConfig.setRemoveAbandonedOnMaintenance(true);
+        abandonedConfig.setRemoveAbandonedTimeout(ABANDON_TIMEOUT_SEC);
+        contextPool.setAbandonedConfig(abandonedConfig);
 
         addGauge(name, "numActive", GenericObjectPool::getNumActive);
         addGauge(name, "numIdle", GenericObjectPool::getNumIdle);

@@ -62,7 +62,7 @@ import static java.lang.String.format;
 public class TLKernelVerticle extends TLBaseVerticle {
 
     private static String bucket_name = "";
-    private static final String JS_MODULE = "js";
+    private static final String JS_MODULE = "javascript";
     private final String currentDir = System.getProperty("user.dir");
     private static final String JS_ARTIFACT_BUCKET = "jsArtifactBucket";
     private static final String DEFAULT_JS_BUCKET = StringUtils.join(EnvironmentUtils.getValue("cluster",

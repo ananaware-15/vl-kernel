@@ -230,7 +230,7 @@ public class S3ClientJs {
                             description = "Message specific suffix string to be appended to keyPrefix"),
                     @JsParameter(type = JsTLObject.class,
                             name = "data",
-                            description = "A typed array or an ArrayBuffer wrapping a ByteBuffer to be uploaded")
+                            description = "ArrayBuffer to upload")
             },
             returnType = @JsReturnType(type = JsPutObjectResponse.class,
                     description = "An object containing the information returned by Amazon S3"))
@@ -258,7 +258,7 @@ public class S3ClientJs {
                             description = "Message specific suffix string to be appended to keyPrefix"),
                     @JsParameter(type = JsTLObject.class,
                             name = "data",
-                            description = "A typed array or an ArrayBuffer wrapping a ByteBuffer to be uploaded"),
+                            description = "ArrayBuffer to upload"),
                     @JsParameter(type = JsS3Options.class,
                             name = "jsS3Options",
                             description = "Specific S3Options about the object to be uploaded")
@@ -301,7 +301,7 @@ public class S3ClientJs {
                     description = "An object containing the information returned by Amazon S3"))
     @HostAccess.Export
     public Value putString(String s3Type, String keyRelative, String data) {
-        return putUnmodeledObjectAsBytes(s3Type, keyRelative, Buffer.buffer(data));
+        return putUnmodeledObjectAsBytes(s3Type, keyRelative, Buffer.buffer(data.getBytes()));
     }
 
     /**
@@ -460,7 +460,10 @@ public class S3ClientJs {
                     description = "An object containing the information returned by Amazon S3"))
     @HostAccess.Export
     public Value updateString(String s3Type, String keyRelative, String data) {
-        return updateUnmodeledObjectAsBytes(s3Type, keyRelative, Buffer.buffer(data));
+        S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
+        var result = delegate.updateString(s3TypeEnum, keyRelative, data)
+                .map(JsPutObjectResponse::fromAwsResponse);
+        return jsJava.toPromiseJson(result);
     }
 
     /**

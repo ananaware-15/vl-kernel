@@ -67,7 +67,7 @@ public class DnpContextJs implements TLContext {
     public DnpContextJs init(GraalContext context) {
         context.getBindings(JsUtils.LANG).putMember("log", logger);
         context.uncachedEval(Source.create(JsUtils.LANG, loadResource("/js/polyfill/console.js")));
-        this.jsJava.init(context.getContext());
+        this.jsJava.init(context);
         this.context = context;
         return this;
     }

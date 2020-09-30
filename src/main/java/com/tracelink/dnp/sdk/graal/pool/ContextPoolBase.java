@@ -5,9 +5,16 @@ import com.tracelink.dnp.sdk.graal.GraalContextPool;
 import io.vertx.core.json.JsonObject;
 
 import java.time.Instant;
+import java.util.Optional;
 
-public abstract class ContextPoolBase implements GraalContextPool {
+abstract class ContextPoolBase implements GraalContextPool {
+    final ContextLogger logger;
+
     private long lastLogTime = 0;
+
+    ContextPoolBase(ContextLogger logger) {
+        this.logger = logger;
+    }
 
     @Override
     public void logInfo(ContextLogger logger) {
@@ -18,6 +25,7 @@ public abstract class ContextPoolBase implements GraalContextPool {
                     .put("stats", getStats())
                     .encode();
 
+            logger = Optional.ofNullable(logger).orElse(this.logger);
             logger.info("ContextPool : " + info);
             lastLogTime = now;
         }

@@ -35,6 +35,7 @@ public class GraalContextPoolHub {
                         .withEngine(new GraalEngine(vertx, contextLogger))
                         .withModuleContext(moduleContext)
                         .withName(key)
+                        .withLogger(contextLogger)
                         .build(poolType));
     }
 }

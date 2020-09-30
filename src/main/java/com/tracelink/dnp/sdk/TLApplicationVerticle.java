@@ -296,7 +296,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         protected void onConfigChange(Map<String, Object> configMap) {
         }
 
-        private Single<InternalDelegate> initialize(ModuleContext moduleContext) {
+        protected Single<InternalDelegate> initialize(ModuleContext moduleContext) {
             return Try.of(() -> {
                 defaultLogger.info("Initializing delegate " + this.getClass().getName());
                 initialSettings = new InitialSettings(moduleContext.getConfigMap(), moduleContext);

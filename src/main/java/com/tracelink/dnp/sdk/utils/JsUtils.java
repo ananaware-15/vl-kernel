@@ -6,6 +6,7 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import com.tracelink.dnp.utils.parser.Yaml;
+import io.reactivex.Single;
 import org.apache.commons.io.FileUtils;
 import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -95,48 +96,16 @@ public class JsUtils {
     }
 
     /**
-     * Retrieve module.js file location from opus-module-def.yml
+     * Load opus-module-def.yml file.
+     *
      * @param deploymentLocation moduleContext.deployedAt()
-     * @return Application module location
+     * @return the java script module info.
      */
-    public static Try<String> getAppModuleFile(String deploymentLocation) {
+    public static Single<DnpJsYml> loadModuleDefinition(String deploymentLocation) {
         String opusModuleDef = StringUtils.join(deploymentLocation, "/", OPUS_MODULE_DEF_YML);
         return Try.of(() -> FileUtils.readFileToString(new File(opusModuleDef), Charset.defaultCharset()))
                 .flatMap(yml -> Yaml.IMPL.decodeValueRelaxed(yml, DnpJsYml.class))
-                .map(module -> module.getModuleAnnotationData().getEntry())
-                .map(module -> StringUtils.join(deploymentLocation, "/", module));
-    }
-
-    /**
-     * @param fromJsDirectory the directory where the java script module can be found.
-     * @return the java script module info.
-     */
-    public static Try<Map<String, DnpJsYml>> getModulesInfo(String fromJsDirectory) {
-        String sourceDirectory = fromJsDirectory.endsWith("/")
-                                 ? fromJsDirectory
-                                 : fromJsDirectory + "/";
-        String fileExtension = OPUS_MODULE_DEF_YML;
-        String fileExtensionWithPath = "/" + fileExtension;
-        try (Stream<Path> jsPaths = Files.walk(Paths.get(Objects.requireNonNull(sourceDirectory)))) {
-            return Try.of(() -> {
-                //group by module name
-                Function<File, String> classifier = file -> StringUtils.defaultString(
-                        StringUtils.substringBetween(file.getAbsolutePath(), sourceDirectory, fileExtensionWithPath));
-                //for each module get the YML file
-                Function<File, DnpJsYml> mapper = file ->
-                        Try.of(() -> FileUtils.readFileToString(file, Charset.defaultCharset()))
-                                .flatMap(yml -> Yaml.IMPL.decodeValueRelaxed(yml, DnpJsYml.class))
-                                .onFailure(Throwable::printStackTrace)
-                                .orElseThrow(RuntimeException::new);
-
-                return jsPaths
-                        .filter(path -> path.endsWith(fileExtension))
-                        .map(Path::toFile)
-                        .collect(Collectors.toMap(classifier, mapper));
-            });
-        } catch (IOException exception) {
-            return Try.failure(exception);
-        }
+                .toSingle();
     }
 
     public static String getJarResourceFullPath(String jarResourceRelativePath) {

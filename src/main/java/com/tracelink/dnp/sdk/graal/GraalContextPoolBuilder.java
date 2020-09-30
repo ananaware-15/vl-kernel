@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.graal;
 
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.graal.pool.BottomlessContextPool;
 import com.tracelink.dnp.sdk.graal.pool.SingletonContextPool;
@@ -25,6 +26,7 @@ public class GraalContextPoolBuilder {
     private String deployedAt;
     private Map<String, Object> config = Maps.newHashMap();
     private String name;
+    private ContextLogger logger;
 
     GraalContextPoolBuilder() {
     }
@@ -77,6 +79,17 @@ public class GraalContextPoolBuilder {
     }
 
     /**
+     * Set the logger for the pool.
+     *
+     * @param logger - Context logger
+     * @return The current builder instance, for chaining
+     */
+    public GraalContextPoolBuilder withLogger(ContextLogger logger) {
+        this.logger = logger;
+        return this;
+    }
+
+    /**
      * Create the context pool.
      *
      * @param poolType - Pool type
@@ -93,15 +106,15 @@ public class GraalContextPoolBuilder {
         switch (poolType) {
             case STANDARD:
             default:
-                pool = new StandardContextPool(name, engine, config, deployedAt);
+                pool = new StandardContextPool(name, engine, config, deployedAt, logger);
                 break;
 
             case BOTTOMLESS:
-                pool = new BottomlessContextPool(name, engine, config, deployedAt);
+                pool = new BottomlessContextPool(name, engine, config, deployedAt, logger);
                 break;
 
             case SINGLETON:
-                pool = new SingletonContextPool(name, engine, config, deployedAt);
+                pool = new SingletonContextPool(name, engine, config, deployedAt, logger);
                 break;
         }
 

@@ -31,19 +31,19 @@ import static org.junit.Assert.assertThat;
 public class SingletonContextPoolTest {
 
     private GraalEngine graalEngine;
+    private ContextLogger logger;
     private final Map<String, Object> configMap = Maps.newHashMap();
 
     @Before
     public void beforeEach() {
         Vertx vertx = PowerMockito.mock(Vertx.class);
-        ContextLogger contextLogger = PowerMockito.mock(ContextLogger.class);
-
-        graalEngine = new GraalEngine(vertx, contextLogger);
+        logger = PowerMockito.mock(ContextLogger.class);
+        graalEngine = new GraalEngine(vertx, logger);
     }
 
     @Test
     public void borrowReturnContextTest() {
-        GraalContextPool pool = new SingletonContextPool("std", graalEngine, Maps.newHashMap(), ".");
+        GraalContextPool pool = new SingletonContextPool("std", graalEngine, Maps.newHashMap(), ".", logger);
 
         // Borrow a context
         Try<GraalContext> contextTry = pool.borrowContext();
@@ -76,7 +76,7 @@ public class SingletonContextPoolTest {
         configMap.put("jsContextMaxTotal", 30);
         configMap.put("jsContextOptions", Json.encode(jsContextOptions));
 
-        GraalContextPool pool = new SingletonContextPool("std", graalEngine, configMap, ".");
+        GraalContextPool pool = new SingletonContextPool("std", graalEngine, configMap, ".", logger);
         assertThat(pool.borrowContext().isSuccess(), is(true));
 
         Map<String, Object> cfg = pool.getConfig();

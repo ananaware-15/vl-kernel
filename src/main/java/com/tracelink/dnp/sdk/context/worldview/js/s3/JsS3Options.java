@@ -4,7 +4,6 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.sdk.annotations.js.JsProperty;
 import com.tracelink.dnp.sdk.handlers.events.js.JsTLObject;
-import com.tracelink.dnp.utils.parser.Json;
 import io.vertx.core.json.JsonObject;
 
 import java.util.Map;
@@ -17,7 +16,7 @@ public class JsS3Options {
         if (json == null) {
             return null;
         }
-        return Json.decodeValue(json.encode(), S3Options.class).get();
+        return json.mapTo(S3Options.class);
     }
 
     @JsProperty(type = JsTLObject.class,

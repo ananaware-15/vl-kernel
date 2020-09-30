@@ -29,8 +29,11 @@ async function handleEvent(context, event) {
         case 'putString':
             return await putString(s3, event);
 
-        case 'updateObject':
-            return await updateObject(s3, event);
+        case 'updateModeledObject':
+            return await updateModeledObject(s3, event);
+
+        case 'updateUnmodeledObjectAsBytes':
+            return await updateUnmodeledObjectAsBytes(s3, event);
 
         case 'updateString':
             return await updateString(s3, event);
@@ -106,7 +109,7 @@ async function getString(s3, event) {
 async function putModeledObject(s3, event) {
     let result = await s3.putModeledObject(event.s3Type, event.key, event.data);
     return {
-        'result': JSON.stringify(result),
+        'good': JSON.stringify(result),
         'eTag': result.eTag,
         'expiration': result.expiration,
         'versionId': result.versionId
@@ -121,7 +124,7 @@ async function putUnmodeledObjectAsBytes(s3, event) {
     }
     let result = await s3.putUnmodeledObjectAsBytes(event.s3Type, event.key, bufView, event.s3Options);
     return {
-        'result': JSON.stringify(result),
+        'good': JSON.stringify(result),
         'eTag': result.eTag,
         'expiration': result.expiration,
         'versionId': result.versionId,
@@ -133,18 +136,18 @@ async function putUnmodeledObjectAsBytes(s3, event) {
 async function putString(s3, event) {
     let result = await s3.putString(event.s3Type, event.key, event.data);
     return {
-        'result': JSON.stringify(result),
+        'good': JSON.stringify(result),
         'eTag': result.eTag,
         'expiration': result.expiration,
         'versionId': result.versionId
     };
 }
 
-async function updateObject(s3, event) {
-    let good = await s3.updateObject(event.s3Type, event.key, event.data);
+async function updateModeledObject(s3, event) {
+    let good = await s3.updateModeledObject(event.s3Type, event.key, event.data);
     var bad;
     try {
-        bad = await s3.updateObject(event.s3Type, event.key + 'blah', event.data);
+        bad = await s3.updateModeledObject(event.s3Type, event.key + 'blah', event.data);
     } catch (error) {
         bad = 'Error: ' + error
     }
@@ -155,6 +158,29 @@ async function updateObject(s3, event) {
         'eTag': good.eTag,
         'expiration': good.expiration,
         'versionId': good.versionId
+    };
+}
+
+async function updateUnmodeledObjectAsBytes(s3, event) {
+    var buf = new ArrayBuffer(event.data.length*2); // 2 bytes for each char
+    var bufView = new Uint16Array(buf);
+    for (var i=0, strLen=event.data.length; i<strLen; i++) {
+        bufView[i] = event.data.charCodeAt(i);
+    }
+    let good = await s3.updateUnmodeledObjectAsBytes(event.s3Type, event.key, bufView, event.s3Options);
+    try {
+            bad = await s3.updateUnmodeledObjectAsBytes(event.s3Type, event.key + 'blah', bufView, event.s3Options);
+        } catch (error) {
+            bad = 'Error: ' + error
+        }
+    return {
+        'good': JSON.stringify(good),
+        'bad': bad,
+        'eTag': good.eTag,
+        'expiration': good.expiration,
+        'versionId': good.versionId,
+        'dataToStore': String.fromCharCode.apply(null, bufView),
+        's3Options': event.s3Options
     };
 }
 

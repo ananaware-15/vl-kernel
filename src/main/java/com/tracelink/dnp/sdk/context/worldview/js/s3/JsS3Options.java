@@ -14,10 +14,8 @@ public class JsS3Options {
     private int maxKeysToList;
 
     /**
-     * Convert JsonObject to S3Options.
-     *
-     * @param json - JsonObject to convert
-     * @return S3Options
+     * @param json the jason  to be converted.
+     * @return a S3Options object.
      */
     public static S3Options toS3Options(JsonObject json) {
         return Optional.ofNullable(json).map(obj -> obj.mapTo(S3Options.class)).orElse(null);

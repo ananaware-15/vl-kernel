@@ -8,6 +8,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
+import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.S3MetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
@@ -89,7 +90,7 @@ public abstract class BaseS3Client {
 
     boolean isLinkingOn;
     Set<String> linkingOffObjectTypes;
-    protected Set<String> networkNodeIds;
+    TLAuthzTokenClient tokenClient;
 
     // type of buckets supported
     protected static final List<Class<? extends IS3Category>> S3_BUCKET_TYPE_CLASSES =
@@ -116,9 +117,9 @@ public abstract class BaseS3Client {
         this.s3MetricRegistry = s3MetricRegistry;
         this.wvAccessControls = wvAccessControls;
 
-        //TODO
-//        this.isLinkingOn = isLinkingOn;
-//        this.linkingOffObjectTypes = linkingOffObjectTypes;
+        this.isLinkingOn = wvAccessControls.isLinkingOn();
+        this.linkingOffObjectTypes = wvAccessControls.getLinkingOffObjectTypes();
+        this.tokenClient = wvAccessControls.getTokenClient();
 
         this.presigner = S3Presigner.builder()
                 .credentialsProvider(clientConfig.getCredentialsProvider())
@@ -565,17 +566,35 @@ public abstract class BaseS3Client {
     }
 
     protected boolean hasOwnerAccess(String keyRelative, String ownerId) {
-        // this is just a place holder for now
-        // TODO: Need to compute result based on AuthZ token
-        boolean result = true;
+        contextLogger.debug("Checking if the user has owner access on key:{}", keyRelative);
+        boolean result = false;
+
+        if (isNull(tokenClient)) {
+            contextLogger.debug("tokenClient is null, hence returning false");
+            return false;
+        }
+
+        if (!isEmpty(ownerId)) {
+            result = ownerId.equals(tokenClient.getNetworkNodeId());
+        }
+
         contextLogger.debug("Checking if the user has owner access on key:{}, result:{}", keyRelative, result);
         return result;
     }
 
     protected boolean hasPartnerAccess(String keyRelative, String partnerNodeId) {
-        // this is just a place holder for now
-        // TODO: Need to compute result based on AuthZ token
-        boolean result = true;
+        contextLogger.debug("Checking if the user has partner access on key:{}", keyRelative);
+        boolean result = false;
+
+        if (isNull(tokenClient)) {
+            contextLogger.debug("tokenClient is null, hence returning false");
+            return false;
+        }
+
+        if (!isEmpty(ownerId) && !isEmpty(application)) {
+            result = tokenClient.getMembershipNetworkNodeId(ownerId, application).contains(partnerNodeId);
+        }
+
         contextLogger.debug("Checking if the user has partner access on key:{}, result:{}", keyRelative, result);
         return result;
     }
@@ -721,10 +740,6 @@ public abstract class BaseS3Client {
 
     private Single<Boolean> hasAccessToS3Object(S3TypeEnum s3TypeEnum, S3Object s3Object) {
         return getObjectMetadata(getBucketByType(s3TypeEnum), s3Object.key())
-                .map(metadata -> {
-                    System.out.println(metadata);
-                    return metadata;
-                })
                 .map(this::convertMetadataKeysToCamelCase)
                 .map(camelCaseMetadata -> {
                     // if user does not have access

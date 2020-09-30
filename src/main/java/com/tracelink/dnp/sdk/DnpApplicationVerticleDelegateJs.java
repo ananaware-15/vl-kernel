@@ -15,6 +15,7 @@ import com.tracelink.dnp.sdk.models.js.DnpJsYml;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.module.js.DnpApplicationModuleHolderJs;
 import com.tracelink.dnp.sdk.utils.JsUtils;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
@@ -23,6 +24,7 @@ import io.reactivex.Single;
 import io.vertx.core.json.Json;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.NotImplementedException;
+import org.apache.commons.lang3.StringUtils;
 
 import java.util.List;
 import java.util.Map;
@@ -34,12 +36,21 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
 
     private GraalContextPoolBuilder.PoolType poolType;
     private boolean logPoolCreate = true;
+    private DnpJsYml moduleDefinition = null;
 
     DnpApplicationVerticleDelegateJs(TLApplicationVerticle parent) {
         super(parent);
 
         FileMonitor.getInstance().initialize(parent.getVertx(), JS_DIRECTORY, defaultLogger);
         processConfigChange(parent.moduleContext.getConfigMap());
+    }
+
+    @Override
+    protected Single<TLApplicationVerticle.InternalDelegate> initialize(ModuleContext moduleContext) {
+        return super.initialize(moduleContext)
+                .flatMap(x -> JsUtils.loadModuleDefinition(moduleContext.getDeployedAt()))
+                .doOnSuccess(def -> moduleDefinition = def)
+                .map(x -> this);
     }
 
     @Override
@@ -146,13 +157,10 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
 
     protected Completable registerEventHandlers(JsonObject configMapAsJsonObject,
                                                 List<Class> handlersClasses) {
-        return JsUtils.getModulesInfo(parent.moduleContext.getDeployedAt())
-                .map(Map::values)
-                .map(ymls -> ymls.stream()
-                        .map(DnpJsYml::getHandlers)
-                        .flatMap(List::stream)
-                        .collect(Collectors.toList())
-                ).toSingle()
+
+        return Try.ofNullable(moduleDefinition)
+                .map(DnpJsYml::getHandlers)
+                .toSingle()
                 .flatMapCompletable(handlersInfo -> Observable.fromIterable(handlersInfo)
                         .flatMapCompletable(handlerInfo ->
                                 createAndRegisterProcessor(handlerInfo, configMapAsJsonObject)
@@ -186,9 +194,10 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
     }
 
     protected Completable registerApplicationModules(ModuleContext moduleContext, List<Class> modulesClasses) {
-        return JsUtils.getAppModuleFile(moduleContext.getDeployedAt())
+        return Try.ofNullable(moduleDefinition)
+                .map(def -> def.getModuleAnnotationData().getEntry())
                 .toSingle()
-                .map(appModuleFile -> new DnpApplicationModuleHolderJs(moduleContext.getModuleName(),
+                .map(appModuleFile -> new DnpApplicationModuleHolderJs(moduleContext,
                         appModuleFile, createGraalContextPool(moduleContext.getModuleName())))
                 .map(appModuleHolders::add)
                 .ignoreElement()

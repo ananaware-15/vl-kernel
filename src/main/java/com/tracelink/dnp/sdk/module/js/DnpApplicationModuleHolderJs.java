@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.module.js;
 
 import com.tracelink.dnp.api.context.TLContext;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.graal.GraalContextPool;
 import com.tracelink.dnp.sdk.graal.JsEntity;
@@ -8,8 +9,6 @@ import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
 import org.apache.commons.lang3.StringUtils;
-
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_JS_APP_MODULE;
 
 public class DnpApplicationModuleHolderJs implements TLApplicationModuleHolder {
     private final String applicationModuleName;
@@ -19,16 +18,16 @@ public class DnpApplicationModuleHolderJs implements TLApplicationModuleHolder {
     /**
      * Construct DnpApplicationModuleHolderJs.
      *
-     * @param applicationModuleName the application name
-     * @param deploymentLocation    the directory for the java script source file
-     * @param graalContextPool      the graal context pool
+     * @param moduleContext    - Module context the application name
+     * @param appModuleFile    - Name of the module entry point file
+     * @param graalContextPool - The graal context pool
      */
-    public DnpApplicationModuleHolderJs(String applicationModuleName,
-                                        String deploymentLocation,
+    public DnpApplicationModuleHolderJs(ModuleContext moduleContext,
+                                        String appModuleFile,
                                         GraalContextPool graalContextPool) {
 
-        this.applicationModuleName = applicationModuleName;
-        this.jsModule = new JsModule(deploymentLocation);
+        this.applicationModuleName = moduleContext.getModuleName();
+        this.jsModule = new JsModule(StringUtils.join(moduleContext.getDeployedAt(), "/", appModuleFile));
         this.graalContextPool = graalContextPool;
     }
 

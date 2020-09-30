@@ -7,16 +7,20 @@ import com.tracelink.dnp.sdk.handlers.events.js.JsTLObject;
 import io.vertx.core.json.JsonObject;
 
 import java.util.Map;
+import java.util.Optional;
 
 public class JsS3Options {
     private Map<String, String> metadataForUnmodeledObject;
     private int maxKeysToList;
 
+    /**
+     * Convert JsonObject to S3Options.
+     *
+     * @param json - JsonObject to convert
+     * @return S3Options
+     */
     public static S3Options toS3Options(JsonObject json) {
-        if (json == null) {
-            return null;
-        }
-        return json.mapTo(S3Options.class);
+        return Optional.ofNullable(json).map(obj -> obj.mapTo(S3Options.class)).orElse(null);
     }
 
     @JsProperty(type = JsTLObject.class,

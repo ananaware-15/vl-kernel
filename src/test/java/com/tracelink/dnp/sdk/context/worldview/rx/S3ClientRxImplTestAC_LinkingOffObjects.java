@@ -101,7 +101,7 @@ public class S3ClientRxImplTestAC_LinkingOffObjects extends S3ClientTestBaseAC {
 
         Map<String, String> metadata = new HashMap<>();
         metadata.put("schemaId", "dog-schema.json");
-        metadata.put("schemaVersion", "1");
+        metadata.put("objectTypeSchemaVersion", "1");
         metadata.put("ownerId", "tracelink");
         metadata.put("objectType", "dog-schema");
         metadata.put("partnerNodeId", client1_networkNodeId1);
@@ -122,7 +122,7 @@ public class S3ClientRxImplTestAC_LinkingOffObjects extends S3ClientTestBaseAC {
 
         JsonObject jsonObject = new JsonObject()
                 .put("schemaId", "dog-schema.json")
-                .put("schemaVersion", 1)
+                .put("objectTypeSchemaVersion", 1)
                 .put("objectType", "dog-schema")
                 .put("data", new JsonObject()
                         .put("partnerNodeId", client1_networkNodeId1)

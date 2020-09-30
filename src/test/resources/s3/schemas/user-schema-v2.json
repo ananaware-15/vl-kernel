@@ -7,6 +7,7 @@
   "schemaVersion": 1,
   "dataVersion": 2,
   "objectType": "user-schema",
+  "objectTypeSchemaVersion": 2,
   "javaInterfaces": [
     "com.tracelink.dnp.api.TLObject",
     "com.tracelink.dnp.api.TLPersistence"
@@ -26,6 +27,9 @@
       "type": "integer",
       "description": "version of the data",
       "example": "1"
+    },
+    "objectTypeSchemaVersion": {
+      "type": "integer"
     },
     "creationDateTime": {
       "type": "number",

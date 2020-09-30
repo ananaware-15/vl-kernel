@@ -115,12 +115,14 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         Mockito.when(dnpContextRxMock.policy()).thenReturn(dnpPolicyClientRxImplMock);
 
         TLAuthzTokenClient tokenClientMock = Mockito.mock(TLAuthzTokenClient.class);
+        Mockito.when(tokenClientMock.getNetworkNodeId()).thenReturn(ownerId);
+
         boolean isLinkingOn = false;
         Set<String> linkingOffObjectTypes = new HashSet<>();
 
-        WvAccessControls wvAccessControls = WvAccessControls.create(tokenClientMock,isLinkingOn, linkingOffObjectTypes);
+        WvAccessControls wvAccessControls = WvAccessControls.create(tokenClientMock, isLinkingOn, linkingOffObjectTypes);
 
-       // s3ClientRxUnderTest = new S3ClientRxFactory(dnpContextRxMock, moduleContext,Vertx.vertx()).createClient();
+        // s3ClientRxUnderTest = new S3ClientRxFactory(dnpContextRxMock, moduleContext,Vertx.vertx()).createClient();
         S3ClientRxImpl s3ClientRx = new S3ClientRxImpl(
                 Vertx.vertx(),
                 DnpHeaderDataAdapter.from(eventHeadersMock),
@@ -139,7 +141,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         Map<String, String> metadata = new HashMap<>();
         metadata.put("ownerId", ownerId);
         metadata.put("schemaId", "user-schema.json");
-        metadata.put("schemaVersion", "1");
+        metadata.put("objectTypeSchemaVersion", "1");
         PowerMockito.doReturn(Single.just(metadata))
                 .when(s3ClientRxUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
 
@@ -147,7 +149,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         String testKey1 = "test-json-object";
         JsonObject jsonObject = new JsonObject()
                 .put("schemaId", "user-schema.json")
-                .put("schemaVersion", 1)
+                .put("objectTypeSchemaVersion", 1)
                 .put("data", new JsonObject()
                         .put("firstName", "Mickey")
                         .put("lastName", "Mouse")
@@ -495,7 +497,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
         JsonObject jsonObject = new JsonObject()
                 .put("schemaId", "user-schema.json")
-                .put("schemaVersion", 1)
+                .put("objectTypeSchemaVersion", 1)
                 .put("dataVersion", 123)
                 .put("description", "hello world")
                 .put("data", new JsonObject()
@@ -555,7 +557,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
         // must contain all the metadata attributes
         Assert.assertTrue(out2[0].containsKey("schemaId"));
-        Assert.assertTrue(out2[0].containsKey("schemaVersion"));
+        Assert.assertTrue(out2[0].containsKey("objectTypeSchemaVersion"));
         Assert.assertTrue(out2[0].containsKey("dataVersion"));
         Assert.assertTrue(out2[0].containsKey("description"));
     }
@@ -566,7 +568,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         String testKey = "testPutModeledData_InvalidJsonData";
         JsonObject jsonObject = new JsonObject()
                 .put("schemaId", "user-schema.json")
-                .put("schemaVersion", 1)
+                .put("objectTypeSchemaVersion", 1)
                 .put("data", new JsonObject()
                         .put("firstName", "Donald")
                         .put("lastName", "Duck")
@@ -601,7 +603,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         String testKey = "testPutModeledData_InvalidSchemaId";
         JsonObject jsonObject = new JsonObject()
                 .put("schemaId", "invalid-user-schema.json")
-                .put("schemaVersion", 1)
+                .put("objectTypeSchemaVersion", 1)
                 .put("data", new JsonObject()
                         .put("firstName", "Donald")
                         .put("lastName", "Duck")
@@ -639,7 +641,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         String testKey = "testPutModeledData_InvalidSchemaVersion";
         JsonObject jsonObject = new JsonObject()
                 .put("schemaId", "user-schema.json")
-                .put("schemaVersion", 10)
+                .put("objectTypeSchemaVersion", 10)
                 .put("data", new JsonObject()
                         .put("firstName", "Donald")
                         .put("lastName", "Duck")
@@ -728,7 +730,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         String testKey = "test-json-object";
         JsonObject jsonObject = new JsonObject()
                 .put("schemaId", "user-schema.json")
-                .put("schemaVersion", 1)
+                .put("objectTypeSchemaVersion", 1)
                 .put("data", new JsonObject()
                         .put("firstName", "New Mickey")
                         .put("lastName", "Mouse")
@@ -792,14 +794,14 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         Map<String, String> metadata = new HashMap<>();
         metadata.put("ownerId", ownerId);
         metadata.put("schemaId", "user-schema.json");
-        metadata.put("schemaVersion", "1");
+        metadata.put("objectTypeSchemaVersion", "1");
         PowerMockito.doReturn(Single.just(metadata))
                 .when(s3ClientRxUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
 
         // same schema version
         JsonObject jsonObjectV1 = new JsonObject()
                 .put("schemaId", "user-schema.json")
-                .put("schemaVersion", 1)
+                .put("objectTypeSchemaVersion", 1)
                 .put("data", new JsonObject()
                         .put("firstName", "New Mickey")
                         .put("lastName", "Mouse")
@@ -833,14 +835,14 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         metadata = new HashMap<>();
         metadata.put("ownerId", ownerId);
         metadata.put("schemaId", "user-schema.json");
-        metadata.put("schemaVersion", "1");
+        metadata.put("objectTypeSchemaVersion", "1");
         PowerMockito.doReturn(Single.just(metadata))
                 .when(s3ClientRxUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
 
         // higher schema version
         JsonObject jsonObjectV2 = new JsonObject()
                 .put("schemaId", "user-schema.json")
-                .put("schemaVersion", 2)
+                .put("objectTypeSchemaVersion", 2)
                 .put("data", new JsonObject()
                         .put("firstName", "New Mickey")
                         .put("lastName", "Mouse")
@@ -876,7 +878,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         metadata = new HashMap<>();
         metadata.put("ownerId", ownerId);
         metadata.put("schemaId", "user-schema.json");
-        metadata.put("schemaVersion", "2");
+        metadata.put("objectTypeSchemaVersion", "2");
         PowerMockito.doReturn(Single.just(metadata))
                 .when(s3ClientRxUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
 
@@ -900,13 +902,13 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         metadata = new HashMap<>();
         metadata.put("ownerId", ownerId);
         metadata.put("schemaId", "user-schema.json");
-        metadata.put("schemaVersion", "2");
+        metadata.put("objectTypeSchemaVersion", "2");
         PowerMockito.doReturn(Single.just(metadata))
                 .when(s3ClientRxUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
 
         JsonObject jsonObjectV2WithInvalidSchemaId = new JsonObject()
                 .put("schemaId", "invalid-user-schema.json")
-                .put("schemaVersion", 2)
+                .put("objectTypeSchemaVersion", 2)
                 .put("data", new JsonObject()
                         .put("firstName", "New Mickey")
                         .put("lastName", "Mouse")
@@ -944,7 +946,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         String testKey = "test-json-object";
         JsonObject jsonObject = new JsonObject()
                 .put("schemaId", "user-schema.json")
-                .put("schemaVersion", 1)
+                .put("objectTypeSchemaVersion", 1)
                 .put("data", new JsonObject()
                         .put("firstName", "New Mickey")
                         .put("lastName", "Mouse")
@@ -979,7 +981,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         String testKey = "invalid-json-object";
         JsonObject jsonObject = new JsonObject()
                 .put("schemaId", "user-schema.json")
-                .put("schemaVersion", 1)
+                .put("objectTypeSchemaVersion", 1)
                 .put("data", new JsonObject()
                         .put("firstName", "New Mickey")
                         .put("lastName", "Mouse")

@@ -67,7 +67,7 @@ public abstract class BaseS3Client {
     protected static final String OWNER_ID = "ownerId";
     protected static final String PARTNER_NODE_ID = "partnerNodeId";
     protected static final String SCHEMA_ID = "schemaId";
-    protected static final String SCHEMA_VERSION = "schemaVersion";
+    protected static final String SCHEMA_VERSION = "objectTypeSchemaVersion";
     protected static final String OBJECT_TYPE = "objectType";
 
     protected Map<String, S3BucketConfiguration> bucketMap;
@@ -498,24 +498,15 @@ public abstract class BaseS3Client {
     protected int getSchemaVersionFromJsonObject(JsonObject jsonObject) throws BadRequestException {
         // check if null
         if (jsonObject == null || !jsonObject.containsKey(SCHEMA_VERSION)) {
-            throw new BadRequestException("jsonObject or schemaVersion in jsonObject is null");
+            throw new BadRequestException("jsonObject or objectTypeSchemaVersion in jsonObject is null");
         }
 
         // check if schemaVersion and is blank
         Integer schemaVersion = MapUtils.getInteger(jsonObject.getMap(), SCHEMA_VERSION);
         if (schemaVersion == null) {
-            throw new BadRequestException("schemaVersion is blank");
+            throw new BadRequestException("objectTypeSchemaVersion is blank");
         }
         return schemaVersion;
-    }
-
-    /**
-     * Check if access control flag is enabled in S3 configuration
-     *
-     * @return true if exists and enabled, else false
-     */
-    protected boolean isAccessControlEnabled() {
-        return isNull(s3Configuration) ? false : s3Configuration.getEnableAccessControl();
     }
 
     /**
@@ -696,7 +687,7 @@ public abstract class BaseS3Client {
             throw new BadRequestException("Invalid schemaVersion=" + schemaId
                     + " : either the schemaVersion that was passed or fetched from metadata is empty");
         }
-        int schemaVersionFromMetadata = Try.of(() -> Integer.parseInt(metadata.get("schemaVersion")))
+        int schemaVersionFromMetadata = Try.of(() -> Integer.parseInt(metadata.get(SCHEMA_VERSION)))
                 .orElseThrow(throwable -> new BadRequestException("Invalid schemaVersion=" + schemaVersion
                         + " : failed to parse schemaVersion from metadata"));
 

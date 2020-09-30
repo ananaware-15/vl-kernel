@@ -109,7 +109,7 @@ public class DnpContextRxImpl implements DnpContextRx {
                                                    Map<WVCacheConfigurationSettings, MemcachedClientDelegate>
                                                        memcachedClientDelegateMap) {
         if (EnvironmentUtils.isWvEnabled()) {
-            return getTldb(vertx, headers, tokenClient)
+            return getTldb(vertx, headers, moduleContext, tokenClient)
                     .flatMapSingle(tldb -> getMemcachedRx(vertx, headers, memcachedClientDelegateMap)
                         .map(memcachedClientRx -> WorldviewClientRxImpl.builder()
                                 .withTLDB(tldb)
@@ -130,7 +130,9 @@ public class DnpContextRxImpl implements DnpContextRx {
 
     }
 
-    private Maybe<TLDBClientRx> getTldb(Vertx vertx, Headers headers, TLAuthzTokenClient tokenClient) {
+    private Maybe<TLDBClientRx> getTldb(Vertx vertx, Headers headers,
+                                        ModuleContext moduleContext,
+                                        TLAuthzTokenClient tokenClient) {
         String appName = headers.event().appName();
         String dataspace = headers.event().dataSpace();
         String dbName = String.format("%s-%s-db", appName, dataspace);
@@ -142,7 +144,8 @@ public class DnpContextRxImpl implements DnpContextRx {
                         .build())
                 .map(TLDBClientRxImpl::new)
                 .map(tldb -> tldb.setContext(this))
-                .map(tldb -> tldb.setTLAuthzTokenClient(tokenClient));
+                .map(tldb -> tldb.setAccessControlContext(tokenClient,
+                        moduleContext.isLinking(), moduleContext.getLinkingOff()));
     }
 
     private static S3ClientRx getS3(

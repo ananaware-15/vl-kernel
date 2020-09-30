@@ -12,6 +12,10 @@ public class JsS3Options {
     private Map<String, String> metadataForUnmodeledObject;
     private int maxKeysToList;
 
+    /**
+     * @param json the jason  to be converted.
+     * @return a S3Options object.
+     */
     public static S3Options toS3Options(JsonObject json) {
         if (json == null) {
             return null;

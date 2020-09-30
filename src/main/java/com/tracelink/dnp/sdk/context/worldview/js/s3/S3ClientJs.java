@@ -180,6 +180,7 @@ public class S3ClientJs {
      * @param s3Type      - S3 compartment type
      * @param keyRelative - Message specific suffix string to be appended to keyPrefix
      * @param data        - Data to upload
+     * @param s3Options   - Specific S3Options about the object to be uploaded
      * @return An object containing the information returned by Amazon S3
      */
     @JsFunction(description = "Uploads an object to S3",
@@ -244,6 +245,7 @@ public class S3ClientJs {
      * @param s3Type      - S3 compartment type
      * @param keyRelative - Message specific suffix string to be appended to keyPrefix
      * @param data        - bytes to upload
+     * @param s3Options   - Specific S3Options about the object to be uploaded
      * @return An object containing the information returned by Amazon S3
      */
     @JsFunction(description = "Uploads an object to S3",
@@ -335,6 +337,7 @@ public class S3ClientJs {
      * @param s3Type      - S3 compartment type
      * @param keyRelative - Message specific suffix string to be appended to keyPrefix
      * @param data        - Data to upload
+     * @param s3Options   - Specific S3Options about the object to be uploaded
      * @return An object containing the information returned by Amazon S3
      */
     @JsFunction(description = "Uploads an object to S3, will fail if object does not already exist",
@@ -399,6 +402,7 @@ public class S3ClientJs {
      * @param s3Type      - S3 compartment type
      * @param keyRelative - Message specific suffix string to be appended to keyPrefix
      * @param data        - Data to upload
+     * @param s3Options   - Specific S3Options about the object to be uploaded
      * @return An object containing the information returned by Amazon S3
      */
     @JsFunction(description = "Updates an S3 object with the data argument, "

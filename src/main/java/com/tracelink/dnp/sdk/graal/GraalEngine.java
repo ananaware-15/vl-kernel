@@ -152,7 +152,7 @@ public class GraalEngine {
      * @param deployedAt   - Location where the module is deployed, to determine the root folder directory
      * @return New Graal Context
      */
-    public Context newContext(Map<String, String> buildOptions, String deployedAt) {
+    public GraalContext newContext(Map<String, String> buildOptions, String deployedAt) {
         final List<String> allowedClasses = Arrays.asList(
                 "java.lang.System",
                 "java.time.Instant",
@@ -267,7 +267,7 @@ public class GraalEngine {
         polyfillScripts.forEach(context::eval);
         bindings.removeMember("vertx");
 
-        return context;
+        return new GraalContext(context);
     }
 
     /**

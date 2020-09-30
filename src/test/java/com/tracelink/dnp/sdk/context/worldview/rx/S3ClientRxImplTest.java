@@ -14,7 +14,6 @@ import com.tracelink.dnp.sdk.context.worldview.S3ClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientTestBase;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.common.S3MetricRegistry;
-import com.tracelink.dnp.sdk.context.worldview.factory.S3ClientRxFactory;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -27,7 +26,6 @@ import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.Assert;
-import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Ignore;
 import org.junit.Test;
@@ -56,7 +54,7 @@ import static org.junit.Assert.assertNotNull;
 /**
  * Tests for the S3ClientRxImpl class
  */
-//@Ignore("Ignored until localstack can run on cluster - TLNK-18542")
+@Ignore("Ignored until localstack can run on cluster - TLNK-18542")
 public class S3ClientRxImplTest extends S3ClientTestBase {
     static S3ClientRx s3ClientRxUnderTest;
     static String appName = "s3ClientAppRx-Tester";

@@ -41,10 +41,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     protected List<TLApplicationModuleHolder> appModuleHolders = Lists.newArrayList();
     protected List<TLEventProcessor> eventProcessors = Lists.newArrayList();
     protected List<TLMessageProcessor> messageProcessors = Lists.newArrayList();
-    protected TLDecidersRepo decidersRepo = TLDecidersRepo.getInstance();
-    protected TLActivityHandlersRepo activityHandlersRepo = TLActivityHandlersRepo.getInstance();
-    protected TLNotificationHandlersRepo notificationHandlersRepo = TLNotificationHandlersRepo.getInstance();
-    private TLMessagePipelineManager messagePipelineManager;
+    private final TLMessagePipelineManager messagePipelineManager;
 
 
     enum Type {

@@ -218,7 +218,7 @@ public class DnpActivityProcessorRxTest extends MPFTestBaseHelper {
             messageType = "app-name:activity:v1",
             messageService = "app-name:activity-service:v1"
     )
-    class Activity extends TLActivityMessageHandlerRx{
+    public static class Activity extends TLActivityMessageHandlerRx{
 
         @Override
         public Single<TLActivityMessageReturn> processMessage(DnpContextRx dnpContextRx, MPFContext mpfContext, TLObject payload) {

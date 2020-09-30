@@ -115,7 +115,7 @@ public class S3ClientJsTest extends JsTestBase {
     }
 
     @Test
-    public void getObjectTest() {
+    public void getModeledObjectTest() {
         GetObjectResponse getObjectResponse = createGetObjectResponse();
 
         ResponseBytes<GetObjectResponse> responseBytes =
@@ -146,11 +146,38 @@ public class S3ClientJsTest extends JsTestBase {
     }
 
     @Test
+    public void getUnmodeledObjectAsBytesTest() {
+        final String getStringResponse = "Hello from Mock S3!";
+        PowerMockito.when(s3Client.getUnmodeledObjectAsBytes(any(), anyString())).thenAnswer(inv -> {
+            String key = inv.getArgument(1);
+            return key.equals(eventKey) ? Maybe.just(getStringResponse.getBytes()) : Maybe.empty();
+        });
+
+        String event = createEventWithData("getUnmodeledObjectAsBytes", myTestData);
+        jsEntity.asyncExecute(event)
+                .doOnSuccess(resp -> {
+                    assertThat(resp, is(not(emptyOrNullString())));
+                    var result = respToMap(resp);
+                    Object[] good = ((List) result.get("good")).toArray();
+                    byte[] goodBytes = new byte[good.length];
+                    for (int i = 0; i < good.length; i++) {
+                        goodBytes[i] = ((Integer) good[i]).byteValue();
+                    }
+                    assertThat(goodBytes, is(getStringResponse.getBytes()));
+                    assertThat(result.get("good.contentAsString"), is(getStringResponse));
+                    assertThat(result.get("good.contentLength"), is(getStringResponse.getBytes().length));
+                    assertThat(result.get("bad"), is(""));
+                })
+                .test()
+                .assertNoErrors();
+    }
+
+    @Test
     public void getStringTest() {
         final String getStringResponse = "Hello from Mock S3!";
-        PowerMockito.when(s3Client.getString(any(), anyString())).thenAnswer(inv -> {
+        PowerMockito.when(s3Client.getUnmodeledObjectAsBytes(any(), anyString())).thenAnswer(inv -> {
             String key = inv.getArgument(1);
-            return key.equals(eventKey) ? Maybe.just(getStringResponse) : Maybe.empty();
+            return key.equals(eventKey) ? Maybe.just(getStringResponse.getBytes()) : Maybe.empty();
         });
 
         String event = createEventWithData("getString", myTestData);

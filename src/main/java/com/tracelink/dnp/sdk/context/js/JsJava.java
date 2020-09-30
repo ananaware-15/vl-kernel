@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.js;
 
+import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Single;
@@ -14,14 +15,14 @@ import java.nio.ByteBuffer;
 public class JsJava {
     private Value createPromiseFunction;
     private Value toArrayBufferFunction;
-    private Context context;
+    private GraalContext context;
 
     /**
      * Initialize the JsJava.
      *
      * @param context - GraalVM context
      */
-    public void init(Context context) {
+    public void init(GraalContext context) {
         this.createPromiseFunction = context.getBindings(JsUtils.LANG).getMember("_tlAwaitExecutor");
         this.toArrayBufferFunction = context.getBindings(JsUtils.LANG).getMember("_byteBufferToArrayBuffer");
         this.context = context;
@@ -42,6 +43,18 @@ public class JsJava {
     public Value createPromise(JsPromise jsPromise) {
         verifyContextInitialization();
         return createPromiseFunction.execute(jsPromise);
+    }
+
+    /**
+     * Converts {@code Single<ByteBuffer>} result to Value.
+     *
+     * @param result - Rx API result
+     * @return Encoded javascript promise
+     */
+    public Value toPromiseArrayBuffer(Single<ByteBuffer> result) {
+        Single<Value> encodedResult = result.map(this::toArrayBuffer);
+        JsPromiseValue executor = new JsPromiseValue(encodedResult);
+        return this.createPromise(executor);
     }
 
     /**

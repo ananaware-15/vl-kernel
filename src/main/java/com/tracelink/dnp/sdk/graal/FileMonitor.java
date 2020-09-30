@@ -26,6 +26,7 @@ public class FileMonitor {
     private ContextLogger logger;
     private Vertx vertx;
     private long taskId;
+    private boolean enabled = false;
 
     private FileMonitor() {
     }
@@ -78,15 +79,26 @@ public class FileMonitor {
     }
 
     /**
+     * Enable the FileMonitor.
+     *
+     * @param enabled - True to enable, false to disable
+     */
+    public void enable(boolean enabled) {
+        this.enabled = enabled;
+    }
+
+    /**
      * Get a notification if the given file is modified.
      *
      * @param filename - Filename to monitor
      * @param callback - Callback to invoke on change
      */
     public void notifyOnUpdate(String filename, UpdateNotificationCallback callback) {
-        filename = Path.of(filename).toAbsolutePath().normalize().toString();
-        logger.info("Adding file '{}' to watch list", filename);
-        watchedFiles.put(filename, callback);
+        if (enabled) {
+            filename = Path.of(filename).toAbsolutePath().normalize().toString();
+            logger.info("Adding file '{}' to watch list", filename);
+            watchedFiles.put(filename, callback);
+        }
     }
 
     private void poll() {

@@ -133,6 +133,12 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                         legacyDelegate.initialSettings)));
     }
 
+    @Override
+    protected void onConfigChange(Map<String, Object> configMap) {
+        super.onConfigChange(configMap);
+        internalDelegates.forEach(delegate -> delegate.onConfigChange(configMap));
+    }
+
     protected String getBasePackageForEvents() {
         return "";
     }
@@ -285,6 +291,9 @@ public class TLApplicationVerticle extends TLBaseVerticle {
             this.defaultLogger = Utils.createLogger(
                     Utils.STARTUP_DATASPACE, Utils.STARTUP_EVENTNAME, Utils.STARTUP_OWNERID,
                     this.getClass(), logLicensePlate.generateChildLicensePlate(), parent.moduleContext);
+        }
+
+        protected void onConfigChange(Map<String, Object> configMap) {
         }
 
         private Single<InternalDelegate> initialize(ModuleContext moduleContext) {

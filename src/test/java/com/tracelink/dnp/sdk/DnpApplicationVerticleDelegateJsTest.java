@@ -91,6 +91,7 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
 
     @Before
     public void beforeEach() throws Exception {
+        super.beforeEach();
 
         PrefixLookupManager prefixLookupManager = PowerMockito.mock(PrefixLookupManager.class);
         PowerMockito.when(prefixLookupManager.getPrefix(anyString(), anyString(), anyString()))

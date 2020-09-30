@@ -9,7 +9,7 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_JS_APP_MODULE;
 public class DnpJsYml {
 
     private List<JsHandlerInfo> handlers;
-    private JsTLApplicationModuleAnnotation moduleAnnotationData;
+    private JsTLApplicationModuleAnnotation moduleAnnotationData = new JsTLApplicationModuleAnnotation();
 
     public DnpJsYml() {
     }
@@ -26,8 +26,7 @@ public class DnpJsYml {
         return moduleAnnotationData;
     }
 
-    public void setModuleAnnotationData(
-            JsTLApplicationModuleAnnotation moduleAnnotationData) {
+    public void setModuleAnnotationData(JsTLApplicationModuleAnnotation moduleAnnotationData) {
         this.moduleAnnotationData = moduleAnnotationData;
     }
 
@@ -69,8 +68,8 @@ public class DnpJsYml {
         private List<String> dataObjects;
         private List<String> nonPersistentObject;
         private List<String> customActions;
-        private List<String>  uses;
-        private List<String>  policies;
+        private List<String> uses;
+        private List<String> policies;
 
         public JsTLApplicationModuleAnnotation() {
         }
@@ -107,19 +106,19 @@ public class DnpJsYml {
             this.customActions = customActions;
         }
 
-        public List<String>  getUses() {
+        public List<String> getUses() {
             return uses;
         }
 
-        public void setUses(List<String>  uses) {
+        public void setUses(List<String> uses) {
             this.uses = uses;
         }
 
-        public List<String>  getPolicies() {
+        public List<String> getPolicies() {
             return policies;
         }
 
-        public void setPolicies(List<String>  policies) {
+        public void setPolicies(List<String> policies) {
             this.policies = policies;
         }
     }

@@ -47,18 +47,20 @@ import java.util.stream.Collectors;
 /**
  * A util class for the dnp handler and module class scan
  */
-final class ScanUtils {
+@SuppressWarnings("rawtypes")
+public class ScanUtils {
 
-    private String basePackageName;
-    private ContextLogger logger;
+    private final String basePackageName;
+    private final ContextLogger logger;
 
-    protected ScanUtils(String basePackageName, ContextLogger logger) {
+    public ScanUtils(String basePackageName, ContextLogger logger) {
         this.basePackageName = basePackageName;
         this.logger = logger;
     }
 
-    protected Single<Map<Class, List<Class>>> findTLHandlerClasses(Vertx rxVertx, ModuleContext moduleContext,
-                                                                   AnnotationProcessor annotationProcessor) {
+    private Single<Map<Class, List<Class>>> findEventHandlerClasses(Vertx rxVertx,
+                                                                    ModuleContext moduleContext,
+                                                                    AnnotationProcessor annotationProcessor) {
         Function<Class, Class> groupingFunction = handlerClass -> {
             if (TLEventHandlerReactive.class.isAssignableFrom(handlerClass)) {
                 return LegacyApplicationVerticleDelegate.class;
@@ -75,7 +77,8 @@ final class ScanUtils {
             logger.error(handlerClass.getName() + " class does not extend any supported handlers");
             return Void.class;
         };
-        logger.debug("Scanning for handlers");
+
+        logger.debug("Scanning for event handlers");
         return annotationProcessor.findAnnotatedClasses(rxVertx, moduleContext.getJar(),
                 basePackageName, TLHandler.class)
                 .map(classes -> classes.stream().collect(Collectors.groupingBy(groupingFunction, Collectors.toList())))
@@ -83,8 +86,9 @@ final class ScanUtils {
                 .onErrorReturnItem(Maps.newHashMap());
     }
 
-    protected Single<Map<Class, List<Class>>> findTLApplicationModuleClasses(Vertx rxVertx, ModuleContext moduleContext,
-                                                                             AnnotationProcessor annotationProcessor) {
+    private Single<Map<Class, List<Class>>> findApplicationModuleClasses(Vertx rxVertx,
+                                                                         ModuleContext moduleContext,
+                                                                         AnnotationProcessor annotationProcessor) {
         Function<Class, Class> groupingFunction = moduleClass -> {
             if (ApplicationModule.class.isAssignableFrom(moduleClass)) {
                 return LegacyApplicationVerticleDelegate.class;
@@ -98,6 +102,7 @@ final class ScanUtils {
             logger.error(moduleClass.getName() + " class does not extend any supported modules");
             return Void.class;
         };
+
         logger.debug("Scanning for modules");
         return annotationProcessor.findAnnotatedClasses(rxVertx, moduleContext.getJar(),
                 basePackageName, TLApplicationModule.class)
@@ -113,8 +118,9 @@ final class ScanUtils {
      * @param annotationProcessor annotation scanner
      * @return map of message handler classes that grouped by different type of InternalDelegate
      */
-    protected Single<Map<Class, List<Class>>> findTLMessageHandler(Vertx rxVertx, ModuleContext moduleContext,
-                                                                   AnnotationProcessor annotationProcessor) {
+    private Single<Map<Class, List<Class>>> findMessageHandlerClasses(Vertx rxVertx,
+                                                                      ModuleContext moduleContext,
+                                                                      AnnotationProcessor annotationProcessor) {
 
         Function<Class, Class> groupingFunction = messageHandlerClass -> {
             if (TLDeciderMessageHandler.class.isAssignableFrom(messageHandlerClass)
@@ -142,15 +148,16 @@ final class ScanUtils {
     /**
      * Builds common event handler info with a map of classes.
      *
-     *
-     * @param rxVertx - Vertx module object
+     * @param rxVertx             - Vertx module object
      * @param moduleContext       - module context
      * @param annotationProcessor - annotationProcessor
      * @return Map of aplication verticle with the common evnet info
      */
     private Single<Map<Class, CommonEventHandlerHelper>> getCommonEventHandlerHelper(
-            Vertx rxVertx, ModuleContext moduleContext,
+            Vertx rxVertx,
+            ModuleContext moduleContext,
             AnnotationProcessor annotationProcessor) {
+
         Single<Map<TransitionKey, Object>> conditionsMap = buildTransitionMap(rxVertx, moduleContext,
                 annotationProcessor, TLConditionHandler.class, getConditionKeyFunction());
         Single<Map<TransitionKey, Object>> transitionsMap = buildTransitionMap(rxVertx, moduleContext,
@@ -164,30 +171,33 @@ final class ScanUtils {
     /**
      * Scans classes for annotated handlers and builds a map of everything found.
      *
-     * @param rxVertx Vertx module object
-     * @param moduleContext module context
+     * @param rxVertx             Vertx module object
+     * @param moduleContext       module context
      * @param annotationProcessor Scans annotations
-     * @param annotation Type of annotation to process
-     * @param keyFunction create a key for the handler
+     * @param annotation          Type of annotation to process
+     * @param keyFunction         create a key for the handler
      * @return Map of handlers
      */
-    protected Single<Map<TransitionKey, Object>> buildTransitionMap(Vertx rxVertx,
-                                                                    ModuleContext moduleContext,
-                                                                    AnnotationProcessor annotationProcessor,
-                                                                    Class<? extends Annotation> annotation,
-                                                                    Function<Class, TransitionKey> keyFunction) {
-        return annotationProcessor.findAnnotatedClasses(rxVertx, moduleContext.getJar(),
-                basePackageName, annotation).map(classes -> classes.stream().collect(Collectors
-                .toMap(keyFunction, transition -> Try.of(() -> transition.getDeclaredConstructor().newInstance())
-                        .getOrElseGet(Try::failure)))).map(annotationMap -> {
-                            annotationMap.entrySet().stream().filter(entry ->
-                                    entry.getValue().getClass().isAssignableFrom(Try.class))
-                                    .map(Map.Entry::getKey).forEach(key -> logger
-                                    .error("Annotated class with params " + key
+    private Single<Map<TransitionKey, Object>> buildTransitionMap(Vertx rxVertx,
+                                                                  ModuleContext moduleContext,
+                                                                  AnnotationProcessor annotationProcessor,
+                                                                  Class<? extends Annotation> annotation,
+                                                                  Function<Class, TransitionKey> keyFunction) {
+        return annotationProcessor
+                .findAnnotatedClasses(rxVertx, moduleContext.getJar(), basePackageName, annotation)
+                .map(classes -> classes.stream()
+                        .collect(Collectors.toMap(keyFunction,
+                                transition -> Try.of(() -> transition.getDeclaredConstructor().newInstance())
+                                        .getOrElseGet(Try::failure))))
+                .map(annotationMap -> {
+                    annotationMap.entrySet().stream()
+                            .filter(entry -> entry.getValue().getClass().isAssignableFrom(Try.class))
+                            .map(Map.Entry::getKey)
+                            .forEach(key -> logger.error("Annotated class with params " + key
                                     + " could not be instantiated. There needs to be a public default constructor."));
-                            annotationMap.values().removeIf(value -> value.getClass().isAssignableFrom(Try.class));
-                            return annotationMap;
-                        })
+                    annotationMap.values().removeIf(value -> value.getClass().isAssignableFrom(Try.class));
+                    return annotationMap;
+                })
                 .doOnError(err -> logger.error("Encountered issues while scanning for annotated classes", err))
                 .onErrorReturnItem(Maps.newHashMap());
     }
@@ -223,27 +233,26 @@ final class ScanUtils {
      * @param annotationProcessor - annotationProcessor
      * @return a single of helper class to carry all scanned result
      */
-    protected Single<ScanResultHelper> scanForAnnotations(Vertx rxVertx, ModuleContext moduleContext,
-                                                          AnnotationProcessor annotationProcessor) {
+    public Single<ScanResultHelper> scanForAnnotations(Vertx rxVertx,
+                                                       ModuleContext moduleContext,
+                                                       AnnotationProcessor annotationProcessor) {
         Single<Map<Class, List<Class>>> eventHandlersMap =
-                findTLHandlerClasses(rxVertx, moduleContext, annotationProcessor);
+                findEventHandlerClasses(rxVertx, moduleContext, annotationProcessor);
         Single<Map<Class, List<Class>>> modulesMap =
-                findTLApplicationModuleClasses(rxVertx, moduleContext, annotationProcessor);
+                findApplicationModuleClasses(rxVertx, moduleContext, annotationProcessor);
         // Scan to find message handlers
         Single<Map<Class, List<Class>>> messageHandlersMap =
-                findTLMessageHandler(rxVertx, moduleContext, annotationProcessor);
+                findMessageHandlerClasses(rxVertx, moduleContext, annotationProcessor);
         //Scan for common event handler info
         Single<Map<Class, CommonEventHandlerHelper>> commonHelperMap = getCommonEventHandlerHelper(
                 rxVertx, moduleContext, annotationProcessor);
 
         return Single.zip(eventHandlersMap, modulesMap, messageHandlersMap, commonHelperMap,
-                (events, modules, messages, commonHelper) -> {
-                ScanResultHelper scanResultHelper = new ScanResultHelper()
-                        .withEventHandlersMap(events)
-                        .withModulesMap(modules)
-                        .withMessageHandlersMap(messages)
-                        .withCommonHandlerInfo(commonHelper);
-                return scanResultHelper;
-            });
+                (events, modules, messages, commonHelper) ->
+                        new ScanResultHelper()
+                                .withEventHandlersMap(events)
+                                .withModulesMap(modules)
+                                .withMessageHandlersMap(messages)
+                                .withCommonHandlerInfo(commonHelper));
     }
 }

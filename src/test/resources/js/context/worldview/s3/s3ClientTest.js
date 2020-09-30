@@ -20,8 +20,11 @@ async function handleEvent(context, event) {
         case 'getString':
             return await getString(s3, event);
 
-        case 'putObject':
-            return await putObject(s3, event);
+        case 'putModeledObject':
+            return await putModeledObject(s3, event);
+
+        case 'putUnmodeledObjectAsBytes':
+            return await putUnmodeledObjectAsBytes(s3, event);
 
         case 'putString':
             return await putString(s3, event);
@@ -100,13 +103,30 @@ async function getString(s3, event) {
     };
 }
 
-async function putObject(s3, event) {
-    let result = await s3.putObject(event.s3Type, event.key, event.data);
+async function putModeledObject(s3, event) {
+    let result = await s3.putModeledObject(event.s3Type, event.key, event.data);
     return {
         'result': JSON.stringify(result),
         'eTag': result.eTag,
         'expiration': result.expiration,
         'versionId': result.versionId
+    };
+}
+
+async function putUnmodeledObjectAsBytes(s3, event) {
+    var buf = new ArrayBuffer(event.data.length*2); // 2 bytes for each char
+    var bufView = new Uint16Array(buf);
+    for (var i=0, strLen=event.data.length; i<strLen; i++) {
+        bufView[i] = event.data.charCodeAt(i);
+    }
+    let result = await s3.putUnmodeledObjectAsBytes(event.s3Type, event.key, bufView, event.s3Options);
+    return {
+        'result': JSON.stringify(result),
+        'eTag': result.eTag,
+        'expiration': result.expiration,
+        'versionId': result.versionId,
+        'dataToStore': String.fromCharCode.apply(null, bufView),
+        's3Options': event.s3Options
     };
 }
 

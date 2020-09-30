@@ -90,9 +90,6 @@ public class S3ClientTestBase {
         contextLogger = Utils.createStartUpLogger(S3ClientImplTest.class, moduleContext);
         //create the AwsClientConfiguration
         awsClientConfiguration = AwsClientConfigRegistry.getConfig(contextLogger, moduleContext);
-
-        boolean isAccessControlEnabled = awsClientConfiguration.getS3Configuration().getEnableAccessControl();
-        System.out.println("isAccessControlEnabled = " + isAccessControlEnabled);
     }
 
     @Rule

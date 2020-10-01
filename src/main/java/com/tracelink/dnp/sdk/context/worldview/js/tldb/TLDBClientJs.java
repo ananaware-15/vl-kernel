@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.context.worldview.js.tldb;
 
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
+import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
@@ -9,8 +10,11 @@ import com.tracelink.dnp.sdk.context.js.JsPromisify;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewDeleteResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewWriteResultImpl;
-import org.graalvm.polyglot.Value;
+import com.tracelink.dnp.utils.functional.Try;
+import io.vertx.core.json.Json;
+import io.vertx.core.json.JsonObject;
 import org.graalvm.polyglot.HostAccess;
+import org.graalvm.polyglot.Value;
 
 import java.util.List;
 
@@ -18,7 +22,7 @@ import java.util.List;
  * The TLDB javascript client.
  */
 public class TLDBClientJs {
-    private TLDBClientRx tldbClient;
+    private final TLDBClientRx tldbClient;
     private final JsPromisify jsPromisify;
 
     /**
@@ -26,9 +30,7 @@ public class TLDBClientJs {
      * @param tldbClientRx - The Rx TLDB client.
      * @param jsPromisify - The javascript promise transformer.
      */
-    public TLDBClientJs(
-            TLDBClientRx tldbClientRx,
-            JsPromisify jsPromisify) {
+    public TLDBClientJs(TLDBClientRx tldbClientRx, JsPromisify jsPromisify) {
         this.tldbClient = tldbClientRx;
         this.jsPromisify = jsPromisify;
     }
@@ -59,48 +61,6 @@ public class TLDBClientJs {
     @HostAccess.Export
     public Value createWriteContext() {
         return Value.asValue(new TLDBWriteContext());
-    }
-
-    /**
-     * Creates the query.
-     * @return - The query.
-     */
-    @JsFunction(description = "Creates the TraceLink Database query.",
-            parameters = {},
-            returnType = @JsReturnType(
-                    type = TLDBQuery.class,
-                    description = "The TraceLink database query instance."))
-    @HostAccess.Export
-    public Value createQuery() {
-        return Value.asValue(new TLDBQuery());
-    }
-
-    /**
-     * Creates the query predicate.
-     * @return - The query predicate.
-     */
-    @JsFunction(description = "Creates the TraceLink Database query predicate.",
-            parameters = {},
-            returnType = @JsReturnType(
-                    type = TLDBPredicate.class,
-                    description = "The TraceLink database query predicate instance."))
-    @HostAccess.Export
-    public Value createQueryPredicate() {
-        return Value.asValue(new TLDBPredicate());
-    }
-
-    /**
-     * Creates the query term.
-     * @return - The query term.
-     */
-    @JsFunction(description = "Creates the TraceLink Database query term.",
-            parameters = {},
-            returnType = @JsReturnType(
-                    type = TLDBTerm.class,
-                    description = "The TraceLink database query term instance."))
-    @HostAccess.Export
-    public Value createQueryTerm() {
-        return Value.asValue(new TLDBTerm());
     }
 
     /**
@@ -284,13 +244,6 @@ public class TLDBClientJs {
      * @param readContext - The read context.
      * @return - The read result.
      */
-    /**
-     * Scans the documents.
-     * @param value - The value.
-     * @param count - The count.
-     * @param readContext - The read context.
-     * @return - The read result.
-     */
     @JsFunction(description = "Scans latest documents from TraceLink Database.",
             parameters = {
                     @JsParameter(
@@ -341,8 +294,12 @@ public class TLDBClientJs {
                     type = WorldviewReadResultImpl.class,
                     description = "The TraceLink database read result."))
     @HostAccess.Export
-    public Value query(TLDBQuery query, TLDBReadContext readContext) {
-        var result = this.tldbClient.query(query.toInternal(), readContext.toInternal());
+    public Value query(JsonObject query, TLDBReadContext readContext) {
+        var result = Try.of(query::encode)
+                .map(json -> Json.decodeValue(json, Query.class))
+                .toSingle()
+                .flatMap(q -> this.tldbClient.query(q, readContext.toInternal()));
+
         return jsPromisify.toPromiseJson(result);
     }
 
@@ -369,8 +326,11 @@ public class TLDBClientJs {
                     type = WorldviewReadResultImpl.class,
                     description = "The TraceLink database read result."))
     @HostAccess.Export
-    public Value queryLatest(TLDBQuery query, TLDBReadContext readContext) {
-        var result = this.tldbClient.queryLatest(query.toInternal(), readContext.toInternal());
+    public Value queryLatest(JsonObject query, TLDBReadContext readContext) {
+        var result = Try.of(query::encode)
+                .map(json -> Json.decodeValue(json, Query.class))
+                .toSingle()
+                .flatMap(q -> this.tldbClient.queryLatest(q, readContext.toInternal()));
         return jsPromisify.toPromiseJson(result);
     }
 

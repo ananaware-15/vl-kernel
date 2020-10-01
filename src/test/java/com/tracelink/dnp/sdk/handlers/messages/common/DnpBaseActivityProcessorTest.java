@@ -11,6 +11,7 @@ package com.tracelink.dnp.sdk.handlers.messages.common;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.messages.TLActivityMessageReturn;
+import com.tracelink.dnp.api.messages.TLActivityMessageReturnSuccess;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.repo.TLActivityHandlersRepo;
@@ -80,7 +81,7 @@ public class DnpBaseActivityProcessorTest {
         }
 
         @Override
-        protected Single<TLActivityMessageReturn> handleMessage(MPFIntermidateMessage intermidateMessage) {
+        protected Single<TLActivityMessageReturnSuccess> handleMessage(MPFIntermidateMessage intermidateMessage) {
             return null;
         }
 

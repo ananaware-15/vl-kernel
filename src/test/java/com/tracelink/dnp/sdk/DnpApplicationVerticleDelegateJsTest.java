@@ -3,16 +3,18 @@ package com.tracelink.dnp.sdk;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.PrefixLookupManager;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.SchemaValidationException;
-import com.tracelink.dnp.pojos.headers.HeaderContextV2;
-import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.annotations.ScanResultHelper;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
+import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.ContextTestHelper;
+import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.transport.EventClientImplTest;
@@ -51,7 +53,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 
-import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.matchesPattern;
@@ -75,14 +76,22 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
     private static final String moduleName = "module-qe";
 
     @Mock
+    protected static TLOpaClient opaClient;
+
+    @Mock
     private io.vertx.core.Vertx vertx;
+
+    @Mock
+    private ContextLogger contextLogger;
 
     private ModuleContext moduleContext;
     private TLApplicationVerticle parentVerticle;
     private DnpApplicationVerticleDelegateJs jsVerticleDelegate;
+    private com.tracelink.dnp.utils.parser.JsonObject defaultConfig;
 
     @Before
     public void beforeEach() throws Exception {
+
         PrefixLookupManager prefixLookupManager = PowerMockito.mock(PrefixLookupManager.class);
         PowerMockito.when(prefixLookupManager.getPrefix(anyString(), anyString(), anyString()))
                 .thenAnswer(inv -> {
@@ -124,10 +133,16 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
         parentVerticle.baseLogger = Utils.createStartUpLogger(TLApplicationVerticle.class, moduleContext);
         parentVerticle.config = new JsonObject().put("threadPoolSize", 1);
         parentVerticle.vaultKeyLoader = mock(VaultKeyLoader.class);
+        opaClient = PowerMockito.mock(TLOpaClient.class);
         Whitebox.invokeMethod(parentVerticle, "setupThreadPool");
 
         jsVerticleDelegate = new DnpApplicationVerticleDelegateJs(parentVerticle);
         TLDBDelegatorsCache.getInstance().init(new io.vertx.reactivex.core.Vertx(vertx));
+        contextLogger = PowerMockito.mock(ContextLogger.class);
+        defaultConfig = new com.tracelink.dnp.utils.parser.JsonObject();
+        defaultConfig.put("initialOwner", "test");
+        defaultConfig.put("initialInternalDataSpace", "test");
+        defaultConfig.put("initialOutboundDataSpace", "test");
     }
 
     @After
@@ -311,28 +326,16 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
         PowerMockito.when(prefixLookupManager.getPrefix(anyString(), anyString(), anyString()))
                 .thenReturn(Single.just(moduleContext.getPrefix()));
 
-        return EventClientImplTest.createClient(jsVerticleDelegate.getVertex(),
-                prefixLookupManager,
-                createRequestHeader(eventInputName),
-                jsVerticleDelegate.defaultLogger);
-    }
+        DnpContextBuilder contextBuilder = DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.JS)
+                .withModuleContext(moduleContext)
+                .withHeader(createRequestHeader(eventInputName))
+                .withPolicyLoader(mock(TLPolicyLoader.class))
+                .withLogger(contextLogger)
+                .withOpaClient(opaClient)
+                .withConfig(defaultConfig)
+                .withVertx(jsVerticleDelegate.getVertex());
 
-    private HeadersInternalRequestHeaderV2 createRequestHeader(String eventName) {
-        return new HeadersInternalRequestHeaderV2()
-                .withContext(createHeaderContext())
-                .withDataspace("default")
-                .withEventName(eventName)
-                .withLicensePlate("XXYY");
-    }
-
-    private HeaderContextV2 createHeaderContext() {
-        return new HeaderContextV2()
-                .withAuthzToken("Authz")
-                .withEventId(uuid())
-                .withOwnerId(uuid())
-                .withPublisher(uuid())
-                .withAppName(appName)
-                .withTimestamp(utcNow());
+        return EventClientImplTest.createClient(contextBuilder, prefixLookupManager);
     }
 
     private ModuleContext createModuleContext() {

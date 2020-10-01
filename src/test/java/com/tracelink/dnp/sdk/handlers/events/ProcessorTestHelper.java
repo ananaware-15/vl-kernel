@@ -7,6 +7,7 @@ import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.handlers.events.DnpEventHandler;
 import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
 import com.tracelink.dnp.sdk.handlers.events.rx.DnpEventProcessorRx;
@@ -30,8 +31,9 @@ public class ProcessorTestHelper {
     private static Vertx defaultVertx;
     private static JsonObject defaultConfig;
     private static VaultKeyLoader vaultKeyLoader;
+    private static TLOpaClient opaClient;
 
-    static void init(Vertx vertx, JsonObject config, VaultKeyLoader vaultKeyLoader) {
+    static void init(Vertx vertx, JsonObject config, VaultKeyLoader vaultKeyLoader, TLOpaClient opaClient) {
         defaultConfig = config;
         defaultVertx = vertx;
         ProcessorTestHelper.vaultKeyLoader = vaultKeyLoader;
@@ -56,6 +58,7 @@ public class ProcessorTestHelper {
                                                    JsonObject config) {
         return new DnpEventProcessorBuilder()
                 .withVertx(vertx)
+                .withOpaClient(opaClient)
                 .withThreadPool(threadPool)
                 .withModuleConfig(config)
                 .withModuleContext(buildModuleContext())
@@ -85,6 +88,7 @@ public class ProcessorTestHelper {
                                                      JsonObject config) {
         return new DnpEventProcessorBuilder()
                 .withVertx(vertx)
+                .withOpaClient(opaClient)
                 .withThreadPool(threadPool)
                 .withModuleConfig(config)
                 .withModuleContext(buildModuleContext())

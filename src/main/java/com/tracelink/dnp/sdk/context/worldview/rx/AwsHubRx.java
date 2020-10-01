@@ -8,6 +8,7 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
+import io.vertx.reactivex.core.Vertx;
 import software.amazon.awssdk.regions.Region;
 
 import java.util.Map;
@@ -21,23 +22,26 @@ public class AwsHubRx {
 
     private final AwsClientConfiguration clientConfig;
     private final ContextLogger contextLogger;
+    private final Vertx vertx;
 
-    private AwsHubRx(ContextLogger contextLogger, ModuleContext moduleContext) {
+    private AwsHubRx(ContextLogger contextLogger, ModuleContext moduleContext, Vertx vertx) {
         this.contextLogger = contextLogger;
         this.clientConfig = AwsClientConfigRegistry.getConfig(contextLogger, moduleContext);
+        this.vertx = vertx;
     }
 
     /**
      * Static Factory for AwsHubRx.
      * @param contextLogger Shared Logger {@link ContextLogger}
      * @param moduleContext Module context
+     * @param vertx vertx instance
      * @return AwsHubRx. This is just a control container to manage AWS clients.
      */
-    public static AwsHubRx getInstance(ContextLogger contextLogger, ModuleContext moduleContext) {
+    public static AwsHubRx getInstance(Vertx vertx, ContextLogger contextLogger, ModuleContext moduleContext) {
         String module = moduleContext.getModuleName();
 
         if (!CONCURRENT_HUBMAP.containsKey(module)) {
-            CONCURRENT_HUBMAP.put(module, new AwsHubRx(contextLogger, moduleContext));
+            CONCURRENT_HUBMAP.put(module, new AwsHubRx(contextLogger, moduleContext, vertx));
         }
         return CONCURRENT_HUBMAP.get(module);
     }
@@ -75,6 +79,7 @@ public class AwsHubRx {
 
         if (!S3CLIENT_MAP.containsKey(mapKey)) {
             S3ClientRx s3 = new S3ClientRxImpl(
+                    vertx,
                     dataspace,
                     appName,
                     clientConfig,

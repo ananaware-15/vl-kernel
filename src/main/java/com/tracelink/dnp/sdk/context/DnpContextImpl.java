@@ -82,11 +82,11 @@ public class DnpContextImpl implements DnpContext {
             return getTldb(vertx, headers, tokenClient)
                     .map(tldb -> WorldviewClientImpl.builder()
                             .withTLDB(tldb)
-                            .withS3(getS3(headers.event(), logger, moduleContext))
+                            .withS3(getS3(vertx, headers.event(), logger, moduleContext))
                             .build());
         } else {
             return Maybe.fromCallable(() -> WorldviewClientImpl.builder()
-                    .withS3(getS3(headers.event(), logger, moduleContext))
+                    .withS3(getS3(vertx, headers.event(), logger, moduleContext))
                     .build());
         }
 
@@ -107,8 +107,11 @@ public class DnpContextImpl implements DnpContext {
                 .map(tldb -> tldb.setTLAuthzTokenClient(tokenClient));
     }
 
-    private static S3Client getS3(EventHeaders eventHeaders, ContextLogger logger, ModuleContext moduleContext) {
-        return AwsHub.getInstance(logger, moduleContext).getS3Client(eventHeaders);
+    private static S3Client getS3(Vertx vertx,
+                                  EventHeaders eventHeaders,
+                                  ContextLogger logger,
+                                  ModuleContext moduleContext) {
+        return AwsHub.getInstance(vertx, logger, moduleContext).getS3Client(eventHeaders);
     }
 
     @Override

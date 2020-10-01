@@ -358,7 +358,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
      * {@inheritDoc}
      */
     @Override
-    public Try<ListS3ObjectsResponse> listObjects(S3TypeEnum s3TypeEnum, String keyRelative, S3Options s3Options) {
+    public Try<ListObjectsV2Response> listObjects(S3TypeEnum s3TypeEnum, String keyRelative, S3Options s3Options) {
         contextLogger.debug("Invoked listObjects on S3Client, s3TypeEnum:{}, keyRelative:{}",
                 s3TypeEnum, keyRelative);
         s3MetricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.LIST_OBJECTS).get()
@@ -413,7 +413,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
      * {@inheritDoc}
      */
     @Override
-    public Try<ListS3ObjectsResponse> listNextBatchOfObjects(
+    public Try<ListObjectsV2Response> listNextBatchOfObjects(
             S3TypeEnum s3TypeEnum,
             String keyRelative,
             String continuationToken,

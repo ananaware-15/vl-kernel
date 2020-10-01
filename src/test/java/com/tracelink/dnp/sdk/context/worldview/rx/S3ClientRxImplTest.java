@@ -4,7 +4,6 @@ import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
-import com.tracelink.dnp.api.context.worldview.s3.ListS3ObjectsResponse;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.ForbiddenException;
@@ -36,6 +35,7 @@ import software.amazon.awssdk.services.s3.model.AbortMultipartUploadResponse;
 import software.amazon.awssdk.services.s3.model.CompleteMultipartUploadResponse;
 import software.amazon.awssdk.services.s3.model.CompletedPart;
 import software.amazon.awssdk.services.s3.model.CreateMultipartUploadResponse;
+import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 
@@ -1212,7 +1212,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 .doOnSuccess(response -> {
                     out2[0] = response;
                     System.out.println("Listed Keys = ");
-                    response.getS3Objects().forEach(s3Object -> {
+                    response.contents().forEach(s3Object -> {
                         System.out.println(s3Object.key());
                     });
                 })
@@ -1222,7 +1222,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 })
                 .test().awaitCount(1);
         Assert.assertNotNull(out2[0]);          // expecting list objects result
-        Assert.assertEquals(((ListS3ObjectsResponse) out2[0]).getS3Objects().size(), 10);  // no of objects should be 10
+        Assert.assertEquals(((ListObjectsV2Response) out2[0]).contents().size(), 10);  // no of objects should be 10
         Assert.assertNull(err2[0]);
     }
 
@@ -1255,16 +1255,16 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         S3Options s3Options = S3Options.builder().withMaxKeysToList(5).build();
         final Object[] out1 = {null};
         final Throwable[] err1 = {null};
-        final String[] continuationToken1 = {null};
+        final String[] nextContinuationToken1 = {null};
         s3ClientRxUnderTest.listObjects(S3TypeEnum.DYNAMIC, "my-test-key-to-list-in-batches", s3Options)
                 .doOnSuccess(response -> {
                     out1[0] = response;
-                    continuationToken1[0] = response.getContinuationToken();
+                    nextContinuationToken1[0] = response.nextContinuationToken();
                     System.out.println("Listed Keys (1st batch) = ");
-                    response.getS3Objects().forEach(s3Object -> {
+                    response.contents().forEach(s3Object -> {
                         System.out.println(s3Object.key());
                     });
-                    System.out.println("Continuation Token = " + response.getContinuationToken());
+                    System.out.println("Continuation Token = " + response.nextContinuationToken());
                 })
                 .doOnError(throwable -> {
                     err1[0] = throwable;
@@ -1272,23 +1272,23 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 })
                 .test().awaitCount(1);
         Assert.assertNotNull(out1[0]);          // expecting 5 objects
-        Assert.assertEquals(((ListS3ObjectsResponse) out1[0]).getS3Objects().size(), 5);
-        Assert.assertNotNull(((ListS3ObjectsResponse) out1[0]).getContinuationToken());
+        Assert.assertEquals(((ListObjectsV2Response) out1[0]).contents().size(), 5);
+        Assert.assertNotNull(((ListObjectsV2Response) out1[0]).nextContinuationToken());
         Assert.assertNull(err1[0]);
 
         // list the test objects (2nd batch)
         final Object[] out2 = {null};
         final Throwable[] err2 = {null};
-        final String[] continuationToken2 = {null};
-        s3ClientRxUnderTest.listNextBatchOfObjects(S3TypeEnum.DYNAMIC, "my-test-key-to-list-in-batches", continuationToken1[0], s3Options)
+        final String[] nextContinuationToken2 = {null};
+        s3ClientRxUnderTest.listNextBatchOfObjects(S3TypeEnum.DYNAMIC, "my-test-key-to-list-in-batches", nextContinuationToken1[0], s3Options)
                 .doOnSuccess(response -> {
                     out2[0] = response;
-                    continuationToken2[0] = response.getContinuationToken();
+                    nextContinuationToken2[0] = response.nextContinuationToken();
                     System.out.println("Listed Keys (2nd batch) = ");
-                    response.getS3Objects().forEach(s3Object -> {
+                    response.contents().forEach(s3Object -> {
                         System.out.println(s3Object.key());
                     });
-                    System.out.println("Continuation Token = " + response.getContinuationToken());
+                    System.out.println("Continuation Token = " + response.nextContinuationToken());
                 })
                 .doOnError(throwable -> {
                     err2[0] = throwable;
@@ -1296,23 +1296,23 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 })
                 .test().awaitCount(1);
         Assert.assertNotNull(out2[0]);          // expecting 5 more objects
-        Assert.assertEquals(((ListS3ObjectsResponse) out2[0]).getS3Objects().size(), 5);
-        Assert.assertNotNull(((ListS3ObjectsResponse) out2[0]).getContinuationToken());
+        Assert.assertEquals(((ListObjectsV2Response) out2[0]).contents().size(), 5);
+        Assert.assertNotNull(((ListObjectsV2Response) out2[0]).nextContinuationToken());
         Assert.assertNull(err2[0]);
 
         // list the test objects (2nd batch)
         final Object[] out3 = {null};
         final Throwable[] err3 = {null};
-        final String[] continuationToken3 = {null};
-        s3ClientRxUnderTest.listNextBatchOfObjects(S3TypeEnum.DYNAMIC, "my-test-key-to-list-in-batches", continuationToken2[0], s3Options)
+        final String[] nextContinuationToken3 = {null};
+        s3ClientRxUnderTest.listNextBatchOfObjects(S3TypeEnum.DYNAMIC, "my-test-key-to-list-in-batches", nextContinuationToken2[0], s3Options)
                 .doOnSuccess(response -> {
                     out3[0] = response;
-                    continuationToken3[0] = response.getContinuationToken();
+                    nextContinuationToken3[0] = response.nextContinuationToken();
                     System.out.println("Listed Keys (2nd batch) = ");
-                    response.getS3Objects().forEach(s3Object -> {
+                    response.contents().forEach(s3Object -> {
                         System.out.println(s3Object.key());
                     });
-                    System.out.println("Continuation Token = " + response.getContinuationToken());
+                    System.out.println("Continuation Token = " + response.nextContinuationToken());
                 })
                 .doOnError(throwable -> {
                     err3[0] = throwable;
@@ -1320,8 +1320,8 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 })
                 .test().awaitCount(1);
         Assert.assertNotNull(out3[0]);          // expecting last 2 objects
-        Assert.assertEquals(((ListS3ObjectsResponse) out3[0]).getS3Objects().size(), 2);
-        Assert.assertNull(((ListS3ObjectsResponse) out3[0]).getContinuationToken());
+        Assert.assertEquals(((ListObjectsV2Response) out3[0]).contents().size(), 2);
+        Assert.assertNull(((ListObjectsV2Response) out3[0]).nextContinuationToken());
         Assert.assertNull(err3[0]);
     }
 
@@ -1338,7 +1338,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 .doOnSuccess(response -> {
                     out[0] = response;
                     System.out.println("Listed Keys = ");
-                    response.getS3Objects().forEach(s3Object -> {
+                    response.contents().forEach(s3Object -> {
                         System.out.println(s3Object.key());
                     });
                 })
@@ -1348,7 +1348,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 })
                 .test().awaitCount(1);
         Assert.assertNotNull(out[0]);           // expecting no objects
-        Assert.assertEquals(((ListS3ObjectsResponse) out[0]).getS3Objects().size(), 0);
+        Assert.assertEquals(((ListObjectsV2Response) out[0]).contents().size(), 0);
         Assert.assertNull(err[0]);
     }
 

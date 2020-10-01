@@ -1,6 +1,5 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
-import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.policy.rx.PolicyClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
@@ -20,11 +19,12 @@ import com.tracelink.wv.utils.schema.Schema;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import com.tracelink.wv.utils.util.json.JsonUtils;
 import io.reactivex.Maybe;
+import io.reactivex.Observable;
 import io.reactivex.Single;
-import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.tuple.Pair;
 import software.amazon.awssdk.core.BytesWrapper;
 import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.core.async.AsyncRequestBody;
@@ -62,8 +62,6 @@ import java.net.http.HttpResponse;
 import java.nio.ByteBuffer;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.AccessDeniedException;
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -970,54 +968,14 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         s3MetricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.DELETE_OBJECTS).get()
                 .increment();
         return s3MetricRegistry.getTimer(S3MetricRegistry.S3MetricsEnum.DELETE_OBJECTS).get()
-                .record(() -> {
-                    List<String> deletedKeys = new ArrayList<>();
-                    return Try.of(() -> {
-                        for (String keyRelative : keyRelatives) {
-                            if (!isEmpty(keyRelative)) {
-
-                                // check if object exists
-                                getObjectMetadata(
-                                        getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative))
-                                        .doOnSuccess(metadataFromS3 -> {
-                                            if (metadataFromS3 != null) {
-
-                                                // access control
-                                                metadataFromS3 = convertMetadataKeysToCamelCase(metadataFromS3);
-                                                // throw exception if user does not have access
-                                                if (!hasAccess(keyRelative, metadataFromS3)) {
-                                                    contextLogger.error(
-                                                            String.format("User does not have access to delete a key "
-                                                                            + "while deleting multiple objects "
-                                                                            + "(deleteObjects). Key:%s",
-                                                                    keyRelative));
-                                                    throw new AccessDeniedException("Access Denied! "
-                                                            + "Failed to delete key:" + keyRelative);
-                                                } else {
-                                                    // delete the object
-                                                    boolean deleteStatus = deleteObjectInternal(s3TypeEnum, keyRelative)
-                                                            .blockingGet();
-                                                    if (deleteStatus) {
-                                                        deletedKeys.add(keyRelative);
-                                                    } else {
-                                                        contextLogger.error(
-                                                                String.format("Failed to delete a key in S3 while "
-                                                                                + "deleting multiple objects "
-                                                                                + "(deleteObjects). Key:%s",
-                                                                        keyRelative));
-                                                    }
-                                                }
-                                            } else {
-                                                contextLogger.error(String.format("Key not found while deleting "
-                                                                + "multiple objects (deleteObjects). Key:%s",
-                                                        keyRelative));
-                                            }
-                                        }).subscribeOn(Schedulers.io()).blockingGet();
-                            }
-                        }
-                        return deletedKeys;
-                    }).toSingle();
-                });
+                .record(() -> Try.of(() -> hasAccessToDeleteObjects(s3TypeEnum, keyRelatives)
+                        .flatMap(keysToDelete -> Observable.fromIterable(keysToDelete)
+                                .flatMapSingle(keyToDelete -> deleteObjectInternal(s3TypeEnum, keyToDelete)
+                                        .map(isDeleted -> Pair.of(keyToDelete, isDeleted)))
+                                .filter(Pair::getRight)
+                                .map(Pair::getLeft)
+                                .toList()))
+                        .get());
     }
 
     /**
@@ -1232,6 +1190,38 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         CompletableFuture<PutObjectResponse> response =
                 s3AsyncClient.putObject(request, AsyncRequestBody.fromBytes(bytes));
         return RxUtils.fromFuture(response);
+    }
+
+
+    /**
+     * internal implementation (should be used for internal calls)
+     *
+     * @param s3TypeEnum   s3TypeEnum
+     * @param keyRelatives a list of keys to check if the user has delete access
+     * @return returns a list of keys the user has delete access
+     */
+    private Single<List<String>> hasAccessToDeleteObjects(S3TypeEnum s3TypeEnum, List<String> keyRelatives) {
+        return Observable.fromIterable(keyRelatives)
+                .filter(keyRelative -> {
+                    if (isEmpty(keyRelative)) {
+                        throw emptyKeyRelativeException();
+                    }
+                    return true;
+                })
+                .flatMap(keyRelative -> {
+                    String bucket = getBucketByType(s3TypeEnum);
+                    String fullKey = generateKey(s3TypeEnum, keyRelative);
+                    return getObjectMetadata(bucket, fullKey)
+                            .map(metadata -> Pair.of(keyRelative, metadata))
+                            .filter(pair -> pair.getRight() != null)
+                            .map(pair -> {
+                                String key = pair.getLeft();
+                                Map<String, String> metadata = pair.getRight();
+                                return Pair.of(key, hasAccess(key, metadata));
+                            })
+                            .filter(Pair::getRight)
+                            .map(Pair::getLeft).toObservable();
+                }).toList();
     }
 
 

@@ -32,6 +32,15 @@ final class DnpApplicationVerticleDelegate extends DnpBaseApplicationVerticleDel
     }
 
     @Override
+    protected Single<TLApplicationModuleHolder> createModule(Class clazz) {
+        return Single.fromCallable(() -> clazz.getDeclaredConstructor().newInstance())
+                .map(DnpApplicationModule.class::cast)
+                .doOnError(ex -> defaultLogger.error(
+                        "The class " + clazz.getSimpleName() + " is not a valid application module", ex))
+                .map(DnpApplicationModuleHolder::new);
+    }
+
+    @Override
     protected Maybe<TLContext> createStartupContext(ModuleContext moduleContext, JsonObject configMapAsJsonObject) {
         return DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.NON_RX)
                 .withVertx(getVertex())
@@ -47,7 +56,7 @@ final class DnpApplicationVerticleDelegate extends DnpBaseApplicationVerticleDel
     }
 
     @Override
-    Single<TLEventProcessor> createProcessor(Class clazz, JsonObject configMapAsJsonObject) {
+    Single<TLEventProcessor> createEventProcessor(Class clazz, JsonObject configMapAsJsonObject) {
         return Single.fromCallable(() -> clazz.getDeclaredConstructor().newInstance())
                 .map(DnpEventHandler.class::cast)
                 .doOnError(ex -> defaultLogger.error(
@@ -85,17 +94,6 @@ final class DnpApplicationVerticleDelegate extends DnpBaseApplicationVerticleDel
                             .withThreadPool(parent.messageHandlersThreadPool)
                             .withLicensePlate(defaultLogger.getLicensePlate())
                             .buildNonRx());
-    }
-
-
-
-    @Override
-    protected Single<TLApplicationModuleHolder> createModule(Class clazz) {
-        return Single.fromCallable(() -> clazz.getDeclaredConstructor().newInstance())
-                .map(DnpApplicationModule.class::cast)
-                .doOnError(ex -> defaultLogger.error(
-                        "The class " + clazz.getSimpleName() + " is not a valid application module", ex))
-                .map(DnpApplicationModuleHolder::new);
     }
 
     @Override

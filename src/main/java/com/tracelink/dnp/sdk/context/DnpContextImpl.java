@@ -98,7 +98,7 @@ public class DnpContextImpl implements DnpContext {
                                                  Map<WVCacheConfigurationSettings, MemcachedClientDelegate>
                                                          memcachedClientDelegateMap) {
         if (EnvironmentUtils.isWvEnabled()) {
-            return getTldb(vertx, headers, tokenClient)
+            return getTldb(vertx, headers, moduleContext, tokenClient)
                     .flatMap(tldb -> getMemcached(vertx, headers, memcachedClientDelegateMap)
                             .map(memcachedClient -> WorldviewClientImpl.builder()
                                     .withTLDB(tldb)
@@ -117,7 +117,9 @@ public class DnpContextImpl implements DnpContext {
 
     }
 
-    private Maybe<TLDBClient> getTldb(Vertx vertx, Headers headers, TLAuthzTokenClient tokenClient) {
+    private Maybe<TLDBClient> getTldb(Vertx vertx, Headers headers,
+                                      ModuleContext moduleContext,
+                                      TLAuthzTokenClient tokenClient) {
         String appName = headers.event().appName();
         String dataspace = headers.event().dataSpace();
         String dbName = String.format("%s-%s-db", appName, dataspace);
@@ -129,7 +131,8 @@ public class DnpContextImpl implements DnpContext {
                         .build())
                 .map(TLDBClientImpl::new)
                 .map(tldb -> tldb.setContext(this))
-                .map(tldb -> tldb.setTLAuthzTokenClient(tokenClient));
+                .map(tldb -> tldb.setAccessControlContext(tokenClient,
+                        moduleContext.isLinking(), moduleContext.getLinkingOff()));
     }
 
     private static S3Client getS3(

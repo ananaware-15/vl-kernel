@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.models.js;
 
+import com.google.common.collect.Lists;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.List;
@@ -65,11 +66,11 @@ public class DnpJsYml {
 
     public static class JsTLApplicationModuleAnnotation {
         private String entry;
-        private List<String> dataObjects;
-        private List<String> nonPersistentObject;
-        private List<String> customActions;
-        private List<String> uses;
-        private List<String> policies;
+        private List<String> dataObjects = Lists.newArrayList();
+        private List<String> nonPersistentObject = Lists.newArrayList();
+        private List<String> customActions = Lists.newArrayList();
+        private List<String> uses = Lists.newArrayList();
+        private List<String> policies = Lists.newArrayList();
 
         public JsTLApplicationModuleAnnotation() {
         }

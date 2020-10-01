@@ -19,12 +19,18 @@ public abstract class TLDBClientBase {
 
     protected abstract Set<String> getRequesterMemberships();
 
+    protected abstract boolean isLinking();
+
+    protected abstract Set<String> getLinkingOff();
+
     protected TLDBDelegator.WriteContextPack packContext(WriteContext writeContext) {
         return new TLDBDelegator.WriteContextPack()
                 .setWriteContext(writeContext)
                 .setContextLogger(getContextLogger())
                 .setOwnerId(getOwnerId())
-                .setRequesterMemberships(getRequesterMemberships());
+                .setRequesterMemberships(getRequesterMemberships())
+                .setLinking(isLinking())
+                .setLinkingOff(getLinkingOff());
     }
 
     protected TLDBDelegator.ReadContextPack packContext(ReadContext readContext) {
@@ -32,6 +38,8 @@ public abstract class TLDBClientBase {
                 .setReadContext(readContext)
                 .setContextLogger(getContextLogger())
                 .setOwnerId(getOwnerId())
-                .setRequesterMemberships(getRequesterMemberships());
+                .setRequesterMemberships(getRequesterMemberships())
+                .setLinking(isLinking())
+                .setLinkingOff(getLinkingOff());
     }
 }

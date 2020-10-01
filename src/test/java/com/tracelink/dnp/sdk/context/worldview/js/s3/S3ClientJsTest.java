@@ -60,6 +60,7 @@ import static org.hamcrest.Matchers.not;
 import static org.junit.Assert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 
 @RunWith(PowerMockRunner.class)
@@ -193,11 +194,11 @@ public class S3ClientJsTest extends JsTestBase {
     }
 
     @Test
-    public void putObjectTest() {
+    public void putModeledObjectTest() {
         PutObjectResponse putObjectResponse = createPutObjectResponse();
-        PowerMockito.when(s3Client.putString(any(), anyString(), anyString())).thenReturn(Single.just(putObjectResponse));
+        PowerMockito.when(s3Client.putModeledObject(any(), anyString(), any(), any())).thenReturn(Single.just(putObjectResponse));
 
-        String event = createEventWithData("putObject", myTestData);
+        String event = createEventWithData("putModeledObject", myTestData);
         jsEntity.asyncExecute(event)
                 .doOnSuccess(resp -> {
                     assertThat(resp, is(not(emptyOrNullString())));
@@ -205,6 +206,43 @@ public class S3ClientJsTest extends JsTestBase {
                     assertThat(result.get("eTag"), is(putObjectResponse.eTag()));
                     assertThat(result.get("expiration"), is(putObjectResponse.expiration()));
                     assertThat(result.get("versionId"), is(putObjectResponse.versionId()));
+                    var good = respToMap((String) result.get("good"));
+                    assertThat(good.get("eTag"), is(putObjectResponse.eTag()));
+                    assertThat(good.get("expiration"), is(putObjectResponse.expiration()));
+                    assertThat(good.get("versionId"), is(putObjectResponse.versionId()));
+                })
+                .test()
+                .assertNoErrors();
+    }
+
+    @Test
+    public void putUnmodeledObjectAsBytesTest() {
+        PutObjectResponse putObjectResponse = createPutObjectResponse();
+        PowerMockito.when(s3Client.putUnmodeledObjectAsBytes(any(), anyString(), any(), any()))
+                .thenReturn(Single.just(putObjectResponse));
+
+        JsS3Options s3Options = new JsS3Options()
+                .withMaxKeysToList(10)
+                .withMetadataForUnmodeledObject(Map.of("f1", "v1"));
+
+        String event = createEvent("putUnmodeledObjectAsBytes",
+                Pair.of("data", "test"),
+                Pair.of("s3Options", s3Options));
+        jsEntity.asyncExecute(event)
+                .doOnSuccess(resp -> {
+                    assertThat(resp, is(not(emptyOrNullString())));
+                    var result = respToMap(resp);
+                    System.out.println(result);
+                    assertThat(result.get("eTag"), is(putObjectResponse.eTag()));
+                    assertThat(result.get("expiration"), is(putObjectResponse.expiration()));
+                    assertThat(result.get("versionId"), is(putObjectResponse.versionId()));
+                    assertThat(result.get("dataToStore"), is("test"));
+                    assertThat(JsonObject.of((Map<String, Object>) result.get("s3Options")),
+                            is(JsonObject.mapFrom(s3Options).get()));
+                    var good = respToMap((String) result.get("good"));
+                    assertThat(good.get("eTag"), is(putObjectResponse.eTag()));
+                    assertThat(good.get("expiration"), is(putObjectResponse.expiration()));
+                    assertThat(good.get("versionId"), is(putObjectResponse.versionId()));
                 })
                 .test()
                 .assertNoErrors();
@@ -213,7 +251,7 @@ public class S3ClientJsTest extends JsTestBase {
     @Test
     public void putStringTest() {
         PutObjectResponse putObjectResponse = createPutObjectResponse();
-        PowerMockito.when(s3Client.putString(any(), anyString(), anyString())).thenReturn(Single.just(putObjectResponse));
+        PowerMockito.when(s3Client.putUnmodeledObjectAsBytes(any(), anyString(), any(), any())).thenReturn(Single.just(putObjectResponse));
 
         String event = createEventWithData("putString", myTestData.toString());
         jsEntity.asyncExecute(event)
@@ -223,22 +261,26 @@ public class S3ClientJsTest extends JsTestBase {
                     assertThat(result.get("eTag"), is(putObjectResponse.eTag()));
                     assertThat(result.get("expiration"), is(putObjectResponse.expiration()));
                     assertThat(result.get("versionId"), is(putObjectResponse.versionId()));
+                    var good = respToMap((String) result.get("good"));
+                    assertThat(good.get("eTag"), is(putObjectResponse.eTag()));
+                    assertThat(good.get("expiration"), is(putObjectResponse.expiration()));
+                    assertThat(good.get("versionId"), is(putObjectResponse.versionId()));
                 })
                 .test()
                 .assertNoErrors();
     }
 
     @Test
-    public void updateObjectTest() {
+    public void updateModeledObjectTest() {
         PutObjectResponse putObjectResponse = createPutObjectResponse();
-        PowerMockito.when(s3Client.updateString(any(), anyString(), anyString())).thenAnswer(inv -> {
+        PowerMockito.when(s3Client.updateModeledObject(any(), anyString(), any(), any())).thenAnswer(inv -> {
             String key = inv.getArgument(1);
             return key.equals(eventKey)
                    ? Single.just(putObjectResponse)
                    : Single.error(new NotFoundException("Not found"));
         });
 
-        String event = createEventWithData("updateObject", myTestData);
+        String event = createEventWithData("updateModeledObject", myTestData);
         jsEntity.asyncExecute(event)
                 .doOnSuccess(resp -> {
                     assertThat(resp, is(not(emptyOrNullString())));
@@ -248,6 +290,49 @@ public class S3ClientJsTest extends JsTestBase {
                     assertThat(result.get("eTag"), is(putObjectResponse.eTag()));
                     assertThat(result.get("expiration"), is(putObjectResponse.expiration()));
                     assertThat(result.get("versionId"), is(putObjectResponse.versionId()));
+                    var good = respToMap((String) result.get("good"));
+                    assertThat(good.get("eTag"), is(putObjectResponse.eTag()));
+                    assertThat(good.get("expiration"), is(putObjectResponse.expiration()));
+                    assertThat(good.get("versionId"), is(putObjectResponse.versionId()));
+                })
+                .test()
+                .assertNoErrors();
+    }
+
+    @Test
+    public void updateUnmodeledObjectAsBytesTest() {
+        PutObjectResponse putObjectResponse = createPutObjectResponse();
+        PowerMockito.when(s3Client.updateUnmodeledObjectAsBytes(any(), anyString(), any(), any())).thenAnswer(inv -> {
+            String key = inv.getArgument(1);
+            return key.equals(eventKey)
+                   ? Single.just(putObjectResponse)
+                   : Single.error(new NotFoundException("Not found"));
+        });
+
+        JsS3Options s3Options = new JsS3Options()
+                .withMaxKeysToList(10)
+                .withMetadataForUnmodeledObject(Map.of("f1", "v1"));
+
+        String event = createEvent("updateUnmodeledObjectAsBytes",
+                Pair.of("data", myTestData.toString()),
+                Pair.of("s3Options", s3Options));
+
+        jsEntity.asyncExecute(event)
+                .doOnSuccess(resp -> {
+                    assertThat(resp, is(not(emptyOrNullString())));
+                    var result = respToMap(resp);
+                    assertThat(result.get("bad").toString(), containsString(NotFoundException.class.getName()));
+                    assertThat(result.get("bad").toString(), containsString("message: \"Not found\""));
+                    assertThat(result.get("eTag"), is(putObjectResponse.eTag()));
+                    assertThat(result.get("expiration"), is(putObjectResponse.expiration()));
+                    assertThat(result.get("versionId"), is(putObjectResponse.versionId()));
+                    assertThat(result.get("dataToStore"), is(myTestData.toString()));
+                    assertThat(JsonObject.of((Map<String, Object>) result.get("s3Options")),
+                            is(JsonObject.mapFrom(s3Options).get()));
+                    var good = respToMap((String) result.get("good"));
+                    assertThat(good.get("eTag"), is(putObjectResponse.eTag()));
+                    assertThat(good.get("expiration"), is(putObjectResponse.expiration()));
+                    assertThat(good.get("versionId"), is(putObjectResponse.versionId()));
                 })
                 .test()
                 .assertNoErrors();
@@ -256,7 +341,7 @@ public class S3ClientJsTest extends JsTestBase {
     @Test
     public void updateStringTest() {
         PutObjectResponse putObjectResponse = createPutObjectResponse();
-        PowerMockito.when(s3Client.updateString(any(), anyString(), anyString())).thenAnswer(inv -> {
+        PowerMockito.when(s3Client.updateUnmodeledObjectAsBytes(any(), anyString(), any(), any())).thenAnswer(inv -> {
             String key = inv.getArgument(1);
             return key.equals(eventKey)
                    ? Single.just(putObjectResponse)
@@ -273,6 +358,10 @@ public class S3ClientJsTest extends JsTestBase {
                     assertThat(result.get("eTag"), is(putObjectResponse.eTag()));
                     assertThat(result.get("expiration"), is(putObjectResponse.expiration()));
                     assertThat(result.get("versionId"), is(putObjectResponse.versionId()));
+                    var good = respToMap((String) result.get("good"));
+                    assertThat(good.get("eTag"), is(putObjectResponse.eTag()));
+                    assertThat(good.get("expiration"), is(putObjectResponse.expiration()));
+                    assertThat(good.get("versionId"), is(putObjectResponse.versionId()));
                 })
                 .test()
                 .assertNoErrors();
@@ -315,7 +404,7 @@ public class S3ClientJsTest extends JsTestBase {
 
     @Test
     public void deleteObjectTest() {
-        PowerMockito.when(s3Client.delObject(any(), anyString())).thenAnswer(inv -> {
+        PowerMockito.when(s3Client.deleteObject(any(), anyString())).thenAnswer(inv -> {
             String key = inv.getArgument(1);
             return key.equals(eventKey) ? Single.just(true) : Single.error(new NotFoundException("Not found"));
         });
@@ -326,6 +415,30 @@ public class S3ClientJsTest extends JsTestBase {
                     assertThat(resp, is(not(emptyOrNullString())));
                     var result = respToMap(resp);
                     assertThat(result.get("good"), is(true));
+                    assertThat(result.get("bad").toString(), containsString(NotFoundException.class.getName()));
+                    assertThat(result.get("bad").toString(), containsString("message: \"Not found\""));
+                })
+                .test()
+                .assertNoErrors();
+    }
+
+    @Test
+    public void deleteObjectsTest() {
+        PowerMockito.when(s3Client.deleteObjects(any(), anyList())).thenAnswer(inv -> {
+            Object arg2 = inv.getArgument(1);
+            String key = (String) ((List) arg2).get(0);
+            return key.equals(eventKey) ? Single.just(Lists.newArrayList(eventKey)) : Single.error(new NotFoundException("Not found"));
+        });
+
+        String event = createEvent(List.of(
+                Pair.of("type", "deleteObjects"),
+                Pair.of("s3Type", "EPHEMERAL"),
+                Pair.of("keys", Lists.newArrayList(eventKey))));
+        jsEntity.asyncExecute(event)
+                .doOnSuccess(resp -> {
+                    assertThat(resp, is(not(emptyOrNullString())));
+                    var result = respToMap(resp);
+                    assertThat(result.get("good"), is(Lists.newArrayList(eventKey)));
                     assertThat(result.get("bad").toString(), containsString(NotFoundException.class.getName()));
                     assertThat(result.get("bad").toString(), containsString("message: \"Not found\""));
                 })

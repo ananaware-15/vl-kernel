@@ -112,6 +112,21 @@ public class GraalEngine {
                             }
                         })
 
+                // map native js typed array to Vert.x Buffer
+                .targetTypeMapping(
+                        Value.class,
+                        Buffer.class,
+                        // ensure that the type really matches
+                        v -> isScriptObject(v) && v.hasArrayElements(),
+                        v -> {
+                            byte[] bytes = new byte[(int) v.getArraySize()];
+                            for (int i = 0; i < v.getArraySize(); ++i) {
+                                Value element = v.getArrayElement(i);
+                                bytes[i] = element.asByte();
+                            }
+                            return Buffer.buffer(Unpooled.wrappedBuffer(bytes));
+                        })
+
                 // map native Error Object to Throwable
                 .targetTypeMapping(
                         Value.class,

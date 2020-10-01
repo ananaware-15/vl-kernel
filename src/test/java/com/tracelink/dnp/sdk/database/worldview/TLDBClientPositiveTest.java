@@ -45,6 +45,7 @@ import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositive
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.randomKey;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.randomKeys;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
@@ -325,20 +326,31 @@ public class TLDBClientPositiveTest {
         TLAuthzTokenClient tokenClient = mockMemberships(ownerId, appName, Sets.newHashSet(ownerId));
         TLDBClientImpl client2 = new TLDBClientImpl(delegator);
         client2.setContext(dnpContext);
-        client2.setTLAuthzTokenClient(tokenClient);
+        client2.setAccessControlContext(tokenClient, false, null);
         assertEquals(Sets.newHashSet(ownerId), Whitebox.invokeMethod(client2, "getRequesterMemberships"));
 
         // multiple partners
         String nwkNodeId1 = Guid.type1();
         String nwkNodeId2 = Guid.type1();
         tokenClient = mockMemberships(ownerId, appName, Sets.newHashSet(nwkNodeId1, nwkNodeId2));
-        client2.setTLAuthzTokenClient(tokenClient);
+        client2.setAccessControlContext(tokenClient, false, null);
         assertEquals(Sets.newHashSet(nwkNodeId1, nwkNodeId2), Whitebox.invokeMethod(client2, "getRequesterMemberships"));
 
         // no membership
         tokenClient = mockMemberships(ownerId, appName, Sets.newHashSet());
-        client2.setTLAuthzTokenClient(tokenClient);
+        client2.setAccessControlContext(tokenClient, false, null);
         assertEquals(Sets.newHashSet(), Whitebox.invokeMethod(client2, "getRequesterMemberships"));
+    }
+
+    @Test
+    public void contextLinkingTest() throws Exception {
+        TLDBClientImpl client = new TLDBClientImpl(delegator);
+        client.setAccessControlContext(null, true, Set.of("xde:screen"));
+        assertTrue(Whitebox.invokeMethod(client, "isLinking"));
+        assertEquals(Set.of("xde:screen"), Whitebox.invokeMethod(client, "getLinkingOff"));
+        client.setAccessControlContext(null, false, null);
+        assertFalse(Whitebox.invokeMethod(client, "isLinking"));
+        assertNull(Whitebox.invokeMethod(client, "getLinkingOff"));
     }
 
     private DnpContext mockOwnerId(String ownerId, String appName) {

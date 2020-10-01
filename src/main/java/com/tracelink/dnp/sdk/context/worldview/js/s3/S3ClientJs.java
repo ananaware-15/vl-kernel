@@ -460,10 +460,7 @@ public class S3ClientJs {
                     description = "An object containing the information returned by Amazon S3"))
     @HostAccess.Export
     public Value updateString(String s3Type, String keyRelative, String data) {
-        S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
-        var result = delegate.updateString(s3TypeEnum, keyRelative, data)
-                .map(JsPutObjectResponse::fromAwsResponse);
-        return jsJava.toPromiseJson(result);
+        return updateUnmodeledObjectAsBytes(s3Type, keyRelative, Buffer.buffer(data));
     }
 
     /**

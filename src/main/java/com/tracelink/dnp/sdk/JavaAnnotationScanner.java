@@ -34,7 +34,6 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.utils.CommonEventHandlerHelper;
 import com.tracelink.dnp.sdk.utils.TransitionKey;
 import com.tracelink.dnp.utils.functional.Try;
-
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 
@@ -48,14 +47,45 @@ import java.util.stream.Collectors;
  * A util class for the dnp handler and module class scan
  */
 @SuppressWarnings("rawtypes")
-public class ScanUtils {
+public class JavaAnnotationScanner {
 
     private final String basePackageName;
     private final ContextLogger logger;
 
-    public ScanUtils(String basePackageName, ContextLogger logger) {
+    public JavaAnnotationScanner(String basePackageName, ContextLogger logger) {
         this.basePackageName = basePackageName;
         this.logger = logger;
+    }
+
+    /**
+     * Scan for all classes that are annotated to be application modules or event/message handlers.
+     *
+     * @param rxVertx             - Vertx instance
+     * @param moduleContext       - module context
+     * @param annotationProcessor - annotationProcessor
+     * @return a single of helper class to carry all scanned result
+     */
+    public Single<ScanResultHelper> scanForAnnotations(Vertx rxVertx,
+                                                       ModuleContext moduleContext,
+                                                       AnnotationProcessor annotationProcessor) {
+        Single<Map<Class, List<Class>>> eventHandlersMap =
+                findEventHandlerClasses(rxVertx, moduleContext, annotationProcessor);
+        Single<Map<Class, List<Class>>> modulesMap =
+                findApplicationModuleClasses(rxVertx, moduleContext, annotationProcessor);
+        // Scan to find message handlers
+        Single<Map<Class, List<Class>>> messageHandlersMap =
+                findMessageHandlerClasses(rxVertx, moduleContext, annotationProcessor);
+        //Scan for common event handler info
+        Single<Map<Class, CommonEventHandlerHelper>> commonHelperMap = getCommonEventHandlerHelper(
+                rxVertx, moduleContext, annotationProcessor);
+
+        return Single.zip(eventHandlersMap, modulesMap, messageHandlersMap, commonHelperMap,
+                (events, modules, messages, commonHelper) ->
+                        new ScanResultHelper()
+                                .withEventHandlersMap(events)
+                                .withModulesMap(modules)
+                                .withMessageHandlersMap(messages)
+                                .withCommonHandlerInfo(commonHelper));
     }
 
     private Single<Map<Class, List<Class>>> findEventHandlerClasses(Vertx rxVertx,
@@ -224,35 +254,5 @@ public class ScanUtils {
                 .getAnnotation(annotatedClass, TLTransitionEventHandler.class)
                 .map(handler -> new TransitionKey(handler.fromState(),
                         handler.toState(), handler.objectType())).get();
-    }
-
-    /**
-     * Method to scan event handler, message handler and TLApplicationModule
-     *
-     * @param moduleContext       - module context
-     * @param annotationProcessor - annotationProcessor
-     * @return a single of helper class to carry all scanned result
-     */
-    public Single<ScanResultHelper> scanForAnnotations(Vertx rxVertx,
-                                                       ModuleContext moduleContext,
-                                                       AnnotationProcessor annotationProcessor) {
-        Single<Map<Class, List<Class>>> eventHandlersMap =
-                findEventHandlerClasses(rxVertx, moduleContext, annotationProcessor);
-        Single<Map<Class, List<Class>>> modulesMap =
-                findApplicationModuleClasses(rxVertx, moduleContext, annotationProcessor);
-        // Scan to find message handlers
-        Single<Map<Class, List<Class>>> messageHandlersMap =
-                findMessageHandlerClasses(rxVertx, moduleContext, annotationProcessor);
-        //Scan for common event handler info
-        Single<Map<Class, CommonEventHandlerHelper>> commonHelperMap = getCommonEventHandlerHelper(
-                rxVertx, moduleContext, annotationProcessor);
-
-        return Single.zip(eventHandlersMap, modulesMap, messageHandlersMap, commonHelperMap,
-                (events, modules, messages, commonHelper) ->
-                        new ScanResultHelper()
-                                .withEventHandlersMap(events)
-                                .withModulesMap(modules)
-                                .withMessageHandlersMap(messages)
-                                .withCommonHandlerInfo(commonHelper));
     }
 }

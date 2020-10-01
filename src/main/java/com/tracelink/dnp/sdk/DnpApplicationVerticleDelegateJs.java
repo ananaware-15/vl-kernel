@@ -115,22 +115,13 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
     }
 
     @Override
-    protected Maybe<TLContext> createStartupContext(ModuleContext moduleContext, JsonObject configMapAsJsonObject) {
-        return DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.JS)
-                .withVertx(getVertex())
-                .withConfig(configMapAsJsonObject)
-                .withLogger(defaultLogger)
-                .withHeader(createStartupHeaders(moduleContext, configMapAsJsonObject))
-                .withModuleContext(moduleContext)
-                .withVaultKeyLoader(parent.getVaultKeyLoader())
-                .withOpaClient(parent.getOpaClient())
-                .withPolicyLoader(parent.getPolicyLoader())
-                .withMemcachedClientDelegateMap(parent.getMemcachedClientDelegateMap())
-                .buildJs();
+    protected Single<TLApplicationModuleHolder> createModule(Class clazz) {
+        throw new NotImplementedException("The " + this.getClass().getName()
+                + " does not implement createModule method based on a class");
     }
 
     @Override
-    Single<TLEventProcessor> createProcessor(Class clazz, JsonObject configMapAsJsonObject) {
+    Single<TLEventProcessor> createEventProcessor(Class clazz, JsonObject configMapAsJsonObject) {
         throw new NotImplementedException("The " + this.getClass().getName()
                 + " does not implement createProcessor method based on class");
     }
@@ -150,11 +141,35 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
     }
 
     @Override
-    protected Single<TLApplicationModuleHolder> createModule(Class clazz) {
-        throw new NotImplementedException("The " + this.getClass().getName()
-                + " does not implement createModule method based on a class");
+    protected Completable registerApplicationModules(ModuleContext moduleContext, List<Class> modulesClasses) {
+        return Try.ofNullable(moduleDefinition)
+                .map(def -> def.getModuleAnnotationData().getEntry())
+                .toSingle()
+                .map(appModuleFile -> new DnpApplicationModuleHolderJs(moduleContext,
+                        appModuleFile, createGraalContextPool(moduleContext.getModuleName())))
+                .map(appModuleHolders::add)
+                .ignoreElement()
+                .doOnError(error -> defaultLogger.error("Failed to register JS module ", error))
+                .doOnComplete(() -> defaultLogger.debug("Registered {} {} Application Modules for module {}",
+                        appModuleHolders.size(), getType(), moduleContext.getModuleName()));
     }
 
+    @Override
+    protected Maybe<TLContext> createStartupContext(ModuleContext moduleContext, JsonObject configMapAsJsonObject) {
+        return DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.JS)
+                .withVertx(getVertex())
+                .withConfig(configMapAsJsonObject)
+                .withLogger(defaultLogger)
+                .withHeader(createStartupHeaders(moduleContext, configMapAsJsonObject))
+                .withModuleContext(moduleContext)
+                .withVaultKeyLoader(parent.getVaultKeyLoader())
+                .withOpaClient(parent.getOpaClient())
+                .withPolicyLoader(parent.getPolicyLoader())
+                .withMemcachedClientDelegateMap(parent.getMemcachedClientDelegateMap())
+                .buildJs();
+    }
+
+    @Override
     protected Completable registerEventHandlers(JsonObject configMapAsJsonObject,
                                                 List<Class> handlersClasses) {
 
@@ -191,18 +206,5 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
                         + " event handler, error: ", ex))
                 // ignore error if handler fails to register, we want to keep proceeding
                 .onErrorComplete();
-    }
-
-    protected Completable registerApplicationModules(ModuleContext moduleContext, List<Class> modulesClasses) {
-        return Try.ofNullable(moduleDefinition)
-                .map(def -> def.getModuleAnnotationData().getEntry())
-                .toSingle()
-                .map(appModuleFile -> new DnpApplicationModuleHolderJs(moduleContext,
-                        appModuleFile, createGraalContextPool(moduleContext.getModuleName())))
-                .map(appModuleHolders::add)
-                .ignoreElement()
-                .doOnError(error -> defaultLogger.error("Failed to register JS module ", error))
-                .doOnComplete(() -> defaultLogger.debug("Registered {} {} Application Modules for module {}",
-                        appModuleHolders.size(), getType(), moduleContext.getModuleName()));
     }
 }

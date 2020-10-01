@@ -195,11 +195,12 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         }
 
         AnnotationProcessor annotationProcessor = new AnnotationProcessor(this.getClass().getClassLoader());
-
         annotationProcessor.setDeployedAt(moduleContext.getDeployedAt());
-        ScanUtils scanUtils = new ScanUtils(getBasePackageForHandlers(), baseLogger);
+
+        JavaAnnotationScanner javaAnnotationScanner =
+                new JavaAnnotationScanner(getBasePackageForHandlers(), baseLogger);
         Single<ScanResultHelper> scanResultHelperSingle =
-                scanUtils.scanForAnnotations(vertx, moduleContext, annotationProcessor);
+                javaAnnotationScanner.scanForAnnotations(vertx, moduleContext, annotationProcessor);
 
         var scanResultAndDelegates = scanResultHelperSingle
                     .map(result -> internalDelegates.stream()
@@ -293,6 +294,33 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                     this.getClass(), logLicensePlate.generateChildLicensePlate(), parent.moduleContext);
         }
 
+        /**
+         * Method to register consumers
+         */
+        Completable registerConsumers(ModuleContext moduleContext, ScanResultHelper scanResultHelper) {
+
+            defaultLogger.info("IS DEBUG ENABLED {}, IS INFO ENABLED {}, IS ERROR ENABLED {}, IS WARN ENABLED {},"
+                            + " IS TRACE ENABLED {} ", parent.baseLogger.isDebugEnabled(),
+                    parent.baseLogger.isInfoEnabled(), parent.baseLogger.isErrorEnabled(),
+                    parent.baseLogger.isWarnEnabled(), parent.baseLogger.isTraceEnabled());
+
+            return Try.run(() -> {
+                if (parent.getBasePackageForEvents().length() == 0
+                        && (moduleContext.getJar() == null
+                        && moduleContext.getDeployedAt() == null)) {
+                    // Local mode doesn't have jar file, so it shouldn't fail
+                    if (!parent.isLocal) {
+                        throw new IllegalStateException("Jar must be configured: jar is null"
+                                + " and deployedAt is null");
+                    }
+                }
+            })
+                    .toMaybe()
+                    .ignoreElement()
+                    .andThen(Completable.defer(() ->
+                            registerHandlersAndAppModules(moduleContext, scanResultHelper)));
+        }
+
         protected void onConfigChange(Map<String, Object> configMap) {
         }
 
@@ -360,33 +388,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
         Single<ModuleContext> getModuleContext() {
             return Single.just(parent.moduleContext);
-        }
-
-        /**
-         * Method to register consumers
-         */
-        Completable registerConsumers(ModuleContext moduleContext, ScanResultHelper scanResultHelper) {
-
-            defaultLogger.info("IS DEBUG ENABLED {}, IS INFO ENABLED {}, IS ERROR ENABLED {}, IS WARN ENABLED {},"
-                            + " IS TRACE ENABLED {} ", parent.baseLogger.isDebugEnabled(),
-                    parent.baseLogger.isInfoEnabled(), parent.baseLogger.isErrorEnabled(),
-                    parent.baseLogger.isWarnEnabled(), parent.baseLogger.isTraceEnabled());
-
-            return Try.run(() -> {
-                if (parent.getBasePackageForEvents().length() == 0
-                        && (moduleContext.getJar() == null
-                        && moduleContext.getDeployedAt() == null)) {
-                    // Local mode doesn't have jar file, so it shouldn't fail
-                    if (!parent.isLocal) {
-                        throw new IllegalStateException("Jar must be configured: jar is null"
-                                + " and deployedAt is null");
-                    }
-                }
-            })
-                    .toMaybe()
-                    .ignoreElement()
-                    .andThen(Completable.defer(() ->
-                            registerHandlersAndAppModules(moduleContext, scanResultHelper)));
         }
     }
 }

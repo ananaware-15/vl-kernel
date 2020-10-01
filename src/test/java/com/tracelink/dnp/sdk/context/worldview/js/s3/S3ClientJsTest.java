@@ -403,7 +403,7 @@ public class S3ClientJsTest extends JsTestBase {
 
     @Test
     public void deleteObjectTest() {
-        PowerMockito.when(s3Client.delObject(any(), anyString())).thenAnswer(inv -> {
+        PowerMockito.when(s3Client.deleteObject(any(), anyString())).thenAnswer(inv -> {
             String key = inv.getArgument(1);
             return key.equals(eventKey) ? Single.just(true) : Single.error(new NotFoundException("Not found"));
         });

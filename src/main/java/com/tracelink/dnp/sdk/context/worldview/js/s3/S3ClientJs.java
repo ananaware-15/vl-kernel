@@ -551,7 +551,7 @@ public class S3ClientJs {
     @HostAccess.Export
     public Value deleteObject(String s3Type, String keyRelative) {
         S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
-        var result = delegate.delObject(s3TypeEnum, keyRelative);
+        var result = delegate.deleteObject(s3TypeEnum, keyRelative);
         return jsJava.toPromiseBoolean(result);
     }
 

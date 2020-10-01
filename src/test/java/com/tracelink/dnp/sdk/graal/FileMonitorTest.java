@@ -66,8 +66,8 @@ public class FileMonitorTest {
             return null;
         });
 
-        String filename = uuid() + "/testNotify.txt";
-        filePath = targetDirectory.resolve(filename).toAbsolutePath();
+        String filename = "./" + uuid() + "/testNotify.txt";
+        filePath = targetDirectory.resolve(filename);
 
         // Create file
         Files.createDirectories(filePath.getParent());

@@ -372,11 +372,8 @@ public class SchemasRepo implements TLCache {
         }
 
         String getContent(String filePath) {
-            final String sanitizedFilePath = !filePath.startsWith("/") && !filePath.startsWith(".")
-                                             ? "/" + filePath
-                                             : filePath;
             return Try.of(() -> {
-                try (InputStream is = getInputStream(sanitizedFilePath)) {
+                try (InputStream is = getInputStream(filePath)) {
                     return IOUtils.toString(is, Charset.defaultCharset());
                 }
             }).getOrElseGet(ex -> {

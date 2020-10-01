@@ -6,7 +6,6 @@ import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.TLApplicationVerticle.InternalDelegate;
 import com.tracelink.dnp.sdk.annotations.ScanResultHelper;
-import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
@@ -255,7 +254,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .collect(Collectors.toList());
 
         return Completable.merge(appStarters)
-                .andThen(Completable.defer(TLPolicyLoader::initializePolicyMapFromOpa))
+                .andThen(Completable.defer(() -> parent.getPolicyLoader().initializePolicyMapFromOpa()))
                 .doOnComplete(() -> defaultLogger.info("Successfully started all {} application modules", getType()));
     }
 

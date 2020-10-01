@@ -12,8 +12,13 @@ import com.tracelink.dnp.pojos.common.transitionv1.CommonTransitionV1;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
+import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
+import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
+import com.tracelink.dnp.sdk.context.DnpContextBuilder;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
+import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.redisclient.exception.KeyNotFoundException;
 
 import io.reactivex.Single;
@@ -41,6 +46,7 @@ import static org.hamcrest.Matchers.nullValue;
 import static org.junit.Assert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.powermock.api.mockito.PowerMockito.mock;
 
 public class EventClientRxImplTest {
 
@@ -63,18 +69,50 @@ public class EventClientRxImplTest {
 
     @Mock
     private ContextLogger logger;
+    
+    @Mock
+    private TLOpaClient opaClient;
+
+    @Mock
+    protected TLPolicyLoader policyLoader;
+
+    private JsonObject defaultConfig;
+    private ModuleContext moduleContext;
+
+    private ModuleContext buildModuleContext() {
+        return ModuleContext.builder().withApplicationId(uuid()).withAppName("test").build();
+    }
 
     @Before
     public void beforeEach() {
-        eventBus = PowerMockito.mock(EventBus.class);
+        eventBus = mock(EventBus.class);
 
-        vertx = PowerMockito.mock(Vertx.class);
+        vertx = mock(Vertx.class);
+        opaClient = mock(TLOpaClient.class);
+        policyLoader = mock(TLPolicyLoader.class);
         PowerMockito.when(vertx.eventBus()).thenReturn(eventBus);
 
-        logger = PowerMockito.mock(ContextLogger.class);
+        logger = mock(ContextLogger.class);
 
-        prefixLookupManager = PowerMockito.mock(PrefixLookupManager.class);
+        prefixLookupManager = mock(PrefixLookupManager.class);
         PowerMockito.when(prefixLookupManager.getPrefix(anyString(), anyString(), anyString())).thenReturn(Single.just("prefix:"));
+
+        defaultConfig = new JsonObject();
+        defaultConfig.put("initialOwner", "test");
+        defaultConfig.put("initialInternalDataSpace", "test");
+        defaultConfig.put("initialOutboundDataSpace", "test");
+
+        moduleContext = buildModuleContext();
+    }
+
+    private DnpContextBuilder fill(HeadersInternalRequestHeaderV2 header, DnpContextBuilder builder) {
+        return builder.withConfig(defaultConfig)
+                .withHeader(header)
+                .withLogger(logger)
+                .withModuleContext(moduleContext)
+                .withVertx(vertx)
+                .withPolicyLoader(policyLoader)
+                .withOpaClient(opaClient);
     }
 
     @Test
@@ -82,8 +120,9 @@ public class EventClientRxImplTest {
         String eventName = "foo:foo-bar:v1";
         HeadersInternalRequestHeaderV2 header = createRequestHeader(eventName);
         mockEventBusForResponseSuccess(eventName);
+        DnpContextBuilder builder = fill(header, DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX));
 
-        EventClientRx eventClient = createClient(header);
+        EventClientRx eventClient = createClient(builder);
 
         HelloRequest request = new HelloRequest(REQ_MSG);
         List<HelloResponse> responses = eventClient.send(eventName, request, HelloResponse.class)
@@ -104,8 +143,9 @@ public class EventClientRxImplTest {
         String eventName = "foo:foo-bar:v1";
         HeadersInternalRequestHeaderV2 header = createRequestHeader(eventName);
         mockEventBusForResponseFailure(eventName);
+        DnpContextBuilder builder = fill(header, DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX));
 
-        EventClientRx eventClient = createClient(header);
+        EventClientRx eventClient = createClient(builder);
 
         HelloRequest request = new HelloRequest(REQ_MSG);
         eventClient.send(eventName, request, HelloResponse.class)
@@ -119,8 +159,9 @@ public class EventClientRxImplTest {
         String eventName = "foo:foo-bar:v1";
         HeadersInternalRequestHeaderV2 header = createRequestHeader(eventName);
         mockEventBusForFailure();
+        DnpContextBuilder builder = fill(header, DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX));
 
-        EventClientRx eventClient = createClient(header);
+        EventClientRx eventClient = createClient(builder);
 
         HelloRequest request = new HelloRequest(REQ_MSG);
         eventClient.send(eventName, request, HelloResponse.class)
@@ -135,8 +176,9 @@ public class EventClientRxImplTest {
         String eventName = "foo:foo-bar:v1";
         HeadersInternalRequestHeaderV2 header = createRequestHeader(eventName);
         mockEventBusForResponseSuccess(eventName);
+        DnpContextBuilder builder = fill(header, DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX));
 
-        EventClientRx eventClient = createClient(header);
+        EventClientRx eventClient = createClient(builder);
 
         HelloRequest request = new HelloRequest(REQ_MSG);
         String requestStr = Json.encode(request);
@@ -161,8 +203,9 @@ public class EventClientRxImplTest {
         String eventName = "foo:foo-bar:v1";
         HeadersInternalRequestHeaderV2 header = createRequestHeader(eventName);
         mockEventBusForResponseFailure(eventName);
+        DnpContextBuilder builder = fill(header, DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX));
 
-        EventClientRx eventClient = createClient(header);
+        EventClientRx eventClient = createClient(builder);
 
         HelloRequest request = new HelloRequest(REQ_MSG);
         String requestStr = Json.encode(request);
@@ -177,8 +220,9 @@ public class EventClientRxImplTest {
         String eventName = "foo:foo-bar:v1";
         HeadersInternalRequestHeaderV2 header = createRequestHeader(eventName);
         mockEventBusForFailure();
+        DnpContextBuilder builder = fill(header, DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX));
 
-        EventClientRx eventClient = createClient(header);
+        EventClientRx eventClient = createClient(builder);
 
         HelloRequest request = new HelloRequest(REQ_MSG);
         String requestStr = Json.encode(request);
@@ -446,7 +490,7 @@ public class EventClientRxImplTest {
         MultiMap headerMap = MultiMap.caseInsensitiveMultiMap();
         headerMap.add("headerJson", headerStr);
 
-        Message<Object> response = PowerMockito.mock(Message.class);
+        Message<Object> response = mock(Message.class);
         PowerMockito.when(response.headers()).thenReturn(headerMap);
         PowerMockito.when(response.body()).thenReturn(Json.encode(new HelloResponse(RESP_MSG)));
 
@@ -485,8 +529,8 @@ public class EventClientRxImplTest {
                 .withTimestamp(utcNow());
     }
 
-    private EventClientRx createClient(HeadersInternalRequestHeaderV2 header) {
-        return new EventClientRxImpl(vertx, prefixLookupManager, header, logger);
+    private EventClientRx createClient(DnpContextBuilder builder) {
+        return new EventClientRxImpl(builder, prefixLookupManager);
     }
 
     private CommonConditionV1 mockCommonConditionEvent() {

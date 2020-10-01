@@ -44,6 +44,9 @@ async function handleEvent(context, event) {
         case 'deleteObject':
             return await deleteObject(s3, event);
 
+        case 'deleteObjects':
+            return await deleteObjects(s3, event);
+
         case 'presigned':
             return await presigned(s3, event);
 
@@ -219,6 +222,22 @@ async function deleteObject(s3, event) {
     var bad;
     try {
         bad = await s3.deleteObject(event.s3Type, event.key + 'blah');
+    } catch (error) {
+        bad = 'Error: ' + error
+    }
+
+    return {
+        'good': good,
+        'bad': bad
+    };
+}
+
+async function deleteObjects(s3, event) {
+    let good = await s3.deleteObjects(event.s3Type, event.keys);
+    var bad;
+    try {
+        let badKeys = [event.keys[0] + 'blah'];
+        bad = await s3.deleteObjects(event.s3Type, badKeys);
     } catch (error) {
         bad = 'Error: ' + error
     }

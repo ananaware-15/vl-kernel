@@ -4,10 +4,10 @@ import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Single;
-import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.Value;
 
 import java.nio.ByteBuffer;
+import java.util.List;
 
 /**
  * class for transforming java objects to Javascript objects.
@@ -53,6 +53,19 @@ public class JsJava {
      */
     public Value toPromiseArrayBuffer(Single<ByteBuffer> result) {
         Single<Value> encodedResult = result.map(this::toArrayBuffer);
+        JsPromiseValue executor = new JsPromiseValue(encodedResult);
+        return this.createPromise(executor);
+    }
+
+    /**
+     * Converts {@code Single<List<T>>} result to Value.
+     *
+     * @param result - Rx API result
+     * @param <T>    - Object type
+     * @return Encoded javascript promise
+     */
+    public <T> Value toPromiseList(Single<List<T>> result) {
+        Single<Value> encodedResult = result.map(Value::asValue);
         JsPromiseValue executor = new JsPromiseValue(encodedResult);
         return this.createPromise(executor);
     }

@@ -48,8 +48,16 @@ public class S3ClientFactory extends ClientFactory {
         S3MetricRegistry s3MetricRegistry =
                 new S3MetricRegistry(S3ClientImpl.class, s3ClientBuilder.getDnpHeaderData().getAppName());
 
+        software.amazon.awssdk.services.s3.S3Client awsS3Client =
+                (software.amazon.awssdk.services.s3.S3Client) coreClients.get(
+                        software.amazon.awssdk.services.s3.S3Client.class);
+        S3AsyncClient awsS3AsyncClient = (S3AsyncClient) coreClients.get(S3AsyncClient.class);
+
         return s3ClientBuilder.withS3MetricRegistry(s3MetricRegistry)
                               .withSchemaValidator(this.awsHub.getSchemaValidator())
+                              .withAwsClientConfiguration(this.awsClientConfiguration)
+                              .withS3Client(awsS3Client)
+                              .withS3AsyncClient(awsS3AsyncClient)
                                 .build();
     }
 

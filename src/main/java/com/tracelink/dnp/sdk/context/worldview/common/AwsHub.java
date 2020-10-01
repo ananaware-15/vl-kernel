@@ -59,7 +59,8 @@ public class AwsHub {
                                     schemaValidator.toRegistryInfoList(schemas).get());
                             contextLogger.info("Loaded schemas into SchemaValidator : " + schemas.size());
                             schemaValidator.getAllSchemas().forEach(schema -> {
-                                contextLogger.info("id:" + schema.getSchemaId() + ",version:" + schema.getSchemaVersion());
+                                contextLogger.info("id:" + schema.getSchemaId()
+                                        + ",version:" + schema.getSchemaVersion());
                             });
                         })
                         .doOnError(throwable ->

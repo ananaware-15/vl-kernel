@@ -54,6 +54,14 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         return this;
     }
 
+    /**
+     * Setting access control context
+     *
+     * @param tokenClient The token client
+     * @param linking     linking
+     * @param linkingOff  linkingOff
+     * @return TLDBClientImpl
+     */
     public TLDBClientRxImpl setAccessControlContext(TLAuthzTokenClient tokenClient,
                                                     boolean linking,
                                                     Set<String> linkingOff) {

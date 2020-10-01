@@ -37,6 +37,8 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
     private final TLDBDelegator dbRx;
     private DnpContext dnpContext;
     private TLAuthzTokenClient tokenClient;
+    private boolean linking;
+    private Set<String> linkingOff;
 
     public TLDBClientImpl(TLDBDelegator dbRx) {
         this.dbRx = dbRx;
@@ -47,8 +49,12 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
         return this;
     }
 
-    public TLDBClientImpl setTLAuthzTokenClient(TLAuthzTokenClient tokenClient) {
+    public TLDBClientImpl setAccessControlContext(TLAuthzTokenClient tokenClient,
+                                                  boolean linking,
+                                                  Set<String> linkingOff) {
         this.tokenClient = tokenClient;
+        this.linking = linking;
+        this.linkingOff = linkingOff;
         return this;
     }
 
@@ -228,5 +234,15 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
                 .map(client -> tokenClient.getMembershipNetworkNodeId(getOwnerId(), getAppName()))
                 .filter(Objects::nonNull)
                 .orElse(Sets.newHashSet());
+    }
+
+    @Override
+    protected boolean isLinking() {
+        return linking;
+    }
+
+    @Override
+    protected Set<String> getLinkingOff() {
+        return linkingOff;
     }
 }

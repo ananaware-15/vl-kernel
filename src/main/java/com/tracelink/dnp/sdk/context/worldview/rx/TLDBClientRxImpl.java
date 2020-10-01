@@ -16,21 +16,19 @@ import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResultEntry;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
 import com.tracelink.dnp.api.exceptions.DnpException;
+import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.worldview.TLDBClientBase;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
-
+import io.reactivex.Single;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-
-import io.reactivex.Single;
 
 
 /**
@@ -44,6 +42,8 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     private final TLDBDelegator dbRx;
     private DnpContextRx dnpContext;
     private TLAuthzTokenClient tokenClient;
+    private boolean linking;
+    private Set<String> linkingOff;
 
     public TLDBClientRxImpl(TLDBDelegator dbRx) {
         this.dbRx = dbRx;
@@ -54,8 +54,12 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         return this;
     }
 
-    public TLDBClientRxImpl setTLAuthzTokenClient(TLAuthzTokenClient tokenClient) {
+    public TLDBClientRxImpl setAccessControlContext(TLAuthzTokenClient tokenClient,
+                                                    boolean linking,
+                                                    Set<String> linkingOff) {
         this.tokenClient = tokenClient;
+        this.linking = linking;
+        this.linkingOff = linkingOff;
         return this;
     }
 
@@ -241,5 +245,15 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                 .map(client -> tokenClient.getMembershipNetworkNodeId(getOwnerId(), getAppName()))
                 .filter(Objects::nonNull)
                 .orElse(Sets.newHashSet());
+    }
+
+    @Override
+    protected boolean isLinking() {
+        return linking;
+    }
+
+    @Override
+    protected Set<String> getLinkingOff() {
+        return linkingOff;
     }
 }

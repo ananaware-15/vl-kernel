@@ -30,8 +30,6 @@ import com.tracelink.dnp.sdk.context.worldview.WorldviewClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.factory.ElasticSearchClientFactory;
 import com.tracelink.dnp.sdk.context.worldview.factory.S3ClientFactory;
-import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
-import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
@@ -139,11 +137,8 @@ public class DnpContextImpl implements DnpContext {
             ModuleContext moduleContext,
             TLAuthzTokenClient tokenClient,
             DnpContext dnpContext) throws Exception {
-        AwsClientConfiguration awsClientConfiguration =
-                AwsClientConfigRegistry.getConfig(dnpContext.log(), moduleContext);
         S3ClientBuilder bldr = new S3ClientBuilder();
         bldr.withVertx(vertx)
-                .withAwsClientConfiguration(awsClientConfiguration)
                 .withModuleContext(moduleContext)
                 .withDnpHeaderData(DnpHeaderDataAdapter.from(dnpContext.headers().event()))
                 .withContextLogger(dnpContext.log())

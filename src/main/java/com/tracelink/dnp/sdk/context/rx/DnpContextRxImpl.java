@@ -153,11 +153,8 @@ public class DnpContextRxImpl implements DnpContextRx {
             ModuleContext moduleContext,
             TLAuthzTokenClient tokenClient,
             DnpContextRx dnpContextRx) throws Exception {
-        AwsClientConfiguration awsClientConfiguration =
-                AwsClientConfigRegistry.getConfig(dnpContextRx.log(), moduleContext);
         S3ClientRxBuilder bldr = new S3ClientRxBuilder();
         bldr.withVertx(vertx)
-                .withAwsClientConfiguration(awsClientConfiguration)
                 .withModuleContext(moduleContext)
                 .withDnpHeaderData(DnpHeaderDataAdapter.from(dnpContextRx.headers().event()))
                 .withContextLogger(dnpContextRx.log())

@@ -428,9 +428,9 @@ public abstract class BaseS3Client {
      * @param keyRelative       keyRelative
      * @param maxKeys           maxKeys
      * @param continuationToken continuationToken (null for listObjects)
-     * @return {@code ListS3ObjectsResponse}
+     * @return {@code ListObjectsV2Response}
      */
-    protected Single<ListS3ObjectsResponse> listObjectsInternal(
+    protected Single<ListObjectsV2Response> listObjectsInternal(
             S3TypeEnum s3TypeEnum,
             String keyRelative,
             int maxKeys,
@@ -459,10 +459,22 @@ public abstract class BaseS3Client {
                 .filter(Pair::getRight)
                 .map(Pair::getLeft)
                 .toList()
-                .map(filteredObjects -> ListS3ObjectsResponse.builder()
-                        .withContinuationToken(resp.nextContinuationToken())
-                        .withS3Objects(filteredObjects) // adding only filtered objects
-                        .build()));
+                .map(filteredS3Objects -> {
+                    return ListObjectsV2Response.builder()
+                            .commonPrefixes(resp.commonPrefixes())
+                            .contents(filteredS3Objects)            // adding only filtered objects
+                            .continuationToken(resp.continuationToken())
+                            .delimiter(resp.delimiter())
+                            .encodingType(resp.encodingType())
+                            .isTruncated(resp.isTruncated())
+                            .keyCount(filteredS3Objects.size())     // adding only filtered objects size
+                            .maxKeys(resp.maxKeys())
+                            .name(resp.name())
+                            .nextContinuationToken(resp.nextContinuationToken())
+                            .prefix(resp.prefix())
+                            .startAfter(resp.startAfter())
+                            .build();
+                }));
 
     }
 

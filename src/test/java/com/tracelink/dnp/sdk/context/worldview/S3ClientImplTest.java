@@ -3,7 +3,6 @@ package com.tracelink.dnp.sdk.context.worldview;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
-import com.tracelink.dnp.api.context.worldview.s3.ListS3ObjectsResponse;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
@@ -30,6 +29,7 @@ import software.amazon.awssdk.services.s3.model.AbortMultipartUploadResponse;
 import software.amazon.awssdk.services.s3.model.CompleteMultipartUploadResponse;
 import software.amazon.awssdk.services.s3.model.CompletedPart;
 import software.amazon.awssdk.services.s3.model.CreateMultipartUploadResponse;
+import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 
@@ -113,7 +113,7 @@ public class S3ClientImplTest extends S3ClientTestBase {
         Set<String> linkingOffObjectTypes = new HashSet<>();
 
         WvAccessControls wvAccessControls = WvAccessControls.create(tokenClientMock, isLinkingOn,
-                                                                    linkingOffObjectTypes);
+                linkingOffObjectTypes);
 
         S3ClientImpl s3Client = new S3ClientImpl(
                 Vertx.vertx(),
@@ -677,10 +677,10 @@ public class S3ClientImplTest extends S3ClientTestBase {
 
         // list objects
         try {
-            ListS3ObjectsResponse response =
+            ListObjectsV2Response response =
                     s3ClientUnderTest.listObjects(S3TypeEnum.DYNAMIC, "my-test-key-to-list", s3Options).get();
             Assert.assertNotNull(response);
-            Assert.assertEquals(response.getS3Objects().size(), 10);
+            Assert.assertEquals(response.contents().size(), 10);
         } catch (Exception e) {
             Assert.fail();
         }
@@ -705,37 +705,37 @@ public class S3ClientImplTest extends S3ClientTestBase {
         }
 
         // list objects - batch 1
-        String continuationToken = null;
+        String nextContinuationToken = null;
         try {
-            ListS3ObjectsResponse response =
+            ListObjectsV2Response response =
                     s3ClientUnderTest.listObjects(S3TypeEnum.DYNAMIC, "my-test-key-to-list-in-batches", s3Options).get();
             Assert.assertNotNull(response);
-            Assert.assertEquals(response.getS3Objects().size(), 5);
-            Assert.assertNotNull(response.getContinuationToken());
-            continuationToken = response.getContinuationToken();
+            Assert.assertEquals(response.contents().size(), 5);
+            Assert.assertNotNull(response.nextContinuationToken());
+            nextContinuationToken = response.nextContinuationToken();
         } catch (Exception e) {
             Assert.fail();
         }
 
         // list objects - batch 2
         try {
-            ListS3ObjectsResponse response =
-                    s3ClientUnderTest.listNextBatchOfObjects(S3TypeEnum.DYNAMIC, "my-test-key-to-list-in-batches", continuationToken, s3Options).get();
+            ListObjectsV2Response response =
+                    s3ClientUnderTest.listNextBatchOfObjects(S3TypeEnum.DYNAMIC, "my-test-key-to-list-in-batches", nextContinuationToken, s3Options).get();
             Assert.assertNotNull(response);
-            Assert.assertEquals(response.getS3Objects().size(), 5);
-            Assert.assertNotNull(response.getContinuationToken());
-            continuationToken = response.getContinuationToken();
+            Assert.assertEquals(response.contents().size(), 5);
+            Assert.assertNotNull(response.nextContinuationToken());
+            nextContinuationToken = response.nextContinuationToken();
         } catch (Exception e) {
             Assert.fail();
         }
 
         // list objects - batch 3
         try {
-            ListS3ObjectsResponse response =
-                    s3ClientUnderTest.listNextBatchOfObjects(S3TypeEnum.DYNAMIC, "my-test-key-to-list-in-batches", continuationToken, s3Options).get();
+            ListObjectsV2Response response =
+                    s3ClientUnderTest.listNextBatchOfObjects(S3TypeEnum.DYNAMIC, "my-test-key-to-list-in-batches", nextContinuationToken, s3Options).get();
             Assert.assertNotNull(response);
-            Assert.assertEquals(response.getS3Objects().size(), 2);
-            Assert.assertNull(response.getContinuationToken());
+            Assert.assertEquals(response.contents().size(), 2);
+            Assert.assertNull(response.nextContinuationToken());
         } catch (Exception e) {
             Assert.fail();
         }

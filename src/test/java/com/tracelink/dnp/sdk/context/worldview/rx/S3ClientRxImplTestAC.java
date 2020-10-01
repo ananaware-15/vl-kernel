@@ -4,7 +4,6 @@ import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.policy.rx.PolicyClientRx;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
-import com.tracelink.dnp.api.context.worldview.s3.ListS3ObjectsResponse;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
@@ -30,6 +29,7 @@ import org.junit.Ignore;
 import org.junit.Test;
 import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
+import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -694,7 +694,7 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
                 .doOnSuccess(response -> {
                     out2[0] = response;
                     System.out.println("Listed Keys = ");
-                    response.getS3Objects().forEach(s3Object -> {
+                    response.contents().forEach(s3Object -> {
                         System.out.println(s3Object.key());
                     });
                 })
@@ -704,7 +704,7 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
                 })
                 .test().awaitCount(1);
         Assert.assertNotNull(out2[0]);          // expecting list objects response
-        Assert.assertEquals(((ListS3ObjectsResponse) out2[0]).getS3Objects().size(), 10); // expecting 10 objects
+        Assert.assertEquals(((ListObjectsV2Response) out2[0]).contents().size(), 10); // expecting 10 objects
         Assert.assertNull(err2[0]);
     }
 
@@ -741,7 +741,7 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
                 .doOnSuccess(response -> {
                     out2[0] = response;
                     System.out.println("Listed Keys = ");
-                    response.getS3Objects().forEach(s3Object -> {
+                    response.contents().forEach(s3Object -> {
                         System.out.println(s3Object.key());
                     });
                 })
@@ -751,7 +751,7 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
                 })
                 .test().awaitCount(1);
         Assert.assertNotNull(out2[0]);          // expecting list objects response, but empty
-        Assert.assertEquals(0, ((ListS3ObjectsResponse) out2[0]).getS3Objects().size()); // expecting 0 objects
+        Assert.assertEquals(0, ((ListObjectsV2Response) out2[0]).contents().size()); // expecting 0 objects
         Assert.assertNull(err2[0]);
     }
 

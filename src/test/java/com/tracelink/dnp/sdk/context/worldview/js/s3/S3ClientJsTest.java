@@ -221,9 +221,7 @@ public class S3ClientJsTest extends JsTestBase {
         PowerMockito.when(s3Client.putUnmodeledObjectAsBytes(any(), anyString(), any(), any()))
                 .thenReturn(Single.just(putObjectResponse));
 
-        JsS3Options s3Options = new JsS3Options()
-                .withMaxKeysToList(10)
-                .withMetadataForUnmodeledObject(Map.of("f1", "v1"));
+        JsS3Options s3Options = createS3Options();
 
         String event = createEvent("putUnmodeledObjectAsBytes",
                 Pair.of("data", "test"),
@@ -309,9 +307,7 @@ public class S3ClientJsTest extends JsTestBase {
                    : Single.error(new NotFoundException("Not found"));
         });
 
-        JsS3Options s3Options = new JsS3Options()
-                .withMaxKeysToList(10)
-                .withMetadataForUnmodeledObject(Map.of("f1", "v1"));
+        JsS3Options s3Options = createS3Options();
 
         String event = createEvent("updateUnmodeledObjectAsBytes",
                 Pair.of("data", myTestData.toString()),
@@ -370,7 +366,7 @@ public class S3ClientJsTest extends JsTestBase {
     @Test
     public void listObjectsTest() {
         ListObjectsV2Response response1 = createListObjectsV2Response();
-        PowerMockito.when(s3Client.listObjects(any(), anyString())).thenAnswer(inv -> {
+        PowerMockito.when(s3Client.listObjects(any(), anyString(), any())).thenAnswer(inv -> {
             String key = inv.getArgument(1);
             return key.equals(eventKey)
                    ? Maybe.just(response1)
@@ -378,14 +374,18 @@ public class S3ClientJsTest extends JsTestBase {
         });
 
         ListObjectsV2Response response2 = createListObjectsV2Response();
-        PowerMockito.when(s3Client.listNextBatchOfObjects(any(), anyString(), anyString())).thenAnswer(inv -> {
+        PowerMockito.when(s3Client.listNextBatchOfObjects(any(), anyString(), anyString(), any())).thenAnswer(inv -> {
             String token = inv.getArgument(2);
             return token.equals(response1.continuationToken())
                    ? Maybe.just(response2)
                    : Maybe.empty();
         });
 
-        String event = createEventWithData("list", myTestData);
+        JsS3Options s3Options = createS3Options();
+
+        String event = createEvent("list",
+                Pair.of("data", myTestData),
+                Pair.of("s3Options", s3Options));
         jsEntity.asyncExecute(event)
                 .doOnSuccess(resp -> {
                     assertThat(resp, is(not(emptyOrNullString())));
@@ -715,6 +715,12 @@ public class S3ClientJsTest extends JsTestBase {
                 .sseCustomerKeyMD5("my_key")
                 .uploadId(uuid())
                 .build();
+    }
+
+    private JsS3Options createS3Options() {
+        return new JsS3Options()
+                .withMaxKeysToList(10)
+                .withMetadataForUnmodeledObject(Map.of("f1", "v1"));
     }
 
     private void compare(Map<String, Object> map, ListObjectsV2Response response) {

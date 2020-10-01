@@ -206,8 +206,8 @@ async function updateString(s3, event) {
 }
 
 async function list(s3, event) {
-    let initial = await s3.listObjects(event.s3Type, event.key);
-    let next = await s3.listNextBatchOfObjects(event.s3Type, event.key, initial.continuationToken);
+    let initial = await s3.listObjects(event.s3Type, event.key, event.s3Options);
+    let next = await s3.listNextBatchOfObjects(event.s3Type, event.key, initial.continuationToken, event.s3Options);
 
     return {
         'initial': JSON.stringify(initial),

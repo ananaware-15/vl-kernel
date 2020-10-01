@@ -968,14 +968,13 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         s3MetricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.DELETE_OBJECTS).get()
                 .increment();
         return s3MetricRegistry.getTimer(S3MetricRegistry.S3MetricsEnum.DELETE_OBJECTS).get()
-                .record(() -> Try.of(() -> hasAccessToDeleteObjects(s3TypeEnum, keyRelatives)
+                .record(() -> hasAccessToDeleteObjects(s3TypeEnum, keyRelatives)
                         .flatMap(keysToDelete -> Observable.fromIterable(keysToDelete)
                                 .flatMapSingle(keyToDelete -> deleteObjectInternal(s3TypeEnum, keyToDelete)
                                         .map(isDeleted -> Pair.of(keyToDelete, isDeleted)))
                                 .filter(Pair::getRight)
                                 .map(Pair::getLeft)
-                                .toList()))
-                        .get());
+                                .toList()));
     }
 
     /**

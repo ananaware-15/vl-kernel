@@ -7,8 +7,6 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.SchemaValidationException;
-import com.tracelink.dnp.pojos.headers.HeaderContextV2;
-import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.annotations.ScanResultHelper;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
@@ -55,7 +53,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 
-import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.matchesPattern;
@@ -339,24 +336,6 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
                 .withVertx(jsVerticleDelegate.getVertex());
 
         return EventClientImplTest.createClient(contextBuilder, prefixLookupManager);
-    }
-
-    private HeadersInternalRequestHeaderV2 createRequestHeader(String eventName) {
-        return new HeadersInternalRequestHeaderV2()
-                .withContext(createHeaderContext())
-                .withDataspace("default")
-                .withEventName(eventName)
-                .withLicensePlate("XXYY");
-    }
-
-    private HeaderContextV2 createHeaderContext() {
-        return new HeaderContextV2()
-                .withAuthzToken("Authz")
-                .withEventId(uuid())
-                .withOwnerId(uuid())
-                .withPublisher(uuid())
-                .withAppName(appName)
-                .withTimestamp(utcNow());
     }
 
     private ModuleContext createModuleContext() {

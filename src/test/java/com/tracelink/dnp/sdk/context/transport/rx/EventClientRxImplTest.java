@@ -237,6 +237,7 @@ public class EventClientRxImplTest {
     public void testSendConditionSuccess() {
         CommonConditionV1 condition = mockCommonConditionEvent();
         HeadersInternalRequestHeaderV2 headerRequest = createRequestHeader(CONDITION_HANDLER_EVENT);
+        DnpContextBuilder builder = fill(headerRequest, DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX));
 
         HeadersInternalResponseHeaderV2 headerResponse = createResponseHeader(CONDITION_HANDLER_EVENT).withIsErr(false);
         String headerStr = Json.encode(headerResponse);
@@ -246,11 +247,12 @@ public class EventClientRxImplTest {
         Message<Object> response = PowerMockito.mock(Message.class);
         PowerMockito.when(response.headers()).thenReturn(headerMap);
         PowerMockito.when(response.body()).thenReturn(Json.encode(new HelloResponse(RESP_MSG)));
+        mockEventBusForSuccess(headerResponse);
 
         PowerMockito.when(eventBus.rxRequest(anyString(), any(), any(DeliveryOptions.class)))
             .thenReturn(Single.just(response));
 
-        EventClientRx eventClient = createClient(headerRequest);
+        EventClientRx eventClient = createClient(builder);
         eventClient.sendCondition(condition)
             .test()
             .assertNoErrors();
@@ -263,11 +265,13 @@ public class EventClientRxImplTest {
 
         CommonConditionV1 condition = mockCommonConditionEvent();
         HeadersInternalRequestHeaderV2 headerRequest = createRequestHeader(CONDITION_HANDLER_EVENT);
+        DnpContextBuilder builder = fill(headerRequest, DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX));
 
         HeadersInternalResponseHeaderV2 headerResponse = createResponseHeader(CONDITION_HANDLER_EVENT).withIsErr(false);
         String headerStr = Json.encode(headerResponse);
         MultiMap headerMap = MultiMap.caseInsensitiveMultiMap();
         headerMap.add("headerJson", headerStr);
+        mockEventBusForSuccess(headerResponse);
 
         Message<Object> response = PowerMockito.mock(Message.class);
         PowerMockito.when(response.headers()).thenReturn(headerMap);
@@ -276,7 +280,7 @@ public class EventClientRxImplTest {
         PowerMockito.when(eventBus.rxRequest(anyString(), any(), any(DeliveryOptions.class)))
             .thenReturn(Single.just(response));
 
-        EventClientRx eventClient = createClient(headerRequest);
+        EventClientRx eventClient = createClient(builder);
         eventClient.sendCondition(condition)
             .test()
             .assertNoErrors();
@@ -290,6 +294,8 @@ public class EventClientRxImplTest {
         String headerStr = Json.encode(headerResponse);
         MultiMap headerMap = MultiMap.caseInsensitiveMultiMap();
         headerMap.add("headerJson", headerStr);
+        mockEventBusForFailure();
+        DnpContextBuilder builder = fill(headerRequest, DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX));
 
         Message<Object> response = PowerMockito.mock(Message.class);
         PowerMockito.when(response.headers()).thenReturn(headerMap);
@@ -298,7 +304,7 @@ public class EventClientRxImplTest {
         PowerMockito.when(eventBus.rxRequest(anyString(), any(), any(DeliveryOptions.class)))
             .thenReturn(Single.just(response));
 
-        EventClientRx eventClient = createClient(headerRequest);
+        EventClientRx eventClient = createClient(builder);
         eventClient.sendCondition(null)
             .test()
             .assertError(ex -> ex instanceof BadRequestException
@@ -314,6 +320,8 @@ public class EventClientRxImplTest {
         String headerStr = Json.encode(headerResponse);
         MultiMap headerMap = MultiMap.caseInsensitiveMultiMap();
         headerMap.add("headerJson", headerStr);
+        mockEventBusForFailure();
+        DnpContextBuilder builder = fill(headerRequest, DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX));
 
         Message<Object> response = PowerMockito.mock(Message.class);
         PowerMockito.when(response.headers()).thenReturn(headerMap);
@@ -322,7 +330,7 @@ public class EventClientRxImplTest {
         PowerMockito.when(eventBus.rxRequest(anyString(), any(), any(DeliveryOptions.class)))
             .thenReturn(Single.just(response));
 
-        EventClientRx eventClient = createClient(headerRequest);
+        EventClientRx eventClient = createClient(builder);
         eventClient.sendCondition(notACondition)
             .test()
             .assertError(ex -> ex instanceof BadRequestException
@@ -339,6 +347,8 @@ public class EventClientRxImplTest {
         String headerStr = Json.encode(headerResponse);
         MultiMap headerMap = MultiMap.caseInsensitiveMultiMap();
         headerMap.add("headerJson", headerStr);
+        mockEventBusForFailure();
+        DnpContextBuilder builder = fill(headerRequest, DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX));
 
         Message<Object> response = PowerMockito.mock(Message.class);
         PowerMockito.when(response.headers()).thenReturn(headerMap);
@@ -347,7 +357,7 @@ public class EventClientRxImplTest {
         PowerMockito.when(eventBus.rxRequest(anyString(), any(), any(DeliveryOptions.class)))
             .thenReturn(Single.just(response));
 
-        EventClientRx eventClient = createClient(headerRequest);
+        EventClientRx eventClient = createClient(builder);
         eventClient.sendCondition(condition)
             .test()
             .assertError(ex -> ex instanceof BadRequestException
@@ -363,6 +373,8 @@ public class EventClientRxImplTest {
         String headerStr = Json.encode(headerResponse);
         MultiMap headerMap = MultiMap.caseInsensitiveMultiMap();
         headerMap.add("headerJson", headerStr);
+        mockEventBusForSuccess(headerResponse);
+        DnpContextBuilder builder = fill(headerRequest, DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX));
 
         Message<Object> response = PowerMockito.mock(Message.class);
         PowerMockito.when(response.headers()).thenReturn(headerMap);
@@ -371,7 +383,7 @@ public class EventClientRxImplTest {
         PowerMockito.when(eventBus.rxRequest(anyString(), any(), any(DeliveryOptions.class)))
             .thenReturn(Single.just(response));
 
-        EventClientRx eventClient = createClient(headerRequest);
+        EventClientRx eventClient = createClient(builder);
         eventClient.sendTransition(transition)
             .test()
             .assertNoErrors();
@@ -389,6 +401,8 @@ public class EventClientRxImplTest {
         String headerStr = Json.encode(headerResponse);
         MultiMap headerMap = MultiMap.caseInsensitiveMultiMap();
         headerMap.add("headerJson", headerStr);
+        mockEventBusForSuccess(headerResponse);
+        DnpContextBuilder builder = fill(headerRequest, DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX));
 
         Message<Object> response = PowerMockito.mock(Message.class);
         PowerMockito.when(response.headers()).thenReturn(headerMap);
@@ -397,7 +411,7 @@ public class EventClientRxImplTest {
         PowerMockito.when(eventBus.rxRequest(anyString(), any(), any(DeliveryOptions.class)))
             .thenReturn(Single.just(response));
 
-        EventClientRx eventClient = createClient(headerRequest);
+        EventClientRx eventClient = createClient(builder);
         eventClient.sendTransition(transition)
             .test()
             .assertNoErrors();
@@ -411,6 +425,8 @@ public class EventClientRxImplTest {
         String headerStr = Json.encode(headerResponse);
         MultiMap headerMap = MultiMap.caseInsensitiveMultiMap();
         headerMap.add("headerJson", headerStr);
+        mockEventBusForFailure();
+        DnpContextBuilder builder = fill(headerRequest, DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX));
 
         Message<Object> response = PowerMockito.mock(Message.class);
         PowerMockito.when(response.headers()).thenReturn(headerMap);
@@ -419,7 +435,7 @@ public class EventClientRxImplTest {
         PowerMockito.when(eventBus.rxRequest(anyString(), any(), any(DeliveryOptions.class)))
             .thenReturn(Single.just(response));
 
-        EventClientRx eventClient = createClient(headerRequest);
+        EventClientRx eventClient = createClient(builder);
         eventClient.sendTransition(null)
             .test()
             .assertError(ex -> ex instanceof BadRequestException
@@ -435,6 +451,8 @@ public class EventClientRxImplTest {
         String headerStr = Json.encode(headerResponse);
         MultiMap headerMap = MultiMap.caseInsensitiveMultiMap();
         headerMap.add("headerJson", headerStr);
+        mockEventBusForFailure();
+        DnpContextBuilder builder = fill(headerRequest, DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX));
 
         Message<Object> response = PowerMockito.mock(Message.class);
         PowerMockito.when(response.headers()).thenReturn(headerMap);
@@ -443,7 +461,7 @@ public class EventClientRxImplTest {
         PowerMockito.when(eventBus.rxRequest(anyString(), any(), any(DeliveryOptions.class)))
             .thenReturn(Single.just(response));
 
-        EventClientRx eventClient = createClient(headerRequest);
+        EventClientRx eventClient = createClient(builder);
         eventClient.sendTransition(null)
             .test()
             .assertError(ex -> ex instanceof BadRequestException
@@ -460,6 +478,8 @@ public class EventClientRxImplTest {
         String headerStr = Json.encode(headerResponse);
         MultiMap headerMap = MultiMap.caseInsensitiveMultiMap();
         headerMap.add("headerJson", headerStr);
+        mockEventBusForFailure();
+        DnpContextBuilder builder = fill(headerRequest, DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX));
 
         Message<Object> response = PowerMockito.mock(Message.class);
         PowerMockito.when(response.headers()).thenReturn(headerMap);
@@ -468,7 +488,7 @@ public class EventClientRxImplTest {
         PowerMockito.when(eventBus.rxRequest(anyString(), any(), any(DeliveryOptions.class)))
             .thenReturn(Single.just(response));
 
-        EventClientRx eventClient = createClient(headerRequest);
+        EventClientRx eventClient = createClient(builder);
         eventClient.sendTransition(null)
             .test()
             .assertError(ex -> ex instanceof BadRequestException

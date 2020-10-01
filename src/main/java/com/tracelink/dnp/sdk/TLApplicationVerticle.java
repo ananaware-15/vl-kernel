@@ -133,6 +133,12 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                         legacyDelegate.initialSettings)));
     }
 
+    @Override
+    protected void onConfigChange(Map<String, Object> configMap) {
+        super.onConfigChange(configMap);
+        internalDelegates.forEach(delegate -> delegate.onConfigChange(configMap));
+    }
+
     protected String getBasePackageForEvents() {
         return "";
     }
@@ -287,7 +293,10 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                     this.getClass(), logLicensePlate.generateChildLicensePlate(), parent.moduleContext);
         }
 
-        private Single<InternalDelegate> initialize(ModuleContext moduleContext) {
+        protected void onConfigChange(Map<String, Object> configMap) {
+        }
+
+        protected Single<InternalDelegate> initialize(ModuleContext moduleContext) {
             return Try.of(() -> {
                 defaultLogger.info("Initializing delegate " + this.getClass().getName());
                 initialSettings = new InitialSettings(moduleContext.getConfigMap(), moduleContext);

@@ -4,7 +4,7 @@
   "applicationId": "1222",
   "provider": "tracelink",
   "buildName":  "1.0.0-SNAPSHOT",
-  "moduleName": "test",
+  "moduleName": "module-test",
   "appName": "test",
   "deployedAt": ".",
   "moduleConfigMap": {

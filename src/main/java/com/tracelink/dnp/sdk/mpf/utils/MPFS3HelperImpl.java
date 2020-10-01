@@ -86,11 +86,13 @@ public class MPFS3HelperImpl implements MPFS3Helper {
         var headers = MessageUtils
                 .getHeadersFromMessage(messageInternal.getDnpMessageHeaderInternal(), moduleContext);
         headers.getContext().setAppName(MPF_SYSTEM_NAME);
-        S3ClientRx s3Client = new S3ClientRxFactory(
+        S3ClientRxFactory factory = new S3ClientRxFactory(
                 contextLogger,
                 new HeadersImpl(headers, null).event(),
                 moduleContext,
-                vertx)
+                vertx,
+                null);
+        S3ClientRx s3Client = factory
                 .createClient();
         MPFKafkaMessageInternal kafkaMessageInternal =
                 MessageUtils.createMpfKafkaMessageFromMessageInternal(messageInternal);

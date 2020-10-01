@@ -5,6 +5,7 @@ import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.sdk.models.elasticsearch.ElasticsearchConfiguration;
 import com.tracelink.dnp.sdk.models.s3.S3Configuration;
 import org.apache.commons.lang3.ObjectUtils;
+import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider;
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
 import software.amazon.awssdk.core.client.config.ClientOverrideConfiguration;
 import software.amazon.awssdk.core.retry.RetryPolicy;
@@ -15,7 +16,7 @@ import software.amazon.awssdk.regions.providers.AwsRegionProvider;
 
 public class AwsClientConfiguration {
 
-    private final DefaultCredentialsProvider credentialsProvider;
+    private final AwsCredentialsProvider credentialsProvider;
     private final ClientOverrideConfiguration clientOverrides;
     private final Region region;
     private S3Configuration s3Configuration;
@@ -49,7 +50,7 @@ public class AwsClientConfiguration {
         return AwsClientConfigBuilder.buildDefaults();
     }
 
-    public DefaultCredentialsProvider getCredentialsProvider() {
+    public AwsCredentialsProvider getCredentialsProvider() {
         return credentialsProvider;
     }
 
@@ -81,7 +82,7 @@ public class AwsClientConfiguration {
         private static final DefaultCredentialsProvider DEFAULT_CREDENTIALS_PROVIDER = AwsUtils.getDefaultCredentials();
         private static final Region DEFAULT_REGION = Region.US_EAST_1;
 
-        private DefaultCredentialsProvider awsCredentialsProvider = null;
+        private AwsCredentialsProvider awsCredentialsProvider = null;
         private AwsRegionProvider regionProvider = null;
         private ClientOverrideConfiguration clientOverrides = null;
         private Region region = null;
@@ -150,7 +151,7 @@ public class AwsClientConfiguration {
         }
 
         public AwsClientConfigBuilder withAwsCredentialsProvider(
-                DefaultCredentialsProvider awsCredentialsProvider) {
+                AwsCredentialsProvider awsCredentialsProvider) {
             this.awsCredentialsProvider = awsCredentialsProvider;
             return this;
         }

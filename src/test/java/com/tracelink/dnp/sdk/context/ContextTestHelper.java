@@ -80,10 +80,13 @@ public class ContextTestHelper {
     protected VaultKeyLoader vaultKeyLoader;
 
     @Mock
-    protected Counter processEventSuccess;
+    protected Counter handleEventSuccess;
 
     @Mock
-    protected Counter processEventFailed;
+    protected Counter handleEventFailed;
+
+    @Mock
+    protected Timer handleEvent;
 
     @Mock
     protected Timer processEvent;
@@ -114,13 +117,15 @@ public class ContextTestHelper {
         header = createRequestHeader("foo:foo-bar:v1");
         moduleContext = buildModuleContext(defaultConfig);
 
-        processEventSuccess = PowerMockito.mock(Counter.class);
-        processEventFailed = PowerMockito.mock(Counter.class);
+        handleEventSuccess = PowerMockito.mock(Counter.class);
+        handleEventFailed = PowerMockito.mock(Counter.class);
+        handleEvent = PowerMockito.mock(Timer.class);
         processEvent = PowerMockito.mock(Timer.class);
 
         metricTestUtils = new MetricTestUtils();
-        metricTestUtils.addCounter(processEventSuccess, "success");
-        metricTestUtils.addCounter(processEventFailed, "failed");
+        metricTestUtils.addCounter(handleEventSuccess, "success");
+        metricTestUtils.addCounter(handleEventFailed, "failed");
+        metricTestUtils.addTimer(handleEvent, "handleEvent");
         metricTestUtils.addTimer(processEvent, "processEvent");
         MPFTestBaseHelper.initMocks();
     }
@@ -163,7 +168,8 @@ public class ContextTestHelper {
                     ArgumentMatchers.any(Vertx.class),
                     ArgumentMatchers.any(EventHeaders.class),
                     ArgumentMatchers.any(ContextLogger.class),
-                    ArgumentMatchers.any(ModuleContext.class));
+                    ArgumentMatchers.any(ModuleContext.class),
+                    ArgumentMatchers.any());
             PowerMockito.doReturn(elasticSearchClientRx).when(DnpContextRxImpl.class,
                     "getElasticSearch",
                     ArgumentMatchers.any(Vertx.class),

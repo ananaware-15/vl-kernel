@@ -121,10 +121,9 @@ public class ElasticSearchClientRxImplTest {
         Pattern pattern = Pattern.compile("\",\"");
         List<JsonNode> docs = new ArrayList<>();
 
-        try (BufferedReader in = new BufferedReader(new InputStreamReader(csvStream)))
-        {
+        try (BufferedReader in = new BufferedReader(new InputStreamReader(csvStream))) {
             in.lines().skip(1).limit(limit).map(pattern::split).forEach(a -> {
-                Map<String,Object> doc = new HashMap<>();
+                Map<String, Object> doc = new HashMap<>();
 
                 doc.put("schemaId", "city-schema.json");
                 doc.put("schemaVersion", "1");
@@ -270,7 +269,7 @@ public class ElasticSearchClientRxImplTest {
 
         Assert.assertNotNull(bulkResponse);
         Assert.assertFalse(bulkResponse.hasFailures());
-        Assert.assertEquals(bulkResponse.getItems().length,num_to_index);
+        Assert.assertEquals(bulkResponse.getItems().length, num_to_index);
 
         for (BulkItemResponse bulkItemResponse : bulkResponse) {
             BulkItemResponse.Failure failure =
@@ -377,7 +376,7 @@ public class ElasticSearchClientRxImplTest {
                 .delete(ESTypeEnum.MUTABLE, List.of("user-schema.json00001"))
                 .blockingGet();
 
-        Assert.assertEquals(RestStatus.OK,deleteReponse.getItems()[0].status());
+        Assert.assertEquals(RestStatus.OK, deleteReponse.getItems()[0].status());
     }
 
     @Test
@@ -386,6 +385,6 @@ public class ElasticSearchClientRxImplTest {
                 .delete(ESTypeEnum.MUTABLE, List.of("random_id"))
                 .blockingGet();
 
-        Assert.assertEquals(RestStatus.NOT_FOUND,deleteReponse.getItems()[0].status());
+        Assert.assertEquals(RestStatus.NOT_FOUND, deleteReponse.getItems()[0].status());
     }
 }

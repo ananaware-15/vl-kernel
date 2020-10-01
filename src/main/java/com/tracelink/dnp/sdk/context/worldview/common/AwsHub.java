@@ -9,7 +9,6 @@ import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.utils.schema.SchemaValidator;
-import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
@@ -55,8 +54,14 @@ public class AwsHub {
                 Try.of(() -> schemasRepo
                         .getListOfTypesAndRelationshipsSchemasForApp(moduleContext.getAppName())
                         .filter(schemas -> schemas.size() > 0)
-                        .doOnSuccess(schemas -> this.schemaValidator.loadSchema(
-                                schemaValidator.toRegistryInfoList(schemas).get()))
+                        .doOnSuccess(schemas -> {
+                            this.schemaValidator.loadSchema(
+                                    schemaValidator.toRegistryInfoList(schemas).get());
+                            contextLogger.info("Loaded schemas into SchemaValidator : " + schemas.size());
+                            schemaValidator.getAllSchemas().forEach(schema -> {
+                                contextLogger.info("id:" + schema.getSchemaId() + ",version:" + schema.getSchemaVersion());
+                            });
+                        })
                         .doOnError(throwable ->
                                 contextLogger.error("Failed to initialize SchemaValidator", throwable))
                         .blockingGet())
@@ -90,10 +95,10 @@ public class AwsHub {
      * Returns S3ClientRx if exists in the clients
      * Creates, stores and returns S3ClientRx w/ preconfigured DnpContext attributes if it does not exists in cache
      *
-     * @param dataspace dataspace
+     * @param dataspace     dataspace
      * @param clientFactory Factory class that has details on how to build the client
-     * @param clientClass clientClass
-     * @param <T> generic type for client
+     * @param clientClass   clientClass
+     * @param <T>           generic type for client
      * @param contextLogger context logger {@link ContextLogger}
      * @return Client client
      */
@@ -137,10 +142,10 @@ public class AwsHub {
     /**
      * Get client from cache
      *
-     * @param region    AwsRegion
-     * @param dataspace dataspace
-     * @param clientClass clientClass
-     * @param <T> generic type for client
+     * @param region        AwsRegion
+     * @param dataspace     dataspace
+     * @param clientClass   clientClass
+     * @param <T>           generic type for client
      * @param contextLogger context logger {@link ContextLogger}
      * @return Client instance
      */

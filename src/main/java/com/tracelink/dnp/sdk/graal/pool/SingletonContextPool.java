@@ -1,35 +1,44 @@
 package com.tracelink.dnp.sdk.graal.pool;
 
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.graal.GraalContextPool;
+import com.tracelink.dnp.sdk.graal.GraalContextPoolBuilder;
 import com.tracelink.dnp.sdk.graal.GraalEngine;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
-import org.graalvm.polyglot.Context;
 
 import java.util.Map;
 
-public class SingletonContextPool implements GraalContextPool {
+public class SingletonContextPool extends ContextPoolBase implements GraalContextPool {
 
     private final GraalEngine engine;
     private final Map<String, String> contextOptions;
     private final Map<String, Object> configMap;
     private final Object lock = new Object();
     private final String deployedAt;
-    private Try<Context> context = null;
+    private Try<GraalContext> context = null;
 
     /**
      * Construct a GraalContextPool that creates a single Context that is never closed.
      * (Technically not a pool.)
      *
+     * @param name       - Pool name
      * @param engine     - Graal engine used to create context
      * @param configMap  - Configuration
      * @param deployedAt - Location of the module's deployment
+     * @param logger     - Context logger
      */
-    public SingletonContextPool(GraalEngine engine, Map<String, Object> configMap, String deployedAt) {
+    public SingletonContextPool(String name,
+                                GraalEngine engine,
+                                Map<String, Object> configMap,
+                                String deployedAt,
+                                ContextLogger logger) {
+        super(logger);
 
         this.engine = engine;
         this.contextOptions = Try.ofNullable(MapUtils.getString(configMap, "jsContextOptions"))
@@ -39,10 +48,9 @@ public class SingletonContextPool implements GraalContextPool {
         this.deployedAt = deployedAt;
 
         this.configMap = Map.of(
-                "jsContextMinIdle", 0,
-                "jsContextMaxIdle", 1,
-                "jsContextMaxTotal", 1,
-                "jsContextOptions", contextOptions
+                "type", GraalContextPoolBuilder.PoolType.SINGLETON,
+                "name", name,
+                "contextOptions", contextOptions
         );
     }
 
@@ -52,7 +60,7 @@ public class SingletonContextPool implements GraalContextPool {
      * @return Pooled context
      */
     @Override
-    public Try<Context> borrowContext() {
+    public Try<GraalContext> borrowContext() {
         if (context == null) {
             synchronized (lock) {
                 if (context == null) {
@@ -70,7 +78,7 @@ public class SingletonContextPool implements GraalContextPool {
      * @return Void on success, Exception on error
      */
     @Override
-    public Try<Void> returnContext(Context context) {
+    public Try<Void> returnContext(GraalContext context) {
         return Try.success(null);
     }
 

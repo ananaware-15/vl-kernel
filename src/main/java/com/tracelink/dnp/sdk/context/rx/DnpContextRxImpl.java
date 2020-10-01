@@ -27,10 +27,10 @@ import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
 import com.tracelink.dnp.sdk.context.timer.rx.TimerClientRxImpl;
 import com.tracelink.dnp.sdk.context.transport.rx.TransportClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
-import com.tracelink.dnp.sdk.context.worldview.rx.MemcachedClientRxImpl;
-import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.factory.ElasticSearchClientRxFactory;
 import com.tracelink.dnp.sdk.context.worldview.factory.S3ClientRxFactory;
+import com.tracelink.dnp.sdk.context.worldview.rx.MemcachedClientRxImpl;
+import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewClientRxImpl;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
@@ -106,22 +106,22 @@ public class DnpContextRxImpl implements DnpContextRx {
                                                    ModuleContext moduleContext,
                                                    TLAuthzTokenClient tokenClient,
                                                    Map<WVCacheConfigurationSettings, MemcachedClientDelegate>
-                                                       memcachedClientDelegateMap) {
+                                                           memcachedClientDelegateMap) {
         if (EnvironmentUtils.isWvEnabled()) {
-            return getTldb(vertx, headers, tokenClient)
+            return getTldb(vertx, headers, moduleContext, tokenClient)
                     .flatMapSingle(tldb -> getMemcachedRx(vertx, headers, memcachedClientDelegateMap)
-                        .map(memcachedClientRx -> WorldviewClientRxImpl.builder()
-                                .withTLDB(tldb)
-                                .withMemcached(memcachedClientRx)
-                                .withS3(getS3(vertx, headers.event(), logger, moduleContext))
-                                .withElasticsearch(getElasticSearch(vertx, headers.event(), logger, moduleContext))
-                                .build()))
+                            .map(memcachedClientRx -> WorldviewClientRxImpl.builder()
+                                    .withTLDB(tldb)
+                                    .withMemcached(memcachedClientRx)
+                                    .withS3(getS3(vertx, headers.event(), logger, moduleContext,this))
+                                    .withElasticsearch(getElasticSearch(vertx, headers.event(), logger, moduleContext))
+                                    .build()))
                     .toMaybe();
         } else {
             return getMemcachedRx(vertx, headers, memcachedClientDelegateMap)
                     .map(memcachedClientRx -> WorldviewClientRxImpl.builder()
                             .withMemcached(memcachedClientRx)
-                            .withS3(getS3(vertx, headers.event(), logger, moduleContext))
+                            .withS3(getS3(vertx, headers.event(), logger, moduleContext, this))
                             .withElasticsearch(getElasticSearch(vertx, headers.event(), logger, moduleContext))
                             .build())
                     .toMaybe();
@@ -129,7 +129,9 @@ public class DnpContextRxImpl implements DnpContextRx {
 
     }
 
-    private Maybe<TLDBClientRx> getTldb(Vertx vertx, Headers headers, TLAuthzTokenClient tokenClient) {
+    private Maybe<TLDBClientRx> getTldb(Vertx vertx, Headers headers,
+                                        ModuleContext moduleContext,
+                                        TLAuthzTokenClient tokenClient) {
         String appName = headers.event().appName();
         String dataspace = headers.event().dataSpace();
         String dbName = String.format("%s-%s-db", appName, dataspace);
@@ -141,7 +143,17 @@ public class DnpContextRxImpl implements DnpContextRx {
                         .build())
                 .map(TLDBClientRxImpl::new)
                 .map(tldb -> tldb.setContext(this))
-                .map(tldb -> tldb.setTLAuthzTokenClient(tokenClient));
+                .map(tldb -> tldb.setAccessControlContext(tokenClient,
+                        moduleContext.isLinking(), moduleContext.getLinkingOff()));
+    }
+
+    private static S3ClientRx getS3(
+            Vertx vertx,
+            EventHeaders eventHeaders,
+            ContextLogger logger,
+            ModuleContext moduleContext,
+            DnpContextRx dnpContextRx) throws Exception {
+        return new S3ClientRxFactory(logger,eventHeaders,moduleContext,vertx,dnpContextRx).createClient();
     }
 
     private Single<MemcachedClientRx> getMemcachedRx(Vertx vertx, Headers headers,
@@ -155,14 +167,6 @@ public class DnpContextRxImpl implements DnpContextRx {
                         .setEnvName(envName)
                         .build(), memcachedClientDelegateMap)
                 .map(memcachedClientDelegate -> new MemcachedClientRxImpl(memcachedClientDelegate, logger));
-    }
-
-    private static S3ClientRx getS3(
-            Vertx vertx,
-            EventHeaders eventHeaders,
-            ContextLogger logger,
-            ModuleContext moduleContext) throws Exception {
-        return new S3ClientRxFactory(logger, eventHeaders, moduleContext, vertx).createClient();
     }
 
     private static ElasticSearchClientRx getElasticSearch(

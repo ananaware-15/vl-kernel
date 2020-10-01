@@ -60,6 +60,7 @@ import static org.hamcrest.Matchers.not;
 import static org.junit.Assert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 
 @RunWith(PowerMockRunner.class)
@@ -414,6 +415,30 @@ public class S3ClientJsTest extends JsTestBase {
                     assertThat(resp, is(not(emptyOrNullString())));
                     var result = respToMap(resp);
                     assertThat(result.get("good"), is(true));
+                    assertThat(result.get("bad").toString(), containsString(NotFoundException.class.getName()));
+                    assertThat(result.get("bad").toString(), containsString("message: \"Not found\""));
+                })
+                .test()
+                .assertNoErrors();
+    }
+
+    @Test
+    public void deleteObjectsTest() {
+        PowerMockito.when(s3Client.deleteObjects(any(), anyList())).thenAnswer(inv -> {
+            Object arg2 = inv.getArgument(1);
+            String key = (String) ((List) arg2).get(0);
+            return key.equals(eventKey) ? Single.just(Lists.newArrayList(eventKey)) : Single.error(new NotFoundException("Not found"));
+        });
+
+        String event = createEvent(List.of(
+                Pair.of("type", "deleteObjects"),
+                Pair.of("s3Type", "EPHEMERAL"),
+                Pair.of("keys", Lists.newArrayList(eventKey))));
+        jsEntity.asyncExecute(event)
+                .doOnSuccess(resp -> {
+                    assertThat(resp, is(not(emptyOrNullString())));
+                    var result = respToMap(resp);
+                    assertThat(result.get("good"), is(Lists.newArrayList(eventKey)));
                     assertThat(result.get("bad").toString(), containsString(NotFoundException.class.getName()));
                     assertThat(result.get("bad").toString(), containsString("message: \"Not found\""));
                 })

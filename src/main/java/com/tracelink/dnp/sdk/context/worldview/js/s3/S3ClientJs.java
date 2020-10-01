@@ -556,6 +556,31 @@ public class S3ClientJs {
     }
 
     /**
+     * Delete a list of objects from S3.
+     *
+     * @param s3Type       - S3 compartment type
+     * @param keyRelatives - A list of message specific suffix string to be appended to keyPrefix
+     * @return A list of the keys that were successfully deleted.
+     */
+    @JsFunction(description = "Delete a list of objects from S3.",
+            parameters = {
+                    @JsParameter(type = JsS3Type.class,
+                            name = "s3Type",
+                            description = "S3 compartment type"),
+                    @JsParameter(type = String.class,
+                            name = "keyRelatives",
+                            description = "A list of message specific suffix string to be appended to keyPrefix")
+            },
+            returnType = @JsReturnType(type = Boolean.class,
+                    description = "A list of the keys that were successfully deleted."))
+    @HostAccess.Export
+    public Value deleteObjects(String s3Type, List<String> keyRelatives) {
+        S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
+        var result = delegate.deleteObjects(s3TypeEnum, keyRelatives);
+        return jsJava.toPromiseList(result);
+    }
+
+    /**
      * Generate a pre-signed URL for a given S3 object.
      *
      * @param s3Type                     - S3 compartment type

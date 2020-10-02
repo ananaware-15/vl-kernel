@@ -369,7 +369,7 @@ public abstract class BaseS3Client {
             GetObjectRequest request = GetObjectRequest.builder()
                     .bucket(bucket)
                     .key(fullKey)
-                    .range("bytes=0-0")
+                    .range("bytes=0-0,-1")
                     .build();
 
             return vertx.rxExecuteBlocking(promise -> {
@@ -398,11 +398,13 @@ public abstract class BaseS3Client {
             GetObjectRequest request = GetObjectRequest.builder()
                     .bucket(bucket)
                     .key(fullKey)
-                    .range("bytes=0-0")
+                    .range("bytes=0-0,-1")
                     .build();
 
             return RxUtils.fromFuture(s3AsyncClient.getObject(request, AsyncResponseTransformer.toBytes()))
-                    .map(response -> response.response().metadata());
+                    .map(response -> response.response().metadata())
+                    .doOnError(error ->
+                            contextLogger.error("Failed to retrieve s3 object metadata " + fullKey, error));
         } else {
             return Single.error(new IllegalArgumentException("keyRelative cannot be empty"));
         }

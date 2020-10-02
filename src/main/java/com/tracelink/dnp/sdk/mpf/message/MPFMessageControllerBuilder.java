@@ -42,7 +42,7 @@ public  class MPFMessageControllerBuilder {
     private MessageInternal messageInternal;
     private Maybe<TLContext> context;
     private MPFContext mpfContext;
-    private TLObject payload;
+    private String payload;
     private TLMessageProcessor messageProcessor;
     private ModuleContext moduleContext;
     private Vertx vertx;
@@ -79,18 +79,11 @@ public  class MPFMessageControllerBuilder {
      */
     public Single<MPFMessageController> build() {
         return preflightCheck()
-                .andThen(decodePayload())
-                .map(payload -> {
-                    this.moduleConfig = JsonObject.of(moduleContext.getConfigMap());
-                    this.context = buildContext();
-                    this.mpfContext = buildMpfContext();
-                    this.payload = payload;
-                    return this;
-                }).map(mpfMessageControllerBuilder -> {
+                .andThen(Single.fromCallable(() -> {
                     MPFIntermidateMessage mpfIntermidateMessage =
-                            new MPFIntermidateMessage(messageInternal, context, mpfContext, payload);
+                            new MPFIntermidateMessage(messageInternal, context, mpfContext, null);
                     return new MPFMessageController(mpfIntermidateMessage, messageProcessor);
-                });
+                }));
     }
 
     private Maybe<TLContext> buildContext() {
@@ -132,20 +125,6 @@ public  class MPFMessageControllerBuilder {
         return MessageUtils.buildMpfContext(messageInternal);
     }
 
-    private Single<TLObject> decodePayload() {
-
-        return Single.fromCallable(() -> messageInternal.getMpfHeaderInternal().getPayloadSchemaName())
-                .map(PojoSchemaUtils::getFullClassName)
-                .map(moduleContext.getModuleClassLoader()::loadClass)
-                .onErrorResumeNext(err ->
-                        Single.error(new MPFInternalServerErrorException("Failed to load payload class", err)))
-                .flatMap(payloadClazz -> Json.decodeValue(messageInternal.getPayload(), payloadClazz).toSingle())
-                .map(TLObject.class::cast)
-                .onErrorResumeNext(err ->
-                        Single.error(new MPFBadRequestException("Payload schema doesn't match configured schema"))
-                );
-
-    }
 
     private Completable preflightCheck() {
         StringBuilder missing = new StringBuilder();
@@ -165,6 +144,11 @@ public  class MPFMessageControllerBuilder {
             String errMsg = "Missing" + missing.toString();
             return Completable.error(new MPFInternalServerErrorException(errMsg));
         }
+        this.moduleConfig = JsonObject.of(moduleContext.getConfigMap());
+        this.context = buildContext();
+        this.mpfContext = buildMpfContext();
+        this.payload = messageInternal.getPayload();
         return Completable.complete();
     }
+
 }

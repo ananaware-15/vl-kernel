@@ -252,15 +252,14 @@ async function presigned(s3, event) {
     let url = await s3.getPresignedUrl(event.s3Type, event.key, 10);
     var obj;
     try {
-        obj = await s3.getPresignedObject(url);
+        obj = await s3.getPresignedObjectBytes(url);
     } catch (error) {
         obj = error;
     }
 
     return {
         'url': url,
-        'obj': JSON.stringify(obj),
-        'name': obj.name
+        'obj': new Uint8Array(obj)
     };
 }
 

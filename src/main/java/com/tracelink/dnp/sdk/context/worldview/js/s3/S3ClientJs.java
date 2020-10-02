@@ -694,15 +694,34 @@ public class S3ClientJs {
                             name = "presignedUrl",
                             description = "Pre-signed URL for an S3 object")
             },
-            returnType = @JsReturnType(type = JsTLObject.class,
-                    description = "The S3 object"))
+            returnType = @JsReturnType(type = String.class,
+                    description = "The S3 object as a String"))
     @HostAccess.Export
-    public Value getPresignedObject(String presignedUrl) {
+    public Value getPresignedObjectString(String presignedUrl) {
         var result = delegate.getPresignedObjectBytes(presignedUrl)
-                .map(bytes -> new String(bytes, StandardCharsets.UTF_8))
-                .map(JsonObject::new)
-                .map(JsonObject::getMap);
-        return jsJava.toPromiseJson(result);
+                .map(bytes -> new String(bytes, StandardCharsets.UTF_8));
+        return jsJava.toPromiseString(result);
+    }
+
+    /**
+     * Fetch an S3 object for a given pre-signed URL.
+     *
+     * @param presignedUrl - Pre-signed URL for an S3 object
+     * @return The S3 object
+     */
+    @JsFunction(description = "Fetch an S3 object for a given pre-signed URL",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "presignedUrl",
+                            description = "Pre-signed URL for an S3 object")
+            },
+            returnType = @JsReturnType(type = JsTLObject.class,
+                    description = "An ArrayBuffer of the pre-signed url; empty if object is not found"))
+    @HostAccess.Export
+    public Value getPresignedObjectBytes(String presignedUrl) {
+        var result = delegate.getPresignedObjectBytes(presignedUrl)
+                .map(ByteBuffer::wrap);
+        return jsJava.toPromiseArrayBuffer(result);
     }
 
     /**

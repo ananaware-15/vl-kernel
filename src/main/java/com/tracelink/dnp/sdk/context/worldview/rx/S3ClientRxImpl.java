@@ -548,6 +548,15 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                 JsonObject jsonObject =
                                         constructJsonObjectInternal(metadata, getObjectResponse.asUtf8String());
                                 return Maybe.just(jsonObject);
+                            })
+                            .onErrorResumeNext(ex -> {
+                                contextLogger.debug(
+                                        String.format("Error when getting ModeledObject for key relative %s",
+                                                keyRelative), ex);
+                                if (ex instanceof NoSuchKeyException) {
+                                    return Maybe.empty();
+                                }
+                                return Maybe.error(ex);
                             });
                 })).get();
     }
@@ -557,7 +566,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
      */
     @Override
     public Maybe<byte[]> getUnmodeledObjectAsBytes(S3TypeEnum s3TypeEnum, String keyRelative) {
-        contextLogger.debug("Invoked getObjectAsBytes on S3ClientRx, s3TypeEnum:{}, keyRelative:{}",
+        contextLogger.debug("Invoked getUnmodeledObjectAsBytes on S3ClientRx, s3TypeEnum:{}, keyRelative:{}",
                 s3TypeEnum, keyRelative);
         s3MetricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.GET_OBJECT_AS_BYTES).get()
                 .increment();
@@ -588,8 +597,16 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                     return Maybe.empty();
                                 }
                                 return Maybe.just(getObjectResponse.asByteArray());
+                            }).onErrorResumeNext(ex -> {
+                                contextLogger.debug(
+                                        String.format("Error when getting UnmodeledObjectAsBytes for key relative %s",
+                                                keyRelative), ex);
+                                if (ex instanceof NoSuchKeyException) {
+                                    return Maybe.empty();
+                                }
+                                return Maybe.error(ex);
                             });
-                }).getOrElseGet(Maybe::error));
+                }).get());
     }
 
     /**
@@ -604,15 +621,6 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         return s3MetricRegistry.getTimer(S3MetricRegistry.S3MetricsEnum.GET_METADATA).get()
                 .record(() -> getObjectMetadata(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative))
                         .toMaybe()
-                        .onErrorResumeNext(ex -> {
-                            contextLogger.error(
-                                    String.format("Error when getting metadata for key relative %s", keyRelative), ex);
-                            if (ex instanceof NoSuchKeyException) {
-                                return Maybe.empty();
-                            } else {
-                                return Maybe.error(ex);
-                            }
-                        })
                         .flatMap(metadataFromS3 -> {
                             // access control
                             Map<String, String> metadataWithPrefix = convertMetadataKeysToCamelCase(metadataFromS3);
@@ -634,6 +642,14 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                             }
 
                             return Maybe.just(metadata);
+                        }).onErrorResumeNext(ex -> {
+                            contextLogger.debug(
+                                    String.format("Error when getting metadata for key relative %s", keyRelative), ex);
+                            if (ex instanceof NoSuchKeyException) {
+                                return Maybe.empty();
+                            } else {
+                                return Maybe.error(ex);
+                            }
                         }));
     }
 

@@ -64,14 +64,12 @@ public class MPFIntermidateMessage {
      * @param messageInternal       - messageInternal
      * @param context               - Maybe of DnpContext or DnpContextRx
      * @param mpfContext            - An instance of MPFContext implementation
-     * @param payload               - payload
      */
     public MPFIntermidateMessage(MessageInternal messageInternal, Maybe<TLContext> context,
-                                 MPFContext mpfContext, TLObject payload) {
+                                 MPFContext mpfContext) {
 
         this.messageInternal = messageInternal;
         this.context = context;
         this.mpfContext = mpfContext;
-        this.payload = payload;
     }
 }

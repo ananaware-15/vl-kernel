@@ -8,6 +8,7 @@
 
 package com.tracelink.dnp.sdk.handlers.messages.common;
 
+import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -27,8 +28,11 @@ import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.repo.TLActivityHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.utils.ActivityMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
+import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
+import com.tracelink.dnp.sdk.utils.PojoSchemaUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Flowable;
@@ -122,15 +126,18 @@ public abstract class DnpBaseActivityProcessor implements TLMessageProcessor {
     @Override
     public Single<List<MessageInternal>> processMessage(MPFIntermidateMessage mpfIntermidateMessage) {
         return Single.just(mpfIntermidateMessage)
-                .map(this::preProcess)
+                .flatMap(this::preProcess)
                 .flatMap(this::handleMessage)
                 .retryWhen(MPFErrorHandlingUtil.mpfRetryFunction(defaultLogger))
                 .flatMap(activityMessageReturn -> postProcess(mpfIntermidateMessage, activityMessageReturn))
                 .map(List::of);
     }
 
-    private MPFIntermidateMessage preProcess(MPFIntermidateMessage mpfIntermidateMessage) {
-        return mpfIntermidateMessage;
+    private Single<MPFIntermidateMessage> preProcess(MPFIntermidateMessage mpfIntermidateMessage) {
+        return MessageUtils.decodePayload(mpfIntermidateMessage, moduleContext).map(decodedPayload -> {
+            mpfIntermidateMessage.setPayload(decodedPayload);
+            return mpfIntermidateMessage;
+        });
     }
 
     // A place holder method that can be extended to have more logic, like marking metrics
@@ -146,4 +153,5 @@ public abstract class DnpBaseActivityProcessor implements TLMessageProcessor {
                 activityMessageReturnSuccess
         );
     }
+
 }

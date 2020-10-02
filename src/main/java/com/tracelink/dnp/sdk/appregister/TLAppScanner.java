@@ -11,8 +11,8 @@ import java.util.List;
 
 public class TLAppScanner {
 
-    private final DnpScanner javaFinder;
-    private final DnpScanner jsFinder;
+    private final DnpScanner javaScanner;
+    private final DnpScanner jsScanner;
 
     /**
      * Construct a new TLAppScanner.
@@ -29,8 +29,8 @@ public class TLAppScanner {
                         String basePackageName,
                         ContextLogger logger) {
 
-        javaFinder = new JavaAnnotationScanner(vertx, moduleContext, annotationProcessor, basePackageName, logger);
-        jsFinder = new JsDefinitionReader(moduleContext, logger);
+        javaScanner = new JavaAnnotationScanner(vertx, moduleContext, annotationProcessor, basePackageName, logger);
+        jsScanner = new JsDefinitionReader(moduleContext, logger);
     }
 
     /**
@@ -39,20 +39,20 @@ public class TLAppScanner {
      * @return Scan results
      */
     public Single<TLAppScannerResults> performScan() {
-        Single<List<ScanRecord>> appModules = Single.zip(javaFinder.findApplicationModules(),
-                jsFinder.findApplicationModules(), ListUtils::union);
+        Single<List<ScanRecord>> appModules = Single.zip(javaScanner.findApplicationModules(),
+                jsScanner.findApplicationModules(), ListUtils::union);
 
-        Single<List<ScanRecord>> eventHandlers = Single.zip(javaFinder.findEventHandlers(),
-                jsFinder.findEventHandlers(), ListUtils::union);
+        Single<List<ScanRecord>> eventHandlers = Single.zip(javaScanner.findEventHandlers(),
+                jsScanner.findEventHandlers(), ListUtils::union);
 
-        Single<List<ScanRecord>> messageHandlers = Single.zip(javaFinder.findMessageHandlers(),
-                jsFinder.findMessageHandlers(), ListUtils::union);
+        Single<List<ScanRecord>> messageHandlers = Single.zip(javaScanner.findMessageHandlers(),
+                jsScanner.findMessageHandlers(), ListUtils::union);
 
-        Single<List<ScanRecord>> conditionHandlers = Single.zip(javaFinder.findConditionHandlers(),
-                jsFinder.findConditionHandlers(), ListUtils::union);
+        Single<List<ScanRecord>> conditionHandlers = Single.zip(javaScanner.findConditionHandlers(),
+                jsScanner.findConditionHandlers(), ListUtils::union);
 
-        Single<List<ScanRecord>> transitionHandlers = Single.zip(javaFinder.findTransitionHandlers(),
-                jsFinder.findTransitionHandlers(), ListUtils::union);
+        Single<List<ScanRecord>> transitionHandlers = Single.zip(javaScanner.findTransitionHandlers(),
+                jsScanner.findTransitionHandlers(), ListUtils::union);
 
         return Single.zip(appModules, eventHandlers, messageHandlers, conditionHandlers, transitionHandlers,
                 (modules, events, messages, conditions, transitions) -> new TLAppScannerResults()

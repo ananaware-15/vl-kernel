@@ -159,11 +159,7 @@ public class S3ClientJsTest extends JsTestBase {
                 .doOnSuccess(resp -> {
                     assertThat(resp, is(not(emptyOrNullString())));
                     var result = respToMap(resp);
-                    Object[] good = ((List) result.get("good")).toArray();
-                    byte[] goodBytes = new byte[good.length];
-                    for (int i = 0; i < good.length; i++) {
-                        goodBytes[i] = ((Integer) good[i]).byteValue();
-                    }
+                    byte[] goodBytes = toByteArray((List) result.get("good"));
                     assertThat(goodBytes, is(getStringResponse.getBytes()));
                     assertThat(result.get("good.contentAsString"), is(getStringResponse));
                     assertThat(result.get("good.contentLength"), is(getStringResponse.getBytes().length));
@@ -463,11 +459,11 @@ public class S3ClientJsTest extends JsTestBase {
                     assertThat(resp, is(not(emptyOrNullString())));
                     var result = respToMap(resp);
                     assertThat(result.get("url"), is(presignedUrl));
-                    assertThat(result.get("name"), is(myTestData.name));
-                    var obj = respToMap(result.get("obj").toString());
-                    assertThat(obj.get("name"), is(myTestData.name));
-                    assertThat(obj.get("index"), is(myTestData.index));
-                    assertThat(obj.get("value"), is(myTestData.value));
+                    byte[] objBytes = toByteArray((List) result.get("obj"));
+                    var retrievedData = Json.decodeValue(new String(objBytes), MyTestData.class).get();
+                    assertThat(retrievedData.name, is(myTestData.name));
+                    assertThat(retrievedData.index, is(myTestData.index));
+                    assertThat(retrievedData.value, is(myTestData.value));
                 })
                 .test()
                 .assertNoErrors();
@@ -754,6 +750,15 @@ public class S3ClientJsTest extends JsTestBase {
 
     private Map<String, Object> respToMap(String resp) {
         return Json.decodeValue(resp, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
+    }
+
+    private byte[] toByteArray(List<Object> objectList) {
+        Object[] arrayOfObjects = objectList.toArray();
+        byte[] resultBytes = new byte[arrayOfObjects.length];
+        for (int i = 0; i < arrayOfObjects.length; i++) {
+            resultBytes[i] = ((Integer) arrayOfObjects[i]).byteValue();
+        }
+        return resultBytes;
     }
 
     @SuppressWarnings("unused")

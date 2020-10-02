@@ -67,7 +67,6 @@ public class DnpActivityProcessorRxTest extends MPFTestBaseHelper {
     private MPFIntermidateMessage mpfIntermidateMessage;
     private TLContext context = mock(TLContext.class);
     private MPFContext mpfContext = mock(MPFContext.class);
-    private TLObject payload = new MessagePayload();
     private static ClassLoader classLoader;
     private static ModuleContext moduleContext;
 
@@ -106,9 +105,8 @@ public class DnpActivityProcessorRxTest extends MPFTestBaseHelper {
         messageInternal = MPFBaseUtil.createMockActivityRequestMessageInternal();
         context = mock(DnpContextRx.class);
         mpfContext = mock(MPFContext.class);
-        payload = new MessagePayload();
         mpfIntermidateMessage = new MPFIntermidateMessage(messageInternal, Maybe.just(context),
-                mpfContext, payload);
+                mpfContext);
 
         Vertx vertx = Vertx.vertx();
         ExecutorService threadPool = Executors.newFixedThreadPool(1);

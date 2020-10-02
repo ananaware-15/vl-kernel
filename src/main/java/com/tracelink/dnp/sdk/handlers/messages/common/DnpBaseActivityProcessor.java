@@ -28,6 +28,7 @@ import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.repo.TLActivityHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.utils.ActivityMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
+import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.utils.PojoSchemaUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -125,18 +126,18 @@ public abstract class DnpBaseActivityProcessor implements TLMessageProcessor {
     @Override
     public Single<List<MessageInternal>> processMessage(MPFIntermidateMessage mpfIntermidateMessage) {
         return Single.just(mpfIntermidateMessage)
-                .map(this::preProcess)
+                .flatMap(this::preProcess)
                 .flatMap(this::handleMessage)
                 .retryWhen(MPFErrorHandlingUtil.mpfRetryFunction(defaultLogger))
                 .flatMap(activityMessageReturn -> postProcess(mpfIntermidateMessage, activityMessageReturn))
                 .map(List::of);
     }
 
-    private MPFIntermidateMessage preProcess(MPFIntermidateMessage mpfIntermidateMessage) {
-        return decodePayload(mpfIntermidateMessage).map(decodedPayload -> {
+    private Single<MPFIntermidateMessage> preProcess(MPFIntermidateMessage mpfIntermidateMessage) {
+        return MessageUtils.decodePayload(mpfIntermidateMessage, moduleContext).map(decodedPayload -> {
             mpfIntermidateMessage.setPayload(decodedPayload);
             return mpfIntermidateMessage;
-        }).blockingGet();
+        });
     }
 
     // A place holder method that can be extended to have more logic, like marking metrics
@@ -153,21 +154,4 @@ public abstract class DnpBaseActivityProcessor implements TLMessageProcessor {
         );
     }
 
-
-    private Single<TLObject> decodePayload(MPFIntermidateMessage mpfIntermidateMessage) {
-
-        return Single.fromCallable(() -> mpfIntermidateMessage.getMessageInternal()
-                .getMpfHeaderInternal().getPayloadSchemaName())
-                .map(PojoSchemaUtils::getFullClassName)
-                .map(moduleContext.getModuleClassLoader()::loadClass)
-                .onErrorResumeNext(err ->
-                        Single.error(new MPFInternalServerErrorException("Failed to load payload class", err)))
-                .flatMap(payloadClazz -> Json.decodeValue(mpfIntermidateMessage.getMessageInternal().getPayload(),
-                        payloadClazz).toSingle())
-                .map(TLObject.class::cast)
-                .onErrorResumeNext(err ->
-                        Single.error(new MPFBadRequestException("Payload schema doesn't match configured schema"))
-                );
-
-    }
 }

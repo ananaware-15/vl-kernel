@@ -81,7 +81,7 @@ public  class MPFMessageControllerBuilder {
         return preflightCheck()
                 .andThen(Single.fromCallable(() -> {
                     MPFIntermidateMessage mpfIntermidateMessage =
-                            new MPFIntermidateMessage(messageInternal, context, mpfContext, null);
+                            new MPFIntermidateMessage(messageInternal, context, mpfContext);
                     return new MPFMessageController(mpfIntermidateMessage, messageProcessor);
                 }));
     }

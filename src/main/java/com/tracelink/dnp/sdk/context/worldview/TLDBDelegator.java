@@ -96,14 +96,9 @@ public class TLDBDelegator implements SchemaRepoObserver {
     private Single<TLDatabaseRx> loadSchema(TLDatabaseRx db, ContextLogger logger) {
         if (appName != null) {
             logger.info("loading schemas of app {} to db {}", appName, dbName);
-
-            var schemasList = SchemasRepo.getInstance(vertx, logger).getSchemasForApp(appName)
-                    .map(schemaMap -> {
-                        schemaMap.forEach((key,value) -> logger.info(String.format("key:%s, value:%s;", key, value)));
-                        return schemaMap;
-                    })
-                    .flatMap(schemaMap2 -> SchemasRepo.getInstance(vertx, logger)
-                            .getListOfTypesAndRelationshipsSchemasForApp(appName));
+            var schemasList =
+                    SchemasRepo.getInstance(vertx, logger)
+                            .getListOfTypesAndRelationshipsSchemasForApp(appName);
 
             return schemasList.flatMapSingle(schemas -> {
                 if (schemas == null || schemas.isEmpty()) {
@@ -391,7 +386,6 @@ public class TLDBDelegator implements SchemaRepoObserver {
         // Only update if load is for current app
         if (appName.equalsIgnoreCase(this.appName)) {
             defaultLogger.info("Updating TLDB schema repo {}", newItems.size());
-            newItems.forEach((key,value) -> defaultLogger.info(String.format("key:%s, value:%s;", key, value)));
             var schemas = newItems.entrySet().stream()
                         .filter(entry -> entry.getKey().startsWith(TYPES_KEY)
                                     || entry.getKey().startsWith(RELATIONSHIPS_KEY))

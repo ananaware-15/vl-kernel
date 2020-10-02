@@ -518,10 +518,10 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         s3MetricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.GET_OBJECT).get()
                 .increment();
         return s3MetricRegistry.getTimer(S3MetricRegistry.S3MetricsEnum.GET_OBJECT).get()
-                .record(() -> Try.of(() -> {
+                .record(() -> {
                     // handle empty relativeKey
                     if (isEmpty(keyRelative)) {
-                        throw emptyKeyRelativeException();
+                        return Maybe.error(emptyKeyRelativeException());
                     }
 
                     String bucket = getBucketByType(s3TypeEnum);
@@ -558,7 +558,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                 }
                                 return Maybe.error(ex);
                             });
-                })).get();
+                });
     }
 
     /**
@@ -571,10 +571,10 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         s3MetricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.GET_OBJECT_AS_BYTES).get()
                 .increment();
         return s3MetricRegistry.getTimer(S3MetricRegistry.S3MetricsEnum.GET_OBJECT_AS_BYTES).get()
-                .record(() -> Try.of(() -> {
+                .record(() -> {
                     // handle empty relativeKey
                     if (isEmpty(keyRelative)) {
-                        throw emptyKeyRelativeException();
+                        return Maybe.error(emptyKeyRelativeException());
                     }
 
                     String bucket = getBucketByType(s3TypeEnum);
@@ -606,7 +606,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                 }
                                 return Maybe.error(ex);
                             });
-                }).get());
+                });
     }
 
     /**

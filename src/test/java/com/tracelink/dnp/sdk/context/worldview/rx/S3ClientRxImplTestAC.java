@@ -1,13 +1,19 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.tracelink.dnp.api.context.headers.EventHeaders;
-import com.tracelink.dnp.api.context.worldview.s3.ListS3ObjectsResponse;
+import com.tracelink.dnp.api.context.headers.Headers;
+import com.tracelink.dnp.api.context.policy.rx.PolicyClientRx;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
+import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.worldview.BaseS3Client;
+import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientTestBaseAC;
+import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.common.S3MetricRegistry;
+import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -23,6 +29,7 @@ import org.junit.Ignore;
 import org.junit.Test;
 import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
+import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -73,25 +80,42 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
         Mockito.when(eventHeadersMock.dataSpace()).thenReturn(dataspace);
         Mockito.when(eventHeadersMock.ownerId()).thenReturn(client1_networkNodeId1);
 
+        Headers headersMock = Mockito.mock(Headers.class);
+
+        DnpContextRx dnpContextRxMock = Mockito.mock(DnpContextRx.class);
+        Mockito.when(dnpContextRxMock.headers()).thenReturn(headersMock);
+        PolicyClientRx dnpPolicyClientRxImplMock = Mockito.mock(DnpPolicyClientRxImpl.class);
+        Mockito.when(headersMock.event()).thenReturn(eventHeadersMock);
+        Mockito.when(dnpContextRxMock.log()).thenReturn(contextLogger);
+
+        Mockito.when(dnpPolicyClientRxImplMock.verify("worldview.presignedURLpolicy")).thenReturn(Single.just(true));
+        Mockito.when(dnpPolicyClientRxImplMock.verify("policy that returns false")).thenReturn(Single.just(false));
+        Mockito.when(dnpContextRxMock.policy()).thenReturn(dnpPolicyClientRxImplMock);
+
+
+        TLAuthzTokenClient tokenClientMock = Mockito.mock(TLAuthzTokenClient.class);
         boolean isLinkingOn = true;
         Set<String> linkingOffObjectTypes = new HashSet<>();
 
+        WvAccessControls wvAccessControls = WvAccessControls.create(tokenClientMock, isLinkingOn,
+                                                                    linkingOffObjectTypes);
+
         S3ClientRxImpl client = new S3ClientRxImpl(
                 Vertx.vertx(),
-                eventHeadersMock,
+                DnpHeaderDataAdapter.from(eventHeadersMock),
                 awsClientConfiguration,
                 awsS3Client,
                 awsAsyncS3Client,
                 s3MetricRegistry,
                 schemaValidator,
-                contextLogger,
-                null,
-                isLinkingOn,
-                linkingOffObjectTypes);
+                dnpPolicyClientRxImplMock,
+                wvAccessControls,
+                contextLogger);
+
 
         Map<String, String> metadata = new HashMap<>();
         metadata.put("schemaId", "user-schema.json");
-        metadata.put("schemaVersion", "1");
+        metadata.put("objectTypeSchemaVersion", "1");
         metadata.put("ownerId", "tracelink");
         metadata.put("partnerNodeId", client1_networkNodeId1);
 
@@ -111,6 +135,8 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
                 .when((BaseS3Client) clientUnderTest2, "hasPartnerAccess", Mockito.anyString(), Mockito.any());
         PowerMockito.doReturn(Single.just(metadata))
                 .when(clientUnderTest2, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
+
+
     }
 
     @Test
@@ -668,7 +694,7 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
                 .doOnSuccess(response -> {
                     out2[0] = response;
                     System.out.println("Listed Keys = ");
-                    response.getS3Objects().forEach(s3Object -> {
+                    response.contents().forEach(s3Object -> {
                         System.out.println(s3Object.key());
                     });
                 })
@@ -678,7 +704,7 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
                 })
                 .test().awaitCount(1);
         Assert.assertNotNull(out2[0]);          // expecting list objects response
-        Assert.assertEquals(((ListS3ObjectsResponse) out2[0]).getS3Objects().size(), 10); // expecting 10 objects
+        Assert.assertEquals(((ListObjectsV2Response) out2[0]).contents().size(), 10); // expecting 10 objects
         Assert.assertNull(err2[0]);
     }
 
@@ -715,7 +741,7 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
                 .doOnSuccess(response -> {
                     out2[0] = response;
                     System.out.println("Listed Keys = ");
-                    response.getS3Objects().forEach(s3Object -> {
+                    response.contents().forEach(s3Object -> {
                         System.out.println(s3Object.key());
                     });
                 })
@@ -725,7 +751,7 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
                 })
                 .test().awaitCount(1);
         Assert.assertNotNull(out2[0]);          // expecting list objects response, but empty
-        Assert.assertEquals(0, ((ListS3ObjectsResponse) out2[0]).getS3Objects().size()); // expecting 0 objects
+        Assert.assertEquals(0, ((ListObjectsV2Response) out2[0]).contents().size()); // expecting 0 objects
         Assert.assertNull(err2[0]);
     }
 
@@ -733,7 +759,7 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
     public JsonObject getJsonObject() {
         return new JsonObject()
                 .put("schemaId", "user-schema.json")
-                .put("schemaVersion", 1)
+                .put("objectTypeSchemaVersion", 1)
                 .put("data", new JsonObject()
                         .put("partnerNodeId", client1_networkNodeId1)
                         .put("firstName", "Mickey")

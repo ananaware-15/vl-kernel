@@ -206,8 +206,8 @@ async function updateString(s3, event) {
 }
 
 async function list(s3, event) {
-    let initial = await s3.listObjects(event.s3Type, event.key);
-    let next = await s3.listNextBatchOfObjects(event.s3Type, event.key, initial.continuationToken);
+    let initial = await s3.listObjects(event.s3Type, event.key, event.s3Options);
+    let next = await s3.listNextBatchOfObjects(event.s3Type, event.key, initial.continuationToken, event.s3Options);
 
     return {
         'initial': JSON.stringify(initial),
@@ -252,15 +252,14 @@ async function presigned(s3, event) {
     let url = await s3.getPresignedUrl(event.s3Type, event.key, 10);
     var obj;
     try {
-        obj = await s3.getPresignedObject(url);
+        obj = await s3.getPresignedObjectBytes(url);
     } catch (error) {
         obj = error;
     }
 
     return {
         'url': url,
-        'obj': JSON.stringify(obj),
-        'name': obj.name
+        'obj': new Uint8Array(obj)
     };
 }
 

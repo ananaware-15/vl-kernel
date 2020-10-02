@@ -12,6 +12,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.DnpException;
+import com.tracelink.dnp.api.exceptions.ForbiddenException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.api.exceptions.NotUniqueException;
@@ -314,6 +315,9 @@ public class TLDBDelegator implements SchemaRepoObserver {
             case VALIDATION_ERROR:
                 dnpException = new ValidationException(code.name(), ex);
                 break;
+            case FORBIDDEN:
+                dnpException = new ForbiddenException(code.name(), ex);
+                break;
             case DB_NOT_EXIST:
                 dnpException = new NotFoundException(code.name(), ex);
                 break;
@@ -334,6 +338,9 @@ public class TLDBDelegator implements SchemaRepoObserver {
         switch (code) {
             case VALIDATION_ERROR:
                 dnpException = new ValidationException(code.name(), ex);
+                break;
+            case FORBIDDEN:
+                dnpException = new ForbiddenException(code.name(), ex);
                 break;
             case NOT_UNIQUE:
                 dnpException = new NotUniqueException(code.name(), ex);
@@ -365,6 +372,9 @@ public class TLDBDelegator implements SchemaRepoObserver {
         switch (code) {
             case VALIDATION_ERROR:
                 dnpException = new ValidationException(code.name(), ex);
+                break;
+            case FORBIDDEN:
+                dnpException = new ForbiddenException(code.name(), ex);
                 break;
             case NOT_FOUND:
                 dnpException = new NotFoundException(code.name(), ex);

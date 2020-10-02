@@ -6,13 +6,17 @@
 
 package com.tracelink.dnp.sdk.mpf.utils;
 
+import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.headers.HeadersImpl;
+import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.factory.S3ClientRxFactory;
+import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxBuilder;
+import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.mpf.message.MPFKafkaMessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import io.reactivex.Single;
@@ -54,15 +58,21 @@ public class MPFS3HelperImpl implements MPFS3Helper {
      * @return  a Single message internal from s3.
      */
     public Single<MessageInternal> getMPFMessageFromS3(MPFKafkaMessageInternal mpfKafkaMessageInternal) {
-        var headers = MessageUtils
-                .getHeadersFromMessage(mpfKafkaMessageInternal.getDnpMessageHeaderInternal(), moduleContext);
-        headers.getContext().setAppName(MPF_SYSTEM_NAME);
-        S3ClientRx s3Client = new S3ClientRxFactory(
-                contextLogger,
-                new HeadersImpl(headers, null).event(),
-                moduleContext,
-                vertx)
-                .createClient();
+        mpfKafkaMessageInternal.getDnpMessageHeaderInternal().setAppName(MPF_SYSTEM_NAME);
+
+        S3ClientRxBuilder bldr = new S3ClientRxBuilder();
+        bldr.withVertx(vertx)
+            .withModuleContext(moduleContext)
+            .withDnpHeaderData(DnpHeaderDataAdapter.from(mpfKafkaMessageInternal.getDnpMessageHeaderInternal()))
+            .withContextLogger(contextLogger);
+//          TODO: find a way to get a policyClient and a tokenClient
+//            .withPolicyClientRx(dnpContextRx.policy())
+//            .withWvAccessControls(WvAccessControls.create(tokenClient,
+//                                                          moduleContext.isLinking(),
+//                                                          moduleContext.getLinkingOff()));
+
+        S3ClientRx s3Client = new S3ClientRxFactory(bldr).createClient();
+
         String s3ObjectId = mpfKafkaMessageInternal.getS3ObjectId();
 
         return s3Client.getString(S3TypeEnum.DYNAMIC, s3ObjectId)
@@ -83,17 +93,20 @@ public class MPFS3HelperImpl implements MPFS3Helper {
      * @return a Single containing the put object response as a string
      */
     public Single<MPFKafkaMessageInternal> saveMPFMessageToS3(MessageInternal messageInternal) {
-        var headers = MessageUtils
-                .getHeadersFromMessage(messageInternal.getDnpMessageHeaderInternal(), moduleContext);
-        headers.getContext().setAppName(MPF_SYSTEM_NAME);
-        S3ClientRxFactory factory = new S3ClientRxFactory(
-                contextLogger,
-                new HeadersImpl(headers, null).event(),
-                moduleContext,
-                vertx,
-                null);
-        S3ClientRx s3Client = factory
-                .createClient();
+        messageInternal.getDnpMessageHeaderInternal().setAppName(MPF_SYSTEM_NAME);
+
+        S3ClientRxBuilder bldr = new S3ClientRxBuilder();
+        bldr.withVertx(vertx)
+            .withModuleContext(moduleContext)
+            .withDnpHeaderData(DnpHeaderDataAdapter.from(messageInternal.getDnpMessageHeaderInternal()))
+            .withContextLogger(contextLogger);
+//          TODO: find a way to get a policyClient and a tokenClient
+//            .withPolicyClientRx(dnpContextRx.policy())
+//            .withWvAccessControls(WvAccessControls.create(tokenClient,
+//                                                          moduleContext.isLinking(),
+//                                                          moduleContext.getLinkingOff()));
+
+        S3ClientRx s3Client = new S3ClientRxFactory(bldr).createClient();
         MPFKafkaMessageInternal kafkaMessageInternal =
                 MessageUtils.createMpfKafkaMessageFromMessageInternal(messageInternal);
         return s3Client

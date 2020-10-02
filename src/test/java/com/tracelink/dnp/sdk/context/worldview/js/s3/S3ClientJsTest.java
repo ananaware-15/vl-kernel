@@ -159,11 +159,7 @@ public class S3ClientJsTest extends JsTestBase {
                 .doOnSuccess(resp -> {
                     assertThat(resp, is(not(emptyOrNullString())));
                     var result = respToMap(resp);
-                    Object[] good = ((List) result.get("good")).toArray();
-                    byte[] goodBytes = new byte[good.length];
-                    for (int i = 0; i < good.length; i++) {
-                        goodBytes[i] = ((Integer) good[i]).byteValue();
-                    }
+                    byte[] goodBytes = toByteArray((List) result.get("good"));
                     assertThat(goodBytes, is(getStringResponse.getBytes()));
                     assertThat(result.get("good.contentAsString"), is(getStringResponse));
                     assertThat(result.get("good.contentLength"), is(getStringResponse.getBytes().length));
@@ -221,9 +217,7 @@ public class S3ClientJsTest extends JsTestBase {
         PowerMockito.when(s3Client.putUnmodeledObjectAsBytes(any(), anyString(), any(), any()))
                 .thenReturn(Single.just(putObjectResponse));
 
-        JsS3Options s3Options = new JsS3Options()
-                .withMaxKeysToList(10)
-                .withMetadataForUnmodeledObject(Map.of("f1", "v1"));
+        JsS3Options s3Options = createS3Options();
 
         String event = createEvent("putUnmodeledObjectAsBytes",
                 Pair.of("data", "test"),
@@ -309,9 +303,7 @@ public class S3ClientJsTest extends JsTestBase {
                    : Single.error(new NotFoundException("Not found"));
         });
 
-        JsS3Options s3Options = new JsS3Options()
-                .withMaxKeysToList(10)
-                .withMetadataForUnmodeledObject(Map.of("f1", "v1"));
+        JsS3Options s3Options = createS3Options();
 
         String event = createEvent("updateUnmodeledObjectAsBytes",
                 Pair.of("data", myTestData.toString()),
@@ -370,7 +362,7 @@ public class S3ClientJsTest extends JsTestBase {
     @Test
     public void listObjectsTest() {
         ListObjectsV2Response response1 = createListObjectsV2Response();
-        PowerMockito.when(s3Client.listObjects(any(), anyString())).thenAnswer(inv -> {
+        PowerMockito.when(s3Client.listObjects(any(), anyString(), any())).thenAnswer(inv -> {
             String key = inv.getArgument(1);
             return key.equals(eventKey)
                    ? Maybe.just(response1)
@@ -378,14 +370,18 @@ public class S3ClientJsTest extends JsTestBase {
         });
 
         ListObjectsV2Response response2 = createListObjectsV2Response();
-        PowerMockito.when(s3Client.listNextBatchOfObjects(any(), anyString(), anyString())).thenAnswer(inv -> {
+        PowerMockito.when(s3Client.listNextBatchOfObjects(any(), anyString(), anyString(), any())).thenAnswer(inv -> {
             String token = inv.getArgument(2);
             return token.equals(response1.continuationToken())
                    ? Maybe.just(response2)
                    : Maybe.empty();
         });
 
-        String event = createEventWithData("list", myTestData);
+        JsS3Options s3Options = createS3Options();
+
+        String event = createEvent("list",
+                Pair.of("data", myTestData),
+                Pair.of("s3Options", s3Options));
         jsEntity.asyncExecute(event)
                 .doOnSuccess(resp -> {
                     assertThat(resp, is(not(emptyOrNullString())));
@@ -463,11 +459,11 @@ public class S3ClientJsTest extends JsTestBase {
                     assertThat(resp, is(not(emptyOrNullString())));
                     var result = respToMap(resp);
                     assertThat(result.get("url"), is(presignedUrl));
-                    assertThat(result.get("name"), is(myTestData.name));
-                    var obj = respToMap(result.get("obj").toString());
-                    assertThat(obj.get("name"), is(myTestData.name));
-                    assertThat(obj.get("index"), is(myTestData.index));
-                    assertThat(obj.get("value"), is(myTestData.value));
+                    byte[] objBytes = toByteArray((List) result.get("obj"));
+                    var retrievedData = Json.decodeValue(new String(objBytes), MyTestData.class).get();
+                    assertThat(retrievedData.name, is(myTestData.name));
+                    assertThat(retrievedData.index, is(myTestData.index));
+                    assertThat(retrievedData.value, is(myTestData.value));
                 })
                 .test()
                 .assertNoErrors();
@@ -717,6 +713,12 @@ public class S3ClientJsTest extends JsTestBase {
                 .build();
     }
 
+    private JsS3Options createS3Options() {
+        return new JsS3Options()
+                .withMaxKeysToList(10)
+                .withMetadataForUnmodeledObject(Map.of("f1", "v1"));
+    }
+
     private void compare(Map<String, Object> map, ListObjectsV2Response response) {
         assertThat(map.get("isTruncated"), is(response.isTruncated()));
         assertThat(map.get("name"), is(response.name()));
@@ -748,6 +750,15 @@ public class S3ClientJsTest extends JsTestBase {
 
     private Map<String, Object> respToMap(String resp) {
         return Json.decodeValue(resp, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
+    }
+
+    private byte[] toByteArray(List<Object> objectList) {
+        Object[] arrayOfObjects = objectList.toArray();
+        byte[] resultBytes = new byte[arrayOfObjects.length];
+        for (int i = 0; i < arrayOfObjects.length; i++) {
+            resultBytes[i] = ((Integer) arrayOfObjects[i]).byteValue();
+        }
+        return resultBytes;
     }
 
     @SuppressWarnings("unused")

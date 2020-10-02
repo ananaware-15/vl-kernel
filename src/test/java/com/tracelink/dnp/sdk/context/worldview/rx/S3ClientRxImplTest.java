@@ -1,15 +1,19 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.tracelink.dnp.api.context.headers.EventHeaders;
+import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
-import com.tracelink.dnp.api.context.worldview.s3.ListS3ObjectsResponse;
+import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.ForbiddenException;
+import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientTestBase;
+import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.common.S3MetricRegistry;
+import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -31,6 +35,7 @@ import software.amazon.awssdk.services.s3.model.AbortMultipartUploadResponse;
 import software.amazon.awssdk.services.s3.model.CompleteMultipartUploadResponse;
 import software.amazon.awssdk.services.s3.model.CompletedPart;
 import software.amazon.awssdk.services.s3.model.CreateMultipartUploadResponse;
+import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 
@@ -51,7 +56,7 @@ import static org.junit.Assert.assertNotNull;
  */
 @Ignore("Ignored until localstack can run on cluster - TLNK-18542")
 public class S3ClientRxImplTest extends S3ClientTestBase {
-    static S3ClientRxImpl s3ClientRxUnderTest;
+    static S3ClientRx s3ClientRxUnderTest;
     static String appName = "s3ClientAppRx-Tester";
     static String dataspace = "default";
     static String ownerId = "tracelink";
@@ -100,33 +105,43 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
         dnpContextRxMock = Mockito.mock(DnpContextRx.class);
         dnpPolicyClientRxImplMock = Mockito.mock(DnpPolicyClientRxImpl.class);
+        Headers headersMock = Mockito.mock(Headers.class);
+        Mockito.when(dnpContextRxMock.headers()).thenReturn(headersMock);
+        Mockito.when(headersMock.event()).thenReturn(eventHeadersMock);
+        Mockito.when(dnpContextRxMock.log()).thenReturn(contextLogger);
 
         Mockito.when(dnpPolicyClientRxImplMock.verify("worldview.presignedURLpolicy")).thenReturn(Single.just(true));
         Mockito.when(dnpPolicyClientRxImplMock.verify("policy that returns false")).thenReturn(Single.just(false));
         Mockito.when(dnpContextRxMock.policy()).thenReturn(dnpPolicyClientRxImplMock);
 
+        TLAuthzTokenClient tokenClientMock = Mockito.mock(TLAuthzTokenClient.class);
+        Mockito.when(tokenClientMock.getNetworkNodeId()).thenReturn(ownerId);
+
         boolean isLinkingOn = false;
         Set<String> linkingOffObjectTypes = new HashSet<>();
 
+        WvAccessControls wvAccessControls = WvAccessControls.create(tokenClientMock, isLinkingOn, linkingOffObjectTypes);
+
+        // s3ClientRxUnderTest = new S3ClientRxFactory(dnpContextRxMock, moduleContext,Vertx.vertx()).createClient();
         S3ClientRxImpl s3ClientRx = new S3ClientRxImpl(
                 Vertx.vertx(),
-                eventHeadersMock,
+                DnpHeaderDataAdapter.from(eventHeadersMock),
                 awsClientConfiguration,
                 awsS3Client,
                 awsAsyncS3Client,
                 s3MetricRegistry,
                 schemaValidator,
-                contextLogger,
-                dnpContextRxMock,
-                isLinkingOn,
-                linkingOffObjectTypes);
+                dnpPolicyClientRxImplMock,
+                wvAccessControls,
+                contextLogger);
+
 
         s3ClientRxUnderTest = PowerMockito.spy(s3ClientRx);
 
         Map<String, String> metadata = new HashMap<>();
         metadata.put("ownerId", ownerId);
         metadata.put("schemaId", "user-schema.json");
-        metadata.put("schemaVersion", "1");
+        metadata.put("objectTypeSchemaVersion", "1");
         PowerMockito.doReturn(Single.just(metadata))
                 .when(s3ClientRxUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
 
@@ -134,7 +149,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         String testKey1 = "test-json-object";
         JsonObject jsonObject = new JsonObject()
                 .put("schemaId", "user-schema.json")
-                .put("schemaVersion", 1)
+                .put("objectTypeSchemaVersion", 1)
                 .put("data", new JsonObject()
                         .put("firstName", "Mickey")
                         .put("lastName", "Mouse")
@@ -351,7 +366,8 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 })
                 .test().awaitCount(1);
         Assert.assertNull(out[0]);
-        Assert.assertNotNull(err[0]);       // expecting to fail
+        Assert.assertNull(err[0]);
+        Assert.assertTrue(empty[0]);        // expecting empty
     }
 
     @Test
@@ -411,7 +427,8 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 })
                 .test().awaitCount(1);
         Assert.assertNull(out[0]);
-        Assert.assertNotNull(err[0]);       // expecting to fail
+        Assert.assertNull(err[0]);
+        Assert.assertTrue(empty[0]);        // expecting empty
     }
 
     @Test
@@ -471,8 +488,9 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                     return isEmpty;
                 })
                 .test().awaitCount(1);
-        Assert.assertNull(out[0]);          // expecting null
+        Assert.assertNull(out[0]);
         Assert.assertNull(err[0]);
+        Assert.assertTrue(empty[0]);        // expecting empty
     }
 
     @Test
@@ -482,7 +500,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
         JsonObject jsonObject = new JsonObject()
                 .put("schemaId", "user-schema.json")
-                .put("schemaVersion", 1)
+                .put("objectTypeSchemaVersion", 1)
                 .put("dataVersion", 123)
                 .put("description", "hello world")
                 .put("data", new JsonObject()
@@ -542,7 +560,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
         // must contain all the metadata attributes
         Assert.assertTrue(out2[0].containsKey("schemaId"));
-        Assert.assertTrue(out2[0].containsKey("schemaVersion"));
+        Assert.assertTrue(out2[0].containsKey("objectTypeSchemaVersion"));
         Assert.assertTrue(out2[0].containsKey("dataVersion"));
         Assert.assertTrue(out2[0].containsKey("description"));
     }
@@ -553,7 +571,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         String testKey = "testPutModeledData_InvalidJsonData";
         JsonObject jsonObject = new JsonObject()
                 .put("schemaId", "user-schema.json")
-                .put("schemaVersion", 1)
+                .put("objectTypeSchemaVersion", 1)
                 .put("data", new JsonObject()
                         .put("firstName", "Donald")
                         .put("lastName", "Duck")
@@ -588,7 +606,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         String testKey = "testPutModeledData_InvalidSchemaId";
         JsonObject jsonObject = new JsonObject()
                 .put("schemaId", "invalid-user-schema.json")
-                .put("schemaVersion", 1)
+                .put("objectTypeSchemaVersion", 1)
                 .put("data", new JsonObject()
                         .put("firstName", "Donald")
                         .put("lastName", "Duck")
@@ -626,7 +644,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         String testKey = "testPutModeledData_InvalidSchemaVersion";
         JsonObject jsonObject = new JsonObject()
                 .put("schemaId", "user-schema.json")
-                .put("schemaVersion", 10)
+                .put("objectTypeSchemaVersion", 10)
                 .put("data", new JsonObject()
                         .put("firstName", "Donald")
                         .put("lastName", "Duck")
@@ -715,7 +733,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         String testKey = "test-json-object";
         JsonObject jsonObject = new JsonObject()
                 .put("schemaId", "user-schema.json")
-                .put("schemaVersion", 1)
+                .put("objectTypeSchemaVersion", 1)
                 .put("data", new JsonObject()
                         .put("firstName", "New Mickey")
                         .put("lastName", "Mouse")
@@ -779,14 +797,14 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         Map<String, String> metadata = new HashMap<>();
         metadata.put("ownerId", ownerId);
         metadata.put("schemaId", "user-schema.json");
-        metadata.put("schemaVersion", "1");
+        metadata.put("objectTypeSchemaVersion", "1");
         PowerMockito.doReturn(Single.just(metadata))
                 .when(s3ClientRxUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
 
         // same schema version
         JsonObject jsonObjectV1 = new JsonObject()
                 .put("schemaId", "user-schema.json")
-                .put("schemaVersion", 1)
+                .put("objectTypeSchemaVersion", 1)
                 .put("data", new JsonObject()
                         .put("firstName", "New Mickey")
                         .put("lastName", "Mouse")
@@ -820,14 +838,14 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         metadata = new HashMap<>();
         metadata.put("ownerId", ownerId);
         metadata.put("schemaId", "user-schema.json");
-        metadata.put("schemaVersion", "1");
+        metadata.put("objectTypeSchemaVersion", "1");
         PowerMockito.doReturn(Single.just(metadata))
                 .when(s3ClientRxUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
 
         // higher schema version
         JsonObject jsonObjectV2 = new JsonObject()
                 .put("schemaId", "user-schema.json")
-                .put("schemaVersion", 2)
+                .put("objectTypeSchemaVersion", 2)
                 .put("data", new JsonObject()
                         .put("firstName", "New Mickey")
                         .put("lastName", "Mouse")
@@ -863,7 +881,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         metadata = new HashMap<>();
         metadata.put("ownerId", ownerId);
         metadata.put("schemaId", "user-schema.json");
-        metadata.put("schemaVersion", "2");
+        metadata.put("objectTypeSchemaVersion", "2");
         PowerMockito.doReturn(Single.just(metadata))
                 .when(s3ClientRxUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
 
@@ -887,13 +905,13 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         metadata = new HashMap<>();
         metadata.put("ownerId", ownerId);
         metadata.put("schemaId", "user-schema.json");
-        metadata.put("schemaVersion", "2");
+        metadata.put("objectTypeSchemaVersion", "2");
         PowerMockito.doReturn(Single.just(metadata))
                 .when(s3ClientRxUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
 
         JsonObject jsonObjectV2WithInvalidSchemaId = new JsonObject()
                 .put("schemaId", "invalid-user-schema.json")
-                .put("schemaVersion", 2)
+                .put("objectTypeSchemaVersion", 2)
                 .put("data", new JsonObject()
                         .put("firstName", "New Mickey")
                         .put("lastName", "Mouse")
@@ -931,7 +949,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         String testKey = "test-json-object";
         JsonObject jsonObject = new JsonObject()
                 .put("schemaId", "user-schema.json")
-                .put("schemaVersion", 1)
+                .put("objectTypeSchemaVersion", 1)
                 .put("data", new JsonObject()
                         .put("firstName", "New Mickey")
                         .put("lastName", "Mouse")
@@ -966,7 +984,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         String testKey = "invalid-json-object";
         JsonObject jsonObject = new JsonObject()
                 .put("schemaId", "user-schema.json")
-                .put("schemaVersion", 1)
+                .put("objectTypeSchemaVersion", 1)
                 .put("data", new JsonObject()
                         .put("firstName", "New Mickey")
                         .put("lastName", "Mouse")
@@ -1089,6 +1107,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         // try to get the deleted object - expected to fail (key not found)
         final byte[][] out3 = {null};
         final Throwable[] err3 = {null};
+        final Boolean[] empty = {false};
         s3ClientRxUnderTest.getUnmodeledObjectAsBytes(S3TypeEnum.DYNAMIC, testKey)
                 .doOnSuccess(result -> {
                     out3[0] = result;
@@ -1098,10 +1117,18 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                     System.out.println(String.format("EXPECTED - Error in testDeleteObject, key:%s, error:%s",
                             testKey, throwable));
                     err3[0] = throwable;
-                }).test().awaitCount(1);
+                })
+                .isEmpty()
+                .map(isEmpty -> {
+                    empty[0] = isEmpty;
+                    System.out.println("empty? = " + isEmpty);
+                    return isEmpty;
+                })
+                .test().awaitCount(1);
 
         Assert.assertNull(out3[0]);
-        Assert.assertNotNull(err3[0]);       // expecting to fail
+        Assert.assertNull(err3[0]);
+        Assert.assertTrue(empty[0]);        // expecting empty
     }
 
     @Test
@@ -1150,6 +1177,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         // try to get a deleted object - expecting to fail (key not found)
         final byte[][] out3 = {null};
         final Throwable[] err3 = {null};
+        final Boolean[] empty = {false};
         s3ClientRxUnderTest.getUnmodeledObjectAsBytes(S3TypeEnum.DYNAMIC, testKeys.get(0))
                 .doOnSuccess(result -> {
                     out3[0] = result;
@@ -1159,9 +1187,18 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                     System.out.println(String.format("EXPECTED - Error in testDeleteObjects, key:%s, error:%s",
                             testKeys.get(0), throwable));
                     err3[0] = throwable;
-                }).test().awaitCount(1);
+                })
+                .isEmpty()
+                .map(isEmpty -> {
+                    empty[0] = isEmpty;
+                    System.out.println("empty? = " + isEmpty);
+                    return isEmpty;
+                })
+                .test().awaitCount(1);
+
         Assert.assertNull(out3[0]);
-        Assert.assertNotNull(err3[0]);       // expecting to fail
+        Assert.assertNull(err3[0]);
+        Assert.assertTrue(empty[0]);        // expecting empty
     }
 
     @Test
@@ -1197,7 +1234,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 .doOnSuccess(response -> {
                     out2[0] = response;
                     System.out.println("Listed Keys = ");
-                    response.getS3Objects().forEach(s3Object -> {
+                    response.contents().forEach(s3Object -> {
                         System.out.println(s3Object.key());
                     });
                 })
@@ -1207,7 +1244,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 })
                 .test().awaitCount(1);
         Assert.assertNotNull(out2[0]);          // expecting list objects result
-        Assert.assertEquals(((ListS3ObjectsResponse) out2[0]).getS3Objects().size(), 10);  // no of objects should be 10
+        Assert.assertEquals(((ListObjectsV2Response) out2[0]).contents().size(), 10);  // no of objects should be 10
         Assert.assertNull(err2[0]);
     }
 
@@ -1240,16 +1277,16 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         S3Options s3Options = S3Options.builder().withMaxKeysToList(5).build();
         final Object[] out1 = {null};
         final Throwable[] err1 = {null};
-        final String[] continuationToken1 = {null};
+        final String[] nextContinuationToken1 = {null};
         s3ClientRxUnderTest.listObjects(S3TypeEnum.DYNAMIC, "my-test-key-to-list-in-batches", s3Options)
                 .doOnSuccess(response -> {
                     out1[0] = response;
-                    continuationToken1[0] = response.getContinuationToken();
+                    nextContinuationToken1[0] = response.nextContinuationToken();
                     System.out.println("Listed Keys (1st batch) = ");
-                    response.getS3Objects().forEach(s3Object -> {
+                    response.contents().forEach(s3Object -> {
                         System.out.println(s3Object.key());
                     });
-                    System.out.println("Continuation Token = " + response.getContinuationToken());
+                    System.out.println("Continuation Token = " + response.nextContinuationToken());
                 })
                 .doOnError(throwable -> {
                     err1[0] = throwable;
@@ -1257,23 +1294,23 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 })
                 .test().awaitCount(1);
         Assert.assertNotNull(out1[0]);          // expecting 5 objects
-        Assert.assertEquals(((ListS3ObjectsResponse) out1[0]).getS3Objects().size(), 5);
-        Assert.assertNotNull(((ListS3ObjectsResponse) out1[0]).getContinuationToken());
+        Assert.assertEquals(((ListObjectsV2Response) out1[0]).contents().size(), 5);
+        Assert.assertNotNull(((ListObjectsV2Response) out1[0]).nextContinuationToken());
         Assert.assertNull(err1[0]);
 
         // list the test objects (2nd batch)
         final Object[] out2 = {null};
         final Throwable[] err2 = {null};
-        final String[] continuationToken2 = {null};
-        s3ClientRxUnderTest.listNextBatchOfObjects(S3TypeEnum.DYNAMIC, "my-test-key-to-list-in-batches", continuationToken1[0], s3Options)
+        final String[] nextContinuationToken2 = {null};
+        s3ClientRxUnderTest.listNextBatchOfObjects(S3TypeEnum.DYNAMIC, "my-test-key-to-list-in-batches", nextContinuationToken1[0], s3Options)
                 .doOnSuccess(response -> {
                     out2[0] = response;
-                    continuationToken2[0] = response.getContinuationToken();
+                    nextContinuationToken2[0] = response.nextContinuationToken();
                     System.out.println("Listed Keys (2nd batch) = ");
-                    response.getS3Objects().forEach(s3Object -> {
+                    response.contents().forEach(s3Object -> {
                         System.out.println(s3Object.key());
                     });
-                    System.out.println("Continuation Token = " + response.getContinuationToken());
+                    System.out.println("Continuation Token = " + response.nextContinuationToken());
                 })
                 .doOnError(throwable -> {
                     err2[0] = throwable;
@@ -1281,23 +1318,23 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 })
                 .test().awaitCount(1);
         Assert.assertNotNull(out2[0]);          // expecting 5 more objects
-        Assert.assertEquals(((ListS3ObjectsResponse) out2[0]).getS3Objects().size(), 5);
-        Assert.assertNotNull(((ListS3ObjectsResponse) out2[0]).getContinuationToken());
+        Assert.assertEquals(((ListObjectsV2Response) out2[0]).contents().size(), 5);
+        Assert.assertNotNull(((ListObjectsV2Response) out2[0]).nextContinuationToken());
         Assert.assertNull(err2[0]);
 
         // list the test objects (2nd batch)
         final Object[] out3 = {null};
         final Throwable[] err3 = {null};
-        final String[] continuationToken3 = {null};
-        s3ClientRxUnderTest.listNextBatchOfObjects(S3TypeEnum.DYNAMIC, "my-test-key-to-list-in-batches", continuationToken2[0], s3Options)
+        final String[] nextContinuationToken3 = {null};
+        s3ClientRxUnderTest.listNextBatchOfObjects(S3TypeEnum.DYNAMIC, "my-test-key-to-list-in-batches", nextContinuationToken2[0], s3Options)
                 .doOnSuccess(response -> {
                     out3[0] = response;
-                    continuationToken3[0] = response.getContinuationToken();
+                    nextContinuationToken3[0] = response.nextContinuationToken();
                     System.out.println("Listed Keys (2nd batch) = ");
-                    response.getS3Objects().forEach(s3Object -> {
+                    response.contents().forEach(s3Object -> {
                         System.out.println(s3Object.key());
                     });
-                    System.out.println("Continuation Token = " + response.getContinuationToken());
+                    System.out.println("Continuation Token = " + response.nextContinuationToken());
                 })
                 .doOnError(throwable -> {
                     err3[0] = throwable;
@@ -1305,8 +1342,8 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 })
                 .test().awaitCount(1);
         Assert.assertNotNull(out3[0]);          // expecting last 2 objects
-        Assert.assertEquals(((ListS3ObjectsResponse) out3[0]).getS3Objects().size(), 2);
-        Assert.assertNull(((ListS3ObjectsResponse) out3[0]).getContinuationToken());
+        Assert.assertEquals(((ListObjectsV2Response) out3[0]).contents().size(), 2);
+        Assert.assertNull(((ListObjectsV2Response) out3[0]).nextContinuationToken());
         Assert.assertNull(err3[0]);
     }
 
@@ -1323,7 +1360,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 .doOnSuccess(response -> {
                     out[0] = response;
                     System.out.println("Listed Keys = ");
-                    response.getS3Objects().forEach(s3Object -> {
+                    response.contents().forEach(s3Object -> {
                         System.out.println(s3Object.key());
                     });
                 })
@@ -1333,7 +1370,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 })
                 .test().awaitCount(1);
         Assert.assertNotNull(out[0]);           // expecting no objects
-        Assert.assertEquals(((ListS3ObjectsResponse) out[0]).getS3Objects().size(), 0);
+        Assert.assertEquals(((ListObjectsV2Response) out[0]).contents().size(), 0);
         Assert.assertNull(err[0]);
     }
 

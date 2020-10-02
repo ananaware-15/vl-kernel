@@ -2,9 +2,13 @@ package com.tracelink.dnp.sdk.context.worldview.factory;
 
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.AwsClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.worldview.BaseClientBuilder;
+import com.tracelink.dnp.sdk.context.worldview.BaseS3ClientBuilder;
 import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
+import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.utils.AWSRequestSigningInterceptor;
@@ -25,26 +29,35 @@ public abstract class ClientFactory {
 
     protected static final String ES_SERVICE_NAME = "es";
     protected static final String DEFAULT_ES_ENDPOINT = "https://general-worldview-es";
-
-    protected final AwsClientConfiguration clientConfig;
+    //externally provided
     protected final ContextLogger contextLogger;
-    protected final EventHeaders eventHeaders;
-    protected final Map<Class<?>, Object> coreClients = new HashMap<>();
+    protected final DnpHeaderData dnpHeaderData;
     protected final ModuleContext moduleContext;
     protected final Vertx vertx;
+    //internally constructed
+    protected final AwsClientConfiguration awsClientConfiguration;
     protected final AwsHub awsHub;
-
+    protected final Map<Class<?>, Object> coreClients = new HashMap<>();
     protected List<Class<?>> clientClasses;
 
     protected ClientFactory(ContextLogger contextLogger,
-                            EventHeaders eventHeaders,
+                            DnpHeaderData dnpHeaderData,
                             ModuleContext moduleContext,
                             Vertx vertx) {
         this.contextLogger = contextLogger;
-        this.eventHeaders = eventHeaders;
+        this.dnpHeaderData = dnpHeaderData;
         this.moduleContext = moduleContext;
         this.vertx = vertx;
-        this.clientConfig = AwsClientConfigRegistry.getConfig(contextLogger, moduleContext);
+        this.awsClientConfiguration = AwsClientConfigRegistry.getConfig(contextLogger, moduleContext);
+        this.awsHub = AwsHub.getInstance(vertx, moduleContext, contextLogger);
+    }
+
+    protected ClientFactory(BaseClientBuilder<? extends BaseS3ClientBuilder<?>> clientBuilder)    {
+        this.contextLogger = clientBuilder.getContextLogger();
+        this.dnpHeaderData = clientBuilder.getDnpHeaderData();
+        this.moduleContext = clientBuilder.getModuleContext();
+        this.vertx = clientBuilder.getVertx();
+        this.awsClientConfiguration = AwsClientConfigRegistry.getConfig(contextLogger, moduleContext);
         this.awsHub = AwsHub.getInstance(vertx, moduleContext, contextLogger);
     }
 
@@ -60,14 +73,10 @@ public abstract class ClientFactory {
     /**
      * Load clients into local cache/map
      *
-     * @param vertx Vertx
      * @param contextLogger logger
-     * @param moduleContext moduleContext
      * @param dataspace dataspace
      */
-    protected void loadClients(Vertx vertx,
-                               ContextLogger contextLogger,
-                               ModuleContext moduleContext,
+    protected void loadClients(ContextLogger contextLogger,
                                String dataspace) {
 
         clientClasses.forEach(clientClass -> {
@@ -83,9 +92,9 @@ public abstract class ClientFactory {
 
     protected AWSRequestSigningInterceptor getAwsSigningInterceptor() {
         Aws4PresignerParams params = Aws4PresignerParams.builder()
-                .awsCredentials(clientConfig.getCredentialsProvider().resolveCredentials())
+                .awsCredentials(awsClientConfiguration.getCredentialsProvider().resolveCredentials())
                 .signingName(ES_SERVICE_NAME)
-                .signingRegion(clientConfig.getRegion())
+                .signingRegion(awsClientConfiguration.getRegion())
                 .build();
 
         Aws4Signer signer = Aws4Signer.create();
@@ -95,9 +104,9 @@ public abstract class ClientFactory {
 
     protected String getElasticsearchEndpoint() {
         String esEndpoint = DEFAULT_ES_ENDPOINT;
-        if (clientConfig.getElasticsearchConfiguration() != null
-                && StringUtils.isNotEmpty(clientConfig.getElasticsearchConfiguration().getVpcEndpoint())) {
-            esEndpoint = clientConfig.getElasticsearchConfiguration().getVpcEndpoint();
+        if (awsClientConfiguration.getElasticsearchConfiguration() != null
+                && StringUtils.isNotEmpty(awsClientConfiguration.getElasticsearchConfiguration().getVpcEndpoint())) {
+            esEndpoint = awsClientConfiguration.getElasticsearchConfiguration().getVpcEndpoint();
         }
         contextLogger.info("es endpoint configured to {}", esEndpoint);
         return esEndpoint;

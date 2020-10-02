@@ -4,6 +4,7 @@ import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticSearchClientRx;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.rx.ElasticSearchClientRxImpl;
 import com.tracelink.dnp.sdk.utils.AWSRequestSigningInterceptor;
 import io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient;
@@ -19,10 +20,10 @@ import java.util.Collections;
 public class ElasticSearchClientRxFactory extends ClientFactory {
 
     public ElasticSearchClientRxFactory(ContextLogger contextLogger,
-                                        EventHeaders eventHeaders,
+                                        DnpHeaderData dnpHeaderData,
                                         ModuleContext moduleContext,
                                         Vertx vertx) {
-        super(contextLogger, eventHeaders, moduleContext, vertx);
+        super(contextLogger, dnpHeaderData, moduleContext, vertx);
         super.clientClasses = Collections.singletonList(RestHighLevelClient.class);
     }
 
@@ -32,9 +33,9 @@ public class ElasticSearchClientRxFactory extends ClientFactory {
     @Override
     public ElasticSearchClientRx createClient() {
 
-        loadClients(vertx, contextLogger, moduleContext, eventHeaders.dataSpace());
+        loadClients(contextLogger, dnpHeaderData.getDataSpace());
         return new ElasticSearchClientRxImpl(contextLogger,
-                eventHeaders,
+                                             dnpHeaderData,
                 awsHub.getSchemaValidator(),
                 (RestHighLevelClient) coreClients.get(RestHighLevelClient.class));
     }

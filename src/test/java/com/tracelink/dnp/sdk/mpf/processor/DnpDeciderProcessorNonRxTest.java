@@ -105,7 +105,7 @@ public class DnpDeciderProcessorNonRxTest extends MPFTestBaseHelper {
         mpfIntermidateMessage = new MPFIntermidateMessage(messageInternal, Maybe.just(context),
                 mpfContext);
 
-        Vertx vertx = Vertx.vertx();
+        Vertx vertx = mock(Vertx.class);
         ExecutorService threadPool = Executors.newFixedThreadPool(1);
         JsonObject moduleCofig = mock(JsonObject.class);
         dnpDeciderProcessor = new DnpDeciderProcessor(vertx, threadPool,

@@ -102,7 +102,7 @@ public class DnpActivityProcessorNonRxTest extends MPFTestBaseHelper {
         mpfContext = mock(MPFContext.class);
         mpfIntermidateMessage = new MPFIntermidateMessage(messageInternal, Maybe.just(context),
                 mpfContext);
-        Vertx vertx = Vertx.vertx();
+        Vertx vertx = mock(Vertx.class);
         ExecutorService threadPool = Executors.newFixedThreadPool(1);
         JsonObject moduleConfig = mock(JsonObject.class);
         dnpActivityProcessorRx = new DnpActivityProcessor(vertx, threadPool,

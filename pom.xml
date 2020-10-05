@@ -98,7 +98,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
-           <version>2.4.0-integration-s3-api-enhancement-SNAPSHOT</version>
+           <version>2.4.0-integration-2.4.0-SNAPSHOT</version>
         </dependency>
 
         <dependency>

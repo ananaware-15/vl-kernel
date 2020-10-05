@@ -12,21 +12,21 @@ import java.util.List;
 
 @JsonInclude(JsonInclude.Include.NON_NULL)
 @JsonPropertyOrder({
-        "applicationVersionIdentifier",
+        "appversionId",
         "modules"})
 public class VersionConfig {
 
-    @JsonProperty("applicationVersionIdentifier")
+    @JsonProperty("appversionId")
     private String applicationVersionIdentifier;
     @JsonProperty("modules")
     private List<ModuleConfig> modules = new ArrayList<>();
 
-    @JsonProperty("applicationVersionIdentifier")
+    @JsonProperty("appversionId")
     public String getApplicationVersionIdentifier() {
         return applicationVersionIdentifier;
     }
 
-    @JsonProperty("applicationVersionIdentifier")
+    @JsonProperty("appversionId")
     public void setApplicationVersionIdentifier(String applicationVersionIdentifier) {
         this.applicationVersionIdentifier = applicationVersionIdentifier;
     }
@@ -54,7 +54,7 @@ public class VersionConfig {
     @Override
     public String toString() {
         return new ToStringBuilder(this)
-                .append("applicationVersionIdentifier", applicationVersionIdentifier)
+                .append("appversionId", applicationVersionIdentifier)
                 .append("modules", modules).toString();
     }
 

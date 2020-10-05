@@ -12,21 +12,21 @@ import java.util.List;
 
 @JsonInclude(JsonInclude.Include.NON_NULL)
 @JsonPropertyOrder({
-        "manifestIdentifier",
+        "manifestId",
         "modules"})
 public class ManifestConfig {
 
-    @JsonProperty("manifestIdentifier")
+    @JsonProperty("manifestId")
     private String manifestIdentifier;
     @JsonProperty("modules")
     private List<ModuleConfig> modules = new ArrayList<>();
 
-    @JsonProperty("manifestIdentifier")
+    @JsonProperty("manifestId")
     public String getManifestIdentifier() {
         return manifestIdentifier;
     }
 
-    @JsonProperty("manifestIdentifier")
+    @JsonProperty("manifestId")
     public void setManifestIdentifier(String manifestIdentifier) {
         this.manifestIdentifier = manifestIdentifier;
     }
@@ -54,7 +54,7 @@ public class ManifestConfig {
     @Override
     public String toString() {
         return new ToStringBuilder(this)
-                .append("manifestIdentifier", manifestIdentifier)
+                .append("manifestId", manifestIdentifier)
                 .append("modules", modules).toString();
     }
 

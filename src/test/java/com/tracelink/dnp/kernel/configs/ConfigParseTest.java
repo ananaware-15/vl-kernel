@@ -29,7 +29,7 @@ public class ConfigParseTest {
         String deploymentConfigStr = "{\n" +
                 "   \"deploymentName\": \"dep1\",\n" +
                 "   \"deploymentTag\": \"tag1\",\n" +
-                "   \"appsYaml\": \"apps:\\n- name: app1\\n  manifests:\\n  - manifestIdentifier: mid1\\n    modules:\\n      - name: module1\\n        buildName: build1\\n        provider: tl\\n        jarfile: \\\"jar1\\\"\"\n" +
+                "   \"appsYaml\": \"apps:\\n- name: app1\\n  manifests:\\n  - manifestId: mid1\\n    modules:\\n      - name: module1\\n        buildName: build1\\n        provider: tl\\n        jarfile: \\\"jar1\\\"\"\n" +
                 "}";
 
         JsonObject config = new JsonObject(deploymentConfigStr);
@@ -58,7 +58,7 @@ public class ConfigParseTest {
         String deploymentConfigStr = "{\n" +
                 "\t\"deploymentName\": \"dep1\",\n" +
                 "\t\"deploymentTag\": \"tag1\",\n" +
-                "\t\"appsYaml\": \"apps:\\n- name: app1\\n  manifests:\\n  - manifestIdentifier: mid1\\n    modules:\\n    - name: module1\\n      moduleType: js\\n      buildName: build1\\n      provider: tl\\n      jsFile: \\\"js1.zip\\\"\"\n" +
+                "\t\"appsYaml\": \"apps:\\n- name: app1\\n  manifests:\\n  - manifestId: mid1\\n    modules:\\n    - name: module1\\n      moduleType: js\\n      buildName: build1\\n      provider: tl\\n      jsFile: \\\"js1.zip\\\"\"\n" +
                 "}";
 
         JsonObject config = new JsonObject(deploymentConfigStr);
@@ -89,7 +89,7 @@ public class ConfigParseTest {
         String deploymentConfigStr = "{\n" +
                 "\t\"deploymentName\": \"dep1\",\n" +
                 "\t\"deploymentTag\": \"tag1\",\n" +
-                "\t\"appsYaml\": \"apps:\\n- name: app1\\n  versions:\\n  - applicationVersionIdentifier: vid1\\n    modules:\\n      - name: module1\\n        buildName: build1\\n        provider: tl\\n        jarfile: \\\"jar1\\\"\\n      - name: module2\\n        buildName: build2\\n        provider: tl\\n        jarfile: \\\"jar2\\\"\"\n" +
+                "\t\"appsYaml\": \"apps:\\n- name: app1\\n  versions:\\n  - appversionId: vid1\\n    modules:\\n      - name: module1\\n        buildName: build1\\n        provider: tl\\n        jarfile: \\\"jar1\\\"\\n      - name: module2\\n        buildName: build2\\n        provider: tl\\n        jarfile: \\\"jar2\\\"\"\n" +
                 "}";
 
         JsonObject config = new JsonObject(deploymentConfigStr);
@@ -125,7 +125,7 @@ public class ConfigParseTest {
         String deploymentConfigStr = "{\n" +
                 "\t\"deploymentName\": \"dep1\",\n" +
                 "\t\"deploymentTag\": \"tag1\",\n" +
-                "\t\"appsYaml\": \"apps:\\n- name: app1\\n  manifests:\\n  - manifestIdentifier: mid1\\n    modules:\\n    - name: module1\\n      moduleType: js\\n " +
+                "\t\"appsYaml\": \"apps:\\n- name: app1\\n  manifests:\\n  - manifestId: mid1\\n    modules:\\n    - name: module1\\n      moduleType: js\\n " +
                 "     buildName: build1\\n      provider: tl\\n      jsFile: \\\"js1.zip\\\"\\n    - name: module2\\n" +
                 "      moduleType: java\\n      buildName: build2\\n      provider: tl\\n      jarfile: " +
                 "\\\"jar1\\\"\"\n" +
@@ -164,7 +164,7 @@ public class ConfigParseTest {
         String deploymentConfigStr = "{\n" +
                 "\t\"deploymentName\": \"dep1\",\n" +
                 "\t\"deploymentTag\": \"tag1\",\n" +
-                "\t\"appsYaml\": \"apps:\\n- name: app1\\n  manifests:\\n  - manifestIdentifier: mid1\\n    modules:\\n    - name: module1\\n      moduleType: js\\n " +
+                "\t\"appsYaml\": \"apps:\\n- name: app1\\n  manifests:\\n  - manifestId: mid1\\n    modules:\\n    - name: module1\\n      moduleType: js\\n " +
                 "     buildName: build1\\n      provider: tl\\n      jsFile: \\\"js1.zip\\\"\\n    - name: module2\\n" +
                 "      moduleType: java\\n      buildName: build2\\n      provider: tl\\n      jsFile: " +
                 "\\\"js2.zip\\\"\"\n" +
@@ -203,7 +203,7 @@ public class ConfigParseTest {
         String deploymentConfigStr = "{\n" +
                 "\t\"deploymentName\": \"dep1\",\n" +
                 "\t\"deploymentTag\": \"tag1\",\n" +
-                "\t\"appsYaml\": \"apps:\\n- name: app1\\n  manifests:\\n  - manifestIdentifier: mid1\\n    modules:\\n      - name: module1\\n        buildName: build1\\n        provider: tl\\n        jarfile: \\\"jar1\\\"\\n      - name: module2\\n        buildName: build2\\n        provider: tl\\n        jarfile: \\\"jar2\\\"\\n- name: app2\\n  manifests:\\n  - manifestIdentifier: mid2\\n    modules:\\n      - name: module3\\n        buildName: build3\\n        provider: pfizer\\n        jarfile: \\\"jar3\\\"\"\n" +
+                "\t\"appsYaml\": \"apps:\\n- name: app1\\n  manifests:\\n  - manifestId: mid1\\n    modules:\\n      - name: module1\\n        buildName: build1\\n        provider: tl\\n        jarfile: \\\"jar1\\\"\\n      - name: module2\\n        buildName: build2\\n        provider: tl\\n        jarfile: \\\"jar2\\\"\\n- name: app2\\n  manifests:\\n  - manifestId: mid2\\n    modules:\\n      - name: module3\\n        buildName: build3\\n        provider: pfizer\\n        jarfile: \\\"jar3\\\"\"\n" +
                 "}";
 
 
@@ -251,9 +251,9 @@ public class ConfigParseTest {
         String deploymentConfigStr = "{\n" +
                 "\t\"deploymentName\": \"dep1\",\n" +
                 "\t\"deploymentTag\": \"tag1\",\n" +
-                "\t\"appsYaml\": \"apps:\\n- name: app1\\n  manifests:\\n  - manifestIdentifier: mid1\\n    modules:\\n    - name: module1\\n      " +
+                "\t\"appsYaml\": \"apps:\\n- name: app1\\n  manifests:\\n  - manifestId: mid1\\n    modules:\\n    - name: module1\\n      " +
                 "moduleType: js\\n      buildName: build1\\n      provider: tl\\n      jsFile: \\\"js1.zip\\\"\\n    - name: " +
-                "module2\\n      buildName: build2\\n      provider: tl\\n      jarfile: \\\"jar2\\\"\\n- name: app2\\n  manifests:\\n  - manifestIdentifier: mid1\\n    modules:\\n    - name: module3\\n      buildName: build3\\n      provider: pfizer\\n      jarfile: \\\"jar3\\\"\"\n" +
+                "module2\\n      buildName: build2\\n      provider: tl\\n      jarfile: \\\"jar2\\\"\\n- name: app2\\n  manifests:\\n  - manifestId: mid1\\n    modules:\\n    - name: module3\\n      buildName: build3\\n      provider: pfizer\\n      jarfile: \\\"jar3\\\"\"\n" +
                 "}";
 
 
@@ -300,7 +300,7 @@ public class ConfigParseTest {
         String depolymentConfigStr = "{\n" +
                 "\t\"deploymentName\": null,\n" +
                 "\t\"deploymentTag\": \"tag1\",\n" +
-                "\t\"appsYaml\": \"apps:\\n- name: app1\\n  manifests:\\n  - manifestIdentifier: mid1\\n    modules:\\n      - name: module1\\n        buildName: build1\\n        provider: tl\\n        jarfile: \\\"jar1\\\"\"\n" +
+                "\t\"appsYaml\": \"apps:\\n- name: app1\\n  manifests:\\n  - manifestId: mid1\\n    modules:\\n      - name: module1\\n        buildName: build1\\n        provider: tl\\n        jarfile: \\\"jar1\\\"\"\n" +
                 "}";
 
         JsonObject config = new JsonObject(depolymentConfigStr);
@@ -310,7 +310,7 @@ public class ConfigParseTest {
         depolymentConfigStr = "{\n" +
                 "\t\"deploymentName\": \"dep1\",\n" +
                 "\t\"deploymentTag\": null,\n" +
-                "\t\"appsYaml\": \"apps:\\n- name: app1\\n  manifests:\\n  - manifestIdentifier: mid1\\n    modules:\\n      - name: module1\\n        buildName: build1\\n        provider: tl\\n        jarfile: \\\"jar1\\\"\"\n" +
+                "\t\"appsYaml\": \"apps:\\n- name: app1\\n  manifests:\\n  - manifestId: mid1\\n    modules:\\n      - name: module1\\n        buildName: build1\\n        provider: tl\\n        jarfile: \\\"jar1\\\"\"\n" +
                 "}";
 
         config = new JsonObject(depolymentConfigStr);
@@ -339,7 +339,7 @@ public class ConfigParseTest {
         depolymentConfigStr = "{\n" +
                 "\t\"deploymentName\": \"dep1\",\n" +
                 "\t\"deploymentTag\": \"tag1\",\n" +
-                "\t\"appsYaml\": \"apps:\\n- name:\\n  manifests:\\n  - manifestIdentifier: mid1\\n    modules:\\n      - name: module1\\n        buildName: build1\\n        provider: tl\\n        jarfile: \\\"jar1\\\"\"\n" +
+                "\t\"appsYaml\": \"apps:\\n- name:\\n  manifests:\\n  - manifestId: mid1\\n    modules:\\n      - name: module1\\n        buildName: build1\\n        provider: tl\\n        jarfile: \\\"jar1\\\"\"\n" +
                 "}";
         config = new JsonObject(depolymentConfigStr);
         deploymentConfig = DeployConfigUtil.parseConfig(config);
@@ -349,7 +349,7 @@ public class ConfigParseTest {
         depolymentConfigStr = "{\n" +
                 "\t\"deploymentName\": \"dep1\",\n" +
                 "\t\"deploymentTag\": \"tag1\",\n" +
-                "\t\"appsYaml\": \"apps:\\n- name: app1\\n  manifests:\\n  - manifestIdentifier: mid1\\n    modules:\\n      - name:\\n        buildName: build1\\n        provider: tl\\n        jarfile: \\\"jar1\\\"\"\n" +
+                "\t\"appsYaml\": \"apps:\\n- name: app1\\n  manifests:\\n  - manifestId: mid1\\n    modules:\\n      - name:\\n        buildName: build1\\n        provider: tl\\n        jarfile: \\\"jar1\\\"\"\n" +
                 "}";
         config = new JsonObject(depolymentConfigStr);
         deploymentConfig = DeployConfigUtil.parseConfig(config);
@@ -360,7 +360,7 @@ public class ConfigParseTest {
         depolymentConfigStr = "{\n" +
                 "\t\"deploymentName\": \"dep1\",\n" +
                 "\t\"deploymentTag\": \"tag1\",\n" +
-                "\t\"appsYaml\": \"apps:\\n- name: app1\\n  manifests:\\n  - manifestIdentifier: mid1\\n    modules:\\n      - name: module1\\n        buildName: \\n        provider: tl\\n        jarfile: \\\"jar1\\\"\"\n" +
+                "\t\"appsYaml\": \"apps:\\n- name: app1\\n  manifests:\\n  - manifestId: mid1\\n    modules:\\n      - name: module1\\n        buildName: \\n        provider: tl\\n        jarfile: \\\"jar1\\\"\"\n" +
                 "}";
         config = new JsonObject(depolymentConfigStr);
         deploymentConfig = DeployConfigUtil.parseConfig(config);
@@ -371,7 +371,7 @@ public class ConfigParseTest {
         depolymentConfigStr = "{\n" +
                 "\t\"deploymentName\": \"dep1\",\n" +
                 "\t\"deploymentTag\": \"tag1\",\n" +
-                "\t\"appsYaml\": \"apps:\\n- name: app1\\n  manifests:\\n  - manifestIdentifier: mid1\\n    modules:\\n      - name: module1\\n        buildName: build1\\n        provider: \\n        jarfile: \\\"jar1\\\"\"\n" +
+                "\t\"appsYaml\": \"apps:\\n- name: app1\\n  manifests:\\n  - manifestId: mid1\\n    modules:\\n      - name: module1\\n        buildName: build1\\n        provider: \\n        jarfile: \\\"jar1\\\"\"\n" +
                 "}";
         config = new JsonObject(depolymentConfigStr);
         deploymentConfig = DeployConfigUtil.parseConfig(config);
@@ -383,7 +383,7 @@ public class ConfigParseTest {
         depolymentConfigStr = "{\n" +
                 "\t\"deploymentName\": \"dep1\",\n" +
                 "\t\"deploymentTag\": \"tag1\",\n" +
-                "\t\"appsYaml\": \"apps:\\n- name: app1\\n  manifests:\\n  - manifestIdentifier: mid1\\n    modules:\\n      - name: module1\\n        buildName: build1\\n        provider: tl\\n        jarfile: \\\"\\\"\"\n" +
+                "\t\"appsYaml\": \"apps:\\n- name: app1\\n  manifests:\\n  - manifestId: mid1\\n    modules:\\n      - name: module1\\n        buildName: build1\\n        provider: tl\\n        jarfile: \\\"\\\"\"\n" +
                 "}";
         config = new JsonObject(depolymentConfigStr);
         deploymentConfig = DeployConfigUtil.parseConfig(config);
@@ -397,7 +397,7 @@ public class ConfigParseTest {
         String depolymentConfigStr = "{\n" +
                 "\t\"deploymentName\": \"dep1\",\n" +
                 "\t\"deploymentTag\": \"tag1\",\n" +
-                "\t\"appsYaml\": \"apps:\\n- name: app1\\n  manifests:\\n  - manifestIdentifier: mid1\\n    modules:\\n      - name: module1\\n        buildName: build1\\n        provider: tl\\n        jarfile: \\\"\\\"\"\n" +
+                "\t\"appsYaml\": \"apps:\\n- name: app1\\n  manifests:\\n  - manifestId: mid1\\n    modules:\\n      - name: module1\\n        buildName: build1\\n        provider: tl\\n        jarfile: \\\"\\\"\"\n" +
                 "}";
         JsonObject config = new JsonObject(depolymentConfigStr);
         DeploymentConfig deploymentConfig = DeployConfigUtil.parseConfig(config);
@@ -412,7 +412,7 @@ public class ConfigParseTest {
         String depolymentConfigStr = "{\n" +
                 "\t\"deploymentName\": \"dep1\",\n" +
                 "\t\"deploymentTag\": \"tag1\",\n" +
-                "\t\"appsYaml\": \"apps:\\n- name: app1\\n  manifests:\\n  - manifestIdentifier: mid1\\n    modules:\\n    - name: module1\\n      " +
+                "\t\"appsYaml\": \"apps:\\n- name: app1\\n  manifests:\\n  - manifestId: mid1\\n    modules:\\n    - name: module1\\n      " +
                 "moduleType: js\\n      buildName: build1\\n      provider: tl\\n      jsFile: \\\"\\\"\"\n" +
                 "}";
         JsonObject config = new JsonObject(depolymentConfigStr);
@@ -428,7 +428,7 @@ public class ConfigParseTest {
         String depolymentConfigStr = "{\n" +
                 "\t\"deploymentName\": \"dep1\",\n" +
                 "\t\"deploymentTag\": \"tag1\",\n" +
-                "\t\"appsYaml\": \"apps:\\n- name: app1\\n  manifests:\\n  - manifestIdentifier: mid1\\n    modules:\\n      - name: module1\\n        buildName: build1\\n        provider: tl\\n        jarfile: \\\"jar1\\\"\"\n" +
+                "\t\"appsYaml\": \"apps:\\n- name: app1\\n  manifests:\\n  - manifestId: mid1\\n    modules:\\n      - name: module1\\n        buildName: build1\\n        provider: tl\\n        jarfile: \\\"jar1\\\"\"\n" +
                 "}";
         JsonObject config = new JsonObject(depolymentConfigStr);
         DeploymentConfig deploymentConfig = DeployConfigUtil.parseConfig(config);
@@ -450,7 +450,7 @@ public class ConfigParseTest {
         String deploymentConfigStr = "{\n" +
                 "\t\"deploymentName\": \"dep1\",\n" +
                 "\t\"deploymentTag\": \"tag1\",\n" +
-                "\t\"appsYaml\": \"apps:\\n- name: app1\\n  manifests:\\n  - manifestIdentifier: mid1\\n    modules:\\n    - name: module1\\n      moduleType: js\\n      buildName: build1\\n      provider: tl\\n      jsFile: \\\"js1.zip\\\"\"\n" +
+                "\t\"appsYaml\": \"apps:\\n- name: app1\\n  manifests:\\n  - manifestId: mid1\\n    modules:\\n    - name: module1\\n      moduleType: js\\n      buildName: build1\\n      provider: tl\\n      jsFile: \\\"js1.zip\\\"\"\n" +
                 "}";
         JsonObject config = new JsonObject(deploymentConfigStr);
         DeploymentConfig deploymentConfig = DeployConfigUtil.parseConfig(config);
@@ -473,7 +473,7 @@ public class ConfigParseTest {
         String depolymentConfigStr = "{\n" +
                 "\t\"deploymentName\": \"dep1\",\n" +
                 "\t\"deploymentTag\": \"tag1\",\n" +
-                "\t\"appsYaml\": \"apps:\\n- name: app1\\n  manifests:\\n  - manifestIdentifier: mid1\\n    modules:\\n    - name: module1\\n      buildName: build1\\n      moduleType: java\\n      jsfile: js.zip\\n      provider: tl\\n      jarfile: " +
+                "\t\"appsYaml\": \"apps:\\n- name: app1\\n  manifests:\\n  - manifestId: mid1\\n    modules:\\n    - name: module1\\n      buildName: build1\\n      moduleType: java\\n      jsfile: js.zip\\n      provider: tl\\n      jarfile: " +
                 "\\\"jar1\\\"\"\n" +
                 "}";
         JsonObject config = new JsonObject(depolymentConfigStr);
@@ -493,7 +493,7 @@ public class ConfigParseTest {
     @Test
     public void createModuleContextsTest2() {
         String depolymentConfigStr = "{\n" +
-                "\t\"appsYaml\": \"apps:\\n- name: app1\\n  manifests:\\n  - manifestIdentifier: mid1\\n    modules:\\n        - name: module1\\n          buildName:" +
+                "\t\"appsYaml\": \"apps:\\n- name: app1\\n  manifests:\\n  - manifestId: mid1\\n    modules:\\n        - name: module1\\n          buildName:" +
                 " build1\\n          provider: tracelink\\n          jarfile: jar1\\n          configs:\\n            - name:" +
                 " c1\\n              value: v1\\n            - name: c2\\n              value: v2\\n            - name: c3\\n" +
                 "              value: v3\\n          configMap:\\n            logging:\\n              businessContext:\\n   " +

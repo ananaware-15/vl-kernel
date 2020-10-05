@@ -9,7 +9,7 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_JS_APP_MODULE;
 
 public class DnpJsYml {
 
-    private List<JsHandlerInfo> handlers;
+    private List<JsHandlerInfo> handlers = Lists.newArrayList();
     private JsTLApplicationModuleAnnotation moduleAnnotationData = new JsTLApplicationModuleAnnotation();
 
     public DnpJsYml() {
@@ -29,6 +29,11 @@ public class DnpJsYml {
 
     public void setModuleAnnotationData(JsTLApplicationModuleAnnotation moduleAnnotationData) {
         this.moduleAnnotationData = moduleAnnotationData;
+    }
+
+    public DnpJsYml withModuleAnnotationData(JsTLApplicationModuleAnnotation moduleAnnotationData) {
+        this.moduleAnnotationData = moduleAnnotationData;
+        return this;
     }
 
     public static class JsHandlerInfo {

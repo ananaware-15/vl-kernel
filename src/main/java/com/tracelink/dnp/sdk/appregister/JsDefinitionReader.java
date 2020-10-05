@@ -10,15 +10,14 @@ import io.reactivex.Single;
 import java.io.FileNotFoundException;
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.OPUS_MODULE_DEF_YML;
 
 class JsDefinitionReader implements DnpScanner {
 
-    private final ModuleContext moduleContext;
-    private final ContextLogger logger;
-    private DnpJsYml moduleDefinition;
+    private final DnpJsYml moduleDefinition;
 
     /**
      * Construct JsDefinitionReader.
@@ -27,20 +26,24 @@ class JsDefinitionReader implements DnpScanner {
      * @param logger        - Context logger
      */
     JsDefinitionReader(ModuleContext moduleContext, ContextLogger logger) {
-        this.moduleContext = moduleContext;
-        this.logger = logger;
+        this.moduleDefinition = loadModuleDefinition(moduleContext.getDeployedAt(), logger)
+                .orElse(new DnpJsYml().withModuleAnnotationData(null));
     }
 
+    @SuppressWarnings({"UnstableApiUsage"})
     @Override
     public Single<List<ScanRecord>> findApplicationModules() {
-        return moduleDefinition()
+        return Single.just(moduleDefinition)
+                .filter(def -> Objects.nonNull(def.getModuleAnnotationData()))
                 .map(DnpJsYml::getModuleAnnotationData)
-                .map(mod -> Collections.singletonList(new JsModuleScanRecord(mod)));
+                .map(modData -> (ScanRecord) new JsModuleScanRecord(modData))
+                .map(Collections::singletonList)
+                .switchIfEmpty(Single.just(Collections.emptyList()));
     }
 
     @Override
     public Single<List<ScanRecord>> findEventHandlers() {
-        return moduleDefinition()
+        return Single.just(moduleDefinition)
                 .map(DnpJsYml::getHandlers)
                 .map(infos -> infos.stream()
                         .map(JsEventScanRecord::new)
@@ -62,15 +65,12 @@ class JsDefinitionReader implements DnpScanner {
         return Single.just(Collections.emptyList());
     }
 
-    private Single<DnpJsYml> moduleDefinition() {
-        return Try.ofNullable(moduleDefinition)
-                .toSingle()
-                .onErrorResumeNext(ex -> JsUtils.loadModuleDefinition(moduleContext.getDeployedAt())
-                        .doOnSuccess(def -> moduleDefinition = def))
-                .onErrorResumeNext(ex -> ex instanceof FileNotFoundException
-                        ? Single.just(new DnpJsYml())
-                        : Single.error(ex))
-                .doOnError(ex -> logger.error("Failed to read application definition from "
-                        + OPUS_MODULE_DEF_YML, ex));
+    private Try<DnpJsYml> loadModuleDefinition(String deployedAt, ContextLogger logger) {
+        return Try.of(() -> JsUtils.loadModuleDefinition(deployedAt).blockingGet())
+                .onFailure(ex -> {
+                    if (!(ex instanceof FileNotFoundException)) {
+                        logger.error("Failed to read application definition from " + OPUS_MODULE_DEF_YML, ex);
+                    }
+                });
     }
 }

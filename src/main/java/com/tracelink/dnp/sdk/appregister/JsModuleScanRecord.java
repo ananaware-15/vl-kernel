@@ -2,7 +2,7 @@ package com.tracelink.dnp.sdk.appregister;
 
 import com.tracelink.dnp.sdk.models.js.DnpJsYml;
 
-public class JsModuleScanRecord implements ScanRecord {
+public class JsModuleScanRecord implements JsScanRecord {
 
     private final DnpJsYml.JsTLApplicationModuleAnnotation moduleAnnotation;
 

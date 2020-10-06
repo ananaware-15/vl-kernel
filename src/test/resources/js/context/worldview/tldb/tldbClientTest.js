@@ -268,6 +268,15 @@ async function batchWrite(context, event) {
     return result;
 }
 
+/** **/
+async function getById(context, event) {
+    const readContext = context.worldview().tldb().createReadContext();
+    readContext.setKeyOnly(false);
+
+    const getByIdResult = await context.worldview().tldb().getById([event.message], readContext);
+    console.log('getByIdResult.dbTxId = ' + getByIdResult.dbTxId);
+}
+
 /**
  * Handle incoming event.
  *
@@ -306,6 +315,8 @@ async function handleEvent(context, event) {
             return await deleteMany(context, event);
         case 'batchWrite':
             return await batchWrite(context, event);
+        case 'getById':
+            return await getById(context, event);
         default:
             throw new Error('Invalid message: ' + event.message);
     }

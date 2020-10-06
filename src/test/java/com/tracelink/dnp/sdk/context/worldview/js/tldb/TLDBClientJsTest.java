@@ -1082,6 +1082,36 @@ public class TLDBClientJsTest extends JsTestBase  {
         assertThat(msgCaptor.getAllValues().get(9), is("result.documents[0].metadata.primaryKey = " + metadataKey));
     }
 
+    @Test
+    public void testTLDBgetById() {
+        final String message = "getById";
+        MockTLDBReadResult result = new MockTLDBReadResult();
+        result.dbTxId = 100;
+
+        PowerMockito.when(tldbClient.getById(anyString(), any(), any())).thenAnswer(inv -> {
+            String value = inv.getArgument(0);
+            assertThat(value, is(message));
+            return Single.just(result);
+        });
+
+        HelloRequest request = new HelloRequest(message);
+        AtomicBoolean complete = new AtomicBoolean(false);
+
+        asyncExecute(request)
+                .doOnSuccess(data -> {
+                    assertThat(data, is(not(emptyOrNullString())));
+
+                    Map<String, Object> response = Json.decodeValue(data, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
+
+                    long dbTxId = Long.parseLong(response.get("dbTxId").toString());
+                    assertEquals(result.dbTxId, dbTxId);
+                    complete.set(true);
+                })
+                .test()
+                .assertNoErrors();
+        assertThat(complete.get(), is(true));
+    }
+
     private Single<String> asyncExecute(HelloRequest request) {
         String event = Json.encode(request).orElse("");
         return jsEntity.asyncExecute(event);

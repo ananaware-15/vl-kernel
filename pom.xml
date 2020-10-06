@@ -186,6 +186,10 @@
                                 <workdir>${docker.verticle.home}</workdir>
                                 <optimise>true</optimise>
                                 <!--<entryPoint><shell>${docker.entryPoint}</shell></entryPoint>-->
+                                <runCmds>
+                                    <run>useradd -d /home/tlkernel -m -s /bin/bash tlkernel</run>
+                                </runCmds>
+                                <user>tlkernel</user>
                                 <cmd>${docker.cmd}</cmd>
                             </build>
                         </image>

@@ -1,6 +1,5 @@
 package com.tracelink.dnp.sdk.graal.pool;
 
-import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.sdk.graal.GraalContext;
@@ -9,10 +8,7 @@ import com.tracelink.dnp.sdk.graal.GraalContextPoolBuilder;
 import com.tracelink.dnp.sdk.graal.GraalEngine;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.dnp.utils.parser.Json;
-import com.tracelink.dnp.utils.parser.TypeReferences;
 import org.apache.commons.collections4.MapUtils;
-import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.Map;
@@ -49,10 +45,7 @@ public class BottomlessContextPool extends ContextPoolBase implements GraalConte
 
         this.engine = engine;
         this.maxTotal = MapUtils.getInteger(configMap, "jsContextMaxTotal", DEFAULT_MAX_TOTAL);
-        this.contextOptions = Try.ofNullable(MapUtils.getString(configMap, "jsContextOptions"))
-                .filter(StringUtils::isNotEmpty)
-                .flatMap(json -> Json.decodeValue(json, TypeReferences.MAP_STRING_STRING))
-                .getOrElseGet(ex -> Maps.newHashMap());
+        this.contextOptions = getJsContextOptions(configMap);
         this.deployedAt = deployedAt;
 
         this.configMap = Map.of(

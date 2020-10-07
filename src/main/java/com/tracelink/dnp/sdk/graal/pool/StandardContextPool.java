@@ -1,6 +1,5 @@
 package com.tracelink.dnp.sdk.graal.pool;
 
-import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.sdk.graal.GraalContext;
@@ -10,11 +9,7 @@ import com.tracelink.dnp.sdk.graal.GraalEngine;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.utils.ContextLoggerOutputStream;
 import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.dnp.utils.parser.Json;
-import com.tracelink.dnp.utils.parser.TypeReferences;
 import io.vertx.core.json.JsonObject;
-import org.apache.commons.collections4.MapUtils;
-import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.pool2.impl.AbandonedConfig;
 import org.apache.commons.pool2.impl.GenericObjectPool;
@@ -70,11 +65,7 @@ public class StandardContextPool extends ContextPoolBase implements GraalContext
         config.setSoftMinEvictableIdleTimeMillis(
                 getLong(configMap, "jsContextIdleEvictMs", DEFAULT_IDLE_TIME_MS));
 
-        Map<String, String> contextOptions =
-                Try.ofNullable(MapUtils.getString(configMap, "jsContextOptions"))
-                        .filter(StringUtils::isNotEmpty)
-                        .flatMap(json -> Json.decodeValue(json, TypeReferences.MAP_STRING_STRING))
-                        .getOrElseGet(ex -> Maps.newHashMap());
+        Map<String, String> contextOptions = getJsContextOptions(configMap);
 
         var factory = new GraalContextFactory(engine, contextOptions, deployedAt);
 

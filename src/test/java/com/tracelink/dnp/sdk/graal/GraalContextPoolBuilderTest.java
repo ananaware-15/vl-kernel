@@ -5,7 +5,6 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.graal.pool.StandardContextPool;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
-import io.vertx.core.json.Json;
 import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.pool2.impl.GenericObjectPoolConfig;
@@ -101,8 +100,8 @@ public class GraalContextPoolBuilderTest {
         int maxIdle = StandardContextPool.DEFAULT_MAX_IDLE + 2;
         int maxTotal = StandardContextPool.DEFAULT_MAX_TOTAL * 2;
         long idleTime = StandardContextPool.DEFAULT_IDLE_TIME_MS * 2;
-        Map<String, String> options = Map.of(
-                "inspect", "4242",
+        Map<String, Object> options = Map.of(
+                "inspect", 4242,
                 "inspect.Path", "/path/to/my/thing"
         );
 
@@ -111,7 +110,7 @@ public class GraalContextPoolBuilderTest {
                 "jsContextMaxIdle", maxIdle,
                 "jsContextMaxTotal", maxTotal,
                 "jsContextIdleEvictMs", idleTime,
-                "jsContextOptions", Json.encode(options)
+                "jsContextOptions", options
         );
 
         GraalContextPool pool = getBuilder().withEngine(graalEngine).withConfig(configMap).build(STANDARD);
@@ -120,7 +119,11 @@ public class GraalContextPoolBuilderTest {
         // Make sure config overrides are set
         var config = pool.getConfig();
         assertThat(config.get("type"), is(STANDARD));
-        assertThat(config.get("contextOptions"), is(options));
+        Map<String, String> contextOptions = Map.of(
+                "inspect", "4242",
+                "inspect.Path", "/path/to/my/thing"
+        );
+        assertThat(config.get("contextOptions"), is(contextOptions));
 
         var poolConfig = getPoolConfig(config);
         assertThat(poolConfig.get("minIdle"), is(minIdle));

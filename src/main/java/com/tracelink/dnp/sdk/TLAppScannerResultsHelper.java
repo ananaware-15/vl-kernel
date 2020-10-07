@@ -116,7 +116,8 @@ public class TLAppScannerResultsHelper {
                 .withEventHandlers(filterRecordsAssignable(masterResults.getEventHandlers(), eventHandlerClasses))
                 .withMessageHandlers(filterRecordsAssignable(masterResults.getMessageHandlers(), messageHandlerClasses))
                 .withConditionHandlers(filterRecordsAnnotated(masterResults.getConditionHandlers(), conditionClasses))
-                .withTransitionHandlers(filterRecordsAnnotated(masterResults.getTransitionHandlers(), transitionClasses));
+                .withTransitionHandlers(filterRecordsAnnotated(masterResults.getTransitionHandlers(),
+                        transitionClasses));
     }
 
     /**

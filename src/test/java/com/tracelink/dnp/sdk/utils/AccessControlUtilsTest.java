@@ -4,8 +4,12 @@ import com.tracelink.dnp.api.annotation.TLApplicationModule;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.module.rx.DnpApplicationModuleRx;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
+import com.tracelink.dnp.sdk.module.rx.DnpApplicationModuleHolderRx;
+import org.junit.Before;
 import org.junit.Test;
 
+import java.util.Collections;
 import java.util.List;
 
 import static com.tracelink.dnp.sdk.utils.AccessControlUtils.initModuleAccessControlContext;
@@ -15,27 +19,37 @@ import static org.junit.Assert.assertTrue;
 
 public class AccessControlUtilsTest {
 
+    private ModuleContext moduleContext;
+
+    @Before
+    public void beforeEach() {
+        moduleContext = ModuleContext.builder().build();
+    }
+
     @Test
     public void initModuleAccessControlContextTest() {
-        ModuleContext moduleContext = ModuleContext.builder().build();
         // test no link, no linkOff
-        initModuleAccessControlContext(moduleContext, List.of(ModuleNoLinkNoLinkOff.class));
+        initModuleAccessControlContext(moduleContext, createHolderList(new ModuleNoLinkNoLinkOff()));
         assertFalse(moduleContext.isLinking());
         assertTrue(moduleContext.getLinkingOff().isEmpty());
         // test link disable, no linkOff
-        initModuleAccessControlContext(moduleContext, List.of(ModuleLinkDisableNoLinkOff.class));
+        initModuleAccessControlContext(moduleContext, createHolderList(new ModuleLinkDisableNoLinkOff()));
         assertFalse(moduleContext.isLinking());
         assertTrue(moduleContext.getLinkingOff().isEmpty());
         // test link enable with empty linkOff
-        initModuleAccessControlContext(moduleContext, List.of(ModuleLinkEnableWithEmptyLinkOff.class));
+        initModuleAccessControlContext(moduleContext, createHolderList(new ModuleLinkEnableWithEmptyLinkOff()));
         assertTrue(moduleContext.isLinking());
         assertTrue(moduleContext.getLinkingOff().isEmpty());
         // test link enable with non-empty linkOff
-        initModuleAccessControlContext(moduleContext, List.of(ModuleLinkEnableWithLinkOff.class));
+        initModuleAccessControlContext(moduleContext, createHolderList(new ModuleLinkEnableWithLinkOff()));
         assertTrue(moduleContext.isLinking());
         assertEquals(2, moduleContext.getLinkingOff().size());
         assertTrue(moduleContext.getLinkingOff().contains("wv:test1:v1"));
         assertTrue(moduleContext.getLinkingOff().contains("wv:test2:v1"));
+    }
+
+    private List<TLApplicationModuleHolder> createHolderList(DnpApplicationModuleRx moduleRx) {
+        return Collections.singletonList(new DnpApplicationModuleHolderRx(moduleRx));
     }
 
     @TLApplicationModule(
@@ -43,10 +57,12 @@ public class AccessControlUtilsTest {
     )
     public static class ModuleNoLinkNoLinkOff implements DnpApplicationModuleRx {
         @Override
-        public void onStart(DnpContextRx context) {}
+        public void onStart(DnpContextRx context) {
+        }
 
         @Override
-        public void onFinish(DnpContextRx context) {}
+        public void onFinish(DnpContextRx context) {
+        }
     }
 
     @TLApplicationModule(
@@ -55,10 +71,12 @@ public class AccessControlUtilsTest {
     )
     public static class ModuleLinkDisableNoLinkOff implements DnpApplicationModuleRx {
         @Override
-        public void onStart(DnpContextRx context) {}
+        public void onStart(DnpContextRx context) {
+        }
 
         @Override
-        public void onFinish(DnpContextRx context) {}
+        public void onFinish(DnpContextRx context) {
+        }
     }
 
     @TLApplicationModule(
@@ -68,10 +86,12 @@ public class AccessControlUtilsTest {
     )
     public static class ModuleLinkEnableWithEmptyLinkOff implements DnpApplicationModuleRx {
         @Override
-        public void onStart(DnpContextRx context) {}
+        public void onStart(DnpContextRx context) {
+        }
 
         @Override
-        public void onFinish(DnpContextRx context) {}
+        public void onFinish(DnpContextRx context) {
+        }
     }
 
     @TLApplicationModule(
@@ -81,9 +101,11 @@ public class AccessControlUtilsTest {
     )
     public static class ModuleLinkEnableWithLinkOff implements DnpApplicationModuleRx {
         @Override
-        public void onStart(DnpContextRx context) {}
+        public void onStart(DnpContextRx context) {
+        }
 
         @Override
-        public void onFinish(DnpContextRx context) {}
+        public void onFinish(DnpContextRx context) {
+        }
     }
 }

@@ -62,8 +62,6 @@ public class AwsHub {
                 .get();
         //Calling the get at the end to propagate the failure of the Try if the above logic fails.
         //Normally is should be chained with other Trys.
-
-
     }
 
     /**

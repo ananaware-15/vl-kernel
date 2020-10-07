@@ -76,6 +76,8 @@ public class DnpJsYml {
         private List<String> customActions = Lists.newArrayList();
         private List<String> uses = Lists.newArrayList();
         private List<String> policies = Lists.newArrayList();
+        private boolean linking = false;
+        private List<String> linkingOff = Lists.newArrayList();
 
         public JsTLApplicationModuleAnnotation() {
         }
@@ -126,6 +128,22 @@ public class DnpJsYml {
 
         public void setPolicies(List<String> policies) {
             this.policies = policies;
+        }
+
+        public boolean isLinking() {
+            return linking;
+        }
+
+        public void setLinking(boolean linking) {
+            this.linking = linking;
+        }
+
+        public List<String> getLinkingOff() {
+            return linkingOff;
+        }
+
+        public void setLinkingOff(List<String> linkingOff) {
+            this.linkingOff = linkingOff;
         }
     }
 }
